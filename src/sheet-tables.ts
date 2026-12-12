@@ -66,7 +66,7 @@ import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
-import { openingCount, openingWidthRows, type OpeningRow } from "./opening-schedule.js";
+import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
@@ -680,6 +680,19 @@ export interface SheetTablesInput {
   notes?: readonly string[] | null;
   /** The plan's `sheet text`, absent for the English. */
   text?: SheetText;
+  /**
+   * Measure the DOOR & WINDOW SCHEDULE's ROOM(S) column from these instead of from the rows' cells,
+   * which are then not read: an upper bound for a fit that probes no opening ({@link planTableWidth}).
+   * `toScene()` never passes it, so what is drawn is read from the cells, as it always was.
+   */
+  roomNames?: RoomCellNames;
+}
+
+/** What bounds the ROOM(S) cells without probing an opening: the storey's room names, and whether a
+ *  door stands on an exterior wall (only such a door can open onto the outside). */
+export interface RoomCellNames {
+  names: readonly string[];
+  exteriorDoor: boolean;
 }
 
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
@@ -1035,15 +1048,18 @@ export function planLegend(input: {
  * edge to its last table's right one. `0` when the plan draws none.
  *
  * {@link planTableRows} is how deep the row is; this is how wide, and the sheet fit needs both
- * (`tableWidth`, `src/sheet.ts`). The row starts at the drawing's left edge and the page's right
- * margin grows to hold it (`layoutChrome`), so a row wider than the paper leaves it issues a page
- * wider than the paper while `sheet.fits` says `true`, which is the bug this exists for. It is the
- * LAYOUT's own arithmetic, on the inputs `toScene()` hands it, so the two cannot disagree; only the
- * inputs a width never reads are left out. A table's rows add height, never width, except the
- * words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words and, under the plan's own word for
- * the outside, its ROOM(S) cells ({@link openingWidthRows}); the OUTDOOR SCHEDULE's KIND words; the
- * LEGEND's names. The NOTES column is FIXED (each note wraps to it), so one empty note stands for
- * them all and no note is wrapped here.
+ * (`DrawnExtent.tableWidth`, `src/sheet.ts`). The row starts at the drawing's left edge and the
+ * page's right margin grows to hold it (`layoutChrome`), so a row wider than the paper leaves it
+ * issues a page wider than the paper while `sheet.fits` says `true`, which is the bug this exists
+ * for. It is the LAYOUT's own arithmetic, on the inputs `toScene()` hands it, so the two cannot
+ * disagree; only the inputs a width never reads are left out. A table's rows add height, never
+ * width, except the words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words
+ * ({@link openingTypeRows}); the OUTDOOR SCHEDULE's KIND words; the LEGEND's names. The NOTES column
+ * is FIXED (each note wraps to it), so one empty note stands for them all and no note is wrapped
+ * here. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
+ * cells name the rooms each opening serves: no opening is probed for them (that is geometry, and
+ * the drawing reads it unmetered), so the column is bounded from the room names instead
+ * (`roomsColumnBound`), never narrower than drawn. Every other column is exact.
  */
 export function planTableWidth(
   input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
@@ -1059,12 +1075,62 @@ export function planTableWidth(
     top: 0,
     schedule: input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null,
     legend: input.legend ? planLegend({ ...input, text }) : null,
-    openings: input.openingSchedule ? openingWidthRows(input.elements ?? [], text) : null,
+    openings: input.openingSchedule ? openingTypeRows(input.elements ?? []) : null,
     outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
     notes: input.notes && input.notes.length > 0 ? [""] : null,
     text,
+    roomNames: {
+      names: input.rooms.map((r) => r.label ?? r.id),
+      exteriorDoor: (input.elements ?? []).some((e) => e.kind === "door" && e.host?.category === "exterior"),
+    },
   });
   return t ? t.right - t.left : 0;
+}
+
+/**
+ * An upper bound on the ROOM(S) column `layoutSheetTables` draws, from the storey's room names
+ * alone. The column is `plain` unless a cell holds the plan's own word for the outside
+ * (`sheet text { exterior "…" }`); a cell names at most two spaces, joined by ` / `, so one holds it
+ * only as a door's outside (a door on an exterior wall) or inside a room's name, or, when the word
+ * holds a space or a slash, across the join. A cell is clipped at no fewer than the characters it
+ * keeps with one such word, so two names that fit them are drawn whole, and otherwise the `...`
+ * a clip ends with is allowed for. Never narrower than the column drawn; no opening is probed.
+ */
+function roomsColumnBound(
+  b: RoomCellNames,
+  text: SheetText,
+  outside: string,
+  gained: number,
+  fs: number,
+  plain: number,
+): number {
+  if (!text.has("exterior")) return plain;
+  const ink = (s: string): number => inkWidth(s, fs);
+  const sep = ink(" / ");
+  const keep = ROOMS_CELL_CHARS + gained;
+  let widest = 0;
+  let longest = 0;
+  let holding = -1;
+  let holdingLength = 0;
+  for (const name of b.names) {
+    const w = ink(name);
+    widest = Math.max(widest, w);
+    longest = Math.max(longest, name.length);
+    if (name.includes(outside)) {
+      holding = Math.max(holding, w);
+      holdingLength = Math.max(holdingLength, name.length);
+    }
+  }
+  if (outside.includes(" ") || outside.includes("/")) {
+    holding = Math.max(holding, widest);
+    holdingLength = Math.max(holdingLength, longest);
+  }
+  const pair = (aw: number, al: number, bw: number, bl: number): number =>
+    aw + sep + bw + (al + 3 + bl <= keep ? 0 : ink("..."));
+  let cell = -Infinity;
+  if (b.exteriorDoor) cell = pair(widest, longest, ink(outside), outside.length);
+  if (holding >= 0) cell = Math.max(cell, pair(holding, holdingLength, widest, longest));
+  return cell === -Infinity ? plain : Math.max(plain, cell + fs);
 }
 
 /**
@@ -1154,10 +1220,12 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     const roomCells = openingData.map((r) =>
       clip(r.rooms, ROOMS_CELL_CHARS + gained * (r.rooms.split(outside).length - 1)),
     );
-    const roomsW = roomCells.reduce(
-      (n, c) => (text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n),
-      holds(refDim * COL_ROOMS, ["rooms"]),
-    );
+    const roomsW = input.roomNames
+      ? roomsColumnBound(input.roomNames, text, outside, gained, fs, holds(refDim * COL_ROOMS, ["rooms"]))
+      : roomCells.reduce(
+          (n, c) => (text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n),
+          holds(refDim * COL_ROOMS, ["rooms"]),
+        );
     const cols: TableColumn[] = [
       { heading: text.word("tag"), w: holds(refDim * COL_TAG, ["tag"]), align: "middle" },
       { heading: text.word("rooms"), w: roomsW, align: "start" },
