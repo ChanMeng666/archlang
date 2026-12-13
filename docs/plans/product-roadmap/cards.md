@@ -1039,7 +1039,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 每个工具 1 日 · sonnet · 依赖无
 
-`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
+`impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和楼层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
 ---
 
@@ -1337,15 +1337,9 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 改面积的算法或 `area_m2`/`net_area_m2` 的含义；改 ADR 0027 的口径；把默认标签悄悄换成净面积。
 
-### RM9.46 · `impact` 的结构化面积增减，作为可审提案的数据（出自竞品试用第 3 轮；建议 P2） — `todo` · 1 日 · opus · 依赖无；MCP 一半随 AF25
+<a id="rm9-46"></a>
 
-**现象（证据文档 §1 第 5 条、§2.3）：** `impact` 已在文字里说 "room r_bed resized (36 m² → 48 m²; right edge +1500 mm)"，但 `changed[]` 的 JSON 只有 `detail` 字符串，没有结构化的面积前后值与净面积；下游（playground、代理、编辑器里的"接受 / 拒绝"）只能解析文字。
-
-**内容：** `impact --json` 的每个变化的房间加只增不改的字段：`area_m2 { before, after, delta }` 与 `net_area_m2 { before, after, delta }`，以及 `totals` 的前后值；RM2.2（`arch diff`）做时共用同一词表。出处（是人还是代理改的）不进 `.arch`，属于下游应用。
-
-**证明：** 先红后绿的测试（P1 探针：卧室 36 → 48、起居 60 → 56）；`impact` 的文字输出字节不动；`manifest.ts` 的输出说明与 `docs/cli-reference.md` 同步；`compat-check` 通过。
-
-**不许：** 改 `impact` 现有字段；在 `.arch` 里加作者或时间。
+### RM9.46 · `impact` 的结构化面积增减（核心与 CLI） — `done` · MCP 工具归 AF25
 
 ### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
 
@@ -1369,7 +1363,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-49"></a>
 
-### RM9.49 · Playground 旋钮可输入精确值，并显示面积增减 — `todo` · P2 · 1 日 · sonnet · 依赖 RM9.46 的结构化面积
+### RM9.49 · Playground 旋钮可输入精确值，并显示面积增减 — `todo` · P2 · 1 日 · sonnet · [RM9.46](#rm9-46) 核心依赖已满足
 
 **现象（证据文档 §2.8）：** 旋钮只有 `input type="range"` 加读数，不能直接输入一个精确值；读数显示旋钮的值，不显示这次改动让各房间的面积变了多少。
 
@@ -1378,6 +1372,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 **证明：** playground e2e：输入 4500 后与拖到 4500 的平面字节相同；越界值被拒并显示边界；面积增减与 `impact --set` 的结果一致；启动 chunk 预算不变（`e2e/startup-chunks.baseline.json`）。
 
 **读数验收（RM-D195）。** 用 `examples/knob-flat.arch` 将 `LIVING` 从 4500 改为 5000 mm。客厅与玄关轴线面积分别增加 2.70、1.05 m²，卧室仍为 17.82 m²。用两次 `describe` 交叉核对房间轴线合计 58.50 → 62.25 m²、净面积合计 54.00 → 57.60 m²。显示的数都要注明口径，缺少净值时不能填零。总量用来核对，无须另加总量面板。
+
+**口径与范围。** 从 `impact` 的房间变化和 `totals` 取数，字段约定见 `src/impact.ts` 的 `ImpactAreaDelta` 和 `test/impact.test.ts`。新增或删除房间时保留缺失的一侧，区分面积不变、净面积未知与无法比较。图上房名标签经过舍入，重叠房间的面积也不能直接相加。用有重叠的方案核对总量，再用只改上层的方案确认不会把最低层的零增量说成全楼没变。超出比较范围时明确说明。
 
 **交互验收。** 一次拖动以开始前的有效版本为基准，松手或确认输入后再取差值。快速连续修改、切换示例、撤销及编译失败都不能让迟到的响应覆盖新图或把旧读数当作当前结果。保留键盘操作与窄屏读数，比较修改前后启动字节和松手到结果可读的耗时。复用现有编译路径，不逐帧重复比较。
 

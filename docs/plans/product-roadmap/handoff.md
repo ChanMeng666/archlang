@@ -13,15 +13,15 @@
 
 **首次使用（2026-12-11）。** [PS-F1](cards.md#ps-f1) 已有[入口清单、代理计时和真人记录表](../public-surfaces/first-use.md)。代理知道操作路径，12 条路径均能改尺寸、从错误恢复、重开分享链接并撤销。真人样本为 0。先核对入口是否变化，保留原对照。得到观察授权后，记录新访客第一次误读和卡住的位置，完成原任务后再做下段的读图追问。只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
 
-**SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。RM9.46 提供面积字段后做 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
+**SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。[RM9.46](cards.md#rm9-46) 的核心和 CLI 已提供结构化面积。[RM9.49](cards.md#rm9-49) 可直接复用，精确输入与改后读数仍待做，无须等 AF25 的 MCP 工具或 RM2.2。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。宣传卡沿用 RM-D187，通用动画语法和自动回放不排期。
 
-**2026-12-10/11 恢复点。** 1.74.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
+**发布与所有者决定。** 1.74.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
-- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。PR #1381 已合入 `main`，第二轮要求一处 `arch fmt` 修改，等贡献者推送后再复核。
+- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。该 PR 仍待贡献者修改 `archlang fmt`，复核范围见下文 RM9.68。
 - README 首图已换成主页同款动图（#1378，RM-D187），文件与 ChanMeng666 的 `public/cards/archlang.svg` 逐字节相同。主页卡片重新生成后，须把新文件复制到 `.github/readme/card.svg`，并同步 README 的 alt 文字。PS-D8 的 220 KB / 24 s 预算对这张图已取消，主页卡片自己的 619 KiB 上限仍然有效。
 - #1370 坡屋顶已分诊（#1379、#1380、#1386）。所有者裁定 RM-D188 收窄修订了铁律：平面上的净高分界线和房间表的分段面积只在显式选用时出现，默认输出逐字节不变；RM-D189 定了 WoFlV 计入面积的来源。开发卡是 RM9.71–RM9.78，从 RM9.71 实测剖面开始，等报告人回复。
-- `AGENTS.md` 与 `CLAUDE.md` 合计正好 5,000 字节，已到上限。以后加任何字，都要先删去同样多的字，并且不能删掉硬规则里的实义。
+- `AGENTS.md` 与 `CLAUDE.md` 合计上限为 5,000 字节。修改后按实际字节复核，保留所有硬规则。
 - 夜间兼容哨兵已跑绿两次：手动触发的 48551608315 和定时的 48606144847。
 - 阶段 1b 两条车道各前进一张（train #1393 → `e8b245904`）：文档车道 RM9.51（#1384；RM9.38 已由早先提交落地，卡已标 `done`），下一张 RM9.53 第一步；核心车道 backlog 3.20（#1385）编译器块减约 14.5 KB gzip，三条路径上限按文件规则往下重取为 328,000 / 313,000 / 435,000 B，下一张 RM9.41。余项：claude.ai 连接器步骤已按帮助中心现行文字改钉（RM-D193）；`describe()` 不载入 Plan JSON 导出器目前只由 playground e2e 守住，可补一条 vitest 级的反向断言；`test/tables/equivariance-known.ts` 引用的 `doors.ts` 行号已过期。
 - 云 A 文档车道（2026-12-11）做完四张：RM9.53 第一步（#1403）、RM9.52（#1361 早已合并，Snyk 复扫 Pass，本轮只记录）、RM9.44（#1405）、RM9.27（#1409）。#1403、#1405 各经两轮 Opus 新上下文评审，#1409 一轮无阻塞；三者由本地列车合并，本记录随后上车。新 backlog：LS.1（组件重命名漏改 `place`）、LS.2（编辑器不解析 `import`）、SK.3（`archlang` 技能的 Snyk W012）、SK.4（brief 技能未答时的规则）。RM9.53 的第二、三步仍开着。
@@ -79,7 +79,7 @@
 | [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 已[回复](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7589043361)报告人，请他提供同一房间改造前后的实测剖面，现在等报告人。WoFlV 计入面积由分析选项下的 `describe()` 提供（RM-D189）。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
 | [#1382 平面图显示路线](https://github.com/ChanMeng666/archlang/issues/1382) | RM9.79（RM-D190，DS16 首片） | 欢迎 PR。RM9.79 已合并（#1465），请报告人用自己的样例验收的评论已发；验收后关闭。 |
 | [#1383 按区列室外面积](https://github.com/ChanMeng666/archlang/issues/1383) | RM9.80（RM-D191），着色另见 RM9.80b | 欢迎 PR。RM9.80 已合并（#1464），请报告人用自己的样例验收的评论已发；验收后关闭。 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381) 已合入 `main`，第二轮要求一处 `arch fmt` 修改，等贡献者推送。PR 合并（`Closes #1323`）时关闭。 |
+| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381) 仍开着，等贡献者推送格式化修复。PR 合并（`Closes #1323`）时关闭。 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙（RM-D204…RM-D209）；BW16 DXF 场地导入（设计稿，未开工） | BW15.1–BW15.5 已合并（#1476、#1479、#1482、#1488、#1490；BW15.3 的车库值与设计稿 §6 逐位相符），BW15.6 点高程停放（RM-D208）。BW16 落地或明确不做时关。 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
 | #405 德国图纸的缺口 | RM4.4（按触发），天窗见 RM9.78 | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
