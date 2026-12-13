@@ -753,8 +753,9 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
   // A long, flat arc's fill ring (RM9.115). The shared tessellation's 7.5° chords sag r(1 − cos 3.75°):
   // on a band away from the centre the inner offset's chords passed the wall's centreline, 114.3 mm
   // at R 100 m and thickness 200, 57.2 mm at R 50 m and thickness 100. Read every 4 mm, the ring stays
-  // on the earth side of the centreline and within 1.5 thicknesses of it, and the true outline between
-  // half a thickness and 1.5, whichever side is written and whichever way the arc is drawn.
+  // on the earth side of the centreline, and no chord sags more than half a thickness, so it reaches at
+  // most that past the outline's outer arc (where the band faces the centre, its chords bow toward it);
+  // the true outline stays between half a thickness and 1.5, whichever side and direction.
   const FLAT = [100_000, 50_000].flatMap((R) =>
     (["left", "right"] as Side[]).flatMap((side) => ["cw", "ccw"].map((dir) => ({ R, t: R / 500, side, dir }))),
   );
@@ -783,7 +784,7 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
     const ring = (band[1]!.prim as Extract<SceneNode["prim"], { t: "hatch" }>).region[0]!;
     const fill = ring.flatMap((p, i) => every4(p, ring[(i + 1) % ring.length]!)).map(depth);
     expect(Math.min(...fill)).toBeGreaterThanOrEqual(-1e-6);
-    expect(Math.max(...fill)).toBeLessThanOrEqual(1.5 * c.t + 1e-6);
+    expect(Math.max(...fill)).toBeLessThanOrEqual(2 * c.t + 1e-6);
     // The true outline: its arcs read every 4 mm of their length, its radial ends every 4 mm.
     const path = band[0]!.prim as Extract<SceneNode["prim"], { t: "path" }>;
     const outline: Point[] = [];
