@@ -269,5 +269,5 @@ Two standing rules for anything written in this directory or the card:
   [`0006-solver-as-explicit-transform.md`](../docs/adr/0006-solver-as-explicit-transform.md) — the
   fix/repair boundary `fix_kind` preserves.
 - [`eval/README.md`](../eval/README.md) — the eval corpus and its contamination warning.
-- `archcanvas-growth/archive/archlang/docs-archive/research/2026-07-roadmap-proposal.md` (archived) →
+- `archlang-lab/plans/archlang-dev-history/docs-archive/research/2026-07-roadmap-proposal.md` (archived) →
   Tranche 5.

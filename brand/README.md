@@ -152,7 +152,7 @@ update all three by hand). The mirrors carry the SVGs + `favicon-32` + `apple-to
 | `archlang-og.png` | 1200×630 social card | yes |
 
 **Seven raster variants left this repository on 2026-08-26** and now live in the private
-growth repo at `archcanvas-growth/archive/archlang/brand-rasters/`: the five icon PNGs
+lab repo at `archlang-lab/plans/archlang-dev-history/brand-rasters/`: the five icon PNGs
 (`archlang-icon.png`, `-black.png`, `-plum.png`, `-app.png`, `-app-plum.png`) and the two
 2840×396 wordmark lockups (`archlang-wordmark-dark.png`, `-light.png`). Nothing referenced
 them — not the sites, not the README, not `test/brand-assets.test.ts` — so they were 399 KB
