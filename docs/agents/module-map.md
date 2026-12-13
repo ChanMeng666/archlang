@@ -167,6 +167,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `escape.ts` | Minimal HTML-escaping for the innerHTML the playground panels build by hand. | none |
 | `examples.ts` | Playground example plans. | none |
 | `facts-strip.ts` | The facts line under the drawing: one plain sentence of how much source drew how much plan, "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s totals of the storey on screen (room-facts.ts… | none |
+| `first-edits.ts` | Edit mode's side of the page's first-edit events (telemetry.ts, card RM9.117): where the plan in the editor came from (a bundled plan word for word, by its `examples/` basename or a sample's name; the plan this visit's link opened… | none |
 | `gallery.ts` | The plan gallery (ruling PG-D2): the header's one way to choose a plan. A disclosure (`<details id="gallery">`) whose summary names the plan on screen (`▦ Furnished Flat ▾`) and whose panel is a grid of thumbnail cards, grouped as… | none |
 | `glb-export.ts` | Share → Export → GLB (public-surfaces card X5; in the Share menu since card PG4): its own chunk, loaded on the first click (actions.ts imports it dynamically, beside plan3d.ts), so glTF-Transform never reaches the startup chunks or the 3D… | none |
 | `glb-note.ts` | The words beside Share → Export → GLB (ruling PG-D5; card X5's note): what the browser writes, and that it does not check it, as the CLI does. Apart from glb-export.ts and preview3d.ts so the startup chunk can put the note in the menu… | none |

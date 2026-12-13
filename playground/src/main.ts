@@ -567,8 +567,8 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
   // The editor opens on the plan boot chose, never on the empty document before it. Opening it
   // is a use: the app comes up (`up`) if it is not already.
   void up();
-  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), docReady]).then(
-    ([m]) => {
+  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), chosen, docReady]).then(
+    ([m, , c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
         onDocChanged,
@@ -577,6 +577,8 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         flash,
         mobileViews,
         gutterFor,
+        sharedSrc: c.sharedSrc,
+        builtIns: planData?.builtIns,
       });
       if (rerender) void render(currentSource());
       return edit;
