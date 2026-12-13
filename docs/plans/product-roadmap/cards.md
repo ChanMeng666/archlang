@@ -2523,11 +2523,11 @@ RM9.101（#1471）只收了 `routes`、`outdoor`、`fences`。评审另见：(1)
 
 #### 量得出首次编辑与采用（2026-12-13 插入）
 
-archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（L1–L5，2027-03-11 复核）。L4 首次成功编辑、L5 二次编辑要在 2027-01-28 前量到基线，否则读作"测量缺口"。今天没有一样东西能量它们：playground 的事件（RM-D86）不记"打开示例"，没有分母；PS-F1 的真人观察等授权。分发计划的 R8 要求"每个投放各带 `ref`，在能计数的落点计数"，而文档站是没有 `main` 脚本的静态 Worker（`docs-site/public/_redirects` 头注）。下面三张卡补这三处。前两张新增数据收集，**开工前要所有者的同意**（每张各问一次）；得到同意后，隐私页在同一个 PR 里改。
+archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（L1–L5，2027-03-11 复核）。L4 首次成功编辑、L5 二次编辑要在 2027-01-28 前量到基线，否则读作"测量缺口"。今天没有一样东西能量它们：playground 的事件（RM-D86）不记"打开示例"，没有分母；PS-F1 的真人观察等授权。分发计划的 R8 要求"每个投放各带 `ref`，在能计数的落点计数"，而文档站是没有 `main` 脚本的静态 Worker（`docs-site/public/_redirects` 头注）。下面三张卡补这三处。前两张新增数据收集，所有者已批准（RM-D216、RM-D217）；隐私页在同一个 PR 里改。
 
 <a id="rm9-117"></a>
 
-### RM9.117 · Playground 计数"打开示例"与"首次编辑编译通过"（L4 的分母） — `todo`（等所有者同意新增收集） · 0.5 日 · sonnet · 依赖无
+### RM9.117 · Playground 计数"打开示例"与"首次编辑编译通过"（L4 的分母） — `todo`（RM-D216 已批准） · 0.5 日 · sonnet · 依赖无
 
 **内容：** 在 RM-D86 的封闭列表里加两个事件名：`example_open`（从示例或分享链接打开编辑器，带示例的 slug，分享链接只记 `share` 一个词）与 `edit_ok`（同一次页面加载里，用户第一次改动源码后的第一次编译通过，每次加载最多一次；带一个来源词 `example`、`share` 或 `blank`）。来源为 `share` 的 `edit_ok` 是"别人分享的文件又被改了一次"，作 L5 的不带 id 的代理。沿用现有规则：不带 id、源码、标签、cookie；`globalPrivacyControl`、`doNotTrack`、`webdriver` 时不发；只在 `main.ts` 懒加载的路径上，`embed.html` 不加载。两个计数之比就是 L4 要的首次编辑完成率（按页面加载计，不是按人）。
 
@@ -2537,7 +2537,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-118"></a>
 
-### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `todo`（等所有者同意；改托管） · 1 日 · opus · 依赖无
+### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `todo`（RM-D217 已批准） · 1 日 · opus · 依赖无
 
 **内容：** 给 archlang.uk 加一个 Worker 入口（或复用 playground Worker 的路由，先比较两者），只在 URL 带白名单里的 `ref` 值时按日累计一次，然后照常返回静态资源；不在白名单的 `ref` 丢弃。不写 cookie，不存 IP；疑似机器人单独计。白名单写在仓库里，加一个值走一个 PR。
 
