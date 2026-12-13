@@ -6,7 +6,7 @@
  *
  * An event is a name from {@link EVENT_NAMES} and, by name, one word from a fixed list (a compile's
  * outcome, an export's format, a link's kind, where an edit started) or a bundled plan's name
- * ({@link PLAN_NAME}), and the catalogued diagnostic codes it concerns.
+ * (`PLAN_NAMES`, a closed list), and the catalogued diagnostic codes it concerns.
  * Nothing else: no plan text, label, room or element id, no cookie and no account, and no page
  * event carries an id of any kind.
  *
@@ -14,6 +14,7 @@
  * Worker writes its point itself, in `POST /api/share` with `contribute: true`, with the id it
  * minted and the codes of the compile it ran ({@link contributionPoint}), into the same dataset.
  */
+import { PLAN_NAMES } from "./plan-names.js";
 
 /** Where the page sends an event (`run_worker_first`'s `/api/*` already covers it). */
 export const EVENT_PATH = "/api/event";
@@ -46,15 +47,21 @@ export const EDIT_ORIGINS = ["example", "share", "blank"] as const;
 export type EditOrigin = (typeof EDIT_ORIGINS)[number];
 
 /**
- * A bundled plan's name, as `example_open` carries it: an `examples/` basename or a sample's name
+ * The shape of a bundled plan's name: an `examples/` basename or a sample's name
  * (`playground/src/samples.ts`), lower-case words joined by `-`, at most 32 characters. Every
- * bundled name fits (`playground/test/event-worker.test.ts`); a free string (a label, a title, a
- * sentence) does not.
+ * listed name fits (`playground/test/event-worker.test.ts`); a free string (a label, a title, a
+ * sentence) does not. Only a pre-filter: the Worker keeps a name only when `PLAN_NAMES` lists it.
  */
 export const PLAN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/;
 export const PLAN_NAME_MAX = 32;
-/** What `example_open` carries: a bundled plan's name, or `share` for the plan a link opened. */
-const openedFrom = (v: unknown): v is string => typeof v === "string" && v.length <= PLAN_NAME_MAX && PLAN_NAME.test(v);
+/**
+ * What `example_open` carries: `share` for the plan a link opened, or a bundled plan's name from
+ * the closed list {@link PLAN_NAMES} (card RM9.120), which `npm run gen:plan-names` writes from the
+ * page's example table and samples. A name that fits the shape but is not listed is refused.
+ */
+const openedFrom = (v: unknown): v is string =>
+  typeof v === "string" &&
+  (v === "share" || (v.length <= PLAN_NAME_MAX && PLAN_NAME.test(v) && PLAN_NAMES.includes(v)));
 
 /** The most codes one point carries (after dedupe), as the MCP Worker's result point holds them. */
 export const MAX_EVENT_CODES = 20;

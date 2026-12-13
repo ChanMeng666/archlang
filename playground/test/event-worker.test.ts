@@ -23,9 +23,12 @@ import {
   eventPoint,
   EXPORT_FORMATS,
   MAX_EVENT_CODES,
+  PLAN_NAME,
+  PLAN_NAME_MAX,
   readEvent,
   SHARE_KINDS,
 } from "../worker/event-core.js";
+import { PLAN_NAMES } from "../worker/plan-names.js";
 import { readShareBody } from "../worker/share-core.js";
 import type { Env, ShareMeta } from "../worker/types.js";
 import { supportsDeflateRaw } from "./helpers.js";
@@ -126,6 +129,28 @@ describe("POST /api/event: the closed list", () => {
     expect(names).not.toContain("share");
     for (const from of names)
       expect(readEvent({ e: "example_open", from }, isCode), from).toEqual({ e: "example_open", from });
+  });
+
+  it("example_open: the names are a closed list, generated from the example table and the samples (card RM9.120)", async () => {
+    const names = [...(readExampleRows(".") as { name: string }[]).map((r) => r.name), ...SAMPLES.map((s) => s.name)];
+    // The committed list is every bundled plan's name (test/gen-plan-names.test.ts and check:drift
+    // hold the file to its generator).
+    expect([...PLAN_NAMES]).toEqual(names);
+    for (const name of PLAN_NAMES) {
+      expect(name.length, name).toBeLessThanOrEqual(PLAN_NAME_MAX);
+      expect(name, name).toMatch(PLAN_NAME);
+    }
+    // A name of the bundled plans' shape that no bundled plan has is refused, with 400 and no point.
+    for (const from of ["my-plan", "studio-2", "jane-doe", "first-room-x", "laneway"]) {
+      expect(PLAN_NAMES, from).not.toContain(from);
+      expect(from, from).toMatch(PLAN_NAME);
+      expect(readEvent({ e: "example_open", from }, isCode), from).toBeNull();
+      const { env, points } = fakeEnv();
+      expect((await send(env, { e: "example_open", from })).status, from).toBe(400);
+      expect(points, from).toEqual([]);
+    }
+    // `share` stays reserved for the plan a link opened, beside the list, never in it.
+    expect(readEvent({ e: "example_open", from: "share" }, isCode)).toEqual({ e: "example_open", from: "share" });
   });
 
   it("refuses anything else with 400 and writes nothing: `contribute` and any `id` among them", async () => {

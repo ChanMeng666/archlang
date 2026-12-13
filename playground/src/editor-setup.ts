@@ -10,7 +10,7 @@ import { bracketMatching } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { archLanguage, archLinter } from "./arch-language.js";
 import { archCompletion } from "./arch-completion.js";
-import { editorUpdate } from "./first-edits.js";
+import { editorUpdate, setFromOutsideHistory } from "./first-edits.js";
 import type { Diagnostic } from "archlang";
 
 interface EditorOpts {
@@ -18,11 +18,16 @@ interface EditorOpts {
   doc: string;
   onDocChanged: (source: string) => void;
   /**
-   * A change the user made in the editor (typing, paste, drop, delete, a completion, a line moved),
-   * with the text before it, told before `onDocChanged`. A document set from outside (a plan picked,
-   * Format, a fix, a knob) and Undo/Redo are not one.
+   * A change the user made in the editor (typing, paste, drop, delete, a completion, a line moved or
+   * reindented), with a way to read the text before it, told before `onDocChanged`. A document set
+   * from outside (a plan picked, Format, a fix, a knob) and Undo/Redo are not one.
    */
-  onUserEdit?: (before: string) => void;
+  onUserEdit?: (before: () => string) => void;
+  /**
+   * An Undo or a Redo that crossed a document set from outside (one dispatched with
+   * `setFromOutside`, first-edits.ts), with the text after it, told before `onDocChanged`.
+   */
+  onSetByHistory?: (text: string) => void;
   /**
    * The compiler's diagnostics of a document, for the lint gutter: the page's render compile
    * hands them over (card MP6, from the worker), so the gutter compiles nothing on the page.
@@ -30,13 +35,21 @@ interface EditorOpts {
   diagnosticsOf: (text: string) => Promise<readonly Diagnostic[]>;
 }
 
-export function createEditor({ parent, doc, onDocChanged, onUserEdit, diagnosticsOf }: EditorOpts): EditorView {
+export function createEditor({
+  parent,
+  doc,
+  onDocChanged,
+  onUserEdit,
+  onSetByHistory,
+  diagnosticsOf,
+}: EditorOpts): EditorView {
   return new EditorView({
     state: EditorState.create({
       doc,
       extensions: [
         lineNumbers(),
         history(),
+        setFromOutsideHistory,
         bracketMatching(),
         highlightActiveLine(),
         lintGutter(),
@@ -124,7 +137,7 @@ export function createEditor({ parent, doc, onDocChanged, onUserEdit, diagnostic
           // Light: this is what keeps CodeMirror's own scrollbars/native chrome light.
           { dark: false },
         ),
-        EditorView.updateListener.of((u) => editorUpdate(u, onDocChanged, onUserEdit)),
+        EditorView.updateListener.of((u) => editorUpdate(u, onDocChanged, onUserEdit, onSetByHistory)),
       ],
     }),
     parent,
