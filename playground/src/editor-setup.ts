@@ -10,7 +10,7 @@ import { bracketMatching } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { archLanguage, archLinter } from "./arch-language.js";
 import { archCompletion } from "./arch-completion.js";
-import { isUserEdit } from "./plan-origin.js";
+import { editorUpdate } from "./first-edits.js";
 import type { Diagnostic } from "archlang";
 
 interface EditorOpts {
@@ -124,12 +124,7 @@ export function createEditor({ parent, doc, onDocChanged, onUserEdit, diagnostic
           // Light: this is what keeps CodeMirror's own scrollbars/native chrome light.
           { dark: false },
         ),
-        EditorView.updateListener.of((u) => {
-          if (!u.docChanged) return;
-          if (onUserEdit && u.transactions.some((t) => t.docChanged && isUserEdit(t)))
-            onUserEdit(u.startState.doc.toString());
-          onDocChanged(u.state.doc.toString());
-        }),
+        EditorView.updateListener.of((u) => editorUpdate(u, onDocChanged, onUserEdit)),
       ],
     }),
     parent,

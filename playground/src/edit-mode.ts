@@ -31,7 +31,7 @@ import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
 import { offerContribution } from "./contribute.js";
 import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
-import { bundledName, editOrigin, originOf } from "./plan-origin.js";
+import { firstEdits } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
@@ -161,21 +161,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     syncLintCaption();
   }
 
-  // ---- first edits (telemetry.ts, card RM9.117) ----
-  // `example_open`: the first time this load's editor holds a bundled plan or the link's plan (on
-  // opening, or a plan put in it later). `edit_ok`: the user's first edit (editor-setup.ts
-  // `isUserEdit`), then the first compile without errors of the text the editor holds.
-  let opened = false;
-  const where = (text: string) => bundledName(text, ctx.builtIns).then((name) => originOf(text, name, ctx.linkSrc));
-  function noteOpen(text: string) {
-    if (opened) return;
-    void where(text).then((origin) => {
-      if (origin === undefined || opened) return;
-      opened = true;
-      pageEvents().opened(origin);
-    });
-  }
-  let edited = false;
+  // The first-edit events (first-edits.ts, card RM9.117): `example_open` the first time this load's
+  // editor holds a bundled plan or the link's plan; `edit_ok` for the first compile without errors
+  // of a user's edit, which a document set from outside takes back.
+  const firsts = firstEdits(pageEvents(), ctx.linkSrc, ctx.builtIns);
 
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
@@ -186,16 +175,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       changedAt = performance.now();
       ctx.onDocChanged(text);
     },
-    onUserEdit: (before) => {
-      if (edited) return;
-      edited = true;
-      pageEvents().edited(before);
-      void where(before).then((origin) => pageEvents().editFrom(editOrigin(origin)));
-    },
+    onUserEdit: firsts.userEdit,
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
-  noteOpen(ctx.doc);
+  firsts.holds(ctx.doc);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -340,7 +324,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         annotations: isolateHistory.of("full"),
       });
       followPlan(src);
-      noteOpen(src);
+      firsts.replaced(src);
     },
     setDoc(src) {
       // Only the characters that differ change, so the caret, the scroll and the folds keep
@@ -360,6 +344,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
         annotations: isolateHistory.of("full"),
       });
+      firsts.replaced(src);
     },
     jumpToOffset,
     updatePanels(source, ok, summary, activeLevel, given) {
@@ -397,7 +382,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
     },
     afterCompile(source, diagnostics, ok) {
-      pageEvents().checked(ok, source, currentSource());
+      firsts.compiled(ok, source, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source
