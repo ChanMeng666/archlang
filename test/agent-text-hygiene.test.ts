@@ -14,6 +14,9 @@
  *
  * 3. The plans (every `.md` under `docs/plans`) hold no local drive path; they may cite dates and PRs.
  *
+ * 4. The product-roadmap `handoff.md` (now / next / owner only) stays within HANDOFF_CAP bytes and its
+ *    lines carrying an ISO date stay at or below HANDOFF_DATE_LINES; history goes to the private lab.
+ *
  * The file list is HEAD's tree (`git ls-tree`), filtered here: CI runs this file on every PR.
  */
 import { execFileSync } from "node:child_process";
@@ -33,6 +36,11 @@ const readLf = (f: string): string => readFileSync(join(ROOT, f), "utf8").replac
 
 /** Bytes an agent instruction file may hold. */
 const FILE_CAP = 20_000;
+
+/** Bytes the product-roadmap handoff may hold, and the ceiling on its lines carrying a date (may only go down). */
+const HANDOFF = "docs/plans/product-roadmap/handoff.md";
+const HANDOFF_CAP = 12_288;
+const HANDOFF_DATE_LINES = 9;
 
 const DRIVE_PATH = /\b[A-Za-z]:[\\/]/;
 /** `#1234` (not quoted, not a hex colour such as `#000` or `#111827`), `PR 1234`, or a `pull/1234` URL. */
@@ -74,6 +82,17 @@ describe("agent instruction files hold no history", () => {
       hits,
       "history belongs in git, CHANGELOG.md or the lab repository; say the rule in the present tense",
     ).toEqual([]);
+  });
+
+  it("the product-roadmap handoff stays within its byte cap and date-line ceiling", () => {
+    const text = readLf(HANDOFF);
+    expect(Buffer.byteLength(text), "move history to the private lab; keep now / next / owner only").toBeLessThanOrEqual(
+      HANDOFF_CAP,
+    );
+    const dated = text.split("\n").filter((l) => ISO_DATE.test(l)).length;
+    expect(dated, "lower HANDOFF_DATE_LINES when a PR removes a dated line; never raise it").toBeLessThanOrEqual(
+      HANDOFF_DATE_LINES,
+    );
   });
 
   it("the plans hold no local drive path", () => {
