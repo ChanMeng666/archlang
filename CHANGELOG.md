@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The PDF now draws the ground and legend patterns the SVG draws (card RM9.114 (2), from the
+  report on #1383). At 1:500 the `paving`, `poche` and `tarmac` legend swatches printed as one
+  flat colour each, the poché base, and every ground surface as its bare tint, so the bays and the
+  aisle of a car park were the same colour. An `outdoor` surface's pattern and every legend swatch
+  are now PDF tiling patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen,
+  turn and swatch framing, stopped short of the labels in a surface as the SVG's knock-out stops
+  it. Walls and a room's `floor` keep their flat fill. Only the PDF of a plan with an `outdoor`
+  surface or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
 - `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
   reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
   with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the

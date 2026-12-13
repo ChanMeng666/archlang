@@ -1482,9 +1482,10 @@ It is a pattern and not a colour: it follows the `theme`, stays legible under `m
 a real `HATCH` and earns one [`legend`](#sheet-tables--room-schedule--legend) row per word, which
 `sheet text` can rename (`deck "Parkett"`). It runs with the sheet, so boards do not turn with a
 `place`, as a wall's hatch does not. `tile` and `concrete` paint no background here, so a tiled room
-does not take a wall's tint, and their legend row reads `tile floor`, apart from a wall's `tile`. A PDF has no pattern fills, so it draws a floor pattern as one flat
-colour, the wall's poché base, as it does an `outdoor` kind's pattern; the exceptions are a washed
-floor (below) and `sand` and `soil`, whose pattern it leaves out so the colour under it shows.
+does not take a wall's tint, and their legend row reads `tile floor`, apart from a wall's `tile`. A PDF draws
+a room's floor pattern as one flat colour, the wall's poché base, except a washed floor (below),
+whose pattern it leaves out so the wash shows; it draws an `outdoor` kind's pattern, and every legend
+swatch, with the same pattern the SVG draws.
 
 Under `theme rendered` a `timber`, `carpeting` or `stone` room is also washed in a pale tint of its
 material (wood, wool, stone: a third of the way from the room colour to the tint its furniture takes),

@@ -74,9 +74,10 @@ import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { toPdf } from "../src/export/pdf.js";
-import { EXTRA_THIN_RATIO } from "../src/scene.js";
+import { EXTRA_THIN_RATIO, RENDER_PASSES, type Scene, type SceneNode } from "../src/scene.js";
 import { OUTDOOR_KINDS } from "../src/ast.js";
-import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern } from "../src/hatches.js";
+import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern, KNOWN_MATERIALS } from "../src/hatches.js";
+import { knockoutMasks } from "../src/backends/svg.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
 import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
@@ -206,6 +207,38 @@ function pdfStrings(pdf: Uint8Array): string[] {
 
 /** `#rrggbb` as the exact `r g b` operand pdfkit writes for a `scn` colour op. */
 const rgbOp = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255).join(" ");
+
+/** Every tiling-pattern paint on the page, in draw order: the pattern's resource name per `… /Pn scn`. */
+const patternPaints = (ops: string): string[] => [...ops.matchAll(/ \/(P\d+) scn$/gm)].map((m) => m[1]!);
+
+/**
+ * Every tiling pattern a PDF paints with, by its resource name: its `/BBox`, `/Matrix` and inflated
+ * cell. The names come from the page's `/Pattern` resources, each an indirect object.
+ */
+function tilingPatterns(pdf: Uint8Array): Map<string, { bbox: number[]; matrix: number[]; cell: string }> {
+  const buf = Buffer.from(pdf);
+  const text = buf.toString("latin1");
+  const out = new Map<string, { bbox: number[]; matrix: number[]; cell: string }>();
+  const res = text.indexOf("/Pattern <<");
+  if (res < 0) return out;
+  const nums = (dict: string, key: string) => {
+    const at = dict.indexOf(`/${key} [`) + key.length + 3;
+    return dict.slice(at, dict.indexOf("]", at)).split(" ").map(Number);
+  };
+  for (const m of text.slice(res, text.indexOf(">>", res)).matchAll(/\/(P\d+) (\d+) 0 R/g)) {
+    const at = text.indexOf(`\n${m[2]} 0 obj\n`);
+    const open = text.indexOf("\nstream\n", at);
+    const dict = text.slice(at, open);
+    const length = Number(/\/Length (\d+)/.exec(dict)![1]);
+    const cell = inflateSync(buf.subarray(open + 8, open + 8 + length)).toString("latin1");
+    out.set(m[1]!, {
+      bbox: nums(dict, "BBox"),
+      matrix: nums(dict, "Matrix"),
+      cell,
+    });
+  }
+  return out;
+}
 
 /** `/MediaBox [0 0 w h]` of the first page, in PostScript points. */
 function mediaBox(pdf: Uint8Array): [number, number] {
@@ -794,10 +827,11 @@ describe("PDF export", () => {
         const withIt = planOf(sheet(body, theme));
         const without = planOf(sheet(room, theme));
         const poche = withIt.theme.pocheBase;
-        // One on the plan, one in its legend swatch, as on `main`.
-        expect(fills(pageOps(await toPdf(withIt)), poche), `${theme} ${body}`).toBe(
-          fills(pageOps(await toPdf(without)), poche) + 2,
-        );
+        const [ops, base] = [pageOps(await toPdf(withIt)), pageOps(await toPdf(without))];
+        // One on the plan, as on `main`. Its legend swatch, which RM8.7b also filled flat, now
+        // draws the word's own pattern (card RM9.114 (2)): one more pattern paint, no poché.
+        expect(fills(ops, poche), `${theme} ${body}`).toBe(fills(base, poche) + 1);
+        expect(patternPaints(ops).length - patternPaints(base).length, `${theme} ${body}`).toBe(1);
       }
     });
 
@@ -833,10 +867,11 @@ describe("PDF export", () => {
             const ops = pageOps(await toPdf(withIt));
             const base = pageOps(await toPdf(without));
             expect(fills(ops, tint) - fills(base, tint), `${kind} under ${name}: tint painted`).toBeGreaterThan(0);
-            // Only the legend swatch may add a poché fill (an older kind's swatch keeps it, RM8.7b);
-            // the plan's own surface adds none.
-            const swatch = tintUnderPattern(material, both(theme)) === undefined ? 1 : 0;
-            expect(fills(ops, theme.pocheBase) - fills(base, theme.pocheBase), `${kind} under ${name}`).toBe(swatch);
+            // Neither the plan's surface nor its legend swatch adds a poché fill: the swatch, which an
+            // older kind once filled flat (RM8.7b), now draws the pattern (card RM9.114 (2)), as the
+            // surface does: two pattern paints.
+            expect(fills(ops, theme.pocheBase) - fills(base, theme.pocheBase), `${kind} under ${name}`).toBe(0);
+            expect(patternPaints(ops).length - patternPaints(base).length, `${kind} under ${name}`).toBe(2);
           }
           expect(checked, "non-vacuity: some theme tells the tint from the poché base").toBeGreaterThan(0);
         });
@@ -918,6 +953,159 @@ describe("PDF export", () => {
       // A solid fill is the extension's own colour, not a pattern: it is drawn as given.
       const solid = pageOps(await toPdf(stroked("#abcdef")));
       expect(fills(solid, "#abcdef")).toBe(1);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Card RM9.114 (2): at 1:500 the paving, poché and tarmac legend swatches printed as one flat
+  // `pocheBase` rectangle each, and every ground surface as its bare tint. An `outdoor` surface's
+  // pattern and every legend swatch now draw the SVG's own `<pattern>`, read back as a PDF tiling
+  // pattern; the walls and a room's `floor` keep their stand-ins (above).
+
+  describe("ground and legend patterns are the SVG's own (card RM9.114 (2))", () => {
+    const PARKING = readFileSync("test/site-fixtures/parking-1383.arch", "utf8");
+    const parking = () => compile(PARKING, { noCache: true }).scene!;
+    const fills = (ops: string, hex: string) => ops.split(`\n${rgbOp(hex)} scn\n`).length - 1;
+    /** The `<pattern id="…">…</pattern>` element of the SVG. */
+    const svgPattern = (svg: string, id: string): string => {
+      const at = svg.indexOf(`<pattern id="${id}" `);
+      expect(at, `the SVG defines ${id}`).toBeGreaterThanOrEqual(0);
+      return svg.slice(at, svg.indexOf("</pattern>", at));
+    };
+    const attr = (markup: string, name: string): number => {
+      const at = markup.indexOf(` ${name}="`) + name.length + 3;
+      return Number(markup.slice(at, markup.indexOf('"', at)));
+    };
+    /** The marks a `<pattern>` draws: every element but a filled base rectangle. */
+    const svgMarks = (p: string): number =>
+      p.split(/<(?:line|circle|path) /).length -
+      1 +
+      p
+        .split("<rect ")
+        .slice(1)
+        .filter((r) => / stroke="/.test(r.slice(0, r.indexOf(">")))).length;
+    /** The marks a PDF cell draws: one stroke or fill operator each. */
+    const pdfMarks = (cell: string): number => cell.split("\n").filter((l) => l === "S" || l === "f").length;
+    /** The hatches the PDF fills with a pattern, in the order it paints them (pass by pass). */
+    const patterned = (s: Scene): SceneNode[] =>
+      RENDER_PASSES.flatMap((pass) =>
+        s.nodes.filter(
+          (n) =>
+            n.layer === pass &&
+            n.prim.t === "hatch" &&
+            n.paint.fill?.startsWith("url(#") === true &&
+            (isGroundSurfacePattern(n) || n.layer === "annotations"),
+        ),
+      );
+
+    it("the issue's sheet: the three swatches are three different patterns, the bays and the aisle two", async () => {
+      const s = parking();
+      expect(s.sheet?.denom, "the plan auto-fits A3 at 1:500").toBe(500);
+      const swatches = s.nodes.filter((n) => n.layer === "annotations" && n.prim.t === "hatch");
+      expect(swatches.map((n) => (n.prim as { material: string }).material)).toEqual(["paving", "poche", "tarmac"]);
+      const ground = s.nodes.filter(isGroundSurfacePattern);
+      expect(ground.length, "the bays, the strip and the aisle").toBeGreaterThan(0);
+
+      const pdf = await toPdf(s);
+      const ops = pageOps(pdf);
+      const paints = patternPaints(ops);
+      expect(paints.length, "one pattern paint per ground surface and per swatch").toBe(
+        ground.length + swatches.length,
+      );
+      const cells = tilingPatterns(pdf);
+      // The swatches are painted last, on the annotation pass, in row order.
+      const named = paints.slice(-swatches.length);
+      expect(new Set(named).size, "three swatches, three patterns").toBe(3);
+      expect(new Set(named.map((n) => cells.get(n)!.cell)).size, "…of three different cells").toBe(3);
+      // Paving and tarmac on the plan: one pattern each, and not the same one.
+      const kinds = new Set(ground.map((n) => (n.prim as { material: string }).material));
+      expect(new Set(paints.slice(0, ground.length)).size).toBe(kinds.size);
+      expect(kinds.size).toBe(2);
+      // Only the poché swatch keeps the flat base (under its stripes), beside the walls' own poché.
+      const walls = s.nodes.filter((n) => n.layer === "wallFill" && n.prim.t === "hatch").length;
+      expect(walls).toBeGreaterThan(0);
+      expect(fills(ops, s.theme.pocheBase)).toBe(walls + 1);
+      // Deterministic, patterns and all.
+      expect(pdfBytes(await toPdf(parking()))).toBe(pdfBytes(pdf));
+    });
+
+    it("a ground surface's pattern stops short of the labels in it, as the SVG's knock-out does", async () => {
+      const s = parking();
+      const masked = [...knockoutMasks(s.nodes, "t").maskOf.keys()].filter(isGroundSurfacePattern);
+      expect(masked.length, "the bay names and areas stand in their bays").toBeGreaterThan(0);
+      const ops = pageOps(await toPdf(s));
+      // One even-odd clip (the mask's frame less its holes) per knocked-out surface.
+      expect(ops.split("\nW* n\n").length - 1).toBe(masked.length);
+    });
+
+    it("draws each cell in page points, so its matrix keeps its precision on a 1:500 sheet", async () => {
+      // pdfkit writes a pattern's /Matrix to five decimals. In drawing units at 1:500 that is
+      // 0.00567 (three figures), and the tiling would drift across the sheet.
+      const cells = tilingPatterns(await toPdf(parking()));
+      expect(cells.size).toBeGreaterThan(0);
+      for (const [name, { matrix }] of cells) expect(Math.hypot(matrix[0]!, matrix[1]!), name).toBeCloseTo(1, 4);
+    });
+
+    it("a pattern ink pdfkit cannot write keeps the stand-in instead of failing the export", async () => {
+      // pdfkit throws on a pattern colour it cannot read; a flat fill of that colour it skips.
+      const src = (ink: string) =>
+        `plan "C" {\n  paper A3 landscape\n  scale 1:100\n  legend\n  theme { pocheHatch: "${ink}" }\n` +
+        `  wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\n` +
+        `  outdoor paving at (0,6000) size 4000x3000\n}`;
+      const odd = planOf(src("rgb(10,20,30)"));
+      expect(odd.theme.pocheHatch).toBe("rgb(10,20,30)");
+      expect(patternPaints(pageOps(await toPdf(odd)))).toEqual([]);
+      // The same plan with a hex ink paints the surface and both swatches.
+      expect(patternPaints(pageOps(await toPdf(planOf(src("#0a141e")))))).toHaveLength(3);
+    });
+
+    it("every material's cell is its SVG <pattern>: the tile, the turn, one PDF mark per SVG mark", async () => {
+      const at = (i: number, row: number) => `(${i * 3000},${row * 3000})`;
+      const src = [
+        `plan "Every pattern" {`,
+        `  paper A1 landscape`,
+        `  scale 1:100`,
+        `  legend`,
+        ...KNOWN_MATERIALS.map(
+          (m, i) => `  wall partition thickness 200 material ${m} { ${at(i, 0)} (${i * 3000},2000) }`,
+        ),
+        ...FLOOR_MATERIALS.map((m, i) => `  room id=f${i} at ${at(i, 1)} size 2000x2000 label "F${i}" floor ${m}`),
+        ...OUTDOOR_KINDS.filter((k) => groundMaterial(k) !== null).map(
+          (k, i) => `  outdoor ${k} at ${at(i, 2)} size 2000x2000`,
+        ),
+        `}`,
+      ].join("\n");
+      const { svg, scene: s, errors } = compile(src, { noCache: true });
+      expect(errors).toEqual([]);
+      const pdf = await toPdf(s!);
+      const paints = patternPaints(pageOps(pdf));
+      const cells = tilingPatterns(pdf);
+      // A pattern with no mark (a solid `none` wall's base alone) is painted flat, never as a pattern.
+      const nodes = patterned(s!).filter((n) => svgMarks(svgPattern(svg, n.paint.fill!.slice(5, -1))) > 0);
+      expect(paints).toHaveLength(nodes.length);
+      const unit = 72 / 25.4 / s!.sheet!.denom;
+      const drawn = new Set<string>();
+      nodes.forEach((n, i) => {
+        const id = n.paint.fill!.slice(5, -1);
+        const p = svgPattern(svg, id);
+        const { bbox, matrix, cell } = cells.get(paints[i]!)!;
+        const m = unit * ((n.prim as { zoom?: number }).zoom ?? 1);
+        expect(bbox[2]! / (attr(p, "width") * m), id).toBeCloseTo(1, 5);
+        expect(bbox[3]! / (attr(p, "height") * m), id).toBeCloseTo(1, 5);
+        expect(pdfMarks(cell), id).toBe(svgMarks(p));
+        // The turn: the page's flip times `rotate(a)` is [cos a, -sin a, -sin a, -cos a].
+        const turn = p.includes("patternTransform") ? Number(/rotate\(([-\d.]+)\)/.exec(p)![1]) : 0;
+        expect((Math.atan2(-matrix[1]!, matrix[0]!) * 180) / Math.PI, id).toBeCloseTo(turn, 2);
+        drawn.add((n.prim as { material: string }).material);
+      });
+      // Non-vacuity: every material with marks went through the reader, on a swatch at least.
+      for (const m of new Set([...KNOWN_MATERIALS, ...FLOOR_MATERIALS, ...GROUND_MATERIALS])) {
+        const node = s!.nodes.find(
+          (n) => n.prim.t === "hatch" && n.prim.material === m && n.paint.fill?.startsWith("url(#"),
+        );
+        expect(node, `the fixture draws ${m}`).toBeDefined();
+        if (svgMarks(svgPattern(svg, node!.paint.fill!.slice(5, -1))) > 0) expect(drawn, m).toContain(m);
+      }
     });
   });
 });
