@@ -146,10 +146,10 @@ interface GroundSpec {
   layer: string;
   walkable: boolean;
   /**
-   * The legend swatch's flat stand-ins for its pattern (a PDF fill, the swatch's own frame) show
-   * the tint instead of covering it or leaving it out ({@link groundTintUnder}, card RM8.7b). Only
-   * the two kinds card RM8.7 added: an older kind's swatch keeps a poché-base fill in a PDF and no
-   * tint under it. On the plan every kind's tint shows in a PDF ({@link isGroundSurfacePattern}).
+   * The legend swatch shows the tint under its pattern: the swatch's frame takes it as its fill
+   * ({@link groundTintUnder}, card RM8.7b). Only the two kinds card RM8.7 added: an older kind's
+   * swatch has no tint under its pattern. The PDF draws every kind's pattern, on the plan over its
+   * tint and in the swatch ({@link isGroundSurfacePattern}, card RM9.114 (2)).
    */
   keepsTint?: true;
 }
@@ -200,8 +200,9 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
 /**
  * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
  * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
- * CAD layer, so a backend with no pattern fills (the PDF) leaves its fill out and the tint shows,
- * rather than covering it with a flat poché base. Read off the node's shape, not its author: an
+ * CAD layer, so the PDF draws it as the SVG's pattern over that tint, and where it cannot (an ink or
+ * markup it cannot read) leaves its fill out and the tint shows, rather than covering it with a
+ * flat poché base. Read off the node's shape, not its author: an
  * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
  * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
  * pass), nor a room's `floor paving` (no ground CAD layer).

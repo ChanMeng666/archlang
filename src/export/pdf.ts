@@ -20,14 +20,17 @@
  * Page chrome (north arrow, scale bar, title block) is drawn with PDF-native
  * helpers to keep parity with the SVG output. This duplicates the chrome geometry
  * (also in `backends/svg.ts`) — a deliberate, bounded cost until chrome itself
- * moves into the Scene in a later phase. Hatch patterns are SVG-specific, so
- * poché regions fill with the solid poché base colour in PDF: a `hatch` is the same
- * multi-loop nonzero path a `region` is, so both share one `case` in {@link drawNode}
- * and `fillColor` collapses the `url(#…)` pattern ref to {@link Theme.pocheBase}. A pattern
- * whose colour underneath shows instead draws no fill, so that colour shows: an `outdoor`
- * surface's pattern over its tint (`isGroundSurfacePattern`, `src/elements/outdoor.ts`), and
- * `tintUnderPattern` (`src/sheet-tables.ts`: a floor's `rendered` wash, a `sand` or `soil`
- * ground's tint, on the plan and in the legend swatch).
+ * moves into the Scene in a later phase. A `hatch` is the same multi-loop nonzero path a
+ * `region` is, so both share one `case` in {@link drawNode}. Two kinds of hatch draw the very
+ * pattern the SVG `<defs>` carries, as a PDF tiling pattern read back from the same builder
+ * (`hatchPattern`, `src/hatches.ts`; {@link patternCell}): an `outdoor` surface's pattern over its
+ * tint (`isGroundSurfacePattern`, `src/elements/outdoor.ts`), stopped short of the labels in it as
+ * the SVG's knock-out stops it ({@link knockoutMasks}), and every legend swatch, re-framed as the
+ * SVG frames it (card RM9.114 (2): at 1:500 the flat stand-in made the paving, poché and tarmac
+ * swatches one colour). Every other pattern keeps a flat stand-in: `fillColor` collapses the
+ * `url(#…)` ref to {@link Theme.pocheBase} (the walls' poché, a room's `floor`), except where
+ * `tintUnderPattern` (`src/sheet-tables.ts`: a floor's `rendered` wash) names a colour underneath,
+ * which then shows with no fill over it.
  * The `wallFill` layer is exactly one `hatch` primitive, so a switch with no `hatch`
  * case draws every wall hollow; the `default` below is an exhaustiveness guard so a
  * new `ScenePrim` cannot be dropped that silent way.
@@ -64,6 +67,9 @@ import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } fro
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "../elements/outdoor.js";
+import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
+import { fmt2, fmt4 } from "../num-format.js";
+import { knockoutMasks } from "../backends/svg.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -132,6 +138,360 @@ function applyPaint(doc: any, paint: Paint, theme: Theme): void {
   else doc.stroke();
 }
 
+// ---------------------------------------------------------------------------
+// Pattern fills (card RM9.114 (2)): the SVG's `<pattern>` markup, read back as PDF tiling patterns.
+
+/**
+ * One `hatchPattern` tile read back as a PDF tiling-pattern cell. Every builder in `src/hatches.ts`
+ * paints a wall material's tile with its base first and draws every mark in the one line colour
+ * (`HatchCtx.line`), so the cell is an UNCOLOURED tiling pattern (pdfkit's `PaintType 2`) of the
+ * marks, painted in `ink`, over a flat fill of `base`. `rotate` is the `<pattern>`'s
+ * `patternTransform`. Coordinates are the tile's, +y down as the SVG's are, scaled to page points.
+ */
+interface PatternCell {
+  /** The tile's size, in the cell's units. */
+  w: number;
+  h: number;
+  rotate: number;
+  /** The colour of the full-tile base rectangle, or null when the tile paints none. */
+  base: string | null;
+  /** The one colour every mark is drawn in, or null when the tile draws no mark. */
+  ink: string | null;
+  /** The marks as PDF path operators, each stroked or filled. */
+  ops: string;
+}
+
+/** The `name="value"` attributes in one tag's text. */
+function attrsOf(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of text.matchAll(/([\w-]+)="([^"]*)"/g)) out[m[1]!] = m[2]!;
+  return out;
+}
+
+/** How a pattern cell prints a tile coordinate: scaled into the cell's units, to 4 decimals. */
+type CellNum = (n: number) => string;
+
+/** A Bézier quarter circle's control distance, as a fraction of the radius. */
+const KAPPA = (4 / 3) * (Math.SQRT2 - 1);
+
+/** A closed circle as four cubic Béziers (PDF has no circle operator). */
+function circleOps(num: CellNum, cx: number, cy: number, r: number): string {
+  const k = r * KAPPA;
+  return [
+    `${num(cx + r)} ${num(cy)} m`,
+    `${num(cx + r)} ${num(cy + k)} ${num(cx + k)} ${num(cy + r)} ${num(cx)} ${num(cy + r)} c`,
+    `${num(cx - k)} ${num(cy + r)} ${num(cx - r)} ${num(cy + k)} ${num(cx - r)} ${num(cy)} c`,
+    `${num(cx - r)} ${num(cy - k)} ${num(cx - k)} ${num(cy - r)} ${num(cx)} ${num(cy - r)} c`,
+    `${num(cx + k)} ${num(cy - r)} ${num(cx + r)} ${num(cy - k)} ${num(cx + r)} ${num(cy)} c`,
+    "h",
+  ].join("\n");
+}
+
+const isCommand = (t: string): boolean => /^[A-Za-z]$/.test(t);
+
+/**
+ * SVG path data as PDF path operators: the commands the pattern builders write (`M`, `L`, `h`,
+ * `v`, `Z`, `q`) and their other-case forms. A quadratic becomes the cubic of the same curve.
+ */
+function pathDataOps(num: CellNum, d: string): string {
+  const tokens = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
+  const out: string[] = [];
+  let i = 0;
+  let cmd = "";
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  const next = (): number => {
+    const t = tokens[i++];
+    if (t === undefined || isCommand(t)) throw new Error(`PDF export: malformed pattern path "${d}"`);
+    return Number(t);
+  };
+  while (i < tokens.length) {
+    if (isCommand(tokens[i]!)) cmd = tokens[i++]!;
+    if (cmd === "Z" || cmd === "z") {
+      out.push("h");
+      x = sx;
+      y = sy;
+      cmd = "";
+      continue;
+    }
+    const rel = cmd === cmd.toLowerCase();
+    const ox = rel ? x : 0;
+    const oy = rel ? y : 0;
+    switch (cmd.toUpperCase()) {
+      case "M":
+        x = ox + next();
+        y = oy + next();
+        sx = x;
+        sy = y;
+        out.push(`${num(x)} ${num(y)} m`);
+        // Further pairs after a moveto are linetos (SVG 1.1, 8.3.2).
+        cmd = rel ? "l" : "L";
+        break;
+      case "L":
+        x = ox + next();
+        y = oy + next();
+        out.push(`${num(x)} ${num(y)} l`);
+        break;
+      case "H":
+        x = ox + next();
+        out.push(`${num(x)} ${num(y)} l`);
+        break;
+      case "V":
+        y = oy + next();
+        out.push(`${num(x)} ${num(y)} l`);
+        break;
+      case "Q": {
+        const qx = ox + next();
+        const qy = oy + next();
+        const ex = ox + next();
+        const ey = oy + next();
+        const c1x = x + ((qx - x) * 2) / 3;
+        const c1y = y + ((qy - y) * 2) / 3;
+        const c2x = ex + ((qx - ex) * 2) / 3;
+        const c2y = ey + ((qy - ey) * 2) / 3;
+        out.push(`${num(c1x)} ${num(c1y)} ${num(c2x)} ${num(c2y)} ${num(ex)} ${num(ey)} c`);
+        x = ex;
+        y = ey;
+        break;
+      }
+      default:
+        throw new Error(`PDF export: pattern path command "${cmd}" has no PDF form`);
+    }
+  }
+  return out.join("\n");
+}
+
+/**
+ * Read one `<pattern>` from `hatchPattern` back as a {@link PatternCell}. The markup is the
+ * builders' own small vocabulary (`rect`, `line`, `circle`, `path`); anything outside it, a second
+ * mark colour or a base that is not the whole tile throws. {@link drawPatterned} catches that and
+ * keeps the flat stand-in (a hand-built Scene's theme string can break the markup), and the PDF
+ * suite's sweep over every material counts the pattern paints, so a new builder that outgrows this
+ * reader fails there instead of quietly printing flat.
+ * Every length is multiplied by `unit`, the page points one tile unit spans, so the cell is in
+ * page points (see {@link drawPatterned}).
+ */
+function patternCell(markup: string, unit: number): PatternCell {
+  const num: CellNum = (n) => fmt4(n * unit);
+  const open = markup.indexOf(">");
+  const head = attrsOf(markup.slice(0, open));
+  const w = Number(head.width);
+  const h = Number(head.height);
+  const turn = head.patternTransform;
+  const rotate = turn === undefined ? 0 : Number(turn.slice("rotate(".length, -1));
+  if (!(w > 0 && h > 0 && Number.isFinite(rotate)) || (turn !== undefined && !turn.startsWith("rotate(")))
+    throw new Error(`PDF export: unreadable pattern ${markup.slice(0, open + 1)}`);
+  let base: string | null = null;
+  let ink: string | null = null;
+  const ops: string[] = ["4 M"]; // SVG's default mitre limit, as `applyPaint` sets for the page
+  const inkOf = (colour: string): void => {
+    if (ink !== null && ink !== colour)
+      throw new Error(`PDF export: a pattern drawn in two colours (${ink}, ${colour})`);
+    ink = colour;
+  };
+  for (const m of markup.slice(open + 1).matchAll(/<(\w+) ([^>]*)>/g)) {
+    const tag = m[1]!;
+    const a = attrsOf(m[2]!);
+    const filled = a.fill !== undefined && a.fill !== "none";
+    const stroked = a.stroke !== undefined && a.stroke !== "none";
+    let shape: string;
+    switch (tag) {
+      case "rect": {
+        const x = Number(a.x ?? 0);
+        const y = Number(a.y ?? 0);
+        const rw = Number(a.width);
+        const rh = Number(a.height);
+        if (filled && !stroked) {
+          if (base !== null || x !== 0 || y !== 0 || rw !== w || rh !== h)
+            throw new Error(`PDF export: a filled pattern rect that is not the tile's base (${m[0]})`);
+          base = a.fill!;
+          continue;
+        }
+        shape = `${num(x)} ${num(y)} ${num(rw)} ${num(rh)} re`;
+        break;
+      }
+      case "line":
+        shape = `${num(Number(a.x1))} ${num(Number(a.y1))} m\n${num(Number(a.x2))} ${num(Number(a.y2))} l`;
+        break;
+      case "circle":
+        shape = circleOps(num, Number(a.cx), Number(a.cy), Number(a.r));
+        break;
+      case "path":
+        shape = pathDataOps(num, a.d ?? "");
+        break;
+      default:
+        throw new Error(`PDF export: pattern element <${tag}> has no PDF form`);
+    }
+    if (filled && stroked) throw new Error(`PDF export: a pattern mark both filled and stroked (${m[0]})`);
+    if (filled) {
+      inkOf(a.fill!);
+      ops.push(shape, "f");
+    } else if (stroked) {
+      inkOf(a.stroke!);
+      ops.push(`${num(Number(a["stroke-width"] ?? 1))} w`, shape, "S");
+    }
+  }
+  return { w: w * unit, h: h * unit, rotate, base, ink, ops: ops.join("\n") };
+}
+
+/** A colour pdfkit reads as a pattern's paint without a name table: `#rgb` or `#rrggbb`. */
+const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** What {@link drawPatterned} reads, built once per {@link toPdf}. */
+interface PatternCtx {
+  /** The specs the SVG `<defs>` draws, by the id their `url(#…)` names (the first of an id wins). */
+  specs: Map<string, HatchSpec>;
+  /** The builders' context, as `backends/svg.ts` passes it. */
+  hatchCtx: Parameters<typeof hatchPattern>[1];
+  /** Page points per drawing unit: the scale {@link toPdf} maps the Scene to the page with. */
+  unit: number;
+  /** Cells and their pdfkit pattern objects, by id and frame: a pattern's matrix is the CTM at its
+   *  first use. A null cell is markup the reader refused: that hatch keeps its stand-in. */
+  cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
+  /** A ground surface's knock-out: one clip path per label box, each the mask's frame and that box. */
+  holes: Map<SceneNode, string[]>;
+}
+
+function patternCtx(scene: Scene, unit: number): PatternCtx {
+  const specs = new Map<string, HatchSpec>();
+  for (const h of scene.hatches) if (!specs.has(hatchId(h))) specs.set(hatchId(h), h);
+  const { theme, sizes } = scene;
+  return {
+    specs,
+    hatchCtx: {
+      fmt: fmt2,
+      gap: sizes.hatchGap,
+      thin: sizes.thin,
+      base: theme.pocheBase,
+      line: theme.pocheHatch,
+    },
+    unit,
+    cells: new Map(),
+    holes: knockouts(scene),
+  };
+}
+
+/**
+ * The SVG's knock-out (`knockoutMasks`, card SR7.37), read back from its `<mask>`s: for each floor
+ * hatch a label stands in, one path per black hole of the mask, the mask's white frame with that
+ * hole in it. An even-odd clip of one such path is "the frame less that hole"; the clips applied one
+ * after another intersect, so together they leave "the frame less the UNION of the holes", as the
+ * mask does. (One even-odd path of the frame and every hole would count a point under two
+ * overlapping holes as inside again, and the label boxes of a wrapped name or a name over its area
+ * figure always overlap.) The SVG draws an axonometric without it.
+ */
+function knockouts(scene: Scene): Map<SceneNode, string[]> {
+  const out = new Map<SceneNode, string[]>();
+  if (scene.view) return out;
+  const { defs, maskOf } = knockoutMasks(scene.nodes, "pdf");
+  for (const [node, id] of maskOf) {
+    const at = defs.indexOf(`<mask id="${id}"`);
+    if (at < 0) continue;
+    const body = defs.slice(at, defs.indexOf("</mask>", at));
+    const rectAt = body.indexOf("<rect ");
+    const r = attrsOf(body.slice(rectAt, body.indexOf(">", rectAt)));
+    const pathAt = body.indexOf("<path ");
+    const holes = attrsOf(body.slice(pathAt, body.indexOf(">", pathAt))).d;
+    if (rectAt < 0 || pathAt < 0 || holes === undefined) continue;
+    const frame = `M ${r.x} ${r.y} h ${r.width} v ${r.height} h ${-Number(r.width)} Z`;
+    // Each hole is one closed `M … Z` run of the mask's path.
+    const each = holes.split("M ").filter((h) => h.trim() !== "");
+    out.set(
+      node,
+      each.map((h) => `${frame} M ${h.trim()}`),
+    );
+  }
+  return out;
+}
+
+/**
+ * Fill a hatch with its pattern, as `backends/svg.ts` draws it: the tile's base first (a wall
+ * material's), then its marks, re-framed for a legend swatch (`origin`/`zoom`, the SVG's
+ * `<path transform>`), turned by the pattern's `patternTransform` and stopped short of the labels
+ * the SVG's knock-out spares. Returns false and draws nothing for a `url(#…)` the Scene's
+ * `hatches` do not carry (a hand-built Scene), for markup the reader refuses and for an ink pdfkit
+ * cannot write; that hatch then keeps its flat stand-in.
+ */
+function drawPatterned(doc: any, node: SceneNode, theme: Theme, pats: PatternCtx): boolean {
+  const { prim, paint } = node;
+  if (prim.t !== "hatch") return false;
+  const fill = paint.fill ?? "";
+  const id = fill.startsWith("url(#") && fill.endsWith(")") ? fill.slice(5, -1) : "";
+  const spec = pats.specs.get(id);
+  if (spec === undefined) return false;
+  const o = prim.origin ?? { x: 0, y: 0 };
+  const z = prim.zoom ?? 1;
+  // The cell is drawn in page points, `m` to a tile unit: a pattern's matrix is the CTM at its first
+  // use, and pdfkit writes it to five decimals, which at a sheet's scale (1:500 is 0.00567 pt a
+  // unit) would leave three significant figures and let the tiling drift across the page.
+  const m = pats.unit * z;
+  const key = `${id}|${o.x},${o.y},${z}`;
+  let entry = pats.cells.get(key);
+  if (entry === undefined) {
+    let cell: PatternCell | null;
+    try {
+      cell = patternCell(hatchPattern(spec, pats.hatchCtx), m);
+    } catch {
+      // A theme string with a quote in it (a hand-built Scene's) can break the markup: `main`
+      // drew this hatch flat, and so does this.
+      cell = null;
+    }
+    entry = { cell };
+    pats.cells.set(key, entry);
+  }
+  const { cell } = entry;
+  if (cell === null) return false;
+  // A pattern's colour must be one pdfkit can write, or `fill` throws; a theme colour it cannot
+  // read (`rgb(…)`) keeps the stand-in, as every other fill of that colour does.
+  if (cell.ink !== null && !HEX_COLOUR.test(cell.ink)) return false;
+  const ring = regionPath(prim.region);
+  if (cell.base !== null) {
+    doc.path(ring);
+    applyPaint(doc, { ...paint, fill: cell.base, stroke: "none" }, theme);
+  }
+  if (cell.ink !== null) {
+    doc.save();
+    // The region is clipped in drawing space, less the label knock-out (one clip per hole, see
+    // `knockouts`); then a box covering it is filled in the pattern's frame: the SVG's swatch frame
+    // (`translate(origin) scale(zoom)`), the pattern's own turn, and the cell's points. The frame's
+    // inverse carries the region's points into it.
+    doc.path(ring).clip();
+    for (const hole of pats.holes.get(node) ?? []) doc.path(hole).clip("even-odd");
+    doc.transform(z, 0, 0, z, o.x, o.y);
+    if (cell.rotate !== 0) doc.rotate(cell.rotate);
+    doc.transform(1 / m, 0, 0, 1 / m, 0, 0);
+    const rad = (cell.rotate * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const loop of prim.region) {
+      for (const p of loop) {
+        const u = (p.x - o.x) / z;
+        const v = (p.y - o.y) / z;
+        const lx = (u * cos + v * sin) * m;
+        const ly = (v * cos - u * sin) * m;
+        x0 = Math.min(x0, lx);
+        y0 = Math.min(y0, ly);
+        x1 = Math.max(x1, lx);
+        y1 = Math.max(y1, ly);
+      }
+    }
+    // A tile of slack: the clip, not this box, is the edge.
+    const pad = Math.max(cell.w, cell.h);
+    doc.rect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2);
+    entry.pdf ??= doc.pattern([0, 0, cell.w, cell.h], cell.w, cell.h, cell.ops);
+    doc.fill([entry.pdf, cell.ink]);
+    doc.restore();
+  }
+  if (paint.stroke && paint.stroke !== "none") {
+    doc.path(ring);
+    applyPaint(doc, { ...paint, fill: "none" }, theme);
+  }
+  return true;
+}
+
 /**
  * How {@link drawText} chooses a face. `pick` is `null` on every render whose text Roboto
  * fully covers — then no `doc.font` call is made at all, which is what keeps a plan with
@@ -194,7 +554,7 @@ function drawText(
   }
 }
 
-function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx): void {
+function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: PatternCtx | null): void {
   const { prim, paint } = node;
   switch (prim.t) {
     case "polygon":
@@ -205,14 +565,27 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx): void {
       doc.moveTo(prim.a.x, prim.a.y).lineTo(prim.b.x, prim.b.y);
       applyPaint(doc, paint, theme);
       break;
-    // A hatch IS a region — the same closed loops under the same nonzero fill rule.
-    // The only difference is its `paint.fill`, an SVG `url(#pattern)` ref that PDF has
-    // no equivalent of, and `fillColor` already collapses that to the solid poché base.
+    // A hatch IS a region — the same closed loops under the same nonzero fill rule. The
+    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a ground surface's
+    // and a legend swatch's are drawn as that pattern (`drawPatterned`), and every other
+    // one falls to the flat stand-in `fillColor` collapses it to (the solid poché base).
     // So they share one path rather than growing a second copy of `regionPath`.
     case "region":
     case "hatch": {
-      // Except a pattern whose colour underneath a stand-in shows instead: an `outdoor` surface's
-      // own pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
+      // An `outdoor` surface's pattern and a legend swatch draw the SVG's own pattern (card
+      // RM9.114 (2)). One `drawPatterned` declines (a Scene whose `hatches` lack the id, markup
+      // the reader refuses, an ink pdfkit cannot write) falls through to the stand-ins below.
+      if (
+        pats !== null &&
+        prim.t === "hatch" &&
+        paint.fill?.startsWith("url(") === true &&
+        (isGroundSurfacePattern(node) || node.layer === "annotations") &&
+        drawPatterned(doc, node, theme, pats)
+      )
+        break;
+      // The stand-ins: a room's `floor`, the walls' poché, and any pattern `drawPatterned`
+      // declined. A pattern whose colour underneath shows instead: an `outdoor` surface's own
+      // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
       // (card RM8.7b: a room's `rendered` wash, a `sand` or `soil` ground's tint, the legend swatch
       // included). The poché-base flat fill would cover it, so the pattern's fill is dropped, its
       // stroke (if any) kept, and with no stroke nothing is drawn. Every other pattern keeps its
@@ -352,8 +725,9 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   doc.rect(vbX, vbY, W, H).fill(theme.bg);
 
   // Element/wall primitives, bucketed by layer (deterministic draw order).
+  const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
-    for (const node of scene.nodes) if (node.layer === pass) drawNode(doc, node, theme, ctx);
+    for (const node of scene.nodes) if (node.layer === pass) drawNode(doc, node, theme, ctx, pats);
   }
 
   drawChrome(doc, scene, ctx);
@@ -381,8 +755,9 @@ function collectTexts(scene: Scene): string[] {
       get: () => () => recorder,
     },
   );
+  // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
   for (const pass of RENDER_PASSES) {
-    for (const node of scene.nodes) if (node.layer === pass) drawNode(recorder, node, scene.theme, ctx);
+    for (const node of scene.nodes) if (node.layer === pass) drawNode(recorder, node, scene.theme, ctx, null);
   }
   drawChrome(recorder, scene, ctx);
   return record;
