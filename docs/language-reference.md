@@ -1054,7 +1054,7 @@ band on the side it names, along that face: one wall thickness wide (from half a
 thicknesses off the centreline), the `soil` pattern over the soil tint, at most one band per wall
 edge, straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
 stop where they are as far from both edges, the mitre between two straight edges, however sharp the
-corner, so neither reaches onto the other edge's earth-free side. A straight edge too short for its
+corner short of an exact 180° return (below), so neither reaches onto the other edge's earth-free side. A straight edge too short for its
 band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts
 close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner
 and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
