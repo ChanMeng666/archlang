@@ -384,6 +384,14 @@ after 1.70.0.
 
 ### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
 
+The [external join experiment](https://github.com/LB-Mike/archlang/commit/f8b6be8a0ab5c28861a6de628eac3e3cee2bd6ed)
+changed the SVGs of classroom-block, hillside-villa, materials, remodel and townhouse.
+Use these cases to distinguish T clipping from free ends, angled corners and ownership of
+overlapping areas. Compare a bend with two joined walls, including DXF, demolition outlines
+and work bounds. The experiment changes free ends and skips curved junctions. RM-D143
+governs FS.1.
+
+
 RM-D143 left these out of FS.1. At an L corner of unequal walls, at a collinear thickness change and
 where several wall ends meet, a thicker wall's square cap stands past the thinner wall's face:
 `materials`' `p_spine` (150 mm) at (12000,5800) pokes 25 mm into `r_wc` past `p_wc_n` and leaves a
