@@ -11,14 +11,18 @@
 
 ## 2. 下一步（按车道）
 
+**2026-12-13 外部编辑器与交付。** 复测记录见相邻研究库的 Dated roadmap evidence 表（2026-12-12 Fork inventory）。[编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 已用 `annotate` 和 Plan JSON 的 `dims`，在等 PS4.10。12 日基线中 `describe()` 读到 1 条约束，Plan JSON 报 `droppedKeeps: 1`。建议用同一幅图验证选中约束、定位两端和交接后辨认对象。斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。两条实验分支服务同一编辑器。
+
+[墙端实验](https://github.com/LB-Mike/archlang/commit/f8b6be8a0ab5c28861a6de628eac3e3cee2bd6ed) 对父版本 `a35c42a5` 的 38 图均可编译，5 张 SVG 改变，`describe` 和 `lint` 各 38 份相同。中心线长 3000 mm、厚 200 mm 的自由墙外轮廓沿长向从 3200 变成 3000 mm。FS.1 按 RM-D143 处理 T 接头，其余见 [FS.4](../../backlog.md)。剖面下游请保留楼板缺测标记；地区化图元先分别核对用途和规则适用性。以上均为研究建议，排期见 v3 §3。
+
 **首次使用（2026-12-11）。** [PS-F1](cards.md#ps-f1) 已有[入口清单、代理计时和真人记录表](../public-surfaces/first-use.md)。代理知道操作路径，12 条路径均能改尺寸、从错误恢复、重开分享链接并撤销。真人样本为 0。先核对入口是否变化，保留原对照。得到观察授权后，记录新访客第一次误读和卡住的位置，完成原任务后再做下段的读图追问。只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。排期见 [v3](v3.md) §3。
 
-**SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。RM9.46 提供面积字段后做 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
+**SVG 与改图解释（[RM-D195](rulings.md#rm-d195)）。** 下一步在原走查完成后问读者如何判断连带变化，并按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 普通图、配色图和旧图的实际隔离。先记录受影响的宿主，别从合成样例推断线上受影响。按 [v3 §3](v3.md#svg-work) 取卡。[RM9.46 的面积字段已合并](https://github.com/ChanMeng666/archlang/pull/1428)，可接续 [RM9.49](cards.md#rm9-49)，不等通用差异命令。调序、换铰侧、移门和吸附的反例归 RM2.2。[RM9.49a](cards.md#rm9-49a) 仍需读者误判的证据。
 
 **2026-12-10/11 恢复点。** 1.74.0 已发布（§3）。下次发布等所有者另行决定。eval 暂不复测（RM-D185），ArchCanvas 的核心升级仍由所有者暂缓。
 
 - 独立社区包 `archlang-mep` 的静态样图已上 README、文档首页、扩展页与 playground（#1373，RM-D184）。夜间兼容哨兵已落地（#1374，RM9.70、RM-D186）。发布检查读取提示性结果。只按包的最新发布版计算连续不兼容，超过 30 天或作者放弃维护时按 RM-D186 派生接管。
-- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。PR #1381 已合入 `main`，第二轮要求一处 `arch fmt` 修改，等贡献者推送后再复核。
+- #1323 的贡献者已确认放线、提供两房样图并接受原生 PDF 平涂。RM-D192 定了洞口铺板条件，见[地板纵缝设计稿](design/floor-boards.md)。#1369 为 RM9.68 在 spec 留了 150 个 UTF-16 码元，测试守住余量。贡献者的实现是 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，可由维护者推送）。独立复核后已[要求修改](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6290402345)六项：同一行两条语句的解析回退与 `fmt` 往返、原点和派生基点超出 `MODEL_RANGE_MM`、按各后端打印精度为零的节距、密度扫描未计步、DXF 图例样块可能无缝线、发布的 schema 未写 `floor` 与 `floor_boards` 互斥。洞口做法被接受：各房间铺满自己的轴线框，相同铺法在墙轴处相接，与所有地面填充现状一致。2026-12-13 核对：贡献分支已同步上游，PR #1381 仍开放（头部 `51645e39`）。第二轮确认前六项修复，仍要求修改一处 `archlang fmt` 行为，待新提交后复核。
 - README 首图已换成主页同款动图（#1378，RM-D187），文件与 ChanMeng666 的 `public/cards/archlang.svg` 逐字节相同。主页卡片重新生成后，须把新文件复制到 `.github/readme/card.svg`，并同步 README 的 alt 文字。PS-D8 的 220 KB / 24 s 预算对这张图已取消，主页卡片自己的 619 KiB 上限仍然有效。
 - #1370 坡屋顶已分诊（#1379、#1380、#1386）。所有者裁定 RM-D188 收窄修订了铁律：平面上的净高分界线和房间表的分段面积只在显式选用时出现，默认输出逐字节不变；RM-D189 定了 WoFlV 计入面积的来源。开发卡是 RM9.71–RM9.78，从 RM9.71 实测剖面开始，等报告人回复。
 - `AGENTS.md` 与 `CLAUDE.md` 合计正好 5,000 字节，已到上限。以后加任何字，都要先删去同样多的字，并且不能删掉硬规则里的实义。
@@ -72,14 +76,12 @@
 
 **2026-12-02 3D 接缝一场：** 3D 预览里同饰面地板之间的接缝线、接缝处漏出的侧面、地板被洞口切开后的内部线已修（#1114，关键帧按 CI 重钉）；余项记为 backlog FS.1–FS.3（#1115）。FS.1（厚墙端头凸出薄墙外侧，平面与 3D 都有）由受托裁定 RM-D143 定为要改（`rulings.md` §6.56），范围限定为 T 形（端头落在另一道墙连续段内部），排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；L 角与多墙汇交处的同类凸出另记 FS.4（`decision`，FS.1 落地后再定）；FS.2、FS.3 是 `todo`，未排期。
 
-**开着的 issue 与它们的卡（2026-12-11 读，以 `gh issue list` 为准）。** 本轮无 issue 解决或关闭。请求全部合并进 `main` 或明确不做并说明理由后，留言再关。部分交付时留言并保持开着。PR 写 `Closes #n` 的，合并时自动关。
+**开着的 issue 与它们的卡（2026-12-11 读，以 `gh issue list` 为准）。** 12 月 13 日复查：同一地块的 [#1382](https://github.com/ChanMeng666/archlang/issues/1382#issuecomment-7649036771) 和 [#1383](https://github.com/ChanMeng666/archlang/issues/1383#issuecomment-7649037283) 已由报告人验收并关闭，详见 v3 §3。请求全部合并进 `main` 或明确不做并说明理由后，留言再关。部分交付时留言并保持开着。PR 写 `Closes #n` 的，合并时自动关。
 
 | issue | 卡 | 状态与关闭条件 |
 |---|---|---|
 | [#1370 坡屋顶下的净高与可用面积](https://github.com/ChanMeng666/archlang/issues/1370) | 已分诊，RM-D188，RM9.71–RM9.78；[英文设计稿](design/sloped-ceilings.md)、[DS13](../drawing-set/cards.md#ds13--band-envelopearchlang3d-sectionelevation--todo--68-日--opus--依赖-ds12)、[DS15](../drawing-set/cards.md#ds15--楼梯进剖面--todo--45-日--opus--依赖-ds12ds13)、[3D.4](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo) | 已[回复](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7589043361)报告人，请他提供同一房间改造前后的实测剖面，现在等报告人。WoFlV 计入面积由分析选项下的 `describe()` 提供（RM-D189）。先在上层和阁楼平面画 1 m、2 m 净高分界线，再按房间列分段面积和 WoFlV 计入面积。RM9.74 和 RM9.75 交付且报告人的实测样例通过验收后关闭。 |
-| [#1382 平面图显示路线](https://github.com/ChanMeng666/archlang/issues/1382) | RM9.79（RM-D190，DS16 首片） | 欢迎 PR。RM9.79 已合并（#1465），请报告人用自己的样例验收的评论已发；验收后关闭。 |
-| [#1383 按区列室外面积](https://github.com/ChanMeng666/archlang/issues/1383) | RM9.80（RM-D191），着色另见 RM9.80b | 欢迎 PR。RM9.80 已合并（#1464），请报告人用自己的样例验收的评论已发；验收后关闭。 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381) 已合入 `main`，第二轮要求一处 `arch fmt` 修改，等贡献者推送。PR 合并（`Closes #1323`）时关闭。 |
+| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192），贡献者 PR 驱动 | [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381) 仍开放，分支已同步上游。等贡献者按[第二轮评审](https://github.com/ChanMeng666/archlang/pull/1381#pullrequestreview-6307646331)修复格式化往返。PR 合并（`Closes #1323`）时关闭。 |
 | #1106 坡地车库（gerontec） | BW11、BW13（已做）、BW19、BW20（已做）；BW15 地形与挡土墙（RM-D204…RM-D209）；BW16 DXF 场地导入（设计稿，未开工） | BW15.1–BW15.5 已合并（#1476、#1479、#1482、#1488、#1490；BW15.3 的车库值与设计稿 §6 逐位相符），BW15.6 点高程停放（RM-D208）。BW16 落地或明确不做时关。 |
 | #681 `walls from rooms` 的墙段 | CRF1 → RM7.2（阶段 4） | RM7.2 合并时关 |
 | #405 德国图纸的缺口 | RM4.4（按触发），天窗见 RM9.78 | 清单其余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
