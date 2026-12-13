@@ -189,12 +189,19 @@ suite("read back from the SVG, the DXF and the PDF: the same segments and the so
     const s = sceneOf(SRC);
     const ops = pdfOps(await toPdf(s));
     const ring = "0 100 m\n4000 100 l\n4000 300 l\n0 300 l\nh\n";
-    // Drawn once: the outline fills and strokes it (`B`); the pattern has no flat stand-in over the tint.
-    expect(ops.split(ring)).toHaveLength(2);
+    // Drawn twice: the outline fills and strokes it (`B`), then the soil pattern is painted through
+    // it as a clip (card RM9.114 (2): a ground surface's PDF draws the SVG's pattern). No flat
+    // stand-in covers the tint.
+    expect(ops.split(ring)).toHaveLength(3);
     const after = ops.slice(ops.indexOf(ring) + ring.length, ops.indexOf("\nB\n", ops.indexOf(ring)));
     const rgb = (hex: string) => [1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
     expect(after).toContain(`${rgb(s.theme.paving)} scn`);
     expect(after).toContain(`${rgb(s.theme.outdoorStroke)} SCN`);
+    const clip = ops.indexOf(ring, ops.indexOf(ring) + ring.length) + ring.length;
+    expect(ops.slice(clip)).toMatch(/^W n\n/);
+    const painted = ops.slice(clip, ops.indexOf("\nQ\n", clip));
+    expect(painted).toMatch(/ \/P\d+ scn\nf$/);
+    expect(painted).not.toContain(`${rgb(s.theme.pocheBase)} scn`);
   });
 });
 
