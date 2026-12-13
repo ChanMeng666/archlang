@@ -5,7 +5,8 @@
 An automated operator could change a room and recover on all 12 specified paths.
 **No first-time visitors were observed.** Whether someone understands the drawing,
 discovers either edit control or can read the new dimension unaided remains open.
-There was no interface change, speed comparison or conversion experiment.
+The 11 December walkthrough covered the existing interface. Its timings describe
+the operator's actions. A separate performance experiment follows below.
 
 ## What to watch first
 
@@ -278,3 +279,28 @@ After the timed task, ask what changed, what stayed the same and how the visitor
 can tell. Record their answer separately. Distinguish finding the control and
 reading the label from interpreting the area, identifying an adjacent change
 or noticing a new check. A successful scripted edit cannot answer those questions.
+
+## First edit on the examples page
+
+On 12 December 2026, an offline experiment compared `879997dc9` with the same build
+plus the four-file change from `ac9416998`. It reused precomputed totals for
+exact matches to the 50 original sources. A new edit still called `describe()`.
+The change remains experimental. The measurements predate the subsequent core
+changes to ground and wall facts.
+
+Across eight alternating mobile pairs, following the link from `/start` to
+`/examples` took less main-thread time in every pair. The first digit change
+took longer in every pair (median paired difference +60 ms). That clock starts
+before selecting the digit and stops when automation reads the new SVG label.
+Direct cold and warm visits gave different results. The first analysis of
+edited text cost more in isolated probes. Selection, timer scheduling and the
+wait after the DOM update also varied.
+
+For a new comparison, pin both builds to one revision. Repeat the link journey,
+edit First Room from 4200 to 4600 mm, restore 4200, then go Back and Forward.
+Check the net area, drawn dimension and decoded playground link at each edit.
+Measure direct loads separately. Record the time to select the digit, the
+input event, analysis and visible result. A screenshot gives an upper bound
+on confirmation. The private archlang-lab index lists the raw observations
+under the 12 December first-edit study. If absent from the default checkout,
+use the lab's `git worktree list` to locate the performance handoff.
