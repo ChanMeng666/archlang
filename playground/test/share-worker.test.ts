@@ -16,6 +16,7 @@ import { encodePlanHash } from "../../src/cli/share-codec.mjs";
 import { encodeSrc } from "../src/share.js";
 import { makeShareWorker, PREVIEW_PER_PERIOD } from "../worker/app.js";
 import { EVENT_PER_PERIOD } from "../worker/event-core.js";
+import { LANDING_PER_PERIOD } from "../worker/landing-core.js";
 import {
   base62,
   decodePayload,
@@ -474,6 +475,7 @@ describe("the static paths stay the asset layer's", () => {
       RATE_SHARE: { limit: SHARE_PER_PERIOD, period: RATE_PERIOD_SECONDS },
       RATE_PREVIEW: { limit: PREVIEW_PER_PERIOD, period: RATE_PERIOD_SECONDS },
       RATE_EVENT: { limit: EVENT_PER_PERIOD, period: RATE_PERIOD_SECONDS },
+      RATE_LANDING: { limit: LANDING_PER_PERIOD, period: RATE_PERIOD_SECONDS },
     });
     const mcp = jsonc("packages/mcp-worker/wrangler.jsonc");
     const taken = (mcp.ratelimits as { namespace_id: string }[]).map((r) => r.namespace_id);
@@ -482,6 +484,7 @@ describe("the static paths stay the asset layer's", () => {
     expect(w.analytics_engine_datasets).toEqual([
       { binding: "SHARE_ANALYTICS", dataset: "archlang_share" },
       { binding: "EVENTS", dataset: "archlang_playground" },
+      { binding: "LANDINGS", dataset: "archlang_landing" },
     ]);
     expect(w.observability).toEqual({ enabled: true, logs: { enabled: true, invocation_logs: false } });
     expect(w.workers_dev).toBe(false);

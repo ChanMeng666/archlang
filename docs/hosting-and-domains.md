@@ -43,6 +43,7 @@ two entries.
 | `GET /s/<id>.png` | the 1200×630 card image (`og:image`): the plan as `compile()` draws it, rasterised by `@resvg/resvg-wasm` with the core's Roboto; edge-cached, `immutable` |
 | `GET /s/<unknown>` | a 404 HTML page linking to the playground |
 | `POST /api/event` | one page event (≤ 1 KiB, a name from the closed list in `playground/worker/event-core.ts`) → 204; anything else (a `contribute` or an `id` among it) 400, another site 403, over the rate 429, each writing nothing; a request with `Sec-GPC: 1` or `DNT: 1` gets 204 and writes nothing (ruling RM-D86) |
+| `GET /api/r/<ref>` | a counted landing: a `ref` listed in `playground/worker/landing-refs.ts` (rows `{ ref, to }`, one value added per PR) answers 302 to its row's `to`, a page on `https://archlang.uk` or the playground's front page `https://playground.archlang.uk/` (never another playground path, which could be this route or a short link), and writes one `LANDINGS` point (after the redirect has left, through `waitUntil`); any other `ref` answers 302 to `https://archlang.uk/` and writes nothing. The request never names the destination (its query is ignored), so there is no open redirect. `no-store`, `noindex`. A HEAD, a request with `Sec-GPC: 1` or `DNT: 1`, and an address over `RATE_LANDING` get the same 302 and write nothing; another method is 405 (ruling RM-D217) |
 
 | Binding | What |
 |---------|------|
@@ -53,6 +54,8 @@ two entries.
 | `SHARE_ANALYTICS` | Analytics Engine dataset `archlang_share`: one point per create and resolve, `[event, id, day]` |
 | `RATE_EVENT` | rate limit, `namespace_id` 2606: 120 page events per address per 60 s |
 | `EVENTS` | Analytics Engine dataset `archlang_playground`: one point per page event, `[event, outcome or format or link kind, codes, day]`, and one per contributed plan, `[contribute, id, codes, day]`, written by `POST /api/share`; index the event; created on the first write |
+| `RATE_LANDING` | rate limit, `namespace_id` 2607: 10 counted landings per address per 60 s; over it the redirect still answers, uncounted |
+| `LANDINGS` | Analytics Engine dataset `archlang_landing`: one point per counted landing, `[ref, human or bot, day]`, index the ref; `bot` is a best-effort guess from request headers (Cloudflare's verified-bot flag where present, a crawler, link-preview or HTTP-library user agent, none at all, or a browser's that sends no `Sec-Fetch-Mode`), since the zone has no Bot Management. No address, cookie, user agent, referrer or id. Read only into the private growth repository, never shown on a public page |
 
 Workers Logs are on with invocation logs off: the script logs an internal error's name and nothing
 else, and invocation logs would record request metadata. A removal request is answered with
