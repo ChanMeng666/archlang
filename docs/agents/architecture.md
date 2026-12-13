@@ -4,7 +4,7 @@ The pipeline and the rules that cross modules. Every module (what it is, what it
 generated [`module-map.md`](module-map.md) (`npm run gen:module-map`), built from
 each file's own header; the exports of `src/index.ts` are [`public-surface.md`](public-surface.md).
 A fact about one module lives in that module's header, not here. The workspace seam allow-list is
-[`workspace-seams.md`](workspace-seams.md).
+[`workspace-seams.md`](workspace-seams.md). Every id prefix (`RM`, `SR`, `PS` …) is registered in [`ids.md`](ids.md).
 
 
 ## Pipeline
