@@ -1,5 +1,5 @@
 /**
- * Agent text and source comments do not regrow history. Two guards:
+ * Agent text and source comments do not regrow history. Three guards:
  *
  * 1. The agent instruction files (the rules, commands and agents under `.claude`, and
  *    `docs/agents/{commands,gotchas,orchestration}.md`) hold no local drive path (`D:\…`, `d:/…`), no
@@ -11,6 +11,8 @@
  *    ISO date or a PR number stay at or below BASELINE, and no comment cites the private lab
  *    repository or a file only it holds (a public reader cannot open it). Lower BASELINE when a PR
  *    removes such a line. Card ids are not counted: they resolve to public rulings and tombstones.
+ *
+ * 3. The plans (every `.md` under `docs/plans`) hold no local drive path; they may cite dates and PRs.
  *
  * The file list is HEAD's tree (`git ls-tree`), filtered here: CI runs this file on every PR.
  */
@@ -72,6 +74,20 @@ describe("agent instruction files hold no history", () => {
       hits,
       "history belongs in git, CHANGELOG.md or the lab repository; say the rule in the present tense",
     ).toEqual([]);
+  });
+
+  it("the plans hold no local drive path", () => {
+    // Plans may cite dates and PRs; only a machine-local path is barred.
+    const plans = HEAD_FILES.filter((f) => /^docs\/plans\/.+\.md$/.test(f));
+    expect(plans.length, "the plans scan reads no file: did docs/plans move?").toBeGreaterThan(10);
+    const hits = plans.flatMap((f) =>
+      readLf(f)
+        .split("\n")
+        .flatMap((line, i) =>
+          DRIVE_PATH.test(line) ? [`${f}:${i + 1} drive path: ${line.trim().slice(0, 100)}`] : [],
+        ),
+    );
+    expect(hits, "name the store or the convention, not the drive path").toEqual([]);
   });
 
   it(`each file is at most ${FILE_CAP} bytes`, () => {
