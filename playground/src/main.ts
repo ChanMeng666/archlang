@@ -1102,7 +1102,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   lastSvg = pageSvg;
   lastGood = { req, level: activeLevel };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
-  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined);
+  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole);
   return true;
 }
 
