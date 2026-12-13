@@ -36,6 +36,33 @@ stretch the returning edge's band falls on the first edge's earth-free side, rea
 thicknesses off the centreline (450 mm at thickness 300). The input is degenerate and raises no
 diagnostic; the language reference now states the limit.
 
+**Known limitation: a `retaining` wall whose own edges touch.** Where a band cut along its edge at a
+sharp arc corner is broken, only its first unbroken stretch from the edge's start draws, however
+short. On `(13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major`, 200 thick,
+`retaining right`, whose first point lies on its own arc, the arc's band draws a 0.004 m² sliver
+beside the corner and nothing along the 44 m of arc past the point where the edges touch. The
+language reference now states the limit.
+
+**Known limitation: a `retaining` wall whose edges' bodies overlap.** A band cut along its edge at a
+sharp arc corner keeps to the points nearer its own edge, but where the two edges' bodies overlap
+those can lie on the other edge's earth-free side. On `(0,0) (4000,0) arc (3000,20) radius 600 cw`,
+200 thick, `retaining right`, the arc ends 20 mm off the first edge's centreline, and the first
+edge's band reaches 221 mm off the arc's centreline on the arc's earth-free side. The input is
+degenerate and raises no diagnostic; the language reference now states the limit.
+
+**Known limitation: a `retaining` turn just short of a return.** On a turn into the earth the mitre
+stands half a thickness times the cotangent of half the angle between the edges back along each, so
+`(0,0) (4000,0) (1000,10)`, 200 thick, `retaining right`, draws no band at all (the mitre stands
+60 m back), while `(1000,0)` draws both bands, the returning one on the first edge's earth-free
+side, and `(1000,-10)` draws both, cut square. The drawing jumps within 10 mm. The language reference
+now states the limit.
+
+**Known limitation: a `retaining` arc's soil pattern and its outline.** The outline follows the true
+arcs and the pattern's fill follows chords, which sag up to half a thickness. Where the band faces
+the arc's centre the pattern reaches past the outline's outer arc and leaves a strip inside its inner
+arc bare; facing away, it stops short of the outer arc and reaches into the wall. At radius 100 m,
+200 thick, over 60°, the difference is 95 mm. The language reference now states the limit.
+
 ## [1.74.0] - 2026-12-13
 
 This is a minor release for new language forms and diagnostics. The new forms are `site { … datum … }`, `site { … terrain { tri … } }`, `wall … retaining left|right`, `route …` with `show route <kind>`, `schedule outdoor` and the `sizes` modifier of `schedule openings`. The diagnostic catalogue grows from 285 to 297 codes (`E_INTENT_FIXTURE_COUNT`, `E_RETAINING_SIDE`, `E_SITE_DATUM`, `E_TERRAIN_DEGENERATE`, `E_TERRAIN_OVERLAP`, `E_TERRAIN_POINT`, `E_TERRAIN_VERTEX_CONFLICT`, `W_OPENING_LONGER_THAN_WALL`, `W_ROUTE_ZERO_LENGTH`, `W_SCALE_WITHOUT_PAPER`, `W_TERRAIN_MISSES_PLAN`, `W_WALL_OUTSIDE_SHELL`), and `src/index.ts` from 670 to 686 exports. `node scripts/compat-check.mjs` against 1.73.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive.
