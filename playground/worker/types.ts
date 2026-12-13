@@ -52,6 +52,10 @@ export interface Env {
    * contributed plan, written by `POST /api/share` (event-core.ts).
    */
   EVENTS?: AnalyticsEngineDataset;
+  /** Per-address limit on counted landings (`GET /api/r/<ref>`); over it, the redirect still answers. */
+  RATE_LANDING?: RateLimit;
+  /** `archlang_landing`: one data point per counted landing (ref, `human` or `bot`, day; landing-core.ts). */
+  LANDINGS?: AnalyticsEngineDataset;
 }
 
 /** What a stored share carries beside its payload (KV metadata, at most 1024 bytes). */

@@ -52,6 +52,23 @@ The product film on the home page and on `/start` is a picture from this site un
 Only then does your browser load YouTube's player, from the privacy-enhanced `youtube-nocookie.com`
 address, under YouTube's own privacy policy.
 
+## Links we post
+
+Some links we post elsewhere, such as in a README or a post, go through
+`playground.archlang.uk/api/r/<name>`, so we can count how many visits each place brings. The name
+comes from a fixed list kept in ArchLang's public repository, and each name leads to one fixed page
+on these sites; a name not on the list is not counted and leads to the documentation home. When you
+follow such a link, our server counts the name, the day, and a guess at whether the visit came from
+a person or a program (a search crawler, a link preview or a script). The guess is made from the
+browser description your browser sends (its user agent), whether it sends the headers a current
+browser sends when you open a page, and Cloudflare's own mark for a known, verified bot where
+Cloudflare gives one, and it can be wrong. Cloudflare Analytics Engine also
+records when each count arrived, and keeps the counts for three months. A count holds no IP
+address, cookie, user agent, referring page or id, so two visits cannot be joined into one person.
+The sender's IP address is used transiently as a rate-limit key and not stored by us. Nothing is
+counted when your browser sends Global Privacy Control or Do Not Track; the link takes you to its
+page all the same. The counts are for us only and are never shown on a public page.
+
 ## Short links
 
 The playground's **Copy short link** is the one thing on these sites that stores a plan (a
