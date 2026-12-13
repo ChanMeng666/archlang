@@ -794,9 +794,11 @@ export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
  * not its arrowheads) and meets no other route's label where it stands, and whose ink box stays
  * inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
  * the sheet fit already hold, so a move grows neither. A label already clear is not touched, so its
- * plan keeps its bytes; one with no clear place stays where it was. Every test is counted against
- * the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made; once it runs out no place
- * reads clear and no later place is built, so every label left stays where it is. Replaces the
+ * plan keeps its bytes; one with no clear place stays where it was. Every test, and every later
+ * place, is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made;
+ * each label's rectangle is built once, so beyond the count the pass does a fixed amount per
+ * label. Once the count runs out no place reads clear and no later place is built, so every label
+ * left stays where it is. Replaces the
  * label's node, never edits it. Reported by no lint rule: `show route` is a drawing switch, and
  * `lint()` is the same whether a route is shown or not (`test/route-byte-identity.test.ts`).
  */
@@ -813,43 +815,42 @@ export function placeRouteLabels(
   // A route that draws a label draws it last.
   const labelled = routes.filter((d) => routeLabelPrim(d.el, sizes));
   if (!labelled[0]) return;
-  /** A text's ink rectangle, turned with it, grown by `d` all round. */
-  const quad = (p: TextPrim, d = 0): Point[] => {
-    const c = textBox(p, inkExtent(p).w).rect;
+  /** A text's ink rectangle (`w` its ink width), turned with it, grown by `d` all round. */
+  const quad = (p: TextPrim, d = 0, w = inkExtent(p).w): Point[] => {
+    const c = textBox(p, w).rect;
     const u = mul(sub(c[1]!, c[0]!), d / length(sub(c[1]!, c[0]!)));
     const v = mul(sub(c[3]!, c[0]!), d / length(sub(c[3]!, c[0]!)));
     return c.map((k, i) => add(add(k, i % 3 ? u : mul(u, -1)), i < 2 ? mul(v, -1) : v));
   };
-  const meets = (q: Point[], all: Point[][]): boolean => all.some((o) => --work < 0 || convexMeet(q, o));
+  const meets = (q: Point[], all: Point[][], skip?: number): boolean =>
+    all.some((o, i) => i !== skip && (--work < 0 || convexMeet(q, o)));
   const blocks = wallQuads(ir);
   for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") blocks.push(quad(n.prim));
   const lines = routes.flatMap(({ el }) => (el._shown ? el.points.slice(1).map((b, i) => [el.points[i]!, b]) : []));
-  for (const { el, to } of labelled) {
+  // Each label's rectangle where it stands, built once and replaced when it moves.
+  const marks = labelled.map((d) => quad(nodes[d.to - 1]!.prim as TextPrim));
+  for (const [i, { el, to }] of labelled.entries()) {
     const node = nodes[to - 1]!;
     const today = node.prim as TextPrim;
-    if (!meets(quad(today, g), blocks) || work < 0) continue;
-    const t = textBox(today, inkExtent(today).w).box;
+    // Every place has the same text, so one ink width serves them all.
+    const w = inkExtent(today).w;
+    if (!meets(quad(today, g, w), blocks) || work < 0) continue;
+    const t = textBox(today, w).box;
     const hull = { ...bounds };
     grow(hull, { x: t.minX, y: t.minY });
     grow(hull, { x: t.maxX, y: t.maxY });
-    const all = [
-      ...blocks,
-      ...lines,
-      ...labelled.flatMap((o) => (o.to === to ? [] : [quad(nodes[o.to - 1]!.prim as TextPrim)])),
-    ];
-    let k = 0;
-    for (const p of routeLabelPlaces(el, sizes)) {
-      if (work < 0) break;
-      const b = textBox(p, inkExtent(p).w).box;
-      if (
-        k++ &&
-        b.minX >= hull.minX &&
-        b.minY >= hull.minY &&
-        b.maxX <= hull.maxX &&
-        b.maxY <= hull.maxY &&
-        !meets(quad(p, g), all)
-      ) {
+    const places = routeLabelPlaces(el, sizes);
+    places.next();
+    // Each later place is counted before it is built.
+    while (--work >= 0) {
+      const { value: p, done } = places.next();
+      if (done) break;
+      const b = textBox(p, w).box;
+      if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) continue;
+      const q = quad(p, g, w);
+      if (!meets(q, blocks) && !meets(q, lines) && !meets(q, marks, i)) {
         nodes[to - 1] = { ...node, prim: p };
+        marks[i] = quad(p, 0, w);
         break;
       }
     }

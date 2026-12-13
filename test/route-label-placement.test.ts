@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { clearCache, compile, describe, lint, resolvePlan } from "../src/index.js";
 import { LABEL_CLEAR, routeLabelPlaces, routeLabelPrim } from "../src/elements/route.js";
 import { convexMeet, placeRouteLabels, wallQuads } from "../src/label-placement.js";
@@ -22,6 +22,19 @@ import { type Box, inkExtent, textBox } from "../src/text-layout.js";
 import { REPO_ROOT } from "./helpers/corpus.js";
 
 type TextPrim = Extract<SceneNode["prim"], { t: "text" }>;
+
+/** How many ink extents are measured, counted at the module boundary (the pass's rectangles). */
+const measured = vi.hoisted(() => ({ ink: 0 }));
+vi.mock("../src/text-layout.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/text-layout.js")>();
+  return {
+    ...real,
+    inkExtent: (...args: Parameters<typeof real.inkExtent>) => {
+      measured.ink++;
+      return real.inkExtent(...args);
+    },
+  };
+});
 
 const PUBLISHED = readFileSync(join(REPO_ROOT, "test/site-fixtures/parking-1383.arch"), "utf8");
 
@@ -278,5 +291,56 @@ suite("placeRouteLabels: the hull, the routes' lines and the count", () => {
   it("once the count runs out no label moves", () => {
     // A million storeys leave this one a single test, spent on the label where it stands.
     expect(placed(500, [], 1_000_000)).toEqual(routeLabelPrim(a, sizes));
+  });
+});
+
+/**
+ * Many labels at once (round-2 review B1): N short routes in a row, each labelled "A", every label
+ * under one wide name, and a drawing extent that leaves room only beside the label. Each label
+ * looks for a place; none is clear. Building every other label's rectangle for each of them is N²
+ * ink measures (250,000 here), uncounted; built once, the pass measures a fixed few per label.
+ */
+suite("placeRouteLabels: many blocked labels cost a fixed amount each beyond the count", () => {
+  const N = 500;
+  const sizes = { dimFont: 100 } as RenderSizes;
+  const paint = { fill: "#000" };
+  const routes: RRoute[] = Array.from({ length: N }, (_, i) => ({
+    kind: "route",
+    id: `r${i}`,
+    routeKind: "service",
+    points: [
+      { x: i * 1000, y: 0 },
+      { x: i * 1000 + 800, y: 0 },
+    ],
+    _shown: true,
+    label: "A",
+  }));
+  const name: TextPrim = {
+    t: "text",
+    at: { x: (N * 1000) / 2, y: -120 },
+    value: "W".repeat(N),
+    size: 2000,
+    anchor: "middle",
+    baseline: "central",
+  };
+  const today = routes.map((r) => routeLabelPrim(r, sizes)!);
+  const nodes: SceneNode[] = [
+    ...today.map((prim): SceneNode => ({ layer: "annotations", prim, paint })),
+    { layer: "labels", prim: name, paint },
+  ];
+  const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+
+  it("every label stands under the name, and none moves", () => {
+    for (const p of today) expect(convexMeet(quad(p), quad(name))).toBe(true);
+    measured.ink = 0;
+    placeRouteLabels(
+      nodes,
+      routes.map((el, i) => ({ el, to: i + 1 })),
+      ir,
+      sizes,
+      { minX: 0, minY: -200, maxX: N * 1000, maxY: -100 },
+    );
+    expect(nodes.slice(0, N).map((n) => n.prim)).toEqual(today);
+    expect(measured.ink).toBeLessThanOrEqual(20 * N);
   });
 });
