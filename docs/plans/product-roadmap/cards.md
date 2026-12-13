@@ -1653,7 +1653,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-49"></a>
 
-### RM9.49 · Playground 旋钮可输入精确值，并显示面积增减 — `doing`（草稿 #1525，未评审；编译器路径 +187 B、首次使用 +185 B，压不到 0，等 RM9.116 (4) 的重定或所有者一句话） · P2 · 1 日 · sonnet · [RM9.46](#rm9-46) 核心依赖已满足
+### RM9.49 · Playground 旋钮可输入精确值，并显示面积增减 — `done`（#1525，train #1530，`3191d9e9e`；编译器路径 +183 B，RM-D219；余项见 RM9.121） · P2 · 1 日 · sonnet · [RM9.46](#rm9-46) 核心依赖已满足
 
 **现象（证据文档 §2.8）：** 旋钮只有 `input type="range"` 加读数，不能直接输入一个精确值；读数显示旋钮的值，不显示这次改动让各房间的面积变了多少。
 
@@ -2527,7 +2527,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-117"></a>
 
-### RM9.117 · Playground 计数"打开示例"与"首次编辑编译通过"（L4 的分母） — `doing`（RM-D216 已批准；#1526 两轮评审通过，`reviewed cc1ed27a2`；编译器路径 +41 B，等所有者一句话再合并，余项见 RM9.120） · 0.5 日 · sonnet · 依赖无
+### RM9.117 · Playground 计数"打开示例"与"首次编辑编译通过"（L4 的分母） — `done`（RM-D216；#1526，train #1528，`5ad53c558`；编译器路径 +41 B，RM-D218；余项见 RM9.120；合并后第一个整周 2026-12-14…12-20 的计数待写进 growth 的 L4 基线） · 0.5 日 · sonnet · 依赖无
 
 **内容：** 在 RM-D86 的封闭列表里加两个事件名：`example_open`（从示例或分享链接打开编辑器，带示例的 slug，分享链接只记 `share` 一个词）与 `edit_ok`（同一次页面加载里，用户第一次改动源码后的第一次编译通过，每次加载最多一次；带一个来源词 `example`、`share` 或 `blank`）。来源为 `share` 的 `edit_ok` 是"别人分享的文件又被改了一次"，作 L5 的不带 id 的代理。沿用现有规则：不带 id、源码、标签、cookie；`globalPrivacyControl`、`doNotTrack`、`webdriver` 时不发；只在 `main.ts` 懒加载的路径上，`embed.html` 不加载。两个计数之比就是 L4 要的首次编辑完成率（按页面加载计，不是按人）。
 
@@ -2537,7 +2537,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-118"></a>
 
-### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `parked`（RM-D217 已批准；2026-12-13 比较完，等所有者答下面两问：链接形状，与铁律"文档 Worker 没有 `main` 脚本"是否改） · 1 日 · opus · 依赖无
+### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `done`（RM-D217；按 RM-D220 取方案 B：playground Worker 的 `GET /api/r/<ref>`；#1529，train #1532，`e19bff661`；部署前 `cpu_ms` 读数在 #1529，部署后读数待补；余项见 RM9.121） · 1 日 · opus · 依赖无
 
 **内容：** 给 archlang.uk 加一个 Worker 入口（或复用 playground Worker 的路由，先比较两者），只在 URL 带白名单里的 `ref` 值时按日累计一次，然后照常返回静态资源；不在白名单的 `ref` 丢弃。不写 cookie，不存 IP；疑似机器人单独计。白名单写在仓库里，加一个值走一个 PR。
 
@@ -2547,7 +2547,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 **建议放在：** 下一次集中投放（R4，不早于 2027-01-05）之前就位。
 
-**2026-12-13 比较（未写代码）：** `assets.run_worker_first` 只按路径匹配，脚本不能只为 `?ref=` 运行。(A1/A2) 脚本挡在每页或所有页面前：实测经脚本转回 `ASSETS` 的响应没有 `CF-Cache-Status` 头（文档 404 今天是 `HIT`），过不了"逐字节相同"；且要改铁律。(A3，推荐) 文档 Worker 只对 `/r/*` 运行脚本：投放链接用 `archlang.uk/r/<ref>`，白名单 `{ref, to}` 指定落点，计一次后 302；未知 `ref` 不计、302 到 `/`；没有 `to` 参数，不会开放重定向；现有路径都不经过脚本，逐字节不变；新数据集 `archlang_landing`（ref、`human`/`bot`、UTC 日），机器人按 UA 与请求头分（Free 区没有 Bot Management），IP 只作限流键。不改 DNS、计划或 `cpu_ms`（账号已是 Workers Paid，量为每日几十到几百）；部署前读数为零次调用。但要改 `iron-laws.md` 所有者亲口的"文档 Worker 没有 `main` 脚本"（`packages/mcp-worker/test/worker.test.ts` 钉住）为"只对 `/r/*`"，并加 ADR。(B) 复用 playground Worker 的 `/api/*`：`playground.archlang.uk/api/r/<ref>` 计数后跳到文档站，不动任何铁律，但链接难看、多一跳。待所有者问：用 A3（改铁律）还是 B，或者坚持 `?ref=`。
+**2026-12-13 比较（未写代码）：** `assets.run_worker_first` 只按路径匹配，脚本不能只为 `?ref=` 运行。(A1/A2) 脚本挡在每页或所有页面前：实测经脚本转回 `ASSETS` 的响应没有 `CF-Cache-Status` 头（文档 404 今天是 `HIT`），过不了"逐字节相同"；且要改铁律。(A3，推荐) 文档 Worker 只对 `/r/*` 运行脚本：投放链接用 `archlang.uk/r/<ref>`，白名单 `{ref, to}` 指定落点，计一次后 302；未知 `ref` 不计、302 到 `/`；没有 `to` 参数，不会开放重定向；现有路径都不经过脚本，逐字节不变；新数据集 `archlang_landing`（ref、`human`/`bot`、UTC 日），机器人按 UA 与请求头分（Free 区没有 Bot Management），IP 只作限流键。不改 DNS、计划或 `cpu_ms`（账号已是 Workers Paid，量为每日几十到几百）；部署前读数为零次调用。但要改 `iron-laws.md` 所有者亲口的"文档 Worker 没有 `main` 脚本"（`packages/mcp-worker/test/worker.test.ts` 钉住）为"只对 `/r/*`"，并加 ADR。(B) 复用 playground Worker 的 `/api/*`：`playground.archlang.uk/api/r/<ref>` 计数后跳到文档站，不动任何铁律，但链接难看、多一跳。受托裁定 RM-D220 取 B（受托不能改铁律）；所有者亲口批准改铁律时可改为 A3。
 
 <a id="rm9-119"></a>
 
@@ -2565,8 +2565,16 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-120"></a>
 
-### RM9.120 · 首次编辑事件（RM9.117）的评审余项 — `todo` · 0.5 日 · opus · 依赖 RM9.117
+### RM9.120 · 首次编辑事件（RM9.117）的评审余项 — `done`（#1531，train #1533，`a8233c81d`；七项都做，新生成器 `gen:plan-names`；注释切换 `Mod-/` 不发用户事件，仍不算编辑） · 0.5 日 · opus · 依赖 RM9.117
 
 出自 #1526 两轮评审，都只影响计数的准确，不泄露任何内容。(1) **先做：** 打开分享的方案 S、换成示例 Y、敲一个字、连按两次撤销，编辑器回到 S 且编译通过，就发出 `edit_ok`（来源记为 `example`），虚增 L4 的分子；撤销或重做越过最后一次外部替换时，应按替换处理（`playground/src/first-edits.ts` 把撤销与重做既不当编辑也不当替换）。(2) 编辑后编译已通过、来源查询还没回来时发生外部替换，这次首次编辑不计（只会少计）。(3) Worker 只按样式检查示例名（`playground/worker/event-core.ts`），改为从示例与样例生成的封闭名单（RM-D86 要的是封闭列表）。(4) 每次按键都复制整篇源码，发出 `edit_ok` 之后、GPC/DNT 时也照做。(5) 来源查询一直不返回时，这次加载的 `example_open` 永远发不出去。(6) 隐私页"每个计数都记到达时间"一句把 Web Analytics 的页面浏览也包进去了。(7) CodeMirror 的 `indent` 用户事件不算编辑。
 
 **证明：** (1)(2) 用真实的 CodeMirror 历史与 `firstEdits` 各一条测试；(3) 名单由生成器产出并进 `check:drift`，未列名的名字被拒；其余各一条测试或可指的文字改动；编译器路径不增长。
+
+<a id="rm9-121"></a>
+
+### RM9.121 · 旋钮读数（RM9.49）与落点计数（RM9.118）的评审余项 — `todo` · 0.5 日 · sonnet · 依赖 RM9.118
+
+出自 #1525、#1529 的两轮评审，都不影响已合并的行为是否正确，只是测试咬不住或文字不实。**旋钮（#1525）：** (1) `knob-extras` 块在没有旋钮的方案上也会加载（`knobs-panel.ts` 的 `build()` 无条件调 `loadExtras()`），而 `knob-extras.ts` 头注、模块地图与 PR 说明都说"没有旋钮不加载"：改注释（零字节），或在编译器路径余量允许时加判断。(2) 一个值编译失败后，下一次拖动显示"Areas not compared"，其实可以比（`ref = whole`）。(3) S2 超集测试的第二个方向从不执行：加 `PART` 墙厚旋钮的方案（只改净面积）。(4) S3 竞态（块未到时两次 `build()`）没有测试；jsdom 已在用。(5) 手机字号只靠读 CSS：面板在手机上默认收起，布局测试看不到。(6) "Unchanged" 一行不限长度。**落点（#1529）：** (7) 失败写入的断言在没有排程时也通过（加 `expect(later).toHaveLength(1)`）；(8) 测试表的行数没钉；(9) 带 `ctx` 时 HEAD、GPC/DNT、未知 ref 不排程没有测试；(10) `makeShareWorker` 的第三个参数不经 `landingTable` 校验。
+
+**证明：** 每项一条会因回退而变红的测试，或可指的文字改动；编译器路径不增长。
