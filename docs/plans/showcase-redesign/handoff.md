@@ -63,8 +63,8 @@ README 的 5 张展示图换成只画图本身的版本，`llms.txt` 第 45 行�
 - **`gen:3d-assets` 要用工作树自己的编译器**（临时把 `@chanmeng666/archlang` 指向工作树，用完删掉）；海报读图纸 SVG 的 viewBox，图纸一动海报就动，不是"机器差异"。
 - **发版的打包构建必须在主检出里跑**（`.claude/commands/release-check.md` 第 6 项）。主检出与别的会话共用：先 `ListAgents`，没有别的会话在用才挪；用 `git checkout --detach <release head>` 跑完，再切回 `main`。
 - **预算只能由所有者调高**（SR-D6…SR-D9）。`BUDGET.planPng` 1,300,000 B，GLB 2,000,000 B，缩略图 16,384 B。playground 的图面上限 8,192 px 是工程取舍，不是预算。
-- **临时文件**放 `D:\.claude-scratch\<当天日期>\<任务>\`，日期用 `date` 取，不要凭记忆。
-- **重任务锁**是目录 `D:\.claude-scratch\heavy.lock`（`New-Item -ItemType Directory` 是原子的；里面 `owner.txt` 写卡号与时间；用完删掉；超过 40 分钟且没有重任务在跑算过期）。每份简报都写进去。
+- **临时文件**放 所有者的临时目录 `<临时根>/<当天日期>/<任务>/`，日期用 `date` 取，不要凭记忆。
+- **重任务锁**是目录 临时根下的 `heavy.lock`（`New-Item -ItemType Directory` 是原子的；里面 `owner.txt` 写卡号与时间；用完删掉；超过 40 分钟且没有重任务在跑算过期）。每份简报都写进去。
 - **CHANGELOG 与 PR 正文里的说法要核实。** 这一轮评审抓到的多是文字：说没测的浏览器"没有慢帧"、说没做的功能"后来做了"、把所有者的请求写成"裁定"、"no fill"其实是实心填充。评审简报要求逐句对照代码与测量。
 - **去卡号、去 PR 号时别改了意思：** "Card PS2.40 makes…"改成"A later change makes…"就把没做的工作说成做了；指代被删的句子（"this card"、"neither PR"）要跟着改。
 - **展示方案按建筑师的标准审：** 公共楼层要两条独立疏散路线（mountain-hut、ferry-terminal 都被第一轮评审打回）；无障碍厕所门外开；用途（`uses`）要与房间真实用途一致。

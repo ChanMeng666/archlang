@@ -74,6 +74,18 @@ describe("agent instruction files hold no history", () => {
     ).toEqual([]);
   });
 
+  it("the plans hold no local drive path", () => {
+    // Plans may cite dates and PRs; only a machine-local path is barred.
+    const hits = HEAD_FILES.filter((f) => /^docs\/plans\/.+\.md$/.test(f)).flatMap((f) =>
+      readLf(f)
+        .split("\n")
+        .flatMap((line, i) =>
+          DRIVE_PATH.test(line) ? [`${f}:${i + 1} drive path: ${line.trim().slice(0, 100)}`] : [],
+        ),
+    );
+    expect(hits, "name the store or the convention, not the drive path").toEqual([]);
+  });
+
   it(`each file is at most ${FILE_CAP} bytes`, () => {
     const over = AGENT_TEXT.map((f) => [f, Buffer.byteLength(readLf(f), "utf8")] as const).filter(
       ([, n]) => n > FILE_CAP,
