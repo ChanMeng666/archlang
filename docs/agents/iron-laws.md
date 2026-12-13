@@ -26,7 +26,7 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   either. `eval/l2*.ts` is reference only.
 - **T6 (area-syntax sugar) is parked**: no `area` token and no `m2` unit suffix unless one of the
   frozen G2 reversal triggers fires (archived as `research/2026-07-g2-verdict.md` in the
-  archcanvas-growth docs archive). Area ships only as an intent-channel assertion.
+  archlang-lab plans/archlang-dev-history/docs-archive). Area ships only as an intent-channel assertion.
 - **Dataset contamination** (`test/dataset.test.ts`): no number on the eval corpus is called
   held-out; `dataset/` imports only `../src/index.js`, never `eval/`; rows are deduplicated against
   that corpus by text and `describe()`; `repair`-split sources stay fully literal.
