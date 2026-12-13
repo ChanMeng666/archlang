@@ -23,7 +23,7 @@
 **本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（2026-12-13 落地）：** RM9.117 已上线，2026-12-14…12-20 的计数在 12-21 后写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 部署后补 `cpu_ms` 读数到 #1529，投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径余约 737 B（RM-D218、RM-D219），越过上限前按 RM-D165 单开重定。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 部署后补 `cpu_ms` 读数到 #1529，投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径余约 737 B（RM-D218、RM-D219），越过上限前按 RM-D165 单开重定。
 - 核心车道：RM9.121（评审余项）；RM9.114 剩 (2)(3)；RM9.115、RM9.116；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
