@@ -577,7 +577,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         flash,
         mobileViews,
         gutterFor,
-        linkSrc: c.sharedSrc,
+        sharedSrc: c.sharedSrc,
         builtIns: planData?.builtIns,
       });
       if (rerender) void render(currentSource());
@@ -1043,7 +1043,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
   if (takeoff && factsView.classList.contains("active")) void takeoff.then((p) => p?.update(source, activeLevel));
   // The diagnostics drawer, its phone count and a live Intent verdict are edit mode's.
-  edit?.afterCompile(source, diagnostics, ok);
+  edit?.afterCompile(source, diagnostics);
   // Counted once the editor is still (telemetry.ts debounces); a knob mid-drag is not a compile yet.
   if (!knobMoving)
     track((t) =>

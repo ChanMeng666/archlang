@@ -52,7 +52,7 @@ export interface EditCtx {
   /** The lint gutter's diagnostics of a document, once its render has compiled it (main.ts). */
   gutterFor: (text: string) => Promise<readonly Diagnostic[]>;
   /** The plan this visit's link (`#z=`/`#src=`) opened, or null: a first-edit event's `share`. */
-  linkSrc: string | null;
+  sharedSrc: string | null;
   /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
   builtIns: Readonly<Record<string, string>> | undefined;
 }
@@ -80,9 +80,9 @@ export interface EditMode {
   ): void;
   /**
    * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
-   * first-edit event; `ok` is whether the compile had no errors.
+   * first-edit event.
    */
-  afterCompile(source: string, diagnostics: Diagnostic[], ok: boolean): void;
+  afterCompile(source: string, diagnostics: Diagnostic[]): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
   readonly lintUrl: string;
 }
@@ -164,7 +164,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // The first-edit events (first-edits.ts, card RM9.117): `example_open` the first time this load's
   // editor holds a bundled plan or the link's plan; `edit_ok` for the first compile without errors
   // of a user's edit, which a document set from outside takes back.
-  const firsts = firstEdits(pageEvents(), ctx.linkSrc, ctx.builtIns);
+  const firsts = firstEdits(pageEvents(), ctx.sharedSrc, ctx.builtIns);
 
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
@@ -381,8 +381,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         activeLevel === null ? lintDiags : lintDiags.filter((d) => d.level === undefined || d.level === activeLevel);
       lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
     },
-    afterCompile(source, diagnostics, ok) {
-      firsts.compiled(ok, source, currentSource());
+    afterCompile(source, diagnostics) {
+      // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
+      firsts.compiled(!diagnostics.some((d) => d.severity === "error"), source, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source
