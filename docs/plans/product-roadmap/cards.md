@@ -1039,7 +1039,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 每个工具 1 日 · sonnet · 依赖无
 
-`impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和楼层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
+`impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
 ---
 
@@ -1339,7 +1339,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-46"></a>
 
-### RM9.46 · `impact` 的结构化面积增减（核心与 CLI） — `done` · MCP 工具归 AF25
+### RM9.46 · `impact` 的结构化面积增减（核心与 CLI） — `done`（[合并提交 69e140cd](https://github.com/ChanMeng666/archlang/commit/69e140cd278d3335de09df3cc7b25e570ee6fba4)） · MCP 工具归 AF25
 
 ### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
 
