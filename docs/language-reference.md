@@ -1073,7 +1073,9 @@ wide, the edge after it is not read, so the band before can reach onto that edge
 or stop short of where it is the nearer. A wall that crosses itself has no one earth side where it
 crosses; each edge's band keeps to its own edge's side, so near the crossing one band lies on the
 other edge's earth-free side. On an arc the fill follows the curve by chords short enough that none
-sags more than half a thickness, so it never passes the wall's centreline; each chord a long, flat
+sags more than half a thickness, so it does not pass the wall's centreline, up to 4096 chords an arc;
+past that (a radius over about 1.7 million thicknesses on a full circle) the fill may sag past the
+centreline. Each chord a long, flat
 arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
 counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it

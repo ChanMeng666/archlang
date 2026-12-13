@@ -27,7 +27,9 @@
  * `status demolish` wall holds no soil and draws no band (RM-D210); `describe()` still echoes its side.
  * A band cut ray by ray follows an arc by points close enough that no chord between them sags more
  * than a sixteenth of half a thickness; any other arc band's fill ring by the shared tessellation's,
- * or on a long, flat arc by enough that no chord sags more than half a thickness (RM9.115).
+ * or on a long, flat arc by enough that no chord sags more than half a thickness, up to 4096 chords
+ * an arc; past that (radius over about 1.7 million thicknesses on a full circle) the fill may sag past
+ * the centreline (RM9.115).
  *
  * Known limits (RM9.115, pinned in `test/retaining-band.test.ts`): a corner's cut reads only the two
  * edges that meet there, each as if it ran on past its far end. So past an edge shorter than the
@@ -239,10 +241,11 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
   // its outer edge's meeting with 3h found too, so the band ends on the points as far from both.
   const out: SoilBand[] = [];
   // An arc band's fill ring: the shared tessellation's points, or, on a long flat arc, enough that no
-  // chord sags more than h (r·φ²/8 ≤ h), so the fill never passes its wall's centreline (RM9.115); at
-  // most 4096 chords. Each chord past the shared count is charged 16 steps before it is made, so a
-  // resolution makes no more of them (5,000,000 / 16) than a drawing may draw points (`MAX_DRAW_UNITS`,
-  // where the wall's `drawCost` counts each).
+  // chord sags more than h (r·φ²/8 ≤ h), so the fill does not pass its wall's centreline (RM9.115), up
+  // to 4096 chords; where that cap binds (r/t above about 1.7 million on a full circle) it may. Each
+  // chord past the shared count is charged 16 steps before it is made, so the step meter holds a
+  // resolution to 312,500 of them (5,000,000 / 16); the wall's `drawCost` counts every ring point, so
+  // a drawing is refused sooner, at `MAX_DRAW_UNITS` (300,000).
   const tess = (o: Arc): Point[] => {
     const k = Math.max(arcSteps(o), Math.min(4096, Math.ceil(Math.abs(o.sweep) * Math.sqrt(o.r / (8 * h)))));
     chargeSteps(16 * (k - arcSteps(o)));

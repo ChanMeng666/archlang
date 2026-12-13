@@ -13,6 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
   with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the
   page. Both texts now say so; nothing compiles differently.
+- A `retaining` wall's soil fill on a long, flat arc no longer sags into the wall. The fill followed
+  the arc by 7.5° chords, which on a large radius bowed past the wall's centreline (114 mm at radius
+  100 m and thickness 200, 57 mm at radius 50 m and thickness 100); it now takes enough chords that
+  none sags more than half a thickness, up to 4096 an arc. Arcs of ordinary radius draw exactly as
+  before. A `status demolish` wall, which draws no band, no longer counts one toward the drawing
+  budget or the range check.
+
+**Known limitation: a `retaining` wall that crosses itself.** Where a wall such as
+`(0,0) (4000,0) (4000,3000) (2000,3000) (2000,-2000)` crosses itself it has no one earth side: each
+edge's soil band keeps to its own edge's side, so near the crossing one band lies on the other
+edge's earth-free side. The language reference now states the limit.
+
+**Known limitation: a `retaining` corner beside a short edge.** A corner's cut reads only the two
+edges that meet there, each as if it ran on past its far end. Past an edge shorter than the band is
+wide the next edge is not read, so the band before it can reach onto that edge's earth-free side, or
+stop short of where it is the nearer. The language reference now states the limit.
 
 **Known limitation: a `retaining` wall that doubles back on itself.** On a wall such as
 `(0,0) (4000,0) (1000,0)` each edge's soil band is cut square at the turn, so along the shared
