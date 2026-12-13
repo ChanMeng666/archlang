@@ -33,6 +33,7 @@ test/INDEX.md
 docs/agents/public-surface.md
 docs/agents/module-map.md
 docs/agents/workspace-seams.md
+playground/worker/plan-names.ts
 grammars/archlang.gbnf
 schemas/*.schema.json
 editors/archlang.tmLanguage.json
