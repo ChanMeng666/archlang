@@ -22,11 +22,9 @@ export interface KnobRow {
 
 export interface Extras {
   /** Add a number input to each row (the rows were just built for `knobs`). */
-  build(knobs: Knob[], rows: Map<string, KnobRow>, usable: boolean): void;
+  build(knobs: Knob[], rows: Map<string, KnobRow>): void;
   /** The slider's value moved (or snapped back): the input follows, its refusal goes, and so does the readout of the gesture before. */
   show(name: string, value: number): void;
-  /** The sliders are usable (the document is the one the knobs were read from), or not. */
-  enable(usable: boolean): void;
   /** A gesture starts: the readout of the one before is no longer the current result. */
   clear(): void;
   /** A gesture ended: say what it changed, from the version it started from. */
@@ -41,7 +39,12 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
   readout.setAttribute("aria-live", "polite");
   panel.append(readout);
   const inputs = new Map<string, { input: HTMLInputElement; err: HTMLElement; sent: string }>();
-  let usable = true;
+  /** The inputs are usable while the panel is not stale (knobs-panel.ts sets the class). */
+  const usable = () => !panel.classList.contains("knobs-stale");
+  if (typeof MutationObserver === "function")
+    new MutationObserver(() => {
+      for (const { input } of inputs.values()) input.disabled = !usable();
+    }).observe(panel, { attributes: true, attributeFilter: ["class"] });
 
   function refuse(name: string, message: string) {
     const x = inputs.get(name);
@@ -64,12 +67,13 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
   }
 
   return {
-    build(knobs, rows, on) {
-      usable = on;
+    build(knobs, rows) {
       inputs.clear();
       for (const k of knobs) {
         const row = rows.get(k.name)?.input.parentElement;
         if (!row) continue;
+        // Idempotent: a build on rows that already have inputs replaces them, never adds a second.
+        for (const old of row.querySelectorAll(".knob-numbox, .knob-err")) old.remove();
         const id = `knob-num-${k.name}`;
         const input = document.createElement("input");
         input.type = "number";
@@ -79,7 +83,7 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
         input.max = String(k.max);
         input.step = String(k.step);
         input.value = String(k.value);
-        input.disabled = !usable;
+        input.disabled = !usable();
         input.dataset.knobNum = k.name;
         input.setAttribute("aria-label", `${k.label} exact value${k.count ? "" : " in mm"}`);
         const err = document.createElement("p");
@@ -96,10 +100,10 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
           accept(k.name);
           commit(k.name, verdict.value);
         };
+        // Checked when the value is confirmed (change, Enter, blur), never while it is typed; only
+        // a refusal already on screen goes as soon as the text is good.
         input.addEventListener("input", () => {
-          const verdict = checkKnobInput(k, input.value);
-          if (verdict.ok) accept(k.name);
-          else refuse(k.name, verdict.message);
+          if (checkKnobInput(k, input.value).ok) accept(k.name);
         });
         input.addEventListener("change", confirm);
         input.addEventListener("keydown", (e) => {
@@ -126,10 +130,6 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
       x.input.value = String(value);
       x.sent = x.input.value;
       accept(name);
-    },
-    enable(on) {
-      usable = on;
-      for (const { input } of inputs.values()) input.disabled = !on;
     },
     clear,
     settle(before, after) {

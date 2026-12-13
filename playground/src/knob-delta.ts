@@ -15,6 +15,12 @@
  * - a net figure is given only when every side the room is on has one: it is never filled with 0;
  * - the room figures are never added up here (rooms may overlap, and a label is a rounded name):
  *   the total is `describe()`'s own, which counts overlapping floor once.
+ *
+ * The readout is a superset of `impact`'s room rows: `impact` lists a room when `diffPlans` calls
+ * it changed (an axis-area or edge threshold), this lists it whenever its axis or net area differs
+ * at the 0.01 m² the summary carries, so a net-only change that `impact` omits shows here. Every
+ * `impact` row with a changed area is here; every row here that `impact` lacks has an unchanged
+ * axis area (`playground/test/knob-delta.test.ts` pins both directions).
  */
 import type { RoomSummary, SceneSummary } from "archlang";
 import type { Knob } from "./knobs.js";
@@ -39,8 +45,8 @@ export type KnobDelta =
   | {
       kind: "compared";
       rooms: RoomDelta[];
-      /** Rooms on both sides whose axis and (known) net area did not change. */
-      unchanged: number;
+      /** Rooms on both sides whose axis and net area did not change (a net absent on both sides is no change), with their axis area. */
+      unchanged: { label: string; area: number }[];
       totals: { axis: Figure; net?: Figure };
       /** What the comparison does not cover (storeys beyond the lowest, repeated ids). */
       notes: string[];
@@ -82,7 +88,7 @@ export function areaChange(before: SceneSummary | undefined, after: SceneSummary
   const A = byId(before.rooms);
   const B = byId(after.rooms);
   const rooms: RoomDelta[] = [];
-  let unchanged = 0;
+  const unchanged: { label: string; area: number }[] = [];
   const netOf = (a: RoomSummary | undefined, b: RoomSummary | undefined): Figure | undefined => {
     const sides = [a, b].filter((r): r is RoomSummary => r !== undefined);
     return sides.every((r) => r.net_area_m2 !== undefined) ? figure(a?.net_area_m2, b?.net_area_m2) : undefined;
@@ -101,7 +107,10 @@ export function areaChange(before: SceneSummary | undefined, after: SceneSummary
       continue;
     }
     const axis = figure(a.area_m2, b.area_m2);
-    if (axis.delta === 0 && (net?.delta ?? 0) === 0) unchanged++;
+    // A net known on one side only is unknown, never "unchanged".
+    const oneSided = (a.net_area_m2 === undefined) !== (b.net_area_m2 === undefined);
+    if (axis.delta === 0 && (net?.delta ?? 0) === 0 && !oneSided)
+      unchanged.push({ label: b.label ?? id, area: b.area_m2 });
     else rooms.push({ id, label: b.label ?? id, change: "resized", axis, ...(net ? { net } : {}) });
   }
   for (const [id, b] of B.map)
@@ -131,6 +140,8 @@ export function areaChange(before: SceneSummary | undefined, after: SceneSummary
         : `Lowest storey only: the plan went from ${sb} to ${sa} storeys and the upper ones are not compared.`,
     );
   if (A.repeated || B.repeated) notes.push("A room id repeats: the first room of each id is compared.");
+  if (rooms.some((r) => r.change !== "resized"))
+    notes.push("Rooms are compared by id; if rooms were renumbered, they may pair differently.");
   return {
     kind: "compared",
     rooms,
@@ -165,7 +176,8 @@ export function deltaLines(delta: KnobDelta): string[] {
     out.push(`${r.label}${tag}: ${parts.join("; ")}`);
   }
   if (delta.rooms.length === 0) out.push("No room's axis or net area changed on the lowest storey.");
-  else if (delta.unchanged > 0) out.push(`${delta.unchanged} ${delta.unchanged === 1 ? "room" : "rooms"} unchanged.`);
+  if (delta.unchanged.length > 0)
+    out.push(`Unchanged (axis m²): ${delta.unchanged.map((u) => `${u.label} ${u.area.toFixed(2)}`).join(", ")}.`);
   const { axis, net } = delta.totals;
   out.push(
     `Total: ${describeFigure("axis", axis)}; ${net ? describeFigure("net", net) : "net unknown"}`,
@@ -199,7 +211,8 @@ export function checkKnobInput(k: Pick<Knob, "min" | "max" | "step" | "count">, 
   if (!Number.isFinite(value)) return { ok: false, message: `Not a number. Allowed: ${boundsNote(k)}.` };
   if (value < k.min || value > k.max) return { ok: false, message: `${plain(value)}${u} is outside ${boundsNote(k)}.` };
   const stops = (value - k.min) / k.step;
-  if (Math.abs(stops - Math.round(stops)) > 1e-6) {
+  // Exactly on a step; only binary-float noise (far below a billionth of a step) is forgiven.
+  if (Math.abs(stops - Math.round(stops)) > 1e-9) {
     const lo = k.min + Math.floor(stops) * k.step;
     const hi = Math.min(k.max, lo + k.step);
     return { ok: false, message: `${plain(value)}${u} is between steps. Nearest: ${plain(lo)} or ${plain(hi)}${u}.` };
