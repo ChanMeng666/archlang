@@ -34,9 +34,9 @@ paths:
 - Derive example data and links together in `sync-docs.mjs`. Keep SSR links and Markdown. Deferred hydration
   still downloads static imports. Count preload and prefetch through restore.
 - Check cold and warm mobile `/javascript` paint. On `/examples`, separate direct visits,
-  in-app navigation and Back/Forward. Time first edit and restore separately. Verify source
+  navigation from `/start` and Back/Forward. Time first edit and restore separately. Verify source
   and area. Report paired differences, including slower runs.
-- See `docs/plans/public-surfaces/first-use.md` and sibling `archlang-lab/README.md`.
+- See [first use](../../docs/plans/public-surfaces/first-use.md) and sibling `archlang-lab/README.md`.
   Rehearsals cannot prove unaided comprehension or design preference.
 
 ## Traps
