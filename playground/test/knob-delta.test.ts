@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { describe, impact } from "../../src/index.js";
 import type { SceneSummary } from "../../src/index.js";
-import { areaChange, checkKnobInput, deltaLines, signed } from "../src/knob-delta.js";
+import { areaChange, checkKnobInput, deltaLines, signed, UNCHANGED_SHOWN } from "../src/knob-delta.js";
 
 const read = (f: string) =>
   readFileSync(new URL(`../../examples/${f}`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
@@ -176,6 +176,51 @@ suite("areaChange: overlap, storeys, added and removed rooms, unknown net", () =
       const theirs = new Set(impactRows.map((c) => c.id));
       for (const x of d.rooms.filter((y) => !theirs.has(y.id))) expect(x.axis.delta).toBe(0);
     }
+  });
+});
+
+suite("a wall-thickness knob: net area moves, axis area does not", () => {
+  const part = (v: number) =>
+    flat
+      .replace("partition 100", "partition PART")
+      .replace("  let LIVING = 4500", `  let PART = ${v}\n  let LIVING = 4500`);
+  const a = part(100);
+  const b = part(150);
+  it("impact lists no rooms, and the readout says the net changed on rooms with unchanged axis areas", () => {
+    expect(a).not.toBe(flat);
+    const r = impact(a, b);
+    expect(r.changed.filter((c) => c.kind === "room")).toHaveLength(0);
+    const d = compared(describe(a), describe(b));
+    // The second direction of the superset check runs: rows exist, all net-only.
+    expect(d.rooms.length).toBeGreaterThan(0);
+    for (const x of d.rooms) {
+      expect(x.axis.delta).toBe(0);
+      expect(x.net?.delta ?? 0).not.toBe(0);
+    }
+    expect(d.totals.axis.delta).toBe(0);
+    expect(d.totals.net!.delta).toBeLessThan(0);
+  });
+});
+
+suite("the Unchanged line is capped", () => {
+  it("names the first rooms and counts the rest", () => {
+    const n = UNCHANGED_SHOWN + 5;
+    const plan = (w: number) =>
+      `plan "Many" {\n  units mm\n  let W = ${w}\n  room id=r0 at (0,0) size W x 3000 label "Moving"\n` +
+      Array.from(
+        { length: n },
+        (_, i) => `  room id=u${i} at (0, ${4000 * (i + 1)}) size 3000 x 3000 label "Room ${i}"\n`,
+      ).join("") +
+      "}\n";
+    const d = compared(describe(plan(3000)), describe(plan(3500)));
+    expect(d.unchanged).toHaveLength(n);
+    const line = deltaLines(d).find((l) => l.startsWith("Unchanged"))!;
+    expect(line).toContain(`Room ${UNCHANGED_SHOWN - 1} `);
+    expect(line).not.toContain(`Room ${UNCHANGED_SHOWN} `);
+    expect(line.endsWith(`, +5 more.`)).toBe(true);
+    // At the cap exactly, nothing is hidden.
+    const few = { ...d, unchanged: d.unchanged.slice(0, UNCHANGED_SHOWN) };
+    expect(deltaLines(few).find((l) => l.startsWith("Unchanged"))).not.toContain("more");
   });
 });
 

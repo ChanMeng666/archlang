@@ -423,6 +423,42 @@ test.describe("knobs: exact value and area readout", () => {
     }
   });
 
+  test("a phone's open knobs panel: text at least 12px, the number field at least 16px (no iOS zoom)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openFlat(page);
+    // Folded on a phone: open it, so the computed styles are those of what is on screen.
+    await panel(page).locator("summary").click();
+    await num(page, "LIVING").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("5000");
+    await page.keyboard.press("Enter");
+    await expect(readout(page)).toBeVisible();
+    const px = (loc: ReturnType<typeof panel>) =>
+      loc.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    expect(await px(num(page, "LIVING"))).toBeGreaterThanOrEqual(16);
+    // `.knob-name` is 10.5px on a desktop and reaches 12px only through the phone rules.
+    for (const sel of [
+      ".knob-text",
+      ".knob-name",
+      ".knob-value",
+      ".knob-unit",
+      ".knobs-delta-head",
+      ".knobs-delta li",
+    ]) {
+      const all = panel(page).locator(sel);
+      expect(await all.count(), sel).toBeGreaterThan(0);
+      for (let i = 0; i < (await all.count()); i++) {
+        // Measured only where it is on screen: visible, with a box.
+        await expect(all.nth(i), `${sel} #${i}`).toBeVisible();
+        const box = (await all.nth(i).boundingBox())!;
+        expect(box.width * box.height, `${sel} #${i} box`).toBeGreaterThan(0);
+        expect(await px(all.nth(i)), `${sel} #${i}`).toBeGreaterThanOrEqual(12);
+      }
+    }
+  });
+
   test("release to a readable result: timed and reported (no bound asserted)", async ({ page }) => {
     await openFlat(page);
     const t0 = Date.now();

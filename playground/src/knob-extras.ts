@@ -1,7 +1,8 @@
 /**
- * The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own the first
- * time a plan with knobs is on screen: the page's startup path (index chunk, which holds
- * knobs-panel.ts) carries only the hooks, and a visit with no knobs never fetches this.
+ * The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own, off the
+ * page's startup path (index chunk, which holds knobs-panel.ts, carries only the hooks). The panel
+ * asks for it whenever it builds its rows, which it does for any plan it is given, knobs or not,
+ * so the chunk is fetched once the first plan has compiled.
  *
  * - A number input beside each slider with the slider's `min`, `max` and `step`. A value outside
  *   them (or between two steps) is refused with its bounds on the row, never clamped; a valid one
