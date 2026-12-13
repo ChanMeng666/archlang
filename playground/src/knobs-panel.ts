@@ -99,7 +99,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   let arrival = "";
   let knobs: Knob[] = [];
   const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement }>();
-  /** The exact-value input and area readout (knob-extras.ts), loaded once a plan has knobs. */
+  /** The exact-value input and area readout (knob-extras.ts), loaded when the knob rows are built. */
   let ext: Extras | undefined;
   /** `describe()` of `base`, and of the version a gesture started from. */
   let whole: SceneSummary | undefined;
@@ -281,9 +281,9 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       void tryRender(before);
       if (final) {
         keep(before, true);
-        // No readout for a value that did not compile, and what is kept may differ from the start
-        // of this gesture: the next one says its areas are not compared rather than guess.
-        ref = undefined;
+        // No readout for a value that did not compile; what is kept is the drawing `whole`
+        // describes, so the next gesture compares against it.
+        ref = whole;
       }
       flash(`${name} = ${knobReadout(k, value)} does not compile; back to ${knobReadout(k, k.value)}`);
     });
@@ -302,7 +302,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       whole = summary;
       // A source the panel wrote comes back more than once (its own compile, then the editor's
       // or a theme switch's), and is the panel's every time; any other source is not.
-      const mine = own !== null && source === own;
+      const mine = source === own;
       base = source;
       if (!mine) {
         own = null;
