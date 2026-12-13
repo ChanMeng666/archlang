@@ -485,6 +485,7 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
 
   it("Undo inside the user's own typing is neither: the armed edit stays and its good compile counts", async () => {
     const ed = editor(lanewayHouse, null);
+    await ed.settle(); // example_open has gone
     ed.type("\n"); // arms, from laneway-house
     ed.type("x", "input.paste"); // its own history step
     ed.lands(ed.text(), false);
@@ -503,17 +504,22 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
     const held = new Promise<void>((r) => {
       answer = r;
     });
-    // The lookup of the example's text answers only when the test says so.
+    // Once the editor has opened, the lookup of the example's text answers only when the test says so.
+    let holding = false;
     const lookup: typeof bundledName = async (text, builtIns) => {
-      if (text === lanewayHouse) await held;
+      if (holding && text === lanewayHouse) await held;
       return bundledName(text, builtIns);
     };
     const ed = editor(lanewayHouse, null, lookup);
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([{ e: "example_open", from: "laneway-house" }]);
+    holding = true;
     ed.type("\n"); // arms; where it started is still being looked up
     ed.lands(ed.text()); // the edit compiles
     ed.set(SAMPLES[1]!.source); // a plan picked before the lookup answers
     ed.lands(SAMPLES[1]!.source);
-    expect(bodies(ed.h)).toEqual([]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(bodies(ed.h)).toHaveLength(1); // no edit_ok while where the edit started is unknown
     answer();
     await ed.settle();
     expect(bodies(ed.h)).toEqual([
