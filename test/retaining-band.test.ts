@@ -756,9 +756,7 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
   // on the earth side of the centreline and within 1.5 thicknesses of it, and the true outline between
   // half a thickness and 1.5, whichever side is written and whichever way the arc is drawn.
   const FLAT = [100_000, 50_000].flatMap((R) =>
-    (["left", "right"] as Side[]).flatMap((side) =>
-      ["cw", "ccw"].map((dir) => ({ R, t: R / 500, side, dir })),
-    ),
+    (["left", "right"] as Side[]).flatMap((side) => ["cw", "ccw"].map((dir) => ({ R, t: R / 500, side, dir }))),
   );
   const flatSrc = (R: number, t: number, side: Side, dir: string): string =>
     plan(`  wall id=w garden thickness ${t} retaining ${side} { (0,0) arc (${R},0) radius ${R} ${dir} }`);
@@ -770,7 +768,10 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
   };
   const every4 = (a: Point, b: Point): Point[] => {
     const k = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
-    return Array.from({ length: k + 1 }, (_, j) => ({ x: a.x + ((b.x - a.x) * j) / k, y: a.y + ((b.y - a.y) * j) / k }));
+    return Array.from({ length: k + 1 }, (_, j) => ({
+      x: a.x + ((b.x - a.x) * j) / k,
+      y: a.y + ((b.y - a.y) * j) / k,
+    }));
   };
 
   it.each(FLAT)("R $R, thickness $t, `retaining $side`, drawn $dir: no point of the fill crosses its wall", (c) => {
@@ -794,7 +795,10 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
         const d = arcEdgeSweep(from, e);
         const k = Math.ceil((Math.abs(d) * e.r) / 4);
         for (let j = 0; j <= k; j++)
-          outline.push({ x: e.center.x + e.r * Math.cos(a0 + (d * j) / k), y: e.center.y + e.r * Math.sin(a0 + (d * j) / k) });
+          outline.push({
+            x: e.center.x + e.r * Math.cos(a0 + (d * j) / k),
+            y: e.center.y + e.r * Math.sin(a0 + (d * j) / k),
+          });
       }
       from = e.to;
     }
@@ -813,7 +817,9 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
     ] as const)
       for (const side of ["left", "right"] as Side[])
         for (const dir of ["cw", "ccw"]) {
-          const src = plan(`  wall id=w garden thickness ${t} retaining ${side} { (0,0) arc (${chord},0) radius ${R} ${dir} }`);
+          const src = plan(
+            `  wall id=w garden thickness ${t} retaining ${side} { (0,0) arc (${chord},0) radius ${R} ${dir} }`,
+          );
           const w = wallsOf(src)[0]!;
           const a = w.arcs![0]!;
           const away = a.sweep >= 0 === (side === "left") ? 1 : -1;
@@ -967,7 +973,7 @@ suite("what the band is not", () => {
     expect(wallDef.drawCost!(d)).toBe(2);
     expect(wallDef.drawCost!(d)).toBe(wallDef.drawCost!(unmarked));
     expect(wallDef.measures!(d)).toEqual(wallDef.measures!(unmarked));
-    const only ="  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }";
+    const only = "  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }";
     const svg = compile(plan(only), { noCache: true }).svg;
     expect(svg).toBe(compile(plan(only.replace(" retaining right", " ".repeat(16))), { noCache: true }).svg);
     expect(svg).not.toContain("hatch-soil");
