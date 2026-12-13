@@ -718,6 +718,89 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     };
     expect(nearestCrossings(w, rings, 10).filter(outside).length).toBeGreaterThan(0);
   });
+
+  // More known limits, pinned (RM9.116; the language reference's Retaining section). Each pins the
+  // behaviour as it is: a rule that changes it turns the test red, and the test flips with the rule.
+  const area = (r: Point[]): number =>
+    Math.abs(r.reduce((s, p, i) => s + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+
+  it("a wall whose own edges touch: a ray-cut band draws only its first unbroken stretch, however short (a known limit)", () => {
+    // A chord from a point 20° round a 14 m circle to the circle at 0°, then an arc of 200° round the
+    // circle, back through that first point: the wall touches itself there. The 170° corner is cut ray
+    // by ray. In the sliver between chord and arc the arc's band keeps a short stretch; the chord's end
+    // on the arc breaks it; past that point the chord is far, so ~44 m of rays keep their whole width,
+    // and none of it draws. A rule that draws every stretch, or the longest, turns this red: flip it.
+    const src = plan(
+      `  wall id=w garden thickness ${T} retaining right { (13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major }`,
+    );
+    const w = wallsOf(src)[0]!;
+    const [chord, g] = segmentsOfWall(w) as [
+      ReturnType<typeof segmentsOfWall>[number],
+      ReturnType<typeof segmentsOfWall>[number],
+    ];
+    const arc = g.arc!;
+    expect(Math.abs(Math.abs(arc.sweep) - Math.PI * (200 / 180))).toBeLessThan(1e-6);
+    expect(Math.abs(Math.hypot(chord.a.x - arc.center.x, chord.a.y - arc.center.y) - arc.r)).toBeLessThan(0.01);
+    const { rings, arcBand } = drawn(src);
+    expect(rings).toHaveLength(2);
+    expect(arcBand).toEqual([false, false]);
+    // Both drawn pieces together are under 0.01 m² (measured: 0.0006 and 0.0037).
+    expect(area(rings[0]!) + area(rings[1]!)).toBeLessThan(10_000);
+    // From 25° to 200° round the arc (42.8 m of its centreline), the point a thickness in from it lies
+    // on its earth side, more than 1.5 thicknesses from the chord, and in no drawn band.
+    for (let j = 0; j <= 100; j++) {
+      const th = arc.start + arc.sweep * ((25 + (175 * j) / 100) / 200);
+      const p = { x: arc.center.x + (arc.r - T) * Math.cos(th), y: arc.center.y + (arc.r - T) * Math.sin(th) };
+      expect(earthward(w, g, p)).toBeCloseTo(T, 6);
+      expect(distPointToSegment(p, chord.a, chord.b)).toBeGreaterThan(1.5 * T);
+      expect(rings.some((r) => pointInPolygon(p.x, p.y, r))).toBe(false);
+    }
+  });
+
+  it("two edges whose bodies overlap: a ray-cut band can lie on the other edge's earth-free side (a known limit)", () => {
+    // An arc back from a sharp inside corner that ends 20 mm off the first edge's centreline, inside its
+    // body, never crossing it. Each band keeps to the points nearer its own edge, but the first edge's
+    // band reaches more than half a thickness onto the arc's earth-free side, outside both bodies. A rule
+    // that keeps every band off every edge's earth-free side turns this red: flip it.
+    const src = plan(
+      `  wall id=w garden thickness ${T} retaining right { (0,0) (4000,0) arc (3000,20) radius 600 cw }`,
+    );
+    const w = wallsOf(src)[0]!;
+    const arc = segmentsOfWall(w)[1]!.arc!;
+    for (let j = 0; j <= 1000; j++)
+      expect(arc.center.y + arc.r * Math.sin(arc.start + (arc.sweep * j) / 1000)).toBeGreaterThan(-1e-6);
+    const { rings, arcBand } = drawn(src);
+    expect(rings).toHaveLength(2);
+    expect(arcBand).toEqual([false, false]);
+    expect(nearestCrossings(w, rings, 2)).toEqual([]);
+    const onArc = anyEdgeCrossings(w, rings, 2).filter((s) => s.startsWith("band 0") && s.endsWith("off edge 1"));
+    expect(onArc.length).toBeGreaterThan(0);
+    const deepest = Math.max(...onArc.map((s) => -Number(s.slice(s.indexOf("}: ") + 3, s.indexOf(" off edge")))));
+    // Measured 221 mm off the arc's centreline.
+    expect(deepest).toBeGreaterThan(T);
+    expect(deepest).toBeLessThanOrEqual(1.5 * T);
+  });
+
+  it("a turn into the earth just short of a return draws no band; an exact return draws both (a known limit)", () => {
+    const at = (end: string) =>
+      drawn(plan(`  wall id=w garden thickness ${T} retaining right { (0,0) (4000,0) ${end} }`)).rings;
+    // 10 mm off the return, the edges meet at φ = atan(10/3000): the mitre stands h·cot(φ/2) back
+    // along each, 60 m, past both far ends, so both bands are closed off.
+    const phi = Math.atan2(10, 3000);
+    expect(T / 2 / Math.tan(phi / 2)).toBeGreaterThan(4000);
+    expect(at("(1000,10)")).toEqual([]);
+    // Exactly back: each edge cut square, the returning band on the first edge's earth-free side.
+    const exact = at("(1000,0)");
+    expect(exact).toHaveLength(2);
+    sameSet(exact[1]!, [
+      { x: 4000, y: -100 },
+      { x: 1000, y: -100 },
+      { x: 1000, y: -300 },
+      { x: 4000, y: -300 },
+    ]);
+    // 10 mm the other way, out of the earth (past the mitre limit): both bands, cut square.
+    expect(at("(1000,-10)")).toHaveLength(2);
+  });
 });
 
 suite("an arc wall: the band is concentric, its outline true arcs", () => {
@@ -832,6 +915,40 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
     const ink = outline.map(depth);
     expect(Math.min(...ink)).toBeGreaterThanOrEqual(c.t / 2 - 1e-6);
     expect(Math.max(...ink)).toBeLessThanOrEqual(1.5 * c.t + 1e-6);
+  });
+
+  it("the fill's chords and the outline's true arcs differ by up to half a thickness (a known limit)", () => {
+    // RM9.116, pinned as it is. R 100 m, thickness 200, 60°: 12 chords of 5°, each sagging
+    // r(1 − cos 2.5°) ≈ 95 mm toward the centre. Facing the centre, the fill passes the outline's outer
+    // arc and leaves a strip inside its inner arc; facing away, it stops short of the outer arc and
+    // reaches into the wall (never past its centreline). A fill that follows the outline turns this red.
+    for (const [dir, toward] of [
+      ["cw", true],
+      ["ccw", false],
+    ] as const) {
+      const src = flatSrc(100_000, 200, "right", dir);
+      const depth = depthOf(wallsOf(src)[0]!);
+      const ring = hatchesOf(sceneOf(src))[0]!;
+      /** The depth of the midpoint of each chord whose two ends lie on the offset `k`. */
+      const mids = (k: number): number[] =>
+        ring.flatMap((p, i) => {
+          const q = ring[(i + 1) % ring.length]!;
+          return Math.abs(depth(p) - k) < 1e-3 && Math.abs(depth(q) - k) < 1e-3
+            ? [depth({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 })]
+            : [];
+        });
+      const [outer, inner] = [mids(300), mids(100)];
+      expect(outer.length).toBeGreaterThan(0);
+      expect(inner.length).toBeGreaterThan(0);
+      for (const [v, k] of [
+        [outer, 300],
+        [inner, 100],
+      ] as const) {
+        for (const m of v) expect(Math.abs(m - k)).toBeLessThanOrEqual(100 + 1e-6);
+        if (toward) expect(Math.min(...v)).toBeGreaterThan(k + 90);
+        else expect(Math.max(...v)).toBeLessThan(k - 90);
+      }
+    }
   });
 
   it("an arc of ordinary radius keeps the shared tessellation, point for point", () => {

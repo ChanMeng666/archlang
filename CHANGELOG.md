@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are now PDF tiling patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen,
   turn and swatch framing, stopped short of the labels in a surface as the SVG's knock-out stops
   it. Walls and a room's `floor` keep their flat fill. Only the PDF of a plan with an `outdoor`
-  surface or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
+  surface, a `retaining` band or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
 - `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
   reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
   with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the
@@ -43,6 +43,33 @@ stop short of where it is the nearer. The language reference now states the limi
 stretch the returning edge's band falls on the first edge's earth-free side, reaching 1.5
 thicknesses off the centreline (450 mm at thickness 300). The input is degenerate and raises no
 diagnostic; the language reference now states the limit.
+
+**Known limitation: a `retaining` wall whose own edges touch.** Where a band cut along its edge at a
+sharp arc corner is broken, only its first unbroken stretch from the edge's start draws, however
+short. On `(13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major`, 200 thick,
+`retaining right`, whose first point lies on its own arc, the arc's band draws a 0.004 m² sliver
+beside the corner and nothing along the 44 m of arc past the point where the edges touch. The
+language reference now states the limit.
+
+**Known limitation: a `retaining` wall whose edges' bodies overlap.** A band cut along its edge at a
+sharp arc corner keeps to the points nearer its own edge, but where the two edges' bodies overlap
+those can lie on the other edge's earth-free side. On `(0,0) (4000,0) arc (3000,20) radius 600 cw`,
+200 thick, `retaining right`, the arc ends 20 mm off the first edge's centreline, and the first
+edge's band reaches 221 mm off the arc's centreline on the arc's earth-free side. The input is
+degenerate and raises no diagnostic; the language reference now states the limit.
+
+**Known limitation: a `retaining` turn just short of a return.** On a turn into the earth the mitre
+stands half a thickness times the cotangent of half the angle between the edges back along each, so
+`(0,0) (4000,0) (1000,10)`, 200 thick, `retaining right`, draws no band at all (the mitre stands
+60 m back), while `(1000,0)` draws both bands, the returning one on the first edge's earth-free
+side, and `(1000,-10)` draws both, cut square. The drawing jumps within 10 mm. The language reference
+now states the limit.
+
+**Known limitation: a `retaining` arc's soil pattern and its outline.** The outline follows the true
+arcs and the pattern's fill follows chords, which sag up to half a thickness. Where the band faces
+the arc's centre the pattern reaches past the outline's outer arc and leaves a strip inside its inner
+arc bare; facing away, it stops short of the outer arc and reaches into the wall. At radius 100 m,
+200 thick, over 60°, the difference is 95 mm. The language reference now states the limit.
 
 ## [1.74.0] - 2026-12-13
 
