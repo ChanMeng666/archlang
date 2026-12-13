@@ -96,11 +96,22 @@ import { GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
-import { ROUTE_LAYERS } from "./elements/route.js";
-import type { ResolvedPlan } from "./ir.js";
+import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces } from "./elements/route.js";
+import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
-import { balancedLines, fewestLines, inkExtent, LABEL_LINE_PITCH, symbolExtent, textExtent } from "./text-layout.js";
+import {
+  type Box,
+  balancedLines,
+  boxesMeet,
+  fewestLines,
+  grow,
+  inkExtent,
+  LABEL_LINE_PITCH,
+  symbolExtent,
+  textBox,
+  textExtent,
+} from "./text-layout.js";
 
 /**
  * One labelled area and the node range it contributed to the Scene. `toScene` records it
@@ -739,6 +750,77 @@ export function underLabels(n: SceneNode): boolean {
   if (n.layerName === ROOF_LAYER) return true;
   if (n.layerName !== undefined && ROUTE_LAYERS.includes(n.layerName)) return true;
   return n.layer !== "labels" && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName);
+}
+
+/** The box tests {@link placeRouteLabels} may make over a whole plan, shared out by storey. */
+export const MAX_ROUTE_LABEL_WORK = 1_000_000;
+
+/**
+ * Move each shown route's label (RM9.114) off the walls and the rooms' and `outdoor` surfaces'
+ * names and area figures, as they finally stand: when its ink box, where `routeLabelPrim` puts
+ * it, comes within `LABEL_CLEAR` of one of them, it takes the first of its other places
+ * ({@link routeLabelPlaces}, a fixed list) whose ink box keeps that clear of all of them and of
+ * every route's strokes (lines a label may cross where it stands today, but is never moved onto),
+ * and stays inside `bounds` (the drawing's extent) grown by the first place's ink: what the page
+ * margin and the sheet fit already hold, so a move grows neither. A label already clear is not
+ * touched, so its plan keeps its bytes; one with no clear place stays where it was. Every box test
+ * is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made; past it,
+ * no place reads clear, so every label left stays where it is. Replaces the label's node, never
+ * edits it. Reported by no lint rule: `show route` is a drawing switch, and `lint()` is the same
+ * whether a route is shown or not (`test/route-byte-identity.test.ts`).
+ */
+export function placeRouteLabels(
+  nodes: SceneNode[],
+  drawn: readonly { el: { kind: string }; to: number }[],
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  bounds: Box,
+): void {
+  let work = MAX_ROUTE_LABEL_WORK / (ir._storeyCount ?? 1);
+  let blocks: Box[] | undefined;
+  let lines: Box[] = [];
+  const ink = (p: Extract<ScenePrim, { t: "text" }>): Box => textBox(p, inkExtent(p).w).box;
+  for (const { el, to } of drawn) {
+    if (el.kind !== "route") continue;
+    const r = el as RRoute;
+    const places = routeLabelPlaces(r, sizes);
+    // Nothing when the route draws no label; when it does, the label is the last node it drew.
+    if (!places[0]) continue;
+    const node = nodes[to - 1]!;
+    if (!blocks) {
+      blocks = wallBands(ir, 0).map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }));
+      for (const n of nodes) {
+        const p = n.prim;
+        if (n.layer === "labels" && p.t === "text") blocks.push(ink(p));
+        // Every route's strokes, which a moved label keeps off too.
+        if (p.t === "line" && ROUTE_LAYERS.includes(n.layerName!))
+          lines.push({
+            minX: Math.min(p.a.x, p.b.x),
+            minY: Math.min(p.a.y, p.b.y),
+            maxX: Math.max(p.a.x, p.b.x),
+            maxY: Math.max(p.a.y, p.b.y),
+          });
+      }
+      lines = blocks.concat(lines);
+    }
+    const t = ink(places[0]);
+    const hull = { ...bounds };
+    grow(hull, { x: t.minX, y: t.minY });
+    grow(hull, { x: t.maxX, y: t.maxY });
+    // Clear: inside the hull, and no nearer than `LABEL_CLEAR` to anything in `all`, within the count.
+    // The first place is read against the walls and the names alone, a place it moves to against the
+    // routes' strokes too.
+    const clear = (b: Box, all: Box[]): boolean => {
+      if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) return false;
+      const g = LABEL_CLEAR * sizes.dimFont;
+      const near = { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
+      for (const o of all) if (--work < 0 || boxesMeet(near, o)) return false;
+      return true;
+    };
+    if (clear(t, blocks)) continue;
+    const moved = places.find((p, k) => k > 0 && clear(ink(p), lines));
+    if (moved) nodes[to - 1] = { ...node, prim: moved };
+  }
 }
 
 /**

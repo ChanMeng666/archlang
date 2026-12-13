@@ -91,7 +91,15 @@ import {
   segmentEntersRing,
   shapesOf,
 } from "./label-fit.js";
-import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
+import {
+  COLLIDE_MIN,
+  meanExtent,
+  placeRouteLabels,
+  relocateLabels,
+  underLabels,
+  wallBands,
+  wrapLabels,
+} from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
 import {
@@ -1686,6 +1694,10 @@ export function drawScene(
       unplacedThickness = placed.unplaced;
     }
   }
+
+  // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
+  // so nothing above reads where it went; a plan with no labelled route shown is untouched.
+  placeRouteLabels(nodes, drawnElements, ir, sizes, b);
 
   // Opt-in sheet tables (`schedule rooms` / `legend`) — derived closed-form from the plan
   // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are

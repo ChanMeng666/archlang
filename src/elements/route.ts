@@ -18,7 +18,9 @@
  * Per kind ({@link ROUTE_STYLES}): `service` a thin dashed line with no arrows; `ped`, `veh` and
  * `fire` a solid line in a thin, medium and heavy pen, with an arrowhead at the middle of each
  * segment pointing the way the points are written (DS16: the arrow takes its direction from the
- * segment). The label runs along the longest segment (the first, on a tie), upright, beside the line.
+ * segment). The label runs along the longest segment (the first, on a tie), upright, beside the line;
+ * where that is over a wall or a room's or `outdoor` surface's name, the drawing moves it to the first
+ * clear one of a fixed list of other places beside the route (RM9.114, {@link routeLabelPlaces}).
  * Its ink, measured at the width it draws, grows the page margin (`marginInk`, `dimReach`) and the
  * sheet fit (`sheetExtents`) as a dimension's number does, so a label longer than its segment is
  * never clipped off the page. Each kind lands on its own CAD layer under the site prefix, named by
@@ -48,6 +50,7 @@ import { dashedPattern } from "./glyph-lib.js";
 import { failExpected } from "../clause-order.js";
 import type { Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
+import { inkWidth } from "../text-metrics.js";
 
 /** How one route kind draws: its pen, its dash, whether it carries arrows, and its CAD layer. */
 export interface RouteStyle {
@@ -133,20 +136,6 @@ export function routeSegmentNodes(
   return nodes;
 }
 
-/** The index of the longest segment of `points` (the first on a tie), or -1 when every one is zero. */
-export function longestSegment(points: readonly Point[]): number {
-  let best = -1;
-  let bestLen = 0;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const len = length(sub(points[i + 1]!, points[i]!));
-    if (len > bestLen) {
-      best = i;
-      bestLen = len;
-    }
-  }
-  return best;
-}
-
 /**
  * The arrowhead that fits a LEGEND swatch `w` × `h`: the drawing's, unless the swatch is too short
  * to hold one ({@link ARROW_MIN_RUN} of them along its width) or too low for its wings.
@@ -157,16 +146,53 @@ export const swatchArrow = (sizes: RenderSizes, w: number, h: number): number =>
 /**
  * The label `r` draws when shown, or `undefined` for none: upright, centred beside the middle of
  * its longest segment. Read by `render` and by the page margin and sheet fit, so all three measure
- * one text.
+ * one text. The drawing may move it to another of {@link routeLabelPlaces} (`placeRouteLabels`).
  */
 export function routeLabelPrim(r: RRoute, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }> | undefined {
-  if (!r._shown || r.label === undefined || r.label === "") return undefined;
-  const at = longestSegment(r.points);
-  return at < 0 ? undefined : labelPrim(r.label, r.points[at]!, r.points[at + 1]!, sizes);
+  return routeLabelPlaces(r, sizes)[0];
 }
 
-/** The label of a route drawn along segment `a`→`b`: upright, centred beside the line's middle. */
-function labelPrim(value: string, a: Point, b: Point, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }> {
+/** The segments a label is tried along, longest first (RM9.114): a fixed count, so the search is bounded. */
+const LABEL_SEGMENTS = 4;
+/** What a moved label keeps clear of a wall or a name, and of a slid label's end, in dimension-font heights. */
+export const LABEL_CLEAR = 0.25;
+
+/**
+ * Every place the label of `r` may stand, in the fixed order the drawing tries them (RM9.114): on
+ * the side above the text as it reads, then below; on each side along the {@link LABEL_SEGMENTS}
+ * longest segments (the first on a tie), longest first; on each segment centred, then starting at
+ * the segment's first point, then ending at its last ({@link LABEL_CLEAR} short of either). The
+ * first is {@link routeLabelPrim}'s. Empty when nothing is drawn.
+ */
+export function routeLabelPlaces(r: RRoute, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }>[] {
+  const p = r.points;
+  const out: Extract<ScenePrim, { t: "text" }>[] = [];
+  if (!r._shown || !r.label) return out;
+  const run = (i: number) => length(sub(p[i + 1]!, p[i]!));
+  // Longest first, the first on a tie.
+  const segs = [...p.slice(1).keys()]
+    .filter((i) => run(i) > 0)
+    .sort((i, j) => run(j) - run(i) || i - j)
+    .slice(0, LABEL_SEGMENTS);
+  for (const side of [1, -1])
+    for (const i of segs)
+      for (const end of [0, -1, 1]) out.push(labelPrim(r.label, p[i]!, p[i + 1]!, sizes, side, end));
+  return out;
+}
+
+/**
+ * The label of a route drawn along segment `a`→`b`: upright, beside the line, above it as the text
+ * reads (`side` 1) or below (-1); centred on the line's middle (`end` 0), or with its ink starting
+ * {@link LABEL_CLEAR} past `a` (-1) or ending as far short of `b` (1).
+ */
+function labelPrim(
+  value: string,
+  a: Point,
+  b: Point,
+  sizes: RenderSizes,
+  side: number,
+  end: number,
+): Extract<ScenePrim, { t: "text" }> {
   const run = length(sub(b, a));
   let dir = mul(sub(b, a), 1 / run);
   // Upright: a run that reads right-to-left (or bottom-to-top past the vertical) is read from its
@@ -182,9 +208,16 @@ function labelPrim(value: string, a: Point, b: Point, sizes: RenderSizes): Extra
   // Above the line as the text reads: the reading direction turned a quarter anticlockwise on the page.
   const above = { x: dir.y, y: -dir.x };
   const mid = add(a, mul(sub(b, a), 0.5));
+  // Slid along `a`→`b`; centred, `mid` exactly as before.
+  const slid = end
+    ? add(
+        mid,
+        mul(sub(b, a), (end * (run - inkWidth(value, sizes.dimFont) - 2 * LABEL_CLEAR * sizes.dimFont)) / (2 * run)),
+      )
+    : mid;
   return {
     t: "text",
-    at: add(mid, mul(above, LABEL_GAP * sizes.dimFont)),
+    at: add(slid, mul(above, side * LABEL_GAP * sizes.dimFont)),
     value,
     size: sizes.dimFont,
     anchor: "middle",
