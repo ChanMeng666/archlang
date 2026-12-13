@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { homeExists, idOfLine, parseRegistry, scanFiles, scanIds } from "./helpers/id-registry.js";
+import { GENERATORS } from "../scripts/generators.js";
+import { homeExists, idOfLine, parseRegistry, scanFiles, scanIds, skippedGenerated } from "./helpers/id-registry.js";
 
 const ROOT = join(__dirname, "..");
 const registry = parseRegistry(readFileSync(join(ROOT, "docs/agents/ids.md"), "utf8"));
@@ -38,6 +39,13 @@ describe("docs/agents/ids.md registers every id prefix", () => {
     expect(registry.every((r) => r.homes.length > 0)).toBe(true);
   });
 
+  it("a file skipped for its GENERATED marker is an output of scripts/generators.ts", () => {
+    const outputs = new Set(GENERATORS.flatMap((g) => g.artifacts));
+    const skipped = skippedGenerated(ROOT);
+    expect(skipped.length).toBeGreaterThan(0);
+    expect(skipped.filter((f) => !outputs.has(f))).toEqual([]);
+  });
+
   it("SR is registered in all three of its forms", () => {
     for (const form of ["card", "backlog", "ruling"]) expect(registered.has(`${form}:SR`), form).toBe(true);
   });
@@ -50,6 +58,8 @@ describe("the id detector", () => {
     expect(idOfLine("- **SR.27** x")).toMatchObject({ prefix: "SR", form: "backlog" });
     expect(idOfLine("- **SR-D10** x")).toMatchObject({ prefix: "SR", form: "ruling" });
     expect(idOfLine("### PS-F1 · x")).toMatchObject({ prefix: "PS", form: "finding" });
+    expect(idOfLine("| D9 | x |")).toMatchObject({ prefix: "D", form: "ruling" });
+    expect(idOfLine("### EMB.4 · x")).toMatchObject({ prefix: "EMB", form: "card" });
     expect(idOfLine("### ZZ9 · a new programme")).toMatchObject({ prefix: "ZZ", form: "card" });
   });
 

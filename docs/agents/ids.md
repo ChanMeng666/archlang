@@ -12,14 +12,16 @@ The prefix is one capital and up to five more letters. The separator that follow
 
 | Form | Shape | Example | Section below |
 |---|---|---|---|
-| card | `PFX<n>[.<n>…][a-z]` | `RM4.2`, `SR7.66`, `AL6b` | Card ids |
+| card | `PFX<n>[.<n>…][a-z]`; also `EMB.<n>` | `RM4.2`, `SR7.66`, `AL6b` | Card ids |
 | backlog item | `PFX.<n>[a-z]` | `U.2a`, `SR.27` | Backlog ids |
-| ruling | `PFX-D<n>[a-z]` | `RM-D143`, `SR-D10` | Ruling ids |
+| ruling | `PFX-D<n>[a-z]`; also a bare `D<n>` | `RM-D143`, `SR-D10` | Ruling ids |
 | finding | `PFX-F<n>` | `PS-F1` | Finding ids |
 
 A registry row is the pair (form, prefix), so the same letters can mean different things in different forms.
-Scanned: `docs/backlog.md`, every `.md` under `docs/plans` except `research/` folders and generated indexes (files marked `<!-- GENERATED`, which only mirror a card or ruling list) (neither is a registry of ids)
-and the test lines of `test/INDEX.md`. Not ids, and skipped by the scanner: `SHA-256`, `UTF-8`,
+Scanned: `docs/backlog.md`, every `.md` under `docs/plans` except `research/` folders (dated notes, not
+registries) and generated indexes (a file marked `<!-- GENERATED` that is an output of `scripts/generators.ts`; it only
+mirrors a card or ruling list, and the test fails if a marked file is not a generator output), and the test lines of
+`test/INDEX.md`. Not ids, and skipped by the scanner: `SHA-256`, `UTF-8`,
 `Row-7`, `A11y` and `M4(2)` (a building-regulations category). Ids mentioned inside a sentence are not
 scanned; only a line's first token is.
 
@@ -27,12 +29,12 @@ scanned; only a line's first token is.
 
 | Id | Form | Means | Home |
 |---|---|---|---|
-| `SR.27` | backlog item | The leftovers of the `NR.16` classifier work (series of backlog items) | `docs/backlog.md` |
+| `SR.27` | backlog item | A review-residue item (`SR.1` to `SR.51`, the sections headed "Review residue of …"); `SR.27` is the `W_AREA_AS_LENGTH` residue | `docs/backlog.md` |
 | `SR7.66` | card | A card of the showcase-redesign programme (`SR5c.1` and `SR7.74l` are sub-cards) | `docs/plans/showcase-redesign/README.md` |
 | `SR-D10` | ruling | An owner ruling of the showcase-redesign programme | `docs/plans/showcase-redesign/README.md` |
 
 Other prefixes follow the same split: `PS` is a plan-soundness card (`PS2.11a`), a public-surfaces ruling
-(`PS-D1`) and a product-roadmap finding (`PS-F1`); `RM` is a product-roadmap card and `RM-D` its ruling.
+(`PS-D1`) and a public-surfaces first-use finding (`PS-F1`); `RM` is a product-roadmap card and `RM-D` its ruling.
 
 ## Card ids
 
@@ -48,9 +50,9 @@ Other prefixes follow the same split: `PS` is a plan-soundness card (`PS2.11a`),
 | `CR` | Checker-reach card | `docs/plans/checker-reach/README.md` |
 | `CRF` | Checker-reach follow-up card | `docs/plans/checker-reach/README.md` |
 | `CV` | Coverage class of product-roadmap card RM9.0 | `docs/plans/product-roadmap/design/rm9.0-coverage-classes.md` |
-| `D` | A programme-local ruling, bare `D<n>` (drawing-set, plan-soundness, preview-and-remodel) | `docs/plans/drawing-set/README.md`, `docs/plans/plan-soundness/README.md`, `docs/plans/preview-and-remodel/README.md` |
 | `DS` | Drawing-set card | `docs/plans/drawing-set/cards.md` |
 | `E` | Preview-and-remodel card (E2) | `docs/plans/preview-and-remodel/cards.md` |
+| `EMB` | Product-roadmap embedded-share card, in the dotted shape `EMB.<n>` | `docs/plans/product-roadmap/cards.md` |
 | `EH` | Engineering-health card (archived programme) | `docs/plans/archived-rulings.md` |
 | `F` | A finding or alternative local to one document (math-foundations, AF9 design) | `docs/plans/math-foundations/README.md`, `docs/plans/ai-first-language/af9-design.md` |
 | `FW` | Flywheel card of the modularity programme | `docs/plans/modularity-and-flywheel.md` |
@@ -98,7 +100,6 @@ Each prefix is a series of items under one topic in `docs/backlog.md`; the topic
 | `E` | Equivariance findings | `docs/backlog.md` |
 | `EB` | Embed-path size findings | `docs/backlog.md` |
 | `EH` | Dormant findings of the engineering-health audit | `docs/backlog.md` |
-| `EMB` | Embedded-share cards of the product roadmap | `docs/plans/product-roadmap/cards.md` |
 | `EV` | Dataset and eval findings | `docs/backlog.md` |
 | `FB` | Floor boards in real millimetres | `docs/backlog.md` |
 | `FS` | Wall-face probe findings | `docs/backlog.md` |
@@ -116,7 +117,7 @@ Each prefix is a series of items under one topic in `docs/backlog.md`; the topic
 | `RR` | Re-printing fix findings | `docs/backlog.md` |
 | `S` | `strip` and `zone` findings | `docs/backlog.md` |
 | `SK` | Claude-skill packaging | `docs/backlog.md` |
-| `SR` | Classifier leftovers of `NR.16` (not the showcase programme) | `docs/backlog.md` |
+| `SR` | Review-residue items under the "Review residue of …" sections (`SR.1` is the `NR.16` classifier leftovers); not the showcase programme | `docs/backlog.md` |
 | `ST` | Stair findings | `docs/backlog.md` |
 | `U` | Units, unit-guard and input-validation findings | `docs/backlog.md` |
 | `UF` | Multi-level and imperial-input findings | `docs/backlog.md` |
@@ -131,6 +132,7 @@ Owner decisions of a programme, recorded with their reverse-if in that programme
 | Prefix | Meaning | Home |
 |---|---|---|
 | `AL` | Label-crowding ruling | `docs/plans/label-crowding/README.md` |
+| `D` | A programme-local ruling in the bare shape `D<n>` (drawing-set, plan-soundness, preview-and-remodel) | `docs/plans/drawing-set/README.md`, `docs/plans/plan-soundness/README.md`, `docs/plans/preview-and-remodel/README.md` |
 | `CR` | Checker-reach ruling | `docs/plans/checker-reach/README.md` |
 | `EH` | Engineering-health ruling (archived) | `docs/plans/archived-rulings.md` |
 | `MF` | Math-foundations ruling | `docs/plans/math-foundations/README.md` |
@@ -146,4 +148,4 @@ Owner decisions of a programme, recorded with their reverse-if in that programme
 | Prefix | Meaning | Home |
 |---|---|---|
 | `CV` | A coverage finding cited by a test header (`CV-F1`) | `test/INDEX.md` |
-| `PS` | A public-surfaces first-use finding (`PS-F1`) | `docs/plans/product-roadmap/cards.md` |
+| `PS` | A public-surfaces first-use finding (`PS-F1`), a heading in the roadmap's card list | `docs/plans/product-roadmap/cards.md` |

@@ -29,7 +29,7 @@ interface Row {
 /** The rows of the table in DATA.md: `| \`dir/\` | purpose | readme | readers |`. */
 function parseRows(md: string): Row[] {
   const rows: Row[] = [];
-  for (const line of md.split("\n")) {
+  for (const line of md.split(/\r?\n/)) {
     const cells = line.split("|").map((c) => c.trim());
     const m = /^`([^`/]+)\/`$/.exec(cells[1] ?? "");
     if (!m || cells.length < 6) continue;
@@ -40,6 +40,14 @@ function parseRows(md: string): Row[] {
     });
   }
   return rows;
+}
+
+/** True when a line that is not a comment holds the folder as a path part: `/dir/`, `/dir"`, `"dir"` (also
+ *  single quotes and backticks), so a bare word or a longer name does not count. */
+function namesInCode(text: string, dir: string): boolean {
+  const esc = dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|[/"'\`])${esc}(?:[/"'\`])`);
+  return text.split(/\r?\n/).some((l) => !/^\s*(\*|\/\/|\/\*)/.test(l) && re.test(l));
 }
 
 const readerPath = (r: string) => (/^(scripts|packages|\.github)\//.test(r) ? join(ROOT, r) : join(TEST, r));
@@ -73,14 +81,27 @@ describe("test/DATA.md lists every data directory", () => {
     }
   });
 
-  it("each reader exists and names the folder", () => {
+  it("each reader exists and names the folder in a line of code", () => {
     for (const r of rows) {
       expect(r.readers.length, `${r.dir}: readers`).toBeGreaterThan(0);
       for (const rd of r.readers) {
         const p = readerPath(rd);
         expect(existsSync(p), `${r.dir}: reader ${rd} exists`).toBe(true);
-        expect(readFileSync(p, "utf8").includes(r.dir), `${r.dir}: ${rd} names it`).toBe(true);
+        if (r.dir === "__snapshots__") {
+          expect(existsSync(join(TEST, r.dir, `${rd}.snap`)), `${r.dir}: ${rd} owns a .snap`).toBe(true);
+          continue;
+        }
+        expect(namesInCode(readFileSync(p, "utf8"), r.dir), `${r.dir}: ${rd} names it in code`).toBe(true);
       }
     }
+  });
+
+  it("the path matcher accepts a path and refuses a comment or a substring", () => {
+    expect(namesInCode('const d = join(__dirname, "keep-corpus");', "keep-corpus")).toBe(true);
+    expect(namesInCode('readFileSync("test/keep-corpus/a.arch")', "keep-corpus")).toBe(true);
+    expect(namesInCode('import x from "./tables/y.js";', "tables")).toBe(true);
+    expect(namesInCode("// reads test/keep-corpus/a.arch", "keep-corpus")).toBe(false);
+    expect(namesInCode(" * the keep-corpus plans", "keep-corpus")).toBe(false);
+    expect(namesInCode("const keepCorpusPlans = 1; // my-fixtures-x", "fixtures")).toBe(false);
   });
 });

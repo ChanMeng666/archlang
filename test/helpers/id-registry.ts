@@ -5,7 +5,7 @@
  * list bullet, bold marks or a backtick: an upper-case prefix of one to six letters, an optional
  * separator, then a number. The separator gives the form:
  *
- * - none: a card (`RM4.2`, `SR7.66`, `AL6b`);
+ * - none: a card (a bare `D<n>` is a ruling, `EMB.<n>` a card) (`RM4.2`, `SR7.66`, `AL6b`);
  * - `.`: a backlog item (`SR.27`, `U.2a`);
  * - `-D`: a ruling (`RM-D143`, `SR-D10`);
  * - `-F`: a finding (`PS-F1`).
@@ -33,6 +33,10 @@ export interface Hit {
 }
 
 /** The id a line starts with, or undefined. */
+/** Dotted ids that are cards (a card list in `cards.md`), not backlog items. */
+const DOTTED_CARDS = new Set(["EMB"]);
+
+/** The id a line starts with, or undefined. */
 export function idOfLine(line: string): Hit | undefined {
   const m = ID_RE.exec(line);
   if (!m) return undefined;
@@ -48,18 +52,30 @@ export function idOfLine(line: string): Hit | undefined {
         ? "finding"
         : letter
           ? (`unknown(-${letter})` as const)
-          : dot
-            ? "backlog"
-            : "card";
+          : prefix === "D" && !dot
+            ? "ruling" // a bare `D<n>` is a programme-local ruling
+            : dot && !DOTTED_CARDS.has(prefix)
+              ? "backlog"
+              : "card";
   return { prefix, form, id: `${prefix}${letter ? `-${letter}` : (dot ?? "")}${num}` };
 }
 
-function walkMd(dir: string, out: string[]): void {
+const isGenerated = (p: string) => readFileSync(p, "utf8").slice(0, 400).includes("<!-- GENERATED");
+
+/** The `.md` files the walk skipped for a `<!-- GENERATED` marker, repository-relative. The test asserts
+ *  each is an output of `scripts/generators.ts`, so a hand-written file cannot hide behind the marker. */
+export function skippedGenerated(root: string): string[] {
+  const out: string[] = [];
+  walkMd(join(root, "docs/plans").replace(/\\/g, "/"), [], out);
+  return out.map((f) => f.replace(`${root.replace(/\\/g, "/")}/`, ""));
+}
+
+function walkMd(dir: string, out: string[], skipped: string[] = []): void {
   for (const f of readdirSync(dir).sort()) {
     const p = `${dir}/${f}`;
     if (statSync(p).isDirectory()) {
-      if (f !== "research") walkMd(p, out);
-    } else if (f.endsWith(".md") && !readFileSync(p, "utf8").slice(0, 400).includes("<!-- GENERATED")) out.push(p);
+      if (f !== "research") walkMd(p, out, skipped);
+    } else if (f.endsWith(".md")) (isGenerated(p) ? skipped : out).push(p);
   }
 }
 
@@ -75,7 +91,7 @@ export function scanIds(root: string): Map<string, { file: string; id: string; c
   const seen = new Map<string, { file: string; id: string; count: number }>();
   for (const f of scanFiles(root)) {
     const isIndex = f === "test/INDEX.md";
-    for (const raw of readFileSync(join(root, f), "utf8").split("\n")) {
+    for (const raw of readFileSync(join(root, f), "utf8").split(/\r?\n/)) {
       let line = raw;
       if (isIndex) {
         const m = /^- `test\/[^`]+` — (?:Card )?(.*)$/.exec(raw);
@@ -110,7 +126,7 @@ export interface Registered {
 export function parseRegistry(md: string): Registered[] {
   const rows: Registered[] = [];
   let form: IdForm | undefined;
-  for (const line of md.split("\n")) {
+  for (const line of md.split(/\r?\n/)) {
     const h = /^## (.+?)\s*$/.exec(line);
     if (h) {
       form = SECTIONS[h[1] ?? ""];
