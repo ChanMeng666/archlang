@@ -226,3 +226,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D215 | 图例行写材料词 `tarmac`，进度表的 KIND 栏写类别词 `driveway`：只翻译 `driveway` 的平面，图例里仍是… | 读法 B：行为不动，改文字。 | §6.88 |  |  | [↗](rulings.md#rm-d215) |
 | RM-D216 | RM9.117：playground 加两个只计总数的事件，"打开示例"与"首次编辑编译通过"，不带 id、源码、cookie，GPC 或… | 批准，范围以题面与卡的"不许"为限。 | §6.89 |  |  | [↗](rulings.md#rm-d216) |
 | RM-D217 | RM9.118：文档站在静态资源前加一个小 Worker，按日计数带白名单 `ref` 的访问，不存 cookie 与 IP，可以吗？ | 批准，范围以题面为限。 | §6.89 |  |  | [↗](rulings.md#rm-d217) |
+| RM-D218 | RM9.117（#1526）让 playground 编译器路径 +41 B，本轮原定"不碰编译器路径" | 合并。 | §6.90 |  |  | [↗](rulings.md#rm-d218) |
+| RM-D219 | RM9.49（#1525）+187 B，压不到 0；RM9.116 (4) 说下一张动编译器路径的卡先按 RM-D165 重定 | 评审通过后合并，不先重定。 | §6.90 |  |  | [↗](rulings.md#rm-d219) |
+| RM-D220 | RM9.118 用哪种落点：A3（文档 Worker 只对 `/r/*` 跑脚本，要改铁律"文档 Worker 没有 `main` 脚本"… | B。 | §6.90 |  |  | [↗](rulings.md#rm-d220) |
+| RM-D221 | RM9.119：`@webwriter/floor-plan` 把 ArchLang 1.70.0 打进 `dist/`，替代做法是在哨兵… | 不做，卡保持停放。 | §6.90 |  |  | [↗](rulings.md#rm-d221) |
