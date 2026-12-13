@@ -51,6 +51,7 @@ import {
   LANDING_REFS,
   landingClass,
   landingPoint,
+  landingTable,
   landingTarget,
 } from "./landing-core.js";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, previewSvg, type Rasterize } from "./preview.js";
@@ -291,6 +292,9 @@ export function makeShareWorker(
   preview: PreviewDeps = {},
   landings: ReadonlyMap<string, string> = LANDING_REFS,
 ) {
+  // Whatever table arrives is checked row by row again (landing-core.ts), so a hand-built map
+  // cannot send a landing to a host the allowlist does not name.
+  const table = landingTable([...landings].map(([ref, to]) => ({ ref, to })));
   /** A catalogued code: the core's own catalogue decides, never a pattern alone. */
   const isCode = (code: string): boolean => Object.hasOwn(core.ERROR_CATALOG, code);
 
@@ -535,7 +539,7 @@ export function makeShareWorker(
     }
     if (pathname.startsWith(LANDING_PREFIX)) {
       if (!read) return refuse(405, "method_not_allowed", "GET only", { headers: { allow: "GET, HEAD" } });
-      return landing(req, pathname.slice(LANDING_PREFIX.length), env, landings, ctx);
+      return landing(req, pathname.slice(LANDING_PREFIX.length), env, table, ctx);
     }
     if (pathname.startsWith("/api/")) return refuse(404, "not_found", "no such endpoint");
     if (pathname.startsWith("/s/")) {

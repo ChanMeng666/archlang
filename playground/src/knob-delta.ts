@@ -166,6 +166,9 @@ function describeFigure(tag: "axis" | "net", f: Figure): string {
 /** What the readout says first about the figures' meaning, once. */
 export const AREA_CAPTION = "Axis area: on the axis lines; net: inside the walls. Lowest storey, m².";
 
+/** How many unchanged rooms the readout names; the rest are counted, so a big plan keeps a short line. */
+export const UNCHANGED_SHOWN = 8;
+
 /** The readout's lines for `delta`: a heading-less list, each line standing alone. */
 export function deltaLines(delta: KnobDelta): string[] {
   if (delta.kind === "incomparable") return [delta.reason];
@@ -176,8 +179,11 @@ export function deltaLines(delta: KnobDelta): string[] {
     out.push(`${r.label}${tag}: ${parts.join("; ")}`);
   }
   if (delta.rooms.length === 0) out.push("No room's axis or net area changed on the lowest storey.");
-  if (delta.unchanged.length > 0)
-    out.push(`Unchanged (axis m²): ${delta.unchanged.map((u) => `${u.label} ${u.area.toFixed(2)}`).join(", ")}.`);
+  if (delta.unchanged.length > 0) {
+    const shown = delta.unchanged.slice(0, UNCHANGED_SHOWN).map((u) => `${u.label} ${u.area.toFixed(2)}`);
+    const more = delta.unchanged.length - UNCHANGED_SHOWN;
+    out.push(`Unchanged (axis m²): ${shown.join(", ")}${more > 0 ? `, +${more} more` : ""}.`);
+  }
   const { axis, net } = delta.totals;
   out.push(
     `Total: ${describeFigure("axis", axis)}; ${net ? describeFigure("net", net) : "net unknown"}`,

@@ -251,7 +251,49 @@ describe("GET /api/r/<ref>", () => {
     await planted.fetch(new Request(`${ORIGIN}${LANDING_PREFIX}pg`, { headers: BROWSER }), failing.env, {
       waitUntil: (p) => later.push(p),
     });
+    expect(later).toHaveLength(1);
     await expect(Promise.all(later)).resolves.toBeDefined();
+  });
+
+  it("the planted table is exactly its two rows", () => {
+    expect([...PLANTED]).toEqual([
+      ["docs-ref", "https://archlang.uk/reference"],
+      ["pg", "https://playground.archlang.uk/"],
+    ]);
+    expect(PLANTED.size).toBe(2);
+  });
+
+  it("with an execution context, a HEAD, a GPC or DNT signal and an unknown ref schedule nothing", async () => {
+    const cases: [string, string, Record<string, string>, string][] = [
+      ["HEAD", "docs-ref", BROWSER, "https://archlang.uk/reference"],
+      ["GET", "docs-ref", { ...BROWSER, "sec-gpc": "1" }, "https://archlang.uk/reference"],
+      ["GET", "docs-ref", { ...BROWSER, dnt: "1" }, "https://archlang.uk/reference"],
+      ["GET", "zz-unknown", BROWSER, LANDING_FALLBACK],
+    ];
+    for (const [method, ref, headers, to] of cases) {
+      const { env, points, keys } = fakeEnv();
+      const scheduled: Promise<unknown>[] = [];
+      const res = await planted.fetch(new Request(`${ORIGIN}${LANDING_PREFIX}${ref}`, { method, headers }), env, {
+        waitUntil: (p) => scheduled.push(p),
+      });
+      expectRedirect(res, to);
+      expect(scheduled, `${method} ${ref}`).toHaveLength(0);
+      expect(points).toEqual([]);
+      expect(keys).toEqual([]);
+    }
+  });
+
+  it("a table handed to makeShareWorker goes through landingTable: a hostile row is dropped", async () => {
+    const hand = new Map([
+      ["good", "https://archlang.uk/reference"],
+      ["evil", "https://evil.example/"],
+    ]);
+    const w = makeShareWorker(CORE, {}, hand);
+    const { env, points } = fakeEnv();
+    expectRedirect(await land(env, `${LANDING_PREFIX}evil`, BROWSER, "GET", w), LANDING_FALLBACK);
+    expect(points).toEqual([]);
+    expectRedirect(await land(env, `${LANDING_PREFIX}good`, BROWSER, "GET", w), "https://archlang.uk/reference");
+    expect(points).toHaveLength(1);
   });
 
   it("the request never picks the destination: a query (a `to`, a `ref`, a tracker's) is ignored", async () => {
