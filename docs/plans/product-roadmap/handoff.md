@@ -11,33 +11,33 @@
 
 ## 2. 下一步
 
-接手先分清问题：用最新 `main`、在审分支、发布记录分别核对实现、待合并与已发版。创始人构想（A01–A12、B01–B14）与内部研究在 archcanvas-growth 的 `repo-index.json` 查（仅供参考）。
+接手先分清问题：用最新 `main`、在审分支、发布记录分别核对实现、待合并与已发版。创始人构想（A01–A12、B01–B14）见 archcanvas-growth 的 `repo-index.json`（仅供参考）。
 
-**派工（RM-D194；按序取卡，开工前用 `gh pr list` 核对；做完就删那一行）：**
+**派工（RM-D194；按序取卡，开工前用 `gh pr list` 核对；做完就删那一行；车道之间不碰同一个文件）：**
 
-| 车道 | 在哪做 | 卡（按序） | 合并 |
-|---|---|---|---|
-| 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | high 交本地列车 |
+| 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
+|---|---|---|---|---|
+| 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
+| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 
 **本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- 核心车道：RM9.113 剩 (4)(6)；RM9.114 剩 (2)(3)；RM9.115、RM9.116（含编译器路径余量约 962 B）；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
+- 核心车道：RM9.113 剩 (4)(6)；RM9.114 剩 (2)(3)；RM9.115、RM9.116；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1) 有入口清单与真人记录表（[first-use.md](../public-surfaces/first-use.md)），真人样本为 0；得到观察授权后记新访客第一次误读与卡住处；只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。[RM9.49](cards.md#rm9-49) 可直接复用 RM9.46 的结构化面积，不等 AF25 或 RM2.2；RM9.49a 需读者误判的证据；反例归 RM2.2。
 - **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`，等 PS4.10；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
-- **用户意图与改图：** 先读[设计目标、修改与接手](design/intent-and-revisions.md)；审查改图时同时看改了什么、原要求是否被删。改已选方案时保留改前版本，列出目标变化、连带变化与未验证条件；约束冲突让人取舍。无新增排期。
-- 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)。
+- **用户意图与改图：** 先读[设计目标、修改与接手](design/intent-and-revisions.md)；审查改图要同时看原要求是否被删。改已选方案时保留改前版本，列出目标变化、连带变化与未验证条件；约束冲突让人取舍。无新增排期。
+- 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。
 
 **常设做法：**
 - README 首图是主页同款动图（RM-D187，与 ChanMeng666 `public/cards/archlang.svg` 逐字节相同）；主页卡片重新生成后，把新文件复制到 `.github/readme/card.svg` 并同步 README alt。
 - 社区包 `archlang-mep`：夜间兼容哨兵只按最新发布版计连续不兼容，超过 30 天或作者放弃维护按 RM-D186 接管。
 - 动编译器路径的卡在 PR 里写 `npm run size:embed` 在 `main` 与分支上的数字；抬上限要所有者对那个 PR 的批准（`REVIEW.md`，例外见 `iron-laws.md`）。
 - 合并前看 `main` 最新一次 push 的运行（Windows、Node 18/20 只在 push 上跑）。
-- 执行者简报：状态文件按卡命名（`state-rm1.3a.md`），scratchpad 里其他文件也用唯一文件名。
+- 简报：状态文件按卡命名（`state-rm1.3a.md`），scratchpad 文件名唯一。
 
 **开着的 issue 与卡（以 `gh issue list` 为准；请求全部合并或明确不做并说明理由后留言再关，部分交付留言并保持开着）：**
 
@@ -47,8 +47,8 @@
 | #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192） | 贡献者 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，开放）合并（`Closes #1323`）时关；处理见 §8 |
 | #1106 坡地车库 | BW11、BW19、BW15.6（点高程停放，RM-D208）、BW16 设计稿未开工 | BW16 落地或明确不做时关 |
 | #681 | RM7.2 | RM7.2 合并时关 |
-| #405 德国图纸 | RM4.4（按触发），天窗见 RM9.78 | 清单余项做完或逐项说明不做时关 |
-| #344 图片/PDF 导入 | RM3.3（触发：第二个独立来源带样本来问） | 触发前保持开着；在等提问者给样本 mask 与类别名，不是欠 |
+| #405 德国图纸 | RM4.4（按触发），天窗见 RM9.78 | 清单余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
+| #344 图片/PDF 导入 | RM3.3（触发：第二个独立来源带样本来问；核对新 issue 时先检查是否来自同一项目，再决定是否满足该触发条件） | 触发前保持开着；在等提问者给样本 mask 与类别名，不是欠 |
 
 ## 3. 日历
 
@@ -67,11 +67,13 @@
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）；在本地会话输入 `/send-to-project` 建 Claude Project（云端规则以 `docs/agents/cloud.md` 为准）。
-- 受托裁定仍可由所有者一句话推翻：RM-D117、RM-D118、RM-D125…RM-D139、RM-D162、RM-D164、RM-D167、RM-D168、RM-D172…RM-D174、RM-D177、RM-D179…RM-D182、RM-D215。
+- `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
 
 ## 5. 怎样合并
 
-步骤、层级与列车见 `docs/agents/commands.md` § Merging a PR，陷阱见 `docs/agents/gotchas.md` § PRs & CI，执行者规则见 `docs/agents/orchestration.md`。本计划另有：合并前先查有没有开着的 `train/*` PR（`gh pr list --search "head:train/"`），各会话合起来一次只跑一列车；`BEHIND` 用 `npm run sync:main -- --push`，不用 `gh pr update-branch`，同步后的头重新红队再钉新头（RM-D37）；3D 回放改动另比对升墙中途的帧（`.claude/rules/archlang-3d.md`）。
+步骤、层级与列车见 `docs/agents/commands.md` § Merging a PR，陷阱见 `docs/agents/gotchas.md` § PRs & CI，执行者规则见 `docs/agents/orchestration.md`。本计划另有：合并前先查有没有开着的 `train/*` PR（`gh pr list --search "head:train/"`），各会话合起来一次只跑一列车；`BEHIND` 用 `npm run sync:main -- --push`，不用 `gh pr update-branch`，同步后的头重新红队再钉新头（RM-D37）；3D 回放改动另比对升墙中途的帧（`cards.md` §0）。
+
+- **记录少开 PR（RM-D37，P0-4）：** 默认一场会话结束时合成一个 `docs(plans)` 记录 PR；记录也可以随它所记录的代码 PR 一起走。
 
 ## 6. 首次接触复测（RM1.1）
 

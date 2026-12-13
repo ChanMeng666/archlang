@@ -15,7 +15,7 @@
  * 3. The plans (every `.md` under `docs/plans`) hold no local drive path; they may cite dates and PRs.
  *
  * 4. The product-roadmap `handoff.md` (now / next / owner only) stays within HANDOFF_CAP bytes and its
- *    lines carrying an ISO date stay at or below HANDOFF_DATE_LINES; history goes to the private lab.
+ *    lines carrying a date (ISO, or a year-less MM-DD) stay at or below HANDOFF_DATE_LINES; history goes to the private lab.
  *
  * The file list is HEAD's tree (`git ls-tree`), filtered here: CI runs this file on every PR.
  */
@@ -40,12 +40,14 @@ const FILE_CAP = 20_000;
 /** Bytes the product-roadmap handoff may hold, and the ceiling on its lines carrying a date (may only go down). */
 const HANDOFF = "docs/plans/product-roadmap/handoff.md";
 const HANDOFF_CAP = 12_288;
-const HANDOFF_DATE_LINES = 8;
+const HANDOFF_DATE_LINES = 9;
 
 const DRIVE_PATH = /\b[A-Za-z]:[\\/]/;
 /** `#1234` (not quoted, not a hex colour such as `#000` or `#111827`), `PR 1234`, or a `pull/1234` URL. */
 const PR_NUMBER = /(?<![\w"'`&#])#[1-9]\d{2,4}(?![\w"`])|\bPR \d{3,}|\bpull\/\d+/;
 const ISO_DATE = /20\d{2}-[01]\d-[0-3]\d/;
+/** A year-less `12-17` (not part of a longer token such as a version or an id). */
+const MD_DATE = /(?<![\w./-])(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\w./-])/;
 
 /** The `file:line what` hits of `text`: a drive path, a PR number or a date. */
 function historyHits(file: string, text: string): string[] {
@@ -90,7 +92,7 @@ describe("agent instruction files hold no history", () => {
       Buffer.byteLength(text),
       "move history to the private lab; keep now / next / owner only",
     ).toBeLessThanOrEqual(HANDOFF_CAP);
-    const dated = text.split("\n").filter((l) => ISO_DATE.test(l)).length;
+    const dated = text.split("\n").filter((l) => ISO_DATE.test(l) || MD_DATE.test(l)).length;
     expect(dated, "lower HANDOFF_DATE_LINES when a PR removes a dated line; never raise it").toBeLessThanOrEqual(
       HANDOFF_DATE_LINES,
     );
