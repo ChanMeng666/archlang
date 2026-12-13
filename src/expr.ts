@@ -868,7 +868,9 @@ export function stepSite(span: Span | undefined, file?: string, frame?: unknown)
   }
 }
 
-/** The `place` frame each instance element was expanded in, set by the resolver. */
+/** The `place` frame each instance element was expanded in, set by the resolver on the element's
+ *  copy in plan coordinates only: its component-coordinate original and `descendantView`'s
+ *  temporary copies are not recorded, so a step site on those names no instance, as before. */
 export const elementFrames = new WeakMap<object, unknown>();
 
 /** Record an element as the site: a crossing while testing it names its instance (RM9.116). */
