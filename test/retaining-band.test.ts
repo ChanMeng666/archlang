@@ -24,14 +24,14 @@ import { drawUnits } from "../src/draw-budget.js";
 import { compileWork } from "../src/pipeline.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
-import { arcContainsRay, distPointToArc } from "../src/geometry/arc.js";
+import { arcContainsRay, arcOffset, arcSteps, arcTessellate, distPointToArc } from "../src/geometry/arc.js";
 import { distPointToSegment, pointInPolygon } from "../src/geometry/polygon.js";
 import { segmentsOfWall } from "../src/geometry.js";
 import type { RWall } from "../src/ir.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { type DxfEntity, dxfEntities } from "./helpers/dxf.js";
-import { pathExtentPoints } from "./helpers/glyph-extent.js";
+import { arcEdgeSweep, pathExtentPoints } from "./helpers/glyph-extent.js";
 
 type Point = { x: number; y: number };
 type Side = "left" | "right";
@@ -665,6 +665,33 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     expect(second.some((v) => near(v, { x: 4450, y: -450 }))).toBe(true);
     expect(second.some((v) => near(v, { x: 4450, y: 250 }))).toBe(true);
   });
+
+  // Known limits, pinned (RM9.115, the RM9.113 review's N1 and N2; the language reference's Retaining
+  // section): a corner's cut reads only the two edges that meet there. N1: a wall that crosses itself
+  // has no one earth side where it crosses; each edge's band keeps to its own side, so near the
+  // crossing one lies on the other edge's earth-free side. N2: past an edge shorter than the band is
+  // wide the next edge is not read, so the band before it can reach onto that edge's earth-free side.
+  // Each crossing point counted here lies outside every edge's body. A fix turns these red: flip them.
+  it.each<[string, string, number[]]>([
+    ["N1, a wall that crosses itself", "(0,0) (4000,0) (4000,3000) (2000,3000) (2000,-2000)", [0, 1, 2, 3]],
+    // The 60 mm edge's own band is closed off by its corners; the other two draw.
+    ["N2, a 60 mm edge, then a turn back", "(0,0) (4000,0) (4051.962,-30) (2051.962,3434.102)", [0, 2]],
+  ])("%s: a band on an earth-free side (a known limit)", (_name, pts, edges) => {
+    const src = plan(`  wall id=w garden thickness ${T} retaining right { ${pts} }`);
+    const w = wallsOf(src)[0]!;
+    const segs = segmentsOfWall(w);
+    const { rings } = drawn(src);
+    // Every band on its own edge's earth side.
+    expect(rings).toHaveLength(edges.length);
+    rings.forEach((ring, i) => {
+      for (const p of samples(ring, 10)) expect(earthward(w, segs[edges[i]!]!, p) ?? 0).toBeGreaterThanOrEqual(-1e-6);
+    });
+    const outside = (s: string): boolean => {
+      const p = JSON.parse(s.slice(s.indexOf("{"))) as Point;
+      return segs.every((g) => distPointToSegment(p, g.a, g.b) >= T / 2);
+    };
+    expect(nearestCrossings(w, rings, 10).filter(outside).length).toBeGreaterThan(0);
+  });
 });
 
 suite("an arc wall: the band is concentric, its outline true arcs", () => {
@@ -721,6 +748,94 @@ suite("an arc wall: the band is concentric, its outline true arcs", () => {
     expect(start).toBeGreaterThan(0);
     const body = ops.slice(start, ops.indexOf("\nB\n", start));
     expect(body).toMatch(/ c\n/);
+  });
+
+  // A long, flat arc's fill ring (RM9.115). The shared tessellation's 7.5° chords sag r(1 − cos 3.75°):
+  // on a band away from the centre the inner offset's chords passed the wall's centreline, 114.3 mm
+  // at R 100 m and thickness 200, 57.2 mm at R 50 m and thickness 100. Read every 4 mm, the ring stays
+  // on the earth side of the centreline and within 1.5 thicknesses of it, and the true outline between
+  // half a thickness and 1.5, whichever side is written and whichever way the arc is drawn.
+  const FLAT = [100_000, 50_000].flatMap((R) =>
+    (["left", "right"] as Side[]).flatMap((side) =>
+      ["cw", "ccw"].map((dir) => ({ R, t: R / 500, side, dir })),
+    ),
+  );
+  const flatSrc = (R: number, t: number, side: Side, dir: string): string =>
+    plan(`  wall id=w garden thickness ${t} retaining ${side} { (0,0) arc (${R},0) radius ${R} ${dir} }`);
+  /** Off the arc's centreline, + on the earth side (away from the centre where the side faces out). */
+  const depthOf = (w: RWall) => {
+    const a = w.arcs![0]!;
+    const away = a.sweep >= 0 === (w.retaining === "left") ? 1 : -1;
+    return (p: Point): number => away * (Math.hypot(p.x - a.center.x, p.y - a.center.y) - a.r);
+  };
+  const every4 = (a: Point, b: Point): Point[] => {
+    const k = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+    return Array.from({ length: k + 1 }, (_, j) => ({ x: a.x + ((b.x - a.x) * j) / k, y: a.y + ((b.y - a.y) * j) / k }));
+  };
+
+  it.each(FLAT)("R $R, thickness $t, `retaining $side`, drawn $dir: no point of the fill crosses its wall", (c) => {
+    const src = flatSrc(c.R, c.t, c.side, c.dir);
+    const w = wallsOf(src)[0]!;
+    const depth = depthOf(w);
+    const band = bandOf(sceneOf(src));
+    expect(band.map((n) => n.prim.t)).toEqual(["path", "hatch"]);
+    const ring = (band[1]!.prim as Extract<SceneNode["prim"], { t: "hatch" }>).region[0]!;
+    const fill = ring.flatMap((p, i) => every4(p, ring[(i + 1) % ring.length]!)).map(depth);
+    expect(Math.min(...fill)).toBeGreaterThanOrEqual(-1e-6);
+    expect(Math.max(...fill)).toBeLessThanOrEqual(1.5 * c.t + 1e-6);
+    // The true outline: its arcs read every 4 mm of their length, its radial ends every 4 mm.
+    const path = band[0]!.prim as Extract<SceneNode["prim"], { t: "path" }>;
+    const outline: Point[] = [];
+    let from = path.loops[0]!.start;
+    for (const e of path.loops[0]!.edges) {
+      if (e.t === "line") outline.push(...every4(from, e.to));
+      else {
+        const a0 = Math.atan2(from.y - e.center.y, from.x - e.center.x);
+        const d = arcEdgeSweep(from, e);
+        const k = Math.ceil((Math.abs(d) * e.r) / 4);
+        for (let j = 0; j <= k; j++)
+          outline.push({ x: e.center.x + e.r * Math.cos(a0 + (d * j) / k), y: e.center.y + e.r * Math.sin(a0 + (d * j) / k) });
+      }
+      from = e.to;
+    }
+    const ink = outline.map(depth);
+    expect(Math.min(...ink)).toBeGreaterThanOrEqual(c.t / 2 - 1e-6);
+    expect(Math.max(...ink)).toBeLessThanOrEqual(1.5 * c.t + 1e-6);
+  });
+
+  it("an arc of ordinary radius keeps the shared tessellation, point for point", () => {
+    for (const [R, t, chord] of [
+      [2500, 200, 4000],
+      [3000, 300, 4000],
+      [12_000, 200, 12_000],
+      [40_000, 200, 12_000],
+      [1000, 1200, 2000],
+    ] as const)
+      for (const side of ["left", "right"] as Side[])
+        for (const dir of ["cw", "ccw"]) {
+          const src = plan(`  wall id=w garden thickness ${t} retaining ${side} { (0,0) arc (${chord},0) radius ${R} ${dir} }`);
+          const w = wallsOf(src)[0]!;
+          const a = w.arcs![0]!;
+          const away = a.sweep >= 0 === (side === "left") ? 1 : -1;
+          const want = [
+            ...arcTessellate(arcOffset(a, (away * t) / 2)),
+            ...arcTessellate(arcOffset(a, Math.max((away * 3 * t) / 2, -a.r))).reverse(),
+          ];
+          expect(hatchesOf(sceneOf(src)), src).toEqual([want]);
+        }
+    // A flat one takes more points than that, and pays for each it adds.
+    const flat = flatSrc(100_000, 200, "right", "cw");
+    const [ring] = hatchesOf(sceneOf(flat)) as [Point[]];
+    const a = wallsOf(flat)[0]!.arcs![0]!;
+    const shared = 2 * (arcSteps(a) + 1);
+    expect(ring.length).toBeGreaterThan(shared);
+    const stepsOf = (src: string): number =>
+      evaluationSteps(
+        resolveAll(link(parse(src).plan!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD),
+      );
+    expect(stepsOf(flat) - stepsOf(flat.replace(" retaining right", ""))).toBe(16 * (ring.length - shared));
+    const ordinary = plan("  wall id=w garden thickness 200 retaining right { (0,0) arc (4000,0) radius 2500 }");
+    expect(stepsOf(ordinary) - stepsOf(ordinary.replace(" retaining right", ""))).toBe(0);
   });
 });
 
@@ -845,7 +960,14 @@ suite("what the band is not", () => {
           .map((p) => p.y),
       ),
     ).toBe(150);
-    const only = "  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }";
+    // Nor does it count a band toward the drawing budget or the range check (RM9.115, review N3).
+    const wallDef = BUILTIN_REGISTRY.byKind.get("wall")!;
+    const bare = resolvePlan(src.replace("status demolish retaining right", "status demolish")).ir!.drawn!.walls;
+    const unmarked = bare.find((w) => w.id === "d")!;
+    expect(wallDef.drawCost!(d)).toBe(2);
+    expect(wallDef.drawCost!(d)).toBe(wallDef.drawCost!(unmarked));
+    expect(wallDef.measures!(d)).toEqual(wallDef.measures!(unmarked));
+    const only ="  wall id=d garden thickness 300 status demolish retaining right { (0,0) (4000,0) }";
     const svg = compile(plan(only), { noCache: true }).svg;
     expect(svg).toBe(compile(plan(only.replace(" retaining right", " ".repeat(16))), { noCache: true }).svg);
     expect(svg).not.toContain("hatch-soil");
@@ -882,6 +1004,8 @@ suite("the drawing budget and the extent cover the band", () => {
     "  wall id=w garden thickness 300 retaining right { (-3946.773,797.337) arc (4000,0) radius 40000 cw arc (2538.893,526.031) radius 3000 ccw }",
     "  wall id=w garden thickness 300 retaining right { (0,0) (4000,0) arc (4147.334,315.96) radius 2000 cw (3626.389,3270.383) }",
     "  wall id=w garden thickness 200 retaining right { (-13364.818,-1519.225) arc (4000,0) radius 100000 ccw arc (3517.037,129.41) radius 500 cw }",
+    // A long, flat arc whose fill ring takes more points than the shared tessellation (RM9.115).
+    "  wall id=w garden thickness 200 retaining right { (0,0) arc (100000,0) radius 100000 }",
   ];
   const def = BUILTIN_REGISTRY.byKind.get("wall")!;
 
@@ -909,6 +1033,10 @@ suite("the drawing budget and the extent cover the band", () => {
     // Every node the wall's own `render` draws (its poché, face and band) is within its estimate.
     const rendered = def.render(w, { theme: s.theme, sizes: s.sizes, bounds: s.bounds, fmt: String } as never);
     expect(drawUnits(w, BUILTIN_REGISTRY) - b.length).toBeGreaterThanOrEqual(rendered.length);
+    // And it counts each point of every fill ring the band draws, so a long arc's extra points are
+    // held to the drawing budget too (RM9.115).
+    const ringPoints = hatchesOf(s).reduce((n, r) => n + r.length, 0);
+    expect(drawUnits(w, BUILTIN_REGISTRY) - b.length).toBeGreaterThanOrEqual(rendered.length + ringPoints);
     expect(rendered.filter((n) => n.layerName === "L-PLNT")).toEqual(bandOf(s));
   });
 

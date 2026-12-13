@@ -26,10 +26,17 @@
  * A free end is cut square. Where two edges meet tangent every cut is that same square one. A
  * `status demolish` wall holds no soil and draws no band (RM-D210); `describe()` still echoes its side.
  * A band cut ray by ray follows an arc by points close enough that no chord between them sags more
- * than a sixteenth of half a thickness.
+ * than a sixteenth of half a thickness; any other arc band's fill ring by the shared tessellation's,
+ * or on a long, flat arc by enough that no chord sags more than half a thickness (RM9.115).
+ *
+ * Known limits (RM9.115, pinned in `test/retaining-band.test.ts`): a corner's cut reads only the two
+ * edges that meet there, each as if it ran on past its far end. So past an edge shorter than the
+ * band is wide the next edge is not read, and the band before it can reach onto that edge's earth-
+ * free side; and a wall that crosses itself has no one earth side where it crosses, each edge's band
+ * keeping to its own.
  *
  * Its rays' distance tests are charged to the step meter (`src/expr.ts`), one step each, before each
- * is read, at the wall: the range check every resolution runs reads a wall's bounds, so `describe()`
+ * is read, and so is each extra point of a long arc's fill ring (16 steps), at the wall: the range check every resolution runs reads a wall's bounds, so `describe()`
  * and `lint()` do this work too. A wall's bands are computed once (a pure memo, keyed by the wall
  * object) and charged once; every later read is free. Each resolution builds its own wall objects
  * and its range check reads them first, so the computation, and its charge, always falls in the
@@ -42,7 +49,7 @@ import type { RenderCtx } from "../registry.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { distPointToWallSegment, normal, segmentsOfWall, type WallSegment } from "../geometry.js";
-import { type Arc, arcExtremes, arcOffset, arcPieces, arcTangentAt, arcTessellate } from "../geometry/arc.js";
+import { type Arc, arcExtremes, arcOffset, arcPieces, arcPointAt, arcSteps, arcTangentAt } from "../geometry/arc.js";
 import type { CompileWork } from "../compile-work.js";
 import { chargeSteps, currentStepSite, stepSite } from "../expr.js";
 import { patternId } from "../hatches.js";
@@ -154,10 +161,13 @@ function lineCross(p1: Point, u1: Point, p2: Point, u2: Point): Point | undefine
 /** Each wall's bands and the distance tests they took. */
 const BANDS = new WeakMap<RWall, [SoilBand[], number]>();
 
+/** Does a wall hold soil: marked `retaining`, and not `status demolish` (RM-D210)? */
+export const holdsSoil = (w: RWall): boolean => w.retaining !== undefined && w.status !== "demolish";
+
 /** Every band a wall's `retaining` side draws, in edge order; none without the marker. `work` counts
  *  the tests of the wall's one computation. */
 export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
-  if (w.retaining === undefined || w.status === "demolish" || !(w.thickness > 0)) return [];
+  if (!holdsSoil(w) || !(w.thickness > 0)) return [];
   let m = BANDS.get(w);
   if (!m) {
     const site = currentStepSite();
@@ -228,6 +238,16 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
   // The first unbroken run of rays that keep an interval draws, its ends found on the offset h and
   // its outer edge's meeting with 3h found too, so the band ends on the points as far from both.
   const out: SoilBand[] = [];
+  // An arc band's fill ring: the shared tessellation's points, or, on a long flat arc, enough that no
+  // chord sags more than h (r·φ²/8 ≤ h), so the fill never passes its wall's centreline (RM9.115); at
+  // most 4096 chords. Each chord past the shared count is charged 16 steps before it is made, so a
+  // resolution makes no more of them (5,000,000 / 16) than a drawing may draw points (`MAX_DRAW_UNITS`,
+  // where the wall's `drawCost` counts each).
+  const tess = (o: Arc): Point[] => {
+    const k = Math.max(arcSteps(o), Math.min(4096, Math.ceil(Math.abs(o.sweep) * Math.sqrt(o.r / (8 * h)))));
+    chargeSteps(16 * (k - arcSteps(o)));
+    return Array.from({ length: k + 1 }, (_, j) => arcPointAt(o, j / k));
+  };
   const byRays = (i: number): void => {
     const g = segs[i]!;
     const a = g.arc;
@@ -357,7 +377,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
         edges.push({ t: "arc", to: p.start, center: p.center, r: p.r, sweep: p.sweep ? 0 : 1 });
       edges.push({ t: "line", to: start });
       out.push({
-        ring: [...arcTessellate(inner), ...arcTessellate(outer).reverse()],
+        ring: [...tess(inner), ...tess(outer).reverse()],
         path: { start, edges },
         extent: [...arcExtremes(inner), ...arcExtremes(outer)],
       });

@@ -19,7 +19,7 @@ import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
-import { soilBandNodes, soilBands } from "./wall-soil-band.js";
+import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
 import {
   enumList,
   RETAINING_SIDES,
@@ -331,12 +331,13 @@ export const wall: ElementDef = {
   },
 
   /** Its thickness and every arc radius: lengths the band's points do not carry as values. A
-   *  `retaining` wall adds its soil band's reach, 1.5 thicknesses, beyond each radius. */
+   *  `retaining` wall adds its soil band's reach, 1.5 thicknesses, beyond each radius, but for a
+   *  demolished one, which draws no band. */
   measures(resolved): number[] {
     const w = resolved as RWall;
     const out = [w.thickness];
     for (const a of w.arcs ?? []) if (a) out.push(a.r);
-    if (w.retaining) for (const v of [...out]) out.push(v + 1.5 * w.thickness);
+    if (holdsSoil(w)) for (const v of [...out]) out.push(v + 1.5 * w.thickness);
     return out;
   },
 
@@ -354,11 +355,9 @@ export const wall: ElementDef = {
    * neighbouring wall's solid, and subtracted no opening. See ADR 0018.
    */
   /** At most 2 primitives (the drawing budget, `MAX_DRAW_UNITS`): a wall shares the plan's one poche pass, so at most its material's fill and the face line;
-   *  a `retaining` wall adds its soil band's two per edge (BW15.5). */
-  drawCost: (resolved) => {
-    const w = resolved as RWall;
-    return 2 + (w.retaining ? 2 * segmentsOfWall(w).length : 0);
-  },
+   *  a `retaining` wall adds each soil band it draws, two and a unit per point of its fill ring (BW15.5),
+   *  a demolished one none. */
+  drawCost: (resolved) => 2 + soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0),
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const w = resolved as RWall;
