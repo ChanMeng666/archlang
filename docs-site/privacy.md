@@ -27,8 +27,20 @@ hit. Each count goes to `playground.archlang.uk` and holds only an event from a 
 compile (whether it had an error, and the catalogued diagnostic codes it raised, such as
 `E_PARSE` or `W_DOOR_CLEARANCE`), an export (its format: SVG, PNG, PDF, DXF, TXT, GLB, or a copied
 SVG or PNG), opening the 3D preview, making a link (short, full or embed), applying a fix (its code),
-with the day. A compile is counted only once you stop typing, and the same result at most once in
-ten seconds. A count carries no plan text, label, room or element id, cookie or account. The
+with the day. Cloudflare Analytics Engine also records when each count arrived, as it does for every
+count on this page. A compile is counted only once you stop typing, and the same result at most
+once in ten seconds.
+
+Two more counts tell us how often a first edit works, each at most once per page load. One is
+opening a plan in the editor: the name of the bundled example, such as `first-room`, or just the
+word `share` for a plan from a link (a link whose plan is exactly a bundled example counts as that
+example's name). The other is the first time a change you typed in the source compiles without
+errors, with only where that source came from: `example`, `share`, or `blank` for anything else,
+such as a saved draft or a plan a knob, Format or a fix had already changed before you typed. They
+carry no link, link token or id, and nothing is stored in your browser for them, so two visits
+cannot be joined into one person.
+
+A count carries no plan text, label, room or element id, cookie or account. The
 sender's IP address is used transiently as a rate-limit key and not stored by us. Cloudflare
 Analytics Engine keeps the counts for three months. None of these counts is sent when your browser
 sends Global Privacy Control or Do Not Track, and our server drops any that arrive with either

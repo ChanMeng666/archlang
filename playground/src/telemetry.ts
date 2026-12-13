@@ -14,11 +14,20 @@
  * {@link COMPILE_IDLE_MS} with no newer compile (none during a burst of typing), and then only if
  * the same outcome and codes were not sent within {@link COMPILE_REPEAT_MS}.
  *
+ * Two events count first edits (card RM9.117), each at most once a page load and with no id, so
+ * no two loads can be joined: `example_open` when the editor first holds a bundled plan or the
+ * plan this visit's link opened (its name, or `share`), and `edit_ok` for the first compile
+ * without errors of the text the editor holds after a user's edit (where that edit started:
+ * `example`, `share` or `blank`). A document set from outside after the edit (a plan picked, a
+ * knob let go, Finish) takes that edit back: the next user edit counts from the new text. The
+ * first-edit rate per page load is `edit_ok` with `from` `example` or `share` over `example_open`;
+ * a `blank` one (a saved draft, a plan already changed) has no `example_open` to match.
+ *
  * Loaded only with the header actions, edit mode or a first use (main.ts imports it lazily), never
  * on the view path and never by `embed.html`, which runs on other people's pages
  * (`playground/test/telemetry.test.ts` walks both import graphs).
  */
-import { type CompileOutcome, EVENT_PATH, eventCodes, type PageEvent } from "../worker/event-core.js";
+import { type CompileOutcome, type EditOrigin, EVENT_PATH, eventCodes, type PageEvent } from "../worker/event-core.js";
 
 export { eventCodes } from "../worker/event-core.js";
 
@@ -55,6 +64,24 @@ export interface PageEvents {
   count(ev: PageEvent): void;
   /** A render landed: counted after the editor is still, once per outcome and codes per window. */
   compiled(outcome: CompileOutcome, codes: Iterable<string | undefined>): void;
+  /** The editor holds a bundled plan (its name) or this visit's linked plan (`share`): sent once a load. */
+  opened(from: string): void;
+  /**
+   * A user's edit of the source, and the text before it. The first one (or the first after a
+   * document set from outside, `replaced`) arms `edit_ok` and returns its number, for `editFrom`;
+   * any other returns undefined and changes nothing.
+   */
+  edited(before: string): number | undefined;
+  /** Where armed edit `n` started, once known (edit mode works it out after the edit). */
+  editFrom(n: number, from: EditOrigin): void;
+  /** The document was set from outside (not a user's edit): an armed edit is taken back. */
+  replaced(): void;
+  /**
+   * A compile landed in the editor, of `source`, while it holds `current`. The first one without
+   * errors of the text it holds, after an armed edit and not of the text before it, sends
+   * `edit_ok` once a load (when where the edit started is known).
+   */
+  checked(ok: boolean, source: string, current: string): void;
 }
 
 export function createPageEvents(deps: EventDeps): PageEvents {
@@ -87,7 +114,53 @@ export function createPageEvents(deps: EventDeps): PageEvents {
     }, COMPILE_IDLE_MS);
   }
 
-  return { count, compiled };
+  let opened = false;
+  /**
+   * The armed edit: its number, the text before it (never sent; undefined when none is armed),
+   * where it started, and whether a good compile of it has landed. `edit_ok` is sent once.
+   */
+  let armed = 0;
+  let before: string | undefined;
+  let from: EditOrigin | undefined;
+  let compiledOk = false;
+  let editOk = false;
+  function editDone(): void {
+    if (editOk || !compiledOk || from === undefined) return;
+    editOk = true;
+    count({ e: "edit_ok", from });
+  }
+
+  return {
+    count,
+    compiled,
+    opened(name) {
+      if (opened) return;
+      opened = true;
+      count({ e: "example_open", from: name });
+    },
+    edited(text) {
+      if (editOk || before !== undefined) return undefined;
+      before = text;
+      from = undefined;
+      compiledOk = false;
+      return ++armed;
+    },
+    editFrom(n, origin) {
+      if (n !== armed || before === undefined) return;
+      from ??= origin;
+      editDone();
+    },
+    replaced() {
+      before = undefined;
+      from = undefined;
+      compiledOk = false;
+    },
+    checked(ok, source, current) {
+      if (before === undefined || !ok || source !== current || source === before) return;
+      compiledOk = true;
+      editDone();
+    },
+  };
 }
 
 let shared: PageEvents | undefined;
