@@ -224,3 +224,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D213 | 下一次发版 | 发一次版。 | §6.88 |  |  | [↗](rulings.md#rm-d213) |
 | RM-D214 | gerontec 在 #1106、#1381、#1382、#1383 提供的样例（测量三角网、场地停车平面及其渲染图）能否进仓库作测试或示… | 可以用。 | §6.88 |  |  | [↗](rulings.md#rm-d214) |
 | RM-D215 | 图例行写材料词 `tarmac`，进度表的 KIND 栏写类别词 `driveway`：只翻译 `driveway` 的平面，图例里仍是… | 读法 B：行为不动，改文字。 | §6.88 |  |  | [↗](rulings.md#rm-d215) |
+| RM-D216 | RM9.117：playground 加两个只计总数的事件，"打开示例"与"首次编辑编译通过"，不带 id、源码、cookie，GPC 或… | 批准，范围以题面与卡的"不许"为限。 | §6.89 |  |  | [↗](rulings.md#rm-d216) |
+| RM-D217 | RM9.118：文档站在静态资源前加一个小 Worker，按日计数带白名单 `ref` 的访问，不存 cookie 与 IP，可以吗？ | 批准，范围以题面为限。 | §6.89 |  |  | [↗](rulings.md#rm-d217) |

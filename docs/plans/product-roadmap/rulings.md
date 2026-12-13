@@ -894,3 +894,14 @@ RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D1
 | <a id="rm-d213"></a>RM-D213 | 下一次发版 | 所有者亲口（2026-12-13）："我同意发版"。 | **发一次版。** 这句话只覆盖一次发版，用完即止；在 RM9.113 与 RM9.114 第 (1) 项合并后发。发版照 `.claude/commands/release-check.md`；ArchCanvas 升级仍暂缓。 |
 | <a id="rm-d214"></a>RM-D214 | gerontec 在 #1106、#1381、#1382、#1383 提供的样例（测量三角网、场地停车平面及其渲染图）能否进仓库作测试或示例？ | 所有者亲口（2026-12-13）："gerontec的内容都可以使用"。 | **可以用。** 来源仓库 gerontec/archlang-section 是 MIT 许可：进仓库的文件在头部保留版权声明并注明出处。先作测试夹具；放进 `examples/` 或文档站另走卡。 |
 | <a id="rm-d215"></a>RM-D215 | 图例行写材料词 `tarmac`，进度表的 KIND 栏写类别词 `driveway`：只翻译 `driveway` 的平面，图例里仍是 "tarmac"（#1383，RM9.114 第 (1) 项）。改行为，还是改文字？ | 受托裁定（同上，一次性，不是常设授权）。 | **读法 B：行为不动，改文字。** 图例按画出的填充图案各出一行，以材料命名（`outdoor.ts` 的注释写明"图例名材料，不名地点"；铺装与庭院共用一行），类别词键只服务进度表的 KIND 栏。语言参考「Sheet text」一段改成说明每类键到哪张表；要两处都译，写 `driveway "Zufahrt"` 与 `tarmac "Asphalt"`。没有源码改动，SVG、`describe()`、`lint()` 不动。#1495（train #1496）。 |
+
+### 6.89 首次编辑与落点的计数：所有者裁定（亲口，选项）RM-D216、RM-D217；PS-F1 继续停放（2026-12-13）
+
+growth 的 `strategy/viability.md` 给 ArchLang 定了 L1–L5（2027-03-11 复核），L4、L5 要在 2027-01-28 前有基线。协调者用选择题问了三件事。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d216"></a>RM-D216 | RM9.117：playground 加两个只计总数的事件，"打开示例"与"首次编辑编译通过"，不带 id、源码、cookie，GPC 或 DNT 时不发，隐私页同 PR 改，可以吗？ | 所有者亲口（2026-12-13，协调者的选择题，题面写明上述内容）：选 "Approve (Recommended)"（选项原文：Build it now so a baseline exists before 2027-01-28）。 | **批准，范围以题面与卡的"不许"为限。** 在 RM-D86 的封闭列表里加 `example_open`、`edit_ok`；`edit_ok` 带来源词作 L5 的代理。不加任何能把两次加载连到同一个人的东西。 |
+| <a id="rm-d217"></a>RM-D217 | RM9.118：文档站在静态资源前加一个小 Worker，按日计数带白名单 `ref` 的访问，不存 cookie 与 IP，可以吗？ | 所有者亲口（同日，同一组选择题）：选 "Approve (Recommended)"（选项原文：Build it in late December, in place before the earliest burst date (2027-01-05)）。 | **批准，范围以题面为限。** 计数结果不上公开页面；DNS、Workers 计划、`cpu_ms` 上限的改动仍归所有者，卡里需要时再问。 |
+
+PS-F1 的真人观察：所有者选 "Keep parked (Recommended)"（选项原文：Rely on RM9.117's aggregate counts; revisit if they show a problem）。PS-F1 继续停放；RM9.117 的计数显示首次编辑有问题时再提。
