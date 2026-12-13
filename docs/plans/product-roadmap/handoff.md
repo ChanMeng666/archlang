@@ -18,12 +18,12 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
+| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 
 **本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- 核心车道：RM9.113 剩 (4)(6)；RM9.114 剩 (2)(3)；RM9.115、RM9.116；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
+- 核心车道：RM9.113 剩 (4)(6)；然后 v3 §3"量得出的轨"RM9.117–RM9.119（前两张先问所有者）；RM9.114 剩 (2)(3)；RM9.115、RM9.116；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1) 有入口清单与真人记录表（[first-use.md](../public-surfaces/first-use.md)），真人样本为 0；得到观察授权后记新访客第一次误读与卡住处；只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。
@@ -60,12 +60,13 @@
 | 约 2026-12-22 | Claude 插件目录申诉 CASE-E4AEBBE0 期限 | 先在 Chrome 读案件页；仍无回复就撤回并用同一仓库、路径 `plugins/archlang` 重交（RM-D154，已获同意） |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（别的版本要写明）；离线部分代理可做，**付费运行归所有者**；结果记 §6 |
 | 2027-01-09 | agent-reach 读数 | 附 RM7.3 的三项自检 |
-| 2027-01-31 | RM-D2 读数 | 附三项自检；不足两项时收缩到轨 1、4、7 |
+| 2027-01-31 | RM-D2 读数；另：L4、L5 基线期限 01-28，L1–L5 与分发轨复核 03-11（growth `strategy/viability.md`） | 附三项自检；不足两项时收缩到轨 1、4、7；L 行的读法见 v3 §5 |
 
 ## 4. 只有所有者能做的事，与仍等所有者的裁定
 
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
+- 新增收集：RM9.117、RM9.118 各要一次同意；PS-F1 的真人观察授权。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）；在本地会话输入 `/send-to-project` 建 Claude Project（云端规则以 `docs/agents/cloud.md` 为准）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
 

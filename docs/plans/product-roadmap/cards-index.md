@@ -227,6 +227,9 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.114 | gerontec 在 #1382、#1383 验收时的三点 | `todo` | 依赖无 | RM-D215 | 等待触发（不排期） | [↗](cards.md#rm9-114) |
 | RM9.115 | 普通弧墙土壤带的填充弦垂（RM9.113 评审余项） | `todo` | 依赖无 |  | 等待触发（不排期） | [↗](cards.md#rm9-115) |
 | RM9.116 | 土壤带（RM9.113）的第二轮余项 | `todo` | 依赖无 | RM-D165 | 等待触发（不排期） | [↗](cards.md#rm9-116) |
+| RM9.117 | Playground 计数"打开示例"与"首次编辑编译通过"（L4 的分母） | `todo` | 依赖无 | RM-D86 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-117) |
+| RM9.118 | 文档站带 `ref` 的落点计数（R8） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-118) |
+| RM9.119 | 社区兼容哨兵加入 `@webwriter/floor-plan` | `todo` | 依赖无 | RM-D186 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-119) |
 
 ## Closed cards (tombstones)
 
