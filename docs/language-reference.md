@@ -1067,7 +1067,17 @@ too, so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall.
 mitre limit; every other end is cut square to its edge (radially on an arc). A wall that doubles
 back on itself, such as `(0,0) (4000,0) (1000,0)`, is degenerate input: no diagnostic is raised,
 and along the shared stretch the returning edge's square-cut band falls on the first edge's
-earth-free side, reaching 1.5 thicknesses off the centreline. A `status demolish`
+earth-free side, reaching 1.5 thicknesses off the centreline. A corner's cut reads only the two
+edges that meet there, each as if it ran on past its far end: past an edge shorter than the band is
+wide, the edge after it is not read, so the band before can reach onto that edge's earth-free side,
+or stop short of where it is the nearer. A wall that crosses itself has no one earth side where it
+crosses; each edge's band keeps to its own edge's side, so near the crossing one band lies on the
+other edge's earth-free side. On an arc the fill follows the curve by chords short enough that none
+sags more than half a thickness, so it does not pass the wall's centreline, up to 4096 chords an arc;
+past that (a radius over about 1.7 million thicknesses on a full circle) the fill may sag past the
+centreline. Each chord a long, flat
+arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
+counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
