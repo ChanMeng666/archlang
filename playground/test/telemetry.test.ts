@@ -466,7 +466,9 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
     ed.lands(ed.text());
     await ed.settle();
     expect(bodies(ed.h)).toEqual([{ e: "example_open", from: "share" }]);
-    // Redo across the pick is a set document too, and redoing the keystroke is no user's edit.
+    // Redo brings the pick and then the keystroke back: neither is a user's edit, so nothing arms
+    // (whether Redo across the pick is told as a set document is the next test's: here nothing is
+    // armed by then, since arming an edit clears the redo branch).
     expect(ed.redo()).toBe(true);
     expect(ed.text()).toBe(lanewayHouse);
     expect(ed.redo()).toBe(true);
@@ -481,6 +483,50 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
       { e: "example_open", from: "share" },
       { e: "edit_ok", from: "blank" },
     ]);
+  });
+
+  it("the history keeps the set-document mark: Undo and Redo across a set document each tell it, with the text", () => {
+    let state = EditorState.create({ doc: LINKED, extensions: [history(), setFromOutsideHistory] });
+    const told: string[] = [];
+    const apply = (tr: Transaction) => {
+      editorUpdate(
+        { docChanged: tr.docChanged, transactions: [tr], startState: state, state: tr.state },
+        () => undefined,
+        undefined,
+        (text) => told.push(text),
+      );
+      state = tr.state;
+    };
+    apply(
+      state.update({
+        changes: { from: 0, to: state.doc.length, insert: lanewayHouse },
+        annotations: isolateHistory.of("full"),
+        effects: setFromOutside.of(null),
+      }),
+    );
+    expect(told).toEqual([]); // the set itself is edit mode's to tell (`replaced` after the dispatch)
+    apply(state.update({ changes: { from: state.doc.length, insert: "x" }, userEvent: "input.type" }));
+    const run = (cmd: typeof undo) => cmd({ state, dispatch: apply });
+    expect(run(undo)).toBe(true); // the keystroke: not across the set
+    expect(told).toEqual([]);
+    expect(run(undo)).toBe(true); // across the set
+    expect(run(redo)).toBe(true); // across it again
+    expect(run(redo)).toBe(true); // the keystroke
+    expect(run(undo)).toBe(true); // the keystroke
+    expect(run(undo)).toBe(true); // across the set a second time
+    expect(told).toEqual([LINKED, lanewayHouse, LINKED]);
+  });
+
+  it("an edit whose origin lookup gave up sends no edit_ok, as its document sent no example_open (card RM9.120)", async () => {
+    const h = harness();
+    // The lookup answers, but only after the give-up time.
+    const late = () => new Promise<string | undefined>((r) => setTimeout(r, 60, "laneway-house"));
+    const firsts = firstEdits(h.events, null, undefined, late, 20);
+    firsts.holds("a");
+    firsts.userEdit(() => "a");
+    firsts.compiled(true, "a\n", "a\n");
+    await new Promise((r) => setTimeout(r, 120));
+    expect(bodies(h)).toEqual([]);
   });
 
   it("Undo inside the user's own typing is neither: the armed edit stays and its good compile counts", async () => {

@@ -102,9 +102,10 @@ export function editorUpdate(
 }
 
 /**
- * How long `example_open` waits for one document's lookup (a chunk to load, a fingerprint) before
- * it gives that document up and asks about the next (card RM9.120): a lookup that never answers
- * must not hold back every later document of the load.
+ * How long a lookup of where a text came from (a chunk to load, a fingerprint) is waited for before
+ * it is given up and its text not counted (card RM9.120): `example_open` asks about the next
+ * document, so a lookup that never answers holds back no later document of the load, and an edit
+ * whose lookup gave up sends no `edit_ok`, so none goes without the `example_open` it is matched to.
  */
 export const LOOKUP_GIVE_UP_MS = 10_000;
 
@@ -114,7 +115,7 @@ export const LOOKUP_GIVE_UP_MS = 10_000;
  * from outside (a plan picked, a knob let go, Format, a fix, or Undo/Redo across one of those),
  * `compiled` for each compile that lands. `example_open` goes for the first document, in the order
  * they came, that is a bundled plan or the link's plan, however the lookups' answers are ordered;
- * a document whose lookup has not answered within `giveUpMs` is not counted.
+ * a document or an edit whose lookup has not answered within `giveUpMs` is not counted.
  */
 export function firstEdits(
   events: Pick<PageEvents, "opened" | "wouldArm" | "edited" | "editFrom" | "replaced" | "checked">,
@@ -124,10 +125,10 @@ export function firstEdits(
   giveUpMs: number = LOOKUP_GIVE_UP_MS,
 ) {
   const where = (text: string) => nameOf(text, builtIns).then((name) => originOf(text, name, linkSrc));
-  /** `where(text)`, or undefined once `giveUpMs` has passed without an answer. */
+  /** `where(text)`, rejected once `giveUpMs` has passed without an answer. */
   const whereWithin = (text: string) =>
     new Promise<string | undefined>((resolve, reject) => {
-      const timer = setTimeout(resolve, giveUpMs, undefined);
+      const timer = setTimeout(() => reject(new Error("lookup given up")), giveUpMs);
       where(text).then(
         (origin) => {
           clearTimeout(timer);
@@ -161,7 +162,7 @@ export function firstEdits(
       const text = before();
       const n = events.edited(text);
       if (n !== undefined)
-        void where(text).then(
+        void whereWithin(text).then(
           (origin) => events.editFrom(n, editOrigin(origin)),
           () => undefined,
         );

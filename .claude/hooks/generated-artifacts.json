@@ -78,10 +78,10 @@
     "llms.txt": "gen:doors",
     "packages/mcp/capabilities.md": "gen:mcp-capabilities",
     "docs/agents/public-surface.md": "gen:surface",
+    "playground/worker/plan-names.ts": "gen:plan-names",
     "docs/agents/module-map.md": "gen:module-map",
     "docs/showcase.md": "gen:showcase",
     "docs/agents/workspace-seams.md": "gen:workspace-seams",
-    "playground/worker/plan-names.ts": "gen:plan-names",
     ".claude/hooks/generated-artifacts.json": "gen:generated-artifacts"
   },
   "partial": [
