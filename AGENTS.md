@@ -59,7 +59,7 @@ npm run gen:all       # every gen:* generator
 
 ## Where to look
 
-`src/index.ts` public surface · `REVIEW.md` bad-diff checklist · `docs/adr/` · `docs/backlog.md` · `docs/plans/` · `.claude/rules/`.
+`src/index.ts` public surface · `REVIEW.md` bad-diff checklist · `docs/adr/` · `docs/backlog.md` · `docs/plans/product-roadmap/handoff.md` · `.claude/rules/`.
 `docs/agents/`: `architecture.md` · `gotchas.md` (traps; the root `.ignore`) · `iron-laws.md` (owner decisions) ·
 `commands.md` · `orchestration.md` · `cloud.md`. `docs/testing.md`: red guards, golden policy. `docs/seo.md` § 8: listings.
 Authoring `.arch` (not contributing): `spec.llm.md`, `skills/archlang/SKILL.md`.
