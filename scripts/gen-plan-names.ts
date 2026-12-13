@@ -13,19 +13,20 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readExampleRows } from "../playground/scripts/example-rows.mjs";
 import { SAMPLES } from "../playground/src/samples.js";
 import { isDirectRun } from "./direct-run.js";
+
+// @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
+const rowsModule = (await import("../playground/scripts/example-rows.mjs")) as {
+  readExampleRows(repo: string): { name: string }[];
+};
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 export const PLAN_NAMES_TS = "playground/worker/plan-names.ts";
 
 /** Every bundled plan's name, examples in table order and then the samples in gallery order. */
 export function bundledPlanNames(repo: string = ROOT): string[] {
-  return closedPlanNames([
-    ...(readExampleRows(repo) as { name: string }[]).map((r) => r.name),
-    ...SAMPLES.map((s) => s.name),
-  ]);
+  return closedPlanNames([...rowsModule.readExampleRows(repo).map((r) => r.name), ...SAMPLES.map((s) => s.name)]);
 }
 
 /** `names` as the list, or a throw when one is repeated or is the reserved `share`. */

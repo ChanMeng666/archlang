@@ -7,14 +7,18 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readExampleRows } from "../playground/scripts/example-rows.mjs";
 import { SAMPLES } from "../playground/src/samples.js";
 import { PLAN_NAMES } from "../playground/worker/plan-names.js";
 import { bundledPlanNames, closedPlanNames, PLAN_NAMES_TS, renderPlanNames } from "../scripts/gen-plan-names.js";
 
+// @ts-expect-error — the root typecheck has no allowJs, so it has no declarations for it.
+const { readExampleRows } = (await import("../playground/scripts/example-rows.mjs")) as {
+  readExampleRows(repo: string): { name: string }[];
+};
+
 describe("gen:plan-names", () => {
   it("lists every example row and every sample, in that order, and the committed file is its output", () => {
-    const names = [...(readExampleRows(".") as { name: string }[]).map((r) => r.name), ...SAMPLES.map((s) => s.name)];
+    const names = [...readExampleRows(".").map((r) => r.name), ...SAMPLES.map((s) => s.name)];
     expect(names.length).toBeGreaterThan(SAMPLES.length);
     expect(bundledPlanNames(".")).toEqual(names);
     expect([...PLAN_NAMES]).toEqual(names);
