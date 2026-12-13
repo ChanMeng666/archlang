@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited } from "archlang";
 import { describe, expect, it } from "vitest";
 import { makeShareWorker } from "../worker/app.js";
+import { LANDING_ROWS } from "../worker/landing-refs.js";
 import {
   BOT_TOKENS,
   isLandingRow,
@@ -25,7 +26,7 @@ import {
   landingTarget,
   REF_SHAPE,
 } from "../worker/landing-core.js";
-import type { Env } from "../worker/types.js";
+import type { Env, ExecutionContext } from "../worker/types.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -37,10 +38,21 @@ const CHROME =
 /** A browser's navigation, as Chrome sends it. */
 const BROWSER = { "user-agent": CHROME, "sec-fetch-mode": "navigate", "cf-connecting-ip": IP };
 
-const worker = makeShareWorker({ compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited });
+const CORE = { compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited };
+const worker = makeShareWorker(CORE);
 
-const ROWS = JSON.parse(read("playground/worker/landing-refs.json")) as { ref: string; to: string }[];
+const ROWS = LANDING_ROWS;
 const LISTED = ROWS.map((r) => r.ref);
+
+/**
+ * A planted table whose targets differ from the fallback, so a test sees WHICH page a landing
+ * goes to: the docs reference page, and the playground's front page.
+ */
+const PLANTED = landingTable([
+  { ref: "docs-ref", to: "https://archlang.uk/reference" },
+  { ref: "pg", to: "https://playground.archlang.uk/" },
+]);
+const planted = makeShareWorker(CORE, {}, PLANTED);
 
 function fakeEnv(over: Partial<Env> = {}) {
   const points: { blobs?: string[]; indexes?: string[] }[] = [];
@@ -62,8 +74,8 @@ function fakeEnv(over: Partial<Env> = {}) {
   return { env, points, others, keys };
 }
 
-const land = (env: Env, path: string, headers: Record<string, string> = BROWSER, method = "GET") =>
-  worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers }), env);
+const land = (env: Env, path: string, headers: Record<string, string> = BROWSER, method = "GET", w = worker) =>
+  w.fetch(new Request(`${ORIGIN}${path}`, { method, headers }), env);
 
 /** The redirect every landing answers, counted or not. */
 function expectRedirect(res: Response, to: string) {
@@ -85,7 +97,7 @@ function tupleTable(src: string, name: string): string[][] {
   return rows;
 }
 
-describe("the allowlist (landing-refs.json)", () => {
+describe("the allowlist (landing-refs.ts)", () => {
   it("is well-formed rows, each ref once, every one of them in the Worker's table", () => {
     expect(Array.isArray(ROWS)).toBe(true);
     expect(ROWS.length).toBeGreaterThan(0);
@@ -113,6 +125,13 @@ describe("the allowlist (landing-refs.json)", () => {
     for (const ok of ["https://archlang.uk/", "https://archlang.uk/start", "https://playground.archlang.uk/"])
       expect(isLandingTarget(ok), ok).toBe(true);
     for (const bad of [
+      // The playground's front page only: its script answers /api/* and /s/*, so another target
+      // there could be this route itself (a redirect loop) or a short link.
+      "https://playground.archlang.uk/api/r/readme",
+      "https://playground.archlang.uk/api/share",
+      "https://playground.archlang.uk/s/abcdefgh",
+      "https://playground.archlang.uk/embed.html",
+      "https://playground.archlang.uk/index.html",
       "/",
       "//evil.example/",
       "https://evil.example/",
@@ -160,6 +179,79 @@ describe("GET /api/r/<ref>", () => {
       expect(others).toEqual([]);
       expect(keys).toEqual([IP]);
     }
+  });
+
+  it("goes to the row's own target, not the fallback: a planted table sends each ref to its page", async () => {
+    for (const [ref, to] of PLANTED) {
+      expect(to).not.toBe(LANDING_FALLBACK);
+      const { env, points } = fakeEnv();
+      expectRedirect(await land(env, `${LANDING_PREFIX}${ref}`, BROWSER, "GET", planted), to);
+      expect(points.map((p) => p.blobs![0])).toEqual([ref]);
+    }
+    // A ref the planted table does not list (the repository's own included) is the fallback.
+    const { env, points } = fakeEnv();
+    expectRedirect(await land(env, `${LANDING_PREFIX}${LISTED[0]}`, BROWSER, "GET", planted), LANDING_FALLBACK);
+    expect(points).toEqual([]);
+  });
+
+  it("a `to` query naming another allowed page, or a hostile one, never moves the redirect", async () => {
+    const { env, points } = fakeEnv();
+    for (const q of [
+      "?to=https://archlang.uk/start",
+      "?to=https://playground.archlang.uk/",
+      "?to=https://archlang.uk/reference",
+      "?to=https://evil.example/",
+      "?to=//evil.example/",
+      "?to=%2F%2Fevil.example%2F",
+      "?ref=pg",
+    ]) {
+      expectRedirect(
+        await land(env, `${LANDING_PREFIX}docs-ref${q}`, BROWSER, "GET", planted),
+        "https://archlang.uk/reference",
+      );
+      expectRedirect(
+        await land(env, `${LANDING_PREFIX}pg${q}`, BROWSER, "GET", planted),
+        "https://playground.archlang.uk/",
+      );
+    }
+    expect(points).toHaveLength(14);
+  });
+
+  it("with an execution context, the redirect leaves first and the count is written after it", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { env, points } = fakeEnv({
+      RATE_LANDING: {
+        limit: async () => {
+          await gate;
+          return { success: true };
+        },
+      },
+    });
+    const pending: Promise<unknown>[] = [];
+    const ctx: ExecutionContext = { waitUntil: (p) => pending.push(p) };
+    const res = await planted.fetch(new Request(`${ORIGIN}${LANDING_PREFIX}docs-ref`, { headers: BROWSER }), env, ctx);
+    expectRedirect(res, "https://archlang.uk/reference");
+    expect(pending).toHaveLength(1);
+    expect(points).toEqual([]);
+    release();
+    await Promise.all(pending);
+    expect(points.map((p) => p.blobs!.slice(0, 2))).toEqual([["docs-ref", "human"]]);
+    // A failing write inside waitUntil rejects nothing.
+    const failing = fakeEnv({
+      LANDINGS: {
+        writeDataPoint: () => {
+          throw new Error("down");
+        },
+      },
+    });
+    const later: Promise<unknown>[] = [];
+    await planted.fetch(new Request(`${ORIGIN}${LANDING_PREFIX}pg`, { headers: BROWSER }), failing.env, {
+      waitUntil: (p) => later.push(p),
+    });
+    await expect(Promise.all(later)).resolves.toBeDefined();
   });
 
   it("the request never picks the destination: a query (a `to`, a `ref`, a tracker's) is ignored", async () => {

@@ -3,7 +3,7 @@
  * page its allowlist row names. Pure: no binding, no clock, no request, so the Worker
  * (`worker/app.ts`) and `playground/test/landing-worker.test.ts` hold the same rules.
  *
- * The allowlist is `landing-refs.json`, rows `{ ref, to }`, one value added per PR. The target is
+ * The allowlist is `landing-refs.ts`, rows `{ ref, to }`, one value added per PR. The target is
  * the row's `to` and nothing else: the request names only the ref, never a destination, so the
  * route cannot redirect anywhere the repository did not list. A ref not listed is not counted and
  * goes to the docs home.
@@ -11,7 +11,7 @@
  * A point holds the ref, `human` or `bot`, and the UTC day. Nothing else: no address, no cookie,
  * no user agent, no referrer, no id of any kind.
  */
-import rows from "./landing-refs.json";
+import { LANDING_ROWS } from "./landing-refs.js";
 
 /** The route's prefix (`run_worker_first`'s `/api/*` already covers it). */
 export const LANDING_PREFIX = "/api/r/";
@@ -21,6 +21,12 @@ export const LANDING_FALLBACK = "https://archlang.uk/";
 
 /** The only origins a row's `to` may name: the docs site and the playground. */
 export const LANDING_ORIGINS = ["https://archlang.uk", "https://playground.archlang.uk"] as const;
+
+/**
+ * The playground's only landing page, its front page. Its script answers `/s/*` and `/api/*`, so
+ * any other target there could name a short link or this very route (a redirect loop).
+ */
+const PLAYGROUND_ORIGIN = "https://playground.archlang.uk";
 
 /** A ref's shape: lower-case letters, digits and hyphens, starting with a letter or digit. */
 export const REF_SHAPE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -36,7 +42,8 @@ export interface LandingRef {
 
 /**
  * Is `to` a target a row may name: an absolute `https` URL on one of {@link LANDING_ORIGINS},
- * already in its normal form, with no credentials, query or fragment?
+ * already in its normal form, with no credentials, query or fragment; on the playground, only its
+ * front page `/`?
  */
 export function isLandingTarget(to: unknown): to is string {
   if (typeof to !== "string") return false;
@@ -54,7 +61,8 @@ export function isLandingTarget(to: unknown): to is string {
     u.search === "" &&
     u.hash === "" &&
     u.pathname.startsWith("/") &&
-    !u.pathname.startsWith("//")
+    !u.pathname.startsWith("//") &&
+    (u.origin !== PLAYGROUND_ORIGIN || u.pathname === "/")
   );
 }
 
@@ -81,8 +89,8 @@ export function landingTable(list: unknown): ReadonlyMap<string, string> {
   return table;
 }
 
-/** The repository's allowlist (`landing-refs.json`). */
-export const LANDING_REFS: ReadonlyMap<string, string> = landingTable(rows);
+/** The repository's allowlist (`landing-refs.ts`). */
+export const LANDING_REFS: ReadonlyMap<string, string> = landingTable(LANDING_ROWS);
 
 /** A listed ref's target, or null for anything not listed (which is then neither counted nor followed). */
 export function landingTarget(ref: string, table: ReadonlyMap<string, string> = LANDING_REFS): string | null {

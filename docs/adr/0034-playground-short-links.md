@@ -123,7 +123,7 @@ to ask for help.
   this same `POST /api/share` with `{ z, contribute: true }`, and the Worker writes one `contribute`
   point itself, with the id it minted and the codes of its own compile; the page sends no event for
   it. No new store. A third (owner ruling, 2026-12-13): `GET /api/r/<ref>` counts a landing whose
-  `ref` is listed in `playground/worker/landing-refs.json` into a third dataset,
+  `ref` is listed in `playground/worker/landing-refs.ts` into a third dataset,
   `archlang_landing` (the ref, `human` or `bot`, the day), rate-limited by `RATE_LANDING` (2607),
   then answers 302 to that row's page; the request never names the destination. Still under
   `/api/*`, so the route list above is unchanged.

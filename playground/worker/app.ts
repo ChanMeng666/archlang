@@ -45,7 +45,14 @@ import {
   eventPoint,
   readEvent,
 } from "./event-core.js";
-import { LANDING_FALLBACK, LANDING_PREFIX, landingClass, landingPoint, landingTarget } from "./landing-core.js";
+import {
+  LANDING_FALLBACK,
+  LANDING_PREFIX,
+  LANDING_REFS,
+  landingClass,
+  landingPoint,
+  landingTarget,
+} from "./landing-core.js";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, previewSvg, type Rasterize } from "./preview.js";
 import type { Env, ExecutionContext, ShareMeta } from "./types.js";
 
@@ -220,28 +227,41 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
 }
 
 /**
- * `GET /api/r/<ref>`: a counted landing (landing-core.ts). A listed ref answers 302 to its row's
- * target; anything else 302 to {@link LANDING_FALLBACK}, counted never. The destination comes
- * from the allowlist only: the request names a ref, and its query is ignored. One point goes to
- * `archlang_landing` (`LANDINGS`) for a GET of a listed ref, unless the request carries
+ * `GET /api/r/<ref>`: a counted landing (landing-core.ts). A ref in `table` answers 302 to its
+ * row's target; anything else 302 to {@link LANDING_FALLBACK}, counted never. The destination
+ * comes from the allowlist only: the request names a ref, and its query is ignored. One point goes
+ * to `archlang_landing` (`LANDINGS`) for a GET of a listed ref, unless the request carries
  * `Sec-GPC: 1` or `DNT: 1` or its address is over `RATE_LANDING` (the address is the limiter's
  * key and nothing else). A HEAD (a crawler's probe) is never counted. Every case gets the same
- * redirect, so whether it counted cannot be read from the answer.
+ * redirect, so whether it counted cannot be read from the answer. With an execution context the
+ * limiter call and the write run after the redirect has left (`waitUntil`); without one (a test,
+ * a bare local run) before it.
  */
-async function landing(req: Request, ref: string, env: Env): Promise<Response> {
-  const target = landingTarget(ref);
-  if (target !== null && req.method === "GET" && !asksNotToTrack(req) && (await allowed(env.RATE_LANDING, req))) {
-    try {
-      const cf = (req as { cf?: { botManagement?: { verifiedBot?: unknown } } }).cf;
-      const cls = landingClass(
-        req.headers.get("user-agent"),
-        req.headers.get("sec-fetch-mode"),
-        cf?.botManagement?.verifiedBot === true,
-      );
-      env.LANDINGS?.writeDataPoint(landingPoint(ref, cls, utcDay()));
-    } catch {
-      /* telemetry never fails a request */
-    }
+async function landing(
+  req: Request,
+  ref: string,
+  env: Env,
+  table: ReadonlyMap<string, string>,
+  ctx?: ExecutionContext,
+): Promise<Response> {
+  const target = landingTarget(ref, table);
+  if (target !== null && req.method === "GET" && !asksNotToTrack(req)) {
+    const record = async (): Promise<void> => {
+      try {
+        if (!(await allowed(env.RATE_LANDING, req))) return;
+        const cf = (req as { cf?: { botManagement?: { verifiedBot?: unknown } } }).cf;
+        const cls = landingClass(
+          req.headers.get("user-agent"),
+          req.headers.get("sec-fetch-mode"),
+          cf?.botManagement?.verifiedBot === true,
+        );
+        env.LANDINGS?.writeDataPoint(landingPoint(ref, cls, utcDay()));
+      } catch {
+        /* telemetry never fails a request */
+      }
+    };
+    if (ctx) ctx.waitUntil(record());
+    else await record();
   }
   return new Response(null, {
     status: 302,
@@ -262,8 +282,15 @@ async function lookup(env: Env, id: string): Promise<{ payload: string; meta: Sh
   return value === null ? null : { payload: value, meta: metadata };
 }
 
-/** Build the handler over a core, and the card renderer when there is one. */
-export function makeShareWorker(core: Core, preview: PreviewDeps = {}) {
+/**
+ * Build the handler over a core, and the card renderer when there is one. `landings` is the
+ * counted-landing allowlist (ref → target), the repository's own unless a test passes another.
+ */
+export function makeShareWorker(
+  core: Core,
+  preview: PreviewDeps = {},
+  landings: ReadonlyMap<string, string> = LANDING_REFS,
+) {
   /** A catalogued code: the core's own catalogue decides, never a pattern alone. */
   const isCode = (code: string): boolean => Object.hasOwn(core.ERROR_CATALOG, code);
 
@@ -508,7 +535,7 @@ export function makeShareWorker(core: Core, preview: PreviewDeps = {}) {
     }
     if (pathname.startsWith(LANDING_PREFIX)) {
       if (!read) return refuse(405, "method_not_allowed", "GET only", { headers: { allow: "GET, HEAD" } });
-      return landing(req, pathname.slice(LANDING_PREFIX.length), env);
+      return landing(req, pathname.slice(LANDING_PREFIX.length), env, landings, ctx);
     }
     if (pathname.startsWith("/api/")) return refuse(404, "not_found", "no such endpoint");
     if (pathname.startsWith("/s/")) {
