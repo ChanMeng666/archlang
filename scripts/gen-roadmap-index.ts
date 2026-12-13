@@ -165,6 +165,8 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
       group = line.slice(5);
       return;
     }
+    // A thematic break ends a group: the cards after it sit in the section itself.
+    if (/^-{3,}\s*$/.test(line)) group = "";
     if (line.startsWith("### ")) {
       closeBody();
       const m = CARD_HEADING.exec(line);
@@ -245,6 +247,8 @@ export function parseRulings(src: string): Ruling[] {
       add(Number(n[1]), plain(next.slice(4).replace(/^\d+(?:\.\d+)? /, "")), "", next.slice(4), "", i);
       return;
     }
+    const legacy = /<a name="(rm-d\d+)">/.exec(line);
+    if (legacy) throw new Error(`${RULINGS}:${i + 1}: write ${legacy[1]} as \`<a id="${legacy[1]}"></a>\`, once`);
     if (!line.startsWith("|")) {
       const stray = /<a id="(rm-d\d+)"><\/a>/.exec(line);
       if (stray)

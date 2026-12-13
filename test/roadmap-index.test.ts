@@ -60,6 +60,21 @@ describe("cards.md headings", () => {
     expect(() => parseCards(cards + card(`### ${first} · Again — \`todo\``, first))).toThrow(/anchor|duplicate/);
   });
 
+  it("files a card under its section and the `####` group above it, and a `---` break ends the group", () => {
+    const src = [
+      "## S",
+      "",
+      "#### G",
+      card("### ZZ9.1 · In the group — `todo`"),
+      "---",
+      card("### ZZ9.2 · After the break — `todo`", "ZZ9.2"),
+    ].join("\n");
+    expect(parseCards(src).cards.map((c) => [c.id, c.topic])).toEqual([
+      ["ZZ9.1", "S / G"],
+      ["ZZ9.2", "S"],
+    ]);
+  });
+
   it("derives anchors from ids the way the existing links spell them", () => {
     expect(["RM9.49a", "PS-F1", "EMB.4", "CR11b + RM3.2"].map(cardAnchor)).toEqual([
       "rm9-49a",
@@ -91,6 +106,7 @@ describe("rulings.md anchors", () => {
     expect(() => parseRulings(rulings.replace('<a id="rm-d129"></a>', ""))).toThrow(/RM-D129/);
     expect(() => parseRulings(`${rulings}\n| <a id="rm-d1"></a>RM-D1 | again | **no** |\n`)).toThrow(/second anchor/);
     expect(() => parseRulings(`${rulings}\n| ZZ | a row that names RM-D999 | **x** |\n`)).toThrow(/RM-D999/);
+    expect(() => parseRulings(`${rulings}\n<a name="rm-d187"></a>\n`)).toThrow(/<a id="rm-d187">/);
   });
 
   it("reads supersession only from a ruling's own row, both ways", () => {
