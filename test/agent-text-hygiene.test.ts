@@ -86,9 +86,10 @@ describe("agent instruction files hold no history", () => {
 
   it("the product-roadmap handoff stays within its byte cap and date-line ceiling", () => {
     const text = readLf(HANDOFF);
-    expect(Buffer.byteLength(text), "move history to the private lab; keep now / next / owner only").toBeLessThanOrEqual(
-      HANDOFF_CAP,
-    );
+    expect(
+      Buffer.byteLength(text),
+      "move history to the private lab; keep now / next / owner only",
+    ).toBeLessThanOrEqual(HANDOFF_CAP);
     const dated = text.split("\n").filter((l) => ISO_DATE.test(l)).length;
     expect(dated, "lower HANDOFF_DATE_LINES when a PR removes a dated line; never raise it").toBeLessThanOrEqual(
       HANDOFF_DATE_LINES,
