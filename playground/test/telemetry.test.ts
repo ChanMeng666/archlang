@@ -11,8 +11,7 @@ import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../src/cli/share-codec.mjs";
 import { exampleFile, readExampleRows, showcaseDigests } from "../scripts/example-rows.mjs";
-import { isUserEdit } from "../src/editor-setup.js";
-import { bundledName, editOrigin, originOf } from "../src/plan-origin.js";
+import { bundledName, editOrigin, isUserEdit, originOf } from "../src/plan-origin.js";
 import { SAMPLES } from "../src/samples.js";
 import {
   COMPILE_IDLE_MS,

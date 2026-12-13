@@ -3,8 +3,11 @@
  * RM9.117): a bundled plan word for word (an `examples/` basename or a sample's name), the plan
  * this visit's link opened (`share`), or neither. Edit mode's only (it alone has an editor to edit
  * in), so nothing here is on the view path; the example sources are the chunk the app has loaded.
- * A name is all that leaves this module: never the text, a label or the link.
+ * A name is all that leaves this module: never the text, a label or the link. What counts as the
+ * user's edit is here too ({@link isUserEdit}, which editor-setup.ts asks), so a Node test reads it
+ * without the editor's modules.
  */
+import type { Transaction } from "@codemirror/state";
 import type { EditOrigin } from "../worker/event-core.js";
 import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
 
@@ -36,3 +39,11 @@ export async function bundledName(src: string, builtIns: Readonly<Record<string,
     return undefined; // no Web Crypto: no plan is known by its fingerprint
   }
 }
+
+/**
+ * A transaction the user made by editing: CodeMirror's `input.*` (typing, paste, drop, a
+ * completion), `delete.*` and `move.*` (a line or a selection moved) events. A document set from
+ * outside carries none, and Undo/Redo carry `undo`/`redo`.
+ */
+export const isUserEdit = (t: Pick<Transaction, "isUserEvent">): boolean =>
+  t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("move");

@@ -4,12 +4,13 @@
  * listener that drives the live recompile. Pure builder — no app state.
  */
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { EditorState, type Transaction } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { archLanguage, archLinter } from "./arch-language.js";
 import { archCompletion } from "./arch-completion.js";
+import { isUserEdit } from "./plan-origin.js";
 import type { Diagnostic } from "archlang";
 
 interface EditorOpts {
@@ -134,7 +135,3 @@ export function createEditor({ parent, doc, onDocChanged, onUserEdit, diagnostic
     parent,
   });
 }
-
-/** A transaction the user made by editing: CodeMirror's `input.*`, `delete.*` and `move.*` events. */
-export const isUserEdit = (t: Pick<Transaction, "isUserEvent">): boolean =>
-  t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("move");
