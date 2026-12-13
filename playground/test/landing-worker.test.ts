@@ -193,7 +193,8 @@ describe("GET /api/r/<ref>", () => {
 
   it("Sec-GPC: 1 or DNT: 1: the same redirect, no point", async () => {
     const ref = LISTED[0]!;
-    for (const signal of [{ "sec-gpc": "1" }, { dnt: "1" }, { "sec-gpc": " 1 " }]) {
+    const signals: Record<string, string>[] = [{ "sec-gpc": "1" }, { dnt: "1" }, { "sec-gpc": " 1 " }];
+    for (const signal of signals) {
       const { env, points, keys } = fakeEnv();
       expectRedirect(await land(env, `${LANDING_PREFIX}${ref}`, { ...BROWSER, ...signal }), landingTarget(ref)!);
       expect(points).toEqual([]);
