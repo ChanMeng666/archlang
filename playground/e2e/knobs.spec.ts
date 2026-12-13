@@ -438,11 +438,24 @@ test.describe("knobs: exact value and area readout", () => {
     const px = (loc: ReturnType<typeof panel>) =>
       loc.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
     expect(await px(num(page, "LIVING"))).toBeGreaterThanOrEqual(16);
-    for (const sel of [".knob-text", ".knob-value", ".knob-unit", ".knobs-delta-head", ".knobs-delta li"]) {
+    // `.knob-name` is 10.5px on a desktop and reaches 12px only through the phone rules.
+    for (const sel of [
+      ".knob-text",
+      ".knob-name",
+      ".knob-value",
+      ".knob-unit",
+      ".knobs-delta-head",
+      ".knobs-delta li",
+    ]) {
       const all = panel(page).locator(sel);
       expect(await all.count(), sel).toBeGreaterThan(0);
-      for (let i = 0; i < (await all.count()); i++)
+      for (let i = 0; i < (await all.count()); i++) {
+        // Measured only where it is on screen: visible, with a box.
+        await expect(all.nth(i), `${sel} #${i}`).toBeVisible();
+        const box = (await all.nth(i).boundingBox())!;
+        expect(box.width * box.height, `${sel} #${i} box`).toBeGreaterThan(0);
         expect(await px(all.nth(i)), `${sel} #${i}`).toBeGreaterThanOrEqual(12);
+      }
     }
   });
 

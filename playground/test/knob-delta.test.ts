@@ -189,7 +189,7 @@ suite("a wall-thickness knob: net area moves, axis area does not", () => {
   it("impact lists no rooms, and the readout says the net changed on rooms with unchanged axis areas", () => {
     expect(a).not.toBe(flat);
     const r = impact(a, b);
-    expect(r.changed.filter((c) => c.kind === "room" && c.area_m2 && c.area_m2.delta !== 0)).toEqual([]);
+    expect(r.changed.filter((c) => c.kind === "room")).toHaveLength(0);
     const d = compared(describe(a), describe(b));
     // The second direction of the superset check runs: rows exist, all net-only.
     expect(d.rooms.length).toBeGreaterThan(0);
@@ -197,8 +197,6 @@ suite("a wall-thickness knob: net area moves, axis area does not", () => {
       expect(x.axis.delta).toBe(0);
       expect(x.net?.delta ?? 0).not.toBe(0);
     }
-    const theirs = new Set(r.changed.filter((c) => c.kind === "room" && c.area_m2).map((c) => c.id));
-    for (const x of d.rooms.filter((y) => !theirs.has(y.id))) expect(x.axis.delta).toBe(0);
     expect(d.totals.axis.delta).toBe(0);
     expect(d.totals.net!.delta).toBeLessThan(0);
   });

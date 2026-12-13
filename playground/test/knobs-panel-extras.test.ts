@@ -12,10 +12,9 @@ import { mountKnobsPanel } from "../src/knobs-panel.js";
 const flat = readFileSync(new URL("../../examples/knob-flat.arch", import.meta.url), "utf8").replace(/\r\n?/g, "\n");
 const living = (v: number) => flat.replace("let LIVING = 4500", `let LIVING = ${v}`);
 const planOf = (source: string) => compile(source, { noCache: true }).ast;
-/** The chunk is a real dynamic import: give it macrotasks, not just microtasks. */
-const settleChunk = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
-};
+/** The chunk is a real dynamic import: poll until its number inputs are on the page. */
+const settleChunk = () =>
+  vi.waitFor(() => expect(viewport.querySelector("input.knob-num")).not.toBeNull(), { timeout: 5000, interval: 10 });
 const flush = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
