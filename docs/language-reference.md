@@ -1490,8 +1490,8 @@ swatch, with the same pattern the SVG draws.
 Under `theme rendered` a `timber`, `carpeting` or `stone` room is also washed in a pale tint of its
 material (wood, wool, stone: a third of the way from the room colour to the tint its furniture takes),
 pale enough that the pattern still reads against it at 2:1 or more; the four older words take no wash,
-and no other theme draws one. The PDF shows the wash in place of the pattern, and the word's legend
-swatch is drawn on it. The 3D preview lays a room in the finish its `floor` word names, and
+and no other theme draws one. The PDF shows the wash in place of the pattern on the plan, and the word's
+legend swatch draws its pattern over the wash. The 3D preview lays a room in the finish its `floor` word names, and
 falls back to one chosen by its `uses` only when it has none. (`carpet` is the `rug` family, a piece
 of furniture; the fitted floor is `carpeting`.)
 

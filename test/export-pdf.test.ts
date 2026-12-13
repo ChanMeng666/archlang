@@ -78,6 +78,7 @@ import { EXTRA_THIN_RATIO, RENDER_PASSES, type Scene, type SceneNode } from "../
 import { OUTDOOR_KINDS } from "../src/ast.js";
 import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern, KNOWN_MATERIALS } from "../src/hatches.js";
 import { knockoutMasks } from "../src/backends/svg.js";
+import { pointInPolygon } from "../src/geometry/polygon.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
 import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
@@ -1029,13 +1030,130 @@ describe("PDF export", () => {
       expect(pdfBytes(await toPdf(parking()))).toBe(pdfBytes(pdf));
     });
 
+    /** The SVG knock-out's holes for each masked ground surface: each hole a closed point list. */
+    const svgHoles = (s: Scene): Map<SceneNode, { x: number; y: number }[][]> => {
+      const { defs, maskOf } = knockoutMasks(s.nodes, "t");
+      const out = new Map<SceneNode, { x: number; y: number }[][]>();
+      for (const [node, id] of maskOf) {
+        if (!isGroundSurfacePattern(node)) continue;
+        const body = defs.slice(
+          defs.indexOf(`<mask id="${id}"`),
+          defs.indexOf("</mask>", defs.indexOf(`<mask id="${id}"`)),
+        );
+        const d = body.slice(body.indexOf(' d="', body.indexOf("<path ")) + 4);
+        const holes = d
+          .slice(0, d.indexOf('"'))
+          .split("M ")
+          .filter((h) => h.trim() !== "")
+          .map((h) => {
+            const n = h.replace(/[LZ,]/g, " ").trim().split(/\s+/).map(Number);
+            return Array.from({ length: n.length / 2 }, (_, k) => ({ x: n[2 * k]!, y: n[2 * k + 1]! }));
+          });
+        out.set(node, holes);
+      }
+      return out;
+    };
+    /**
+     * The clip paths a pattern paint is made through, per `q … Q` block that paints one: each path's
+     * subpaths as point lists (the clips come before the block's first `cm`, so in drawing space).
+     */
+    const clipBlocks = (ops: string): { x: number; y: number }[][][][] =>
+      ops
+        .split("\nq\n")
+        .slice(1)
+        .map((block) => block.slice(0, block.indexOf("\nQ\n")))
+        .filter((block) => / \/P\d+ scn\n/.test(block))
+        .map((block) => {
+          const clips: { x: number; y: number }[][][] = [];
+          let path: { x: number; y: number }[][] = [];
+          for (const line of block.split("\n")) {
+            if (line.endsWith(" cm") || line.endsWith(" re")) break;
+            if (line === "W n" || line === "W* n") {
+              clips.push(path);
+              path = [];
+            } else if (line.endsWith(" m") || line.endsWith(" l")) {
+              const [x, y] = line.split(" ").map(Number);
+              if (line.endsWith(" m")) path.push([]);
+              path[path.length - 1]!.push({ x: x!, y: y! });
+            }
+          }
+          return clips;
+        });
+    /** Even-odd inside test over every subpath of one clip path (a single loop reads the same nonzero). */
+    const insideClip = (clip: { x: number; y: number }[][], p: { x: number; y: number }): boolean =>
+      clip.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
+
     it("a ground surface's pattern stops short of the labels in it, as the SVG's knock-out does", async () => {
       const s = parking();
-      const masked = [...knockoutMasks(s.nodes, "t").maskOf.keys()].filter(isGroundSurfacePattern);
-      expect(masked.length, "the bay names and areas stand in their bays").toBeGreaterThan(0);
+      const holes = svgHoles(s);
+      expect(holes.size, "the bay names and areas stand in their bays").toBeGreaterThan(0);
       const ops = pageOps(await toPdf(s));
-      // One even-odd clip (the mask's frame less its holes) per knocked-out surface.
-      expect(ops.split("\nW* n\n").length - 1).toBe(masked.length);
+      // One even-odd clip (the mask's frame less one hole) per hole of every knocked-out surface.
+      const count = [...holes.values()].reduce((k, h) => k + h.length, 0);
+      expect(ops.split("\nW* n\n").length - 1).toBe(count);
+    });
+
+    it("a point under two overlapping label boxes stays knocked out: the clips leave the frame less their UNION", async () => {
+      // The SVG's mask is black over every hole, so a point two holes share is masked. One even-odd
+      // path of the frame and both holes would count it inside again (three crossings) and print the
+      // pattern there; a bay's name box and its area box overlap (1.4 em boxes at 1.2 em pitch).
+      const s = parking();
+      const holes = svgHoles(s);
+      const ops = pageOps(await toPdf(s));
+      const blocks = clipBlocks(ops);
+      let checked = 0;
+      for (const [node, boxes] of holes) {
+        const ring = (node.prim as { region: { x: number; y: number }[][] }).region[0]!;
+        // The point both of a pair of holes cover: the middle of their boxes' overlap, if inside both.
+        let both: { x: number; y: number } | undefined;
+        for (let i = 0; i < boxes.length && !both; i++)
+          for (let j = i + 1; j < boxes.length && !both; j++) {
+            const xs = (b: { x: number }[]) => b.map((q) => q.x);
+            const ys = (b: { y: number }[]) => b.map((q) => q.y);
+            const x0 = Math.max(Math.min(...xs(boxes[i]!)), Math.min(...xs(boxes[j]!)));
+            const x1 = Math.min(Math.max(...xs(boxes[i]!)), Math.max(...xs(boxes[j]!)));
+            const y0 = Math.max(Math.min(...ys(boxes[i]!)), Math.min(...ys(boxes[j]!)));
+            const y1 = Math.min(Math.max(...ys(boxes[i]!)), Math.max(...ys(boxes[j]!)));
+            const p = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+            if (x0 < x1 && y0 < y1 && pointInPolygon(p.x, p.y, boxes[i]!) && pointInPolygon(p.x, p.y, boxes[j]!))
+              if (pointInPolygon(p.x, p.y, ring)) both = p;
+          }
+        if (!both) continue;
+        // The block that paints this surface: its first clip is the surface's ring.
+        const block = blocks.find(
+          (b) =>
+            b[0]?.length === 1 &&
+            b[0][0]!.length === ring.length &&
+            b[0][0]!.every((q, k) => Math.abs(q.x - ring[k]!.x) < 1e-6 && Math.abs(q.y - ring[k]!.y) < 1e-6),
+        );
+        expect(block, "the surface's pattern is painted through its ring").toBeDefined();
+        const painted = (p: { x: number; y: number }) => block!.every((clip) => insideClip(clip, p));
+        expect(painted(both), "a point under two holes is not painted").toBe(false);
+        // Non-vacuity: a point of the ring under no hole IS painted (a corner pulled in 2 %).
+        const c = ring.reduce((a, q) => ({ x: a.x + q.x / ring.length, y: a.y + q.y / ring.length }), { x: 0, y: 0 });
+        const clear = ring
+          .map((q) => ({ x: q.x + (c.x - q.x) * 0.02, y: q.y + (c.y - q.y) * 0.02 }))
+          .find((p) => boxes.every((b) => !pointInPolygon(p.x, p.y, b)));
+        expect(clear, "some corner of the bay is clear of its labels").toBeDefined();
+        expect(painted(clear!), "a point under no hole is painted").toBe(true);
+        checked++;
+      }
+      expect(checked, "the parking bays have overlapping label boxes").toBeGreaterThan(0);
+    });
+
+    it("a hand-built Scene whose theme string breaks the pattern markup keeps the flat stand-ins", async () => {
+      // `toPdf` is public and takes any Scene; a quote in a theme colour breaks the `<pattern>`
+      // markup the reader reads back. `main` drew these hatches flat, and so does this, never a throw.
+      const s = parking();
+      const walls = s.nodes.filter((n) => n.layer === "wallFill" && n.prim.t === "hatch").length;
+      const odd = { ...s, theme: { ...s.theme, pocheHatch: 'x" fill="#f00' } };
+      await expect(toPdf(odd)).resolves.toBeInstanceOf(Uint8Array);
+      // An element the reader has no form for, in every cell: every pattern declines.
+      const broken = { ...s, theme: { ...s.theme, pocheHatch: '#000"><foo a="' } };
+      const ops = pageOps(await toPdf(broken));
+      expect(patternPaints(ops)).toEqual([]);
+      // The three swatches are flat poché again, as on `main`, beside the walls' own.
+      expect(fills(ops, s.theme.pocheBase)).toBe(walls + 3);
     });
 
     it("draws each cell in page points, so its matrix keeps its precision on a 1:500 sheet", async () => {
@@ -1085,6 +1203,7 @@ describe("PDF export", () => {
       expect(paints).toHaveLength(nodes.length);
       const unit = 72 / 25.4 / s!.sheet!.denom;
       const drawn = new Set<string>();
+      const compared = new Set<string>();
       nodes.forEach((n, i) => {
         const id = n.paint.fill!.slice(5, -1);
         const p = svgPattern(svg, id);
@@ -1093,11 +1212,44 @@ describe("PDF export", () => {
         expect(bbox[2]! / (attr(p, "width") * m), id).toBeCloseTo(1, 5);
         expect(bbox[3]! / (attr(p, "height") * m), id).toBeCloseTo(1, 5);
         expect(pdfMarks(cell), id).toBe(svgMarks(p));
+        // Where every mark is a line or a circle, each one starts where the SVG's does, scaled into
+        // the cell's points (a line at its first end, a circle at its rightmost point), with its pen.
+        if (!/<(?:path|rect) /.test(p)) {
+          const svgEls = [...p.matchAll(/<(line|circle) ([^>]*)>/g)].map(([, tag, a]) => {
+            const v = (k: string) => attr(` ${a}`, k);
+            return {
+              at: tag === "line" ? [v("x1") * m, v("y1") * m] : [(v("cx") + v("r")) * m, v("cy") * m],
+              pen: / stroke-width="/.test(` ${a}`) ? v("stroke-width") * m : undefined,
+            };
+          });
+          const starts = cell
+            .split("\n")
+            .filter((l) => l.endsWith(" m"))
+            .map((l) => l.split(" ").slice(0, 2).map(Number));
+          const pens = cell
+            .split("\n")
+            .filter((l) => l.endsWith(" w") && l !== "4 M")
+            .map((l) => Number(l.split(" ")[0]));
+          expect(starts, id).toHaveLength(svgEls.length);
+          svgEls.forEach((e, k) => {
+            expect(starts[k]![0]!, `${id} mark ${k} x`).toBeCloseTo(e.at[0]!, 3);
+            expect(starts[k]![1]!, `${id} mark ${k} y`).toBeCloseTo(e.at[1]!, 3);
+          });
+          const want = svgEls.flatMap((e) => (e.pen === undefined ? [] : [e.pen]));
+          expect(pens, id).toHaveLength(want.length);
+          want.forEach((w, k) => {
+            expect(pens[k]!, `${id} pen ${k}`).toBeCloseTo(w, 3);
+          });
+          if (svgEls.length > 0) compared.add((n.prim as { material: string }).material);
+        }
         // The turn: the page's flip times `rotate(a)` is [cos a, -sin a, -sin a, -cos a].
         const turn = p.includes("patternTransform") ? Number(/rotate\(([-\d.]+)\)/.exec(p)![1]) : 0;
         expect((Math.atan2(-matrix[1]!, matrix[0]!) * 180) / Math.PI, id).toBeCloseTo(turn, 2);
         drawn.add((n.prim as { material: string }).material);
       });
+      // Non-vacuity: the mark-by-mark comparison saw the issue's two (paving's lines, tarmac's specks).
+      expect(compared).toContain("paving");
+      expect(compared).toContain("tarmac");
       // Non-vacuity: every material with marks went through the reader, on a swatch at least.
       for (const m of new Set([...KNOWN_MATERIALS, ...FLOOR_MATERIALS, ...GROUND_MATERIALS])) {
         const node = s!.nodes.find(

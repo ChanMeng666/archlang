@@ -266,8 +266,10 @@ function pathDataOps(num: CellNum, d: string): string {
 /**
  * Read one `<pattern>` from `hatchPattern` back as a {@link PatternCell}. The markup is the
  * builders' own small vocabulary (`rect`, `line`, `circle`, `path`); anything outside it, a second
- * mark colour or a base that is not the whole tile throws, so a new builder that outgrows this
- * reader fails the PDF suite's sweep over every material instead of drawing something else.
+ * mark colour or a base that is not the whole tile throws. {@link drawPatterned} catches that and
+ * keeps the flat stand-in (a hand-built Scene's theme string can break the markup), and the PDF
+ * suite's sweep over every material counts the pattern paints, so a new builder that outgrows this
+ * reader fails there instead of quietly printing flat.
  * Every length is multiplied by `unit`, the page points one tile unit spans, so the cell is in
  * page points (see {@link drawPatterned}).
  */
@@ -345,10 +347,11 @@ interface PatternCtx {
   hatchCtx: Parameters<typeof hatchPattern>[1];
   /** Page points per drawing unit: the scale {@link toPdf} maps the Scene to the page with. */
   unit: number;
-  /** Cells and their pdfkit pattern objects, by id and frame: a pattern's matrix is the CTM at its first use. */
-  cells: Map<string, { cell: PatternCell; pdf?: unknown }>;
-  /** A ground surface's knock-out, as path data: its frame rectangle, then a box round each label line. */
-  holes: Map<SceneNode, string>;
+  /** Cells and their pdfkit pattern objects, by id and frame: a pattern's matrix is the CTM at its
+   *  first use. A null cell is markup the reader refused: that hatch keeps its stand-in. */
+  cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
+  /** A ground surface's knock-out: one clip path per label box, each the mask's frame and that box. */
+  holes: Map<SceneNode, string[]>;
 }
 
 function patternCtx(scene: Scene, unit: number): PatternCtx {
@@ -372,11 +375,15 @@ function patternCtx(scene: Scene, unit: number): PatternCtx {
 
 /**
  * The SVG's knock-out (`knockoutMasks`, card SR7.37), read back from its `<mask>`s: for each floor
- * hatch a label stands in, the mask's white frame and its black holes as one path, which an
- * even-odd clip turns into "the frame less the holes". The SVG draws an axonometric without it.
+ * hatch a label stands in, one path per black hole of the mask, the mask's white frame with that
+ * hole in it. An even-odd clip of one such path is "the frame less that hole"; the clips applied one
+ * after another intersect, so together they leave "the frame less the UNION of the holes", as the
+ * mask does. (One even-odd path of the frame and every hole would count a point under two
+ * overlapping holes as inside again, and the label boxes of a wrapped name or a name over its area
+ * figure always overlap.) The SVG draws an axonometric without it.
  */
-function knockouts(scene: Scene): Map<SceneNode, string> {
-  const out = new Map<SceneNode, string>();
+function knockouts(scene: Scene): Map<SceneNode, string[]> {
+  const out = new Map<SceneNode, string[]>();
   if (scene.view) return out;
   const { defs, maskOf } = knockoutMasks(scene.nodes, "pdf");
   for (const [node, id] of maskOf) {
@@ -388,7 +395,13 @@ function knockouts(scene: Scene): Map<SceneNode, string> {
     const pathAt = body.indexOf("<path ");
     const holes = attrsOf(body.slice(pathAt, body.indexOf(">", pathAt))).d;
     if (rectAt < 0 || pathAt < 0 || holes === undefined) continue;
-    out.set(node, `M ${r.x} ${r.y} h ${r.width} v ${r.height} h ${-Number(r.width)} Z ${holes}`);
+    const frame = `M ${r.x} ${r.y} h ${r.width} v ${r.height} h ${-Number(r.width)} Z`;
+    // Each hole is one closed `M … Z` run of the mask's path.
+    const each = holes.split("M ").filter((h) => h.trim() !== "");
+    out.set(
+      node,
+      each.map((h) => `${frame} M ${h.trim()}`),
+    );
   }
   return out;
 }
@@ -398,7 +411,8 @@ function knockouts(scene: Scene): Map<SceneNode, string> {
  * material's), then its marks, re-framed for a legend swatch (`origin`/`zoom`, the SVG's
  * `<path transform>`), turned by the pattern's `patternTransform` and stopped short of the labels
  * the SVG's knock-out spares. Returns false and draws nothing for a `url(#…)` the Scene's
- * `hatches` do not carry (a hand-built Scene), which then keeps its flat stand-in.
+ * `hatches` do not carry (a hand-built Scene), for markup the reader refuses and for an ink pdfkit
+ * cannot write; that hatch then keeps its flat stand-in.
  */
 function drawPatterned(doc: any, node: SceneNode, theme: Theme, pats: PatternCtx): boolean {
   const { prim, paint } = node;
@@ -416,10 +430,19 @@ function drawPatterned(doc: any, node: SceneNode, theme: Theme, pats: PatternCtx
   const key = `${id}|${o.x},${o.y},${z}`;
   let entry = pats.cells.get(key);
   if (entry === undefined) {
-    entry = { cell: patternCell(hatchPattern(spec, pats.hatchCtx), m) };
+    let cell: PatternCell | null;
+    try {
+      cell = patternCell(hatchPattern(spec, pats.hatchCtx), m);
+    } catch {
+      // A theme string with a quote in it (a hand-built Scene's) can break the markup: `main`
+      // drew this hatch flat, and so does this.
+      cell = null;
+    }
+    entry = { cell };
     pats.cells.set(key, entry);
   }
   const { cell } = entry;
+  if (cell === null) return false;
   // A pattern's colour must be one pdfkit can write, or `fill` throws; a theme colour it cannot
   // read (`rgb(…)`) keeps the stand-in, as every other fill of that colour does.
   if (cell.ink !== null && !HEX_COLOUR.test(cell.ink)) return false;
@@ -430,15 +453,12 @@ function drawPatterned(doc: any, node: SceneNode, theme: Theme, pats: PatternCtx
   }
   if (cell.ink !== null) {
     doc.save();
-    const holes = pats.holes.get(node);
-    if (holes !== undefined) {
-      doc.path(ring).clip();
-      doc.path(holes).clip("even-odd");
-    }
-    // The region is clipped in drawing space, then a box covering it is filled in the pattern's
-    // frame: the SVG's swatch frame (`translate(origin) scale(zoom)`), the pattern's own turn, and
-    // the cell's points. The frame's inverse carries the region's points into it.
+    // The region is clipped in drawing space, less the label knock-out (one clip per hole, see
+    // `knockouts`); then a box covering it is filled in the pattern's frame: the SVG's swatch frame
+    // (`translate(origin) scale(zoom)`), the pattern's own turn, and the cell's points. The frame's
+    // inverse carries the region's points into it.
     doc.path(ring).clip();
+    for (const hole of pats.holes.get(node) ?? []) doc.path(hole).clip("even-odd");
     doc.transform(z, 0, 0, z, o.x, o.y);
     if (cell.rotate !== 0) doc.rotate(cell.rotate);
     doc.transform(1 / m, 0, 0, 1 / m, 0, 0);
@@ -545,14 +565,16 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
       doc.moveTo(prim.a.x, prim.a.y).lineTo(prim.b.x, prim.b.y);
       applyPaint(doc, paint, theme);
       break;
-    // A hatch IS a region — the same closed loops under the same nonzero fill rule.
-    // The only difference is its `paint.fill`, an SVG `url(#pattern)` ref that PDF has
-    // no equivalent of, and `fillColor` already collapses that to the solid poché base.
+    // A hatch IS a region — the same closed loops under the same nonzero fill rule. The
+    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a ground surface's
+    // and a legend swatch's are drawn as that pattern (`drawPatterned`), and every other
+    // one falls to the flat stand-in `fillColor` collapses it to (the solid poché base).
     // So they share one path rather than growing a second copy of `regionPath`.
     case "region":
     case "hatch": {
       // An `outdoor` surface's pattern and a legend swatch draw the SVG's own pattern (card
-      // RM9.114 (2)); a Scene whose `hatches` lack the id falls through to the stand-ins below.
+      // RM9.114 (2)). One `drawPatterned` declines (a Scene whose `hatches` lack the id, markup
+      // the reader refuses, an ink pdfkit cannot write) falls through to the stand-ins below.
       if (
         pats !== null &&
         prim.t === "hatch" &&
@@ -561,7 +583,8 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
         drawPatterned(doc, node, theme, pats)
       )
         break;
-      // The stand-ins. A pattern whose colour underneath shows instead: an `outdoor` surface's own
+      // The stand-ins: a room's `floor`, the walls' poché, and any pattern `drawPatterned`
+      // declined. A pattern whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
       // (card RM8.7b: a room's `rendered` wash, a `sand` or `soil` ground's tint, the legend swatch
       // included). The poché-base flat fill would cover it, so the pattern's fill is dropped, its
