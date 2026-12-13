@@ -1,0 +1,325 @@
+/**
+ * Counted landings, `GET /api/r/<ref>` (worker/landing-core.ts): a listed ref is counted once and
+ * sent to its row's target; anything else is sent to the docs home, uncounted; the request never
+ * picks the destination; privacy signals, the rate limit and a HEAD write nothing; a point holds
+ * the ref, `human` or `bot` and the day, and nothing that names the visitor. Driven like
+ * share-worker.test.ts: `fetch(Request, env)` on the handler, over in-memory fakes.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited } from "archlang";
+import { describe, expect, it } from "vitest";
+import { makeShareWorker } from "../worker/app.js";
+import {
+  BOT_TOKENS,
+  isLandingRow,
+  isLandingTarget,
+  LANDING_FALLBACK,
+  LANDING_ORIGINS,
+  LANDING_PREFIX,
+  LANDING_REFS,
+  landingClass,
+  landingPoint,
+  landingTable,
+  landingTarget,
+  REF_SHAPE,
+} from "../worker/landing-core.js";
+import type { Env } from "../worker/types.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
+const ORIGIN = "https://playground.archlang.uk";
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const IP = "203.0.113.9";
+const CHROME =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/** A browser's navigation, as Chrome sends it. */
+const BROWSER = { "user-agent": CHROME, "sec-fetch-mode": "navigate", "cf-connecting-ip": IP };
+
+const worker = makeShareWorker({ compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited });
+
+const ROWS = JSON.parse(read("playground/worker/landing-refs.json")) as { ref: string; to: string }[];
+const LISTED = ROWS.map((r) => r.ref);
+
+function fakeEnv(over: Partial<Env> = {}) {
+  const points: { blobs?: string[]; indexes?: string[] }[] = [];
+  const others: unknown[] = [];
+  const keys: string[] = [];
+  const env: Env = {
+    ASSETS: { fetch: async () => new Response(null, { status: 404, headers: { "x-from": "assets" } }) },
+    LANDINGS: { writeDataPoint: (p) => points.push(p) },
+    EVENTS: { writeDataPoint: (p) => others.push(p) },
+    SHARE_ANALYTICS: { writeDataPoint: (p) => others.push(p) },
+    RATE_LANDING: {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    },
+    ...over,
+  };
+  return { env, points, others, keys };
+}
+
+const land = (env: Env, path: string, headers: Record<string, string> = BROWSER, method = "GET") =>
+  worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers }), env);
+
+/** The redirect every landing answers, counted or not. */
+function expectRedirect(res: Response, to: string) {
+  expect(res.status).toBe(302);
+  expect(res.headers.get("location")).toBe(to);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
+  expect(res.headers.get("strict-transport-security")).toBe("max-age=63072000");
+  expect(res.headers.get("set-cookie")).toBeNull();
+}
+
+/** One of sync-docs.mjs's literal `["src", "dest"],` tables, sliced by index (no lazy regex). */
+function tupleTable(src: string, name: string): string[][] {
+  const start = src.indexOf(`const ${name} = [`);
+  expect(start, name).toBeGreaterThanOrEqual(0);
+  const end = src.indexOf("\n];", start);
+  const rows = [...src.slice(start, end).matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((m) => [m[1]!, m[2]!]);
+  expect(rows.length, name).toBeGreaterThan(0);
+  return rows;
+}
+
+describe("the allowlist (landing-refs.json)", () => {
+  it("is well-formed rows, each ref once, every one of them in the Worker's table", () => {
+    expect(Array.isArray(ROWS)).toBe(true);
+    expect(ROWS.length).toBeGreaterThan(0);
+    for (const row of ROWS) expect(isLandingRow(row), JSON.stringify(row)).toBe(true);
+    expect(new Set(LISTED).size).toBe(ROWS.length);
+    expect(LANDING_REFS.size).toBe(ROWS.length);
+    for (const row of ROWS) expect(LANDING_REFS.get(row.ref)).toBe(row.to);
+  });
+
+  it("sends a ref only to a docs page the site publishes or to the playground's front page", () => {
+    const sync = read("docs-site/sync-docs.mjs");
+    const pages = [...tupleTable(sync, "PAGES"), ...tupleTable(sync, "SITE_PAGES")].map(([, dest]) =>
+      dest === "index.md" ? "/" : `/${dest!.replace(/\.md$/, "")}`,
+    );
+    const allowed = new Set([
+      ...pages.map((p) => `https://archlang.uk${p}`),
+      "https://archlang.uk/",
+      "https://playground.archlang.uk/",
+    ]);
+    for (const row of ROWS) expect(allowed.has(row.to), row.to).toBe(true);
+  });
+
+  it("a target must be a normal https URL on the two sites: no other host, query, fragment or credentials", () => {
+    expect(LANDING_ORIGINS).toEqual(["https://archlang.uk", "https://playground.archlang.uk"]);
+    for (const ok of ["https://archlang.uk/", "https://archlang.uk/start", "https://playground.archlang.uk/"])
+      expect(isLandingTarget(ok), ok).toBe(true);
+    for (const bad of [
+      "/",
+      "//evil.example/",
+      "https://evil.example/",
+      "https://archlang.uk.evil.example/",
+      "http://archlang.uk/",
+      "https://archlang.uk",
+      "https://archlang.uk/?x=1",
+      "https://archlang.uk/#x",
+      "https://user:pw@archlang.uk/",
+      "https://archlang.uk//evil.example/",
+      "https://ARCHLANG.uk/",
+      "javascript:alert(1)",
+      "",
+      42,
+      null,
+    ])
+      expect(isLandingTarget(bad), String(bad)).toBe(false);
+  });
+
+  it("drops a malformed row and keeps the first of a repeated ref", () => {
+    const t = landingTable([
+      { ref: "ok", to: "https://archlang.uk/" },
+      { ref: "ok", to: "https://archlang.uk/start" },
+      { ref: "Bad", to: "https://archlang.uk/" },
+      { ref: "-x", to: "https://archlang.uk/" },
+      { ref: "x".repeat(33), to: "https://archlang.uk/" },
+      { ref: "far", to: "https://evil.example/" },
+      { ref: "extra", to: "https://archlang.uk/", note: "no" },
+      "ok",
+      null,
+    ]);
+    expect([...t]).toEqual([["ok", "https://archlang.uk/"]]);
+    expect(landingTable({ ref: "ok", to: "https://archlang.uk/" }).size).toBe(0);
+    expect(REF_SHAPE.test("x-bio")).toBe(true);
+  });
+});
+
+describe("GET /api/r/<ref>", () => {
+  it("a listed ref: one point, and a 302 to its row's target", async () => {
+    for (const row of ROWS) {
+      const { env, points, others, keys } = fakeEnv();
+      expectRedirect(await land(env, `${LANDING_PREFIX}${row.ref}`), row.to);
+      expect(points).toEqual([landingPoint(row.ref, "human", points[0]!.blobs![2]!)]);
+      expect(points[0]!.blobs![2]).toMatch(DAY);
+      expect(others).toEqual([]);
+      expect(keys).toEqual([IP]);
+    }
+  });
+
+  it("the request never picks the destination: a query (a `to`, a `ref`, a tracker's) is ignored", async () => {
+    const ref = LISTED[0]!;
+    const { env, points } = fakeEnv();
+    for (const q of ["?to=https://evil.example/", "?ref=other", "?utm_source=x&to=//evil.example"])
+      expectRedirect(await land(env, `${LANDING_PREFIX}${ref}${q}`), landingTarget(ref)!);
+    expect(points).toHaveLength(3);
+    for (const p of points) expect(p.blobs![0]).toBe(ref);
+  });
+
+  it("an unknown ref: no point, no limiter call, and a 302 to the docs home", async () => {
+    const { env, points, keys } = fakeEnv();
+    const ref = LISTED[0]!;
+    for (const path of [
+      "zz-unknown",
+      "",
+      ref.toUpperCase(),
+      `${ref}/`,
+      `${ref}/x`,
+      encodeURIComponent("https://evil.example/"),
+      "..%2F..%2Fapi%2Fshare",
+      "%72eadme",
+    ]) {
+      expectRedirect(await land(env, `${LANDING_PREFIX}${path}`), LANDING_FALLBACK);
+    }
+    expect(LANDING_FALLBACK).toBe("https://archlang.uk/");
+    expect(points).toEqual([]);
+    expect(keys).toEqual([]);
+  });
+
+  it("Sec-GPC: 1 or DNT: 1: the same redirect, no point", async () => {
+    const ref = LISTED[0]!;
+    for (const signal of [{ "sec-gpc": "1" }, { dnt: "1" }, { "sec-gpc": " 1 " }]) {
+      const { env, points, keys } = fakeEnv();
+      expectRedirect(await land(env, `${LANDING_PREFIX}${ref}`, { ...BROWSER, ...signal }), landingTarget(ref)!);
+      expect(points).toEqual([]);
+      expect(keys).toEqual([]);
+    }
+  });
+
+  it("an address over its rate: the same redirect, no point; a limiter fault never refuses the visitor", async () => {
+    const ref = LISTED[0]!;
+    const over = fakeEnv({ RATE_LANDING: { limit: async () => ({ success: false }) } });
+    expectRedirect(await land(over.env, `${LANDING_PREFIX}${ref}`), landingTarget(ref)!);
+    expect(over.points).toEqual([]);
+    const broken = fakeEnv({
+      RATE_LANDING: {
+        limit: async () => {
+          throw new Error("down");
+        },
+      },
+    });
+    expectRedirect(await land(broken.env, `${LANDING_PREFIX}${ref}`), landingTarget(ref)!);
+  });
+
+  it("a HEAD is never counted; another method is 405 and writes nothing", async () => {
+    const ref = LISTED[0]!;
+    const { env, points } = fakeEnv();
+    expectRedirect(await land(env, `${LANDING_PREFIX}${ref}`, BROWSER, "HEAD"), landingTarget(ref)!);
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const res = await land(env, `${LANDING_PREFIX}${ref}`, BROWSER, method);
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get("allow")).toBe("GET, HEAD");
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect(points).toEqual([]);
+  });
+
+  it("no binding, or a failing one, still redirects", async () => {
+    const ref = LISTED[0]!;
+    const none = fakeEnv({ LANDINGS: undefined, RATE_LANDING: undefined });
+    expectRedirect(await land(none.env, `${LANDING_PREFIX}${ref}`), landingTarget(ref)!);
+    const failing = fakeEnv({
+      LANDINGS: {
+        writeDataPoint: () => {
+          throw new Error("down");
+        },
+      },
+    });
+    expectRedirect(await land(failing.env, `${LANDING_PREFIX}${ref}`), landingTarget(ref)!);
+  });
+
+  it("a point holds the ref, the class and the day: no address, user agent, cookie, referrer or id", async () => {
+    const ref = LISTED[0]!;
+    const { env, points } = fakeEnv();
+    await land(env, `${LANDING_PREFIX}${ref}?id=abc123`, {
+      ...BROWSER,
+      cookie: "session=s3cr3t",
+      referer: "https://news.example/item?id=42",
+      "x-forwarded-for": IP,
+    });
+    expect(points).toHaveLength(1);
+    const p = points[0]!;
+    expect(Object.keys(p).sort()).toEqual(["blobs", "indexes"]);
+    expect(p.blobs).toHaveLength(3);
+    expect(p.blobs!.slice(0, 2)).toEqual([ref, "human"]);
+    expect(p.indexes).toEqual([ref]);
+    const text = JSON.stringify(p);
+    for (const leak of [IP, "Chrome", "Mozilla", "s3cr3t", "news.example", "abc123", "navigate"])
+      expect(text, leak).not.toContain(leak);
+  });
+
+  it("the run_worker_first list is unchanged: the route lives under /api/*", () => {
+    expect(LANDING_PREFIX.startsWith("/api/")).toBe(true);
+    const w = JSON.parse(read("playground/wrangler.jsonc").replace(/^\s*\/\/.*$/gm, ""));
+    expect(w.assets.run_worker_first).toEqual(["/s/*", "/api/*"]);
+  });
+});
+
+describe("human or bot (headers only; the zone has no Bot Management)", () => {
+  it("classes a browser's navigation human", () => {
+    expect(landingClass(CHROME, "navigate")).toBe("human");
+    expect(
+      landingClass(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+        "navigate",
+      ),
+    ).toBe("human");
+    expect(landingClass("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", "navigate")).toBe(
+      "human",
+    );
+  });
+
+  it("classes crawlers, unfurlers, libraries, a missing agent and a browser without fetch metadata as bot", () => {
+    for (const ua of [
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Twitterbot/1.0",
+      "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "WhatsApp/2.23.20.0",
+      "TelegramBot (like TwitterBot)",
+      "curl/8.5.0",
+      "Wget/1.21",
+      "python-requests/2.32.3",
+      "node-fetch/1.0",
+      "Go-http-client/2.0",
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+    ]) {
+      expect(landingClass(ua, "navigate"), ua).toBe("bot");
+    }
+    expect(landingClass(null, "navigate")).toBe("bot");
+    expect(landingClass("   ", "navigate")).toBe("bot");
+    expect(landingClass(CHROME, null)).toBe("bot");
+    expect(landingClass(CHROME, "")).toBe("bot");
+    expect(landingClass(CHROME, "navigate", true)).toBe("bot");
+    expect(BOT_TOKENS.every((t) => t === t.toLowerCase())).toBe(true);
+  });
+
+  it("the Worker writes a bot's landing under `bot`, and reads a verified-bot flag only when present", async () => {
+    const ref = LISTED[0]!;
+    const { env, points } = fakeEnv();
+    await land(env, `${LANDING_PREFIX}${ref}`, { "user-agent": "Twitterbot/1.0" });
+    await land(env, `${LANDING_PREFIX}${ref}`, {});
+    const verified = new Request(`${ORIGIN}${LANDING_PREFIX}${ref}`, { headers: BROWSER });
+    Object.defineProperty(verified, "cf", { value: { botManagement: { verifiedBot: true } } });
+    await worker.fetch(verified, env);
+    await land(env, `${LANDING_PREFIX}${ref}`);
+    expect(points.map((p) => p.blobs![1])).toEqual(["bot", "bot", "bot", "human"]);
+  });
+});

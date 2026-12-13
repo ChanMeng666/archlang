@@ -11,6 +11,7 @@
  *   GET  /s/<id>           → a small HTML page: the card metadata, then on to `/#z=<payload>`
  *   GET  /s/<id>.png       → the 1200×630 card image: the plan as `compile()` draws it
  *   POST /api/event        body: one page event (event-core.ts) → 204, one Analytics Engine point
+ *   GET  /api/r/<ref>      → 302 to the allowlisted ref's page, one landing point (landing-core.ts)
  *
  * The core is passed in rather than imported, so the same handler runs bundled by wrangler
  * (`worker/index.ts`), against the core's source under vitest, and against the built core in a
@@ -44,6 +45,7 @@ import {
   eventPoint,
   readEvent,
 } from "./event-core.js";
+import { LANDING_FALLBACK, LANDING_PREFIX, landingClass, landingPoint, landingTarget } from "./landing-core.js";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, previewSvg, type Rasterize } from "./preview.js";
 import type { Env, ExecutionContext, ShareMeta } from "./types.js";
 
@@ -154,7 +156,10 @@ export function crossSite(req: Request): boolean {
 }
 
 /** `true` when the limiter (absent in a test or a bare local run) lets this address through. */
-async function allowed(limiter: Env["RATE_SHARE"] | Env["RATE_EVENT"], req: Request): Promise<boolean> {
+async function allowed(
+  limiter: Env["RATE_SHARE"] | Env["RATE_EVENT"] | Env["RATE_LANDING"],
+  req: Request,
+): Promise<boolean> {
   if (!limiter) return true;
   try {
     return (await limiter.limit({ key: addressOf(req) })).success;
@@ -212,6 +217,42 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
     at += c.byteLength;
   }
   return new TextDecoder().decode(all);
+}
+
+/**
+ * `GET /api/r/<ref>`: a counted landing (landing-core.ts). A listed ref answers 302 to its row's
+ * target; anything else 302 to {@link LANDING_FALLBACK}, counted never. The destination comes
+ * from the allowlist only: the request names a ref, and its query is ignored. One point goes to
+ * `archlang_landing` (`LANDINGS`) for a GET of a listed ref, unless the request carries
+ * `Sec-GPC: 1` or `DNT: 1` or its address is over `RATE_LANDING` (the address is the limiter's
+ * key and nothing else). A HEAD (a crawler's probe) is never counted. Every case gets the same
+ * redirect, so whether it counted cannot be read from the answer.
+ */
+async function landing(req: Request, ref: string, env: Env): Promise<Response> {
+  const target = landingTarget(ref);
+  if (target !== null && req.method === "GET" && !asksNotToTrack(req) && (await allowed(env.RATE_LANDING, req))) {
+    try {
+      const cf = (req as { cf?: { botManagement?: { verifiedBot?: unknown } } }).cf;
+      const cls = landingClass(
+        req.headers.get("user-agent"),
+        req.headers.get("sec-fetch-mode"),
+        cf?.botManagement?.verifiedBot === true,
+      );
+      env.LANDINGS?.writeDataPoint(landingPoint(ref, cls, utcDay()));
+    } catch {
+      /* telemetry never fails a request */
+    }
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      ...BASE_HEADERS,
+      location: target ?? LANDING_FALLBACK,
+      // A cached redirect would hide a repeat click from the count.
+      "cache-control": "no-store",
+      "x-robots-tag": "noindex",
+    },
+  });
 }
 
 /** A stored share: its payload and metadata, or null. */
@@ -464,6 +505,10 @@ export function makeShareWorker(core: Core, preview: PreviewDeps = {}) {
     if (pathname.startsWith("/api/share/")) {
       if (!read) return refuse(405, "method_not_allowed", "GET only", { headers: { allow: "GET, HEAD" } });
       return payloadOf(req, pathname.slice("/api/share/".length), env);
+    }
+    if (pathname.startsWith(LANDING_PREFIX)) {
+      if (!read) return refuse(405, "method_not_allowed", "GET only", { headers: { allow: "GET, HEAD" } });
+      return landing(req, pathname.slice(LANDING_PREFIX.length), env);
     }
     if (pathname.startsWith("/api/")) return refuse(404, "not_found", "no such endpoint");
     if (pathname.startsWith("/s/")) {
