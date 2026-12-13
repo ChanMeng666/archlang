@@ -342,6 +342,9 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
  * The four corners of the box a text's ink fills, turned with the text, passed to `ext`: what a
  * {@link SceneNode.marginInk} node grows the page margin by in {@link dimReach}, and what the sheet
  * fit measures a shown route's label with (`sheetExtents`, `src/ir/sheet.ts`), so both read one box.
+ * The fit reads a route's label at its first place (`routeLabelPrim`), the page where it is drawn;
+ * a label the drawing moved stays within the drawing's extent grown by that first box
+ * (`placeRouteLabels`), so the page never reaches past what the fit measured.
  */
 export function textInkPoints(p: Extract<SceneNode["prim"], { t: "text" }>, ext: (x: number, y: number) => void): void {
   for (const c of textBox(p, inkExtent(p).w).rect) ext(c.x, c.y);

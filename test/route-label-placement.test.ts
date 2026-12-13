@@ -4,19 +4,21 @@
  * the first clear one of a fixed list of places (`routeLabelPlaces`), or, with none, where it was.
  * The fixture is gerontec's published site plan (`test/site-fixtures/parking-1383.arch`, north up),
  * whose label is clear and must not move, and the author's first, north-down version of it (`y = t`,
- * the site mirrored), whose label stood across the garage's north wall. The corpus law (a plan with
- * no route, or one shown or hidden, keeps its bytes, `describe()` and `lint()`) is
+ * the site mirrored), whose label stood across the garage's north wall. The tests are read on turned
+ * rectangles, as the drawing reads them, so an angled wall blocks only its own band. The corpus law
+ * (a plan with no route, or one shown or hidden, keeps its bytes, `describe()` and `lint()`) is
  * `test/route-byte-identity.test.ts`.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint, resolvePlan } from "../src/index.js";
+import { clearCache, compile, describe, lint, resolvePlan } from "../src/index.js";
 import { LABEL_CLEAR, routeLabelPlaces, routeLabelPrim } from "../src/elements/route.js";
-import { wallBands } from "../src/label-placement.js";
-import type { RRoute } from "../src/ir.js";
-import type { SceneNode } from "../src/scene.js";
-import { type Box, boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
+import { convexMeet, placeRouteLabels, wallQuads } from "../src/label-placement.js";
+import type { ResolvedPlan, RRoute } from "../src/ir.js";
+import type { Point } from "../src/ast.js";
+import type { RenderSizes, SceneNode } from "../src/scene.js";
+import { type Box, inkExtent, textBox } from "../src/text-layout.js";
 import { REPO_ROOT } from "./helpers/corpus.js";
 
 type TextPrim = Extract<SceneNode["prim"], { t: "text" }>;
@@ -37,22 +39,35 @@ const labelled = (src: string, label: string): string => src.replace('label "Ser
 const hidden = (src: string): string => src.replace("show route service", " ".repeat("show route service".length));
 
 const ink = (p: TextPrim): Box => textBox(p, inkExtent(p).w).box;
+/** A text's ink rectangle, turned with it, grown by `d` all round. */
+function quad(p: TextPrim, d = 0): Point[] {
+  const w = inkExtent(p).w + 2 * d;
+  const h = p.size + 2 * d;
+  const th = ((p.rotate ?? 0) * Math.PI) / 180;
+  const u = { x: Math.cos(th), y: Math.sin(th) };
+  const v = { x: -u.y, y: u.x };
+  return [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([a, b]) => ({ x: p.at.x + (u.x * a! * w + v.x * b! * h) / 2, y: p.at.y + (u.y * a! * w + v.y * b! * h) / 2 }));
+}
 const sceneOf = (src: string) => compile(src, { noCache: true }).scene!;
-const routeLabel = (src: string): TextPrim =>
-  sceneOf(src).nodes.find((n) => n.layerName === "L-SITE-SERV" && n.prim.t === "text")!.prim as TextPrim;
-const routeOf = (src: string) => {
+const labelsOn = (src: string, layer: string): TextPrim[] =>
+  sceneOf(src).nodes.flatMap((n) => (n.layerName === layer && n.prim.t === "text" ? [n.prim] : []));
+const routeLabel = (src: string): TextPrim => labelsOn(src, "L-SITE-SERV")[0]!;
+const routeOf = (src: string, id?: string) => {
   const ir = resolvePlan(src).ir!;
-  return { ir, route: ir.elements.find((e) => e.kind === "route") as RRoute };
+  return { ir, route: ir.elements.find((e) => e.kind === "route" && (id === undefined || e.id === id)) as RRoute };
 };
 
 /** What the label keeps clear of: each wall band and each room's or surface's name and area figure. */
-function blocks(src: string): Box[] {
-  const { ir } = routeOf(src);
-  const walls = wallBands(ir, 0).map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }));
-  const names = sceneOf(src).nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [ink(n.prim)] : []));
-  return [...walls, ...names];
+function blocks(src: string): Point[][] {
+  const names = sceneOf(src).nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [quad(n.prim)] : []));
+  return [...wallQuads(routeOf(src).ir), ...names];
 }
-const grown = (b: Box, g: number): Box => ({ minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g });
+const over = (p: TextPrim, src: string, d = 0): boolean => blocks(src).some((b) => convexMeet(quad(p, d), b));
 
 suite("a route label clear where it stands is not moved", () => {
   for (const label of ["Services", "Leitungen"]) {
@@ -65,6 +80,24 @@ suite("a route label clear where it stands is not moved", () => {
       expect(compile(src, { noCache: true }).svg).toContain('transform="rotate(-90 59400 -11250)"');
     });
   }
+
+  it("an angled wall blocks its own band, not its bounding box: a label 3 m off the slope stays", () => {
+    const src = `plan "P" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (0,8000) close }
+  route id=r service (5000,5000) (9000,5000) label "Service"
+  show route service
+}
+`;
+    const { route } = routeOf(src);
+    const today = routeLabelPrim(route, sceneOf(src).sizes)!;
+    // Inside the hypotenuse's bounding box, but far off its band.
+    expect(today.at.x).toBeLessThan(8000);
+    expect(today.at.y).toBeLessThan(8000);
+    expect(over(today, src, LABEL_CLEAR * sceneOf(src).sizes.dimFont)).toBe(false);
+    expect(routeLabel(src)).toEqual(today);
+    expect(today).toMatchObject({ at: { x: 7000 } });
+  });
 });
 
 suite("a route label over a wall moves to the first clear place", () => {
@@ -72,21 +105,20 @@ suite("a route label over a wall moves to the first clear place", () => {
 
   it("today's place, beside the trench's first segment, stands across the garage's north wall", () => {
     const { route } = routeOf(src);
-    const sizes = sceneOf(src).sizes;
-    const today = routeLabelPrim(route, sizes)!;
+    const today = routeLabelPrim(route, sceneOf(src).sizes)!;
     expect(today).toMatchObject({ at: { x: 62400, y: 11250 }, rotate: 90 });
-    expect(blocks(src).some((b) => boxesMeet(ink(today), b))).toBe(true);
+    expect(over(today, src)).toBe(true);
   });
 
   it("the drawn label is the first place of the list that keeps LABEL_CLEAR off every wall and name", () => {
     const { route } = routeOf(src);
     const scene = sceneOf(src);
-    const places = routeLabelPlaces(route, scene.sizes);
+    const places = [...routeLabelPlaces(route, scene.sizes)];
     const drawn = routeLabel(src);
     const k = places.findIndex((p) => JSON.stringify(p) === JSON.stringify(drawn));
     expect(k).toBeGreaterThan(0);
     const g = LABEL_CLEAR * scene.sizes.dimFont;
-    for (const b of blocks(src)) expect(boxesMeet(grown(ink(drawn), g), b)).toBe(false);
+    expect(over(drawn, src, g)).toBe(false);
     // Same segment, same side, slid to start just past the garage's wall face at y = 9000.
     expect(drawn).toMatchObject({ at: { x: 62400 }, rotate: 90 });
     expect(ink(drawn).minY).toBeCloseTo(9000 + g, 6);
@@ -97,24 +129,64 @@ suite("a route label over a wall moves to the first clear place", () => {
     expect(lint(src)).toEqual(lint(hidden(src)));
   });
 
-  it("is deterministic", () => {
-    expect(compile(src, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+  it("draws the same bytes from cold memos", () => {
+    clearCache();
+    const first = compile(src).svg;
+    clearCache();
+    expect(compile(src).svg).toBe(first);
   });
 });
 
-suite("the list of places is fixed and bounded", () => {
+/** A 3 × 3 m room at 1:50 (dimension font 125 mm), its top wall 100 mm above a route at y = 250. */
+const ROOM = `plan "P" {
+  units mm
+  paper A4 landscape
+  scale 1:50
+  wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+  room id=hall at (0,0) size 3000x3000 label "Hall"
+`;
+
+suite("a moved label keeps off the routes", () => {
+  it("ped: its own arrowhead does not block the centred place on the other side of the line", () => {
+    const src = `${ROOM}  route id=r ped (1000,250) (2000,250) label "Pedestrian path"\n  show route ped\n}\n`;
+    const { route } = routeOf(src);
+    const places = [...routeLabelPlaces(route, sceneOf(src).sizes)];
+    // One segment: places 0–2 are above the line (in the wall), 3 is centred below it.
+    expect(over(places[0]!, src)).toBe(true);
+    expect(labelsOn(src, "L-SITE-PEDS")[0]).toEqual(places[3]);
+    expect(places[3]).toMatchObject({ at: { x: 1500, y: 400 } });
+  });
+
+  it("a label never lands on another route's label", () => {
+    const src = `${ROOM}  route id=ra service (500,250) (2500,250) label "Route A"
+  route id=rb service (500,640) (2500,640) label "Route B"
+  show route service
+}
+`;
+    const sizes = sceneOf(src).sizes;
+    const [a, b] = labelsOn(src, "L-SITE-SERV") as [TextPrim, TextPrim];
+    const placesA = [...routeLabelPlaces(routeOf(src, "ra").route, sizes)];
+    // A's centred place below its line would print over B's label; it takes the next clear one.
+    expect(convexMeet(quad(placesA[3]!, LABEL_CLEAR * sizes.dimFont), quad(b))).toBe(true);
+    expect(b).toEqual(routeLabelPrim(routeOf(src, "rb").route, sizes));
+    expect(a).toEqual(placesA[4]);
+    expect(convexMeet(quad(a, LABEL_CLEAR * sizes.dimFont), quad(b))).toBe(false);
+  });
+});
+
+suite("the list of places is fixed, bounded and lazy", () => {
   it("both sides × at most four segments, longest first × centred, from the start, to the end", () => {
     const src = labelled(northDown(PUBLISHED), "Leitungen");
     const { route } = routeOf(src);
     const sizes = sceneOf(src).sizes;
-    const places = routeLabelPlaces(route, sizes);
+    const places = [...routeLabelPlaces(route, sizes)];
     // The trench has three segments.
     expect(places).toHaveLength(2 * 3 * 3);
     expect(places[0]).toEqual(routeLabelPrim(route, sizes));
     const many = { ...route, points: Array.from({ length: 40 }, (_, i) => ({ x: i * 1000, y: (i % 2) * 500 })) };
-    expect(routeLabelPlaces(many, sizes)).toHaveLength(2 * 4 * 3);
-    expect(routeLabelPlaces({ ...route, _shown: undefined }, sizes)).toEqual([]);
-    expect(routeLabelPlaces({ ...route, label: "" }, sizes)).toEqual([]);
+    expect([...routeLabelPlaces(many, sizes)]).toHaveLength(2 * 4 * 3);
+    expect([...routeLabelPlaces({ ...route, _shown: undefined }, sizes)]).toEqual([]);
+    expect([...routeLabelPlaces({ ...route, label: "" }, sizes)]).toEqual([]);
   });
 });
 
@@ -132,7 +204,79 @@ suite("with no clear place the label stays where it was", () => {
 `;
     const { route } = routeOf(src);
     const today = routeLabelPrim(route, sceneOf(src).sizes)!;
-    expect(blocks(src).some((b) => boxesMeet(ink(today), b))).toBe(true);
+    expect(over(today, src)).toBe(true);
     expect(routeLabel(src)).toEqual(today);
+  });
+});
+
+/**
+ * The pass on its own, on a drawing made by hand: a 1000 mm route along y = 0 labelled "Lbl" at a
+ * 100 mm dimension font, its label above the line (y = -120) under a wide name that covers every
+ * place above it. Below the line (y = 120) is clear of the name.
+ */
+suite("placeRouteLabels: the hull, the routes' lines and the count", () => {
+  const sizes = { dimFont: 100 } as RenderSizes;
+  const route = (id: string, points: Point[], label?: string): RRoute => ({
+    kind: "route",
+    id,
+    routeKind: "service",
+    points,
+    _shown: true,
+    ...(label ? { label } : {}),
+  });
+  const a = route(
+    "a",
+    [
+      { x: 0, y: 0 },
+      { x: 1000, y: 0 },
+    ],
+    "Lbl",
+  );
+  const name: TextPrim = {
+    t: "text",
+    at: { x: 500, y: -120 },
+    value: "WWWWWWWWWWWWWWWWWWWW",
+    size: 200,
+    anchor: "middle",
+    baseline: "central",
+  };
+  const paint = { fill: "#000" };
+  /** Where the pass leaves the label, given the drawing's extent, the other routes and the storeys. */
+  function placed(maxY: number, others: RRoute[] = [], storeys = 1): TextPrim {
+    const nodes: SceneNode[] = [
+      { layer: "annotations", prim: routeLabelPrim(a, sizes)!, paint },
+      { layer: "labels", prim: name, paint },
+    ];
+    const ir = {
+      walls: [],
+      elements: [],
+      ...(storeys > 1 ? { _storeyCount: storeys } : {}),
+    } as unknown as ResolvedPlan;
+    const drawn = [{ el: a, to: 1 }, ...others.map((el) => ({ el, to: 2 }))];
+    placeRouteLabels(nodes, drawn, ir, sizes, { minX: 0, minY: -50, maxX: 1000, maxY });
+    return nodes[0]!.prim as TextPrim;
+  }
+  const below = [...routeLabelPlaces(a, sizes)][3]!;
+
+  it("with room below the line, the label moves there (the control for the three below)", () => {
+    expect(below).toMatchObject({ at: { x: 500, y: 120 } });
+    expect(placed(500)).toEqual(below);
+  });
+
+  it("a move never grows the page: below the line is past the drawing's extent, so the label stays", () => {
+    expect(placed(0)).toEqual(routeLabelPrim(a, sizes));
+  });
+
+  it("a moved label keeps off every shown route's line: one running below blocks every place there", () => {
+    const pipe = route("b", [
+      { x: -500, y: 120 },
+      { x: 1500, y: 120 },
+    ]);
+    expect(placed(500, [pipe])).toEqual(routeLabelPrim(a, sizes));
+  });
+
+  it("once the count runs out no label moves", () => {
+    // A million storeys leave this one a single test, spent on the label where it stands.
+    expect(placed(500, [], 1_000_000)).toEqual(routeLabelPrim(a, sizes));
   });
 });

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A shown route's label no longer prints over a wall or a room's or `outdoor` surface's name
+  (card RM9.114 (3), from the report on #1382). Where it would, or would come within a quarter of
+  its text height of one, the drawing moves it to the first clear place of a fixed list: the same
+  side of the line then the other, along the four longest segments, centred then from either end.
+  A moved label keeps off every shown route's line and the other routes' labels, and stays within
+  what the page already held, so the page can come out smaller (the margin that held the label
+  where it stood is no longer needed), never larger. A label already clear does not move, and one
+  with no clear place stays where it was. Only the drawing of a plan with a shown, labelled route
+  changes; `describe()`, `lint()` and the sheet-fit verdicts do not move.
+
 ### Fixed
 
 - The PDF now draws the ground and legend patterns the SVG draws (card RM9.114 (2), from the

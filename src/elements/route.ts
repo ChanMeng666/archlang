@@ -19,11 +19,14 @@
  * `fire` a solid line in a thin, medium and heavy pen, with an arrowhead at the middle of each
  * segment pointing the way the points are written (DS16: the arrow takes its direction from the
  * segment). The label runs along the longest segment (the first, on a tie), upright, beside the line;
- * where that is over a wall or a room's or `outdoor` surface's name, the drawing moves it to the first
- * clear one of a fixed list of other places beside the route (RM9.114, {@link routeLabelPlaces}).
- * Its ink, measured at the width it draws, grows the page margin (`marginInk`, `dimReach`) and the
- * sheet fit (`sheetExtents`) as a dimension's number does, so a label longer than its segment is
- * never clipped off the page. Each kind lands on its own CAD layer under the site prefix, named by
+ * where that is over a wall or a room's or `outdoor` surface's name, or within {@link LABEL_CLEAR} of
+ * one, the drawing moves it to the first clear one of a fixed list of other places beside the route
+ * (RM9.114, {@link routeLabelPlaces}, `placeRouteLabels`). Its ink, measured at the width it draws,
+ * grows the page margin (`marginInk`, `dimReach`) where it is drawn, so a label longer than its
+ * segment is never clipped off the page. The sheet fit (`sheetExtents`) measures it at its first
+ * place, {@link routeLabelPrim}, as a dimension's number is measured: a moved label stays within the
+ * drawing's extent grown by that place's ink, so the page it is drawn on never outgrows the fit, and
+ * may be smaller. Each kind lands on its own CAD layer under the site prefix, named by
  * the four-letter minor groups every other layer uses (`L-SITE-PEDS`, `-VEHS`, `-FIRE`, `-SERV`);
  * a plan that writes `legend` gets one LEGEND row per kind shown, worded through `sheet text`
  * (`route_ped` …). It draws on the `annotations` pass, over the building, and the label placer reads
@@ -145,11 +148,13 @@ export const swatchArrow = (sizes: RenderSizes, w: number, h: number): number =>
 
 /**
  * The label `r` draws when shown, or `undefined` for none: upright, centred beside the middle of
- * its longest segment. Read by `render` and by the page margin and sheet fit, so all three measure
- * one text. The drawing may move it to another of {@link routeLabelPlaces} (`placeRouteLabels`).
+ * its longest segment, the first of {@link routeLabelPlaces}. `render` draws it here and the sheet
+ * fit measures it here; the drawing may then move it to a later place (`placeRouteLabels`) that
+ * stays within what this one's ink and the drawing already reach, so the page margin, which reads
+ * the label where it is drawn, never needs more than the fit measured.
  */
 export function routeLabelPrim(r: RRoute, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }> | undefined {
-  return routeLabelPlaces(r, sizes)[0];
+  return routeLabelPlaces(r, sizes).next().value;
 }
 
 /** The segments a label is tried along, longest first (RM9.114): a fixed count, so the search is bounded. */
@@ -162,12 +167,12 @@ export const LABEL_CLEAR = 0.25;
  * the side above the text as it reads, then below; on each side along the {@link LABEL_SEGMENTS}
  * longest segments (the first on a tie), longest first; on each segment centred, then starting at
  * the segment's first point, then ending at its last ({@link LABEL_CLEAR} short of either). The
- * first is {@link routeLabelPrim}'s. Empty when nothing is drawn.
+ * first is {@link routeLabelPrim}'s. None when nothing is drawn. Lazy: a place is built only when
+ * the caller asks for it, so the first costs one place and the ordering of the segments.
  */
-export function routeLabelPlaces(r: RRoute, sizes: RenderSizes): Extract<ScenePrim, { t: "text" }>[] {
+export function* routeLabelPlaces(r: RRoute, sizes: RenderSizes): Generator<Extract<ScenePrim, { t: "text" }>> {
   const p = r.points;
-  const out: Extract<ScenePrim, { t: "text" }>[] = [];
-  if (!r._shown || !r.label) return out;
+  if (!r._shown || !r.label) return;
   const run = (i: number) => length(sub(p[i + 1]!, p[i]!));
   // Longest first, the first on a tie.
   const segs = [...p.slice(1).keys()]
@@ -175,9 +180,7 @@ export function routeLabelPlaces(r: RRoute, sizes: RenderSizes): Extract<ScenePr
     .sort((i, j) => run(j) - run(i) || i - j)
     .slice(0, LABEL_SEGMENTS);
   for (const side of [1, -1])
-    for (const i of segs)
-      for (const end of [0, -1, 1]) out.push(labelPrim(r.label, p[i]!, p[i + 1]!, sizes, side, end));
-  return out;
+    for (const i of segs) for (const end of [0, -1, 1]) yield labelPrim(r.label, p[i]!, p[i + 1]!, sizes, side, end);
 }
 
 /**

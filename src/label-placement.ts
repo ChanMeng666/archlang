@@ -88,7 +88,7 @@
 
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
-import { segmentRectangle, segmentsOfWall } from "./geometry.js";
+import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
@@ -96,14 +96,13 @@ import { GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
-import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces } from "./elements/route.js";
+import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim } from "./elements/route.js";
 import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
 import {
   type Box,
   balancedLines,
-  boxesMeet,
   fewestLines,
   grow,
   inkExtent,
@@ -568,19 +567,29 @@ function numKey(v: number): string {
  */
 export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
   const bands: BBox[] = [];
+  for (const q of wallQuads(ir)) {
+    const b = bboxOfPoints(q);
+    if (b) bands.push(inflate(b, clear));
+  }
+  return bands;
+}
+
+/**
+ * Every wall segment's band as the turned rectangle it is ({@link segmentRectangle}), in the order
+ * {@link wallBands} boxes them; what a route's label is read against (`placeRouteLabels`).
+ */
+export function wallQuads(ir: ResolvedPlan): Point[][] {
+  const quads: Point[][] = [];
   for (const w of ir.walls) {
     for (const s of segmentsOfWall(w)) {
       // A CURVED edge is banded along its own tessellation rather than boxed whole: one
       // box round a quarter arc would claim the entire square it turns through, most of
       // which is the room the label is trying to sit in.
       const run = s.arc ? arcTessellate(s.arc) : [s.a, s.b];
-      for (let k = 0; k + 1 < run.length; k++) {
-        const b = bboxOfPoints(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
-        if (b) bands.push(inflate(b, clear));
-      }
+      for (let k = 0; k + 1 < run.length; k++) quads.push(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
     }
   }
-  return bands;
+  return quads;
 }
 
 /**
@@ -752,22 +761,44 @@ export function underLabels(n: SceneNode): boolean {
   return n.layer !== "labels" && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName);
 }
 
-/** The box tests {@link placeRouteLabels} may make over a whole plan, shared out by storey. */
+/** A text primitive. */
+type TextPrim = Extract<ScenePrim, { t: "text" }>;
+
+/** The tests {@link placeRouteLabels} may make over a whole plan, shared out by storey. */
 export const MAX_ROUTE_LABEL_WORK = 1_000_000;
 
 /**
+ * Do two convex rings share interior? A segment is a ring of two points. Separating axes: each edge's
+ * normal; rings that only touch do not meet.
+ */
+export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  for (const ring of [a, b])
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
+      const sa = side(a);
+      const sb = side(b);
+      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
+    }
+  return true;
+}
+
+/**
  * Move each shown route's label (RM9.114) off the walls and the rooms' and `outdoor` surfaces'
- * names and area figures, as they finally stand: when its ink box, where `routeLabelPrim` puts
- * it, comes within `LABEL_CLEAR` of one of them, it takes the first of its other places
- * ({@link routeLabelPlaces}, a fixed list) whose ink box keeps that clear of all of them and of
- * every route's strokes (lines a label may cross where it stands today, but is never moved onto),
- * and stays inside `bounds` (the drawing's extent) grown by the first place's ink: what the page
- * margin and the sheet fit already hold, so a move grows neither. A label already clear is not
- * touched, so its plan keeps its bytes; one with no clear place stays where it was. Every box test
- * is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made; past it,
- * no place reads clear, so every label left stays where it is. Replaces the label's node, never
- * edits it. Reported by no lint rule: `show route` is a drawing switch, and `lint()` is the same
- * whether a route is shown or not (`test/route-byte-identity.test.ts`).
+ * names and area figures, as they finally stand. Every test reads turned rectangles, never their
+ * boxes: the label's ink rectangle, grown by `LABEL_CLEAR` all round, against each wall band's
+ * rectangle ({@link wallQuads}) and each name's ink rectangle. When the label where `routeLabelPrim`
+ * puts it meets one of them, it takes the first of its later places ({@link routeLabelPlaces}, a
+ * fixed list) whose grown rectangle meets none of them, crosses no shown route's line (its segments,
+ * not its arrowheads) and meets no other route's label where it stands, and whose ink box stays
+ * inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
+ * the sheet fit already hold, so a move grows neither. A label already clear is not touched, so its
+ * plan keeps its bytes; one with no clear place stays where it was. Every test is counted against
+ * the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made; once it runs out no place
+ * reads clear and no later place is built, so every label left stays where it is. Replaces the
+ * label's node, never edits it. Reported by no lint rule: `show route` is a drawing switch, and
+ * `lint()` is the same whether a route is shown or not (`test/route-byte-identity.test.ts`).
  */
 export function placeRouteLabels(
   nodes: SceneNode[],
@@ -777,49 +808,51 @@ export function placeRouteLabels(
   bounds: Box,
 ): void {
   let work = MAX_ROUTE_LABEL_WORK / (ir._storeyCount ?? 1);
-  let blocks: Box[] | undefined;
-  let lines: Box[] = [];
-  const ink = (p: Extract<ScenePrim, { t: "text" }>): Box => textBox(p, inkExtent(p).w).box;
-  for (const { el, to } of drawn) {
-    if (el.kind !== "route") continue;
-    const r = el as RRoute;
-    const places = routeLabelPlaces(r, sizes);
-    // Nothing when the route draws no label; when it does, the label is the last node it drew.
-    if (!places[0]) continue;
+  const g = LABEL_CLEAR * sizes.dimFont;
+  const routes = drawn.filter((d) => d.el.kind === "route") as { el: RRoute; to: number }[];
+  // A route that draws a label draws it last.
+  const labelled = routes.filter((d) => routeLabelPrim(d.el, sizes));
+  if (!labelled[0]) return;
+  /** A text's ink rectangle, turned with it, grown by `d` all round. */
+  const quad = (p: TextPrim, d = 0): Point[] => {
+    const c = textBox(p, inkExtent(p).w).rect;
+    const u = mul(sub(c[1]!, c[0]!), d / length(sub(c[1]!, c[0]!)));
+    const v = mul(sub(c[3]!, c[0]!), d / length(sub(c[3]!, c[0]!)));
+    return c.map((k, i) => add(add(k, i % 3 ? u : mul(u, -1)), i < 2 ? mul(v, -1) : v));
+  };
+  const meets = (q: Point[], all: Point[][]): boolean => all.some((o) => --work < 0 || convexMeet(q, o));
+  const blocks = wallQuads(ir);
+  for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") blocks.push(quad(n.prim));
+  const lines = routes.flatMap(({ el }) => (el._shown ? el.points.slice(1).map((b, i) => [el.points[i]!, b]) : []));
+  for (const { el, to } of labelled) {
     const node = nodes[to - 1]!;
-    if (!blocks) {
-      blocks = wallBands(ir, 0).map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }));
-      for (const n of nodes) {
-        const p = n.prim;
-        if (n.layer === "labels" && p.t === "text") blocks.push(ink(p));
-        // Every route's strokes, which a moved label keeps off too.
-        if (p.t === "line" && ROUTE_LAYERS.includes(n.layerName!))
-          lines.push({
-            minX: Math.min(p.a.x, p.b.x),
-            minY: Math.min(p.a.y, p.b.y),
-            maxX: Math.max(p.a.x, p.b.x),
-            maxY: Math.max(p.a.y, p.b.y),
-          });
-      }
-      lines = blocks.concat(lines);
-    }
-    const t = ink(places[0]);
+    const today = node.prim as TextPrim;
+    if (!meets(quad(today, g), blocks) || work < 0) continue;
+    const t = textBox(today, inkExtent(today).w).box;
     const hull = { ...bounds };
     grow(hull, { x: t.minX, y: t.minY });
     grow(hull, { x: t.maxX, y: t.maxY });
-    // Clear: inside the hull, and no nearer than `LABEL_CLEAR` to anything in `all`, within the count.
-    // The first place is read against the walls and the names alone, a place it moves to against the
-    // routes' strokes too.
-    const clear = (b: Box, all: Box[]): boolean => {
-      if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) return false;
-      const g = LABEL_CLEAR * sizes.dimFont;
-      const near = { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
-      for (const o of all) if (--work < 0 || boxesMeet(near, o)) return false;
-      return true;
-    };
-    if (clear(t, blocks)) continue;
-    const moved = places.find((p, k) => k > 0 && clear(ink(p), lines));
-    if (moved) nodes[to - 1] = { ...node, prim: moved };
+    const all = [
+      ...blocks,
+      ...lines,
+      ...labelled.flatMap((o) => (o.to === to ? [] : [quad(nodes[o.to - 1]!.prim as TextPrim)])),
+    ];
+    let k = 0;
+    for (const p of routeLabelPlaces(el, sizes)) {
+      if (work < 0) break;
+      const b = textBox(p, inkExtent(p).w).box;
+      if (
+        k++ &&
+        b.minX >= hull.minX &&
+        b.minY >= hull.minY &&
+        b.maxX <= hull.maxX &&
+        b.maxY <= hull.maxY &&
+        !meets(quad(p, g), all)
+      ) {
+        nodes[to - 1] = { ...node, prim: p };
+        break;
+      }
+    }
   }
 }
 
