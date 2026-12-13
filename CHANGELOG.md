@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
+  reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
+  with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the
+  page. Both texts now say so; nothing compiles differently.
+
+**Known limitation: a `retaining` wall that doubles back on itself.** On a wall such as
+`(0,0) (4000,0) (1000,0)` each edge's soil band is cut square at the turn, so along the shared
+stretch the returning edge's band falls on the first edge's earth-free side, reaching 1.5
+thicknesses off the centreline (450 mm at thickness 300). The input is degenerate and raises no
+diagnostic; the language reference now states the limit.
+
 ## [1.74.0] - 2026-12-13
 
 This is a minor release for new language forms and diagnostics. The new forms are `site { … datum … }`, `site { … terrain { tri … } }`, `wall … retaining left|right`, `route …` with `show route <kind>`, `schedule outdoor` and the `sizes` modifier of `schedule openings`. The diagnostic catalogue grows from 285 to 297 codes (`E_INTENT_FIXTURE_COUNT`, `E_RETAINING_SIDE`, `E_SITE_DATUM`, `E_TERRAIN_DEGENERATE`, `E_TERRAIN_OVERLAP`, `E_TERRAIN_POINT`, `E_TERRAIN_VERTEX_CONFLICT`, `W_OPENING_LONGER_THAN_WALL`, `W_ROUTE_ZERO_LENGTH`, `W_SCALE_WITHOUT_PAPER`, `W_TERRAIN_MISSES_PLAN`, `W_WALL_OUTSIDE_SHELL`), and `src/index.ts` from 670 to 686 exports. `node scripts/compat-check.mjs` against 1.73.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive.

@@ -1064,7 +1064,10 @@ none. Where a wall's own edges touch or come close, a band cut this way can be b
 edge, and only its first unbroken stretch draws. Each distance that cut tests is one step of the
 evaluation budget, charged once per wall however often the band is read, in `describe` and `lint`
 too, so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
-mitre limit; every other end is cut square to its edge (radially on an arc). A `status demolish`
+mitre limit; every other end is cut square to its edge (radially on an arc). A wall that doubles
+back on itself, such as `(0,0) (4000,0) (1000,0)`, is degenerate input: no diagnostic is raised,
+and along the shared stretch the returning edge's square-cut band falls on the first edge's
+earth-free side, reaching 1.5 thicknesses off the centreline. A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
@@ -1816,7 +1819,7 @@ are the common case:
 
 | Clause | Meaning |
 | --- | --- |
-| *(nothing)* | the **minor** arc turning **`ccw`** as drawn — a shallow bow to the left of travel |
+| *(nothing)* | the **minor** arc turning **`ccw`** as drawn — a shallow bow to the right of travel (centre to the left) |
 | `cw` | turn clockwise as drawn (the centre sits to the **right** of the direction of travel) |
 | `ccw` | turn counter-clockwise (centre to the **left**) — the default |
 | `major` | take the **long way round** — the arc greater than a half circle |
