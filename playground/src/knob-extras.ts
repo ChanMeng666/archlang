@@ -1,0 +1,145 @@
+/**
+ * The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own the first
+ * time a plan with knobs is on screen: the page's startup path (index chunk, which holds
+ * knobs-panel.ts) stays as small as it was, and a visit with no knobs never fetches this.
+ *
+ * - A number input beside each slider with the slider's `min`, `max` and `step`. A value outside
+ *   them (or between two steps) is refused with its bounds on the row, never clamped; a valid one
+ *   goes through the very path a slider let go on takes (`commit`), so the plan is the same bytes.
+ * - After a gesture ends (slider let go, value confirmed, Reset) the readout lists the rooms whose
+ *   area changed against the version the gesture started from (knob-delta.ts, from the two
+ *   `describe()` summaries the page already has). It is cleared when the next gesture starts, so an
+ *   old figure is never read as the current one.
+ */
+import type { SceneSummary } from "archlang";
+import { AREA_CAPTION, areaChange, checkKnobInput, deltaLines, knobInputUnit } from "./knob-delta.js";
+import type { Knob } from "./knobs.js";
+
+export interface KnobRow {
+  row: HTMLElement;
+}
+
+export interface Extras {
+  /** Add a number input to each row (the rows were just built for `knobs`). */
+  build(knobs: Knob[], rows: Map<string, KnobRow>): void;
+  /** The slider's value moved (or snapped back): the input follows and its refusal goes. */
+  show(name: string, value: number): void;
+  /** The sliders are usable (the document is the one the knobs were read from), or not. */
+  enable(usable: boolean): void;
+  /** A gesture starts: the readout of the one before is no longer the current result. */
+  clear(): void;
+  /** A gesture ended: say what it changed, from the version it started from. */
+  settle(before: SceneSummary | undefined, after: SceneSummary | undefined): void;
+}
+
+export function mountExtras(panel: HTMLElement, commit: (name: string, value: number) => void): Extras {
+  const readout = document.createElement("div");
+  readout.className = "knobs-delta";
+  readout.hidden = true;
+  readout.setAttribute("role", "status");
+  readout.setAttribute("aria-live", "polite");
+  panel.append(readout);
+  const inputs = new Map<string, { input: HTMLInputElement; err: HTMLElement; sent: string }>();
+  let usable = true;
+
+  function refuse(name: string, message: string) {
+    const x = inputs.get(name);
+    if (!x) return;
+    x.err.textContent = message;
+    x.err.hidden = false;
+    x.input.setAttribute("aria-invalid", "true");
+  }
+  function accept(name: string) {
+    const x = inputs.get(name);
+    if (!x) return;
+    x.err.textContent = "";
+    x.err.hidden = true;
+    x.input.removeAttribute("aria-invalid");
+  }
+
+  return {
+    build(knobs, rows) {
+      inputs.clear();
+      for (const k of knobs) {
+        const hit = rows.get(k.name);
+        if (!hit) continue;
+        const id = `knob-num-${k.name}`;
+        const input = document.createElement("input");
+        input.type = "number";
+        input.className = "knob-num";
+        input.id = id;
+        input.min = String(k.min);
+        input.max = String(k.max);
+        input.step = String(k.step);
+        input.value = String(k.value);
+        input.disabled = !usable;
+        input.dataset.knobNum = k.name;
+        input.setAttribute("aria-label", `${k.label} exact value${k.count ? "" : " in mm"}`);
+        const err = document.createElement("p");
+        err.className = "knob-err";
+        err.hidden = true;
+        err.setAttribute("role", "alert");
+        err.dataset.knobErr = k.name;
+        const entry = { input, err, sent: input.value };
+        const confirm = () => {
+          if (input.value === entry.sent) return;
+          entry.sent = input.value;
+          const verdict = checkKnobInput(k, input.value);
+          if (!verdict.ok) return refuse(k.name, verdict.message);
+          accept(k.name);
+          commit(k.name, verdict.value);
+        };
+        input.addEventListener("input", () => {
+          const verdict = checkKnobInput(k, input.value);
+          if (verdict.ok) accept(k.name);
+          else refuse(k.name, verdict.message);
+        });
+        input.addEventListener("change", confirm);
+        input.addEventListener("keydown", (e) => {
+          if ((e as KeyboardEvent).key === "Enter") confirm();
+        });
+        const unit = knobInputUnit(k);
+        const wrap = document.createElement("span");
+        wrap.className = "knob-numbox";
+        wrap.append(input);
+        if (unit) {
+          const u = document.createElement("span");
+          u.className = "knob-unit";
+          u.textContent = unit;
+          wrap.append(u);
+        }
+        hit.row.append(wrap, err);
+        inputs.set(k.name, entry);
+      }
+    },
+    show(name, value) {
+      const x = inputs.get(name);
+      if (!x) return;
+      x.input.value = String(value);
+      x.sent = x.input.value;
+      accept(name);
+    },
+    enable(on) {
+      usable = on;
+      for (const { input } of inputs.values()) input.disabled = !on;
+    },
+    clear() {
+      readout.hidden = true;
+      readout.replaceChildren();
+    },
+    settle(before, after) {
+      const lines = deltaLines(areaChange(before, after));
+      const head = document.createElement("p");
+      head.className = "knobs-delta-head";
+      head.textContent = `Area change (${AREA_CAPTION})`;
+      const list = document.createElement("ul");
+      for (const text of lines) {
+        const li = document.createElement("li");
+        li.textContent = text;
+        list.append(li);
+      }
+      readout.replaceChildren(head, list);
+      readout.hidden = false;
+    },
+  };
+}

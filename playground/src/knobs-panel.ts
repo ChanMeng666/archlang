@@ -21,7 +21,8 @@
  * plan, an edit, an undo), so dragging one end never stretches it; a plan the panel itself wrote
  * keeps the ranges it had.
  */
-import type { PlanNode } from "archlang";
+import type { PlanNode, SceneSummary } from "archlang";
+import type { Extras } from "./knob-extras.js";
 import { extractKnobs, type Knob, knobReadout, rewriteKnob } from "./knobs.js";
 
 export interface KnobsPanel {
@@ -50,6 +51,8 @@ interface KnobsPanelOpts {
   commit: (source: string, final: boolean) => void;
   /** A short status message. */
   flash: (msg: string) => void;
+  /** `describe()` of `source` when the drawing on screen is its compile (the area readout's figures). */
+  summaryOf?: (source: string) => SceneSummary | undefined;
 }
 
 /** How long a moving slider waits before the plan is compiled again. */
@@ -57,7 +60,14 @@ const DRAG_DEBOUNCE_MS = 120;
 /** What a disabled panel says. */
 export const KNOBS_STALE_NOTE = "Fix the source to use knobs";
 
-export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash }: KnobsPanelOpts): KnobsPanel {
+export function mountKnobsPanel({
+  viewport,
+  getSource,
+  tryRender,
+  commit,
+  flash,
+  summaryOf,
+}: KnobsPanelOpts): KnobsPanel {
   const panel = document.createElement("details");
   panel.className = "knobs";
   panel.hidden = true;
@@ -93,7 +103,12 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   /** The source the plan arrived with (from anywhere but this panel): what Reset goes back to. */
   let arrival = "";
   let knobs: Knob[] = [];
-  const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement }>();
+  const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement; row: HTMLElement }>();
+  /** The exact-value input and area readout (knob-extras.ts), loaded once a plan has knobs. */
+  let ext: Extras | undefined;
+  let extLoading = false;
+  /** The version a gesture started from, and its figures: what the readout is measured against. */
+  let ref: { source: string; summary: SceneSummary | undefined } = { source: "", summary: undefined };
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts moves: only the newest one's verdict is acted on. */
   let ticket = 0;
@@ -143,6 +158,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       out.textContent = knobReadout(k, k.value);
       input.setAttribute("aria-valuetext", out.textContent);
       input.addEventListener("input", () => {
+        ext?.clear();
         show(k.name, Number(input.value));
         clearTimeout(timer);
         timer = setTimeout(() => apply(k.name, Number(input.value), false), DRAG_DEBOUNCE_MS);
@@ -153,9 +169,33 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       });
       row.append(label, input, out);
       list.append(row);
-      rows.set(k.name, { input, out });
+      rows.set(k.name, { input, out, row });
     }
+    ext?.build(knobs, rows);
     refresh();
+    if (!ext && !extLoading) {
+      extLoading = true;
+      import("./knob-extras.js")
+        .then((m) => {
+          ext = m.mountExtras(panel, (name, value) => {
+            show(name, value);
+            clearTimeout(timer);
+            apply(name, value, true);
+          });
+          ext.build(knobs, rows);
+          ext.enable(current());
+        })
+        .catch(() => {
+          extLoading = false;
+        });
+    }
+  }
+
+  /** A gesture ended on `source`: the readout says what it changed since the version it began on. */
+  function settle(source: string) {
+    const summary = summaryOf?.(source);
+    ext?.settle(ref.summary, summary);
+    ref = { source, summary };
   }
 
   /** Put `value` on knob `name`'s slider and readout. */
@@ -166,10 +206,12 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     row.input.value = String(value);
     row.out.textContent = knobReadout(k, value);
     row.input.setAttribute("aria-valuetext", row.out.textContent);
+    ext?.show(name, value);
   }
 
   function refresh() {
     const usable = current();
+    ext?.enable(usable);
     note.hidden = usable;
     panel.classList.toggle("knobs-stale", !usable);
     for (const { input } of rows.values()) input.disabled = !usable;
@@ -179,6 +221,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   reset.addEventListener("click", () => {
     if (!current() || base === arrival) return;
     clearTimeout(timer);
+    ext?.clear();
     const mine = ++ticket;
     const target = arrival;
     own = target;
@@ -192,6 +235,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       }
       keep(target, true);
       for (const k of knobs) show(k.name, k.value);
+      settle(target);
       refresh();
     });
   });
@@ -201,6 +245,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     if (!k) return;
     // This move supersedes every earlier one: an earlier verdict still on its way is dropped.
     const mine = ++ticket;
+    ext?.clear();
     if (!current()) {
       // The document moved on since these knobs were read: never write over it.
       pending = false;
@@ -210,7 +255,10 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     }
     if (value === k.value && !pending) {
       // Already compiled while it moved: letting go only has to keep it.
-      if (final) keep(base, true);
+      if (final) {
+        keep(base, true);
+        settle(base);
+      }
       return;
     }
     // Back on the value the drawing was made from while another value's compile is on its way:
@@ -239,6 +287,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       }
       if (ok) {
         keep(candidate, final);
+        if (final) settle(candidate);
         return;
       }
       // It does not compile: back to the last value that did, and to the drawing it made, which a
@@ -246,7 +295,10 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       own = before;
       show(name, k.value);
       void tryRender(before);
-      if (final) keep(before, true);
+      if (final) {
+        keep(before, true);
+        if (before !== ref.source) settle(before);
+      }
       flash(`${name} = ${knobReadout(k, value)} does not compile; back to ${knobReadout(k, k.value)}`);
     });
   }
@@ -269,6 +321,8 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         own = null;
         docAtBase = source;
         arrival = source;
+        ref = { source, summary: summaryOf?.(source) };
+        ext?.clear();
       }
       const same = mine && next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
       if (same) {
