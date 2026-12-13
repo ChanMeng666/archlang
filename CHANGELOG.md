@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   none sags more than half a thickness, up to 4096 an arc. Arcs of ordinary radius draw exactly as
   before. A `status demolish` wall, which draws no band, no longer counts one toward the drawing
   budget or the range check.
+- An `E_STEP_LIMIT` raised inside a placed component, while testing overlapping rooms or computing a
+  `retaining` wall's soil band, now names the instance and component and points to its `place`
+  line, as the component's other diagnostics do (card RM9.116 (3)).
 
 **Known limitation: a `retaining` wall that crosses itself.** Where a wall such as
 `(0,0) (4000,0) (4000,3000) (2000,3000) (2000,-2000)` crosses itself it has no one earth side: each

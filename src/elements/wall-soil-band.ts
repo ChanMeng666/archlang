@@ -58,7 +58,7 @@ import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { distPointToWallSegment, normal, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcExtremes, arcOffset, arcPieces, arcPointAt, arcSteps, arcTangentAt } from "../geometry/arc.js";
 import type { CompileWork } from "../compile-work.js";
-import { chargeSteps, currentStepSite, stepSite } from "../expr.js";
+import { chargeSteps, currentStepSite, elementSite, stepSite } from "../expr.js";
 import { patternId } from "../hatches.js";
 import { groundTintUnder, PLANTING_LAYER } from "./outdoor.js";
 
@@ -178,7 +178,7 @@ export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
   let m = BANDS.get(w);
   if (!m) {
     const site = currentStepSite();
-    stepSite(w.span, w._file);
+    elementSite(w);
     m = bandsOf(w, w.retaining === "right" ? 1 : -1);
     stepSite(site?.span, site?.file, site?.frame);
     BANDS.set(w, m);
