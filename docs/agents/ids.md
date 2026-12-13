@@ -18,8 +18,8 @@ The prefix is one capital and up to five more letters. The separator that follow
 | finding | `PFX-F<n>` | `PS-F1` | Finding ids |
 
 A registry row is the pair (form, prefix), so the same letters can mean different things in different forms.
-Scanned: `docs/backlog.md`, every `.md` under `docs/plans` except `research/` folders (dated notes, not
-registries) and the test lines of `test/INDEX.md`. Not ids, and skipped by the scanner: `SHA-256`, `UTF-8`,
+Scanned: `docs/backlog.md`, every `.md` under `docs/plans` except `research/` folders and generated indexes (files marked `<!-- GENERATED`, which only mirror a card or ruling list) (neither is a registry of ids)
+and the test lines of `test/INDEX.md`. Not ids, and skipped by the scanner: `SHA-256`, `UTF-8`,
 `Row-7`, `A11y` and `M4(2)` (a building-regulations category). Ids mentioned inside a sentence are not
 scanned; only a line's first token is.
 

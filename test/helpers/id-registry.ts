@@ -10,7 +10,8 @@
  * - `-D`: a ruling (`RM-D143`, `SR-D10`);
  * - `-F`: a finding (`PS-F1`).
  *
- * Sources: `docs/backlog.md`, every `.md` under `docs/plans` outside a `research/` folder, and the test
+ * Sources: `docs/backlog.md`, every `.md` under `docs/plans` outside a `research/` folder and without a
+ * `<!-- GENERATED` marker in its first lines (a generated index only mirrors a card list), and the test
  * lines of `test/INDEX.md` (the token after the file name, an optional `Card ` skipped).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -58,7 +59,7 @@ function walkMd(dir: string, out: string[]): void {
     const p = `${dir}/${f}`;
     if (statSync(p).isDirectory()) {
       if (f !== "research") walkMd(p, out);
-    } else if (f.endsWith(".md")) out.push(p);
+    } else if (f.endsWith(".md") && !readFileSync(p, "utf8").slice(0, 400).includes("<!-- GENERATED")) out.push(p);
   }
 }
 
