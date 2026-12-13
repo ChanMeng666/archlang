@@ -28,7 +28,13 @@ compile (whether it had an error, and the catalogued diagnostic codes it raised,
 `E_PARSE` or `W_DOOR_CLEARANCE`), an export (its format: SVG, PNG, PDF, DXF, TXT, GLB, or a copied
 SVG or PNG), opening the 3D preview, making a link (short, full or embed), applying a fix (its code),
 with the day. A compile is counted only once you stop typing, and the same result at most once in
-ten seconds. A count carries no plan text, label, room or element id, cookie or account. The
+ten seconds. Two more counts tell us how often a first edit works, each at most once per page
+load: opening a plan in the editor (the name of the bundled example, such as `first-room`, or just
+the word `share` for a plan from a link), and the first time your own change to the source
+compiles without errors (only where that source came from: `example`, `share` or `blank`). Like
+every count they hold the day and nothing finer, and no link, link token, id or marker stored in
+your browser, so two visits cannot be joined into one person. A count carries no plan text, label,
+room or element id, cookie or account. The
 sender's IP address is used transiently as a rate-limit key and not stored by us. Cloudflare
 Analytics Engine keeps the counts for three months. None of these counts is sent when your browser
 sends Global Privacy Control or Do Not Track, and our server drops any that arrive with either

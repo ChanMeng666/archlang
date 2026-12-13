@@ -4,7 +4,7 @@
  * listener that drives the live recompile. Pure builder — no app state.
  */
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Transaction } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
@@ -17,13 +17,19 @@ interface EditorOpts {
   doc: string;
   onDocChanged: (source: string) => void;
   /**
+   * A change the user made in the editor (typing, paste, drop, delete, a completion, a line moved),
+   * with the text before it, told before `onDocChanged`. A document set from outside (a plan picked,
+   * Format, a fix, a knob) and Undo/Redo are not one.
+   */
+  onUserEdit?: (before: string) => void;
+  /**
    * The compiler's diagnostics of a document, for the lint gutter: the page's render compile
    * hands them over (card MP6, from the worker), so the gutter compiles nothing on the page.
    */
   diagnosticsOf: (text: string) => Promise<readonly Diagnostic[]>;
 }
 
-export function createEditor({ parent, doc, onDocChanged, diagnosticsOf }: EditorOpts): EditorView {
+export function createEditor({ parent, doc, onDocChanged, onUserEdit, diagnosticsOf }: EditorOpts): EditorView {
   return new EditorView({
     state: EditorState.create({
       doc,
@@ -118,10 +124,17 @@ export function createEditor({ parent, doc, onDocChanged, diagnosticsOf }: Edito
           { dark: false },
         ),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) onDocChanged(u.state.doc.toString());
+          if (!u.docChanged) return;
+          if (onUserEdit && u.transactions.some((t) => t.docChanged && isUserEdit(t)))
+            onUserEdit(u.startState.doc.toString());
+          onDocChanged(u.state.doc.toString());
         }),
       ],
     }),
     parent,
   });
 }
+
+/** A transaction the user made by editing: CodeMirror's `input.*`, `delete.*` and `move.*` events. */
+export const isUserEdit = (t: Pick<Transaction, "isUserEvent">): boolean =>
+  t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("move");

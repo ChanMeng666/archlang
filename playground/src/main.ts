@@ -567,8 +567,8 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
   // The editor opens on the plan boot chose, never on the empty document before it. Opening it
   // is a use: the app comes up (`up`) if it is not already.
   void up();
-  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), docReady]).then(
-    ([m]) => {
+  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), chosen, docReady]).then(
+    ([m, , c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
         onDocChanged,
@@ -577,6 +577,8 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         flash,
         mobileViews,
         gutterFor,
+        linkSrc: c.sharedSrc,
+        builtIns: planData?.builtIns,
       });
       if (rerender) void render(currentSource());
       return edit;
@@ -1041,7 +1043,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
   if (takeoff && factsView.classList.contains("active")) void takeoff.then((p) => p?.update(source, activeLevel));
   // The diagnostics drawer, its phone count and a live Intent verdict are edit mode's.
-  edit?.afterCompile(source, diagnostics);
+  edit?.afterCompile(source, diagnostics, ok);
   // Counted once the editor is still (telemetry.ts debounces); a knob mid-drag is not a compile yet.
   if (!knobMoving)
     track((t) =>

@@ -30,7 +30,8 @@ import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
 import { offerContribution } from "./contribute.js";
-import { countEvent, eventCodes } from "./telemetry.js";
+import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
+import { bundledName, editOrigin, originOf } from "./plan-origin.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
@@ -50,6 +51,10 @@ export interface EditCtx {
   mobileViews: MobileViewsHandle;
   /** The lint gutter's diagnostics of a document, once its render has compiled it (main.ts). */
   gutterFor: (text: string) => Promise<readonly Diagnostic[]>;
+  /** The plan this visit's link (`#z=`/`#src=`) opened, or null: a first-edit event's `share`. */
+  linkSrc: string | null;
+  /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
+  builtIns: Readonly<Record<string, string>> | undefined;
 }
 
 export interface EditMode {
@@ -73,8 +78,11 @@ export interface EditMode {
     activeLevel: number | null,
     lintDiags: Diagnostic[] | null,
   ): void;
-  /** The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`). */
-  afterCompile(source: string, diagnostics: Diagnostic[]): void;
+  /**
+   * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
+   * first-edit event; `ok` is whether the compile had no errors.
+   */
+  afterCompile(source: string, diagnostics: Diagnostic[], ok: boolean): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
   readonly lintUrl: string;
 }
@@ -153,6 +161,22 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     syncLintCaption();
   }
 
+  // ---- first edits (telemetry.ts, card RM9.117) ----
+  // `example_open`: the first time this load's editor holds a bundled plan or the link's plan (on
+  // opening, or a plan put in it later). `edit_ok`: the user's first edit (editor-setup.ts
+  // `isUserEdit`), then the first compile without errors of the text the editor holds.
+  let opened = false;
+  const where = (text: string) => bundledName(text, ctx.builtIns).then((name) => originOf(text, name, ctx.linkSrc));
+  function noteOpen(text: string) {
+    if (opened) return;
+    void where(text).then((origin) => {
+      if (origin === undefined || opened) return;
+      opened = true;
+      pageEvents().opened(origin);
+    });
+  }
+  let edited = false;
+
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
   const view: EditorView = createEditor({
@@ -162,9 +186,16 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       changedAt = performance.now();
       ctx.onDocChanged(text);
     },
+    onUserEdit: (before) => {
+      if (edited) return;
+      edited = true;
+      pageEvents().edited(before);
+      void where(before).then((origin) => pageEvents().editFrom(editOrigin(origin)));
+    },
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
+  noteOpen(ctx.doc);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -309,6 +340,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         annotations: isolateHistory.of("full"),
       });
       followPlan(src);
+      noteOpen(src);
     },
     setDoc(src) {
       // Only the characters that differ change, so the caret, the scroll and the folds keep
@@ -364,7 +396,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         activeLevel === null ? lintDiags : lintDiags.filter((d) => d.level === undefined || d.level === activeLevel);
       lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
     },
-    afterCompile(source, diagnostics) {
+    afterCompile(source, diagnostics, ok) {
+      pageEvents().checked(ok, source, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source

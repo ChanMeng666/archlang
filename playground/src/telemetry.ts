@@ -14,11 +14,17 @@
  * {@link COMPILE_IDLE_MS} with no newer compile (none during a burst of typing), and then only if
  * the same outcome and codes were not sent within {@link COMPILE_REPEAT_MS}.
  *
+ * Two events count first edits (card RM9.117), each at most once a page load and with no id, so
+ * no two loads can be joined: `example_open` when the editor first holds a bundled plan or the
+ * plan this visit's link opened (its name, or `share`), and `edit_ok` for the first compile
+ * without errors of the text the editor holds after the user's first edit (where that edit
+ * started: `example`, `share` or `blank`). Their ratio is the first-edit rate per page load.
+ *
  * Loaded only with the header actions, edit mode or a first use (main.ts imports it lazily), never
  * on the view path and never by `embed.html`, which runs on other people's pages
  * (`playground/test/telemetry.test.ts` walks both import graphs).
  */
-import { type CompileOutcome, EVENT_PATH, eventCodes, type PageEvent } from "../worker/event-core.js";
+import { type CompileOutcome, type EditOrigin, EVENT_PATH, eventCodes, type PageEvent } from "../worker/event-core.js";
 
 export { eventCodes } from "../worker/event-core.js";
 
@@ -55,6 +61,18 @@ export interface PageEvents {
   count(ev: PageEvent): void;
   /** A render landed: counted after the editor is still, once per outcome and codes per window. */
   compiled(outcome: CompileOutcome, codes: Iterable<string | undefined>): void;
+  /** The editor holds a bundled plan (its name) or this visit's linked plan (`share`): sent once a load. */
+  opened(from: string): void;
+  /** The user's first edit of the source, and the text before it; later ones are ignored. */
+  edited(before: string): void;
+  /** Where the first edit started, once known (edit mode works it out after the edit). */
+  editFrom(from: EditOrigin): void;
+  /**
+   * A compile landed in the editor, of `source`, while it holds `current`. The first one without
+   * errors of the text it holds, after the first edit and not of the text before it, sends
+   * `edit_ok` once a load (when where the edit started is known).
+   */
+  checked(ok: boolean, source: string, current: string): void;
 }
 
 export function createPageEvents(deps: EventDeps): PageEvents {
@@ -87,7 +105,39 @@ export function createPageEvents(deps: EventDeps): PageEvents {
     }, COMPILE_IDLE_MS);
   }
 
-  return { count, compiled };
+  let opened = false;
+  /** The text before the first edit (never sent), where that edit started, and its first good compile. */
+  let before: string | undefined;
+  let from: EditOrigin | undefined;
+  let compiledOk = false;
+  let editOk = false;
+  function editDone(): void {
+    if (editOk || !compiledOk || from === undefined) return;
+    editOk = true;
+    count({ e: "edit_ok", from });
+  }
+
+  return {
+    count,
+    compiled,
+    opened(name) {
+      if (opened) return;
+      opened = true;
+      count({ e: "example_open", from: name });
+    },
+    edited(text) {
+      before ??= text;
+    },
+    editFrom(origin) {
+      from ??= origin;
+      editDone();
+    },
+    checked(ok, source, current) {
+      if (before === undefined || !ok || source !== current || source === before) return;
+      compiledOk = true;
+      editDone();
+    },
+  };
 }
 
 let shared: PageEvents | undefined;
