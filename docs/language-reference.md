@@ -1096,8 +1096,8 @@ arc needs beyond the usual ones is 16 steps of the evaluation budget, and each p
 counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
-draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
-`outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
+draw the same outline and the soil pattern in it (in the PDF as the SVG's own pattern, in a DXF on
+`L-PLNT` with a `HATCH` of the soil pattern, as an `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
 hold it, and on a sheet it counts toward whether the drawing fits (`describe().sheet.drawing_fits`,
 `W_DRAWING_OVERFLOW`). `describe --json` lists each marked wall of a storey under `retaining`
 (`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's

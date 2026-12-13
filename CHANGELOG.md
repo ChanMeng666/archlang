@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are now PDF tiling patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen,
   turn and swatch framing, stopped short of the labels in a surface as the SVG's knock-out stops
   it. Walls and a room's `floor` keep their flat fill. Only the PDF of a plan with an `outdoor`
-  surface or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
+  surface, a `retaining` band or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
 - `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
   reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
   with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the

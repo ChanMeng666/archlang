@@ -180,9 +180,11 @@ export function groundMaterial(kind: OutdoorKind): string | null {
 }
 
 /**
- * The tint a flat stand-in for the ground pattern `material` shows (card RM8.7b: the PDF and the
- * legend swatch), read off {@link GROUND}: `theme[tint]`, the colour `render` paints under the
- * pattern, of the kinds that fill with it, when every one of them keeps it
+ * The tint under the ground pattern `material` (card RM8.7b): a legend swatch's frame and a soil
+ * band's outline take it as their fill. The PDF draws the pattern itself (card RM9.114 (2)) and shows
+ * this tint bare, as a flat stand-in, only where its pattern reader declines a hatch (markup it
+ * refuses, an id the Scene lacks, an ink pdfkit cannot write). Read off {@link GROUND}: `theme[tint]`,
+ * the colour `render` paints under the pattern, of the kinds that fill with it, when every one of them keeps it
  * ({@link GroundSpec.keepsTint}); `undefined` when no kind fills with it, one does not keep it, or two
  * disagree on the tint. `render` paints that tint under every theme, so this holds under every theme.
  */
