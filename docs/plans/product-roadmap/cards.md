@@ -1339,7 +1339,15 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-46"></a>
 
-### RM9.46 · `impact` 的结构化面积增减（核心与 CLI） — `done`（[合并提交 69e140cd](https://github.com/ChanMeng666/archlang/commit/69e140cd278d3335de09df3cc7b25e570ee6fba4)） · MCP 工具归 AF25
+### RM9.46 · `impact` 的结构化面积增减，作为可审提案的数据（出自竞品试用第 3 轮；建议 P2） — 核心与 CLI `done`（[#1428](https://github.com/ChanMeng666/archlang/pull/1428)，合并提交 `69e140cd`）；MCP 随 AF25
+
+**合并前现象（证据文档 §1 第 5 条、§2.3）：** `impact` 已在文字里说 "room r_bed resized (36 m² → 48 m²; right edge +1500 mm)"，但 `changed[]` 的 JSON 只有 `detail` 字符串，没有结构化的面积前后值与净面积；下游（playground、代理、编辑器里的"接受 / 拒绝"）只能解析文字。
+
+**内容：** `impact --json` 的每个变化的房间加只增不改的字段：`area_m2 { before, after, delta }` 与 `net_area_m2 { before, after, delta }`，以及 `totals` 的前后值；RM2.2（`arch diff`）做时共用同一词表。出处（是人还是代理改的）不进 `.arch`，属于下游应用。
+
+**证明：** 先红后绿的测试（P1 探针：卧室 36 → 48、起居 60 → 56）；`impact` 的文字输出字节不动；`manifest.ts` 的输出说明与 `docs/cli-reference.md` 同步；`compat-check` 通过。
+
+**不许：** 改 `impact` 现有字段；在 `.arch` 里加作者或时间。
 
 ### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
 
