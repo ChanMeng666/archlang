@@ -38,6 +38,7 @@ Moved verbatim to the private sibling repository `archlang-lab` (clone it next t
 | `product-roadmap/habs-benchmark/` | `archlang-lab/plans/product-roadmap/habs-benchmark/` (the h15 plan is now `test/title-block/h15-215-west-gwinnett.arch`) | benchmark record, moved verbatim |
 | `product-roadmap/`: `evidence.md`, handoff history, `done` cards, schedule v2, README §0–§1, six dated findings docs | `archlang-lab/plans/product-roadmap/` (`evidence/` holds the findings) | history; a card a tracked file cites keeps a one-line tombstone in `cards.md` |
 | `showcase-redesign/`: README §5, done § 4a rows, handoff history | `archlang-lab/plans/showcase-redesign/` | dated logs; code-cited ids keep a line in the README |
+| `drawing-set/research/` (five dated reports) | `archlang-lab/plans/drawing-set/research/` | research record of the shelved programme; the plan, cards and handoff stay here |
 | `label-crowding/handoff.md` | `archlang-lab/plans/label-crowding/handoff.md` | a dated log of done cards |
 | `ci-throughput.md` | `archlang-lab/plans/ci-throughput.md` | closed (A–D and G live, E and F declined); its three laws are in `docs/agents/commands.md` § Merging a PR |
 

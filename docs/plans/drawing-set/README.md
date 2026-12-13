@@ -1,15 +1,15 @@
 # 方案图纸集计划：从平面图到一套能汇报的方案设计图
 
-**状态：** 已规划，未开工。规划于 2026-11-02，基线 `main@18127701`（core 1.50.0）。本轮只有文档，没有实现。卡片在 `cards.md`，恢复点在 `handoff.md`，证据在 `research/`。
+**状态：** 已规划，未开工。规划于 2026-11-02，基线 `main@18127701`（core 1.50.0）。本轮只有文档，没有实现。卡片在 `cards.md`，恢复点在 `handoff.md`，证据在 `archlang-lab/plans/drawing-set/research/`。
 
 **一句话：** ArchLang 今天能画一张好平面。这个计划让一个 ArchLang 项目能产出中国方案设计阶段要求的一整套图：总平面、指标、平面、立面、剖面、分析图、图纸目录，所有数字都从模型派生，不靠手填。
 
-**起因：** 所有者让我们分析一段学校投标方案视频，并思考如何让产出更专业、更可用（精读见 `research/2026-11-02-video-reading.md`）。没有开放 issue 要求剖面或立面，所以本计划不写“用户要求”，理由是 §1.1 的深度规定和所有者的 D29。
+**起因：** 所有者让我们分析一段学校投标方案视频，并思考如何让产出更专业、更可用（精读见 `archlang-lab/plans/drawing-set/research/2026-11-02-video-reading.md`）。没有开放 issue 要求剖面或立面，所以本计划不写“用户要求”，理由是 §1.1 的深度规定和所有者的 D29。
 
 ## 如何使用本文（给新会话）
 
 1. 先读 `handoff.md`，确认当前位置和下一步。
-2. 读 §1–§5，约十分钟。动某张卡前，读它引用的 `research/` 报告章节。
+2. 读 §1–§5，约十分钟。动某张卡前，读它引用的 `archlang-lab/plans/drawing-set/research/` 报告章节。
 3. 选 `cards.md` 里依赖已完成、所在波次已开放的第一张 `todo` 卡。
 4. 思考，不只是执行。证据与卡片矛盾时，修正卡片，在实施记录里写明原因，然后继续。不要为了变绿而祝福金样，也不要扩大卡片范围。
 5. 法则照旧：`AGENTS.md`、`CLAUDE.md`、`docs/agents/*`。各卡的门禁见 `cards.md` §0。
@@ -34,15 +34,15 @@
 
 ### 1.2 调研结论
 
-**剖面和立面（`research/2026-11-02-section-elevation.md`）。** 语料 36 个示例、4807 个 shell 全部是竖直棱柱。所以隐藏线问题退化成“每个高度带解一次 1D 最近面包络”，即 Band Envelope 算法。我们不需要 OCCT 式通用隐藏线、三维布尔或新依赖。探针已入库于 `spike/`。主会话复跑结果：216 张图约 0.7 s，打乱输入 0 处字节差异，三角形射线预言机 32,400 样本 0 不符；四种注入故障都能变红。关键陷阱：斜面交叉不细化时，定向采样 139/400 错误，均匀采样却完全看不出。
+**剖面和立面（`archlang-lab/plans/drawing-set/research/2026-11-02-section-elevation.md`）。** 语料 36 个示例、4807 个 shell 全部是竖直棱柱。所以隐藏线问题退化成“每个高度带解一次 1D 最近面包络”，即 Band Envelope 算法。我们不需要 OCCT 式通用隐藏线、三维布尔或新依赖。探针已入库于 `spike/`。主会话复跑结果：216 张图约 0.7 s，打乱输入 0 处字节差异，三角形射线预言机 32,400 样本 0 不符；四种注入故障都能变红。关键陷阱：斜面交叉不细化时，定向采样 139/400 错误，均匀采样却完全看不出。
 
 **成熟工具的教训。** IfcOpenShell、Bonsai、FreeCAD 都靠 OCCT 加脆弱布尔，再做后处理补救；没有一个钉输出字节，也没有独立预言机。值得抄的是结构：投影在下、截面在上、注释最后，以及同类同材质才合并。代码全部不能用（LGPL、GPL、AGPL 或随机序）。
 
 **真正的难点在 Scene3D 和图面规范，不在几何。** 楼梯没有几何（`stairOf` 丢弃 `flights`/`landings`），没有室外地坪，没有轴线，没有女儿墙。计划里的 `slab-below-floor` 规则没有实现，7 个示例的墙和板在剖切线上重叠。
 
-**总图（`research/2026-11-02-repo-feasibility.md` §B，`research/2026-11-02-site-metrics-sun-standards.md` §1）。** IFC、Elements、CityJSON 都用“一份定义 + 引用处的变换”表达重复。ArchLang 不开新顶层形式，不放宽 `Frame`：`fromMatrix` 对非 D4 矩阵返回 `null`，`composeFrame` 会静默回退到恒等。任意角度只是把点算好写进多边形，渲染器不需要旋转。
+**总图（`archlang-lab/plans/drawing-set/research/2026-11-02-repo-feasibility.md` §B，`archlang-lab/plans/drawing-set/research/2026-11-02-site-metrics-sun-standards.md` §1）。** IFC、Elements、CityJSON 都用“一份定义 + 引用处的变换”表达重复。ArchLang 不开新顶层形式，不放宽 `Frame`：`fromMatrix` 对非 D4 矩阵返回 `null`，`composeFrame` 会静默回退到恒等。任意角度只是把点算好写进多边形，渲染器不需要旋转。
 
-**分析图和成套输出（`research/2026-11-02-views-and-sheet-sets.md`）。** 三件独立的小事：`diagram`（D2 的 scenario/step 语义）、`route`（默认不画的一等元素）、纯函数 `pack()`。关键字不能叫 `view`，它属于已废弃的轴测。
+**分析图和成套输出（`archlang-lab/plans/drawing-set/research/2026-11-02-views-and-sheet-sets.md`）。** 三件独立的小事：`diagram`（D2 的 scenario/step 语义）、`route`（默认不画的一等元素）、纯函数 `pack()`。关键字不能叫 `view`，它属于已废弃的轴测。
 
 **标准。** GB 50099、GB 50016、GB/T 50947 读到的都是第三方副本，不是官方版。GB 7793-2025（2026-11-01 实施）据新闻新增“冬至日满窗日照时间”，原文未读。详见 §6。
 
@@ -111,7 +111,7 @@ D1–D8、D11–D13 是程序决定，除非所有者反对即有效。D9、D10 
 
 ## 5. 什么能证明本计划错了
 
-- **Band Envelope 的棱柱假设被打破：** 楼梯落地后，非棱柱几何让 T1 无法收窄。对策是横向棱柱（`research/2026-11-02-section-elevation.md` §5）；若还不行，停下重估。
+- **Band Envelope 的棱柱假设被打破：** 楼梯落地后，非棱柱几何让 T1 无法收窄。对策是横向棱柱（`archlang-lab/plans/drawing-set/research/2026-11-02-section-elevation.md` §5）；若还不行，停下重估。
 - **图面没人买账：** DS13 完成后请一位建筑师看图。如果判定“不像方案图”，几何对也不算完成。
 - **语言预算撑不住：** DS1 削不出 650 字符。不许调阈值，只能砍卡。
 - **没有外部使用：** 波次 3 发布后 4 周内，没有任何外部方案使用 `section` 或 `elevation`，暂停波次 4，重新问价值。
@@ -154,4 +154,4 @@ D1–D8、D11–D13 是程序决定，除非所有者反对即有效。D9、D10 
 
 ## 9. 相关文档
 
-`research/` 五份报告；`spike/` Band Envelope 探针；`docs/adr/0021`、`0030`、`0031`、`0024`；`docs/agents/iron-laws.md`；`../preview-and-remodel/README.md` D5、D23、D29；`archlang-lab/plans/archlang-3d/development-plan.md`。
+`archlang-lab/plans/drawing-set/research/` 五份报告；`spike/` Band Envelope 探针；`docs/adr/0021`、`0030`、`0031`、`0024`；`docs/agents/iron-laws.md`；`../preview-and-remodel/README.md` D5、D23、D29；`archlang-lab/plans/archlang-3d/development-plan.md`。

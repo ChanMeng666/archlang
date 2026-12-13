@@ -11,4 +11,4 @@ SPIKE_OUT=../spike-out node --input-type=module < docs/plans/drawing-set/spike/b
 
 2026-11-02 在 `main@18127701`、Windows、Node 24 上的结果：4807 个 shell，非棱柱 0；打乱输入字节差异 0；预言机 32,400 样本 0 不符；216 张图约 0.7 s。跨机和浏览器未测。
 
-已知缺陷：从三角形反推棱柱（产品要用收集器）、无楼梯、无地坪线、无标注、曲面墙有条纹、家具被 poché。算法说明见 `../research/2026-11-02-section-elevation.md` §3。
+已知缺陷：从三角形反推棱柱（产品要用收集器）、无楼梯、无地坪线、无标注、曲面墙有条纹、家具被 poché。算法说明见 `archlang-lab/plans/drawing-set/research/2026-11-02-section-elevation.md` §3。

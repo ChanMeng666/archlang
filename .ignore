@@ -6,8 +6,7 @@
 # Release history (a line with no `/` matches at every depth: every package's CHANGELOG.md)
 CHANGELOG.md
 
-# Shelved plans: research dumps nothing reads (search noise only)
-docs/plans/drawing-set/research/
+# Shelved plans: spike code nothing reads (search noise only)
 docs/plans/drawing-set/spike/
 
 # Generated artifacts (sources: scripts/generators.ts GENERATORS; regenerate with `npm run gen:*`).
