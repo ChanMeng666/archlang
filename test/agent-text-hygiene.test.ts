@@ -40,7 +40,7 @@ const FILE_CAP = 20_000;
 /** Bytes the product-roadmap handoff may hold, and the ceiling on its lines carrying a date (may only go down). */
 const HANDOFF = "docs/plans/product-roadmap/handoff.md";
 const HANDOFF_CAP = 12_288;
-const HANDOFF_DATE_LINES = 9;
+const HANDOFF_DATE_LINES = 8;
 
 const DRIVE_PATH = /\b[A-Za-z]:[\\/]/;
 /** `#1234` (not quoted, not a hex colour such as `#000` or `#111827`), `PR 1234`, or a `pull/1234` URL. */
