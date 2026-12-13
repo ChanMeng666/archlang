@@ -234,11 +234,27 @@ suite("an exact test between two rooms' rings is charged at the budget's rate", 
     expect(r.svg).toBe("");
     expect(errs[0]!.message).toContain("many polygon or round rooms whose boxes overlap");
     expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toMatch(/^room id=r\d+ polygon/);
+    // A plan's own room names no instance.
+    expect(errs[0]!.instance).toBeUndefined();
+    expect(errs[0]!.relatedSpans).toBeUndefined();
     // The whole pass would cost 4,950 such pairs, so it stopped within one pair of the budget.
     const onePair = polygonsOverlapCost(asRing(band(0, 75)), asRing(band(1, 75)));
     expect(stepsOf(src)).toBeGreaterThan(MAX_EVAL_STEPS);
     expect(stepsOf(src)).toBeLessThanOrEqual(MAX_EVAL_STEPS + onePair);
     expect(4950 * onePair).toBeGreaterThan(30 * MAX_EVAL_STEPS);
+  }, 60_000);
+
+  it("a component's room pair that crosses it names the placed instance and points at its `place` (RM9.116)", () => {
+    const rooms = Array.from({ length: 100 }, (_, k) => room(`r${k}`, band(k, 75))).join("\n");
+    const src = plan(`  component tower() {\n${rooms}\n  }\n  place tower() as west at (0,0)`);
+    const errs = compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    const [e] = errs;
+    expect(src.slice(e!.span!.start, e!.span!.end)).toMatch(/^room id=r\d+ polygon/);
+    expect([e!.instance, e!.component]).toEqual(["west", "tower"]);
+    expect(e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)])).toEqual([
+      ['in instance "west" placed here', "place tower() as west at (0,0)"],
+    ]);
   }, 60_000);
 
   it("a pair whose boxes overlap pays what it reads; the same pair a box apart pays nothing", () => {

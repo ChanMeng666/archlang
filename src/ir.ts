@@ -43,6 +43,7 @@ import {
   chargeSteps,
   currentStepSite,
   DIAGNOSTIC_STEPS,
+  elementFrames,
   evalExpr,
   exprSpan,
   MAX_EVAL_STEPS,
@@ -1809,6 +1810,8 @@ function resolveBody(
       }
       e.resolved = t;
       entryOf.set(t, e);
+      // A budget crossed later while testing it (a room pair, a soil band) names this instance.
+      elementFrames.set(t, e.frame);
       carried.push(t);
     }
     placed.set(grp, { diagnostics: buffer, local: locals, carried });
