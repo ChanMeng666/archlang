@@ -35,7 +35,12 @@
  * edges that meet there, each as if it ran on past its far end. So past an edge shorter than the
  * band is wide the next edge is not read, and the band before it can reach onto that edge's earth-
  * free side; and a wall that crosses itself has no one earth side where it crosses, each edge's band
- * keeping to its own.
+ * keeping to its own. Also pinned there (RM9.116): a band cut ray by ray draws only its first
+ * unbroken run, however short, where the wall's own edges touch; where two edges' bodies overlap, its
+ * points nearer their own edge can lie on the other's earth-free side; a turn into the earth just
+ * short of a return closes both bands off (the mitre stands h·cot(φ/2) back), while an exact return
+ * draws both, cut square; and an arc band's fill ring, by chords, can differ from its true-arc
+ * outline by up to h.
  *
  * Its rays' distance tests are charged to the step meter (`src/expr.ts`), one step each, before each
  * is read, and so is each extra point of a long arc's fill ring (16 steps), at the wall: the range check every resolution runs reads a wall's bounds, so `describe()`
@@ -53,7 +58,7 @@ import { MITER_LIMIT, weightWidth } from "../scene.js";
 import { distPointToWallSegment, normal, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcExtremes, arcOffset, arcPieces, arcPointAt, arcSteps, arcTangentAt } from "../geometry/arc.js";
 import type { CompileWork } from "../compile-work.js";
-import { chargeSteps, currentStepSite, stepSite } from "../expr.js";
+import { chargeSteps, currentStepSite, elementSite, stepSite } from "../expr.js";
 import { patternId } from "../hatches.js";
 import { groundTintUnder, PLANTING_LAYER } from "./outdoor.js";
 
@@ -173,7 +178,7 @@ export function soilBands(w: RWall, work?: CompileWork): SoilBand[] {
   let m = BANDS.get(w);
   if (!m) {
     const site = currentStepSite();
-    stepSite(w.span, w._file);
+    elementSite(w);
     m = bandsOf(w, w.retaining === "right" ? 1 : -1);
     stepSite(site?.span, site?.file, site?.frame);
     BANDS.set(w, m);

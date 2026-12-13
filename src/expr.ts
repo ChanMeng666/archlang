@@ -868,6 +868,16 @@ export function stepSite(span: Span | undefined, file?: string, frame?: unknown)
   }
 }
 
+/** The `place` frame each instance element was expanded in, set by the resolver on the element's
+ *  copy in plan coordinates only: its component-coordinate original and `descendantView`'s
+ *  temporary copies are not recorded, so a step site on those names no instance, as before. */
+export const elementFrames = new WeakMap<object, unknown>();
+
+/** Record an element as the site: a crossing while testing it names its instance (RM9.116). */
+export function elementSite(el: { span?: Span; _file?: string }): void {
+  stepSite(el.span, el._file, elementFrames.get(el));
+}
+
 /**
  * Run `fn` with a fresh meter starting at `used` steps (what earlier storeys of the same
  * resolution spent), restoring whatever meter was active before. Returns the steps used in
