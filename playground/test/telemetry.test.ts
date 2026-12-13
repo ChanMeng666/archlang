@@ -7,11 +7,21 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { EditorState, type TransactionSpec } from "@codemirror/state";
+import { history, isolateHistory, redo, undo } from "@codemirror/commands";
+import { EditorState, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../src/cli/share-codec.mjs";
 import { exampleFile, readExampleRows, showcaseDigests } from "../scripts/example-rows.mjs";
-import { bundledName, editOrigin, editorUpdate, firstEdits, isUserEdit, originOf } from "../src/first-edits.js";
+import {
+  bundledName,
+  editOrigin,
+  editorUpdate,
+  firstEdits,
+  isUserEdit,
+  originOf,
+  setFromOutside,
+  setFromOutsideHistory,
+} from "../src/first-edits.js";
 import { SAMPLES } from "../src/samples.js";
 import {
   COMPILE_IDLE_MS,
@@ -286,6 +296,13 @@ describe("first edits (card RM9.117): example_open and edit_ok, each at most onc
       expect(isUserEdit(state.update({ ...change, userEvent })), String(userEvent)).toBe(false);
   });
 
+  it("a reindented line is a user edit (CodeMirror's `indent` event, card RM9.120)", () => {
+    const state = EditorState.create({ doc: PLAN });
+    const change = { changes: { from: 0, insert: "  " } };
+    for (const userEvent of ["indent", "input.indent", "delete.dedent"])
+      expect(isUserEdit(state.update({ ...change, userEvent })), userEvent).toBe(true);
+  });
+
   it("where a plan came from: a bundled plan by its name, the link's plan as share, else nothing", async () => {
     const rows = readExampleRows(".") as { name: string }[];
     const builtIns = showcaseDigests(".", rows) as Record<string, string>;
@@ -312,35 +329,40 @@ describe("first edits (card RM9.117): example_open and edit_ok, each at most onc
 
 /**
  * Edit mode's wiring (first-edits.ts) driven as edit mode drives it, over a real CodeMirror state
- * and the real sender: each change goes through `editorUpdate` (the editor's update listener), a
- * document set from outside dispatches with no user event and then calls `replaced`, as
- * `replaceDoc`/`setDoc` do. edit-mode.ts itself cannot load in Node: it imports editor-setup.ts,
- * whose language support loads the compiler's Vite door (`./compiler.js`).
+ * with the editor's real history (`history()` and `setFromOutsideHistory`, as editor-setup.ts
+ * builds it) and the real sender: each change goes through `editorUpdate` (the editor's update
+ * listener), a document set from outside dispatches with no user event, as its own history step
+ * with the `setFromOutside` mark, and then calls `replaced`, as `replaceDoc`/`setDoc` do; Undo and
+ * Redo are CodeMirror's own commands. edit-mode.ts itself cannot load in Node: it imports
+ * editor-setup.ts, whose language support loads the compiler's Vite door (`./compiler.js`).
  */
 describe("first edits, wired: the editor's updates, set documents and compiles into the sender", () => {
   const LINKED = SAMPLES[0]!.source.replace("size 4500x5400", "size 4700x5400"); // someone's plan
   const lanewayHouse = readFileSync(exampleFile(".", "laneway-house") as string, "utf8").replace(/\r\n?/g, "\n");
 
-  function editor(doc: string, linkSrc: string | null) {
+  function editor(doc: string, linkSrc: string | null, lookup: typeof bundledName = bundledName) {
     const h = harness();
     const lookups: Promise<unknown>[] = [];
     const nameOf: typeof bundledName = (text, builtIns) => {
-      const p = bundledName(text, builtIns);
+      const p = lookup(text, builtIns);
       lookups.push(p);
       return p;
     };
     const firsts = firstEdits(h.events, linkSrc, undefined, nameOf);
-    let state = EditorState.create({ doc });
+    let state = EditorState.create({ doc, extensions: [history(), setFromOutsideHistory] });
     const docs: string[] = [];
-    const dispatch = (spec: TransactionSpec) => {
-      const tr = state.update(spec);
+    const apply = (tr: Transaction) => {
       editorUpdate(
         { docChanged: tr.docChanged, transactions: [tr], startState: state, state: tr.state },
         (text) => docs.push(text),
         firsts.userEdit,
+        firsts.replaced,
       );
       state = tr.state;
     };
+    const dispatch = (spec: TransactionSpec) => apply(state.update(spec));
+    /** CodeMirror's Undo or Redo command, run on the editor as Ctrl+Z / Ctrl+Y run it. */
+    const command = (run: typeof undo) => run({ state, dispatch: apply });
     firsts.holds(doc);
     return {
       h,
@@ -351,9 +373,15 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
         dispatch({ changes: { from: state.doc.length, insert }, userEvent }),
       /** A document set from outside (`replaceDoc`/`setDoc`): no user event, then `replaced`. */
       set: (src: string) => {
-        dispatch({ changes: { from: 0, to: state.doc.length, insert: src } });
+        dispatch({
+          changes: { from: 0, to: state.doc.length, insert: src },
+          annotations: isolateHistory.of("full"),
+          effects: setFromOutside.of(null),
+        });
         firsts.replaced(src);
       },
+      undo: () => command(undo),
+      redo: () => command(redo),
       /** A compile of `source` lands while the editor holds what it holds now. */
       lands: (source: string, ok = true) => firsts.compiled(ok, source, state.doc.toString()),
       /** Every lookup asked so far, and the ones they started, answered. */
@@ -421,6 +449,145 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
       { e: "example_open", from: "laneway-house" },
       { e: "edit_ok", from: "blank" },
     ]);
+  });
+
+  it("Undo across a set document is a set document: a link's plan, an example, a keystroke, Undo twice sends no edit_ok (card RM9.120)", async () => {
+    // The review's reproduction: a shared plan opened, an example picked, one keystroke that does
+    // not compile, Ctrl+Z twice back to the shared plan, which compiles.
+    const ed = editor(LINKED, LINKED);
+    await ed.settle();
+    ed.set(lanewayHouse); // a gallery pick
+    await ed.settle();
+    ed.type("x");
+    ed.lands(ed.text(), false);
+    expect(ed.undo()).toBe(true); // the keystroke
+    expect(ed.undo()).toBe(true); // the gallery pick
+    expect(ed.text()).toBe(LINKED);
+    ed.lands(ed.text());
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([{ e: "example_open", from: "share" }]);
+    // Redo across the pick is a set document too, and redoing the keystroke is no user's edit.
+    expect(ed.redo()).toBe(true);
+    expect(ed.text()).toBe(lanewayHouse);
+    expect(ed.redo()).toBe(true);
+    ed.lands(ed.text());
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([{ e: "example_open", from: "share" }]);
+    // The next keystroke counts from the text it was typed in.
+    ed.type("\n");
+    ed.lands(ed.text());
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([
+      { e: "example_open", from: "share" },
+      { e: "edit_ok", from: "blank" },
+    ]);
+  });
+
+  it("Undo inside the user's own typing is neither: the armed edit stays and its good compile counts", async () => {
+    const ed = editor(lanewayHouse, null);
+    ed.type("\n"); // arms, from laneway-house
+    ed.type("x", "input.paste"); // its own history step
+    ed.lands(ed.text(), false);
+    expect(ed.undo()).toBe(true); // the paste, not across any set document
+    expect(ed.text()).toBe(`${lanewayHouse}\n`);
+    ed.lands(ed.text());
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([
+      { e: "example_open", from: "laneway-house" },
+      { e: "edit_ok", from: "example" },
+    ]);
+  });
+
+  it("a set document after the edit's good compile, before its origin is known, keeps that edit (card RM9.120)", async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((r) => {
+      answer = r;
+    });
+    // The lookup of the example's text answers only when the test says so.
+    const lookup: typeof bundledName = async (text, builtIns) => {
+      if (text === lanewayHouse) await held;
+      return bundledName(text, builtIns);
+    };
+    const ed = editor(lanewayHouse, null, lookup);
+    ed.type("\n"); // arms; where it started is still being looked up
+    ed.lands(ed.text()); // the edit compiles
+    ed.set(SAMPLES[1]!.source); // a plan picked before the lookup answers
+    ed.lands(SAMPLES[1]!.source);
+    expect(bodies(ed.h)).toEqual([]);
+    answer();
+    await ed.settle();
+    expect(bodies(ed.h)).toEqual([
+      { e: "example_open", from: "laneway-house" },
+      { e: "edit_ok", from: "example" },
+    ]);
+    // Once a load: an edit of the picked plan sends nothing more.
+    ed.type("\n");
+    ed.lands(ed.text());
+    await ed.settle();
+    expect(bodies(ed.h)).toHaveLength(2);
+  });
+
+  it("a keystroke copies the text before it only while it could arm edit_ok (card RM9.120)", () => {
+    /** An update whose `startState` counts how often its text is read. */
+    const keystroke = () => {
+      let reads = 0;
+      const doc = (text: string) => ({ toString: () => text });
+      const u = {
+        docChanged: true,
+        transactions: [
+          EditorState.create({ doc: "a" }).update({ changes: { from: 0, insert: "b" }, userEvent: "input.type" }),
+        ],
+        startState: {
+          doc: {
+            toString: () => {
+              reads++;
+              return lanewayHouse;
+            },
+          },
+        },
+        state: { doc: doc(`b${lanewayHouse}`) },
+      };
+      return { u, reads: () => reads };
+    };
+    const strokes = (h: ReturnType<typeof harness>, n: number) => {
+      const firsts = firstEdits(h.events, null, undefined, async () => "laneway-house");
+      let reads = 0;
+      for (let i = 0; i < n; i++) {
+        const k = keystroke();
+        editorUpdate(k.u, () => undefined, firsts.userEdit, firsts.replaced);
+        reads += k.reads();
+      }
+      return { firsts, reads };
+    };
+    // Under GPC, DNT or an automated browser: never.
+    for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: "1" }, { webdriver: true }])
+      expect(strokes(harness(nav), 50).reads, JSON.stringify(nav)).toBe(0);
+    // Otherwise only the first keystroke, which arms; none while it is armed.
+    const h = harness();
+    expect(strokes(h, 50).reads).toBe(1);
+    // After edit_ok has gone: never again.
+    const done = harness();
+    const n = done.events.edited(lanewayHouse)!;
+    done.events.checked(true, `b${lanewayHouse}`, `b${lanewayHouse}`);
+    done.events.editFrom(n, "example");
+    expect(bodies(done)).toEqual([{ e: "edit_ok", from: "example" }]);
+    done.events.replaced();
+    expect(strokes(done, 50).reads).toBe(0);
+  });
+
+  it("a lookup that never answers holds back no later document: example_open names the next (card RM9.120)", async () => {
+    const h = harness();
+    const firsts = firstEdits(
+      h.events,
+      null,
+      undefined,
+      (text) => (text === "a" ? new Promise<string | undefined>(() => undefined) : Promise.resolve("laneway-house")),
+      20,
+    );
+    firsts.holds("a"); // its chunk never loads
+    firsts.replaced("b");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(bodies(h)).toEqual([{ e: "example_open", from: "laneway-house" }]);
   });
 
   it("example_open names the first document it was asked about, whichever lookup answers first", async () => {

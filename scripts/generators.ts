@@ -88,6 +88,9 @@ export const GENERATORS: readonly {
   { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
   // The workspace seam table, from `ALLOW` in test/workspace-seams.allow.ts.
   { script: "gen:workspace-seams", artifacts: ["docs/agents/workspace-seams.md"] },
+  // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the
+  // Worker's closed list, since it cannot import the page's `?raw` example sources.
+  { script: "gen:plan-names", artifacts: ["playground/worker/plan-names.ts"] },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
   { script: "gen:generated-artifacts", artifacts: [GENERATED_ARTIFACTS_JSON] },
 ];

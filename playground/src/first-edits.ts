@@ -5,10 +5,12 @@
  * and the wiring between the editor and the sender ({@link firstEdits}, {@link editorUpdate}). Edit
  * mode's only (it alone has an editor to edit in), so nothing here is on the view path; the example
  * sources are the chunk the app has loaded. A name is all that leaves this module: never the text,
- * a label or the link. It imports none of the editor's modules, so a Node test runs it as edit
- * mode does (`playground/test/telemetry.test.ts`).
+ * a label or the link. Of the editor it imports only CodeMirror's state and history, never the
+ * view, so a Node test runs it, over a real history, as edit mode does
+ * (`playground/test/telemetry.test.ts`).
  */
-import type { Transaction } from "@codemirror/state";
+import { invertedEffects } from "@codemirror/commands";
+import { StateEffect, type Transaction } from "@codemirror/state";
 import type { EditOrigin } from "../worker/event-core.js";
 import type { PageEvents } from "./telemetry.js";
 import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
@@ -44,49 +46,99 @@ export async function bundledName(src: string, builtIns: Readonly<Record<string,
 
 /**
  * A transaction the user made by editing: CodeMirror's `input.*` (typing, paste, drop, a
- * completion), `delete.*` and `move.*` (a line or a selection moved) events. A document set from
- * outside carries none, and Undo/Redo carry `undo`/`redo`.
+ * completion), `delete.*`, `move.*` (a line or a selection moved) and `indent.*` (a line
+ * reindented, card RM9.120) events. A document set from outside carries none, and Undo/Redo carry
+ * `undo`/`redo`.
  */
 export const isUserEdit = (t: Pick<Transaction, "isUserEvent">): boolean =>
-  t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("move");
+  t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("move") || t.isUserEvent("indent");
+
+/**
+ * The mark on a document set from outside (`replaceDoc`/`setDoc` in edit-mode.ts). History keeps
+ * it with that step ({@link setFromOutsideHistory}), so an Undo or a Redo that crosses the step
+ * carries it too, and the first-edit events take it as a set document (card RM9.120): the text it
+ * brings back is no user's edit of the text the user last typed in.
+ */
+export const setFromOutside = StateEffect.define<null>();
+
+/**
+ * The editor extension that keeps {@link setFromOutside} in the history: undoing or redoing a
+ * marked step carries the mark again, however often it is crossed.
+ */
+export const setFromOutsideHistory = invertedEffects.of((tr) =>
+  tr.effects.some((e) => e.is(setFromOutside)) ? [setFromOutside.of(null)] : [],
+);
+
+/** Whether `t` is an Undo or a Redo that crossed a document set from outside. */
+const crossesSet = (t: Pick<Transaction, "isUserEvent" | "effects">): boolean =>
+  (t.isUserEvent("undo") || t.isUserEvent("redo")) && t.effects.some((e) => e.is(setFromOutside));
 
 /** What `editorUpdate` reads of CodeMirror's `ViewUpdate`. */
 export interface EditorUpdate {
   docChanged: boolean;
-  transactions: readonly Pick<Transaction, "docChanged" | "isUserEvent">[];
+  transactions: readonly Pick<Transaction, "docChanged" | "isUserEvent" | "effects">[];
   startState: { doc: { toString(): string } };
   state: { doc: { toString(): string } };
 }
 
 /**
  * The editor's update listener (editor-setup.ts): a changed document is told to `onDocChanged`,
- * and, first, when a user's edit changed it ({@link isUserEdit}), to `onUserEdit` with the text
- * before the update.
+ * and, first, when a user's edit changed it ({@link isUserEdit}), to `onUserEdit` with a way to
+ * read the text before the update (read only when wanted: a keystroke copies no text), then, when
+ * an Undo or a Redo crossed a document set from outside, to `onSetByHistory` with the text after it.
  */
 export function editorUpdate(
   u: EditorUpdate,
   onDocChanged: (source: string) => void,
-  onUserEdit?: (before: string) => void,
+  onUserEdit?: (before: () => string) => void,
+  onSetByHistory?: (text: string) => void,
 ): void {
   if (!u.docChanged) return;
-  if (onUserEdit && u.transactions.some((t) => t.docChanged && isUserEdit(t))) onUserEdit(u.startState.doc.toString());
-  onDocChanged(u.state.doc.toString());
+  if (onUserEdit && u.transactions.some((t) => t.docChanged && isUserEdit(t)))
+    onUserEdit(() => u.startState.doc.toString());
+  const text = u.state.doc.toString();
+  if (onSetByHistory && u.transactions.some(crossesSet)) onSetByHistory(text);
+  onDocChanged(text);
 }
+
+/**
+ * How long `example_open` waits for one document's lookup (a chunk to load, a fingerprint) before
+ * it gives that document up and asks about the next (card RM9.120): a lookup that never answers
+ * must not hold back every later document of the load.
+ */
+export const LOOKUP_GIVE_UP_MS = 10_000;
 
 /**
  * Edit mode's wiring of the first-edit events into `events` (the page's sender): `holds` when the
  * editor opens on a document, `userEdit` for each user's edit, `replaced` when the document is set
- * from outside (a plan picked, a knob let go, Format, a fix), `compiled` for each compile that
- * lands. `example_open` goes for the first document, in the order they came, that is a bundled
- * plan or the link's plan, however the lookups' answers are ordered.
+ * from outside (a plan picked, a knob let go, Format, a fix, or Undo/Redo across one of those),
+ * `compiled` for each compile that lands. `example_open` goes for the first document, in the order
+ * they came, that is a bundled plan or the link's plan, however the lookups' answers are ordered;
+ * a document whose lookup has not answered within `giveUpMs` is not counted.
  */
 export function firstEdits(
-  events: Pick<PageEvents, "opened" | "edited" | "editFrom" | "replaced" | "checked">,
+  events: Pick<PageEvents, "opened" | "wouldArm" | "edited" | "editFrom" | "replaced" | "checked">,
   linkSrc: string | null,
   builtIns: Readonly<Record<string, string>> | undefined,
   nameOf: typeof bundledName = bundledName,
+  giveUpMs: number = LOOKUP_GIVE_UP_MS,
 ) {
   const where = (text: string) => nameOf(text, builtIns).then((name) => originOf(text, name, linkSrc));
+  /** `where(text)`, or undefined once `giveUpMs` has passed without an answer. */
+  const whereWithin = (text: string) =>
+    new Promise<string | undefined>((resolve, reject) => {
+      const timer = setTimeout(resolve, giveUpMs, undefined);
+      where(text).then(
+        (origin) => {
+          clearTimeout(timer);
+          resolve(origin);
+        },
+        (err: unknown) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      );
+    });
   let opened = false;
   /** The lookups for `example_open`, one after another, so the first document asked about decides. */
   let lookups: Promise<void> = Promise.resolve();
@@ -95,7 +147,7 @@ export function firstEdits(
     lookups = lookups
       .then(async () => {
         if (opened) return;
-        const origin = await where(text);
+        const origin = await whereWithin(text);
         if (origin === undefined || opened) return;
         opened = true;
         events.opened(origin);
@@ -104,10 +156,12 @@ export function firstEdits(
   }
   return {
     holds,
-    userEdit(before: string): void {
-      const n = events.edited(before);
+    userEdit(before: () => string): void {
+      if (!events.wouldArm()) return;
+      const text = before();
+      const n = events.edited(text);
       if (n !== undefined)
-        void where(before).then(
+        void where(text).then(
           (origin) => events.editFrom(n, editOrigin(origin)),
           () => undefined,
         );

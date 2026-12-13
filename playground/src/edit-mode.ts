@@ -31,7 +31,7 @@ import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
 import { offerContribution } from "./contribute.js";
 import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
-import { firstEdits } from "./first-edits.js";
+import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
@@ -163,7 +163,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   // The first-edit events (first-edits.ts, card RM9.117): `example_open` the first time this load's
   // editor holds a bundled plan or the link's plan; `edit_ok` for the first compile without errors
-  // of a user's edit, which a document set from outside takes back.
+  // of a user's edit, which a document set from outside takes back (so does Undo/Redo across one).
   const firsts = firstEdits(pageEvents(), ctx.sharedSrc, ctx.builtIns);
 
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
@@ -176,6 +176,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       ctx.onDocChanged(text);
     },
     onUserEdit: firsts.userEdit,
+    onSetByHistory: firsts.replaced,
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
@@ -322,6 +323,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: src },
         annotations: isolateHistory.of("full"),
+        effects: setFromOutside.of(null),
       });
       followPlan(src);
       firsts.replaced(src);
@@ -343,6 +345,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       view.dispatch({
         changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
         annotations: isolateHistory.of("full"),
+        effects: setFromOutside.of(null),
       });
       firsts.replaced(src);
     },

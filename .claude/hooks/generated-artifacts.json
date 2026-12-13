@@ -81,6 +81,7 @@
     "docs/agents/module-map.md": "gen:module-map",
     "docs/showcase.md": "gen:showcase",
     "docs/agents/workspace-seams.md": "gen:workspace-seams",
+    "playground/worker/plan-names.ts": "gen:plan-names",
     ".claude/hooks/generated-artifacts.json": "gen:generated-artifacts"
   },
   "partial": [

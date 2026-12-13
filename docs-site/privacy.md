@@ -27,8 +27,8 @@ hit. Each count goes to `playground.archlang.uk` and holds only an event from a 
 compile (whether it had an error, and the catalogued diagnostic codes it raised, such as
 `E_PARSE` or `W_DOOR_CLEARANCE`), an export (its format: SVG, PNG, PDF, DXF, TXT, GLB, or a copied
 SVG or PNG), opening the 3D preview, making a link (short, full or embed), applying a fix (its code),
-with the day. Cloudflare Analytics Engine also records when each count arrived, as it does for every
-count on this page. A compile is counted only once you stop typing, and the same result at most
+with the day. Cloudflare Analytics Engine also records when each of the playground's counts arrived
+(these and the ones below), as it does for every point it stores. A compile is counted only once you stop typing, and the same result at most
 once in ten seconds.
 
 Two more counts tell us how often a first edit works, each at most once per page load. One is
