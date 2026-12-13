@@ -634,7 +634,8 @@ jobs:
       # path's name (the portable-path check, which runs here, in every Node 22 shard set). task-skills:
       # every tracked `*SKILL.md`, `.claude/` included. ignore-generators: the folders under
       # docs/plans/. release-compat: CHANGELOG.md (scripts/compat-check.mjs).
-      # workflow-setup-node: .github/ISSUE_TEMPLATE/.
+      # workflow-setup-node: .github/ISSUE_TEMPLATE/. id-registry: the first token of lines of
+      # docs/backlog.md and docs/plans (its prefixes must be in docs/agents/ids.md).
       - name: "Docs leg: the suites that read a record"
         if: env.FULL_CI != 'true'
         run: |
@@ -653,6 +654,7 @@ jobs:
             test/npm-tarball.test.ts
             test/backlog-index.test.ts
             test/roadmap-index.test.ts
+            test/id-registry.test.ts
             test/module-map.test.ts
             test/workspace-seams.test.ts
             test/agent-docs-gate.test.ts
