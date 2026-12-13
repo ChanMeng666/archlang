@@ -16,13 +16,14 @@ import { AREA_CAPTION, areaChange, checkKnobInput, deltaLines, knobInputUnit } f
 import type { Knob } from "./knobs.js";
 
 export interface KnobRow {
-  row: HTMLElement;
+  /** The slider; its parent is the knob's row. */
+  input: HTMLInputElement;
 }
 
 export interface Extras {
   /** Add a number input to each row (the rows were just built for `knobs`). */
-  build(knobs: Knob[], rows: Map<string, KnobRow>): void;
-  /** The slider's value moved (or snapped back): the input follows and its refusal goes. */
+  build(knobs: Knob[], rows: Map<string, KnobRow>, usable: boolean): void;
+  /** The slider's value moved (or snapped back): the input follows, its refusal goes, and so does the readout of the gesture before. */
   show(name: string, value: number): void;
   /** The sliders are usable (the document is the one the knobs were read from), or not. */
   enable(usable: boolean): void;
@@ -57,12 +58,18 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
     x.input.removeAttribute("aria-invalid");
   }
 
+  function clear() {
+    readout.hidden = true;
+    readout.replaceChildren();
+  }
+
   return {
-    build(knobs, rows) {
+    build(knobs, rows, on) {
+      usable = on;
       inputs.clear();
       for (const k of knobs) {
-        const hit = rows.get(k.name);
-        if (!hit) continue;
+        const row = rows.get(k.name)?.input.parentElement;
+        if (!row) continue;
         const id = `knob-num-${k.name}`;
         const input = document.createElement("input");
         input.type = "number";
@@ -108,11 +115,12 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
           u.textContent = unit;
           wrap.append(u);
         }
-        hit.row.append(wrap, err);
+        row.append(wrap, err);
         inputs.set(k.name, entry);
       }
     },
     show(name, value) {
+      clear();
       const x = inputs.get(name);
       if (!x) return;
       x.input.value = String(value);
@@ -123,10 +131,7 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
       usable = on;
       for (const { input } of inputs.values()) input.disabled = !on;
     },
-    clear() {
-      readout.hidden = true;
-      readout.replaceChildren();
-    },
+    clear,
     settle(before, after) {
       const lines = deltaLines(areaChange(before, after));
       const head = document.createElement("p");

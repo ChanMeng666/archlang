@@ -711,8 +711,6 @@ const knobsPanel = mountKnobsPanel({
   tryRender: (source) => renderKnob(source),
   commit: keepKnob,
   flash,
-  // The area readout's figures: `describe()` of a source, while the drawing on screen is its compile.
-  summaryOf: (source) => (analysis?.ok && analysis.source === source ? analysis.whole : undefined),
 });
 
 /**
@@ -1102,7 +1100,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   lastSvg = pageSvg;
   lastGood = { req, level: activeLevel };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
-  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined);
+  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole);
   return true;
 }
 

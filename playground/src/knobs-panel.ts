@@ -27,7 +27,7 @@ import { extractKnobs, type Knob, knobReadout, rewriteKnob } from "./knobs.js";
 
 export interface KnobsPanel {
   /** The plan just compiled cleanly: show its knobs. */
-  sync(source: string, plan: PlanNode | undefined): void;
+  sync(source: string, plan: PlanNode | undefined, whole?: SceneSummary): void;
   /** After any compile: enable the sliders only while the document is the one they were read from. */
   refresh(): void;
   /**
@@ -51,8 +51,6 @@ interface KnobsPanelOpts {
   commit: (source: string, final: boolean) => void;
   /** A short status message. */
   flash: (msg: string) => void;
-  /** `describe()` of `source` when the drawing on screen is its compile (the area readout's figures). */
-  summaryOf?: (source: string) => SceneSummary | undefined;
 }
 
 /** How long a moving slider waits before the plan is compiled again. */
@@ -60,14 +58,7 @@ const DRAG_DEBOUNCE_MS = 120;
 /** What a disabled panel says. */
 export const KNOBS_STALE_NOTE = "Fix the source to use knobs";
 
-export function mountKnobsPanel({
-  viewport,
-  getSource,
-  tryRender,
-  commit,
-  flash,
-  summaryOf,
-}: KnobsPanelOpts): KnobsPanel {
+export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash }: KnobsPanelOpts): KnobsPanel {
   const panel = document.createElement("details");
   panel.className = "knobs";
   panel.hidden = true;
@@ -103,12 +94,13 @@ export function mountKnobsPanel({
   /** The source the plan arrived with (from anywhere but this panel): what Reset goes back to. */
   let arrival = "";
   let knobs: Knob[] = [];
-  const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement; row: HTMLElement }>();
+  const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement }>();
   /** The exact-value input and area readout (knob-extras.ts), loaded once a plan has knobs. */
   let ext: Extras | undefined;
-  let extLoading = false;
-  /** The version a gesture started from, and its figures: what the readout is measured against. */
-  let ref: { source: string; summary: SceneSummary | undefined } = { source: "", summary: undefined };
+  let loading: Promise<void> | undefined;
+  /** `describe()` of the plan last synced, and of the version a gesture started from. */
+  let seen: { source: string; whole?: SceneSummary } = { source: "" };
+  let ref: SceneSummary | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts moves: only the newest one's verdict is acted on. */
   let ticket = 0;
@@ -158,7 +150,6 @@ export function mountKnobsPanel({
       out.textContent = knobReadout(k, k.value);
       input.setAttribute("aria-valuetext", out.textContent);
       input.addEventListener("input", () => {
-        ext?.clear();
         show(k.name, Number(input.value));
         clearTimeout(timer);
         timer = setTimeout(() => apply(k.name, Number(input.value), false), DRAG_DEBOUNCE_MS);
@@ -169,33 +160,26 @@ export function mountKnobsPanel({
       });
       row.append(label, input, out);
       list.append(row);
-      rows.set(k.name, { input, out, row });
+      rows.set(k.name, { input, out });
     }
-    ext?.build(knobs, rows);
     refresh();
-    if (!ext && !extLoading) {
-      extLoading = true;
-      import("./knob-extras.js")
-        .then((m) => {
-          ext = m.mountExtras(panel, (name, value) => {
-            show(name, value);
-            clearTimeout(timer);
-            apply(name, value, true);
-          });
-          ext.build(knobs, rows);
-          ext.enable(current());
-        })
-        .catch(() => {
-          extLoading = false;
+    loading ??= import("./knob-extras.js")
+      .then((m) => {
+        ext = m.mountExtras(panel, (name, value) => {
+          show(name, value);
+          clearTimeout(timer);
+          apply(name, value, true);
         });
-    }
+      })
+      .catch(() => {});
+    void loading.then(() => ext?.build(knobs, rows, current()));
   }
 
   /** A gesture ended on `source`: the readout says what it changed since the version it began on. */
   function settle(source: string) {
-    const summary = summaryOf?.(source);
-    ext?.settle(ref.summary, summary);
-    ref = { source, summary };
+    const now = seen.source === source ? seen.whole : undefined;
+    ext?.settle(ref, now);
+    ref = now;
   }
 
   /** Put `value` on knob `name`'s slider and readout. */
@@ -245,7 +229,6 @@ export function mountKnobsPanel({
     if (!k) return;
     // This move supersedes every earlier one: an earlier verdict still on its way is dropped.
     const mine = ++ticket;
-    ext?.clear();
     if (!current()) {
       // The document moved on since these knobs were read: never write over it.
       pending = false;
@@ -297,7 +280,7 @@ export function mountKnobsPanel({
       void tryRender(before);
       if (final) {
         keep(before, true);
-        if (before !== ref.source) settle(before);
+        settle(before);
       }
       flash(`${name} = ${knobReadout(k, value)} does not compile; back to ${knobReadout(k, k.value)}`);
     });
@@ -311,8 +294,9 @@ export function mountKnobsPanel({
 
   return {
     el: panel,
-    sync(source, plan) {
+    sync(source, plan, whole) {
       const next = extractKnobs(source, plan);
+      seen = { source, whole };
       // A source the panel wrote comes back more than once (its own compile, then the editor's
       // or a theme switch's), and is the panel's every time; any other source is not.
       const mine = own !== null && source === own;
@@ -321,7 +305,7 @@ export function mountKnobsPanel({
         own = null;
         docAtBase = source;
         arrival = source;
-        ref = { source, summary: summaryOf?.(source) };
+        ref = whole;
         ext?.clear();
       }
       const same = mine && next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
