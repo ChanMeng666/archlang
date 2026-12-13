@@ -64,6 +64,11 @@ export const GENERATORS: readonly {
   { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
+  // The card and ruling indexes of the product roadmap, from the card headings and the ruling anchors.
+  {
+    script: "gen:roadmap-index",
+    artifacts: ["docs/plans/product-roadmap/cards-index.md", "docs/plans/product-roadmap/rulings-index.md"],
+  },
   // What each test file is for and what each test file and helper imports, from the test headers and imports.
   { script: "gen:test-index", artifacts: ["test/INDEX.md"] },
   { script: "gen:agent-manifests", artifacts: allOutputs() },
