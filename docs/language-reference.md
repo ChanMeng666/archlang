@@ -1061,13 +1061,26 @@ and the bands' outer edges cannot be joined, each band is cut along its edge whe
 becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
 where the corner leaves no more room; an edge whose band such a corner leaves no room for draws
 none. Where a wall's own edges touch or come close, a band cut this way can be broken along its
-edge, and only its first unbroken stretch draws. Each distance that cut tests is one step of the
+edge, and only its first unbroken stretch from the edge's start draws, however short: on
+`(13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major`, 200 thick,
+`retaining right`, whose first point lies on its own arc, the arc's band draws a 0.004 m² sliver
+beside the corner and nothing along the 44 m of arc past the point where the two edges touch. Where
+two edges' bodies overlap, a band cut this way keeps to the points nearer its own edge, but those can
+lie on the other edge's earth-free side: on `(0,0) (4000,0) arc (3000,20) radius 600 cw`, 200 thick,
+`retaining right`, whose arc ends 20 mm off the first edge's centreline, the first edge's band reaches
+221 mm off the arc's centreline on the arc's earth-free side. The input is degenerate and raises no
+diagnostic. Each distance that cut tests is one step of the
 evaluation budget, charged once per wall however often the band is read, in `describe` and `lint`
 too, so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
 mitre limit; every other end is cut square to its edge (radially on an arc). A wall that doubles
 back on itself, such as `(0,0) (4000,0) (1000,0)`, is degenerate input: no diagnostic is raised,
 and along the shared stretch the returning edge's square-cut band falls on the first edge's
-earth-free side, reaching 1.5 thicknesses off the centreline. A corner's cut reads only the two
+earth-free side, reaching 1.5 thicknesses off the centreline. A turn into the earth just short of
+such a return draws no band instead: the mitre stands half a thickness times the cotangent of half the
+angle between the edges back along each, so on `(0,0) (4000,0) (1000,10)`, 200 thick, `retaining right`
+(the edges 0.19° apart) it stands 60 m back and closes off both bands. The drawing jumps within 10 mm:
+`(1000,0)` draws both bands as above, and `(1000,-10)`, turning out of the earth, draws both, cut
+square. A corner's cut reads only the two
 edges that meet there, each as if it ran on past its far end: past an edge shorter than the band is
 wide, the edge after it is not read, so the band before can reach onto that edge's earth-free side,
 or stop short of where it is the nearer. A wall that crosses itself has no one earth side where it
@@ -1075,13 +1088,16 @@ crosses; each edge's band keeps to its own edge's side, so near the crossing one
 other edge's earth-free side. On an arc the fill follows the curve by chords short enough that none
 sags more than half a thickness, so it does not pass the wall's centreline, up to 4096 chords an arc;
 past that (a radius over about 1.7 million thicknesses on a full circle) the fill may sag past the
-centreline. Each chord a long, flat
+centreline. The outline follows the true arcs, so the soil pattern can differ from it by up to half
+a thickness: where the band faces the arc's centre, the pattern reaches past the outline's outer arc
+and leaves a strip inside its inner arc bare; facing away, it stops short of the outer arc and reaches
+into the wall. At radius 100 m, 200 thick, over 60°, the difference is 95 mm. Each chord a long, flat
 arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
 counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
 wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
-draw the same outline (in a DXF, on `L-PLNT` with a `HATCH` of the soil pattern, as an
-`outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
+draw the same outline and the soil pattern in it (in the PDF as the SVG's own pattern, in a DXF on
+`L-PLNT` with a `HATCH` of the soil pattern, as an `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
 hold it, and on a sheet it counts toward whether the drawing fits (`describe().sheet.drawing_fits`,
 `W_DRAWING_OVERFLOW`). `describe --json` lists each marked wall of a storey under `retaining`
 (`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
