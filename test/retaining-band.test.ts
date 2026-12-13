@@ -641,6 +641,25 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     const errs = compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
     expect(errs.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
     expect(src.slice(errs[0]!.span!.start)).toMatch(new RegExp(`^wall id=w${k} `));
+    // A plan's own wall names no instance.
+    expect(errs[0]!.instance).toBeUndefined();
+    expect(errs[0]!.relatedSpans).toBeUndefined();
+  });
+
+  it("a component's wall that crosses it names the placed instance and points at its `place` (RM9.116)", () => {
+    const walls = Array.from({ length: 20 }, (_, k) => WORST(k)).join("\n");
+    const src = plan(
+      `  component bank() {\n${walls}\n  }\n  component yard() {\n    place bank() as inner at (0,0)\n  }\n` +
+        "  place yard() as a at (0,0)\n  place yard() as b at (0,20000)",
+    );
+    const errs = compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    const [e] = errs;
+    expect(src.slice(e!.span!.start)).toMatch(/^wall id=w\d+ garden/);
+    expect([e!.instance, e!.component]).toEqual(["b.inner", "bank"]);
+    expect(e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)])).toEqual([
+      ['in instance "b.inner" placed here', "place bank() as inner at (0,0)"],
+    ]);
   });
 
   it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {

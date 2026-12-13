@@ -15,7 +15,7 @@
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { tryChargeSteps, stepSite } from "../expr.js";
+import { tryChargeSteps, elementSite } from "../expr.js";
 import type { Registry } from "../registry.js";
 import type { ResolvedSheet } from "../sheet.js";
 import { drawingBounds, renderSizes } from "../sheet.js";
@@ -351,7 +351,7 @@ export function checkRoomOverlaps(
     if (!(r1.poly || r2.poly)) return rectsOverlap(b1, b2);
     if (!rectsOverlap(b1, b2)) return false;
     // A budget crossed here is reported at this pair, never at whichever room came last.
-    stepSite(r2.span, r2._file);
+    elementSite(r2);
     // An arc-edged room (card ARC2) is a discretised ring within its chords' sagitta of the curve
     // (`roomRingSag`, at most `ROOM_ARC_MAX_SAG_MM`): two rooms sharing a curve, each cutting it at
     // its own vertices, overlap by up to that much along it, and their common vertices agree to
