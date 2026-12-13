@@ -50,10 +50,9 @@ paths:
   killed-claim regexes on `PAGE_META`/`EXAMPLE_ROWS` are never widened — fix the copy; `/embed.html`
   is de-indexed by an `X-Robots-Tag` header, not a `robots.txt` Disallow; `_headers` binds to the
   request path, so `/` and `/index.html` each need their own rule.
-- **`vitepress preview` caches its file index at startup.** Symptom: after a rebuild the page is 200
-  but its hashed CSS 404s, and every measurement reads plausible and wrong. Restart the preview after
-  every build, give a measurement server its own port (a parallel worktree may hold the fixed one),
-  and gate on a marker only the new build has, never a status code.
+- **`vitepress preview` caches its file index at startup.** A page can return 200 while its hashed
+  CSS returns 404. Restart after each build on a dedicated port and verify a marker unique to that
+  build. For loading and editing comparisons, follow [the measurement guide](docs-perf.md).
 - **`check:quick` picks the nearest tests**, so `docs-page-meta`, `docs-sync-list`, `docs-fences`
   and `docs-topics` may run only in CI for a docs-site PR; read its CI before calling it green.
 - **No PR check executes `_redirects`**: the first proof is the post-deploy `smoke.mjs` run, so a
