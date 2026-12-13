@@ -27,6 +27,21 @@ the operator's actions. A separate performance experiment follows below.
 These are questions for the next observation. No page has qualified for a PS-F2
 change based on these measurements alone.
 
+## Repeating the task with net room labels
+
+Keep the measurements below as the original baseline. For a new observation,
+record the deployed revision and check its area basis first. Under RM-D203
+the **First Room** bedroom label shows **13.6 m² → 15.0 m²** net for the
+same edit. Use these labels for steps 1–4 on that build. Undo restores 13.6 m².
+The old labels of 15.1 and 16.6 m² round the centreline areas.
+
+Verify before scoring. Run
+`archlang describe examples/showcase/first-room.arch --json --select rooms`
+and repeat on a copy with only `4200x3600` changed to `4600x3600`.
+Compare `net_area_m2` (13.60 → 14.96) with `area_m2` (15.12 → 16.56).
+Compile both sources and check the displayed labels. Keep the original
+timings separate from observations on a different build.
+
 ## What counts as success
 
 Start with either the [home page](https://archlang.uk/) or the
