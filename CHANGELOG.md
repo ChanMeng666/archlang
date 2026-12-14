@@ -7,13 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
+- `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` tool's `strict:true`.
+
 ### Changed
+
+- Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
 
 - The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
 - `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return at most 1,002, the first 501 in the order `compile()` shows them and up to 501 more that read differently. `compile()`, `describe()` and `lint()` show exactly what they showed before.
 
 ### Fixed
 
+- `roomSchedule()` runs the pair tests that find overlapping rooms under their own allowance, as the resolver runs them before the drawn table measures, so they no longer spend the union measurement's: 250 stacked slanted rooms total 13.49 m², as `describe()` gives, where it gave the 3000 m² row sum (card RM9.99).
 - `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. `--strict --error-svg -o "x-{level}.svg"` on a broken single-storey plan now exits 3 (the single-page template usage error), like the non-strict path. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
 - `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse or import error: such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once lists that point once in `ground_at`, as a single copy already did.
 - The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of

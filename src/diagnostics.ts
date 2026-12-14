@@ -440,6 +440,16 @@ function lineEnd(source: string, offset: number): number {
 }
 
 /**
+ * The diagnostics a strict run reports (`archlang compile|validate --strict`, the MCP `validate`
+ * tool's `strict:true`): `W_ROOM_OVERLAP` keeps its code and is labelled an error, every other one
+ * is as it was. Only the label moves: a strict run already fails on any warning. Without `strict`
+ * the list itself comes back. `compile()`, `describe()` and `lint()` never call it.
+ */
+export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagnostic[] {
+  return strict ? diags.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" } : d)) : diags;
+}
+
+/**
  * Render a diagnostic as a framed source snippet:
  *
  * ```text

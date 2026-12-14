@@ -17,6 +17,7 @@ import {
   isOptionalDepError,
   renderPngFromSvg,
   rewriteMarkdown,
+  strictDiagnostics,
 } from "../index.js";
 import type { Diagnostic, PlanJsonDropped } from "../index.js";
 import { keepSourceReplacement } from "../markdown.js";
@@ -34,7 +35,6 @@ import {
   emitJson,
   endsInSeparator,
   hasErrors,
-  strictDiagnostics,
   ioError,
   storeyTarget,
   makeNodeWorld,
