@@ -414,12 +414,16 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
   }
   // A closed wall that writes its first point again at its end, once or more, reports that point
   // once (RM9.112: every trailing copy, not only the last).
+  // A copy written right after the first point (a zero-length first edge) is listed once too.
   let kept = n;
+  let from = 1;
   if (w.closed) {
     const first = w.points[0]!;
-    while (kept > 1 && w.points[kept - 1]!.x === first.x && w.points[kept - 1]!.y === first.y) kept--;
+    const same = (k: number): boolean => w.points[k]!.x === first.x && w.points[k]!.y === first.y;
+    while (kept > 1 && same(kept - 1)) kept--;
+    while (from < kept && same(from)) from++;
   }
-  const rounded = (kept < n ? at.slice(0, kept) : at).map(round3);
+  const rounded = (kept < n || from > 1 ? [at[0]!, ...at.slice(from, kept)] : at).map(round3);
   if (curved) return { at: rounded, omitted: "arc", touches };
   return { at: rounded, max: round3(max), maxExact: max, touches };
 }
@@ -671,10 +675,11 @@ function round3(r: Ratio): number {
 }
 
 /**
- * A compile's or an analysis's whole diagnostic list less `W_TERRAIN_MISSES_PLAN` when the list holds
- * any error (RM9.112): the resolver already withholds it on a resolve error, but cannot see a parse
- * or import error, which may have dropped the very wall that stands on the terrain. The list itself
- * when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
+ * The parse, import and resolve diagnostics of a compile or an analysis, less `W_TERRAIN_MISSES_PLAN`
+ * when they hold any error (RM9.112): the resolver already withholds it on a resolve error, but cannot
+ * see a parse or import error, which may have dropped the very wall that stands on the terrain. An
+ * error only `compile()` adds afterwards, from its options and budgets (a pen, the drawing budget), is
+ * not read, so `compile()` and `resolvePlan()` agree. The list itself when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
  * stages that built it already bounded.
  */
 export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
