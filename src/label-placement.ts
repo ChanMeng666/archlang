@@ -88,7 +88,7 @@
 
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
-import { segmentRectangle, segmentsOfWall } from "./geometry.js";
+import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
@@ -96,11 +96,21 @@ import { GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
-import { ROUTE_LAYERS } from "./elements/route.js";
-import type { ResolvedPlan } from "./ir.js";
+import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim } from "./elements/route.js";
+import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
-import { balancedLines, fewestLines, inkExtent, LABEL_LINE_PITCH, symbolExtent, textExtent } from "./text-layout.js";
+import {
+  type Box,
+  balancedLines,
+  fewestLines,
+  grow,
+  inkExtent,
+  LABEL_LINE_PITCH,
+  symbolExtent,
+  textBox,
+  textExtent,
+} from "./text-layout.js";
 
 /**
  * One labelled area and the node range it contributed to the Scene. `toScene` records it
@@ -557,19 +567,29 @@ function numKey(v: number): string {
  */
 export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
   const bands: BBox[] = [];
+  for (const q of wallQuads(ir)) {
+    const b = bboxOfPoints(q);
+    if (b) bands.push(inflate(b, clear));
+  }
+  return bands;
+}
+
+/**
+ * Every wall segment's band as the turned rectangle it is ({@link segmentRectangle}), in the order
+ * {@link wallBands} boxes them; what a route's label is read against (`placeRouteLabels`).
+ */
+export function wallQuads(ir: ResolvedPlan): Point[][] {
+  const quads: Point[][] = [];
   for (const w of ir.walls) {
     for (const s of segmentsOfWall(w)) {
       // A CURVED edge is banded along its own tessellation rather than boxed whole: one
       // box round a quarter arc would claim the entire square it turns through, most of
       // which is the room the label is trying to sit in.
       const run = s.arc ? arcTessellate(s.arc) : [s.a, s.b];
-      for (let k = 0; k + 1 < run.length; k++) {
-        const b = bboxOfPoints(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
-        if (b) bands.push(inflate(b, clear));
-      }
+      for (let k = 0; k + 1 < run.length; k++) quads.push(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
     }
   }
-  return bands;
+  return quads;
 }
 
 /**
@@ -739,6 +759,102 @@ export function underLabels(n: SceneNode): boolean {
   if (n.layerName === ROOF_LAYER) return true;
   if (n.layerName !== undefined && ROUTE_LAYERS.includes(n.layerName)) return true;
   return n.layer !== "labels" && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName);
+}
+
+/** A text primitive. */
+type TextPrim = Extract<ScenePrim, { t: "text" }>;
+
+/** The tests {@link placeRouteLabels} may make over a whole plan, shared out by storey. */
+export const MAX_ROUTE_LABEL_WORK = 1_000_000;
+
+/**
+ * Do two convex rings share interior? A segment is a ring of two points. Separating axes: each edge's
+ * normal; rings that only touch do not meet.
+ */
+export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  for (const ring of [a, b])
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
+      const sa = side(a);
+      const sb = side(b);
+      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
+    }
+  return true;
+}
+
+/**
+ * Move each shown route's label (RM9.114) off the walls and the rooms' and `outdoor` surfaces'
+ * names and area figures, as they finally stand. Every test reads turned rectangles, never their
+ * boxes: the label's ink rectangle, grown by `LABEL_CLEAR` all round, against each wall band's
+ * rectangle ({@link wallQuads}) and each name's ink rectangle. When the label where `routeLabelPrim`
+ * puts it meets one of them, it takes the first of its later places ({@link routeLabelPlaces}, a
+ * fixed list) whose grown rectangle meets none of them, crosses no shown route's line (its segments,
+ * not its arrowheads) and meets no other route's label where it stands, and whose ink box stays
+ * inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
+ * the sheet fit already hold, so a move grows neither. A label already clear is not touched, so its
+ * plan keeps its bytes; one with no clear place stays where it was. Every test, and every later
+ * place, is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made;
+ * each label's rectangle is built once, so beyond the count the pass does a fixed amount per
+ * label. Once the count runs out no place reads clear and no later place is built, so every label
+ * left stays where it is. Replaces the
+ * label's node, never edits it. Reported by no lint rule: `show route` is a drawing switch, and
+ * `lint()` is the same whether a route is shown or not (`test/route-byte-identity.test.ts`).
+ */
+export function placeRouteLabels(
+  nodes: SceneNode[],
+  drawn: readonly { el: { kind: string }; to: number }[],
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  bounds: Box,
+): void {
+  let work = MAX_ROUTE_LABEL_WORK / (ir._storeyCount ?? 1);
+  const g = LABEL_CLEAR * sizes.dimFont;
+  const routes = drawn.filter((d) => d.el.kind === "route") as { el: RRoute; to: number }[];
+  // A route that draws a label draws it last.
+  const labelled = routes.filter((d) => routeLabelPrim(d.el, sizes));
+  if (!labelled[0]) return;
+  /** A text's ink rectangle (`w` its ink width), turned with it, grown by `d` all round. */
+  const quad = (p: TextPrim, d = 0, w = inkExtent(p).w): Point[] => {
+    const c = textBox(p, w).rect;
+    const u = mul(sub(c[1]!, c[0]!), d / length(sub(c[1]!, c[0]!)));
+    const v = mul(sub(c[3]!, c[0]!), d / length(sub(c[3]!, c[0]!)));
+    return c.map((k, i) => add(add(k, i % 3 ? u : mul(u, -1)), i < 2 ? mul(v, -1) : v));
+  };
+  const meets = (q: Point[], all: Point[][], skip?: number): boolean =>
+    all.some((o, i) => i !== skip && (--work < 0 || convexMeet(q, o)));
+  const blocks = wallQuads(ir);
+  for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") blocks.push(quad(n.prim));
+  const lines = routes.flatMap(({ el }) => (el._shown ? el.points.slice(1).map((b, i) => [el.points[i]!, b]) : []));
+  // Each label's rectangle where it stands, built once and replaced when it moves.
+  const marks = labelled.map((d) => quad(nodes[d.to - 1]!.prim as TextPrim));
+  for (const [i, { el, to }] of labelled.entries()) {
+    const node = nodes[to - 1]!;
+    const today = node.prim as TextPrim;
+    // Every place has the same text, so one ink width serves them all.
+    const w = inkExtent(today).w;
+    if (!meets(quad(today, g, w), blocks) || work < 0) continue;
+    const t = textBox(today, w).box;
+    const hull = { ...bounds };
+    grow(hull, { x: t.minX, y: t.minY });
+    grow(hull, { x: t.maxX, y: t.maxY });
+    const places = routeLabelPlaces(el, sizes);
+    places.next();
+    // Each later place is counted before it is built.
+    while (--work >= 0) {
+      const { value: p, done } = places.next();
+      if (done) break;
+      const b = textBox(p, w).box;
+      if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) continue;
+      const q = quad(p, g, w);
+      if (!meets(q, blocks) && !meets(q, lines) && !meets(q, marks, i)) {
+        nodes[to - 1] = { ...node, prim: p };
+        marks[i] = quad(p, 0, w);
+        break;
+      }
+    }
+  }
 }
 
 /**
