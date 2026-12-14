@@ -292,12 +292,9 @@ suite("terrain: past the diagnostic cap no report is built, and nothing shown ch
     const seen = new Set<string>();
     const distinct = everyReport(src).filter((d) => !seen.has(JSON.stringify(d)) && seen.add(JSON.stringify(d)));
     expect(distinct.length).toBeGreaterThan(MAX_DIAGNOSTICS);
-    const ds = diagnosticsOf(src);
-    const shown = ds.filter((d) => isTerrainCode(d.code));
-    const others = ds.filter((d) => !isTerrainCode(d.code) && d.code !== "E_DIAGNOSTIC_LIMIT");
-    expect(JSON.stringify(shown)).toBe(JSON.stringify(distinct.slice(0, shown.length)));
-    expect(shown.length + others.length).toBe(MAX_DIAGNOSTICS);
-    expect(ds.at(-1)!.code).toBe("E_DIAGNOSTIC_LIMIT");
+    // The house alone reports nothing, so the terrain's reports are the whole list.
+    expect(diagnosticsOf(HAUS)).toEqual([]);
+    expect(JSON.stringify(diagnosticsOf(src))).toBe(JSON.stringify(capDiagnostics(distinct, src.length)));
   });
 
   it("the charge is still every pair found: up front, the reads, each pair and each report's 64", () => {

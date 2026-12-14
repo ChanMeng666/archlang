@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
+- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return at most 1,002, the first 501 in the order `compile()` shows them and up to 501 more that read differently. `compile()`, `describe()` and `lint()` show exactly what they showed before.
 
 ## [1.74.1] - 2026-12-14
 

@@ -673,8 +673,9 @@ export const RULES = {
  * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either;
  * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block.
  *
- * Nor are four older clause words (RM9.111): `datum` (read only before `level` and a number),
- * `ground` (a `site` field), `sheet` (read only before `text {`) and `status` (a wall clause). So
+ * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
+ * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
+ * `status` (a wall clause). So
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  */
