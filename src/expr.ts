@@ -868,9 +868,10 @@ export function stepSite(span: Span | undefined, file?: string, frame?: unknown)
   }
 }
 
-/** The `place` frame each instance element was expanded in, set by the resolver on the element's
- *  copy in plan coordinates only: its component-coordinate original and `descendantView`'s
- *  temporary copies are not recorded, so a step site on those names no instance, as before. */
+/** The `place` frame each instance element was expanded in, set by the resolver on the element in
+ *  every frame it is read in: its component-coordinate original, each ancestor's `descendantView`
+ *  copy (RM9.122 (2)) and its copy in plan coordinates. The walls a `walls from rooms` derives are
+ *  not recorded: they never hold soil, so nothing reads them under {@link elementSite}. */
 export const elementFrames = new WeakMap<object, unknown>();
 
 /** Record an element as the site: a crossing while testing it names its instance (RM9.116). */

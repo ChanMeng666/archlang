@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse or import error: such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once lists that point once in `ground_at`, as a single copy already did.
+- The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of
+  the room's name and area, instead of one flat poché colour, or, under `theme rendered`, the bare
+  wash. Walls keep their flat poché fill.
+- An `E_STEP_LIMIT` raised while an instance reads a wall or room of its own component, or a copy of
+  a nested component's, before either reaches plan coordinates (a plugin element measuring a wall's
+  `bounds()`), now names the instance and points to its `place` line, as RM9.116 did for the plan's
+  copies (card RM9.122 (2)).
+- A shown route's label that the drawing moves now also keeps a quarter of its text height off the
+  other routes' arrowheads, whose wings reach half a text height off their lines, not only off
+  their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
 
 ## [1.74.1] - 2026-12-14
 

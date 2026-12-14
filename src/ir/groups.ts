@@ -21,6 +21,7 @@ import { segmentsOfWall } from "../geometry.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { elementFrames } from "../expr.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
 export interface ResolveGroup {
@@ -108,6 +109,9 @@ export function descendantView(
       // A refusal is neither a wall nor a room: the descendant's own pass already dropped
       // and reported it.
       if (typeof v === "string") continue;
+      // A budget crossed while this instance reads the copy (a plugin measuring a wall's bounds)
+      // names the descendant it came from, as its copy in plan coordinates does (RM9.122 (2)).
+      elementFrames.set(v, d.frame);
       if (v.kind === "wall") {
         if (v.points.length > 0) walls.push(v);
         else refusedWalls.push(v.id);
