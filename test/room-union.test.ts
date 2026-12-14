@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { compile, describe, planToJson, roomSchedule } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
+import { withStepMeter } from "../src/expr.js";
 import type { RRoom } from "../src/ir/types.js";
 
 const shell = "wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }";
@@ -123,18 +124,31 @@ it("gives roomSchedule the storey's share of the allowance, so it totals what th
     expect(roomSchedule(roomsOf(ground), ground.zones, ground.walls, odd).total_m2).toBe(13.74);
 });
 
-it("runs roomSchedule's pair tests under their own allowance, as the resolver runs them before the table", () => {
-  // Slanted rooms: the pair tests are exact polygon tests, which spent the storey's allowance
-  // inside the wrapper, so it kept the row sums where describe() measured the union.
-  const slanted = Array.from(
-    { length: 250 },
+/** `n` slanted rooms, each 1 mm up and right of the last: their pair tests are exact polygon tests. */
+const slanted = (n: number) =>
+  Array.from(
+    { length: n },
     (_, i) =>
       `room id=r${i} polygon (${i},${i}) (${4000 + i},${i}) (${5000 + i},${3000 + i}) (${1000 + i},${3000 + i})`,
   ).join("\n");
-  const source = plan(slanted);
+
+it("runs roomSchedule's pair tests under their own allowance, as the resolver runs them before the table", () => {
+  // The exact polygon pair tests spent the storey's allowance inside the wrapper, so it kept the
+  // row sums where describe() measured the union.
+  const source = plan(slanted(250));
   expect(describe(source).totals.floor_area_m2).toBe(13.49);
   const ir = resolvePlan(source).ir!;
   expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1).total_m2).toBe(13.49);
+});
+
+it("charges roomSchedule's pair tests to a step meter of its own, never to the caller's", () => {
+  // A work count, not a time. 650 slanted rooms' exact pair tests charge 422,499 steps. The wrapper
+  // runs them under a meter of their own, capped at MAX_EVAL_STEPS, so a caller's meter sees none
+  // of them. Without it they land on whatever meter is active: here the caller's (422,499), and
+  // outside any resolution on none at all, so n² exact tests would run unbounded.
+  const ir = resolvePlan(plan(slanted(650))).ir!;
+  const caller = withStepMeter(0, () => roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1));
+  expect(caller).toMatchObject({ used: 0, value: { total_m2: 7800 } });
 });
 
 it("bounds dense distinct overlaps and measures coincident rooms once", () => {
@@ -153,7 +167,8 @@ it("bounds dense distinct overlaps and measures coincident rooms once", () => {
   expect(distinct.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   expect(distinct.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
   expect(describe(pile(true)).totals).toMatchObject({ floor_area_m2: 7800, net_floor_area_m2: 7800 });
-  // The public wrapper stops at the same allowances: its pair tests and its sweep are each metered.
+  // The public wrapper's union sweep stops at the same allowance and keeps the row sums. These are
+  // rectangles, whose pair tests charge no step: the pair-test meter is pinned by the test above.
   const ir = resolvePlan(pile(true)).ir!;
   expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1)).toMatchObject({ total_m2: 7800, net_total_m2: 7800 });
 });
