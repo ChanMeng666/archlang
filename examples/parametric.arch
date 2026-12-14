@@ -5,6 +5,7 @@
 plan "Parametric — Studio Row" {
   units mm
   grid 50
+  paper A4 landscape
   scale 1:100
   north up
 

@@ -204,6 +204,7 @@ space beats routing a bath through a bedroom — then re-`repair`. Full recipe: 
 plan "Parametric — Studio Row" {
   units mm
   grid 50
+  paper A4 landscape
   scale 1:100
   north up
 
