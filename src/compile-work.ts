@@ -24,12 +24,14 @@ export interface CompileWork {
    */
   joinerySplitTests: number;
   /**
-   * The joinery's classification (`classify`, `src/geometry/joinery.ts`; card RM9.123): what it reads
-   * to find, for each edge group, the walls near its midpoint and the nearest other boundary. Each
-   * band-edge entry the wall index hands over for a cell (once per cell, not per group), each edge the
-   * fine index or a wall's near-test hands over (its distance read or its box ruled out), each opening
-   * cut asked and each cut edge measured. Before the index pruned, every group read every entry of its
-   * cell, which is sub-edges x band-edges where walls overlap. Summed over every wall set drawn.
+   * The joinery's classification (`classify`, `src/geometry/joinery-classify.ts`; card RM9.123): what
+   * it reads to find, for each edge group, the walls near its midpoint and the nearest other boundary.
+   * Each band-edge entry the wall index hands over for a cell (once per cell, not per group), each
+   * group's fine query, each band edge the fine index or a wall's near-test hands over and once more
+   * when its box does not rule it out and its distance is measured, each opening cut asked and each
+   * edge of a cut its box does not rule out; so a box test that stops pruning moves the count. Before
+   * the index pruned, every group read every entry of its cell, which is sub-edges x band-edges where
+   * walls overlap. Summed over every wall set drawn.
    */
   joineryClassifyReads: number;
   /**

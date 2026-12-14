@@ -164,31 +164,51 @@ suite("the joinery's split scan stays below all pairs, and linear where nothing 
 });
 
 suite("the joinery's classification reads stay local (card RM9.123)", () => {
-  // N zig-zag walls a millimetre apart, 100 mm thick, so every band covers every other (the shape
-  // that took 150 s at 200 walls of 50 points): every group's midpoint sits in a cell holding all N
-  // walls' band edges. The full scan read every one of them for every group, 507,904 reads at
-  // N = 16 (16 points each); the pruned classification measured 88,570 (the cells handed over once,
-  // then only the edges the fine index puts near enough to matter), so the bound 100,000 turns red on
-  // a slip back to the full scan. Its probes walked 279,252 walls and edges (393,492 when every near wall was wound,
-  // before the box test that skips a band which cannot hold the probe); the bound 320,000 holds that
-  // test. Counts, never time.
-  it("N overlapping zig-zags: joineryClassifyReads <= 100,000 and joineryWindingReads <= 320,000 at N = 16", () => {
-    const n = 16;
+  /** N = 16 zig-zag walls of 16 points, a millimetre apart and 100 mm thick, at `o` on both axes. */
+  const pile = (o: number): string => {
     const lines = ['plan "Pile" {', "  units mm"];
-    for (let k = 0; k < n; k++) {
-      const points = Array.from({ length: 16 }, (_, i) => `(${i},${k + (i % 2)})`);
+    for (let k = 0; k < 16; k++) {
+      const points = Array.from({ length: 16 }, (_, i) => `(${o + i},${o + k + (i % 2)})`);
       lines.push(`  wall partition thickness 100 { ${points.join(" ")} }`);
     }
     lines.push("}");
-    const work = compileWork(lines.join("\n"));
+    return lines.join("\n");
+  };
+
+  // Every band covers every other (the shape that took 150 s at 200 walls of 50 points): every group's
+  // midpoint sits in a cell holding all 16 walls' band edges. The full scan read every one of them for
+  // every group, 507,904 reads; the classification measured 103,058 (each crowded cell's entries once,
+  // then, for each group, its fine query, the edges the query hands over and again the ones it
+  // measures), so the bound 120,000 turns red on a slip back to the full scan. Its probes walked 279,732
+  // walls and edges (393,492 when every near wall was wound, before the box test that skips a band which
+  // cannot hold the probe); the bound 320,000 holds that test. Counts, never time.
+  it("N overlapping zig-zags: joineryClassifyReads <= 120,000 and joineryWindingReads <= 320,000 at N = 16", () => {
+    const work = compileWork(pile(0));
     expect(work.joineryClassifyReads, "the classification read nothing").toBeGreaterThan(0);
     expect(work.joineryWindingReads, "no probe was wound").toBeGreaterThan(0);
-    expect(work.joineryClassifyReads).toBeLessThanOrEqual(100_000);
+    expect(work.joineryClassifyReads).toBeLessThanOrEqual(120_000);
     expect(work.joineryWindingReads).toBeLessThanOrEqual(320_000);
   });
 
+  // The same pile 10 km and 32.9 km off the origin, inside `MODEL_RANGE_MM`. A prune is proven with a
+  // rounding allowance of a few ulps of the coordinates, never a fixed fraction of them, so the reads do
+  // not grow with the distance: measured 101,755 and 103,011 reads (279,252 winds each) against 103,058
+  // and 279,732 at the origin. Each stays within 5% of the origin's: the cells fall differently against
+  // a translated plan, but a fraction-of-the-coordinate allowance (a millionth is 33 mm out there) made
+  // every query walk hundreds of cells and read the pile hundreds of times over.
+  it("the pile far from the origin reads what it reads at the origin", () => {
+    const home = compileWork(pile(0));
+    for (const o of [1e7, 3.29e7]) {
+      const far = compileWork(pile(o));
+      expect(far.joineryClassifyReads, `at ${o}: reads`).toBeGreaterThan(home.joineryClassifyReads * 0.95);
+      expect(far.joineryClassifyReads, `at ${o}: reads`).toBeLessThan(home.joineryClassifyReads * 1.05);
+      expect(far.joineryWindingReads, `at ${o}: winds`).toBeGreaterThan(home.joineryWindingReads * 0.95);
+      expect(far.joineryWindingReads, `at ${o}: winds`).toBeLessThan(home.joineryWindingReads * 1.05);
+    }
+  });
+
   // The opening cuts are counted too: each cut asked and each cut edge measured, and each cut edge a
-  // probe's winding walks. Measured 24 reads and 28 windings for the bare wall, 212 and 308 with five
+  // probe's winding walks. Measured 10 reads and 40 windings for the bare wall, 175 and 400 with five
   // windows.
   it("a wall's openings add to both counts", () => {
     const plan = (windows: number): string =>

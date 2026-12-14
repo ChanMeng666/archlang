@@ -4,16 +4,20 @@
  *
  * The classification used to read every band edge of its midpoint's wall-index cell for every edge
  * group, which is sub-edges x band-edges where walls overlap. It now reads only what can change the
- * answer (`classify`, `src/geometry/joinery.ts`), and the gate is that it changes nothing: per group,
- * the offset its probes are read at (compared with `Object.is`), the wall that owns each side
- * (compared by identity) and, for a split, each side's face. The offset is compared on its own
- * because no shipped plan's drawing depends on it: an over-eager prune of the nearest-boundary search
- * left every corpus digest unmoved, so only this comparison can see one.
+ * answer (`classify`, `src/geometry/joinery-classify.ts`), and the gate is that it changes nothing: per
+ * group, the offset its probes are read at (`d`, compared with `Object.is`), the wall that owns each
+ * side (compared by identity) and, for a split, each side's face. The real pass is wrapped (`vi.mock`)
+ * so every call `joinWalls` makes is recorded with its input, and each is replayed through the
+ * oracle. The offset is compared on its own because no shipped plan's drawing depends on it: an
+ * over-eager prune of the nearest-boundary search left every corpus digest unmoved, so only this
+ * comparison can see one.
  *
  * Inputs: every shipped example storey by storey, the joinery arbitraries, and families aimed at the
  * prunes: overlapping piles, faces a few hundredths of a millimetre apart (the nearest-boundary
  * search decides the offset), walls thinner than the offset's search (whose reach is shorter than
- * it), curves, openings, a split by face, and walls that share an `index` (the full-scan path).
+ * it), cells crowded enough to be read through their own index, curves, openings, a split by face,
+ * and walls that share an `index` (only the full scan). The oracle's one addition is what its scan
+ * read for each group (`Before.n`, `Before.cell`), for the tallies; it changes nothing.
  * Each block counts the groups that reached what it is about, so a green run is not a vacuous one.
  */
 
@@ -21,7 +25,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Point } from "../src/ast.js";
 import { distPointToArc } from "../src/geometry/arc.js";
 import {
@@ -38,15 +42,8 @@ import {
 } from "../src/geometry/band.js";
 import { GridIndex, type GridBox } from "../src/geometry/grid-index.js";
 import { perp } from "../src/geometry/intersect.js";
-import {
-  type ClassifyTrace,
-  type EdgeGroup,
-  type JoineryCut,
-  type JoineryWall,
-  bandBBox,
-  joinWalls,
-  pointCell,
-} from "../src/geometry/joinery.js";
+import type { classify } from "../src/geometry/joinery-classify.js";
+import { type EdgeGroup, type JoineryCut, type JoineryWall, bandBBox, joinWalls } from "../src/geometry/joinery.js";
 import { distPointToSegment } from "../src/geometry.js";
 import { hatchKey, hatchOf } from "../src/hatches.js";
 import { makeVirtualWorld } from "../src/index.js";
@@ -56,6 +53,26 @@ import { parse } from "../src/parser.js";
 import { MITER_LIMIT } from "../src/scene.js";
 import { type WallSpec, angledWalls, rectilinearWalls, renderWalls } from "./helpers/arbitrary-joinery.js";
 import { runs } from "./setup/fast-check.js";
+
+/** One call of the real classification: its input and its answer. */
+interface Call {
+  args: Parameters<typeof classify>;
+  result: ReturnType<typeof classify>;
+}
+
+const { calls } = vi.hoisted(() => ({ calls: [] as Call[] }));
+
+vi.mock("../src/geometry/joinery-classify.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/geometry/joinery-classify.js")>();
+  return {
+    ...real,
+    classify: (...args: Parameters<typeof real.classify>) => {
+      const result = real.classify(...args);
+      calls.push({ args, result });
+      return result;
+    },
+  };
+});
 
 /* ---------------------------------------------------------------------------
  * The oracle: the classification before RM9.123, verbatim (`joinWalls`'s index, `contextAt` and
@@ -119,7 +136,36 @@ function faceAtBefore(
   return best.face ?? "";
 }
 
+/**
+ * Cell size for a POINT-query index (the wall and cut lookups behind `ownerAt`), from
+ * the median box.
+ *
+ * Not the median LONGER extent, which is the obvious choice and is wrong for a point
+ * query: a wall band is a long thin sliver (a 4.2 m run is 200 x 4200), so sizing cells
+ * by the longer side gives cells metres across and drops a whole row of walls into one
+ * bucket — every probe then winds every one of them.
+ *
+ * `max(shorter, longer / 8)` gives a cell on the scale of the geometry's own THICKNESS,
+ * so a probe's cell holds only the walls actually near it. The `/ 8` floor keeps a
+ * zero-thickness sliver from collapsing the cell to nothing.
+ */
+function pointCell(boxes: readonly GridBox[]): number {
+  if (boxes.length === 0) return 1;
+  const ext = boxes
+    .map((b) => {
+      const w = b.maxX - b.minX;
+      const h = b.maxY - b.minY;
+      return Math.max(Math.min(w, h), Math.max(w, h) / 8);
+    })
+    .sort((a, b) => a - b);
+  const m = ext[Math.floor(ext.length / 2)]!;
+  return m > 0 ? m : 1;
+}
+
 interface Before {
+  /** Additions to the verbatim oracle, for the tallies only: the entries its scan read, and its cell. */
+  n: number;
+  cell: string;
   d: number;
   plus: Owner;
   minus: Owner;
@@ -189,11 +235,14 @@ function classifyBefore(
   // `seen[slot] === query` marks a wall already taken by the current `contextAt` call.
   const seen = new Int32Array(slotOf.size).fill(-1);
   let query = 0;
+  let scanned = 0;
   const contextAt = (mid: Point, cap: number): { walls: JoineryWall[]; dmin: number } => {
     const stamp = query++;
     const walls: JoineryWall[] = [];
     let dmin = Number.POSITIVE_INFINITY;
+    scanned = 0;
     wallIndex.forEach(pointBox(mid), (i) => {
+      scanned++;
       const en = entries[i]!;
       const d = edgeDist(mid, en.edge);
       if (d >= SNAP_MM && d < dmin) dmin = d;
@@ -219,6 +268,10 @@ function classifyBefore(
     let cap = Math.min(span / 4, SNAP_MM * 4);
     if (g.rep.t === "arc") cap = Math.min(cap, g.rep.arc.r / 4);
     const ctx = contextAt(g.mid, cap);
+    const at = {
+      n: scanned,
+      cell: `${Math.floor(g.mid.x / wallIndex.cellSize)}:${Math.floor(g.mid.y / wallIndex.cellSize)}`,
+    };
     // A floor keeps a pathologically close neighbour from collapsing the step to zero.
     const d = Math.max(ctx.dmin, 1e-9);
     const n = perp(edgeTangentAt(g.rep, g.mid));
@@ -228,14 +281,14 @@ function classifyBefore(
     };
     const plus = read(1);
     const minus = read(-1);
-    if (!faces) return { d, plus, minus };
+    if (!faces) return { ...at, d, plus, minus };
     // A split also asks which FACE the solid on each side belongs to (`faceAt`), at the
     // very probe point the owner was read at.
     const face = (sign: 1 | -1, owner: Owner): string | undefined => {
       const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
       return faceAtBefore(p, owner, ctx.walls, faces);
     };
-    return { d, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus) };
+    return { ...at, d, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus) };
   });
 }
 
@@ -453,6 +506,67 @@ const MIXED: Input[] = [];
   }
 }
 
+/**
+ * Crowded cells, read through their own index (every group after the first in a cell whose scan read at
+ * least `CROWDED` entries). Thick walls 0.09 mm apart: each face's nearest boundary is the next face,
+ * inside the search (`2 · cap`) but beyond the ceiling, so the search's radius sets every offset. And
+ * thin walls 0.11 mm apart, stepping across the tiny cells that sixty stubs elsewhere make, with thick
+ * walls 100 mm off whose reach crowds every one of those cells: a nearer boundary outside a midpoint's
+ * cell is there, and the cell's index must leave it out as the scan did.
+ */
+const CROWDED_CELLS: Input[] = [];
+for (let k = 0; k < 6; k++) {
+  const specs: WallSpec[] = [];
+  for (let i = 0; i < 32 + k; i++)
+    specs.push(
+      spec(
+        [
+          { x: 0, y: i * 0.09 },
+          { x: 3000, y: i * 0.09 },
+        ],
+        100,
+        "brick",
+      ),
+    );
+  CROWDED_CELLS.push(rendered(`crowded stack ${k}`, specs));
+}
+for (let k = 0; k < 40; k++) {
+  const specs: WallSpec[] = [];
+  for (let i = 0; i < 12; i++)
+    specs.push(
+      spec(
+        [
+          { x: 0, y: k * 0.0137 + i * 0.11 },
+          { x: 2, y: k * 0.0137 + i * 0.11 },
+        ],
+        0.01,
+        "brick",
+      ),
+    );
+  for (let i = 0; i < 60; i++)
+    specs.push(
+      spec(
+        [
+          { x: 50 + i, y: 3 },
+          { x: 50.3 + i, y: 3 },
+        ],
+        0.01,
+        "brick",
+      ),
+    );
+  for (let i = 0; i < 16; i++)
+    specs.push(
+      spec(
+        [
+          { x: -60, y: 100 + i * 7 },
+          { x: 60, y: 100 + i * 7 },
+        ],
+        100,
+        "block",
+      ),
+    );
+  CROWDED_CELLS.push(rendered(`crowded thin stack ${k}`, specs));
+}
 /** Two walls share an `index` (no caller makes this): the classification falls back to the full scan. */
 const SHARED_INDEX: Input[] = [...ARBITRARY.slice(0, 40), ...MIXED.slice(0, 20)]
   .filter((inp) => inp.walls.length >= 2)
@@ -475,7 +589,21 @@ interface Tally {
    * set differently: the full scan's cell decided it, so the classification's own cell rule did.
    */
   byCell: number;
+  /**
+   * Groups read in a crowded cell (one whose scan read at least {@link CROWDED_TALLY} entries) after
+   * another group of the same cell, so through that cell's own index; and of those, the ones whose
+   * offset came from a neighbour, and the ones {@link byCell} counts.
+   */
+  crowded: number;
+  crowdedByNeighbour: number;
+  crowdedByCell: number;
 }
+
+/**
+ * `CROWDED` in `src/geometry/joinery-classify.ts` is 32; the tally asks for twice that, so it counts
+ * only groups the index reads even if that constant is raised to 64.
+ */
+const CROWDED_TALLY = 64;
 
 /** Every boundary of an input: band edges and cut edges. */
 const allEdges = (walls: readonly JoineryWall[], cuts: readonly JoineryCut[]): Edge[] => [
@@ -488,39 +616,59 @@ const allEdges = (walls: readonly JoineryWall[], cuts: readonly JoineryCut[]): E
  * difference. `global`: also search every boundary for each group, to count {@link Tally.byCell}.
  */
 function compare(inp: Input, faces: readonly string[] | undefined, tally: Tally, global: boolean): void {
-  let trace: ClassifyTrace | undefined;
-  joinWalls(inp.walls, inp.cuts, inp.groups, faces, undefined, (t) => {
-    trace = t;
-  });
-  if (!trace) return;
-  const everywhere = global ? allEdges(trace.walls, trace.cuts) : null;
-  const before = classifyBefore(trace.groups, trace.walls, trace.cuts, trace.faces);
-  expect(trace.classified.length).toBe(before.length);
+  calls.length = 0;
+  joinWalls(inp.walls, inp.cuts, inp.groups, faces);
+  for (const call of calls) check(inp, call, tally, global);
+}
+
+/** One recorded call against the oracle on the same input. */
+function check(inp: Input, { args, result }: Call, tally: Tally, global: boolean): void {
+  const [groups, walls, cuts, faces] = args;
+  const everywhere = global ? allEdges(walls, cuts) : null;
+  const before = classifyBefore(groups, walls, cuts, faces);
+  expect(result.length).toBe(before.length);
+  const cells = new Set<string>();
   for (let i = 0; i < before.length; i++) {
     const b = before[i]!;
-    const a = trace.classified[i]!;
+    const a = result[i]!;
     const where = `${inp.name}${faces ? " (split)" : ""}, group ${i}`;
-    if (!Object.is(trace.offsets[i], b.d)) throw new Error(`${where}: offset ${trace.offsets[i]} vs ${b.d}`);
+    if (!Object.is(a.d, b.d)) throw new Error(`${where}: offset ${a.d} vs ${b.d}`);
     if (a.plus !== b.plus || a.minus !== b.minus) throw new Error(`${where}: owners differ`);
     if (a.plusFace !== b.plusFace || a.minusFace !== b.minusFace) throw new Error(`${where}: faces differ`);
     tally.groups++;
-    const g = trace.groups[i]!;
+    const g = groups[i]!;
     let cap = Math.min(edgeLength(g.rep) / 4, SNAP_MM * 4);
     if (g.rep.t === "arc") cap = Math.min(cap, g.rep.arc.r / 4);
-    if (b.d < cap) tally.byNeighbour++;
+    const crowded = b.n >= CROWDED_TALLY && cells.has(b.cell);
+    cells.add(b.cell);
+    if (crowded) tally.crowded++;
+    if (b.d < cap) {
+      tally.byNeighbour++;
+      if (crowded) tally.crowdedByNeighbour++;
+    }
     if (everywhere) {
       let dmin = Number.POSITIVE_INFINITY;
       for (const e of everywhere) {
         const d = edgeDist(g.mid, e);
         if (d >= SNAP_MM && d < dmin) dmin = d;
       }
-      if (!Object.is(Math.max(Math.min(cap, dmin / 2), 1e-9), b.d)) tally.byCell++;
+      if (!Object.is(Math.max(Math.min(cap, dmin / 2), 1e-9), b.d)) {
+        tally.byCell++;
+        if (crowded) tally.crowdedByCell++;
+      }
     }
   }
 }
 
 const run = (inputs: readonly Input[], split: boolean, global = false): Tally => {
-  const tally: Tally = { groups: 0, byNeighbour: 0, byCell: 0 };
+  const tally: Tally = {
+    groups: 0,
+    byNeighbour: 0,
+    byCell: 0,
+    crowded: 0,
+    crowdedByNeighbour: 0,
+    crowdedByCell: 0,
+  };
   for (const inp of inputs) compare(inp, split ? inp.faces : undefined, tally, global);
   return tally;
 };
@@ -564,6 +712,15 @@ describe("the pruned classification equals the full scan, bit for bit", () => {
   it("on random wall sets with curves, rings and openings", () => {
     expect(run(MIXED, true).groups).toBeGreaterThan(0);
     expect(run(MIXED, false).groups).toBeGreaterThan(0);
+  });
+
+  it("in crowded cells, read through the cell's own index", () => {
+    const t = run(CROWDED_CELLS, true, true);
+    run(CROWDED_CELLS, false);
+    expect(t.crowded, "no group was read through a crowded cell").toBeGreaterThan(500);
+    // Not vacuous: there, the search's radius set offsets, and the cell left a nearer boundary out.
+    expect(t.crowdedByNeighbour, "no crowded offset came from a neighbour").toBeGreaterThan(100);
+    expect(t.crowdedByCell, "no crowded offset was bounded by the cell").toBeGreaterThan(0);
   });
 
   it("when two walls share an index (the full-scan path)", () => {
