@@ -59,7 +59,7 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_TERRAIN_OVERLAP: e(
     "Two terrain triangles overlap, or meet at a T-junction.",
-    "The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. Each such pair is reported once, on the later `tri`, and the message names the line of the other. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.",
+    "The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. Each such pair is reported once, on the later `tri`, and the message names the other by the line and column its `tri` starts at. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.",
     "Make neighbouring triangles share whole edges: split the edge at the corner that lies on it, or remove the doubled face.",
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (2000,1500,0) (4000,3000,0) (0,3000,0) } }   # error: (2000,1500) lies inside the first one's edge",
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: a shared edge",

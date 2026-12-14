@@ -4146,8 +4146,8 @@ them, and they are checked once, exactly:
 
 For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
 nothing. With defects, what is found does not depend on it either: each overlapping pair is
-reported once, on the later line, naming the other. Which point a height conflict is reported on
-can depend on the order. The check is
+reported once, on the later `tri`, naming the other by its line and column. Which point a height
+conflict is reported on can depend on the order. The check is
 charged to the step budget by the triangles and the pairs it compares, so even a very large
 survey stays bounded. A second `terrain` in one `site` is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.

@@ -24,16 +24,17 @@
  * at about 77,000 pairs (about 400 triangles), never in a hang.
  *
  * Reports built (RM9.111): a compile shows at most `MAX_DIAGNOSTICS`, so of the reports found only
- * {@link KEEP} are built, the first in the order the compile shows them (span start, then as found),
- * and the first `KEEP` different ones, which a plan of several storeys shows once each
- * (`oncePerPlan`, `src/ir.ts`): at most `2 × KEEP` objects for any number of pairs, and what any
- * compile shows is what reporting every pair showed. The charge stays per report found, so
- * `E_STEP_LIMIT` never depends on the cap.
+ * {@link KEEP} are built, the first in the order the compile shows them (span start, then as found):
+ * at most `KEEP` objects for any number of pairs, and what any compile shows is what reporting every
+ * pair showed. No two reports read alike (an overlap names the other `tri` by line and column), so a
+ * plan of several storeys, which shows each different report once (`oncePerPlan`, `src/ir.ts`), shows
+ * the same first `KEEP`. The charge stays per report found, so `E_STEP_LIMIT` never depends on the
+ * cap.
  *
  * Order: for a valid terrain the order the lines and corners are written in changes nothing, the
  * charge included (every count above is of a set of triangles or pairs). With defects, what is
  * found does not depend on it either: the degenerate triangles, the positions written with two
- * heights, and every overlapping pair (each reported once, on the later-written line, naming the
+ * heights, and every overlapping pair (each reported once, on the later-written `tri`, naming the
  * earlier). What can move is which point a height conflict is spanned on and how many of them are
  * reported (each point whose `z` differs from the first-written one there), and with them the
  * `DIAGNOSTIC_STEPS` charged.
@@ -117,12 +118,12 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   found.emit(report);
 }
 
-/** The most reports {@link checkTerrain} builds of each selection: as many as a compile shows, and
+/** The most reports {@link checkTerrain} builds: as many as a compile shows, and
  *  one more, so the compile still sees the cap passed (`capDiagnostics`, `src/diagnostics.ts`). */
 const KEEP = MAX_DIAGNOSTICS + 1;
 /** A report held but not built, as {@link ROW} numbers: its span's start, the order it was found in,
- *  its kind, four numbers that say which, and a key equal for reports that read the same. */
-const ROW = 8;
+ *  its kind, and four numbers that say which. */
+const ROW = 7;
 const DEGENERATE = 0;
 const CONFLICT = 1;
 const OVERLAP = 2;
@@ -140,16 +141,13 @@ function swapRows(R: Float64Array, i: number, j: number): void {
   }
 }
 
-/** The {@link KEEP} first rows offered, in a compile's order: a max-heap. With `held`, a row whose
- *  key one held already has is not taken, so it keeps the first `KEEP` different reports. */
+/** The {@link KEEP} first rows offered, in a compile's order: a max-heap. */
 class Least {
   readonly rows = new Float64Array(KEEP * ROW);
   size = 0;
-  constructor(private readonly held?: Set<number>) {}
 
   offer(r: Float64Array): void {
     const R = this.rows;
-    if (this.held?.has(r[7]!)) return;
     let at: number;
     if (this.size < KEEP) {
       at = this.size++;
@@ -161,7 +159,6 @@ class Least {
         at = up;
       }
     } else if (after(R, 0, r, 0)) {
-      this.held?.delete(R[7]!);
       R.set(r, 0);
       for (at = 0; ; ) {
         let m = at;
@@ -173,18 +170,13 @@ class Least {
         at = m;
       }
     } else return;
-    this.held?.add(r[7]!);
   }
 }
 
-/** The check's reports: each charged when found, held as numbers in two {@link Least} selections,
- *  and built only at the end (see the module header). */
+/** The check's reports: each charged when found, held as numbers in a {@link Least} selection, and
+ *  built only at the end (see the module header). */
 class Reports {
-  private all: Least | undefined;
-  private distinct: Least | undefined;
-  /** Each `tri`'s first index on its line: two pairs read the same when their later `tri` and the
-   *  other's line and kind agree. */
-  private head: Int32Array | undefined;
+  private held: Least | undefined;
   private found = 0;
   private readonly row = new Float64Array(ROW);
   constructor(private readonly tris: readonly TerrainTri[]) {}
@@ -192,38 +184,25 @@ class Reports {
   /** A report found: charged as every evaluator report is, before anything is held. */
   add(start: number, kind: number, a: number, b = 0, c = 0, d = 0): void {
     chargeSteps(DIAGNOSTIC_STEPS);
-    const n = this.tris.length;
-    if (this.head === undefined) {
-      this.all = new Least();
-      this.distinct = new Least(new Set());
-      this.head = new Int32Array(n);
-      for (let i = 1; i < n; i++) this.head[i] = this.tris[i]!.line === this.tris[i - 1]!.line ? this.head[i - 1]! : i;
-    }
+    this.held ??= new Least();
     const r = this.row;
-    const seq = this.found++;
     r[0] = start;
-    r[1] = seq;
+    r[1] = this.found++;
     r[2] = kind;
     r[3] = a;
     r[4] = b;
     r[5] = c;
     r[6] = d;
-    // An overlap's key: its later `tri`, the other's line, its kind, below 2n² < 2⁵³ (a source holds
-    // fewer than 2²⁶ `tri`). Any other report reads unlike every other.
-    r[7] = kind === OVERLAP ? (a * n + this.head[b]!) * 2 + c : -1 - seq;
-    this.all!.offer(r);
-    this.distinct!.offer(r);
+    this.held.offer(r);
   }
 
-  /** Build the held reports, once each, in a compile's order. */
+  /** Build the held reports in a compile's order. */
   emit(report: (d: Diagnostic) => void): void {
+    const h = this.held;
     const rows: Float64Array[] = [];
-    for (const h of [this.all, this.distinct])
-      for (let i = 0; h && i < h.size; i++) rows.push(h.rows.subarray(i * ROW, (i + 1) * ROW));
+    for (let i = 0; h && i < h.size; i++) rows.push(h.rows.subarray(i * ROW, (i + 1) * ROW));
     rows.sort((x, y) => x[0]! - y[0]! || x[1]! - y[1]!);
-    rows.forEach((r, i) => {
-      if (i === 0 || r[1] !== rows[i - 1]![1]) report(this.build(r));
-    });
+    for (const r of rows) report(this.build(r));
   }
 
   private build(r: Float64Array): Diagnostic {
@@ -242,13 +221,15 @@ class Reports {
         message: `This point's (x,y) has z ${r[5]} on line ${r[6]}: one position, one ground height`,
         span: t.pts[r[4]!]!.span,
       };
-    const line = this.tris[r[4]!]!.line;
+    // The other `tri` by line and column: two may stand on one line.
+    const o = this.tris[r[4]!]!;
+    const at = `line ${o.line}, column ${o.col}`;
     return {
       severity: "error",
       code: "E_TERRAIN_OVERLAP",
       message: r[5]
-        ? `This \`tri\` and the one on line ${line} meet at a T-junction: a corner inside the other's edge`
-        : `This \`tri\` overlaps the one on line ${line}: the ground would have two heights`,
+        ? `This \`tri\` and the one on ${at} meet at a T-junction: a corner inside the other's edge`
+        : `This \`tri\` overlaps the one on ${at}: the ground would have two heights`,
       span: t.span,
     };
   }

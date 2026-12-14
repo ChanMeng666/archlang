@@ -18,7 +18,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import type { SiteTerrain, TerrainTri } from "../src/ast.js";
-import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../src/diagnostics.js";
+import { diagnosticToJson } from "../src/diagnostic-json.js";
+import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS, offsetToLineCol } from "../src/diagnostics.js";
 import { DIAGNOSTIC_STEPS, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { compile, describe, format, lint } from "../src/index.js";
@@ -158,21 +159,42 @@ suite("terrain: one plan per code, its span pinned", () => {
     );
   });
 
-  it("E_TERRAIN_OVERLAP: on the later `tri`, naming the other's line, for an overlap and a T-junction", () => {
+  it("E_TERRAIN_OVERLAP: on the later `tri`, naming the other's line and column, for an overlap and a T-junction", () => {
     const overlap = single(block("(0,0,0) (4000,0,0) (0,3000,0)", "(100,100,0) (5000,100,0) (100,5000,0)"));
     expect(spanned(overlap)).toEqual([["E_TERRAIN_OVERLAP", "tri (100,100,0) (5000,100,0) (100,5000,0)", 108, 149]]);
     expect(diagnosticsOf(overlap)[0]!.message).toBe(
-      "This `tri` overlaps the one on line 6: the ground would have two heights",
+      "This `tri` overlaps the one on line 6, column 7: the ground would have two heights",
     );
     const tee = single(block("(0,0,0) (4000,0,0) (0,3000,0)", "(2000,0,0) (4000,-3000,0) (4000,0,0)"));
     expect(spanned(tee)).toEqual([["E_TERRAIN_OVERLAP", "tri (2000,0,0) (4000,-3000,0) (4000,0,0)", 108, 148]]);
     expect(diagnosticsOf(tee)[0]!.message).toBe(
-      "This `tri` and the one on line 6 meet at a T-junction: a corner inside the other's edge",
+      "This `tri` and the one on line 6, column 7 meet at a T-junction: a corner inside the other's edge",
     );
     // The same face written twice, its corners in another order, overlaps itself.
     expect(codesOf(single(block("(0,0,0) (4000,0,0) (0,3000,0)", "(4000,0,0) (0,3000,0) (0,0,0)")))).toEqual([
       "E_TERRAIN_OVERLAP",
     ]);
+  });
+
+  it("E_TERRAIN_OVERLAP: two `tri` on one line are told apart by column, the one `--json` gives its span (RM9.111)", () => {
+    // The third face overlaps the second, written after the first on line 6; the first touches
+    // neither. Named by line alone, the report could not say which of the two it meant.
+    const src = single(
+      `    terrain {\n      tri (0,0,0) (1000,0,0) (0,1000,0) tri (5000,0,0) (9000,0,0) (5000,3000,0)\n` +
+        `      tri (5100,100,0) (9900,100,0) (5100,4900,0)\n    }`,
+    );
+    const second = src.indexOf("tri (5000,0,0)");
+    const { line, col } = offsetToLineCol(src, second);
+    expect([line, col]).toEqual([6, 41]);
+    expect(offsetToLineCol(src, src.indexOf("tri (0,0,0)"))).toEqual({ line: 6, col: 7 });
+    // Spanned on the later `tri` as before, naming the second on its line, not the first.
+    expect(spanned(src)).toEqual([["E_TERRAIN_OVERLAP", "tri (5100,100,0) (9900,100,0) (5100,4900,0)", 148, 191]]);
+    const [d] = diagnosticsOf(src);
+    expect(d!.message).toBe("This `tri` overlaps the one on line 6, column 41: the ground would have two heights");
+    // The `col` a machine reads off the named face's own report is the column the message names.
+    const other = terrainOf(src)!.tris[1]!;
+    expect([other.line, other.col]).toEqual([line, col]);
+    expect(diagnosticToJson(src, { ...d!, span: other.span })).toMatchObject({ line, col });
   });
 
   it("controls: a shared edge, a shared corner and a corner on another's corner are one surface", () => {
@@ -254,7 +276,7 @@ suite("terrain: past the diagnostic cap no report is built, and nothing shown ch
         out.push({
           severity: "error",
           code: "E_TERRAIN_OVERLAP",
-          message: `This \`tri\` and the one on line ${tris[i]!.line} meet at a T-junction: a corner inside the other's edge`,
+          message: `This \`tri\` and the one on line ${tris[i]!.line}, column ${tris[i]!.col} meet at a T-junction: a corner inside the other's edge`,
           span: tris[k]!.span,
         });
     return out;
@@ -269,11 +291,12 @@ suite("terrain: past the diagnostic cap no report is built, and nothing shown ch
     const src = single(fan(60));
     expect(everyReport(src)).toHaveLength(1770);
     expect(built(src)).toBe(MAX_DIAGNOSTICS + 1);
-    // Two `tri` to a line: pairs that read alike (a plan of several storeys shows them once) are held
-    // in a second selection, so at most twice as many are built.
+    // Two `tri` to a line: each report still names its other `tri` by column, so no two read alike
+    // and a plan of several storeys shows every one; no second selection is held.
     const paired = single(fan(60, 2));
-    expect(built(paired)).toBeGreaterThan(MAX_DIAGNOSTICS + 1);
-    expect(built(paired)).toBeLessThanOrEqual(2 * (MAX_DIAGNOSTICS + 1));
+    const messages = everyReport(paired).map((d) => `${d.span!.start} ${d.message}`);
+    expect(new Set(messages).size).toBe(1770);
+    expect(built(paired)).toBe(MAX_DIAGNOSTICS + 1);
     // Under the cap, every report is built.
     expect(built(single(fan(30)))).toBe(435);
   });
@@ -460,7 +483,7 @@ suite("terrain: the order lines and corners are written in changes nothing found
         .sort()
         .join(" ");
     const at = (start: number) => t.tris.find((x) => x.span.start <= start && start < x.span.end)!;
-    const onLine = (line: number) => t.tris.find((x) => x.line === line)!;
+    const named = (line: number, col: number) => t.tris.find((x) => x.line === line && x.col === col)!;
     const found: string[] = [];
     const heights = new Set<string>();
     for (const d of diagnosticsOf(src)) {
@@ -470,7 +493,8 @@ suite("terrain: the order lines and corners are written in changes nothing found
         const p = at(start).pts.find((q) => q.span.start === start)!;
         heights.add(`two heights at ${p.x},${p.y}`);
       } else if (d.code === "E_TERRAIN_OVERLAP") {
-        const other = onLine(Number(/on line (\d+)/.exec(d.message)![1]));
+        const [, line, col] = /on line (\d+), column (\d+)/.exec(d.message)!;
+        const other = named(Number(line), Number(col));
         const kind = d.message.includes("T-junction") ? "T-junction" : "overlap";
         found.push(`${kind} ${[key(at(start)), key(other)].sort().join(" | ")}`);
       }
