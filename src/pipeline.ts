@@ -38,6 +38,7 @@ import type { Diagnostic } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
 import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
+import { withoutTerrainMissOnError } from "./terrain.js";
 
 /** Project a span-carrying diagnostic onto the legacy `{message, line, col}` shape. */
 function toLegacy(source: string, d: Diagnostic): CompileError {
@@ -161,7 +162,8 @@ export function compileUncachedWithoutErrorCard(
     if (over) all.push(over);
   }
   // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
-  const diagnostics = capDiagnostics(all, source.length);
+  // A terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
+  const diagnostics = capDiagnostics(withoutTerrainMissOnError(all), source.length);
 
   const errs = diagnostics.filter((d) => d.severity === "error");
   const errors = errs.map((d) => toLegacy(source, d));

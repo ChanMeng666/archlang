@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import type { SiteTerrain, TerrainTri } from "../src/ast.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { compile, describe, lint } from "../src/index.js";
+import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { siteBlock } from "../src/site-block.js";
@@ -218,6 +218,24 @@ suite("the #1106 garage (design § 6)", () => {
       expect(diagnosticsOf(plan("(100,100) (200,100)"))).toEqual([]);
     }
   });
+
+  it("a parse error that drops the wall on the survey withholds the warning too (RM9.112)", () => {
+    // The missing comma is an `E_PARSE` that drops wall a before the resolver runs, so the resolver
+    // sees only wall b, off the survey; the warning would be that error's knock-on. Every route that
+    // reports diagnostics withholds it: `compile()`, and `resolvePlan()` under `describe`/`lint`.
+    const site = "  site {\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,4000,0)\n    }\n  }\n";
+    const a = "  wall id=a exterior thickness 100 { (100,100) (200 100) }";
+    const b = "  wall id=b exterior thickness 100 { (90000,100) (90200,100) }";
+    const one = `plan "P" {\n  units mm\n${site}${a}\n${b}\n}\n`;
+    const e = b.replace("id=b", "id=e");
+    const two = `plan "P" {\n  units mm\n${site}  level 1 {\n  ${a}\n  ${b}\n  }\n  level 2 {\n  ${e}\n  }\n}\n`;
+    for (const src of [one, two]) {
+      expect(diagnosticsOf(src).map((d) => d.code)).toEqual(["E_PARSE"]);
+      expect(resolvePlan(src).diagnostics.map((d) => d.code)).toEqual(["E_PARSE"]);
+      // The control: with the comma, wall a stands on the survey and nothing is reported.
+      expect(diagnosticsOf(src.replace("(200 100)", "(200,100)"))).toEqual([]);
+    }
+  });
 });
 
 suite("the ridge, the rounding and the gate", () => {
@@ -270,6 +288,23 @@ suite("the ridge, the rounding and the gate", () => {
     for (const src of [refused, overlapping]) expect(JSON.stringify(describe(src))).not.toMatch(/ground_|embedment/);
     // Control: the sound terrain, with the same wall off it, does warn.
     expect(diagnosticsOf(sited(RIDGE, wall)).map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
+  });
+
+  it("a closed wall that writes its first point again at its end, once or more, reports it once (RM9.112)", () => {
+    // On z = 0.4·x + 0.2·y the four corners stand at 600, 1400, 1600 and 800.
+    const plane = ["(0,0,0) (10000,0,4000) (10000,10000,6000)", "(0,0,0) (10000,10000,6000) (0,10000,2000)"];
+    const ring = "(1000,1000) (3000,1000) (3000,2000) (1000,2000)";
+    for (const copies of [0, 1, 2, 3]) {
+      const src = sited(plane, `  wall id=c exterior thickness 200 { ${ring}${" (1000,1000)".repeat(copies)} close }`);
+      expect(diagnosticsOf(src)).toEqual([]);
+      expect(rowOf(src, "c")).toEqual({
+        id: "c",
+        height: 3000,
+        ground_at: [600, 1400, 1600, 800],
+        ground_max: 1600,
+        embedment: 1600,
+      });
+    }
   });
 
   it("a demolished wall is reported as drawn, with its ground", () => {
