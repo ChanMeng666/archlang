@@ -134,7 +134,14 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // Four bench `OPENING_HEAVY` plans on a sheet (1,600 walls, 2,400 tagged openings, 4,000 elements of
   // the 5,000 allowed) count 338,000 and 265,625.
   it("an ordinary plan near the element cap stays under both caps", () => {
-    const spec = Object.fromEntries(Object.entries(OPENING_HEAVY).map(([k, v]) => [k, v * 4])) as typeof OPENING_HEAVY;
+    const o = OPENING_HEAVY;
+    const spec = {
+      walls: o.walls * 4,
+      rooms: o.rooms * 4,
+      doors: o.doors * 4,
+      windows: o.windows * 4,
+      furniture: o.furniture * 4,
+    };
     const src = genPlan(spec).replace("\n  units mm\n", "\n  units mm\n  paper A0 landscape\n  schedule openings\n");
     const w = compileWork(src);
     expect(w.openingTagTests, "no opening was tagged").toBeGreaterThan(0);
