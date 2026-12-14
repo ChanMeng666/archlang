@@ -229,7 +229,7 @@ export function compileUncachedWithoutErrorCard(
     const { count, level } = metered.signal;
     all.push({
       severity: "error",
-      message: `${count ? "Placing the opening tags" : "Joining the walls"}${level === undefined ? "" : ` of level ${level}`} takes more than ${count ? `${MAX_TAG_TESTS} tests` : `${MAX_JOINERY_WORK} units of work`}, the most one storey may take; split the storey, or draw fewer ${count ? "tagged openings" : "walls"} over one another`,
+      message: `${count ? "Placing the opening tags" : "Joining the walls"}${level === undefined ? "" : ` of level ${level}`} takes more than ${count ? `${MAX_TAG_TESTS} tests` : `${MAX_JOINERY_WORK} units of work`}, the most one storey may take; split the storey, ${count ? "or draw fewer tagged openings over one another" : "draw fewer walls over one another, or draw a long curved wall as an `arc` or with fewer points"}`,
       code: "E_DRAWING_LIMIT",
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
       ...(level === undefined ? {} : { level }),

@@ -39,7 +39,7 @@ const pile = (n: number, points: number): string => {
   return lines.join("\n");
 };
 
-/** One wall zig-zagging through `n` points: every probe winds the whole band, so the work grows as n². */
+/** One wall traced through `n` points (zig-zagging here; any shape costs about the same): every probe winds the whole band, so the work grows as n². */
 const zigzag = (n: number): string =>
   `  wall partition thickness 100 { ${Array.from({ length: n }, (_, i) => `(${i * 100},${(i % 2) * 10})`).join(" ")} }`;
 
@@ -86,6 +86,16 @@ const comb = (bays: number): string =>
     "}",
   ].join("\n");
 
+/** As `test/window-opening-fix-charge.test.ts` builds it: 300 looped off-wall windows, the corpus's most joinery. */
+const offWall300 = (): string =>
+  [
+    'plan "P" {',
+    "  units mm",
+    "  wall exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }",
+    "  for i in 0..300 { window at (3000 + i, 3000) width 900 }",
+    "}",
+  ].join("\n");
+
 /** As `test/sheet-annotations.test.ts` builds it: 900 windows on a 6 m wall, tagged on an A3 sheet. */
 const crowded900 = (): string =>
   [
@@ -115,9 +125,10 @@ const refusals = (src: string, opts: object = {}) =>
 
 suite("the drawing's meter (card RM9.123 (c))", () => {
   // Measured over the whole corpus, the tests' own plans included, the largest storey counts 2,458,404
-  // units of joinery (a test's 300 looped off-wall openings) and 295,996 tag tests (the 900 crowded
-  // windows below, reissued at A4 1:5; 207,590 on the A3 sheet this builds); this re-reads every corpus `.arch` file, the work-count table's plans and the
-  // heaviest plans the tests build, so a charge that grows past a tenth of a cap shows here.
+  // units of joinery (`offWall300` above) and 295,996 tag tests (the 900 crowded windows above,
+  // reissued at A4 1:5; 207,590 on the A3 sheet this builds). This re-reads every corpus `.arch` file,
+  // the work-count table's plans and both of those plans, so a charge that grows past a tenth of a cap
+  // shows here.
   it("each cap is at least ten times the largest count of the corpus", () => {
     let joinery = 0;
     let tags = 0;
@@ -130,9 +141,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     for (const p of workCountPlans()) joinery = Math.max(joinery, most(p.src, 0, p.world));
     expect(joinery, "no corpus plan joins walls").toBeGreaterThan(0);
     expect(tags, "no corpus plan tags an opening").toBeGreaterThan(0);
-    joinery = Math.max(joinery, most(comb(200), 0));
+    joinery = Math.max(joinery, most(comb(200), 0), most(offWall300(), 0));
     tags = Math.max(tags, most(crowded900(), 1));
-    expect(joinery).toBeGreaterThan(2_000_000);
+    expect(joinery).toBeGreaterThanOrEqual(2_458_404);
     expect(tags).toBeGreaterThan(200_000);
     expect(MAX_JOINERY_WORK).toBeGreaterThanOrEqual(10 * joinery);
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
@@ -187,7 +198,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(over).toHaveLength(1);
     expect(over[0]!.level).toBe(1);
     expect(over[0]!.message).toBe(
-      `Joining the walls of level 1 takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over one another`,
+      `Joining the walls of level 1 takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another, or draw a long curved wall as an \`arc\` or with fewer points`,
     );
     expect(over[0]!.span).toEqual(parse(src, BUILTIN_REGISTRY).plan!.headerSpan);
   }, 120_000);

@@ -859,11 +859,13 @@ while i < COUNT {
   While it draws, `compile` also counts, each storey on its own and before the work, what
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
   of an edge near a probe; each edge a containment test walks is an eighth of one, each edge
-  indexed and each group of coincident edges read forty), and placing the opening tags on a
-  sheet, at most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
+  indexed and each group of coincident edges read forty), and placing the opening tags, at
+  most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
   shipped examples and the tests' plans; past either, the storey is `E_DRAWING_LIMIT` at the plan
   header, naming the storey, and nothing is drawn. Only constructed inputs reach them: walls stacked
-  a millimetre apart by the hundred, or hundreds of windows at one spot.
+  a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
+  grows with the points, whatever the shape; draw a long curved wall as an `arc`), or hundreds of
+  windows at one spot.
   `describe` and `lint` draw nothing and are held by none of these. The largest shipped
   example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
   tower of 200 flats a floor is estimated at about 108,000.
