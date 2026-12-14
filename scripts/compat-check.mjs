@@ -727,11 +727,20 @@ function subsumes(sub, sup, extraOk) {
   );
 }
 
+function isSingleObject(s) {
+  return s.startsWith("{") && s.endsWith("}") && splitTop(s, "&").length === 1 && splitTop(s, "|").length === 1;
+}
+
 function arraySubsumes(sub, sup, extraOk) {
   // An element is parenthesised, one bare word, or an inline object type (`{a: T;}[]`, which the
   // checker prints without parentheses), so a member added to an array's object element is judged
   // field by field like any object, in the same variance.
-  const el = (s) => /^(readonly )?(?:\((.+)\)|([^\s|()]+)|(\{.*\}))\[\]$/.exec(s);
+  // The object branch must be ONE inline object: `{a: T;} & {b: U;}[]` is an intersection with an array,
+  // and `\{.*\}` alone would swallow it as an array of an element spanning `} & {`.
+  const el = (s) => {
+    const m = /^(readonly )?(?:\((.+)\)|([^\s|()]+)|(\{.*\}))\[\]$/.exec(s);
+    return m?.[4] !== undefined && !isSingleObject(m[4]) ? null : m;
+  };
   const a = el(sub);
   const b = el(sup);
   return !!a && !!b && (a[1] ?? "") === (b[1] ?? "") && subsumes(a[2] ?? a[3] ?? a[4], b[2] ?? b[3] ?? b[4], extraOk);
