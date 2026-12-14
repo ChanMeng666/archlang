@@ -689,8 +689,6 @@ function round3(r: Ratio): number {
   return Number(q) / 1000;
 }
 
-const TERRAIN_MISSES_PLAN = "W_TERRAIN_MISSES_PLAN";
-
 /**
  * A compile's or an analysis's whole diagnostic list less `W_TERRAIN_MISSES_PLAN` when the list holds
  * any error (RM9.112): the resolver already withholds it on a resolve error, but cannot see a parse
@@ -699,8 +697,8 @@ const TERRAIN_MISSES_PLAN = "W_TERRAIN_MISSES_PLAN";
  * stages that built it already bounded.
  */
 export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
-  if (!ds.some((d) => d.code === TERRAIN_MISSES_PLAN) || !ds.some((d) => d.severity === "error")) return ds;
-  return ds.filter((d) => d.code !== TERRAIN_MISSES_PLAN);
+  if (!ds.some((d) => d.code === "W_TERRAIN_MISSES_PLAN") || !ds.some((d) => d.severity === "error")) return ds;
+  return ds.filter((d) => d.code !== "W_TERRAIN_MISSES_PLAN");
 }
 
 /**
@@ -725,7 +723,7 @@ export function terrainMissesPlan(
   chargeSteps(DIAGNOSTIC_STEPS);
   return {
     severity: "warning",
-    code: TERRAIN_MISSES_PLAN,
+    code: "W_TERRAIN_MISSES_PLAN",
     message:
       "No point of any wall lies on this `terrain`: are its coordinates still in metres, or is y not turned to point down the page?",
     span,
