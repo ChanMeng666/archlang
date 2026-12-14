@@ -106,13 +106,43 @@ suite("floor boards — reading and printing", () => {
     expect(format(out)).toBe(out);
   });
 
-  it.each(["x", "y"])("keeps the parentheses around an angle held in a variable named `%s`", (name) => {
-    const src = `plan "p" {\n  units mm\n  let ${name} = 45\n  room id=a at (0,0) size 4000x3000 floor boards 240x7000 along (${name})\n}\n`;
+  // Each row: the `let`s, the board clause as written, and the clause `arch fmt` must print.
+  it.each([
+    ["let x = 45", "240x7000 along (x)", "240x7000 along (x)"],
+    ["let y = 45", "240x7000 along (y)", "240x7000 along (y)"],
+    ["let y = 45", "240x7000 along (y + 0)", "240x7000 along (y + 0)"],
+    ["let x = 30", "240x7000 along (x * 1)", "240x7000 along (x * 1)"],
+    ["let y = 45", "240x7000 along (y - 15)", "240x7000 along (y - 15)"],
+    ["let x = [30]", "240x7000 along (x[0])", "240x7000 along (x[0])"],
+    ["let y = 30", "240x7000 along (y * 1) origin (0,0)", "240x7000 along (y * 1) origin (0, 0)"],
+    ["let a = 30", "240x7000 along a", "240x7000 along (a)"],
+  ])("keeps an angle expression in parentheses (%s, along %s)", (lets, clause, printed) => {
+    const src = `plan "p" {\n  units mm\n  ${lets}\n  room id=a at (0,0) size 4000x3000 floor boards ${clause}\n}\n`;
     expect(codes(src)).toEqual([]);
     const out = format(src);
-    expect(out).toContain(`floor boards 240x7000 along (${name})`);
+    expect(out).toContain(`floor boards ${printed}`);
+    expect(codes(out)).toEqual([]);
     expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
-    expect(compile(out, { noCache: true }).svg).toContain("boards-w240-j0-a45-");
+    expect(format(out)).toBe(out);
+  });
+
+  it("keeps an angle held in `y` at its angle, not the axis", () => {
+    const src = `plan "p" {\n  units mm\n  let y = 45\n  room id=a at (0,0) size 4000x3000 floor boards 240x7000 along (y)\n}\n`;
+    expect(compile(format(src), { noCache: true }).svg).toContain("boards-w240-j0-a45-");
+  });
+
+  it.each([
+    ["let BW = 240", "(+240) x 7000"],
+    ["let BW = 240", "(+BW) x 7000"],
+    ["let BW = 240", "([240, 300][0]) x 7000"],
+    ["let BW = 240", "(max(200, BW)) x 7000"],
+  ])("keeps a width that is not a plain number in parentheses (%s, %s)", (lets, size) => {
+    const src = `plan "p" {\n  units mm\n  ${lets}\n  room id=a at (0,0) size 4000x3000 floor boards ${size}\n}\n`;
+    expect(codes(src)).toEqual([]);
+    const out = format(src);
+    expect(out).toMatch(/floor boards \(.+\) x 7000/);
+    expect(codes(out)).toEqual([]);
+    expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
     expect(format(out)).toBe(out);
   });
 

@@ -56,25 +56,25 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
 }
 
 /**
- * A board size, with a width that begins with a name kept in parentheses (`floor boards (BW) x 7000`),
- * so the printed size reads back as the size. The parser takes a leading name as the size only when
- * it is no clause word, no statement keyword of the registry in use and no assignment
- * (`boardsSizeAt`, `src/elements/room.ts`); a parenthesised width always reads back, whatever the
- * registry, so the printer never has to guess which names those are.
+ * A board size, with any width that is not a plain number kept in parentheses
+ * (`floor boards (BW) x 7000`), so the printed size reads back as the size. The parser takes a size
+ * only from a number, `(`, `-` or a name that is no clause word, no statement keyword of the registry
+ * in use and no assignment (`boardsSizeAt`, `src/elements/room.ts`); a parenthesised width always
+ * reads back, whatever its first token and whatever the registry.
  */
 function boardsSizeStr(size: { w: Expr; h: Expr }): string {
-  if (!/^[A-Za-z_]/.test(exprStr(size.w))) return sizeStr(size);
+  if (size.w.t === "num") return sizeStr(size);
   return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
 }
 
 /**
- * A board `along`: the axis word, or an angle; an angle that prints as a bare `x` or `y` (a variable
- * so named) keeps its parentheses, or it would read back as the axis.
+ * A board `along`: the axis word or a plain number bare, any other angle in parentheses. The parser
+ * reads a leading `x` or `y` as the axis (`along (y - 15)` printed bare would read as `along y`), so
+ * an expression never prints bare.
  */
 function boardsAlongStr(along: Expr | "x" | "y"): string {
   if (typeof along === "string") return along;
-  const text = exprStr(along);
-  return text === "x" || text === "y" ? `(${text})` : text;
+  return along.t === "num" ? exprStr(along) : `(${exprStr(along)})`;
 }
 
 /**
