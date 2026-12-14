@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.74.1] - 2026-12-14
 
-Nothing is breaking in the library API or the command line, and no plan that compiled before stops compiling (`node scripts/compat-check.mjs` against 1.74.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive). No new statement (sheet-level or other), keyword or code: the catalogue stays at 297 codes and the 686 exports of `src/index.ts` are unchanged. This release moves a shown route's label off walls and names, draws the ground and legend patterns in the PDF, fixes a `retaining` wall's soil fill on long, flat arcs, corrects the stated direction of a default `arc`, and names the placed instance in an `E_STEP_LIMIT` raised inside a component. The playground's knobs take exact values and show the area change, and the playground counts first edits and visits from the links ArchLang posts, as its privacy page describes.
+Nothing is breaking in the library API or the command line (`node scripts/compat-check.mjs` against 1.74.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive), and no plan that compiled before stops compiling, except one with `retaining` walls near the drawing or step budget: a soil band now counts each point of its fill toward the drawing budget, and each extra chord on a long, flat arc toward the step budget, so such a plan can now end in `E_DRAWING_LIMIT` or `E_STEP_LIMIT`. No new statement (sheet-level or other), keyword or code: the catalogue stays at 297 codes and the 686 exports of `src/index.ts` are unchanged. This release moves a shown route's label off walls and names, draws the ground and legend patterns in the PDF, fixes a `retaining` wall's soil fill on long, flat arcs, corrects the stated direction of a default `arc`, and names the placed instance in an `E_STEP_LIMIT` raised inside a component. The playground's knobs take exact values and show the area change, and the playground counts first edits and can count visits from links ArchLang posts, as its privacy page describes.
 
 ### Added
 
@@ -28,17 +28,17 @@ Nothing is breaking in the library API or the command line, and no plan that com
   with only where that source came from: `example`, `share` or `blank`. Each is sent at most once a
   page load, carries no link, link token or id, and stores nothing in the browser. Undo, Redo and a
   document the page sets (a plan picked, a knob let go, Format, Finish, Repair or a fix) are not
-  typed changes, and such a document set after a typed change takes it back. The Worker accepts an `example_open` name only from the list of bundled plan names. The
-  privacy page describes both, and that Cloudflare Analytics Engine records when each of the
-  playground's counts arrives.
-- `https://playground.archlang.uk/api/r/<name>` counts a visit from a link ArchLang posts, then
-  redirects (card RM9.118). A name on a fixed list in the repository (`playground/worker/landing-refs.ts`)
-  is counted with the day and a guess at whether a person or a program followed it, into a new
-  Analytics Engine dataset, and leads to its one page on archlang.uk or playground.archlang.uk; any
-  other name is not counted and leads to `https://archlang.uk/`. Nothing in the request chooses the
-  destination. A `HEAD` request, a browser sending Global Privacy Control or Do Not Track, and an
-  address over a rate limit get the same redirect and are not counted. A count holds no IP address,
-  cookie, user agent, referring page or id. The privacy page has a new section, "Links we post".
+  typed changes, and such a document set after a typed change takes it back. The Worker accepts an
+  `example_open` name only from the list of bundled plan names. The privacy page describes both,
+  and that Cloudflare Analytics Engine records when each of the playground's counts arrives.
+- `https://playground.archlang.uk/api/r/<name>` can count a visit from a link ArchLang posts, then
+  redirects (card RM9.118). A name on a fixed list in the repository is counted with the day and
+  a guess at whether a person or a program followed it, into a new Analytics Engine dataset, and
+  leads to its one page on archlang.uk or playground.archlang.uk; any other name is not counted and
+  leads to `https://archlang.uk/`. Nothing in the request chooses the destination. A `HEAD`
+  request, a browser sending Global Privacy Control or Do Not Track, and an address over a rate
+  limit get the same redirect and are not counted. A count holds no IP address, cookie, user agent,
+  referring page or id. The privacy page has a new section, "Links we post".
 
 ### Changed
 
@@ -55,12 +55,14 @@ Nothing is breaking in the library API or the command line, and no plan that com
 ### Fixed
 
 - The PDF now draws the ground and legend patterns the SVG draws (card RM9.114 (2), from the
-  report on #1383). At 1:500 the `paving`, `poche` and `tarmac` legend swatches printed as one
-  flat colour each, the poché base, and every ground surface as its bare tint, so the bays and the
-  aisle of a car park were the same colour. An `outdoor` surface's pattern and every legend swatch
-  are now PDF tiling patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen,
-  turn and swatch framing, stopped short of the labels in a surface as the SVG's knock-out stops
-  it. Walls and a room's `floor` keep their flat fill. Only the PDF of a plan with an `outdoor`
+  report on #1383). At every scale the `paving`, `poche` and `tarmac` legend swatches printed as
+  one flat colour each, the poché base, and every ground surface as its bare tint; at 1:500, where
+  it was reported, the bays and the aisle of a car park were the same colour. An `outdoor`
+  surface's pattern, a `retaining` wall's soil band and every legend swatch are now PDF tiling
+  patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen, turn and swatch
+  framing, stopped short of the labels in a surface as the SVG's knock-out stops it, so the PDF
+  now draws a soil band's `soil` pattern as the SVG does. Walls and a room's `floor` keep their
+  flat fill. Only the PDF of a plan with an `outdoor`
   surface, a `retaining` band or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
 - `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
   reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
@@ -71,7 +73,10 @@ Nothing is breaking in the library API or the command line, and no plan that com
   100 m and thickness 200, 57 mm at radius 50 m and thickness 100); it now takes enough chords that
   none sags more than half a thickness, up to 4096 an arc. Arcs of ordinary radius draw exactly as
   before. A `status demolish` wall, which draws no band, no longer counts one toward the drawing
-  budget or the range check.
+  budget or the range check. A band now counts each point of its fill toward the drawing budget
+  (it counted two units an edge), and each chord a long, flat arc takes beyond the usual 7.5° ones
+  toward the step budget, which `describe()` and `lint()` pay too, so a plan with `retaining`
+  walls near either limit can now exceed it (`E_DRAWING_LIMIT`, `E_STEP_LIMIT`).
 - An `E_STEP_LIMIT` raised inside a placed component, while testing overlapping rooms or computing a
   `retaining` wall's soil band, now names the instance and component and points to its `place`
   line, as the component's other diagnostics do (card RM9.116 (3)).
