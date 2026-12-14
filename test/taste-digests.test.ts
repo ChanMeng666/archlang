@@ -421,7 +421,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 40d6ca43)
   ["9374a97402624f6dce7b6255fe4fc7fab8803839c17015e3a3fee2c30ff6af47", "generic", "examples/one-room.arch"],
   // RM9.21 (was 8df92ca4)
-  ["b7592fc1eb0e1a77d12616b618b58cf1b0a47ef3f9efa872bc3644ea9c03a247", "generic", "examples/parametric.arch"], // RM9.41 (was 9ef5d777): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+  ["9ef5d7772ebbb14bf47105fc552e6ba8b70b4daf66178785be3c0bcde23338bd", "generic", "examples/parametric.arch"], // RM9.41 (was 9ef5d777): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was b7592fc1): the example declares `paper A4 landscape`
   // RM9.21 (was d97f27e0)
   ["9d10fc25f84e7cfee68429cc4febf57c86709c2967bd4a53eb1c5703fc3bc8bf", "generic", "examples/practice-office.arch"],
   // RM9.21 (was d1802018)
@@ -1962,7 +1962,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 0eef3566)
   [
-    "d976f4aa0517e8257a20ddf16ab364113c58352e5ec373b46b206203fd006170", // RM9.41 (was 75ebe1ac): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "75ebe1ac1b71b4db847e2f2066b45c8a34fd063aeab932ed7e7e664e38d4a4a6", // RM9.41 (was 75ebe1ac): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was d976f4aa): the example declares `paper A4 landscape`
     "cn-residential-advisory",
     "examples/parametric.arch",
   ],
@@ -3558,7 +3558,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 77b7eb09)
   [
-    "d99da656025b5dfdeeeb9e5194a133bea4e87cfb6a96d0dde64d97543550ccda", // RM9.41 (was a813a81b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "a813a81b75e75c3bbfb4cee5ae4e98d2049a5ab37c41bf1a0793cf7881abddf4", // RM9.41 (was a813a81b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was d99da656): the example declares `paper A4 landscape`
     "us-residential-advisory",
     "examples/parametric.arch",
   ],
