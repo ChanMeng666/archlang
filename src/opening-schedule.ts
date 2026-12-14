@@ -55,6 +55,7 @@
  * out; numbers print through {@link fmt2}.
  */
 
+import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } from "./ir.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
@@ -765,7 +766,7 @@ export function openingTagFrames(
     // A nominal position depends on earlier tags. Rebuild the storey's reservations
     // once if the drawing's opening order differs from the geometry probe's.
     if (sheet && nominalFrames?.[out.length]?.id !== o.id)
-      nominalFrames = openingTagFrames(elements, sizes, derivedWallsOf, widthText);
+      nominalFrames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work });
     const nominal = nominalFrames?.[out.length];
     const frame =
       nominal ??
@@ -795,11 +796,16 @@ export function openingTagNodes(
   widthText?: SheetText,
   paper?: { bounds: Bounds; frames?: readonly TagFrame[] },
 ): SceneNode[] {
+  // The drawing's placements are charged to its meter (`src/draw-meter.ts`) before each test.
+  const work = { charge: (n: number) => chargeDraw(1, n) };
   const sheet =
     widthText && paper
-      ? { bounds: paper.bounds, frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText) }
+      ? {
+          bounds: paper.bounds,
+          frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work }),
+        }
       : undefined;
-  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet });
+  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet, work });
   const out: SceneNode[] = [];
   for (const { at, hw, hh, value, circle } of frames) {
     out.push({

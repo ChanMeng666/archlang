@@ -62,6 +62,7 @@ import { pointInPolygon, polygonSignedArea2, rectRing } from "../geometry/polygo
 import type { RRoom, RVoid, RWall, ResolvedPlan } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { joinWallSet } from "../wall-lowering.js";
+import { drawStorey } from "../draw-meter.js";
 import type { Point3 } from "./camera.js";
 
 /** What a face is made of, which decides its layer and its paint. */
@@ -269,6 +270,8 @@ function extrudeFloors(st: Storey, out: Face[]): void {
 export function facesOf(storeys: readonly Storey[]): Face[] {
   const out: Face[] = [];
   for (const st of storeys) {
+    // Each storey counts against its own caps on the drawing's meter.
+    drawStorey(st.ir.level);
     extrudeFloors(st, out);
     extrudeWalls(st, out);
   }
