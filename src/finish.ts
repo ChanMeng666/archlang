@@ -365,7 +365,9 @@ const tagLimitNote = (plan: Pick<PlanNode, "paper" | "scale" | "paperSpan" | "sc
   const missing = [...(plan.paper ? [] : ["`paper`"]), ...(plan.scale !== undefined ? [] : ["`scale`"])];
   const span = plan.paperSpan ?? plan.scaleSpan;
   const added =
-    missing.length === 0 ? "nothing was added" : `${missing.join(" and ")} ${missing.length === 1 ? "was" : "were"} not added`;
+    missing.length === 0
+      ? "nothing was added"
+      : `${missing.join(" and ")} ${missing.length === 1 ? "was" : "were"} not added`;
   return {
     stage: "sheet",
     statement: "paper",
