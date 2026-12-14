@@ -10,7 +10,38 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: Room stamps read the two-decimal net figure and retain unchanged outline bytes (f273759c8).
+ * Taken: RM-D228 W_SCALE_WITHOUT_PAPER hint wording (RM9.124 item 4, PR A, review round 1), measured on 343a67d52 (main e955899de merged) plus the hint edit. Only the catalogue hint in `validate --json` moved (its `fix` and `next.hint`), proved per row by substituting the hint in the old payload. The generator records row history here:
+ * examples/garden-loft.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 2d780735).
+ * examples/hexagon-pavilion.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 686d02a6).
+ * examples/imports.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 51b6ba20).
+ * examples/parametric.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was fdbf3886).
+ * examples/relational.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 8416a1b6).
+ * examples/remodel.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 32bd0b71).
+ * examples/studio.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was b2c77b3e).
+ * examples/themed.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 9ae5d4e2).
+ * examples/two-bed.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 9b02b42a).
+ * eval/goldens/accessible-bath.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 497da948).
+ * eval/goldens/accessible-flat.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 5004f005).
+ * eval/goldens/against-wall-bath.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was fda3f16a).
+ * eval/goldens/bungalow.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 5214638a).
+ * eval/goldens/compact-studio.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was b6e900a2).
+ * eval/goldens/core-and-shell.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was c3e31625).
+ * eval/goldens/dims-auto-cottage.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 7aa327e0).
+ * eval/goldens/galley-kitchen.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 4f1062fe).
+ * eval/goldens/l-shaped-flat.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was eff77d6c).
+ * eval/goldens/office.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was f3164e75).
+ * eval/goldens/open-plan-loft.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 93fa5588).
+ * eval/goldens/reception-suite.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 85f42fb8).
+ * eval/goldens/relational-studio.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 70731eb1).
+ * eval/goldens/scripting-units.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 86364240).
+ * eval/goldens/sized-bedrooms.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 58a4d133).
+ * eval/goldens/sized-kitchen-flat.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was b69b6412).
+ * eval/goldens/sized-office-mix.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 666dc178).
+ * eval/goldens/sized-wet-room.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was e437fca3).
+ * eval/goldens/three-bed-2bath.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 40f55b3e).
+ * eval/goldens/two-bath-flat.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was 955af54d).
+ * eval/goldens/two-bed-hall.arch — RM-D228: W_SCALE_WITHOUT_PAPER hint wording (was b41cd4f4).
+ * Earlier: Room stamps read the two-decimal net figure and retain unchanged outline bytes (f273759c8).
  * Re-measured on 8fffbe022 against 8b25831f1. The generator records row history here:
  * examples/aquarium.arch — RM9.45 round 4: half-up net rounding (was 8e2a9782).
  * examples/clinic.arch — RM9.45 round 4: half-up net rounding (was 934fa02f).
@@ -101,12 +132,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-loft.arch",
-    "2d78073511fea913f1cd06c7d246cf706976d2c859847472dc9519da7f6f778d",
+    "ba3df0a6ce871d15cfe3406a032f1128771a6d1df3cc9f8d33b55ac07b8ad97d",
     580,
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "686d02a6cc6429fe6e3dbc41561e573b7a280638ccaf4cf660def2e0830c178d",
+    "f6ed96e8f0d507d98f57b2fa7da892ea592d87df3931fb4f58fe90b52f10b67c",
     1009,
   ],
   [
@@ -116,7 +147,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/imports.arch",
-    "51b6ba20655da42b386874e3bcfa580b0700935117c4ec83e9d4ec6aeb102996",
+    "9df70aa218e136e1e67363b07ce8e4c3dfaa18831df83a6870f3008ba966fbc9",
     335,
   ],
   [
@@ -161,7 +192,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/parametric.arch",
-    "fdbf3886935deb50a5d48641420b12ed43b13700558bc041dc5fdafb4448f765",
+    "dd9030f69e0ef456d964cdaaf5878e33bf093af6013cd5ab8358eff441e211d1",
     1015,
   ],
   [
@@ -171,12 +202,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/relational.arch",
-    "8416a1b6cba08da75027b94cb8ce6f6ee0f9cd36755c50312aab7308db96a5fa",
+    "b9de7eec97a2080d33ac3eedc2b5b449cc23917f4eb255458a680f8986d6f64c",
     1056,
   ],
   [
     "examples/remodel.arch",
-    "32bd0b7101f2925132524f390919f73df40083b4f7a8da0a7fa3150d7e64c560",
+    "c34bf05b5d42cdab8eec901c60e31138086d7b2f575bd31dbddec5342a5acdcb",
     1456,
   ],
   [
@@ -186,7 +217,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/studio.arch",
-    "b2c77b3e1a6d52fb7bd154f3f265f16ab0c445da31aafc2772d7c4e1b2340029",
+    "4609fc0c2c544cbdf378dbd54b548e1c5cc4618d2859e73fe1573ec6795d8081",
     498,
   ],
   [
@@ -196,7 +227,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/themed.arch",
-    "9ae5d4e233314b98166c1055a5fafaa02f3e94f007a1ceed30f28473a425b445",
+    "d69d056c8d41da81f422585506dfdebaafcb81e665935b4dd3d7f3283e798857",
     256,
   ],
   [
@@ -221,7 +252,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/two-bed.arch",
-    "9b02b42a59b70bfd82c82db7fce7acd36803764df52b9d03642637b4983389ba",
+    "a567ca991b37308f80ee4b4cbb887850f4fb2b4dffa36b41249fc2133338bc30",
     1458,
   ],
   [
@@ -231,17 +262,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/accessible-bath.arch",
-    "497da9488d1a44669e80459f9e4c6380edc0b22383bda421ad2855004a0d77aa",
+    "67101e5b65b411230fd856cca230a13a43ef266a3377e2cfb57905194f9dd8ba",
     286,
   ],
   [
     "eval/goldens/accessible-flat.arch",
-    "5004f005eba711dadf18fd50103e455b01cac7f1f891d35d39eb2d8cbdf1f240",
+    "132cab034a3be413f2d4ffc551f87a629fad135942be376211afdb20232cd08d",
     338,
   ],
   [
     "eval/goldens/against-wall-bath.arch",
-    "fda3f16a444aaad5f3813be306b3ec78746f29350e749315e954a4241d75600d",
+    "cc4aa7fb49f7f61a56bbda9d1267cbbcf4f4654295b9782949ad9021bd1f7eb4",
     276,
   ],
   [
@@ -256,77 +287,77 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "5214638aacfafe43a13010b01b5f4cbcd12428672a0ef99597437a83159abd1e",
+    "e96beadc1d9ca0aa99234467b514e01258e8ee7ab4ffe129e98a36223bdd1c4d",
     593,
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "b6e900a2c9b119abe1dedee7db8635dd23148c05e7960ec435c60f2a7f6f4c14",
+    "661e65e7c7c8f958d6e62c6d5d7d2539821ecd65269e3d017eb7902f8c0dccb3",
     312,
   ],
   [
     "eval/goldens/core-and-shell.arch",
-    "c3e31625ee82a42aed74876e9b5f7871f5e41e2828916e9f52e0cfcde4af88a4",
+    "a8ad34543054185b7c79ffab5d0ea6971acaa2b219d3034d89867893ee1f6c5e",
     412,
   ],
   [
     "eval/goldens/dims-auto-cottage.arch",
-    "7aa327e0996ecf97e2161756afc74f129975f53204cfc3c4060b8c085bbb3946",
+    "f6e6d17fce02f75e1c4584259191ebc9262e30cd9a7a679ed8036a03b1825f30",
     290,
   ],
   [
     "eval/goldens/galley-kitchen.arch",
-    "4f1062feb29f63ec798eaf5627f670d20d11a376688e8c6412f686714a877255",
+    "a4a0026267846bb4dac56de5b7b5955a5579717651074c7beae832babc47bc23",
     346,
   ],
   [
     "eval/goldens/l-shaped-flat.arch",
-    "eff77d6cb80e572cf7eac011049b12bcdeddf06ebb7ef8435d027f815e438194",
+    "c7a8a19ae28da50ac13c51c4a93256bdc192ddb5b3e787167ab9baae9c542959",
     335,
   ],
   [
     "eval/goldens/office.arch",
-    "f3164e75e4b9812d43861502ecfcfe36351c1df919f37492462e1b900c2de786",
+    "1e1936e46e729cdad4f6dbf519ac1311892653a8c79df2a41a7ee5eeecbb0b97",
     237,
   ],
   [
     "eval/goldens/open-plan-loft.arch",
-    "93fa5588473b4cb804a625486eea66833e1215662187119d4ab8748a959aba59",
+    "58103fca0603db4fb28f75656b380b36d97dcc08866189131365f862e8bdc06d",
     345,
   ],
   [
     "eval/goldens/reception-suite.arch",
-    "85f42fb8bf8b36e4f37f0caab968b014cc1cc3a4f709b258b147bb3fd7e879df",
+    "054053a5337855ea5be164bf54e3ebe18f4adfd7878c97c7463f4803486cfe01",
     503,
   ],
   [
     "eval/goldens/relational-studio.arch",
-    "70731eb1133b65d94acb074ae7279e3c00072765f9df4c022b9a1d07524cea0d",
+    "c635da6399163af14f3f15199c224456d2ff4b83571c13ef53293c01b21c5827",
     320,
   ],
   [
     "eval/goldens/scripting-units.arch",
-    "8636424024bb340d1e470e48ede40bd50ede3669a4643c0af4f4c7cb22a026a0",
+    "35f65de6987761534da1de06c80e0c14d1900e5c40c5ba85ef17a06577d89954",
     940,
   ],
   [
     "eval/goldens/sized-bedrooms.arch",
-    "58a4d13340cfa0b9c05e06804f97e002869c923546b9cffa6c18562cf61f4d96",
+    "5a8c19beea6b9cf1d17f87ec20d6ced371b510d6b60b45a8b2e15d966343287a",
     332,
   ],
   [
     "eval/goldens/sized-kitchen-flat.arch",
-    "b69b64120694085da1dac628e6575de9403dacd94b554b52da4f87853e84daea",
+    "c7386bd9214c44fbe299436fe5cb90d5ead7eadf956e213ad7fa9ae05842c7ad",
     324,
   ],
   [
     "eval/goldens/sized-office-mix.arch",
-    "666dc178755e07dc89cd6aaaafa2350566ef4006bd30ab842eba93bddd14fb60",
+    "11c6cb810de73986957d2ffc825ddd4506ca6f67c386ec3f2958cc9dff73cbf8",
     389,
   ],
   [
     "eval/goldens/sized-wet-room.arch",
-    "e437fca3b729ce0b7399c847e57f1c217a684b36cb1694027d789e3f18508871",
+    "0aae2edefa52592ce1fb713dfe89bdbf72b3fbb40a481a91266c2e1686e6110f",
     339,
   ],
   [
@@ -341,17 +372,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/three-bed-2bath.arch",
-    "40f55b3ea4c8fec6618cac42d140dced5b1cf0ce7dae068c98de6636c6e41b72",
+    "609dca58870168f7713545bc7e7a9876e7cf0b7dc0d9a64725cc0946de1184b6",
     656,
   ],
   [
     "eval/goldens/two-bath-flat.arch",
-    "955af54d862031de278a3cd11dfe2c6ac4d935b6e62bf4afbf45fd4fa6f317f5",
+    "bf8938bc49a730d1573114d52c8ae1335aa7f0c9e9a10fddb8e5c68ff96b9181",
     525,
   ],
   [
     "eval/goldens/two-bed-hall.arch",
-    "b41cd4f4186d983ddfae33b50034ec94b1c83d92bb7e07b0c280411087fcecb3",
+    "f5153c4c347ba5517bf9ff40dd09ccd48db7adea09eddca474d4059288260b06",
     460,
   ],
   [

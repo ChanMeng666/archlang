@@ -176,7 +176,7 @@ export const DRAFTING_ENTRIES = defineEntries({
   W_SCALE_WITHOUT_PAPER: w(
     "The declared scale has no paper size.",
     "Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.",
-    "Add `paper A3` to print at the declared scale, or use `archlang finish` to choose a sheet.",
+    "Add a `paper` size to print at the declared scale: `archlang finish --only sheet` adds the smallest sheet that holds the drawing at that scale (with any other sheet statement the plan lacks), while a fixed `paper A3` can overflow at a fine scale (`W_SCALE_OVERFLOW`). Or delete the `scale` line, which removes the title block's NOT TO SCALE row (and the block itself when that is its only row).",
     "scale 1:50\nroom at (0,0) size 4000x3000",
     "paper A3\nscale 1:50\nroom at (0,0) size 4000x3000",
   ),
