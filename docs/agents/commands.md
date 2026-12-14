@@ -123,8 +123,14 @@ job map is `ci.yml` itself: its header and each job's comment.
    members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
 Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
-anything into `main`, check for an open `train/*` PR (`gh pr list --search "head:train/"`) and do not move
-`main` under it: one train at a time across sessions. Never name an ordinary same-repo branch `train/…`.
+anything into `main`, check for an open `train/*` PR and do not move
+`main` under it (`--search "head:train/"` can miss a train opened minutes ago; run this, one line):
+
+```bash
+gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRefName|startswith("train/"))|.number]'
+```
+
+One train at a time across sessions. Never name an ordinary same-repo branch `train/…`.
 
 0. Tier the change by what it touches, not who wrote it: `node scripts/risk-tier.mjs` (highest path
    wins; renames count both paths; a path no rule names is medium). **Low** (internal prose):
