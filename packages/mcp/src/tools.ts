@@ -76,6 +76,15 @@ const newerCore = coreNamespace as Partial<
 >;
 
 /**
+ * The core's strict labelling (`strictDiagnostics`, the CLI's `--strict`): `W_ROOM_OVERLAP` an
+ * error. Read off the namespace, typed off the export rather than `Pick`ed, so the module loads and
+ * typechecks on a core older than it; such a core's overlap keeps its warning label, and `strict`
+ * still fails on it, as on any warning.
+ */
+type StrictLabel = (diags: Diagnostic[], strict?: boolean) => Diagnostic[];
+const strictLabel = (coreNamespace as unknown as { strictDiagnostics?: StrictLabel }).strictDiagnostics;
+
+/**
  * The `overprint` option of the installed core's `diagnosticToJson` (card AL6), `unknown` on a core
  * whose options have none. Typed off the option rather than by `Pick`ing the export, so this module
  * also typechecks against a core older than the export (a worktree whose core resolves to an older
@@ -754,9 +763,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: [],
         });
       const compiled = compile(source, { noCache: true });
-      const diagnostics = strict
-        ? compiled.diagnostics.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" as const } : d))
-        : compiled.diagnostics;
+      const diagnostics = strictLabel ? strictLabel(compiled.diagnostics, strict) : compiled.diagnostics;
       const lintDiags = lint(source);
       // As the CLI does: under `profile` its warnings are the ones reported; the default run still ranks `next`.
       const profileLint = profile !== undefined ? lint(source, { profile }) : undefined;

@@ -52,7 +52,7 @@ export type {
   Span,
   Severity,
 } from "./types.js";
-export { formatDiagnostic, offsetToLineCol } from "./diagnostics.js";
+export { formatDiagnostic, offsetToLineCol, strictDiagnostics } from "./diagnostics.js";
 // The remedy a diagnostic shows: its code's fix in the caller's table, or the root-first one when it
 // names a `cause` (RM9.4) — what the JSON, the CLI, the error cards and the playground panel show.
 export { diagnosticFix } from "./catalog-fix.js";

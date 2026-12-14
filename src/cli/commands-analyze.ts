@@ -27,6 +27,7 @@ import {
   nextDiagnostic,
   offsetToLineCol,
   parseLockList,
+  strictDiagnostics,
 } from "../index.js";
 import type {
   LockSpan,
@@ -98,7 +99,6 @@ import {
   makeNodeWorld,
   readInput,
   usageError,
-  strictDiagnostics,
   usageErrorFor,
   withSource,
 } from "./io.js";
