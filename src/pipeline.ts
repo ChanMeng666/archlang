@@ -147,7 +147,15 @@ export function compileUncachedWithoutErrorCard(
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
   const resolved = linked ? resolveAll(linked.plan, registry, world) : null;
-  const all: Diagnostic[] = [...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])];
+  // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
+  // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
+  // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
+  // pen, the drawing budget), do not suppress it, so both routes report the same.
+  const all: Diagnostic[] = withoutTerrainMissOnError([
+    ...parseDiags,
+    ...(linked?.diagnostics ?? []),
+    ...(resolved?.diagnostics ?? []),
+  ]);
   // A `lineWeight` that comes from the compile options is held to the drawn-pen rule the
   // source's is; only the compile draws, so only the compile checks it.
   const pen = plan && resolved ? apiLineWeightOutOfRange(plan, resolved, opts, runtime) : undefined;
@@ -162,8 +170,7 @@ export function compileUncachedWithoutErrorCard(
     if (over) all.push(over);
   }
   // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
-  // A terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
-  const diagnostics = capDiagnostics(withoutTerrainMissOnError(all), source.length);
+  const diagnostics = capDiagnostics(all, source.length);
 
   const errs = diagnostics.filter((d) => d.severity === "error");
   const errors = errs.map((d) => toLegacy(source, d));

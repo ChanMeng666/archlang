@@ -4158,7 +4158,7 @@ A terrain opens the `heights` block of `describe --json`, and every wall's row i
 `heights.walls[]` gains the ground under it, read on its centreline (the points as written, or
 as derived), in mm relative to ±0:
 
-- `ground_at`: the ground at each wall point, in order (a closed wall's first point once).
+- `ground_at`: the ground at each of the wall's points, in order. A closed wall's first point, written again at its start or end, is listed once, so index `i` is the `i`-th point listed, not the `i`-th written; a zero-length edge between two other points is still listed twice.
 - `ground_max`: the highest ground along the whole wall, at a point or where the wall crosses
   a triangle's edge. A wall on a slope can be in the ground in the middle and at grade at both
   ends, so this is not the larger of `ground_at`.
@@ -4175,8 +4175,8 @@ the `tri` lines. They are facts, not a structural check: no rule decides from th
 wall retains earth (that is the author's [`retaining`](#wall) mark). When the plan has walls
 but no point of any of them lies on the terrain, the compile warns
 [`W_TERRAIN_MISSES_PLAN`](error-codes.md#w_terrain_misses_plan): a survey still in metres, or
-with y pointing up the page. It is not reported when the plan already has an error, a parse
-error included, as that error may have dropped or moved the walls it would judge. Reading the
+with y pointing up the page. It is not reported when the plan already has a parse, import or resolve
+error, as that error may have dropped or moved the walls it would judge; an error only `compile()` adds, such as a pen from its options, leaves it. Reading the
 ground is charged to the step budget like the checks.
 
 ### The gate: heights are reported only when you write one
@@ -4659,8 +4659,8 @@ it would have raised, and the rest are still written. `dims auto all` steps down
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
 chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
 with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
-step budget. If that crosses it, no sheet is chosen: `paper` and `scale` are named in
-`unresolved` with `E_STEP_LIMIT`, and the rest are still written. Nothing is
+step budget. If that crosses it, no sheet is chosen: one `paper` note in
+`unresolved` with `E_STEP_LIMIT` says what was not added (it points at the `paper`, else the `scale`, you wrote), and the rest are still written. Nothing is
 changed only when no statement passes on its own. Running it twice changes nothing the second
 time. Like `archlang fix` it
 rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `--backup` and

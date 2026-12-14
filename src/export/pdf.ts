@@ -350,7 +350,7 @@ interface PatternCtx {
   /** Cells and their pdfkit pattern objects, by id and frame: a pattern's matrix is the CTM at its
    *  first use. A null cell is markup the reader refused: that hatch keeps its stand-in. */
   cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
-  /** A ground surface's knock-out: one clip path per label box, each the mask's frame and that box. */
+  /** A ground surface's or a room floor's knock-out: one clip path per label box, each the mask's frame and that box. */
   holes: Map<SceneNode, string[]>;
 }
 
