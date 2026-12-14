@@ -418,6 +418,18 @@ ${Array.from({ length: n }, (_, i) => `wall partition thickness 100 { (${i * 200
       plan(`wall id=p partition thickness 100 { (0,0) (60000,0) }
 ${Array.from({ length: n }, (_, i) => `window on p at ${1000 + i * 2000} width 900`).join("\n")}`);
     expect(tests(windows(25))).toBeLessThanOrEqual(25 * tests(windows(2)));
+    // n runs of two walls, a door hosted on each but off its run: only W_DOOR_NEAR_CORNER reads the
+    // runs. Each run sorts its members by storey order, read once for the storey, never per run.
+    const doorsOff = (n: number) =>
+      plan(
+        Array.from(
+          { length: n },
+          (_, i) => `wall id=a${i} partition thickness 100 { (0,${i * 1000}) (1500,${i * 1000}) }
+wall id=b${i} partition thickness 100 { (1500,${i * 1000}) (3000,${i * 1000}) }
+door at (700,${i * 1000 + 400}) width 600 wall a${i}`,
+        ).join("\n"),
+      );
+    for (const n of [10, 20, 40]) expect(tests(doorsOff(2 * n))).toBeLessThanOrEqual(2.5 * tests(doorsOff(n)));
   });
 });
 
@@ -511,6 +523,25 @@ window on a at 300 width 900`,
   ])("leaves the opening to W_OPENING_AT_JUNCTION alone when %s", (_, body) => {
     const ds = lint(plan(body)).filter((d) => /^W_OPENING_/.test(d.code!));
     expect(ds.map((d) => d.code)).toEqual(["W_OPENING_AT_JUNCTION"]);
+  });
+
+  it.each([
+    [
+      "a corner at the other end",
+      "wall id=a partition thickness 100 { (0,3000) (0,0) (1000,0) }\ndoor on a at 3525 width 990",
+      "W_DOOR_NEAR_CORNER",
+      "runs 20 mm past the free end of its wall at x 1000",
+    ],
+    [
+      "a tee at the other end",
+      "wall id=a partition thickness 100 { (0,0) (1000,0) }\nwall partition thickness 100 { (100,0) (100,2000) }\nwindow on a at 600 width 900",
+      "W_OPENING_AT_JUNCTION",
+      "runs 50 mm past the free end of its wall at x 1000",
+    ],
+  ])("reports both defects when %s is met as well", (_, body, other, past) => {
+    const ds = lint(plan(body)).filter((d) => /^W_OPENING_|CORNER/.test(d.code!));
+    expect(ds.map((d) => d.code).sort()).toEqual([other, code].sort());
+    expect(ds.find((d) => d.code === code)!.message).toContain(past);
   });
 });
 

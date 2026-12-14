@@ -89,6 +89,8 @@ export interface InLineView {
 interface Memo {
   open: ReadonlySet<string>;
   index: Map<string, Array<{ s: WallSegment; end: "a" | "b" }>> | null;
+  /** Each segment's place in storey order, built with the index. */
+  order: Map<string, number> | null;
   runOf: Map<string, Run | null>;
   views: Map<string, InLineView>;
   junctions: Map<string, { list: RunJunction[]; maxSpan: number }>;
@@ -99,7 +101,14 @@ const MEMOS = new WeakMap<readonly WallSegment[], Memo>();
 function memoOf(ctx: LintContext): Memo {
   let m = MEMOS.get(ctx.wallSegs);
   if (!m) {
-    m = { open: openBoundaryIds(ctx.ir.walls), index: null, runOf: new Map(), views: new Map(), junctions: new Map() };
+    m = {
+      open: openBoundaryIds(ctx.ir.walls),
+      index: null,
+      order: null,
+      runOf: new Map(),
+      views: new Map(),
+      junctions: new Map(),
+    };
     MEMOS.set(ctx.wallSegs, m);
   }
   return m;
@@ -115,12 +124,15 @@ const joinable = (s: WallSegment, open: ReadonlySet<string>): boolean =>
 
 const cellKey = (x: number, y: number): string => `${x},${y}`;
 
-/** Every joinable segment end, by the whole-millimetre cell it lies in. */
+/** Every joinable segment end, by the whole-millimetre cell it lies in, and every segment's place
+ *  in storey order: one pass over the storey's segments, charged once. */
 function endIndex(ctx: LintContext, m: Memo): NonNullable<Memo["index"]> {
   if (m.index) return m.index;
   charge(ctx, ctx.wallSegs.length);
   const index: NonNullable<Memo["index"]> = new Map();
-  for (const s of ctx.wallSegs) {
+  const order = new Map<string, number>();
+  for (const [i, s] of ctx.wallSegs.entries()) {
+    order.set(segKey(s), i);
     if (!joinable(s, m.open)) continue;
     for (const end of ["a", "b"] as const) {
       const k = cellKey(Math.floor(s[end].x), Math.floor(s[end].y));
@@ -130,6 +142,7 @@ function endIndex(ctx: LintContext, m: Memo): NonNullable<Memo["index"]> {
     }
   }
   m.index = index;
+  m.order = order;
   return index;
 }
 
@@ -178,8 +191,8 @@ function runOf(ctx: LintContext, host: WallSegment): Run | null {
   let run: Run | null = null;
   if (members.length > 1) {
     charge(ctx, 2 * members.length);
-    // Storey order, so the run is the same whichever member found it.
-    const order = new Map(ctx.wallSegs.map((s, i) => [segKey(s), i] as const));
+    // Storey order (built with the index), so the run is the same whichever member found it.
+    const order = m.order!;
     members.sort((p, q) => order.get(segKey(p))! - order.get(segKey(q))!);
     const ref = members[0]!;
     const u = unitOf(sub(ref.b, ref.a))!;

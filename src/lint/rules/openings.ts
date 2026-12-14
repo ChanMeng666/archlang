@@ -814,8 +814,10 @@ function standsPastEnd(
  * `W_OPENING_PAST_WALL_END`: a door, window or cased opening whose span runs past a FREE end of its
  * straight run ({@link inLineRunOf}) or its host arc: an end no wall meets, where the wall just stops.
  * Nothing is built past it for the frame to close on, and the cut has no wall to cut there. One defect,
- * one warning: an opening with any wall meeting its run inside its span (at the end it passes or
- * anywhere else, an `open between` boundary the host stops at included) is `W_OPENING_AT_JUNCTION`'s,
+ * one warning: an opening with a wall meeting its run between its centre and the end it passes
+ * (that wall, an `open between` boundary the host stops at included, is what it runs into) is
+ * `W_OPENING_AT_JUNCTION`'s (for a door at a corner, `W_DOOR_NEAR_CORNER`'s). A wall meeting the other half
+ * of its span is a second defect, reported by those rules beside this one;
  * an opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s, and one whose centre is off
  * its run is the placement's (`W_*_OFF_WALL`). An opening inside its own host segment reads nothing
  * more. **Known limit:** where a wall of another thickness carries the line on past the end (it is
@@ -849,8 +851,10 @@ export const openingPastWallEnd: LintRule = {
       const end: "a" | "b" | null = o.lo < -EPS ? "a" : o.hi > length + EPS ? "b" : null;
       if (!end) continue;
       const js = runJunctions(ctx, view).list;
-      // A wall meeting the run inside the span is W_OPENING_AT_JUNCTION's report, whichever end.
-      if (js.some((j) => j.lo < o.hi + MEET_TOL_MM && j.hi > o.lo - MEET_TOL_MM)) continue;
+      // A wall meeting the run between the centre and the passed end (or just past it) is the wall
+      // the opening runs into there: W_OPENING_AT_JUNCTION's report (W_DOOR_NEAR_CORNER's at a corner).
+      const [lo, hi] = end === "a" ? [o.lo, centre] : [centre, o.hi];
+      if (js.some((j) => j.lo < hi + MEET_TOL_MM && j.hi > lo - MEET_TOL_MM)) continue;
       const at = end === "a" ? 0 : length;
       ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + ctx.wallSegs.length;
       if (standsPastEnd(run, view.owns, end, ctx.wallSegs)) continue;

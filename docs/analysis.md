@@ -1425,9 +1425,9 @@ same line, and reads the same from every wall on it. It gives the maximum width 
 centre, allowing for the jamb clearance `E_OPENING_NIB` requires at meeting walls. An opening
 can reach a free end, but not pass it: `W_OPENING_PAST_WALL_END` fires when an opening that
 fits its run runs past an end where no wall meets it, and quotes how far; with a wall meeting
-the run inside its span, `W_OPENING_AT_JUNCTION` is the one report. `W_OPENING_AT_JUNCTION`,
-`W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run, so a wall, an opening or
-a corner just past an in-line vertex or a joint counts too.
+the run between its centre and the end it passes, `W_OPENING_AT_JUNCTION` is the one report.
+`W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
+so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
