@@ -83,7 +83,7 @@ import {
 } from "./sheet.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
-import { EXTERIOR_CELL_STEPS, exteriorDoorCells } from "./opening-schedule.js";
+import { exteriorDoorCells } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
@@ -446,13 +446,7 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
     ? meteredDrawnAt(extents)
     : { drawnAt: plain, limited: () => false };
   const exteriorCells = storeys.map((ir) =>
-    ir.openingSchedule
-      ? exteriorDoorCells(
-          ir.elements,
-          sheetText(ir.sheetText?.entries),
-          Math.floor(EXTERIOR_CELL_STEPS / storeys.length),
-        )
-      : undefined,
+    exteriorDoorCells({ ...ir, text: sheetText(ir.sheetText?.entries) }, storeys.length),
   );
   return { building, ...at, storeys, exteriorCells, multiStorey };
 }

@@ -1100,10 +1100,10 @@ export function planLegend(input: {
  * cells name the rooms each opening serves. Only a door on an exterior wall can name the outside,
  * and those doors' cells are read as drawn (`exteriorCells`, from `exteriorDoorCells`, which the
  * caller derives once per storey under its own step allowance). The other cells are bounded from the
- * room names (`roomsColumnBound`), never narrower than drawn: exact unless a room's name holds the
- * word, or the word holds a slash or an end space. Without `exteriorCells` (the allowance could not
- * pay) every room is read as one an exterior door may open from, which can only over-report. Every
- * other column is exact.
+ * room names (`roomsColumnBound`), which reads every cell that can hold the word, so it is never
+ * narrower than drawn: exact unless a room's name holds the word, or the word holds a slash, a dot
+ * or an end space. Without `exteriorCells` (the allowance could not pay) every room is read as one an
+ * exterior door may open from, which can only over-report. Every other column is exact.
  */
 export function planTableWidth(
   input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
@@ -1127,7 +1127,7 @@ export function planTableWidth(
     roomNames: {
       names: input.rooms.map((r) => r.label ?? r.id),
       exteriorDoor: (input.elements ?? []).some((e) => e.kind === "door" && e.host?.category === "exterior"),
-      ...(input.exteriorCells ? { exteriorCells: input.exteriorCells } : {}),
+      exteriorCells: input.exteriorCells,
     },
   });
   return t ? t.right - t.left : 0;
@@ -1140,8 +1140,9 @@ const MAX_ROOM_PAIRS = 4096;
  * An upper bound on the ROOM(S) column `layoutSheetTables` draws under the plan's own word for the
  * outside, from the storey's room names and the exterior doors' own cells: no other opening is probed.
  * A cell names the one or two spaces an opening joins, joined by ` / `, the outside first; it holds
- * the word only as a door's outside (a door on an exterior wall), inside a room's name, or across the
- * join (a word with a slash or an end space). An exterior door's cell is read as drawn when the
+ * the word only as a door's outside (a door on an exterior wall), inside a room's name, across the
+ * join (a word with a slash or an end space), or across the `...` a clipped cell ends with (a word
+ * with a dot). An exterior door's cell is read as drawn when the
  * storey paid for it (`exteriorCells`); otherwise every room is read as one such a door may open
  * from, which over-reports by up to the widest of those cells less the widest drawn. Each cell that
  * can hold the word is measured as `at` measures a drawn one (the same clip), both orders of a pair,
@@ -1162,7 +1163,7 @@ function roomsColumnBound(
     n = at(n, outside);
     for (const r of b.names) n = at(n, `${outside} / ${r}`);
   }
-  const held = /\/|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
+  const held = /[/.]|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
   if (held.length * b.names.length > MAX_ROOM_PAIRS) {
     const widest = b.names.reduce((m, r) => Math.max(m, inkWidth(r, fs)), inkWidth(outside, fs));
     return Math.max(n, 2 * widest + inkWidth(" / ...", fs) + fs);

@@ -117,7 +117,7 @@ import {
   stepsOf,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
-import { EXTERIOR_CELL_STEPS, exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
+import { exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
@@ -469,7 +469,6 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
  *  allowance (`exteriorDoorCells`). */
 function tableRowOf(plan: ResolvedPlan, storeys: number): { rows: number; width: number } {
   const ir = drawnView(plan);
-  const text = sheetText(ir.sheetText?.entries);
   const tables = {
     schedule: ir.schedule,
     legend: ir.legend,
@@ -483,12 +482,12 @@ function tableRowOf(plan: ResolvedPlan, storeys: number): { rows: number; width:
     outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
-    text,
-    exteriorCells: ir.openingSchedule
-      ? exteriorDoorCells(ir.elements, text, Math.floor(EXTERIOR_CELL_STEPS / storeys))
-      : undefined,
+    text: sheetText(ir.sheetText?.entries),
   };
-  return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
+  return {
+    rows: planTableRows(tables),
+    width: planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, storeys) }, SHEET_MM.ref),
+  };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */

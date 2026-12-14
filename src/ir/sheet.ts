@@ -33,7 +33,6 @@ import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { routeLabelPrim } from "../elements/route.js";
 import {
   chargeOpeningTagSetup,
-  EXTERIOR_CELL_STEPS,
   exteriorDoorCells,
   openingTagFrames,
   type PaperOpeningTags,
@@ -295,7 +294,6 @@ export function resolveSheet(
     ast.openingScheduleSizes,
     stampAreas,
   );
-  const text = sheetText(ast.sheetText?.entries);
   const tables = {
     schedule: ast.schedule,
     legend: ast.legend,
@@ -309,13 +307,15 @@ export function resolveSheet(
     outdoorSchedule: ast.outdoorSchedule,
     elements,
     notes: ast.notes,
-    text,
-    // The exterior doors' ROOM(S) cells, under this storey's own allowance (one storey).
-    exteriorCells: ast.openingSchedule ? exteriorDoorCells(elements, text, EXTERIOR_CELL_STEPS) : undefined,
+    text: sheetText(ast.sheetText?.entries),
   };
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
-  const at = withTableRows([drawn], [planTableWidth(tables, SHEET_MM.ref)]);
+  // The exterior doors' ROOM(S) cells under the allowance of a building of one storey.
+  const at = withTableRows(
+    [drawn],
+    [planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, 1) }, SHEET_MM.ref)],
+  );
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.

@@ -230,7 +230,8 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
  * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
  * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.
  * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face. Quadratic
- * in a room's points, so a comb-shaped room makes the charge large, as the work is.
+ * in a room's points, so a comb-shaped room makes the charge large, as the work is. It is loose: on
+ * the plans measured it charged 47 to 6,437 times the reads made, the price of a bound for any ring.
  */
 export function exteriorDoorCellSteps(elements: readonly ResolvedElement[]): number {
   let reads = 0;
@@ -252,20 +253,26 @@ export const EXTERIOR_CELL_STEPS = MAX_EVAL_STEPS / 10;
 /**
  * The ROOM(S) cell of each door on an exterior wall, the only doors whose cell can name the outside
  * (`connectorConnection` reads the outside only behind an exterior host), by {@link openingRows}' own
- * derivation, so the cells are the ones drawn. Only under the plan's own word for the outside, where
- * they can widen the column (`planTableWidth`, `src/sheet-tables.ts`); `undefined` otherwise.
+ * derivation, so the cells are the ones drawn. Only for a storey with `schedule openings` under the
+ * plan's own word for the outside, where they can widen the column (`planTableWidth`,
+ * `src/sheet-tables.ts`); `undefined` otherwise.
  *
- * Optional work, metered on its own: run under a fresh meter holding `allowance` steps, the
+ * Optional work, metered on its own: run under a fresh meter holding `allowance` steps (by default
+ * this storey's share of {@link EXTERIOR_CELL_STEPS} among `storeys`), the
  * {@link exteriorDoorCellSteps} charge taken before any probe. When it cannot pay, `undefined`, and the
  * column falls back to its bound from the room names. It never charges the resolution's meter, so
  * no plan's step count moves and none is refused for it.
  */
 export function exteriorDoorCells(
-  elements: readonly ResolvedElement[],
-  text: SheetText,
-  allowance: number,
+  {
+    openingSchedule,
+    elements = [],
+    text,
+  }: { openingSchedule?: unknown; elements?: readonly ResolvedElement[]; text?: SheetText },
+  storeys: number,
+  allowance = Math.floor(EXTERIOR_CELL_STEPS / storeys),
 ): string[] | undefined {
-  if (!text.has("exterior")) return undefined;
+  if (!openingSchedule || !text?.has("exterior")) return undefined;
   const run = withStepMeter(MAX_EVAL_STEPS - allowance, () => {
     if (!tryChargeSteps(exteriorDoorCellSteps(elements))) return undefined;
     const { roomRects, named } = cellNamer(elements, text);
