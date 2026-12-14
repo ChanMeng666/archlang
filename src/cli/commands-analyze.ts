@@ -898,8 +898,9 @@ export function cmdValidate(args: Args, io: CliIo): number {
   if (isCheckError(filter)) return filter.exit;
   return withSource(io, args, (source, input) => {
     const world = makeNodeWorld(baseDirOf(io, input));
-    // resolvePlan yields exactly compile()'s diagnostics (toScene/renderSvg never
-    // emit any) without paying for the render; lint() then reuses the warm
+    // resolvePlan yields compile()'s parse, import and resolve diagnostics (toScene/renderSvg never
+    // emit any) without paying for the render; the errors only `compile()` adds (a pen from its
+    // options, the drawing budget) are not among them; lint() then reuses the warm
     // parse/resolve stage memos, so the whole command resolves once, renders never.
     const resolved = resolvePlan(source, { world });
     const { ir, levels } = resolved;
