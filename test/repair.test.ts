@@ -5,7 +5,6 @@ import { compile, format, repair, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { parse } from "../src/parser.js";
 import { newRepairErrors } from "../src/repair-check.js";
 
 /**
@@ -675,15 +674,17 @@ describe("arch repair — what a choice may not do (RM9.11)", () => {
 });
 
 /**
- * RM9.94 (3): a trial's error is the input's own only by code AND place. The input to a repair
- * resolved, so its errors are the drawing estimate's: `E_DRAWING_LIMIT` (here the notes table, at
- * the plan header) and, past 500 warnings, the cap's `E_DIAGNOSTIC_LIMIT`. Masking by code alone hid
- * a move whose `E_FACING_MISS` the cap dropped behind a marker of the same code.
+ * RM9.94 (3): a trial's errors are the input's own only when the trial resolves. The input to a
+ * repair resolved, so its errors are the drawing estimate's: `E_DRAWING_LIMIT` (here the notes
+ * table) and, past 500 warnings, the cap's `E_DIAGNOSTIC_LIMIT`, each at most once. Masking by code
+ * alone, whatever the trial, hid a move whose `E_FACING_MISS` the cap dropped behind a marker of the
+ * same code. A resolved trial is still masked by code (as a multiset), not by span: the reprint
+ * respaces statements, so the marker moves.
  */
 describe("arch repair — the input's own errors (RM9.94)", () => {
-  const flood = Array.from({ length: 600 }, () => "  set door(hinge: Left)").join("\n");
-  const overBudget = (pieces: string) =>
-    `plan "Workshop" {\n  units mm\n  notes "${"x".repeat(12600)}"\n  room id=main at (0,0) size 6000x4000\n${pieces}\n${flood}\n}`;
+  const overBudget = (pieces: string, flooded = "set door(hinge: Left)") =>
+    `plan "Workshop" {\n  units mm\n  notes "${"x".repeat(12600)}"\n  room id=main at (0,0) size 6000x4000\n${pieces}\n` +
+    `${Array.from({ length: 600 }, () => `  ${flooded}`).join("\n")}\n}`;
   const errorsOf = (src: string) =>
     compile(src, { noCache: true })
       .diagnostics.filter((d) => d.severity === "error")
@@ -701,48 +702,44 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
     );
   });
 
-  it("keeps masking the input's errors when the move shifts the marker's span", () => {
-    const src = overBudget(`  furniture desk id=desk at (2000,1200) size 1000x1400
-  furniture stool id=spare at (2050,1150) size 300x300`);
-    const before = compile(src, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
-    const r = repair(src);
-    expect(r.changes.map((c) => c.id)).toEqual(["spare"]);
-    const after = compile(r.source, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
-    // The marker moved with the reprint: a raw span comparison would refuse this move.
-    expect(after.span!.start).not.toBe(before.span!.start);
-    expect(errorsOf(r.source)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
-    const plain = r.source.replace(/\n {2}set door\(hinge: Left\)/g, "").replace(/notes "x+"/, "");
-    expect(errorsOf(plain)).toEqual([]);
-  });
+  // The flood line as written, and two spellings the reprint respaces, which move the marker further.
+  it.each(["set door(hinge: Left)", "set door(hinge:Left)", "set door( hinge: Left )"])(
+    "keeps masking the input's errors when the move and the reprint shift the marker (`%s`)",
+    (flooded) => {
+      const src = overBudget(
+        `  furniture desk id=desk at (2000,1200) size 1000x1400
+  furniture stool id=spare at (2050,1150) size 300x300`,
+        flooded,
+      );
+      const before = compile(src, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
+      const r = repair(src);
+      expect(r.unresolved).toEqual([]);
+      expect(r.changes.map((c) => c.id)).toEqual(["spare"]);
+      const after = compile(r.source, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
+      expect(after.span!.start).not.toBe(before.span!.start);
+      expect(errorsOf(r.source)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
+      const plain = r.source.replace(/\n {2}set door\(hinge: Left\)/g, "").replace(/notes "x+"/, "");
+      expect(errorsOf(plain)).toEqual([]);
+    },
+  );
 
   describe("newRepairErrors", () => {
-    const input = `plan "P" {
-  room id=a at (0,0) size 4000x3000
-  furniture stool id=s at (100,100) size 300x300
-  room id=b at (4000,0) size 4000x3000
-}`;
-    // The reprint with the stool moved: one byte longer, so room b's span shifts by one.
-    const moved = input.replace("at (100,100)", "at (1100,100)");
-    const bodyOf = (src: string) => parse(src).plan!;
-    const limitAt = (src: string, i: number): Diagnostic => ({
-      severity: "error",
-      code: "E_DRAWING_LIMIT",
-      message: "over",
-      span: bodyOf(src).body[i]!.span!,
-    });
-    const trial = (errors: Diagnostic[], resolved = true) => ({ errors, plan: bodyOf(moved), resolved });
+    const limit = (message: string): Diagnostic => ({ severity: "error", code: "E_DRAWING_LIMIT", message });
+    const marker: Diagnostic = { severity: "error", code: "E_DIAGNOSTIC_LIMIT", message: "cap" };
+    const trial = (errors: Diagnostic[], resolved = true) => ({ errors, plan: undefined, resolved });
 
-    it("masks the input's error at its shifted span, and only once", () => {
-      const baseline = [limitAt(input, 2)];
-      expect(limitAt(moved, 2).span).not.toEqual(baseline[0]!.span);
-      expect(newRepairErrors(baseline, bodyOf(input), trial([limitAt(moved, 2)]))).toEqual([]);
-      expect(newRepairErrors(baseline, bodyOf(input), trial([limitAt(moved, 2), limitAt(moved, 2)]))).toHaveLength(1);
+    it("masks each of the input's errors once, by code, wherever the trial raises it", () => {
+      const baseline = [limit("crossed at a"), marker];
+      expect(newRepairErrors(baseline, trial([limit("crossed at b"), marker]))).toEqual([]);
+      // A second drawing-limit error is beyond the input's count, so it is new.
+      expect(newRepairErrors(baseline, trial([limit("crossed at b"), limit("crossed at c")]))).toEqual([
+        limit("crossed at c"),
+      ]);
+      expect(newRepairErrors([], trial([limit("crossed at b")]))).toEqual([limit("crossed at b")]);
     });
 
-    it("reports the same code at another place, and every error of a trial that does not resolve", () => {
-      const baseline = [limitAt(input, 2)];
-      expect(newRepairErrors(baseline, bodyOf(input), trial([limitAt(moved, 0)]))).toEqual([limitAt(moved, 0)]);
-      expect(newRepairErrors(baseline, bodyOf(input), trial([limitAt(moved, 2)], false))).toEqual([limitAt(moved, 2)]);
+    it("reports every error of a trial that does not resolve", () => {
+      expect(newRepairErrors([marker], trial([marker], false))).toEqual([marker]);
     });
   });
 });

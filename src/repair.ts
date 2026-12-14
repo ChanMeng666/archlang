@@ -1945,10 +1945,10 @@ function repairPass(
   }
   const out = formatPlan(plan, source);
   const proposed = check(out);
-  // The input resolved above, so its only possible errors are the drawing estimate's. A trial
-  // error is new unless one of them, carried through the reprint, sits at the same place.
+  // The input resolved above, so its only possible errors are the drawing estimate's
+  // (`newRepairErrors` says which trial errors they mask).
   const existing = proposed.errors.length ? resolvedRepairErrors(source, input) : [];
-  const newErrors = (trial: ReturnType<typeof check>) => newRepairErrors(existing, parsed.plan!, trial);
+  const newErrors = (trial: ReturnType<typeof check>) => newRepairErrors(existing, trial);
   const failures = newErrors(proposed);
   if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
