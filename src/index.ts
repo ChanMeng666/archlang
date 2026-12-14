@@ -607,6 +607,7 @@ export type {
   RElevator,
   REscalator,
   RRoof,
+  RRoofSurface,
   RVoid,
   ROutdoor,
   RFence,

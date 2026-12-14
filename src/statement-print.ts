@@ -22,6 +22,7 @@ import type {
   KeepRef,
   OpeningAttach,
   OpeningBetween,
+  RoofSlope,
   RoomRel,
   Statement,
   StairNode,
@@ -201,6 +202,14 @@ function heightsStr(s: { sill?: Expr; head?: Expr }): string {
   return `${s.sill !== undefined ? ` sill ${exprStr(s.sill)}` : ""}${s.head !== undefined ? ` head ${exprStr(s.head)}` : ""}`;
 }
 
+/** A roof's declared planes, in their one written order; nothing when it declares none. */
+function roofSlopeStr(sl: RoofSlope | undefined): string {
+  if (!sl) return "";
+  const word = sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise";
+  const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
+  return ` ${word} ${sl.dir} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("flat", sl.flat)}`;
+}
+
 /**
  * Print one non-block statement, canonically. `format.ts` embeds the result directly
  * into its wider Doc tree (so a `wall`'s point list still wraps at the pretty-printer's
@@ -339,9 +348,11 @@ export function statementText(s: LeafStatement): Doc {
       // instead would freeze a plan's outline against later edits to the wall it follows,
       // and dropping the `wall` clause would silently re-point the roof at whichever ring
       // the inference picks.
-      return s.polygon
-        ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-        : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`;
+      return (
+        (s.polygon
+          ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
+          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) + roofSlopeStr(s.slope)
+      );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
       // `fmtSource`, so `fmt` re-parses to the same edges).

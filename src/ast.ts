@@ -875,6 +875,27 @@ export interface RoofNode extends NodeBase {
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with
    *  {@link RoofNode.overhang}. */
   polygon?: ExprPoint[];
+  /**
+   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a symmetric gable whose
+   * ridge runs along that axis, `rise up|down|left|right` a mono-pitch rising toward that page
+   * side. Absent = the outline alone, as before. Data only: they draw nothing.
+   */
+  slope?: RoofSlope;
+}
+
+/** The clauses after `roof … ridge x|y` / `rise <side>`, in their one written order. */
+export interface RoofSlope {
+  /** `x`/`y` for a gable's ridge axis, or the page side a mono-pitch rises toward. */
+  dir: "x" | "y" | "up" | "down" | "left" | "right";
+  /** Degrees from horizontal, `0 < pitch < 90`. */
+  pitch: Expr;
+  /** Height of the plane at its support line (an outer wall face, or a `polygon`'s own edge),
+   *  mm above this storey's finished floor. Absent = the storey height. */
+  eaves?: Expr;
+  /** The finished ceiling: its height at the inner face of the bearing wall (the kneewall), mm. */
+  ceiling?: Expr;
+  /** A flat collar ceiling cutting the lining at this height, mm. Only after `ceiling`. */
+  flat?: Expr;
 }
 
 /**

@@ -36,6 +36,13 @@ export const WALLS_ENTRIES = defineEntries({
     'plan "H" {\n  units mm\n  room id=r1 at (0,0) size 4000x3000\n  roof overhang 600   # error: no closed exterior wall to follow\n}',
     'plan "H" {\n  units mm\n  room id=r1 at (0,0) size 4000x3000\n  roof polygon (0,0) (4000,0) (4000,3000) (0,3000)   # fixed: the outline stated\n}',
   ),
+  E_ROOF_CEILING: e(
+    "A roof's `ceiling` or `flat` collar cannot be placed.",
+    "`ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak.",
+    "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), or give `flat` a height between `ceiling` and the peak.",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 1200   # error: the kneewall is above the roof",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 500   # fixed: under the roof at the inner face",
+  ),
   E_ROOF_CURVED: e(
     "`roof overhang` on a wall with a curved edge.",
     "The named ring has an `arc` edge. Offsetting a curve is a different construction from mitring two straight faces (concentric radii, plus the cases where the offset radius passes through zero), and faceting it would put a tessellation in the one place a reader is entitled to read a true parallel.",
@@ -49,6 +56,13 @@ export const WALLS_ENTRIES = defineEntries({
     "Give a positive projection in mm, e.g. `roof overhang 600`.",
     "roof overhang 0   # error: must be positive",
     "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\nroof overhang 600   # fixed: a positive overhang",
+  ),
+  E_ROOF_PITCH: e(
+    "A roof's declared planes have no valid `pitch` or no rectangle to stand on.",
+    "`ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; an L-shaped or oblique outline needs hips or valleys, which this release refuses rather than guesses. The `pitch` is in degrees and must lie strictly between 0 and 90: a flat or vertical plane has no slope to declare.",
+    "Give a pitch between 0 and 90 degrees, or declare planes only on a rectangular outline (for an irregular plan, drop the planes and keep the outline).",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 0   # error: no slope",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35   # fixed: a pitch between 0 and 90",
   ),
   E_ROOF_PLACEMENT: e(
     "`roof` used inside a component body.",
