@@ -41,6 +41,7 @@ const COUNTS: readonly (keyof WorkCounts)[] = [
   "stairVoidTests",
   "seatWallTests",
   "hobLandingTests",
+  "inLineRunTests",
   "joinerySplitTests",
   "joineryClassifyReads",
   "joineryWindingReads",
