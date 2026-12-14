@@ -20,7 +20,7 @@
 | 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
 | 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 
-**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；12-15T00Z 后取 RM9.118 部署后 `cpu_ms`（UTC 12-14 整日，部署前基线在 #1529）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；12-15T00Z 后取 RM9.118 部署后 `cpu_ms`（RM9.118 部署于 12-13，取 UTC 12-14 整日，与 #1529 的部署前读数对比后贴回 #1529）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
 **本地核心车道（下一轮，按序；有界性先做）：** RM9.93 → RM9.111 (2)(3) → RM9.112 → RM9.108 → RM9.122 (1)–(3) → RM9.99 → RM9.96 与 RM9.97 合一张 PR（sonnet）。
 
