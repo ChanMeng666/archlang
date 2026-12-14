@@ -1643,9 +1643,9 @@ export interface SwatchThemes {
  * pattern, never from a table here: a room's real wash (`floorWash`: under `rendered`, the three
  * floor-only words) or a ground's tint where its kind keeps it (`groundTintUnder`: `sand` and
  * `soil`, under every theme). The legend swatch is drawn on that colour, in every backend. The PDF
- * (`src/export/pdf.ts`) draws a ground surface's and a legend swatch's pattern; where it keeps a flat
- * stand-in (a room's `floor`) it reads this too, and draws no fill for the pattern rather than
- * flattening it to `pocheBase` over the colour.
+ * (`src/export/pdf.ts`) draws every `floor`-pass pattern and every legend swatch as the SVG's own;
+ * where it falls back to a flat stand-in (a pattern it cannot read back) it reads this too, and draws
+ * no fill for the pattern rather than flattening it to `pocheBase` over the colour.
  */
 export function tintUnderPattern(material: string, themes: SwatchThemes): string | undefined {
   return floorWash(themes.room, material) ?? groundTintUnder(themes.outdoor, material);
