@@ -69,7 +69,7 @@ import { isServiceCounter } from "./lint/clearance-measure.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
-import { repairErrors, resolvedRepairErrors } from "./repair-check.js";
+import { newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
 import { formatPlan } from "./format.js";
 import { fmt3 as numStr } from "./num-format.js";
 import {
@@ -1945,16 +1945,16 @@ function repairPass(
   }
   const out = formatPlan(plan, source);
   const proposed = check(out);
-  // The input resolved above. Its only possible errors are the plan-wide drawing
-  // limit and its diagnostics-cap marker, each a singleton regardless of span.
-  const existing = new Set(proposed.errors.length ? resolvedRepairErrors(source, input).map((d) => d.code) : []);
-  const newErrors = (ds: Diagnostic[]) => ds.filter((d) => !existing.has(d.code));
-  const failures = newErrors(proposed.errors);
+  // The input resolved above, so its only possible errors are the drawing estimate's. A trial
+  // error is new unless one of them, carried through the reprint, sits at the same place.
+  const existing = proposed.errors.length ? resolvedRepairErrors(source, input) : [];
+  const newErrors = (trial: ReturnType<typeof check>) => newRepairErrors(existing, parsed.plan!, trial);
+  const failures = newErrors(proposed);
   if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
   const bare = formatPlan(plan, source);
-  const formattingErrors = bare === source ? [] : newErrors(check(bare).errors);
+  const formattingErrors = bare === source ? [] : newErrors(check(bare));
   if (formattingErrors.length) {
     for (const d of formattingErrors)
       note("plan", `reprinting the plan before any move produces ${d.code} — ${d.message}`);
@@ -2001,7 +2001,7 @@ function repairPass(
       });
       const candidate = formatPlan(plan, source);
       const trial = check(candidate);
-      const errors = newErrors(trial.errors);
+      const errors = newErrors(trial);
       if (!errors.length) {
         accepted = candidate;
         for (const edit of batch) changes.push(...edit.changes);
