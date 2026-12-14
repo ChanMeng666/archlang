@@ -164,6 +164,15 @@ describe("release compatibility: the comparisons are not vacuous", () => {
     expect(compat.compatible('{k: "a" | "b";}[]', '{k: "a";}[]', "input")).toBe(false);
   });
 
+  it("the inline-object array form is one object: an intersection with an array is not read as an element", () => {
+    // `{a: T;} & {b: U;}[]` is an object intersected with an array. The element pattern must not
+    // span `} & {`; such a type is compared as an opaque string, so any change to it is reported.
+    const base = "{a: string;} & {b: string;}[]";
+    expect(compat.compatible(base, base, "input")).toBe(true);
+    expect(compat.compatible(base, "{a: string;} & {b: string; c?: number | undefined;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string;}[]", "{a: string; c?: number | undefined;}[]", "input")).toBe(true);
+  });
+
   it("symbol-keyed member names drop the per-program symbol id, underscores and all", () => {
     // `AREA_BASIS_NOTE` is a `unique symbol` export; its checker id (`@5685`) differs between the
     // published .d.ts program and the source build, so the same member read as removed.

@@ -216,7 +216,7 @@ const BASELINE: Readonly<Record<string, string>> = {
  */
 const SEMANTIC_BASELINE: Readonly<Record<string, string>> = {
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  "studio.arch": "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb", // CV11-examples (was 8ec08c91): example source edited (hob landings added)
+  "studio.arch": "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb", // CV11-examples (was 8ec08c91): example source edited (hob landings added); RM9.41 (was b37613ed): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // laneway-house, bungalow and two-bed re-measured 2026-10-20 (PS2.17), as above.
   "laneway-house.arch": "2a39a820248883d090b38472ec9821a0aef85ae7d38c0861dce24f847ddc9b38", // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
   "bungalow.arch": "cd54c7e9af68c1fa969297dc5cd827ff5a88d058f1bfd634021aa64ddacf4602", // CV13 (was 54cc6ddd): example source edited (chairs added); CV11-examples (was 3460c52b): example source edited (hob landings added)
@@ -238,7 +238,7 @@ const SEMANTIC_BASELINE: Readonly<Record<string, string>> = {
   // Re-measured 2026-10-20 (PS2.19), `describe()` only: see `byte-identity-baseline.ts`.
   "furnished-flat.arch": "86466c8f99ed79d6c9a91caa4fb262ef7da9da538783030ba710505f50b839e7", // CV11-examples (was d4f5194c): example source edited (hob landings added)
   // Re-measured 2026-10-18 (PS0.7, then PS2.5), the same causes as BASELINE's two-bed row.
-  "two-bed.arch": "93e0733cee217e74061257ca7223510031dce878d94b0d534ce9ef150ca88103", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added)
+  "two-bed.arch": "93e0733cee217e74061257ca7223510031dce878d94b0d534ce9ef150ca88103", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added); RM9.41 (was 93211899): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 };
 
 suite("the outdoor tranche — the byte-identity law", () => {

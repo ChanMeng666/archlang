@@ -13,6 +13,7 @@ import type { CeilingFacts } from "../datum.js";
 import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
+import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, RWall } from "./types.js";
 
 /** Each resolved storey's frozen datum tables (ADR 0028 §1), by instance prefix. */
@@ -128,6 +129,19 @@ export const datumElevationOfIr = new WeakMap<ResolvedPlan, number>();
  * `terrain` the checks passed. `describe()` only prints them.
  */
 export const groundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<RWall, WallGround>>();
+
+/**
+ * Each storey's sized opening-tag frames (`schedule openings sizes`) as its issued sheet measured
+ * them, at the sheet's denominator and under the resolution's step meter. The drawing places the
+ * tags within these reaches (`openingTagNodes`). Set only on a sized plan with a `paper`.
+ */
+export const openingTagsOfIr = new WeakMap<ResolvedPlan, PaperOpeningTags>();
+
+/** One storey's measured sized tag frames; `undefined` unless the plan writes `schedule openings sizes` and a `paper`.
+ *  Internal: the drawing reads it; never on the IR, never in `describe()` or `lint()`. */
+export function openingTagsOf(ir: ResolvedPlan): PaperOpeningTags | undefined {
+  return openingTagsOfIr.get(ir);
+}
 
 /** One storey's walls' ground facts; `undefined` when the plan has no (valid) terrain. */
 export function groundOf(ir: ResolvedPlan): ReadonlyMap<RWall, WallGround> | undefined {
