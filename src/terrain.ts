@@ -18,10 +18,17 @@
  * T·⌈log₂T⌉ for the sort by left edge, up front; then, as the sweep goes, one step per
  * `RING_READS_PER_STEP` pairs it reads (two triangles whose x-extents meet: one box read each) and
  * one per candidate pair (their boxes meet), before the exact test, as `polygonsOverlap` charges
- * one per pair. Each report costs `DIAGNOSTIC_STEPS`, charged before it is built. Every overlapping
+ * one per pair. Each report costs `DIAGNOSTIC_STEPS`, charged when it is found. Every overlapping
  * pair is reported, so such a pair costs 65 steps (its candidate step and its report's 64): triangles
  * that all overlap one another end in `E_STEP_LIMIT` once overlapping pairs × 65 passes the budget,
  * at about 77,000 pairs (about 400 triangles), never in a hang.
+ *
+ * Reports built (RM9.111): a compile shows at most `MAX_DIAGNOSTICS`, so of the reports found only
+ * {@link KEEP} are built, the first in the order the compile shows them (span start, then as found),
+ * and the first `KEEP` different ones, which a plan of several storeys shows once each
+ * (`oncePerPlan`, `src/ir.ts`): at most `2 × KEEP` objects for any number of pairs, and what any
+ * compile shows is what reporting every pair showed. The charge stays per report found, so
+ * `E_STEP_LIMIT` never depends on the cap.
  *
  * Order: for a valid terrain the order the lines and corners are written in changes nothing, the
  * charge included (every count above is of a set of triangles or pairs). With defects, what is
@@ -33,7 +40,7 @@
  */
 
 import type { Point, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
-import type { Diagnostic } from "./diagnostics.js";
+import { type Diagnostic, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "./expr.js";
 import { type Arc, arcAngleOffset, arcPointAt } from "./geometry/arc.js";
 import { lineCircleParams } from "./geometry/intersect.js";
@@ -47,28 +54,20 @@ export function terrainUpfrontSteps(n: number): number {
   return n + n * log;
 }
 
-/** Report each defect of the triangles (see the module header), in no particular order. Every
- *  overlapping pair is reported once, on its later-written triangle, naming the earlier one. */
+/** Report the defects of the triangles (see the module header) by span start, then as found: all of
+ *  them up to {@link KEEP}, past it those a compile can show. Every overlapping pair is found once,
+ *  on its later-written triangle, naming the earlier one. */
 export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => void): void {
   const tris = terrain.tris;
   const n = tris.length;
   chargeSteps(terrainUpfrontSteps(n));
-  // A report is charged before it is built, as every evaluator report is.
-  const err = (d: { code: string; message: () => string; span: Diagnostic["span"] }): void => {
-    chargeSteps(DIAGNOSTIC_STEPS);
-    report({ severity: "error", code: d.code, message: d.message(), span: d.span });
-  };
+  const found = new Reports(tris);
 
   // Collinear corners: no surface. Such a triangle takes no further part.
   const live: number[] = [];
   for (let i = 0; i < n; i++) {
     const [a, b, c] = tris[i]!.pts;
-    if (cross3(a, b, c) === 0)
-      err({
-        code: "E_TERRAIN_DEGENERATE",
-        message: () => "This `tri` has collinear corners: it is no surface",
-        span: tris[i]!.span,
-      });
+    if (cross3(a, b, c) === 0) found.add(tris[i]!.span.start, DEGENERATE, i);
     else live.push(i);
   }
 
@@ -77,16 +76,12 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   const side = 2 * MODEL_RANGE_MM + 1;
   const first = new Map<number, { z: number; line: number }>();
   for (const i of live) {
-    for (const p of tris[i]!.pts) {
+    for (let k = 0; k < 3; k++) {
+      const p = tris[i]!.pts[k]!;
       const key = (p.x + MODEL_RANGE_MM) * side + (p.y + MODEL_RANGE_MM);
       const seen = first.get(key);
       if (seen === undefined) first.set(key, { z: p.z, line: tris[i]!.line });
-      else if (seen.z !== p.z)
-        err({
-          code: "E_TERRAIN_VERTEX_CONFLICT",
-          message: () => `This point's (x,y) has z ${seen.z} on line ${seen.line}: one position, one ground height`,
-          span: p.span,
-        });
+      else if (seen.z !== p.z) found.add(p.span.start, CONFLICT, i, k, seen.z, seen.line);
     }
   }
 
@@ -113,19 +108,149 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
       const a = tris[late]!;
       const b = tris[early]!;
       const tee = tJunction(a.pts, b.pts) || tJunction(b.pts, a.pts);
-      if (tee || !(separates(a.pts, b.pts) || separates(b.pts, a.pts))) {
-        err({
-          code: "E_TERRAIN_OVERLAP",
-          message: () =>
-            tee
-              ? `This \`tri\` and the one on line ${b.line} meet at a T-junction: a corner inside the other's edge`
-              : `This \`tri\` overlaps the one on line ${b.line}: the ground would have two heights`,
-          span: a.span,
-        });
-      }
+      if (tee || !(separates(a.pts, b.pts) || separates(b.pts, a.pts)))
+        found.add(a.span.start, OVERLAP, late, early, tee ? 1 : 0);
     }
     active.length = kept;
     active.push(i);
+  }
+  found.emit(report);
+}
+
+/** The most reports {@link checkTerrain} builds of each selection: as many as a compile shows, and
+ *  one more, so the compile still sees the cap passed (`capDiagnostics`, `src/diagnostics.ts`). */
+const KEEP = MAX_DIAGNOSTICS + 1;
+/** A report held but not built, as {@link ROW} numbers: its span's start, the order it was found in,
+ *  its kind, four numbers that say which, and a key equal for reports that read the same. */
+const ROW = 8;
+const DEGENERATE = 0;
+const CONFLICT = 1;
+const OVERLAP = 2;
+
+/** Is row `i` of `A` after row `j` of `B` in the order a compile shows them: by span start, then as
+ *  found (the resolver's sort is stable)? */
+const after = (A: Float64Array, i: number, B: Float64Array, j: number): boolean =>
+  A[i]! > B[j]! || (A[i] === B[j] && A[i + 1]! > B[j + 1]!);
+
+function swapRows(R: Float64Array, i: number, j: number): void {
+  for (let k = 0; k < ROW; k++) {
+    const t = R[i * ROW + k]!;
+    R[i * ROW + k] = R[j * ROW + k]!;
+    R[j * ROW + k] = t;
+  }
+}
+
+/** The {@link KEEP} first rows offered, in a compile's order: a max-heap. With `held`, a row whose
+ *  key one held already has is not taken, so it keeps the first `KEEP` different reports. */
+class Least {
+  readonly rows = new Float64Array(KEEP * ROW);
+  size = 0;
+  constructor(private readonly held?: Set<number>) {}
+
+  offer(r: Float64Array): void {
+    const R = this.rows;
+    if (this.held?.has(r[7]!)) return;
+    let at: number;
+    if (this.size < KEEP) {
+      at = this.size++;
+      R.set(r, at * ROW);
+      while (at > 0) {
+        const up = (at - 1) >> 1;
+        if (!after(R, at * ROW, R, up * ROW)) break;
+        swapRows(R, at, up);
+        at = up;
+      }
+    } else if (after(R, 0, r, 0)) {
+      this.held?.delete(R[7]!);
+      R.set(r, 0);
+      for (at = 0; ; ) {
+        let m = at;
+        const l = 2 * at + 1;
+        if (l < this.size && after(R, l * ROW, R, m * ROW)) m = l;
+        if (l + 1 < this.size && after(R, (l + 1) * ROW, R, m * ROW)) m = l + 1;
+        if (m === at) break;
+        swapRows(R, at, m);
+        at = m;
+      }
+    } else return;
+    this.held?.add(r[7]!);
+  }
+}
+
+/** The check's reports: each charged when found, held as numbers in two {@link Least} selections,
+ *  and built only at the end (see the module header). */
+class Reports {
+  private all: Least | undefined;
+  private distinct: Least | undefined;
+  /** Each `tri`'s first index on its line: two pairs read the same when their later `tri` and the
+   *  other's line and kind agree. */
+  private head: Int32Array | undefined;
+  private found = 0;
+  private readonly row = new Float64Array(ROW);
+  constructor(private readonly tris: readonly TerrainTri[]) {}
+
+  /** A report found: charged as every evaluator report is, before anything is held. */
+  add(start: number, kind: number, a: number, b = 0, c = 0, d = 0): void {
+    chargeSteps(DIAGNOSTIC_STEPS);
+    const n = this.tris.length;
+    if (this.head === undefined) {
+      this.all = new Least();
+      this.distinct = new Least(new Set());
+      this.head = new Int32Array(n);
+      for (let i = 1; i < n; i++) this.head[i] = this.tris[i]!.line === this.tris[i - 1]!.line ? this.head[i - 1]! : i;
+    }
+    const r = this.row;
+    const seq = this.found++;
+    r[0] = start;
+    r[1] = seq;
+    r[2] = kind;
+    r[3] = a;
+    r[4] = b;
+    r[5] = c;
+    r[6] = d;
+    // An overlap's key: its later `tri`, the other's line, its kind, below 2n² < 2⁵³ (a source holds
+    // fewer than 2²⁶ `tri`). Any other report reads unlike every other.
+    r[7] = kind === OVERLAP ? (a * n + this.head[b]!) * 2 + c : -1 - seq;
+    this.all!.offer(r);
+    this.distinct!.offer(r);
+  }
+
+  /** Build the held reports, once each, in a compile's order. */
+  emit(report: (d: Diagnostic) => void): void {
+    const rows: Float64Array[] = [];
+    for (const h of [this.all, this.distinct])
+      for (let i = 0; h && i < h.size; i++) rows.push(h.rows.subarray(i * ROW, (i + 1) * ROW));
+    rows.sort((x, y) => x[0]! - y[0]! || x[1]! - y[1]!);
+    rows.forEach((r, i) => {
+      if (i === 0 || r[1] !== rows[i - 1]![1]) report(this.build(r));
+    });
+  }
+
+  private build(r: Float64Array): Diagnostic {
+    const t = this.tris[r[3]!]!;
+    if (r[2] === DEGENERATE)
+      return {
+        severity: "error",
+        code: "E_TERRAIN_DEGENERATE",
+        message: "This `tri` has collinear corners: it is no surface",
+        span: t.span,
+      };
+    if (r[2] === CONFLICT)
+      return {
+        severity: "error",
+        code: "E_TERRAIN_VERTEX_CONFLICT",
+        message: `This point's (x,y) has z ${r[5]} on line ${r[6]}: one position, one ground height`,
+        span: t.pts[r[4]!]!.span,
+      };
+    const line = this.tris[r[4]!]!.line;
+    return {
+      severity: "error",
+      code: "E_TERRAIN_OVERLAP",
+      message: r[5]
+        ? `This \`tri\` and the one on line ${line} meet at a T-junction: a corner inside the other's edge`
+        : `This \`tri\` overlaps the one on line ${line}: the ground would have two heights`,
+      span: t.span,
+    };
   }
 }
 

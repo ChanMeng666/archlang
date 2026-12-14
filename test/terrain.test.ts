@@ -18,7 +18,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import type { SiteTerrain, TerrainTri } from "../src/ast.js";
-import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../src/diagnostics.js";
+import { DIAGNOSTIC_STEPS, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { compile, describe, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { planToJson } from "../src/plan-json.js";
@@ -225,6 +227,88 @@ suite("terrain: charged before anything is allocated", () => {
     const ds = diagnosticsOf(src);
     expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
     expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
+  });
+});
+
+suite("terrain: past the diagnostic cap no report is built, and nothing shown changes (RM9.111)", () => {
+  /**
+   * `n` triangles written right to left: `tri` k has corners `(-k,0)`, `(1000,0)`, `(500,1000)`, so
+   * for `i < k` the corner `(-i,0)` lies inside `tri` k's edge `(-k,0)→(1000,0)`: every pair meets at
+   * a T-junction. `per` triangles share a line. The sweep reads them by left edge, last-written
+   * first, so pairs are found far from the order a compile shows them in: a first-500 cut would show
+   * other reports.
+   */
+  const fan = (n: number, per = 1): string => {
+    const tris = Array.from({ length: n }, (_, k) => `tri (${-k},0,0) (1000,0,0) (500,1000,0)`);
+    const lines: string[] = [];
+    for (let k = 0; k < n; k += per) lines.push(`      ${tris.slice(k, k + per).join(" ")}`);
+    return `    terrain {\n${lines.join("\n")}\n    }`;
+  };
+  /** Every report, by brute force: each pair, on its later `tri`, as the sweep finds them (ties on
+   *  one `tri` by the earlier one, last-written first), in the compile's stable sort by span. */
+  const everyReport = (src: string): Diagnostic[] => {
+    const tris = terrainOf(src)!.tris;
+    const out: Diagnostic[] = [];
+    for (let k = 0; k < tris.length; k++)
+      for (let i = k - 1; i >= 0; i--)
+        out.push({
+          severity: "error",
+          code: "E_TERRAIN_OVERLAP",
+          message: `This \`tri\` and the one on line ${tris[i]!.line} meet at a T-junction: a corner inside the other's edge`,
+          span: tris[k]!.span,
+        });
+    return out;
+  };
+  const built = (src: string): number => {
+    let n = 0;
+    checkTerrain(terrainOf(src)!, () => n++);
+    return n;
+  };
+
+  it("builds MAX_DIAGNOSTICS + 1 report objects for 1,770 overlapping pairs, not 1,770", () => {
+    const src = single(fan(60));
+    expect(everyReport(src)).toHaveLength(1770);
+    expect(built(src)).toBe(MAX_DIAGNOSTICS + 1);
+    // Two `tri` to a line: pairs that read alike (a plan of several storeys shows them once) are held
+    // in a second selection, so at most twice as many are built.
+    const paired = single(fan(60, 2));
+    expect(built(paired)).toBeGreaterThan(MAX_DIAGNOSTICS + 1);
+    expect(built(paired)).toBeLessThanOrEqual(2 * (MAX_DIAGNOSTICS + 1));
+    // Under the cap, every report is built.
+    expect(built(single(fan(30)))).toBe(435);
+  });
+
+  it("shows exactly what reporting every pair showed: the first 500 in order, then the cap", () => {
+    for (const per of [1, 2]) {
+      const src = single(fan(40, per));
+      const all = everyReport(src);
+      expect(all.length).toBeGreaterThan(MAX_DIAGNOSTICS);
+      expect(JSON.stringify(diagnosticsOf(src))).toBe(JSON.stringify(capDiagnostics(all, src.length)));
+    }
+  });
+
+  it("a plan of several storeys shows each different report once: the first 500 of those", () => {
+    const src = HAUS.replace(/}\s*$/, `  site {\n    street south\n${fan(60, 2)}\n  }\n}\n`);
+    const seen = new Set<string>();
+    const distinct = everyReport(src).filter((d) => !seen.has(JSON.stringify(d)) && seen.add(JSON.stringify(d)));
+    expect(distinct.length).toBeGreaterThan(MAX_DIAGNOSTICS);
+    const ds = diagnosticsOf(src);
+    const shown = ds.filter((d) => isTerrainCode(d.code));
+    const others = ds.filter((d) => !isTerrainCode(d.code) && d.code !== "E_DIAGNOSTIC_LIMIT");
+    expect(JSON.stringify(shown)).toBe(JSON.stringify(distinct.slice(0, shown.length)));
+    expect(shown.length + others.length).toBe(MAX_DIAGNOSTICS);
+    expect(ds.at(-1)!.code).toBe("E_DIAGNOSTIC_LIMIT");
+  });
+
+  it("the charge is still every pair found: up front, the reads, each pair and each report's 64", () => {
+    const src = single(fan(40));
+    const pairs = everyReport(src).length;
+    const need = terrainUpfrontSteps(40) + Math.ceil(pairs / RING_READS_PER_STEP) + pairs + pairs * DIAGNOSTIC_STEPS;
+    expect(need).toBe(280 + 56 + 780 + 49_920);
+    const fits = withStepMeter(MAX_EVAL_STEPS - need, () => checkTerrain(terrainOf(src)!, () => {}));
+    expect("value" in fits && fits.used).toBe(MAX_EVAL_STEPS);
+    const short = withStepMeter(MAX_EVAL_STEPS - need + 1, () => checkTerrain(terrainOf(src)!, () => {}));
+    expect("signal" in short).toBe(true);
   });
 });
 
