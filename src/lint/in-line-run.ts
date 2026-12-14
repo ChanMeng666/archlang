@@ -1,0 +1,330 @@
+/**
+ * The straight run a wall segment belongs to: the opening rules (`src/lint/rules/openings.ts`) and
+ * `W_DOOR_NEAR_CORNER` (`src/lint/rules/doors.ts`) read an opening against the whole of it, so a
+ * wall meeting the line past an in-line vertex, or past the joint where another wall carries the
+ * line on, is seen from either side. A leaf of `src/lint/`, so both rule modules share it without
+ * importing each other.
+ *
+ * ## A run
+ *
+ * Two straight segments JOIN when an end of one lies within {@link MEET_TOL_MM} of an end of the
+ * other, the second leaves that joint within 5 degrees of straight on (`PARALLEL_SIN`, the angle
+ * `isCorner` and `W_DOOR_NEAR_CORNER` read a carried-on wall by), and the two have one thickness.
+ * The test is the same from either segment, so every member of a run reads the same run. A run is
+ * a connected set of joined segments whose every end lies within {@link MEET_TOL_MM} of the chord
+ * between its two extreme ends; a set that bends further than that is no straight run, and each
+ * of its segments stands alone. A curve, a segment with no body or length, and an `open between`
+ * boundary voided over its whole span (nothing built) join nothing.
+ *
+ * A wall of another thickness carrying the line on is not part of the run: an opening's cut is a
+ * rectangle of its host's thickness, so it takes a thinner wall's body through only on the thicker
+ * side, and it would take only a groove out of a thicker one. Neither is one wall.
+ *
+ * ## Bounded
+ *
+ * Every scan is charged to `ctx.work.inLineRunTests` before it runs (`src/lint/work.ts`), and its
+ * result memoised per storey for the whole lint run: the end index once (one test per wall
+ * segment), each run once (one test per index entry it reads), each run's meeting walls once per
+ * direction (one test per wall segment, and the sort), and each opening's reach into them by a
+ * binary search (one test per probe and per junction it reads). Pure and deterministic: segments
+ * in storey order.
+ */
+
+import type { Point } from "../ast.js";
+import { segmentLength, type WallSegment } from "../geometry.js";
+import {
+  type JunctionSpan,
+  MEET_TOL_MM,
+  openBoundaryIds,
+  PARALLEL_SIN,
+  standingJunctionSpans,
+} from "../opening-junctions.js";
+import type { LintContext } from "./context.js";
+import { isCorner } from "./corner-nib.js";
+
+/** Float dust on whole-millimetre geometry. */
+const EPS = 1e-6;
+
+const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
+const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
+const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
+const unitOf = (v: Point): Point | null => {
+  const l = Math.hypot(v.x, v.y);
+  return l > 0 ? { x: v.x / l, y: v.y / l } : null;
+};
+const segKey = (s: WallSegment): string => `${s.wallId}#${s.index}`;
+const log2Ceil = (n: number): number => Math.ceil(Math.log2(n + 1));
+
+/** A meeting wall's footprint on a run, with the run end it meets when that end is a corner. */
+export interface RunJunction extends JunctionSpan {
+  corner: "a" | "b" | null;
+}
+
+/** One straight run, shared by its members. */
+interface Run {
+  /** The run's two extreme ends, in storey order of discovery: `ends[0]` lies first along `dir`. */
+  ends: readonly [Point, Point];
+  dir: Point;
+  members: readonly WallSegment[];
+  keys: ReadonlySet<string>;
+}
+
+/** A host segment's view of its run: the run as a segment in the HOST's own direction, keeping
+ *  the host's wall id and index, and where the host starts along it. */
+export interface InLineView {
+  run: WallSegment;
+  /** `host.a`'s distance along `run` from `run.a`: a run coordinate minus this is a host one. */
+  offset: number;
+  members: readonly WallSegment[];
+  /** Whether a segment is one of this run's members (the host alone for a lone segment). */
+  owns: (s: WallSegment) => boolean;
+  /** One id per run and direction, shared by every member drawn that way; null for a lone segment. */
+  key: string | null;
+  /** One id per run whatever the direction (a lone segment's own id), and the run's own frame to
+   *  read a point along it by (null for a lone segment, which reads its own). */
+  group: string;
+  frame: { origin: Point; dir: Point } | null;
+}
+
+interface Memo {
+  open: ReadonlySet<string>;
+  index: Map<string, Array<{ s: WallSegment; end: "a" | "b" }>> | null;
+  runOf: Map<string, Run | null>;
+  views: Map<string, InLineView>;
+  junctions: Map<string, { list: RunJunction[]; maxSpan: number }>;
+}
+
+const MEMOS = new WeakMap<readonly WallSegment[], Memo>();
+
+function memoOf(ctx: LintContext): Memo {
+  let m = MEMOS.get(ctx.wallSegs);
+  if (!m) {
+    m = { open: openBoundaryIds(ctx.ir.walls), index: null, runOf: new Map(), views: new Map(), junctions: new Map() };
+    MEMOS.set(ctx.wallSegs, m);
+  }
+  return m;
+}
+
+const charge = (ctx: LintContext, n: number): void => {
+  ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + n;
+};
+
+/** Can this segment join another at all? */
+const joinable = (s: WallSegment, open: ReadonlySet<string>): boolean =>
+  !s.arc && s.thickness > 0 && !open.has(s.wallId) && segmentLength(s) > 0;
+
+const cellKey = (x: number, y: number): string => `${x},${y}`;
+
+/** Every joinable segment end, by the whole-millimetre cell it lies in. */
+function endIndex(ctx: LintContext, m: Memo): NonNullable<Memo["index"]> {
+  if (m.index) return m.index;
+  charge(ctx, ctx.wallSegs.length);
+  const index: NonNullable<Memo["index"]> = new Map();
+  for (const s of ctx.wallSegs) {
+    if (!joinable(s, m.open)) continue;
+    for (const end of ["a", "b"] as const) {
+      const k = cellKey(Math.floor(s[end].x), Math.floor(s[end].y));
+      const bucket = index.get(k);
+      if (bucket) bucket.push({ s, end });
+      else index.set(k, [{ s, end }]);
+    }
+  }
+  m.index = index;
+  return index;
+}
+
+/** The direction from `end` into the segment. */
+const into = (s: WallSegment, end: "a" | "b"): Point =>
+  unitOf(end === "a" ? sub(s.b, s.a) : sub(s.a, s.b)) ?? { x: 0, y: 0 };
+
+/** The run `host` belongs to, or null when it stands alone; built once per run. */
+function runOf(ctx: LintContext, host: WallSegment): Run | null {
+  const m = memoOf(ctx);
+  const k = segKey(host);
+  if (m.runOf.has(k)) return m.runOf.get(k)!;
+  if (!joinable(host, m.open)) {
+    m.runOf.set(k, null);
+    return null;
+  }
+  const index = endIndex(ctx, m);
+  const members: WallSegment[] = [host];
+  const keys = new Set([k]);
+  for (let i = 0; i < members.length; i++) {
+    const s = members[i]!;
+    for (const end of ["a", "b"] as const) {
+      const p = s[end];
+      // Leaving `s` at this end, straight on.
+      const out = into(s, end);
+      const on = { x: -out.x, y: -out.y };
+      const cx = Math.floor(p.x);
+      const cy = Math.floor(p.y);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = index.get(cellKey(cx + dx, cy + dy));
+          if (!bucket) continue;
+          charge(ctx, bucket.length);
+          for (const { s: q, end: qe } of bucket) {
+            if (keys.has(segKey(q)) || Math.abs(q.thickness - s.thickness) > EPS) continue;
+            if (Math.hypot(q[qe].x - p.x, q[qe].y - p.y) > MEET_TOL_MM) continue;
+            const d = into(q, qe);
+            if (dot(on, d) <= 0 || Math.abs(cross(on, d)) > PARALLEL_SIN) continue;
+            keys.add(segKey(q));
+            members.push(q);
+          }
+        }
+      }
+    }
+  }
+  let run: Run | null = null;
+  if (members.length > 1) {
+    charge(ctx, 2 * members.length);
+    // Storey order, so the run is the same whichever member found it.
+    const order = new Map(ctx.wallSegs.map((s, i) => [segKey(s), i] as const));
+    members.sort((p, q) => order.get(segKey(p))! - order.get(segKey(q))!);
+    const ref = members[0]!;
+    const u = unitOf(sub(ref.b, ref.a))!;
+    let lo: { t: number; p: Point } | null = null;
+    let hi: { t: number; p: Point } | null = null;
+    for (const s of members) {
+      for (const p of [s.a, s.b]) {
+        const t = dot(sub(p, ref.a), u);
+        if (!lo || t < lo.t) lo = { t, p };
+        if (!hi || t > hi.t) hi = { t, p };
+      }
+    }
+    const dir = unitOf(sub(hi!.p, lo!.p));
+    const straight =
+      dir !== null && members.every((s) => [s.a, s.b].every((p) => Math.abs(cross(dir, sub(p, lo!.p))) <= MEET_TOL_MM));
+    if (straight) run = { ends: [lo!.p, hi!.p], dir: dir!, members, keys };
+  }
+  for (const s of members) m.runOf.set(segKey(s), run);
+  return run;
+}
+
+/**
+ * `host`'s straight run ({@link Run}), as {@link InLineView}. A lone segment is its own run. Memoised
+ * per storey for the lint run; a miss charges the scans it makes, a hit charges nothing.
+ */
+export function inLineRunOf(ctx: LintContext, host: WallSegment): InLineView {
+  const m = memoOf(ctx);
+  const k = segKey(host);
+  const hit = m.views.get(k);
+  if (hit) return hit;
+  const run = runOf(ctx, host);
+  let view: InLineView;
+  if (!run) {
+    view = {
+      run: host,
+      offset: 0,
+      members: [host],
+      owns: (s) => s === host || segKey(s) === k,
+      key: null,
+      group: k,
+      frame: null,
+    };
+  } else {
+    const forward = dot(sub(host.b, host.a), run.dir) > 0;
+    const [a, b] = forward ? run.ends : [run.ends[1], run.ends[0]];
+    const u = unitOf(sub(b, a))!;
+    const keys = run.keys;
+    view = {
+      run: { ...host, a, b },
+      offset: dot(sub(host.a, a), u),
+      members: run.members,
+      owns: (s) => keys.has(segKey(s)),
+      key: `${a.x},${a.y}>${b.x},${b.y}`,
+      group: `${run.ends[0].x},${run.ends[0].y}>${run.ends[1].x},${run.ends[1].y}`,
+      frame: { origin: run.ends[0], dir: run.dir },
+    };
+  }
+  m.views.set(k, view);
+  return view;
+}
+
+/** Are two segments on one straight run (the same segment included)? */
+export function sameInLineRun(ctx: LintContext, p: WallSegment, q: WallSegment): boolean {
+  if (segKey(p) === segKey(q)) return true;
+  return inLineRunOf(ctx, p).owns(q);
+}
+
+/** The run end a meeting wall touches, when that end is a corner of the run (`isCorner`, charged
+ *  one test per wall segment when it runs). */
+function runCornerEnd(ctx: LintContext, view: InLineView, w: WallSegment): "a" | "b" | null {
+  const r = view.run;
+  const tol = Math.max(1, r.thickness / 2);
+  for (const end of ["a", "b"] as const) {
+    const p = r[end];
+    if (![w.a, w.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol)) continue;
+    charge(ctx, ctx.wallSegs.length);
+    if (isCorner(r, end, ctx.wallSegs, view.owns)) return end;
+  }
+  return null;
+}
+
+const NOTHING_OPEN: ReadonlySet<string> = new Set();
+
+/**
+ * Every wall meeting `view`'s run (`standingJunctionSpans`), in the run's coordinates from
+ * `view.run.a`, sorted by where each starts, with the run corner each one meets. `everyWall` keeps
+ * the `open between` boundaries too (an opening such a clause derived, `junctionLookup`). Read once
+ * per run, direction and reading for the lint run; charged one test per wall segment for the scan
+ * and per junction for the sort before the work.
+ */
+export function runJunctions(
+  ctx: LintContext,
+  view: InLineView,
+  everyWall = false,
+): { list: readonly RunJunction[]; maxSpan: number } {
+  const m = memoOf(ctx);
+  const k = `${view.key ?? segKey(view.run)}|${everyWall}`;
+  const hit = m.junctions.get(k);
+  if (hit) return hit;
+  charge(ctx, ctx.wallSegs.length);
+  const spans = standingJunctionSpans(view.run, ctx.wallSegs, everyWall ? NOTHING_OPEN : m.open);
+  charge(ctx, spans.length * (1 + log2Ceil(spans.length)));
+  const list: RunJunction[] = spans
+    .map((j) => ({ ...j, corner: runCornerEnd(ctx, view, j.wall) }))
+    .sort((p, q) => p.lo - q.lo || p.hi - q.hi);
+  const out = { list, maxSpan: list.reduce((w, j) => Math.max(w, j.hi - j.lo), 0) };
+  m.junctions.set(k, out);
+  return out;
+}
+
+/**
+ * The walls meeting `view`'s run anywhere in `[lo, hi]` of the HOST's coordinates, in those
+ * coordinates, skipping the walls `skip` names. A binary search, charged one test per probe and
+ * one per junction it reads.
+ */
+export function runJunctionsWithin(
+  ctx: LintContext,
+  view: InLineView,
+  everyWall: boolean,
+  lo: number,
+  hi: number,
+  skip: ReadonlySet<string>,
+): RunJunction[] {
+  const { list, maxSpan } = runJunctions(ctx, view, everyWall);
+  const from = lo + view.offset;
+  const to = hi + view.offset;
+  // The first junction starting at or past `to`; every one that can overlap lies before it.
+  let a = 0;
+  let b = list.length;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (list[mid]!.lo < to) a = mid + 1;
+    else b = mid;
+  }
+  charge(ctx, log2Ceil(list.length));
+  const out: RunJunction[] = [];
+  for (let i = a - 1; i >= 0; i--) {
+    const j = list[i]!;
+    charge(ctx, 1);
+    if (j.lo < from - maxSpan) break;
+    if (j.hi <= from || skip.has(segKey(j.wall))) continue;
+    out.push({ ...j, lo: j.lo - view.offset, hi: j.hi - view.offset });
+  }
+  return out.reverse();
+}
+
+/** The segment key a junction's wall goes by, for {@link runJunctionsWithin}'s `skip`. */
+export const junctionWallKey = (j: JunctionSpan): string => segKey(j.wall);

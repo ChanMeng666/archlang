@@ -1420,12 +1420,14 @@ the rule needs to check the supporting floor and cannot measure it, it records
 `unmeasured-floor`; a counted work limit records `enclosure-budget`.
 `W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
 its continuous straight wall run, or the length along its host arc. The run carries on over
-the wall's in-line vertices and over another wall drawn on along the same line, no thicker
-than the host. It gives the maximum width at the drawn centre, allowing for the jamb
-clearance `E_OPENING_NIB` requires at meeting walls. An opening can reach a free end, but not
-pass it: `W_OPENING_PAST_WALL_END` fires when an opening that fits its run runs past an end
-where no wall meets it, and quotes how far. `W_OPENING_AT_JUNCTION` reads the walls meeting
-the whole run, so a wall standing just past an in-line vertex or a joint counts too.
+the wall's in-line vertices and over another wall of the same thickness drawn on along the
+same line, and reads the same from every wall on it. It gives the maximum width at the drawn
+centre, allowing for the jamb clearance `E_OPENING_NIB` requires at meeting walls. An opening
+can reach a free end, but not pass it: `W_OPENING_PAST_WALL_END` fires when an opening that
+fits its run runs past an end where no wall meets it, and quotes how far; with a wall meeting
+the run inside its span, `W_OPENING_AT_JUNCTION` is the one report. `W_OPENING_AT_JUNCTION`,
+`W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run, so a wall, an opening or
+a corner just past an in-line vertex or a joint counts too.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
