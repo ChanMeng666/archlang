@@ -1488,6 +1488,8 @@ function resolveBody(
         if (e.poisoned && (r.kind === "wall" || def.yieldsWalls)) wallsShort = true;
         e.resolved = r;
         entryOf.set(r, e);
+        // An instance's element in its own frame names its instance too (RM9.122 (2)).
+        if (e.frame) elementFrames.set(r, e.frame);
         markPlacement(r, e.node, e.fromStrip === true);
         // Declared zone membership — a `zone` block the element was written inside, or
         // the `place`d instance that expanded it (an instance IS a zone). Set only when

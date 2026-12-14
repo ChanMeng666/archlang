@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of
   the room's name and area, instead of one flat poché colour, or, under `theme rendered`, the bare
   wash. Walls keep their flat poché fill.
+- An `E_STEP_LIMIT` raised while an instance reads a wall or room of its own component, or a copy of
+  a nested component's, before either reaches plan coordinates (a plugin element measuring a wall's
+  `bounds()`), now names the instance and points to its `place` line, as RM9.116 did for the plan's
+  copies (card RM9.122 (2)).
 
 ## [1.74.1] - 2026-12-14
 

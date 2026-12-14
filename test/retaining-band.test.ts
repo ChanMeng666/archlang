@@ -11,7 +11,8 @@
 
 import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe } from "../src/index.js";
+import { compile, describe, registerElement } from "../src/index.js";
+import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
@@ -660,6 +661,51 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     expect(e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)])).toEqual([
       ['in instance "b.inner" placed here', "place bank() as inner at (0,0)"],
     ]);
+  });
+
+  // RM9.122 (2): an instance reads its descendants' walls as copies carried into its own frame
+  // (`descendantView`), and its own walls in the component's frame before they are carried to the
+  // plan's. A plugin element that measures the walls it stands among (each wall's `bounds()`, which
+  // reads the soil band) crosses the budget on such a copy, never on the plan's: the report named no
+  // instance there. It names the instance whose body holds the wall, as the plan's copy does.
+  it("a crossing on a descendant's copy, or on a component's wall in its own frame, names the instance", () => {
+    const column = BUILTIN_DEFS.find((d) => d.kind === "column")!;
+    const wallDef = BUILTIN_DEFS.find((d) => d.kind === "wall")!;
+    /** Set while the surveyor reads the walls; a crossing there leaves it set (the read never ends). */
+    let surveying = false;
+    const surveyor = registerElement({
+      ...column,
+      resolve(node, ctx) {
+        surveying = true;
+        for (const w of ctx.walls) wallDef.bounds(w);
+        surveying = false;
+        return column.resolve(node, ctx);
+      },
+    });
+    const walls = Array.from({ length: 45 }, (_, k) => WORST(k)).join("\n");
+    const col = "    column id=c at (0,-3000) size 300x300";
+    for (const where of ["yard", "bank"]) {
+      const src = plan(
+        `  component bank() {\n${walls}\n${where === "bank" ? col : ""}\n  }\n` +
+          `  component yard() {\n    place bank() as inner at (0,0)\n${where === "yard" ? col : ""}\n  }\n` +
+          "  place yard() as a at (0,0)",
+      );
+      surveying = false;
+      const errs = compile(src, { plugins: [surveyor], noCache: true }).diagnostics.filter(
+        (d) => d.severity === "error",
+      );
+      expect(errs.map((d) => d.code), where).toEqual(["E_STEP_LIMIT"]);
+      const [e] = errs;
+      // Non-vacuity: the budget ran out while the surveyor read the walls of its own frame (a
+      // descendant's copies in `yard`, the originals in `bank`), before any wall reached the plan.
+      expect(surveying, where).toBe(true);
+      expect(src.slice(e!.span!.start), where).toMatch(/^wall id=w\d+ garden/);
+      expect([e!.instance, e!.component], where).toEqual(["a.inner", "bank"]);
+      expect(
+        e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)]),
+        where,
+      ).toEqual([['in instance "a.inner" placed here', "place bank() as inner at (0,0)"]]);
+    }
   });
 
   it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {
