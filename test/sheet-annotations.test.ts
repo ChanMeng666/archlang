@@ -30,7 +30,7 @@ import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { AUTO_SCALE_DENOMINATORS, sizesAtScale } from "../src/sheet.js";
-import { codesOf, sheetStage } from "../src/finish.js";
+import { type codesOf, sheetStage } from "../src/finish.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
 import { doorSwing, segmentDirAt } from "../src/geometry.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
