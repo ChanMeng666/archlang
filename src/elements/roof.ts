@@ -236,9 +236,9 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
   const flat = sl.flat && evaluateIn(ctx, sl.flat);
   const v = effectiveVertices(ring);
   if (!(pitch > 0 && pitch < 90))
-    return err("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
+    return err("E_ROOF_PITCH", "`pitch` must lie between 0 and 90 degrees");
   if (v.length !== 4 || v.some((p, i) => p.x !== v[(i + 1) % 4]!.x && p.y !== v[(i + 1) % 4]!.y))
-    return err("E_ROOF_PITCH", "declares planes on an outline that is not an axis-aligned rectangle");
+    return err("E_ROOF_PITCH", "planes need an axis-aligned rectangle");
   for (const [w, x] of [
     ["eaves", eaves],
     ["ceiling", h0],
@@ -249,7 +249,7 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
       return undefined;
     }
   }
-  if (h0 !== undefined && !wall) return err("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
+  if (h0 !== undefined && !wall) return err("E_ROOF_CEILING", "`ceiling` needs `roof overhang`");
   chargeSteps(1);
   const s = Math.tan((pitch * Math.PI) / 180);
   const gable = sl.dir === "x" || sl.dir === "y";
@@ -294,9 +294,9 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
     const t = wall!.thickness;
     const I = inset(overhang + t);
     const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
-    if (h0 > eaves + s * t) return err("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
+    if (h0 > eaves + s * t) return err("E_ROOF_CEILING", "`ceiling` is above the roof");
     if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
-      return err("E_ROOF_CEILING", "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak");
+      return err("E_ROOF_CEILING", "`flat` must lie between `ceiling` and the peak");
     sheet("ceiling", I, I, h0, "inner-face", flat);
   }
   return out;
@@ -353,12 +353,6 @@ export const roof: ElementDef = {
       optional: true,
       doc: "An explicit, implicitly-closed outline instead of `overhang` — at least 3 effective vertices.",
     },
-    { name: "ridge", type: "x|y", optional: true, doc: "A symmetric gable on a rectangle: the axis its ridge runs along." },
-    { name: "rise", type: "up|down|left|right", optional: true, doc: "A mono-pitch: the page side it rises toward." },
-    { name: "pitch", type: "number", optional: true, doc: "Degrees, after `ridge`/`rise`." },
-    { name: "eaves", type: "number", optional: true, default: "the storey height", doc: "Height at the outer wall face (`polygon`: its edge), mm." },
-    { name: "ceiling", type: "number", optional: true, doc: "The lining's kneewall height at the inner wall face, mm." },
-    { name: "flat", type: "number", optional: true, doc: "A flat collar ceiling's height, mm." },
   ],
 
   parse(ctx: ParseCtx): RoofNode {
