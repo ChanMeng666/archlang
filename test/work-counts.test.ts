@@ -207,6 +207,23 @@ suite("the joinery's classification reads stay local (card RM9.123)", () => {
     }
   });
 
+  // 24 thin zig-zags 5 mm apart along one diagonal: each band's box holds the other walls' probes, while
+  // its edges stay far out of reach, so a probe's winding first asks whether the wall is near at all.
+  // Measured 67,302 reads. Each of the box tests that keeps that question cheap is pinned by the bound
+  // 72,000: measuring every edge of the wall in the cell read 81,416, skipping the test on the union of
+  // the wall's edges in the cell 75,136, and measuring every edge a fine query hands over 76,930.
+  it("thin diagonals: joineryClassifyReads <= 72,000 (the near-wall box tests)", () => {
+    const lines = ['plan "Diagonals" {', "  units mm"];
+    for (let k = 0; k < 24; k++) {
+      const points = Array.from({ length: 16 }, (_, i) => `(${i * 40 + (i % 2) * 2},${i * 40 + k * 5})`);
+      lines.push(`  wall partition thickness 0.5 { ${points.join(" ")} }`);
+    }
+    lines.push("}");
+    const work = compileWork(lines.join("\n"));
+    expect(work.joineryClassifyReads, "the classification read nothing").toBeGreaterThan(0);
+    expect(work.joineryClassifyReads).toBeLessThanOrEqual(72_000);
+  });
+
   // The opening cuts are counted too: each cut asked and each cut edge measured, and each cut edge a
   // probe's winding walks. Measured 10 reads and 40 windings for the bare wall, 175 and 400 with five
   // windows.
