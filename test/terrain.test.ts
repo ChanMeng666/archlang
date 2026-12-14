@@ -435,7 +435,12 @@ suite("terrain: draws nothing, lints nothing, describes only the walls' ground (
     expect(doc.dropped?.filter((r) => r.clause === "site terrain")).toEqual([
       { clause: "site terrain", count: terrainOf(src)!.tris.length },
     ]);
-    const rest = { ...doc, dropped: doc.dropped?.filter((r) => r.clause !== "site terrain") };
+    // Its diagnostics are compile()'s: the house gains `W_DATUM_LOWEST_STOREY` (RM9.125), pinned above.
+    const rest = {
+      ...doc,
+      diagnostics: doc.diagnostics.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"),
+      dropped: doc.dropped?.filter((r) => r.clause !== "site terrain"),
+    };
     if (rest.dropped?.length === 0) delete rest.dropped;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(planToJson(blanked(src))));
   });

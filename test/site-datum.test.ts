@@ -163,8 +163,10 @@ suite("site datum: draws nothing, lints nothing, adds to nothing (design § 5, l
     );
     const doc = planToJson(src);
     expect(doc.dropped?.filter((r) => r.clause === "site datum")).toHaveLength(1);
+    // Its diagnostics are compile()'s, which gain `W_DATUM_LOWEST_STOREY` (RM9.125), pinned above.
     const rest = {
       ...doc,
+      diagnostics: doc.diagnostics.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"),
       dropped: doc.dropped?.filter((r) => r.clause !== "site datum"),
     };
     if (rest.dropped?.length === 0) delete rest.dropped;
