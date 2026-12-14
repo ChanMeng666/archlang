@@ -3167,7 +3167,20 @@ says `show route <kind>` at plan level, once per kind it wants drawn. Shown, `pe
 `fire` draw as thin, medium and heavy lines with a direction arrow at the middle of each
 segment, pointing the way the points are written; `service` draws dashed, with no arrows. The
 label runs along the longest segment (the first, when two tie), and the page grows to hold it
-when it is longer than its segment. When the plan also writes `legend`, the legend gains one row
+when it is longer than its segment. Where it would print over a wall or a room's or `outdoor`
+surface's name or area figure, or come within a quarter of its text height of one, the drawing
+moves it to the first clear place in a fixed order: the same side of the line, then the other;
+along the four longest segments, longest first; centred, then starting at the segment's first
+point, then ending at its last. A place counts as clear when the label keeps that quarter height
+off every wall and name and stays within what the page already holds; a place it moves to also
+keeps it clear of every shown route's line and of the other routes' labels. Walls and labels are
+read as the turned rectangles they are, so a sloped wall blocks only its own band. Nothing else
+is read: a dimension, an opening tag, a symbol or a fixture does not move a route's label. With
+no clear place the label stays where it was, and nothing warns (`lint` answers the same whether
+a route is shown or not): shorten it and give the rest in `notes`. A label already clear never
+moves. The sheet fit judges the label at that first place, beside the middle of the longest
+segment; a moved label never reaches past what the fit measured, so its page can come out
+smaller than the fit expects, never larger. When the plan also writes `legend`, the legend gains one row
 per kind shown, its swatch the kind's line and arrowhead; the row's words are the `sheet text`
 keys `route_ped`, `route_veh`, `route_fire` and `route_service`. In DXF each kind has its own
 layer: `L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE` and `L-SITE-SERV`, the last with the `DASHED`
