@@ -715,6 +715,18 @@ describe("compile tool", () => {
     expect(plain.ok).toBe(true);
     expect(await call(client, "compile", { source: CLEAN, strict: true })).toEqual(plain);
   });
+  it("a level the plan lacks is refused before strict reads the source, as the CLI orders it", async () => {
+    const client = await connect();
+    for (const strict of [false, true]) {
+      const out = await call(client, "compile", { source: TINY, level: 9, strict });
+      expect(out).toMatchObject({ ok: false, error_kind: "arguments", error: "no level 9 in this plan" });
+    }
+    // With a valid argument the same strict call still reports the source.
+    expect(await call(client, "compile", { source: TINY, strict: true })).toMatchObject({
+      ok: false,
+      error_kind: "source",
+    });
+  });
   it("accepts `plan_json` instead of `source`", async () => {
     const out = await call(await connect(), "compile", {
       plan_json: {

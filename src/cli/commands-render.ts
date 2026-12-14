@@ -201,7 +201,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // ---- multi-storey: one sheet per level -----------------------------------------
   // A PDF or PNG may acquire a font warning during serialization, even on the last storey.
   // Check before any write, including the first sheet of a multi-storey export.
-  const { pages, bytes } = args.strict && r.diagnostics.length ? {} : r;
+  // (A broken plan's `--error-svg` card is not an export; it is written, and the compile still fails.)
+  const { pages, bytes } = args.strict && r.diagnostics.length && !errored ? {} : r;
   if (pages) {
     return noted(await writePages(io, pages, r.diagnostics, source, input, format, args, r.dropped));
   }
@@ -226,7 +227,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     return EXIT.USER;
   }
 
-  const diagnostics = r.diagnostics;
+  const diagnostics = strictDiagnostics(r.diagnostics, args.strict);
 
   // `--json` with no `-o` asked for no file — see {@link jsonNamesNoFile}.
   const noWrite = jsonNamesNoFile(args);
@@ -254,8 +255,10 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     if (args.json) {
       const o: Record<string, unknown> = {
         ok: false,
-        format,
-        diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)),
+        ...failureFields,
+        diagnostics: diagnostics.map((d) =>
+          diagnosticToJson(source, d, args.strict ? { rule: diagnosticRule } : undefined),
+        ),
       };
       if (noWrite) {
         o.written = false;
