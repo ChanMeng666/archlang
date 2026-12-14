@@ -749,7 +749,9 @@ function resolveLevelsImpl(
     const grid = axesDiffer(levels, ast);
     if (grid) planWide.push(grid);
     // BW15.3: a terrain that no storey's wall stands on, reported once for the building, and not
-    // when the building already has an error (its knock-on; see `resolveBody`).
+    // when the building already has an error (its knock-on; see `resolveBody`). A parse or import
+    // error, which the resolver cannot see, withholds it where the stages meet
+    // (`withoutTerrainMissOnError`, `src/terrain.ts`).
     const terrain = siteBlock(ast)?.terrain;
     const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
     const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
@@ -2210,7 +2212,8 @@ function resolveBody(
 
   // A single storey's terrain that no wall stands on (BW15.3), once the storey has resolved: not on a
   // storey that already has an error, which may have dropped or misplaced the walls it would judge,
-  // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet).
+  // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet). A parse or
+  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain.ts`).
   if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
     const misses = terrainMissesPlan(terrain.span, [grounds]);
     if (misses) diagnostics.push(misses);

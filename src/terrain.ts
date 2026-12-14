@@ -431,10 +431,14 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
     if (top === undefined) return { omitted: "outside-terrain", touches };
     if (less(max, top)) max = top;
   }
-  // A closed wall that writes its first point again as its last reports that point once.
-  const last = w.points[n - 1]!;
-  const repeated = w.closed && n > 1 && last.x === w.points[0]!.x && last.y === w.points[0]!.y;
-  const rounded = (repeated ? at.slice(0, -1) : at).map(round3);
+  // A closed wall that writes its first point again at its end, once or more, reports that point
+  // once (RM9.112: every trailing copy, not only the last).
+  let kept = n;
+  if (w.closed) {
+    const first = w.points[0]!;
+    while (kept > 1 && w.points[kept - 1]!.x === first.x && w.points[kept - 1]!.y === first.y) kept--;
+  }
+  const rounded = (kept < n ? at.slice(0, kept) : at).map(round3);
   if (curved) return { at: rounded, omitted: "arc", touches };
   return { at: rounded, max: round3(max), maxExact: max, touches };
 }
@@ -683,6 +687,18 @@ function round3(r: Ratio): number {
   const twice = 2n * rem;
   if (twice > r.d || (twice === r.d && (q & 1n) === 1n)) q += 1n;
   return Number(q) / 1000;
+}
+
+/**
+ * A compile's or an analysis's whole diagnostic list less `W_TERRAIN_MISSES_PLAN` when the list holds
+ * any error (RM9.112): the resolver already withholds it on a resolve error, but cannot see a parse
+ * or import error, which may have dropped the very wall that stands on the terrain. The list itself
+ * when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
+ * stages that built it already bounded.
+ */
+export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
+  if (!ds.some((d) => d.code === "W_TERRAIN_MISSES_PLAN") || !ds.some((d) => d.severity === "error")) return ds;
+  return ds.filter((d) => d.code !== "W_TERRAIN_MISSES_PLAN");
 }
 
 /**
