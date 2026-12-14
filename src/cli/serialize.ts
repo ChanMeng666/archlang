@@ -391,14 +391,15 @@ export async function renderArtifact(
     return { diagnostics, levels, badLevel: true };
   // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
   // target that cannot name it before strict lint or a renderer can mask the usage error.
-  const errorCard = !args.strict && args.errorSvg && svg && (format === "svg" || format === "png");
+  const errorCard = args.errorSvg && svg && (format === "svg" || format === "png");
   if (page === "all" && ((!errored && scene) || errorCard)) {
     if (levels.length && args.o === "-") return { diagnostics, levels, badTarget: "multiPageStdout" };
     if (!levels.length && args.o?.includes("{level}")) return { diagnostics, levels, badTarget: "singlePageTemplate" };
   }
   // Gate the whole plan before projecting Plan JSON or loading a renderer.
-  if (args.strict) {
-    const checked = errored ? diagnostics : [...diagnostics, ...lint(source, { world })];
+  // A broken plan is not gated here: it fails below, with the `--error-svg` card when asked.
+  if (args.strict && !errored) {
+    const checked = [...diagnostics, ...lint(source, { world })];
     if (checked.length) return { diagnostics: checked, levels };
   }
   if (errored || !scene) {

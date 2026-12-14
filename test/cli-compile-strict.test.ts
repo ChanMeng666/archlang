@@ -153,3 +153,26 @@ it("promotes the room overlap in strict compile and validate before any write", 
     diagnostics: expect.arrayContaining([expect.objectContaining({ code: "W_ROOM_OVERLAP", severity: "warning" })]),
   });
 });
+
+it("--strict on a broken plan still writes the --error-svg card and exits 2 (RM9.96)", async () => {
+  const cwd = workspace();
+  const input = 'plan "B" { units mm room at (0,0) size 0x3000 }';
+  const r = await runArch(["compile", "-", "--strict", "--error-svg", "-o", "card.svg", "--json"], { input, cwd });
+  expect(r.status).toBe(2);
+  expect(readFileSync(join(cwd, "card.svg"), "utf8")).toContain("<svg");
+  expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, strict: true, output: join(cwd, "card.svg") });
+  // Without --error-svg a strict failure still writes nothing.
+  const plain = await runArch(["compile", "-", "--strict", "-o", "none.svg"], { input, cwd });
+  expect(plain.status).toBe(2);
+  expect(readdirSync(cwd)).toEqual(["card.svg"]);
+});
+
+it("--strict on warnings alone writes no --error-svg card: the drawing is not an error card", async () => {
+  const cwd = workspace();
+  const r = await runArch(["compile", "-", "--strict", "--error-svg", "-o", "w.svg"], {
+    input: 'plan "Empty" {}',
+    cwd,
+  });
+  expect(r.status).toBe(2);
+  expect(readdirSync(cwd)).toEqual([]);
+});

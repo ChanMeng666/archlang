@@ -553,6 +553,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       });
       const diags = toJson(r.source, diagnostics);
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
+      // A `level` this plan does not declare is refused with the real set — never silently
+      // answered with the ground floor, which would look like a successful render of it. Checked
+      // before `strict`, as the CLI does: a wrong call argument is not a verdict on the source.
+      const levelSet = pages?.map((p) => p.level) ?? [];
+      const wantedPage = a.level === undefined ? undefined : pages?.find((p) => p.level === a.level);
+      if (a.level !== undefined && !wantedPage)
+        return failed("arguments", {
+          format,
+          error: `no level ${a.level} in this plan`,
+          levels: levelSet,
+          diagnostics: diags,
+        });
       if (a.strict) {
         const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
         if (checked.length) return failed("source", { format, diagnostics: checked });
@@ -592,13 +604,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         );
         return rows.length > 0 ? { dropped: rows } : {};
       };
-      // A `level` this plan does not declare is refused with the real set — never silently
-      // answered with the ground floor, which would look like a successful render of it.
       if (a.level !== undefined) {
-        const levels = pages?.map((p) => p.level) ?? [];
-        const want = pages?.find((p) => p.level === a.level);
-        if (!want)
-          return failed("arguments", { format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
+        const levels = levelSet;
+        const want = wantedPage!;
         if (format === "png")
           return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width, a.strict);
         return json({

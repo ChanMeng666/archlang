@@ -168,7 +168,7 @@ suite("schedule rooms net: the stamp", () => {
 });
 
 suite("schedule rooms net: what the stamp claims", () => {
-  it("rounds the table's two decimals half up: 9.45 stamps 9.5, and the centreline stamp keeps toFixed", () => {
+  it("rounds the table's two decimals half up: 9.45 stamps 9.5, and the net and the default stamp round the same way", () => {
     expect(describePlan(ROUND).rooms[0]!.net_area_m2).toBe(9.45);
     expect(stamps(compile(ROUND).svg)[0]).toBe("9.5 m² net");
     expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtTenthsOf2dp)).toEqual(["9.5", "10.0", "0.0", "10.4", "12.0"]);

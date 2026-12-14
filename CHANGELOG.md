@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. `--strict --error-svg -o "x-{level}.svg"` on a broken single-storey plan now exits 3 (the single-page template usage error), like the non-strict path. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
 - `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse or import error: such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once lists that point once in `ground_at`, as a single copy already did.
 - The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of
   the room's name and area, instead of one flat poché colour, or, under `theme rendered`, the bare
