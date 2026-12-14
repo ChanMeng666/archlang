@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
 - The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
 - `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return the first 501 in the order `compile()` shows them, the same first 500 `compile()` shows.
+- `W_SCALE_WITHOUT_PAPER`'s fix now asks for a `paper` size rather than `paper A3`: `archlang finish` adds the smallest sheet that holds the drawing at the declared scale, a fixed `paper A3` can overflow at a fine scale (`W_SCALE_OVERFLOW`), and deleting the `scale` line only drops the title block's NOT TO SCALE row (card RM9.124 (4)). The warning and its message are unchanged; the new text reaches the `fix` and `hint` of `validate --json` and the other JSON outputs.
 
 ### Fixed
 
