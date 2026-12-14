@@ -14,6 +14,7 @@ import {
   FINISH_STAGES,
   FINISH_STAGES_AVAILABLE,
   applyFixes,
+  explainUnfixed,
   rankFixes,
   reroll,
   suggestTopology,
@@ -364,24 +365,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const finalDiags = applied.length ? diagsOf(current) : lastDiags;
   const unfixedWarnings = applied.length
     ? []
-    : finalDiags
-        .filter((d) => d.severity === "warning")
-        .map((d) => {
-          const [fix] = rankFixes(d.fixes ?? []);
-          let reason: string;
-          if (!fix)
-            reason = d.hints?.length
-              ? `hint only: ${d.hints.join(" ")}`
-              : "no automatic edit; needs an author decision";
-          else if (declined.has(fix)) reason = declined.get(fix)!;
-          else if (fix.applicability === "maybe-incorrect" && !args.unsafe)
-            reason = `needs review (--unsafe): ${fix.title}`;
-          else if (fix.applicability === "has-placeholders") reason = `needs values from the author: ${fix.title}`;
-          else if (fix.applicability === "unspecified")
-            reason = `needs review (unspecified applicability): ${fix.title}`;
-          else reason = stopReason ?? "no automatic edit";
-          return { code: d.code, message: d.message, span: d.span, file: d.file, level: d.level, reason };
-        });
+    : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
   const unresolved = [
     ...new Set(
       finalDiags.filter((d) => d.severity === "error" || d.fixes?.length).flatMap((d) => (d.code ? [d.code] : [])),
