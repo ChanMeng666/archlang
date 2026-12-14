@@ -932,8 +932,11 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // What the CLI's `fix` explains when it applies nothing: each declined fix's reason, and a rollback.
       const declined = new Map<FixSuggestion, string>();
       let stopReason: string | undefined;
+      // The last pass's diagnostics: `declined` is keyed by their fix objects.
+      let last: Diagnostic[] = [];
       for (let pass = 0; pass < 4; pass++) {
         const { diagnostics } = compile(current, { noCache: true });
+        last = diagnostics;
         const fixes: FixSuggestion[] = [];
         const codeOf = new Map<FixSuggestion, string | undefined>();
         for (const d of diagnostics) {
@@ -960,7 +963,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
         for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       }
-      const final = compile(current, { noCache: true }).diagnostics;
+      // Nothing applied: `current` is what the last pass compiled, so its diagnostics stand, as the
+      // CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
+      const final = applied.length ? compile(current, { noCache: true }).diagnostics : last;
       const remaining = final.filter((d) => d.severity === "error");
       // As `archlang fix --json`: only when nothing applied, and only when a warning remains. The
       // warnings are this tool's own, the compile diagnostics; lint's are `archlang fix`'s alone.
