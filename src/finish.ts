@@ -372,9 +372,10 @@ const tagLimitNote = (): FinishNote => ({
  * whole stage that each placement charges before it inserts or probes (`tagsAt`, `src/ir/sheet.ts`).
  * Past the budget it answers null from then on and places nothing more: no sheet is chosen.
  */
-function meteredDrawnAt(
-  extents: readonly ReturnType<typeof sheetExtents>[],
-): { drawnAt: Measured["drawnAt"]; limited: Measured["limited"] } {
+function meteredDrawnAt(extents: readonly ReturnType<typeof sheetExtents>[]): {
+  drawnAt: Measured["drawnAt"];
+  limited: Measured["limited"];
+} {
   const placed = new Map<number, DrawnExtent[]>();
   let used = 0;
   let limited = false;
