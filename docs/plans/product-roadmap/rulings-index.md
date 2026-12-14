@@ -230,3 +230,6 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D219 | RM9.49（#1525）+187 B，压不到 0；RM9.116 (4) 说下一张动编译器路径的卡先按 RM-D165 重定 | 评审通过后合并，不先重定。 | §6.90 |  |  | [↗](rulings.md#rm-d219) |
 | RM-D220 | RM9.118 用哪种落点：A3（文档 Worker 只对 `/r/*` 跑脚本，要改铁律"文档 Worker 没有 `main` 脚本"… | B。 | §6.90 |  |  | [↗](rulings.md#rm-d220) |
 | RM-D221 | RM9.119：`@webwriter/floor-plan` 把 ArchLang 1.70.0 打进 `dist/`，替代做法是在哨兵… | 不做，卡保持停放。 | §6.90 |  |  | [↗](rulings.md#rm-d221) |
+| RM-D222 | 沥青要不要单独一种底色？ | 暂不加。 | §6.91 |  |  | [↗](rulings.md#rm-d222) |
+| RM-D223 | 要不要新语法 `label "…" at <线段>`？ | 不加。 | §6.91 |  |  | [↗](rulings.md#rm-d223) |
+| RM-D224 | gerontec 的停车平面要不要进 `examples/`？ | 不进，留作测试夹具 | §6.91 |  |  | [↗](rulings.md#rm-d224) |
