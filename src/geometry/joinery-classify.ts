@@ -193,20 +193,6 @@ function reachBox(edges: readonly Edge[]): Reach | null {
   return { minX, minY, maxX, maxY, mag: Math.max(-minX, -minY, maxX, maxY) };
 }
 
-/** The union of some {@link Reach}es; `null` when one is. */
-function unionReach(boxes: readonly (Reach | null)[]): Reach | null {
-  const out = { ...boxes[0]! };
-  for (const b of boxes) {
-    if (b === null) return null;
-    out.minX = Math.min(out.minX, b.minX);
-    out.minY = Math.min(out.minY, b.minY);
-    out.maxX = Math.max(out.maxX, b.maxX);
-    out.maxY = Math.max(out.maxY, b.maxY);
-    out.mag = Math.max(out.mag, b.mag);
-  }
-  return out;
-}
-
 /**
  * The rounding allowance of a test of `p` against the box `b` at distance `r`: {@link ULPS} of every
  * magnitude the tested computation works with, so it is the same few ulps at any location, never a
@@ -316,8 +302,9 @@ const CROWDED = 32;
  * and the output is byte-identical (`test/joinery-classify-oracle.test.ts` holds this against the full
  * scan, through each group's offset `d`). The work is counted (`src/compile-work.ts`): into
  * `work.joineryClassifyReads` each entry a scan measures, each cut it asks and each cut edge it measures;
- * for a crowded cell's reader, each fine query, each edge the fine index or a near-test hands over, each
- * cut asked, and once more each edge or cut edge measured, so a box test that stops pruning shows. Into
+ * for a crowded cell's reader, each entry of the cell once when it is built, each fine query, each edge
+ * the fine index or a near-test hands over, each cut asked, and once more each edge or cut edge measured,
+ * so a box test that stops pruning shows. Into
  * `work.joineryWindingReads` each wall asked about a probe and each edge a winding test walks (`ownerAt`
  * adds the cut edges it winds).
  *
@@ -475,10 +462,12 @@ export function classify(
 
   /**
    * The reader of a crowded cell, from the entries the scan read there (`ids`, in its order): what
-   * every later group in the cell reads instead (see above). Built once per cell, so its cost is a
-   * bounded multiple of the entries the scan counted.
+   * every later group in the cell reads instead (see above). Built once per cell, and counted: one read
+   * per entry of the cell, a bounded fraction of what the build does with it.
    */
   function crowded(ids: readonly number[], cx: number, cy: number): Crowd {
+    // The build reads each of the cell's entries a bounded number of times: one read each.
+    reads += ids.length;
     shared ??= share();
     const s = shared;
     const tag = ++made;
@@ -495,7 +484,7 @@ export function classify(
       lists[s.slotPos[w]!]!.push(i);
     }
     // Thickest first, the order the scan sorted its candidates into; each wall with its entries.
-    slots = slots.sort((a, b) => s.rank[a]! - s.rank[b]!);
+    slots = slots.sort((a, b) => byOwnership(walls[a]!, walls[b]!));
     const listOf = slots.map((w) => lists[s.slotPos[w]!]!);
     const unions: (Reach | null | undefined)[] = [];
     const boxes = ids.map(s.ownOf);
@@ -554,7 +543,7 @@ export function classify(
         const reach = entries[list[0]!]!.reach;
         let box = unions[k];
         if (box === undefined) {
-          box = unionReach(list.map(s.ownOf));
+          box = reachBox(list.map((i) => entries[i]!.edge));
           unions[k] = box;
         }
         if (!far(box, mid, reach)) {
@@ -601,9 +590,6 @@ export function classify(
   /** What every crowded cell shares, built with the first: indices are distinct there, so slot `w` is `walls[w]`. */
   function share() {
     const own: (Reach | null | undefined)[] = new Array(entries.length);
-    const rank = new Int32Array(walls.length);
-    const owning = [...walls.keys()].sort((a, b) => byOwnership(walls[a]!, walls[b]!));
-    for (let k = 0; k < owning.length; k++) rank[owning[k]!] = k;
     return {
       /** An entry's own box, built when first asked for. */
       ownOf: (i: number): Reach | null => {
@@ -616,7 +602,6 @@ export function classify(
       },
       bandBoxes: walls.map((w) => reachBox(w.loops.flat())),
       bandSizes: walls.map(bandSize),
-      rank,
       cutReach: new Map(cuts.map((c) => [c, reachBox(c.loop)])),
       // `slotIn[w]`: the crowded cell (counted from 1) `slotPos[w]` was last set for.
       slotIn: new Int32Array(walls.length),
