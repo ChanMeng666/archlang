@@ -93,10 +93,10 @@ import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
 import { GridIndex } from "./geometry/grid-index.js";
-import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
+import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
-import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim } from "./elements/route.js";
+import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim, routeWings } from "./elements/route.js";
 import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
@@ -768,31 +768,15 @@ type TextPrim = Extract<ScenePrim, { t: "text" }>;
 export const MAX_ROUTE_LABEL_WORK = 1_000_000;
 
 /**
- * Do two convex rings share interior? A segment is a ring of two points. Separating axes: each edge's
- * normal; rings that only touch do not meet.
- */
-export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
-  for (const ring of [a, b])
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i]!;
-      const q = ring[(i + 1) % ring.length]!;
-      const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
-      const sa = side(a);
-      const sb = side(b);
-      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
-    }
-  return true;
-}
-
-/**
  * Move each shown route's label (RM9.114) off the walls and the rooms' and `outdoor` surfaces'
  * names and area figures, as they finally stand. Every test reads turned rectangles, never their
  * boxes: the label's ink rectangle, grown by `LABEL_CLEAR` all round, against each wall band's
  * rectangle ({@link wallQuads}) and each name's ink rectangle. When the label where `routeLabelPrim`
  * puts it meets one of them, it takes the first of its later places ({@link routeLabelPlaces}, a
  * fixed list) whose grown rectangle meets none of them, crosses no shown route's line (its segments,
- * not its arrowheads) and meets no other route's label where it stands, and whose ink box stays
- * inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
+ * not its arrowheads) and no other route's arrowhead wing ({@link routeWings}, RM9.122 (3): a wing
+ * reaches past the clearance kept from a line), meets no other route's label where it stands, and
+ * whose ink box stays inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
  * the sheet fit already hold, so a move grows neither. A label already clear is not touched, so its
  * plan keeps its bytes; one with no clear place stays where it was. Every test, and every later
  * place, is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made;
@@ -827,6 +811,18 @@ export function placeRouteLabels(
   const blocks = wallQuads(ir);
   for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") blocks.push(quad(n.prim));
   const lines = routes.flatMap(({ el }) => (el._shown ? el.points.slice(1).map((b, i) => [el.points[i]!, b]) : []));
+  // The other routes' arrowhead wings, which reach half a text height off their lines, past the
+  // clearance a label keeps from a line (RM9.122 (3)); a route's own are left out, as its strokes are.
+  const wings: Point[][] = [];
+  const wingOf: RRoute[] = [];
+  for (const { el } of routes)
+    for (const w of routeWings(el, sizes)) {
+      wings.push(w);
+      wingOf.push(el);
+    }
+  /** Does `q` meet a wing of a route other than `own`? Every wing read is counted, its own included. */
+  const meetsWing = (q: Point[], own: RRoute): boolean =>
+    wings.some((o, k) => --work < 0 || (wingOf[k] !== own && convexMeet(q, o)));
   // Each label's rectangle where it stands, built once and replaced when it moves.
   const marks = labelled.map((d) => quad(nodes[d.to - 1]!.prim as TextPrim));
   for (const [i, { el, to }] of labelled.entries()) {
@@ -848,7 +844,7 @@ export function placeRouteLabels(
       const b = textBox(p, w).box;
       if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) continue;
       const q = quad(p, g, w);
-      if (!meets(q, blocks) && !meets(q, lines) && !meets(q, marks, i)) {
+      if (!meets(q, blocks) && !meets(q, lines) && !meetsWing(q, el) && !meets(q, marks, i)) {
         nodes[to - 1] = { ...node, prim: p };
         marks[i] = quad(p, 0, w);
         break;

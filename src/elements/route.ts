@@ -125,18 +125,33 @@ export function routeSegmentNodes(
   if (!(run > 0)) return [];
   const st = ROUTE_STYLES[kind];
   const nodes = [strokeNode(kind, a, b, theme, sizes, st.dashed)];
-  const h = arrow;
-  if (st.arrows && run >= ARROW_MIN_RUN * h) {
-    const u = mul(sub(b, a), 1 / run);
-    const n = normal(u);
-    const tip = add(add(a, mul(sub(b, a), 0.5)), mul(u, h / 2));
-    const back = add(tip, mul(u, -h));
-    nodes.push(
-      strokeNode(kind, tip, add(back, mul(n, h / 2)), theme, sizes, false),
-      strokeNode(kind, tip, add(back, mul(n, -h / 2)), theme, sizes, false),
-    );
-  }
+  if (st.arrows)
+    for (const [p, q] of arrowWings(a, b, run, arrow)) nodes.push(strokeNode(kind, p, q, theme, sizes, false));
   return nodes;
+}
+
+/**
+ * The two wings, tip to end, of the arrowhead `h` long at the middle of `a`→`b` (`run` long), pointing
+ * from `a` to `b`; none on a segment shorter than {@link ARROW_MIN_RUN} arrowheads. Each wing ends
+ * `h / 2` off the line.
+ */
+function arrowWings(a: Point, b: Point, run: number, h: number): Point[][] {
+  if (!(run >= ARROW_MIN_RUN * h)) return [];
+  const u = mul(sub(b, a), 1 / run);
+  const n = normal(u);
+  const tip = add(add(a, mul(sub(b, a), 0.5)), mul(u, h / 2));
+  const back = add(tip, mul(u, -h));
+  return [
+    [tip, add(back, mul(n, h / 2))],
+    [tip, add(back, mul(n, -h / 2))],
+  ];
+}
+
+/** Every arrowhead wing a shown route draws, tip to end, as {@link routeSegmentNodes} draws them. */
+export function routeWings(r: RRoute, sizes: RenderSizes): Point[][] {
+  const p = r.points;
+  if (!r._shown || !ROUTE_STYLES[r.routeKind].arrows) return [];
+  return p.slice(1).flatMap((b, i) => arrowWings(p[i]!, b, length(sub(b, p[i]!)), ARROW * sizes.dimFont));
 }
 
 /**

@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a nested component's, before either reaches plan coordinates (a plugin element measuring a wall's
   `bounds()`), now names the instance and points to its `place` line, as RM9.116 did for the plan's
   copies (card RM9.122 (2)).
+- A shown route's label that the drawing moves now also keeps a quarter of its text height off the
+  other routes' arrowheads, whose wings reach half a text height off their lines, not only off
+  their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
 
 ## [1.74.1] - 2026-12-14
 

@@ -3172,7 +3172,8 @@ moves it to the first clear place in a fixed order: the same side of the line, t
 along the four longest segments, longest first; centred, then starting at the segment's first
 point, then ending at its last. A place counts as clear when the label keeps that quarter height
 off every wall and name and stays within what the page already holds; a place it moves to also
-keeps it clear of every shown route's line and of the other routes' labels. Walls and labels are
+keeps it clear of every shown route's line, of the other routes' arrowheads and of the other
+routes' labels. Walls and labels are
 read as the turned rectangles they are, so a sloped wall blocks only its own band. Nothing else
 is read: a dimension, an opening tag, a symbol or a fixture does not move a route's label. With
 no clear place the label stays where it was, and nothing warns (`lint` answers the same whether
