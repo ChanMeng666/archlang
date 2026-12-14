@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A level landing in the parts build is a slab, not a solid box down to the storey floor. Stacked
+  dog-leg and half-turn stairs put each landing over the one a storey below, so once the slab
+  between them is opened for the stair (the `void` that `W_STAIR_NO_VOID` asks for) the upper box
+  stood in the lower landing's headroom (about 1.4 m clear in a 2.75 m storey). The slab is as deep
+  as the stringers hang under the nosing line (`STAIR_DETAIL.below`, clamp(1.2 r, 150, 250) mm),
+  never below the floor; winder landings are unchanged. Ledger rule `stair-landing-solid` is now
+  `stair-landing-slab` (field `landing_mm`).
+
 ## [0.12.0] - 2026-12-13
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

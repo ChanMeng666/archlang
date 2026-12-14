@@ -200,7 +200,7 @@ export interface StairSide {
 
 /** A stair built in its parts (RM8.6): treads and landings, stringers, the balustrade. */
 export interface StairDetail {
-  /** The treads (the risers open) and the solid landings: the stair node's own shells. */
+  /** The treads (the risers open) and the landing slabs: the stair node's own shells. */
   treads: Shell[];
   stringers: Shell[];
   /** Handrails, balusters and newels. */
@@ -215,6 +215,8 @@ export interface StairDetail {
     tread: number;
     nosing: number[];
     stringer: { width: number; above: number; below: number };
+    /** A level landing's slab thickness (the stringers' `below`). */
+    landing: number;
     balustrade: {
       height: number;
       rail: [number, number];
@@ -267,7 +269,9 @@ function freeRuns(
  * - two stringers on the flight band's long edges, their side section the band from `below` under
  *   to `above` over the nosing line (through the tread tops' front edges), clipped to the run and
  *   to `[z0, the flight's head]`;
- * - each landing a solid box, as before;
+ * - each level landing a slab `below` thick (the stringers' depth under the nosing line) under its
+ *   top, never lower than `z0`: a box down to the floor would stand in the headroom over the flight
+ *   and landing under it once the slab between them is opened for the stair (a `void`);
  * - a balustrade on each long edge the probe finds open (`solidAt` false 100 mm past it at mid-run;
  *   the caller answers from the storey's wall bodies and columns): a sloping handrail centred on the
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
@@ -471,7 +475,7 @@ export function stairDetail(stair: Stair, z0: number, rise: number, solidAt: (p:
         base = riserTop(climbed);
         landings.push({ box, top, going: Math.round(g * MM), k: i + 1, steps });
       } else {
-        keep(out.treads, solid(box, z0, top));
+        keep(out.treads, solid(box, Math.max(z0, top - below), top));
         landings.push({ box, top, going: Math.round(g * MM), k: i + 1 });
       }
     }
@@ -576,6 +580,7 @@ export function stairDetail(stair: Stair, z0: number, rise: number, solidAt: (p:
       tread: T / MM,
       nosing: nosings,
       stringer: { width: sw / MM, above: above / MM, below: below / MM },
+      landing: below / MM,
       balustrade: {
         height: D.railHeight,
         rail: [D.rail, D.rail],

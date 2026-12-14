@@ -132,7 +132,7 @@
 | 踏步板 | 厚 `clamp(round(0.25·r), 30, 50)`，顶面在今天每级的高度上（`stair.ts` 的 `z0 + round(rise·k/R)`）；前缘外挑 `clamp(round(0.1·g), 15, 30)`，第一级不外挑；横跨整条梯段带 `W_f` | `stair-tread-default` |
 | 踢面 | 开敞，不做 | `stair-open-riser` |
 | 斜梁（两条，在梯段带两边） | 宽 `clamp(round(0.05·W_f), 40, 60)`；截面是平行于踏步前缘连线的一条带，上沿高出连线 `clamp(round(0.3·r), 40, 60)`，下沿低于连线 `clamp(round(1.2·r), 150, 250)`，截到 `[z0, 顶]` 与 `[0, run]`；用 `stair.ts` 已有的 `sideways` 横向拉伸 | `stair-stringer-default` |
-| 平台 | 保持实心方块 | `stair-landing-solid` |
+| 平台（平的） | 板，厚同斜梁下沿 `clamp(round(1.2·r), 150, 250)`，顶面在它那一级的高度，底不低于 `z0`；实心方块会立在下面那一跑与平台的净空里（上层楼板为楼梯开洞 `void` 之后，两层的平台上下相叠） | `stair-landing-slab` |
 | 栏杆（每个敞开的边） | 梯段上扶手顶在踏步前缘连线上方 900 mm（竖直量），扶手 50 × 50；每级一根立杆，边长 `clamp(round(0.03·W_f), 20, 30)`；梯段两端各一根望柱，边长 `clamp(round(0.06·W_f), 60, 90)`，高出扶手 100 mm；平台敞开边扶手高 1000 mm，立杆间距取 `g` | `stair-balustrade-default`；每条边一行 `stair-balustrade-side`（`wall` 或 `open`） |
 
 这些高度是制图默认值，不是规范校核，账本与 PR 里都不写"合规"。哪一边敞开从形状求：梯段带每条长边在梯段中点向外 100 mm 探点，落在本层任何墙体多边形（`Wall.body`）或柱里就是靠墙的一边，不做栏杆；否则做。上层楼板洞口边的护栏不做（`stair-void-guard-omitted`）。账本的 `stair-solid-default` 换成上面各行。

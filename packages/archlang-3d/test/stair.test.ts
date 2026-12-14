@@ -191,6 +191,7 @@ describe("stairs on the shipped corpus", () => {
           const z0 = l.elevation * MM + FINISH;
           // Each tread's top, and each landing's, is a riser top; a tread is a board under it.
           const T = STAIR_DETAIL.tread(rise / R / MM) * MM;
+          const B = STAIR_DETAIL.below(rise / R / MM) * MM;
           const topsOf = node.shells.map((sh) => extent([sh])[4]);
           const tops = Array.from({ length: R - 1 }, (_, k) => z0 + Math.round((rise * (k + 1)) / R));
           expect(
@@ -199,7 +200,10 @@ describe("stairs on the shipped corpus", () => {
           ).toEqual(tops);
           for (const sh of node.shells) {
             const [, lo, , , hi] = extent([sh]);
-            expect(lo === z0 || hi - lo === T, `${c.n} ${s.id}: a board ${T / MM} mm thick, or a landing`).toBe(true);
+            expect(
+              hi - lo === T || hi - lo === B || lo === z0,
+              `${c.n} ${s.id}: a board ${T / MM} mm thick, a landing slab ${B / MM} mm, or a landing on the floor`,
+            ).toBe(true);
           }
           // The riser that would come next is the floor above, exactly.
           expect(z0 + Math.round((rise * R) / R)).toBe(z0 + rise);
@@ -276,7 +280,9 @@ describe("the turning stair (examples/turning-stair.arch)", () => {
     const landing = node.shells[6] as MeshNode["shells"][number];
     const [, , , , top] = extent([landing]);
     expect(top).toBe(5_000 + Math.round((2_750_000 * 7) / 13));
-    expect(extent([landing])).toEqual([2_630_000, 5_000, 100_000, 3_630_000, top, 1_100_000]);
+    // A slab as deep as the stringers hang under the nosing line, clamp(1.2 × 2750 / 13, 150, 250) =
+    // 250 mm, not a box down to the floor: over it, the next storey's landing would stand in its headroom.
+    expect(extent([landing])).toEqual([2_630_000, top - 250_000, 100_000, 3_630_000, top, 1_100_000]);
     // The second flight starts on it: its first tread is the 8th riser, 2750 × 8 / 13 mm up.
     const second = node.shells.slice(7).map((sh) => extent([sh])[4]);
     expect(second).toHaveLength(5);
@@ -294,7 +300,7 @@ describe("the turning stair (examples/turning-stair.arch)", () => {
         "stair-tread-default",
         "stair-open-riser",
         "stair-stringer-default",
-        "stair-landing-solid",
+        "stair-landing-slab",
         "stair-balustrade-default",
         "stair-balustrade-side",
         "stair-void-guard-omitted",

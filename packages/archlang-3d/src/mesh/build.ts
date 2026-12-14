@@ -44,7 +44,7 @@
  *   (on the floor finish, or hung at its family's mount), each part's shell carrying its material
  *   slot (`materials.ts`), else a grey box on the floor finish, its height a per-family default;
  * - stair (card X3; in its parts since card RM8.6, `stairDetail`): tread boards with open risers and
- *   solid landings (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
+ *   landing slabs (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
  *   RM1.2g), two stringers a flight (`stair:<id>:stringer`) and a balustrade
  *   on each edge with no wall past it (`stair:<id>:rail`), on the floor finish of the storey it
  *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
@@ -642,10 +642,10 @@ function levelNodes(
             {
               kind: "stair",
               id: s.id,
-              field: "landing",
-              value: "solid",
+              field: "landing_mm",
+              value: d.landing,
               provenance: "default" as const,
-              rule: "stair-landing-solid",
+              rule: "stair-landing-slab",
             },
           ]
         : []),
