@@ -269,6 +269,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `finish.ts` | `finish()` — make a plan a complete DRAWING: the furniture its empty rooms imply (the `furnish` stage, `src/furnish.ts`, `docs/adr/0025-furnish-as-explicit-transform.md`), then the sheet statements its author left out (the `sheet` stage… | none |
 | `first-use-path.ts` | A build entry, not a package export (card EB.2), the second of the playground's four (the first is `src/compile-path.ts`, the third `src/actions-path.ts`, the fourth `src/lint-path.ts`): the core values a first use on the playground loads… | none |
 | `fix-apply.ts` | Deterministic, pure application of {@link FixSuggestion}s to source text. | none |
+| `fix-explain.ts` | Why a `fix` run that applied nothing left each warning as it is: the CLI's and MCP's `unfixedWarnings`. | none |
 | `fix-producers.ts` | Fix producers — the functions that attach {@link FixSuggestion}s to specific diagnostics at their raise site (T2c). | none |
 | `fixable-codes.ts` | The codes `fix` can resolve: a table of the fix producers, held to their source by a test. One row per producer names the codes it attaches a span edit to, the applicability its edit can carry and the stage that raises it (card AF8, after… | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |

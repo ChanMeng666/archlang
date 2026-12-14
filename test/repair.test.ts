@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { compile, format, repair, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { RFurniture } from "../src/ir.js";
+import type { Diagnostic } from "../src/diagnostics.js";
+import { newRepairErrors } from "../src/repair-check.js";
 
 /**
  * `arch repair` — the explicit source-to-source corrector (ADR 0006). It emits new
@@ -668,5 +670,76 @@ describe("arch repair — what a choice may not do (RM9.11)", () => {
     const r = repair(src);
     expect(r.changed).toBe(false);
     expect(r.unresolved).toEqual([]);
+  });
+});
+
+/**
+ * RM9.94 (3): a trial's errors are the input's own only when the trial resolves. The input to a
+ * repair resolved, so its errors are the drawing estimate's: `E_DRAWING_LIMIT` (here the notes
+ * table) and, past 500 warnings, the cap's `E_DIAGNOSTIC_LIMIT`, each at most once. Masking by code
+ * alone, whatever the trial, hid a move whose `E_FACING_MISS` the cap dropped behind a marker of the
+ * same code. A resolved trial is still masked by code (as a multiset), not by span: the reprint
+ * respaces statements, so the marker moves.
+ */
+describe("arch repair — the input's own errors (RM9.94)", () => {
+  const overBudget = (pieces: string, flooded = "set door(hinge: Left)") =>
+    `plan "Workshop" {\n  units mm\n  notes "${"x".repeat(12600)}"\n  room id=main at (0,0) size 6000x4000\n${pieces}\n` +
+    `${Array.from({ length: 600 }, () => `  ${flooded}`).join("\n")}\n}`;
+  const errorsOf = (src: string) =>
+    compile(src, { noCache: true })
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => d.code);
+
+  it("reports a new error the diagnostics cap hid behind a marker the input already had", () => {
+    const src = overBudget(`  furniture desk id=desk at (2000,1200) size 1000x1400
+  furniture table id=bench at (2600,1500) size 600x600
+  furniture chair id=reader at (2600,3000) size 400x400 facing bench`);
+    expect(errorsOf(src)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
+    const r = repair(src);
+    expect(r.changed).toBe(false);
+    expect(r.unresolved).toContainEqual(
+      expect.objectContaining({ id: "bench", reason: expect.stringContaining("would produce E_DIAGNOSTIC_LIMIT") }),
+    );
+  });
+
+  // The flood line as written, and two spellings the reprint respaces, which move the marker further.
+  it.each(["set door(hinge: Left)", "set door(hinge:Left)", "set door( hinge: Left )"])(
+    "keeps masking the input's errors when the move and the reprint shift the marker (`%s`)",
+    (flooded) => {
+      const src = overBudget(
+        `  furniture desk id=desk at (2000,1200) size 1000x1400
+  furniture stool id=spare at (2050,1150) size 300x300`,
+        flooded,
+      );
+      const before = compile(src, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
+      const r = repair(src);
+      expect(r.unresolved).toEqual([]);
+      expect(r.changes.map((c) => c.id)).toEqual(["spare"]);
+      const after = compile(r.source, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
+      expect(after.span!.start).not.toBe(before.span!.start);
+      expect(errorsOf(r.source)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
+      const plain = r.source.replace(/\n {2}set door\(hinge: Left\)/g, "").replace(/notes "x+"/, "");
+      expect(errorsOf(plain)).toEqual([]);
+    },
+  );
+
+  describe("newRepairErrors", () => {
+    const limit = (message: string): Diagnostic => ({ severity: "error", code: "E_DRAWING_LIMIT", message });
+    const marker: Diagnostic = { severity: "error", code: "E_DIAGNOSTIC_LIMIT", message: "cap" };
+    const trial = (errors: Diagnostic[], resolved = true) => ({ errors, plan: undefined, resolved });
+
+    it("masks each of the input's errors once, by code, wherever the trial raises it", () => {
+      const baseline = [limit("crossed at a"), marker];
+      expect(newRepairErrors(baseline, trial([limit("crossed at b"), marker]))).toEqual([]);
+      // A second drawing-limit error is beyond the input's count, so it is new.
+      expect(newRepairErrors(baseline, trial([limit("crossed at b"), limit("crossed at c")]))).toEqual([
+        limit("crossed at c"),
+      ]);
+      expect(newRepairErrors([], trial([limit("crossed at b")]))).toEqual([limit("crossed at b")]);
+    });
+
+    it("reports every error of a trial that does not resolve", () => {
+      expect(newRepairErrors([marker], trial([marker], false))).toEqual([marker]);
+    });
   });
 });
