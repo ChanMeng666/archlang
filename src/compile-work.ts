@@ -24,6 +24,24 @@ export interface CompileWork {
    */
   joinerySplitTests: number;
   /**
+   * The joinery's classification (`classify`, `src/geometry/joinery-classify.ts`; card RM9.123): what
+   * it reads to find, for each edge group, the walls near its midpoint and the nearest other boundary.
+   * Each band-edge entry the wall index hands over for a cell (once per cell, not per group), each
+   * group's fine query, each band edge the fine index or a wall's near-test hands over and once more
+   * when its box does not rule it out and its distance is measured, each opening cut asked and each
+   * edge of a cut its box does not rule out; so a box test that stops pruning moves the count. Before
+   * the index pruned, every group read every entry of its cell, which is sub-edges x band-edges where
+   * walls overlap. Summed over every wall set drawn.
+   */
+  joineryClassifyReads: number;
+  /**
+   * The same classification's containment tests (`ownerAt`, `faceAt`): each wall asked whether it
+   * holds a probe, and each band or cut edge a winding test walks. Counted apart from the reads
+   * because it is the term that remains once they are pruned: a probe walks the bands that could
+   * hold it, edge by edge.
+   */
+  joineryWindingReads: number;
+  /**
    * Label relocation (`relocateLabels`, `src/label-placement.ts`): the places scored for a label
    * whose text box collides: the incumbent anchor; every lattice point on the label's floor that
    * passes the off-floor filter; for a ground surface's label that a `dims auto` chain runs
@@ -60,5 +78,13 @@ export interface CompileWork {
 
 /** A fresh set of counters, all 0. */
 export function newCompileWork(): CompileWork {
-  return { joinerySplitTests: 0, labelRelocations: 0, labelChainReads: 0, labelLeaders: 0, soilBandTests: 0 };
+  return {
+    joinerySplitTests: 0,
+    joineryClassifyReads: 0,
+    joineryWindingReads: 0,
+    labelRelocations: 0,
+    labelChainReads: 0,
+    labelLeaders: 0,
+    soilBandTests: 0,
+  };
 }
