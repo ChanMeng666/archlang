@@ -808,19 +808,20 @@ describe("PDF export", () => {
         expect(fills(ops, theme.pocheBase), "the pattern adds no flat poché fill over its tint").toBe(
           fills(base, theme.pocheBase),
         );
+        // Its pattern is drawn over the tint, on the plan and in the swatch (cards RM9.114 (2), RM9.122 (1)).
+        expect(patternPaints(ops).length - patternPaints(base).length, "the pattern over the tint").toBe(2);
       });
     }
 
-    it("an older floor word, and a floor-only word with no wash, keep their flat poché fill (byte identity)", async () => {
+    it("an older floor word, and a floor-only word with no wash, draw their pattern, never a flat poché fill", async () => {
       const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
       const cases: [string, string | undefined][] = [
         [`${room} floor tile`, undefined],
         // A room's `floor paving` / `floor deck` share a ground's pattern but are no ground surface
-        // (`isGroundSurfacePattern`): they keep the poché fill an `outdoor paving` / `deck` dropped.
+        // (`isGroundSurfacePattern`): a `floor`-pass pattern all the same, drawn as the SVG draws it.
         [`${room} floor paving`, undefined],
         [`${room} floor deck`, undefined],
-        // No wash outside `rendered`: a `timber` room stays a poché-filled pattern, as on `main`,
-        // never a room with nothing on it.
+        // No wash outside `rendered`: a `timber` room draws its pattern on the room's own fill.
         ...FLOOR_PATTERNS.map((w): [string, string] => [`${room} floor ${w}`, ""]),
         ...FLOOR_PATTERNS.map((w): [string, string] => [`${room} floor ${w}`, "  theme blueprint\n"]),
       ];
@@ -829,11 +830,34 @@ describe("PDF export", () => {
         const without = planOf(sheet(room, theme));
         const poche = withIt.theme.pocheBase;
         const [ops, base] = [pageOps(await toPdf(withIt)), pageOps(await toPdf(without))];
-        // One on the plan, as on `main`. Its legend swatch, which RM8.7b also filled flat, now
-        // draws the word's own pattern (card RM9.114 (2)): one more pattern paint, no poché.
-        expect(fills(ops, poche), `${theme} ${body}`).toBe(fills(base, poche) + 1);
-        expect(patternPaints(ops).length - patternPaints(base).length, `${theme} ${body}`).toBe(1);
+        // Card RM9.122 (1): the plan's floor, once a flat poché fill (RM9.114 (2) kept it), now
+        // draws the SVG's pattern, as its legend swatch already did: two pattern paints, no poché.
+        expect(fills(ops, poche), `${theme} ${body}`).toBe(fills(base, poche));
+        expect(patternPaints(ops).length - patternPaints(base).length, `${theme} ${body}`).toBe(2);
       }
+    });
+
+    it("a room's floor pattern stops short of its name and area, as the SVG's knock-out does (card RM9.122 (1))", async () => {
+      const s = planOf(sheet(`  room id=a at (0,0) size 8000x5000 label "A" floor timber`, ""));
+      const hatch = s.nodes.find((n) => n.layer === "floor" && n.prim.t === "hatch")!;
+      const { defs, maskOf } = knockoutMasks(s.nodes, "t");
+      const id = maskOf.get(hatch);
+      expect(id, "the SVG masks the room's floor round its label").toBeDefined();
+      const body = defs.slice(
+        defs.indexOf(`<mask id="${id}"`),
+        defs.indexOf("</mask>", defs.indexOf(`<mask id="${id}"`)),
+      );
+      const d = body.slice(body.indexOf(' d="', body.indexOf("<path ")) + 4);
+      const holes = d
+        .slice(0, d.indexOf('"'))
+        .split("M ")
+        .filter((h) => h.trim() !== "").length;
+      expect(holes, "the name and the area figure").toBe(2);
+      const ops = pageOps(await toPdf(s));
+      // One even-odd clip (the mask's frame less one hole) per hole; nothing else in the plan is masked.
+      expect(ops.split("\nW* n\n").length - 1).toBe(holes);
+      // Three pattern paints: the plan's floor, and the legend's swatches for the walls and for `timber`.
+      expect(patternPaints(ops)).toHaveLength(3);
     });
 
     // Issue #1198 (card RM8.7c item 1): an older ground kind's tint was painted and then covered by
@@ -995,7 +1019,7 @@ describe("PDF export", () => {
             n.layer === pass &&
             n.prim.t === "hatch" &&
             n.paint.fill?.startsWith("url(#") === true &&
-            (isGroundSurfacePattern(n) || n.layer === "annotations"),
+            (n.layer === "floor" || n.layer === "annotations"),
         ),
       );
 

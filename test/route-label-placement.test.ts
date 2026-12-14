@@ -13,8 +13,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it, vi } from "vitest";
 import { clearCache, compile, describe, lint, resolvePlan } from "../src/index.js";
-import { LABEL_CLEAR, routeLabelPlaces, routeLabelPrim } from "../src/elements/route.js";
-import { convexMeet, placeRouteLabels, wallQuads } from "../src/label-placement.js";
+import { LABEL_CLEAR, routeLabelPlaces, routeLabelPrim, routeWings } from "../src/elements/route.js";
+import { MAX_ROUTE_LABEL_WORK, placeRouteLabels, wallQuads } from "../src/label-placement.js";
+import { convexMeet } from "../src/geometry/polygon.js";
 import type { ResolvedPlan, RRoute } from "../src/ir.js";
 import type { Point } from "../src/ast.js";
 import type { RenderSizes, SceneNode } from "../src/scene.js";
@@ -23,8 +24,18 @@ import { REPO_ROOT } from "./helpers/corpus.js";
 
 type TextPrim = Extract<SceneNode["prim"], { t: "text" }>;
 
-/** How many ink extents are measured, counted at the module boundary (the pass's rectangles). */
-const measured = vi.hoisted(() => ({ ink: 0 }));
+/** How many ink extents are measured, and rectangles tested, counted at the module boundary. */
+const measured = vi.hoisted(() => ({ ink: 0, meet: 0 }));
+vi.mock("../src/geometry/polygon.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/geometry/polygon.js")>();
+  return {
+    ...real,
+    convexMeet: (...args: Parameters<typeof real.convexMeet>) => {
+      measured.meet++;
+      return real.convexMeet(...args);
+    },
+  };
+});
 vi.mock("../src/text-layout.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/text-layout.js")>();
   return {
@@ -342,5 +353,165 @@ suite("placeRouteLabels: many blocked labels cost a fixed amount each beyond the
     );
     expect(nodes.slice(0, N).map((n) => n.prim)).toEqual(today);
     expect(measured.ink).toBeLessThanOrEqual(20 * N);
+  });
+});
+
+/**
+ * Card RM9.122 (3): an arrowhead's wings reach half a text height off its line (`ARROW`, its half-width
+ * half an arrowhead), past the quarter a moved label keeps from a line, so a label clear of another
+ * route's line could still print over its arrowhead. The pass reads the other routes' wings as well.
+ * The hand-made drawing of the suite above: "Lbl" along y = 0, the places above it under the name,
+ * and a second route `b` along y = 215 below it, its arrowhead at x = 500.
+ */
+suite("placeRouteLabels: a moved label keeps off the other routes' arrowheads", () => {
+  const sizes = { dimFont: 100 } as RenderSizes;
+  const paint = { fill: "#000" };
+  const route = (id: string, routeKind: RRoute["routeKind"], points: Point[], label?: string): RRoute => ({
+    kind: "route",
+    id,
+    routeKind,
+    points,
+    _shown: true,
+    ...(label ? { label } : {}),
+  });
+  const a = route(
+    "a",
+    "service",
+    [
+      { x: 0, y: 0 },
+      { x: 1000, y: 0 },
+    ],
+    "Lbl",
+  );
+  const name: TextPrim = {
+    t: "text",
+    at: { x: 500, y: -120 },
+    value: "WWWWWWWWWWWWWWWWWWWW",
+    size: 200,
+    anchor: "middle",
+    baseline: "central",
+  };
+  const b = (kind: RRoute["routeKind"]) =>
+    route("b", kind, [
+      { x: 0, y: 215 },
+      { x: 1000, y: 215 },
+    ]);
+  function placed(other: RRoute): TextPrim {
+    const nodes: SceneNode[] = [
+      { layer: "annotations", prim: routeLabelPrim(a, sizes)!, paint },
+      { layer: "labels", prim: name, paint },
+    ];
+    const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+    placeRouteLabels(
+      nodes,
+      [
+        { el: a, to: 1 },
+        { el: other, to: 2 },
+      ],
+      ir,
+      sizes,
+      { minX: 0, minY: -50, maxX: 1000, maxY: 500 },
+    );
+    return nodes[0]!.prim as TextPrim;
+  }
+  const places = [...routeLabelPlaces(a, sizes)];
+  const clear = LABEL_CLEAR * sizes.dimFont;
+
+  it("centred below the line is clear of b's line but over its arrowhead, so the label takes the next place", () => {
+    const wings = routeWings(b("ped"), sizes);
+    expect(wings).toHaveLength(2);
+    // The wing ends half an arrowhead (50) off b's line, up to y = 165.
+    expect(Math.min(...wings.flat().map((p) => p.y))).toBe(165);
+    const centred = quad(places[3]!, clear);
+    expect(
+      convexMeet(centred, [
+        { x: 0, y: 215 },
+        { x: 1000, y: 215 },
+      ]),
+      "clear of the line",
+    ).toBe(false);
+    expect(
+      wings.some((w) => convexMeet(centred, w)),
+      "over a wing",
+    ).toBe(true);
+    const got = placed(b("ped"));
+    expect(got).toEqual(places[4]);
+    for (const w of wings) expect(convexMeet(quad(got, clear), w)).toBe(false);
+  });
+
+  it("the control: a `service` route there draws no arrowhead, and the label takes the centred place", () => {
+    expect(routeWings(b("service"), sizes)).toEqual([]);
+    expect(placed(b("service"))).toEqual(places[3]);
+  });
+
+  it("a route's own arrowhead is not read: its wings stand where its label's places do", () => {
+    const own = { ...a, routeKind: "ped" as const };
+    expect(routeWings(own, sizes)).toHaveLength(2);
+    expect(routeWings({ ...own, _shown: undefined }, sizes)).toEqual([]);
+    const nodes: SceneNode[] = [
+      { layer: "annotations", prim: routeLabelPrim(own, sizes)!, paint },
+      { layer: "labels", prim: name, paint },
+    ];
+    const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+    placeRouteLabels(nodes, [{ el: own, to: 1 }], ir, sizes, { minX: 0, minY: -50, maxX: 1000, maxY: 500 });
+    expect(nodes[0]!.prim).toEqual(places[3]);
+  });
+});
+
+/**
+ * The wing reads are counted like every other test (round-2 review B1 of #1549 brought uncounted
+ * N² work). N `ped` routes in a row, each labelled "A" under its own name, which blocks its places
+ * above the line; below the line each label is clear, so it reads every name, line, other route's wing
+ * and other label there before it moves: about 5N tests a label, 5N² in all, past the count. The
+ * rectangle tests the pass makes, counted where `convexMeet` is called, stay within the count (read
+ * without counting, the wings alone took it to about 1.49 million here).
+ */
+suite("placeRouteLabels: the wing reads stay within the count", () => {
+  const N = 600;
+  const sizes = { dimFont: 100 } as RenderSizes;
+  const paint = { fill: "#000" };
+  const routes: RRoute[] = Array.from({ length: N }, (_, i) => ({
+    kind: "route",
+    id: `r${i}`,
+    routeKind: "ped",
+    points: [
+      { x: i * 1000, y: 0 },
+      { x: i * 1000 + 800, y: 0 },
+    ],
+    _shown: true,
+    label: "A",
+  }));
+  /** Each route's name, over every place above its line. */
+  const names: TextPrim[] = routes.map((_, i) => ({
+    t: "text",
+    at: { x: i * 1000 + 400, y: -120 },
+    value: "W".repeat(10),
+    size: 100,
+    anchor: "middle",
+    baseline: "central",
+  }));
+
+  it("about 5N² reads asked for, at most the count made; the first labels move, the last stay", () => {
+    const today = routes.map((r) => routeLabelPrim(r, sizes)!);
+    const nodes: SceneNode[] = [
+      ...today.map((prim): SceneNode => ({ layer: "annotations", prim, paint })),
+      ...names.map((prim): SceneNode => ({ layer: "labels", prim, paint })),
+    ];
+    const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+    expect(routes.flatMap((r) => routeWings(r, sizes))).toHaveLength(2 * N);
+    measured.meet = 0;
+    placeRouteLabels(
+      nodes,
+      routes.map((el, i) => ({ el, to: i + 1 })),
+      ir,
+      sizes,
+      { minX: 0, minY: -200, maxX: N * 1000, maxY: 1000 },
+    );
+    expect(measured.meet).toBeGreaterThan(MAX_ROUTE_LABEL_WORK / 2);
+    expect(measured.meet).toBeLessThanOrEqual(MAX_ROUTE_LABEL_WORK);
+    // The count, not the drawing, ran out: the first label moved below its line, the last did not.
+    const first = [...routeLabelPlaces(routes[0]!, sizes)][3]!;
+    expect(nodes[0]!.prim).toEqual(first);
+    expect(nodes[N - 1]!.prim).toEqual(today[N - 1]);
   });
 });

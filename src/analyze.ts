@@ -25,6 +25,7 @@ import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
 import { NULL_WORLD, type World } from "./world.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { capDiagnostics } from "./diagnostics.js";
+import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
 import { segmentsOfWall, wallFaceProbes, type WallLike, type WallSegment } from "./geometry.js";
@@ -196,9 +197,10 @@ export function resolveParsed(
 ): ReturnType<typeof resolvePlan> {
   const linked = plan ? link(plan, world, registry, parseModule) : null;
   const resolved = linked ? resolve(linked.plan, registry, world) : null;
-  // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`.
+  // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
+  // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
   const diagnostics: Diagnostic[] = capDiagnostics(
-    [...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])],
+    withoutTerrainMissOnError([...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])]),
     source.length,
   );
 

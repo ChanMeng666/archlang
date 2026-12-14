@@ -1509,15 +1509,14 @@ a real `HATCH` and earns one [`legend`](#sheet-tables--room-schedule--legend) ro
 `sheet text` can rename (`deck "Parkett"`). It runs with the sheet, so boards do not turn with a
 `place`, as a wall's hatch does not. `tile` and `concrete` paint no background here, so a tiled room
 does not take a wall's tint, and their legend row reads `tile floor`, apart from a wall's `tile`. A PDF draws
-a room's floor pattern as one flat colour, the wall's poché base, except a washed floor (below),
-whose pattern it leaves out so the wash shows; it draws an `outdoor` kind's pattern, and every legend
-swatch, with the same pattern the SVG draws.
+a room's floor pattern, an `outdoor` kind's pattern and every legend swatch with the same pattern the
+SVG draws, stopped short of the room's name and area as the SVG's is.
 
 Under `theme rendered` a `timber`, `carpeting` or `stone` room is also washed in a pale tint of its
 material (wood, wool, stone: a third of the way from the room colour to the tint its furniture takes),
 pale enough that the pattern still reads against it at 2:1 or more; the four older words take no wash,
-and no other theme draws one. The PDF shows the wash in place of the pattern on the plan, and the word's
-legend swatch draws its pattern over the wash. The 3D preview lays a room in the finish its `floor` word names, and
+and no other theme draws one. The PDF, like the SVG, draws the pattern over the wash on the plan and in
+the word's legend swatch. The 3D preview lays a room in the finish its `floor` word names, and
 falls back to one chosen by its `uses` only when it has none. (`carpet` is the `rug` family, a piece
 of furniture; the fitted floor is `carpeting`.)
 
@@ -3173,7 +3172,8 @@ moves it to the first clear place in a fixed order: the same side of the line, t
 along the four longest segments, longest first; centred, then starting at the segment's first
 point, then ending at its last. A place counts as clear when the label keeps that quarter height
 off every wall and name and stays within what the page already holds; a place it moves to also
-keeps it clear of every shown route's line and of the other routes' labels. Walls and labels are
+keeps it clear of every shown route's line, of the other routes' arrowheads and of the other
+routes' labels. Walls and labels are
 read as the turned rectangles they are, so a sloped wall blocks only its own band. Nothing else
 is read: a dimension, an opening tag, a symbol or a fixture does not move a route's label. With
 no clear place the label stays where it was, and nothing warns (`lint` answers the same whether
@@ -4175,10 +4175,9 @@ the `tri` lines. They are facts, not a structural check: no rule decides from th
 wall retains earth (that is the author's [`retaining`](#wall) mark). When the plan has walls
 but no point of any of them lies on the terrain, the compile warns
 [`W_TERRAIN_MISSES_PLAN`](error-codes.md#w_terrain_misses_plan): a survey still in metres, or
-with y pointing up the page. A plan whose walls or storeys already raised an error while resolving
-does not get it, as that error may have dropped or moved the walls it would judge; a parse error
-that drops a wall can still leave it. Reading the ground is charged to the step budget like
-the checks.
+with y pointing up the page. It is not reported when the plan already has an error, a parse
+error included, as that error may have dropped or moved the walls it would judge. Reading the
+ground is charged to the step budget like the checks.
 
 ### The gate: heights are reported only when you write one
 

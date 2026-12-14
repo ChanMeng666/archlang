@@ -23,14 +23,14 @@
  * moves into the Scene in a later phase. A `hatch` is the same multi-loop nonzero path a
  * `region` is, so both share one `case` in {@link drawNode}. Two kinds of hatch draw the very
  * pattern the SVG `<defs>` carries, as a PDF tiling pattern read back from the same builder
- * (`hatchPattern`, `src/hatches.ts`; {@link patternCell}): an `outdoor` surface's pattern over its
- * tint (`isGroundSurfacePattern`, `src/elements/outdoor.ts`), stopped short of the labels in it as
- * the SVG's knock-out stops it ({@link knockoutMasks}), and every legend swatch, re-framed as the
- * SVG frames it (card RM9.114 (2): at 1:500 the flat stand-in made the paving, poché and tarmac
- * swatches one colour). Every other pattern keeps a flat stand-in: `fillColor` collapses the
- * `url(#…)` ref to {@link Theme.pocheBase} (the walls' poché, a room's `floor`), except where
- * `tintUnderPattern` (`src/sheet-tables.ts`: a floor's `rendered` wash) names a colour underneath,
- * which then shows with no fill over it.
+ * (`hatchPattern`, `src/hatches.ts`; {@link patternCell}): every hatch on the `floor` pass (an
+ * `outdoor` surface's pattern over its tint, a room's `floor` over its fill or wash, card RM9.122
+ * (1)), stopped short of the labels in it as the SVG's knock-out stops it ({@link knockoutMasks}),
+ * and every legend swatch, re-framed as the SVG frames it (card RM9.114 (2): at 1:500 the flat
+ * stand-in made the paving, poché and tarmac swatches one colour). Every other pattern (the walls'
+ * poché) keeps a flat stand-in: `fillColor` collapses the `url(#…)` ref to {@link Theme.pocheBase},
+ * except where `tintUnderPattern` (`src/sheet-tables.ts`) names a colour underneath, which then
+ * shows with no fill over it.
  * The `wallFill` layer is exactly one `hatch` primitive, so a switch with no `hatch`
  * case draws every wall hollow; the `default` below is an exhaustiveness guard so a
  * new `ScenePrim` cannot be dropped that silent way.
@@ -566,25 +566,26 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     // A hatch IS a region — the same closed loops under the same nonzero fill rule. The
-    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a ground surface's
+    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a `floor`-pass one
     // and a legend swatch's are drawn as that pattern (`drawPatterned`), and every other
     // one falls to the flat stand-in `fillColor` collapses it to (the solid poché base).
     // So they share one path rather than growing a second copy of `regionPath`.
     case "region":
     case "hatch": {
-      // An `outdoor` surface's pattern and a legend swatch draw the SVG's own pattern (card
-      // RM9.114 (2)). One `drawPatterned` declines (a Scene whose `hatches` lack the id, markup
-      // the reader refuses, an ink pdfkit cannot write) falls through to the stand-ins below.
+      // Every `floor`-pass pattern (an `outdoor` surface's, a room's `floor`, a soil band's) and a
+      // legend swatch draw the SVG's own pattern (cards RM9.114 (2), RM9.122 (1)). One
+      // `drawPatterned` declines (a Scene whose `hatches` lack the id, markup the reader refuses, an
+      // ink pdfkit cannot write) falls through to the stand-ins below.
       if (
         pats !== null &&
         prim.t === "hatch" &&
         paint.fill?.startsWith("url(") === true &&
-        (isGroundSurfacePattern(node) || node.layer === "annotations") &&
+        (node.layer === "floor" || node.layer === "annotations") &&
         drawPatterned(doc, node, theme, pats)
       )
         break;
-      // The stand-ins: a room's `floor`, the walls' poché, and any pattern `drawPatterned`
-      // declined. A pattern whose colour underneath shows instead: an `outdoor` surface's own
+      // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
+      // whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
       // (card RM8.7b: a room's `rendered` wash, a `sand` or `soil` ground's tint, the legend swatch
       // included). The poché-base flat fill would cover it, so the pattern's fill is dropped, its

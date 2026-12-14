@@ -746,3 +746,20 @@ function cut(p: Point, q: Point, sp: number, sq: number): Point {
 export function rectAreaOutside(r: BBox, ring: readonly Point[]): number {
   return r.w * r.h - Math.abs(clippedSigned(ring, rectRing(r)));
 }
+
+/**
+ * Do two convex rings share interior? A segment is a ring of two points. Separating axes: each edge's
+ * normal; rings that only touch do not meet.
+ */
+export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  for (const ring of [a, b])
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
+      const sa = side(a);
+      const sb = side(b);
+      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
+    }
+  return true;
+}

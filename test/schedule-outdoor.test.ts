@@ -12,7 +12,8 @@ import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
 import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { outdoorSchedule, outdoorScheduleSteps } from "../src/sheet-tables.js";
+import { outdoorScheduleSteps } from "../src/sheet-tables.js";
+import { COUNTED_SLOTS, countWork, outdoorScheduleWork } from "./helpers/outdoor-schedule-work.js";
 
 const WORD = "schedule outdoor";
 /** The same plan with the statement's bytes blanked, so every span and step stays comparable. */
@@ -277,100 +278,16 @@ describe("the table is bounded and counted", () => {
 
   it("the zone grouping's measured work is linear in zones and in surfaces, never their product", () => {
     // `outdoorScheduleSteps` is a formula the code is not held to, so this counts what `outdoorSchedule`
-    // does: every property read on a surface or a zone, every Map get/has/set, `this.length` per call of
-    // an Array scanning method, and every sort comparator call. A scan per zone (or per surface) over the
-    // other side multiplies; a linear pass does not. The `both < 2.5` check carries the product law (a
-    // product quadruples when both double); the single-axis `< 2.2` checks guard zones² and surfaces².
+    // does (`test/helpers/outdoor-schedule-work.ts` lists what it counts: property reads, Map and Set
+    // calls, Array scans either way, sort comparisons, and every Array/Map/Set iterator step, which is
+    // `for…of` and spread). A scan per zone (or per surface) over the other side multiplies; a linear
+    // pass does not. The `both < 2.5` check carries the product law (a product quadruples when both
+    // double); the single-axis `< 2.2` checks guard zones² and surfaces².
     // Blind spot: a hand-written index loop over a plain array reads nothing this counter sees.
-    const lot = (zones: number, faces: number) => {
-      const src = `plan "Lot" {\n  units mm\n  schedule outdoor\n${Array.from(
-        { length: zones },
-        (_, z) =>
-          `  zone z${z} {\n${Array.from({ length: faces / zones }, (_, k) => `    outdoor paving id=p${z}_${k} at (${k * 1000},${z * 1000}) size 900x900\n`).join("")}  }`,
-      ).join("\n")}\n}\n`;
-      return resolveAll(parse(src).plan!).ir;
-    };
     const work = (zones: number, faces: number): number => {
-      const ir = lot(zones, faces);
-      let reads = 0;
-      const count = <T extends object>(o: T): T =>
-        new Proxy(o, {
-          get(t, k, r) {
-            reads++;
-            return Reflect.get(t, k, r);
-          },
-        });
-      const elements = ir.elements.map((e) => (e.kind === "outdoor" ? count(e) : e));
-      const zs = ir.zones!.map((z) => count(z));
-      const restore: (() => void)[] = [];
-      const patch = (
-        target: object,
-        name: string,
-        wrap: (orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => unknown,
-      ) => {
-        const t = target as Record<string, (...a: unknown[]) => unknown>;
-        const orig = t[name]!;
-        t[name] = wrap(orig);
-        restore.push(() => {
-          t[name] = orig;
-        });
-      };
-      let rows: unknown[] = [];
-      try {
-        for (const m of ["get", "has", "set"])
-          patch(
-            Map.prototype,
-            m,
-            (orig) =>
-              function (this: unknown, ...a) {
-                reads++;
-                return orig.apply(this, a);
-              },
-          );
-        for (const m of [
-          "filter",
-          "find",
-          "findIndex",
-          "indexOf",
-          "includes",
-          "some",
-          "every",
-          "map",
-          "forEach",
-          "flatMap",
-          "reduce",
-        ])
-          patch(
-            Array.prototype,
-            m,
-            (orig) =>
-              function (this: unknown[], ...a) {
-                reads += this.length;
-                return orig.apply(this, a);
-              },
-          );
-        patch(
-          Array.prototype,
-          "sort",
-          (orig) =>
-            function (this: unknown[], ...a) {
-              const cmp = a[0] as ((x: unknown, y: unknown) => number) | undefined;
-              return orig.call(
-                this,
-                cmp &&
-                  ((x: unknown, y: unknown) => {
-                    reads++;
-                    return cmp(x, y);
-                  }),
-              );
-            },
-        );
-        rows = outdoorSchedule(elements, zs).rows;
-      } finally {
-        for (const r of restore.reverse()) r();
-      }
-      expect(rows).toHaveLength(faces);
-      return reads;
+      const w = outdoorScheduleWork(zones, faces);
+      expect(w.rows).toBe(faces);
+      return w.reads;
     };
     const base = work(100, 200);
     expect(base).toBeGreaterThan(1000); // the counter really sees the work
@@ -381,6 +298,193 @@ describe("the table is bounded and counted", () => {
     expect(moreFaces / base).toBeLessThan(2.2);
     expect(both / base).toBeLessThan(2.5); // a product would be ~4
     expect(both / base).toBeGreaterThan(1.5);
+  });
+
+  it("the step charge is bound to the measured work: within constant factors of it as the lot grows", () => {
+    // RM9.108: the charge resolve() takes (`outdoorScheduleSteps`) and the work counted above stay
+    // proportional over a family growing eightfold on each axis. A rewrite whose work outgrows the
+    // formula (a scan per zone, per surface, in either direction or by iteration) breaks the upper
+    // bound at the large end; a formula that charges more than is done breaks the lower one. The last
+    // three add zones that hold nothing: they cost the grouping a pass and nothing else, so they pin
+    // the formula's zone term (without it the charge falls far below the work).
+    const family: [number, number, number?][] = [
+      [100, 200],
+      [200, 200],
+      [100, 400],
+      [200, 400],
+      [400, 800],
+      [100, 800],
+      [800, 800],
+      [100, 200, 800],
+      [100, 200, 3200],
+      [800, 800, 3200],
+    ];
+    const ratios = family.map(([zones, faces, empty]) => {
+      const w = outdoorScheduleWork(zones, faces, empty);
+      expect(w.rows).toBe(faces);
+      expect(w.steps).toBeGreaterThan(0);
+      return w.reads / w.steps;
+    });
+    for (const r of ratios) {
+      expect(r).toBeGreaterThanOrEqual(1); // the charge never exceeds the counted work
+      expect(r).toBeLessThanOrEqual(5); // the counted work never outgrows the charge
+    }
+    expect(Math.max(...ratios) / Math.min(...ratios)).toBeLessThan(1.5);
+  });
+
+  it("the work counter sees Map, Set and for…of iteration, the backward and copying Array scans and Object.keys", () => {
+    // Each form, run n times over n items, must count at least n²: the counter cannot miss it.
+    // `findLast`/`findLastIndex` are ES2023, past this repo's `lib`, so they are typed here.
+    type Backward = {
+      findLast(p: (x: number) => boolean): number | undefined;
+      findLastIndex(p: (x: number) => boolean): number;
+    };
+    const back = (a: number[]) => a as unknown as Backward;
+    // Likewise the ES2023 copying methods.
+    type Copying = {
+      toSorted(c: (x: number, y: number) => number): number[];
+      toReversed(): number[];
+      toSpliced(start: number, del: number): number[];
+    };
+    const copying = (a: number[]) => a as unknown as Copying;
+    const n = 40;
+    const xs = Array.from({ length: n }, (_, i) => i);
+    const forms: Record<string, (xs: number[], m: Map<number, number>, s: Set<number>) => number> = {
+      "Map iteration": (_, m) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) for (const _e of m) k++;
+        return k;
+      },
+      "Map values()": (_, m) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += [...m.values()].length;
+        return k;
+      },
+      "Map forEach": (_, m) => {
+        let k = 0;
+        for (let i = 0; i < n; i++)
+          m.forEach(() => {
+            k++;
+          });
+        return k;
+      },
+      "Set iteration": (_, __, s) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) for (const _e of s) k++;
+        return k;
+      },
+      "Set forEach": (_, __, s) => {
+        let k = 0;
+        for (let i = 0; i < n; i++)
+          s.forEach(() => {
+            k++;
+          });
+        return k;
+      },
+      "for…of over an array": (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) for (const _e of a) k++;
+        return k;
+      },
+      findLast: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) if (back(a).findLast((x) => x < 0) === undefined) k++;
+        return k;
+      },
+      findLastIndex: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += back(a).findLastIndex((x) => x < 0);
+        return k;
+      },
+      lastIndexOf: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.lastIndexOf(-1);
+        return k;
+      },
+      reduceRight: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.reduceRight((s, x) => s + x, 0);
+        return k;
+      },
+      slice: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.slice().length;
+        return k;
+      },
+      concat: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.concat([]).length;
+        return k;
+      },
+      join: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.join(",").length;
+        return k;
+      },
+      "sort without a comparator": (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.sort().length;
+        return k;
+      },
+      toSorted: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toSorted((x, y) => x - y).length;
+        return k;
+      },
+      toReversed: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toReversed().length;
+        return k;
+      },
+      toSpliced: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toSpliced(0, 0).length;
+        return k;
+      },
+      "Object.keys": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.keys(o).length;
+        return k;
+      },
+      "Object.values": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.values(o).length;
+        return k;
+      },
+      "Object.entries": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.entries(o).length;
+        return k;
+      },
+    };
+    // Node 18 has no `toSorted`/`toReversed`/`toSpliced`: the counter leaves them out there, and so
+    // must the forms (code that runs on it cannot call them).
+    const absent = (name: string) =>
+      !(name in Array.prototype) && ["toSorted", "toReversed", "toSpliced"].includes(name);
+    const before = COUNTED_SLOTS.map((s) => (s.target as Record<string | symbol, unknown>)[s.name]);
+    for (const [name, form] of Object.entries(forms)) {
+      if (absent(name)) continue;
+      const { reads } = countWork(() => {
+        const m = new Map(xs.map((x) => [x, x]));
+        const s = new Set(xs);
+        const ys = [...xs]; // a copy per form: `sort` reorders it in place
+        return () => form(ys, m, s);
+      });
+      expect(reads, name).toBeGreaterThanOrEqual(n * n);
+    }
+    // Every patch is undone: each patched slot holds its own function again, native.
+    expect(COUNTED_SLOTS.length).toBeGreaterThan(30);
+    COUNTED_SLOTS.forEach((s, i) => {
+      const now = (s.target as Record<string | symbol, unknown>)[s.name];
+      expect(now, String(s.name)).toBe(before[i]);
+      expect(String(now), String(s.name)).toContain("[native code]");
+    });
+    expect(String((Array.prototype as unknown as Record<string, unknown>).findLast)).toContain("[native code]");
+    expect(Object.getPrototypeOf([][Symbol.iterator]()).next.toString()).toContain("[native code]");
+    expect(Map.prototype.get.toString()).toContain("[native code]");
   });
 });
 
