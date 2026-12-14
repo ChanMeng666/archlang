@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
+- `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. `--strict --error-svg -o "x-{level}.svg"` on a broken single-storey plan now exits 3 (the single-page template usage error), like the non-strict path. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
 
 ## [1.74.1] - 2026-12-14
 

@@ -436,7 +436,7 @@ const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   {
     ...STRICT_FLAG,
     description:
-      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with errors still writes its --error-svg card",
+      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card",
   },
 ]);
 
