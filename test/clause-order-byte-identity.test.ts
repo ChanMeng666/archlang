@@ -260,8 +260,8 @@ const BASELINE: [string, string, string][] = [
     "examples/one-room.arch",
   ],
   [
-    "9d5cc323a40d0deb9ca0c5e5b34d6f83e3aee372d43d564f04ebe25faeb5aaa0", // net room stamps and basis note (was 8fe64d76)
-    "1cb3caeffb5c87343c033a9e53ac46efd5a890c672b634fca9eacf4cedde5b60",
+    "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce", // net room stamps and basis note (was 8fe64d76); RM-D228, RM9.124 (4) B (was 9d5cc323): the example declares `paper A4 landscape`
+    "a4d1f8cfdcd0359359c58b9cb3846426b9c25641c5c1d06d20e6ea3753de4e1c", // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape`
     "examples/parametric.arch",
   ],
   [

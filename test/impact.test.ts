@@ -672,7 +672,7 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
       "Held (0): none",
       "Broke (0): none",
       "Healed (0): none",
-      "Unchanged diagnostics: 1",
+      "Unchanged diagnostics: 0", // was 1: W_SCALE_WITHOUT_PAPER, gone since parametric declares `paper`
     ]);
   });
 

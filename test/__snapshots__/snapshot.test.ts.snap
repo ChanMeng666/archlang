@@ -10264,104 +10264,104 @@ exports[`golden SVG snapshots > renders one-room.arch deterministically 1`] = `
 `;
 
 exports[`golden SVG snapshots > renders parametric.arch deterministically 1`] = `
-"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"  viewBox="-2174 -2424.8 16348 10320.8" font-family="Helvetica, Arial, sans-serif">
-<defs><pattern id="poche" patternUnits="userSpaceOnUse" width="158.6" height="158.6" patternTransform="rotate(45)"><rect width="158.6" height="158.6" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="158.6" stroke="#b9b1a4" stroke-width="13.66"/></pattern></defs>
-<rect x="-2174" y="-2424.8" width="16348" height="10320.8" fill="#ffffff"/>
+"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="210mm" viewBox="-8850 -7870 29700 21000" font-family="Helvetica, Arial, sans-serif">
+<defs><pattern id="poche" patternUnits="userSpaceOnUse" width="120" height="120" patternTransform="rotate(45)"><rect width="120" height="120" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="120" stroke="#b9b1a4" stroke-width="12.6"/></pattern></defs>
+<rect x="-8850" y="-7870" width="29700" height="21000" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="0,0 4000,0 4000,5000 0,5000" fill="#fbfaf7"/>
 <polygon points="4000,0 8000,0 8000,5000 4000,5000" fill="#fbfaf7"/>
 <polygon points="8000,0 12000,0 12000,5000 8000,5000" fill="#fbfaf7"/>
 </g>
 <g id="A-FURN" inkscape:groupmode="layer" inkscape:label="A-FURN">
-<path d="M 322.5,300 L 1777.5,300 A 22.5 22.5 0 0 1 1800,322.5 L 1800,2277.5 A 22.5 22.5 0 0 1 1777.5,2300 L 322.5,2300 A 22.5 22.5 0 0 1 300,2277.5 L 300,322.5 A 22.5 22.5 0 0 1 322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 322.5,300 L 1777.5,300 A 22.5 22.5 0 0 1 1800,322.5 L 1800,390 L 300,390 L 300,322.5 A 22.5 22.5 0 0 1 322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 488,450 L 902,450 A 108 108 0 0 1 1010,558 L 1010,702 A 108 108 0 0 1 902,810 L 488,810 A 108 108 0 0 1 380,702 L 380,558 A 108 108 0 0 1 488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<path d="M 1198,450 L 1612,450 A 108 108 0 0 1 1720,558 L 1720,702 A 108 108 0 0 1 1612,810 L 1198,810 A 108 108 0 0 1 1090,702 L 1090,558 A 108 108 0 0 1 1198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="345,900 1755,900 1755,2015 1515,2255 345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="345,900 1755,900 1755,1100 345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="1755,2015 1515,2255 1515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="2100,300 3700,300 3700,900 2100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="19.52"/>
-<text x="2900" y="600" font-size="207.4" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
-<path d="M 4322.5,300 L 5777.5,300 A 22.5 22.5 0 0 1 5800,322.5 L 5800,2277.5 A 22.5 22.5 0 0 1 5777.5,2300 L 4322.5,2300 A 22.5 22.5 0 0 1 4300,2277.5 L 4300,322.5 A 22.5 22.5 0 0 1 4322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 4322.5,300 L 5777.5,300 A 22.5 22.5 0 0 1 5800,322.5 L 5800,390 L 4300,390 L 4300,322.5 A 22.5 22.5 0 0 1 4322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 4488,450 L 4902,450 A 108 108 0 0 1 5010,558 L 5010,702 A 108 108 0 0 1 4902,810 L 4488,810 A 108 108 0 0 1 4380,702 L 4380,558 A 108 108 0 0 1 4488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<path d="M 5198,450 L 5612,450 A 108 108 0 0 1 5720,558 L 5720,702 A 108 108 0 0 1 5612,810 L 5198,810 A 108 108 0 0 1 5090,702 L 5090,558 A 108 108 0 0 1 5198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="4345,900 5755,900 5755,2015 5515,2255 4345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="4345,900 5755,900 5755,1100 4345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="5755,2015 5515,2255 5515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="6100,300 7700,300 7700,900 6100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="19.52"/>
-<text x="6900" y="600" font-size="207.4" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
-<path d="M 8322.5,300 L 9777.5,300 A 22.5 22.5 0 0 1 9800,322.5 L 9800,2277.5 A 22.5 22.5 0 0 1 9777.5,2300 L 8322.5,2300 A 22.5 22.5 0 0 1 8300,2277.5 L 8300,322.5 A 22.5 22.5 0 0 1 8322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 8322.5,300 L 9777.5,300 A 22.5 22.5 0 0 1 9800,322.5 L 9800,390 L 8300,390 L 8300,322.5 A 22.5 22.5 0 0 1 8322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="19.52"/>
-<path d="M 8488,450 L 8902,450 A 108 108 0 0 1 9010,558 L 9010,702 A 108 108 0 0 1 8902,810 L 8488,810 A 108 108 0 0 1 8380,702 L 8380,558 A 108 108 0 0 1 8488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<path d="M 9198,450 L 9612,450 A 108 108 0 0 1 9720,558 L 9720,702 A 108 108 0 0 1 9612,810 L 9198,810 A 108 108 0 0 1 9090,702 L 9090,558 A 108 108 0 0 1 9198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="8345,900 9755,900 9755,2015 9515,2255 8345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="8345,900 9755,900 9755,1100 8345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="9755,2015 9515,2255 9515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="14.1"/>
-<polygon points="10100,300 11700,300 11700,900 10100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="19.52"/>
-<text x="10900" y="600" font-size="207.4" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
+<path d="M 322.5,300 L 1777.5,300 A 22.5 22.5 0 0 1 1800,322.5 L 1800,2277.5 A 22.5 22.5 0 0 1 1777.5,2300 L 322.5,2300 A 22.5 22.5 0 0 1 300,2277.5 L 300,322.5 A 22.5 22.5 0 0 1 322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 322.5,300 L 1777.5,300 A 22.5 22.5 0 0 1 1800,322.5 L 1800,390 L 300,390 L 300,322.5 A 22.5 22.5 0 0 1 322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 488,450 L 902,450 A 108 108 0 0 1 1010,558 L 1010,702 A 108 108 0 0 1 902,810 L 488,810 A 108 108 0 0 1 380,702 L 380,558 A 108 108 0 0 1 488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 1198,450 L 1612,450 A 108 108 0 0 1 1720,558 L 1720,702 A 108 108 0 0 1 1612,810 L 1198,810 A 108 108 0 0 1 1090,702 L 1090,558 A 108 108 0 0 1 1198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="345,900 1755,900 1755,2015 1515,2255 345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="345,900 1755,900 1755,1100 345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="1755,2015 1515,2255 1515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="2100,300 3700,300 3700,900 2100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="18"/>
+<text x="2900" y="600" font-size="200" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
+<path d="M 4322.5,300 L 5777.5,300 A 22.5 22.5 0 0 1 5800,322.5 L 5800,2277.5 A 22.5 22.5 0 0 1 5777.5,2300 L 4322.5,2300 A 22.5 22.5 0 0 1 4300,2277.5 L 4300,322.5 A 22.5 22.5 0 0 1 4322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 4322.5,300 L 5777.5,300 A 22.5 22.5 0 0 1 5800,322.5 L 5800,390 L 4300,390 L 4300,322.5 A 22.5 22.5 0 0 1 4322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 4488,450 L 4902,450 A 108 108 0 0 1 5010,558 L 5010,702 A 108 108 0 0 1 4902,810 L 4488,810 A 108 108 0 0 1 4380,702 L 4380,558 A 108 108 0 0 1 4488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 5198,450 L 5612,450 A 108 108 0 0 1 5720,558 L 5720,702 A 108 108 0 0 1 5612,810 L 5198,810 A 108 108 0 0 1 5090,702 L 5090,558 A 108 108 0 0 1 5198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="4345,900 5755,900 5755,2015 5515,2255 4345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="4345,900 5755,900 5755,1100 4345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="5755,2015 5515,2255 5515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="6100,300 7700,300 7700,900 6100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="18"/>
+<text x="6900" y="600" font-size="200" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
+<path d="M 8322.5,300 L 9777.5,300 A 22.5 22.5 0 0 1 9800,322.5 L 9800,2277.5 A 22.5 22.5 0 0 1 9777.5,2300 L 8322.5,2300 A 22.5 22.5 0 0 1 8300,2277.5 L 8300,322.5 A 22.5 22.5 0 0 1 8322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 8322.5,300 L 9777.5,300 A 22.5 22.5 0 0 1 9800,322.5 L 9800,390 L 8300,390 L 8300,322.5 A 22.5 22.5 0 0 1 8322.5,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
+<path d="M 8488,450 L 8902,450 A 108 108 0 0 1 9010,558 L 9010,702 A 108 108 0 0 1 8902,810 L 8488,810 A 108 108 0 0 1 8380,702 L 8380,558 A 108 108 0 0 1 8488,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 9198,450 L 9612,450 A 108 108 0 0 1 9720,558 L 9720,702 A 108 108 0 0 1 9612,810 L 9198,810 A 108 108 0 0 1 9090,702 L 9090,558 A 108 108 0 0 1 9198,450 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="8345,900 9755,900 9755,2015 9515,2255 8345,2255" fill="#f4f2ee" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="8345,900 9755,900 9755,1100 8345,1100" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="9755,2015 9515,2255 9515,2015" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<polygon points="10100,300 11700,300 11700,900 10100,900" fill="#f4f2ee" stroke="#a8a29a" stroke-width="18"/>
+<text x="10900" y="600" font-size="200" fill="#9a948c" text-anchor="middle" dominant-baseline="central">Kitchen</text>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M -100,-100 L 2100,-100 L 2100,100 L 100,100 L 100,4900 L 1550,4900 L 1550,5100 L -100,5100 Z M 10100,-100 L 10100,100 L 8100,100 L 8100,4900 L 9550,4900 L 9550,5100 L 6450,5100 L 6450,4900 L 7900,4900 L 7900,100 L 7700,100 L 7700,-100 Z M 10450,4900 L 11900,4900 L 11900,100 L 11700,100 L 11700,-100 L 12100,-100 L 12100,5100 L 10450,5100 Z M 2450,4900 L 3900,4900 L 3900,100 L 3700,100 L 3700,-100 L 6100,-100 L 6100,100 L 4100,100 L 4100,4900 L 5550,4900 L 5550,5100 L 2450,5100 Z" fill="url(#poche)" fill-rule="nonzero"/>
-<path d="M -100,-100 L 2100,-100 L 2100,100 L 100,100 L 100,4900 L 1550,4900 L 1550,5100 L -100,5100 Z M 10100,-100 L 10100,100 L 8100,100 L 8100,4900 L 9550,4900 L 9550,5100 L 6450,5100 L 6450,4900 L 7900,4900 L 7900,100 L 7700,100 L 7700,-100 Z M 10450,4900 L 11900,4900 L 11900,100 L 11700,100 L 11700,-100 L 12100,-100 L 12100,5100 L 10450,5100 Z M 2450,4900 L 3900,4900 L 3900,100 L 3700,100 L 3700,-100 L 6100,-100 L 6100,100 L 4100,100 L 4100,4900 L 5550,4900 L 5550,5100 L 2450,5100 Z" fill="none" stroke="#1b1b1b" stroke-width="34.16" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<path d="M -100,-100 L 2100,-100 L 2100,100 L 100,100 L 100,4900 L 1550,4900 L 1550,5100 L -100,5100 Z M 10100,-100 L 10100,100 L 8100,100 L 8100,4900 L 9550,4900 L 9550,5100 L 6450,5100 L 6450,4900 L 7900,4900 L 7900,100 L 7700,100 L 7700,-100 Z M 10450,4900 L 11900,4900 L 11900,100 L 11700,100 L 11700,-100 L 12100,-100 L 12100,5100 L 10450,5100 Z M 2450,4900 L 3900,4900 L 3900,100 L 3700,100 L 3700,-100 L 6100,-100 L 6100,100 L 4100,100 L 4100,4900 L 5550,4900 L 5550,5100 L 2450,5100 Z" fill="none" stroke="#1b1b1b" stroke-width="50" stroke-linejoin="miter" stroke-miterlimit="4"/>
 </g>
 <g id="A-DOOR" inkscape:groupmode="layer" inkscape:label="A-DOOR">
 <polygon points="2450,4900 1550,4900 1550,5100 2450,5100" fill="none"/>
-<polygon points="2450,5000 2450,5900 2399.25,5898.57 2399.25,5000" fill="#ffffff" stroke="#555555" stroke-width="25.38"/>
-<path d="M 2450,5900 A 900 900 0 0 1 1550,5000" fill="none" stroke="#555555" stroke-width="14.1"/>
+<polygon points="2450,5000 2450,5900 2403.2,5898.78 2403.2,5000" fill="#ffffff" stroke="#555555" stroke-width="23.4"/>
+<path d="M 2450,5900 A 900 900 0 0 1 1550,5000" fill="none" stroke="#555555" stroke-width="13"/>
 <polygon points="6450,4900 5550,4900 5550,5100 6450,5100" fill="none"/>
-<polygon points="6450,5000 6450,5900 6399.25,5898.57 6399.25,5000" fill="#ffffff" stroke="#555555" stroke-width="25.38"/>
-<path d="M 6450,5900 A 900 900 0 0 1 5550,5000" fill="none" stroke="#555555" stroke-width="14.1"/>
+<polygon points="6450,5000 6450,5900 6403.2,5898.78 6403.2,5000" fill="#ffffff" stroke="#555555" stroke-width="23.4"/>
+<path d="M 6450,5900 A 900 900 0 0 1 5550,5000" fill="none" stroke="#555555" stroke-width="13"/>
 <polygon points="10450,4900 9550,4900 9550,5100 10450,5100" fill="none"/>
-<polygon points="10450,5000 10450,5900 10399.25,5898.57 10399.25,5000" fill="#ffffff" stroke="#555555" stroke-width="25.38"/>
-<path d="M 10450,5900 A 900 900 0 0 1 9550,5000" fill="none" stroke="#555555" stroke-width="14.1"/>
+<polygon points="10450,5000 10450,5900 10403.2,5898.78 10403.2,5000" fill="#ffffff" stroke="#555555" stroke-width="23.4"/>
+<path d="M 10450,5900 A 900 900 0 0 1 9550,5000" fill="none" stroke="#555555" stroke-width="13"/>
 </g>
 <g id="A-GLAZ" inkscape:groupmode="layer" inkscape:label="A-GLAZ">
-<polygon points="2100,134.16 3700,134.16 3700,-134.16 2100,-134.16" fill="#ffffff"/>
-<line x1="2100" y1="100" x2="3700" y2="100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="2100" y1="-100" x2="3700" y2="-100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="2100" y1="25" x2="3700" y2="25" stroke="#3a6ea5" stroke-width="19.52"/>
-<line x1="2100" y1="-25" x2="3700" y2="-25" stroke="#3a6ea5" stroke-width="19.52"/>
-<polygon points="2060,-100 2060,-140 3740,-140 3740,-100" fill="none" stroke="#1b1b1b" stroke-width="19.52"/>
-<polygon points="6100,134.16 7700,134.16 7700,-134.16 6100,-134.16" fill="#ffffff"/>
-<line x1="6100" y1="100" x2="7700" y2="100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="6100" y1="-100" x2="7700" y2="-100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="6100" y1="25" x2="7700" y2="25" stroke="#3a6ea5" stroke-width="19.52"/>
-<line x1="6100" y1="-25" x2="7700" y2="-25" stroke="#3a6ea5" stroke-width="19.52"/>
-<polygon points="6060,-100 6060,-140 7740,-140 7740,-100" fill="none" stroke="#1b1b1b" stroke-width="19.52"/>
-<polygon points="10100,134.16 11700,134.16 11700,-134.16 10100,-134.16" fill="#ffffff"/>
-<line x1="10100" y1="100" x2="11700" y2="100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="10100" y1="-100" x2="11700" y2="-100" stroke="#1b1b1b" stroke-width="19.52"/>
-<line x1="10100" y1="25" x2="11700" y2="25" stroke="#3a6ea5" stroke-width="19.52"/>
-<line x1="10100" y1="-25" x2="11700" y2="-25" stroke="#3a6ea5" stroke-width="19.52"/>
-<polygon points="10060,-100 10060,-140 11740,-140 11740,-100" fill="none" stroke="#1b1b1b" stroke-width="19.52"/>
+<polygon points="2100,150 3700,150 3700,-150 2100,-150" fill="#ffffff"/>
+<line x1="2100" y1="100" x2="3700" y2="100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="2100" y1="-100" x2="3700" y2="-100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="2100" y1="25" x2="3700" y2="25" stroke="#3a6ea5" stroke-width="18"/>
+<line x1="2100" y1="-25" x2="3700" y2="-25" stroke="#3a6ea5" stroke-width="18"/>
+<polygon points="2060,-100 2060,-140 3740,-140 3740,-100" fill="none" stroke="#1b1b1b" stroke-width="18"/>
+<polygon points="6100,150 7700,150 7700,-150 6100,-150" fill="#ffffff"/>
+<line x1="6100" y1="100" x2="7700" y2="100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="6100" y1="-100" x2="7700" y2="-100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="6100" y1="25" x2="7700" y2="25" stroke="#3a6ea5" stroke-width="18"/>
+<line x1="6100" y1="-25" x2="7700" y2="-25" stroke="#3a6ea5" stroke-width="18"/>
+<polygon points="6060,-100 6060,-140 7740,-140 7740,-100" fill="none" stroke="#1b1b1b" stroke-width="18"/>
+<polygon points="10100,150 11700,150 11700,-150 10100,-150" fill="#ffffff"/>
+<line x1="10100" y1="100" x2="11700" y2="100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="10100" y1="-100" x2="11700" y2="-100" stroke="#1b1b1b" stroke-width="18"/>
+<line x1="10100" y1="25" x2="11700" y2="25" stroke="#3a6ea5" stroke-width="18"/>
+<line x1="10100" y1="-25" x2="11700" y2="-25" stroke="#3a6ea5" stroke-width="18"/>
+<polygon points="10060,-100 10060,-140 11740,-140 11740,-100" fill="none" stroke="#1b1b1b" stroke-width="18"/>
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
-<text x="2000" y="3176.8" font-size="366" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio A</text>
-<text x="2000" y="3579.4" font-size="268.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
-<text x="6000" y="3176.8" font-size="366" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio B</text>
-<text x="6000" y="3579.4" font-size="268.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
-<text x="10000" y="3176.8" font-size="366" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio C</text>
-<text x="10000" y="3579.4" font-size="268.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
+<text x="2000" y="3180" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio A</text>
+<text x="2000" y="3565" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
+<text x="6000" y="3180" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio B</text>
+<text x="6000" y="3565" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
+<text x="10000" y="3180" font-size="350" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Studio C</text>
+<text x="10000" y="3565" font-size="250" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">18.2 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
-<line x1="8000" y1="5100" x2="8000" y2="5700" stroke="#0E5484" stroke-width="13.66"/>
-<line x1="12000" y1="5100" x2="12000" y2="5700" stroke="#0E5484" stroke-width="13.66"/>
-<line x1="8000" y1="5700" x2="12000" y2="5700" stroke="#0E5484" stroke-width="19.52"/>
-<line x1="8103.52" y1="5803.52" x2="7896.48" y2="5596.48" stroke="#0E5484" stroke-width="19.52"/>
-<line x1="12103.52" y1="5803.52" x2="11896.48" y2="5596.48" stroke="#0E5484" stroke-width="19.52"/>
-<text x="10000" y="5870.8" font-size="244" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 10000 5870.8)">20 m² each</text>
-<line x1="12000" y1="-100" x2="12000" y2="-1400" stroke="#0E5484" stroke-width="13.66"/>
-<line x1="0" y1="-100" x2="0" y2="-1400" stroke="#0E5484" stroke-width="13.66"/>
-<line x1="12000" y1="-1400" x2="0" y2="-1400" stroke="#0E5484" stroke-width="19.52"/>
-<line x1="11896.48" y1="-1503.52" x2="12103.52" y2="-1296.48" stroke="#0E5484" stroke-width="19.52"/>
-<line x1="-103.52" y1="-1503.52" x2="103.52" y2="-1296.48" stroke="#0E5484" stroke-width="19.52"/>
-<text x="6000" y="-1570.8" font-size="244" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -1570.8)">3 units</text>
+<line x1="8000" y1="5100" x2="8000" y2="5700" stroke="#0E5484" stroke-width="12.6"/>
+<line x1="12000" y1="5100" x2="12000" y2="5700" stroke="#0E5484" stroke-width="12.6"/>
+<line x1="8000" y1="5700" x2="12000" y2="5700" stroke="#0E5484" stroke-width="18"/>
+<line x1="8084.85" y1="5784.85" x2="7915.15" y2="5615.15" stroke="#0E5484" stroke-width="18"/>
+<line x1="12084.85" y1="5784.85" x2="11915.15" y2="5615.15" stroke="#0E5484" stroke-width="18"/>
+<text x="10000" y="5875" font-size="250" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 10000 5875)">20 m² each</text>
+<line x1="12000" y1="-100" x2="12000" y2="-1400" stroke="#0E5484" stroke-width="12.6"/>
+<line x1="0" y1="-100" x2="0" y2="-1400" stroke="#0E5484" stroke-width="12.6"/>
+<line x1="12000" y1="-1400" x2="0" y2="-1400" stroke="#0E5484" stroke-width="18"/>
+<line x1="11915.15" y1="-1484.85" x2="12084.85" y2="-1315.15" stroke="#0E5484" stroke-width="18"/>
+<line x1="-84.85" y1="-1484.85" x2="84.85" y2="-1315.15" stroke="#0E5484" stroke-width="18"/>
+<text x="6000" y="-1575" font-size="250" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -1575)">3 units</text>
 </g>
-<g><polygon points="12988.02,-1402.44 12713.52,-524.04 12988.02,-716.19 13262.52,-524.04" fill="#333333" transform="rotate(0 12988.02 -853.44)"/><text x="12988.02" y="-1656.2" font-size="317.2" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-100" y="6724.8" width="1000" height="170.8" fill="#333333"/><rect x="900" y="6724.8" width="1000" height="170.8" fill="none" stroke="#333333" stroke-width="19.52"/><text x="-100" y="7139.6" font-size="244" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1900" y="7139.6" font-size="244" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
-<g><rect x="7952" y="6724.8" width="4148" height="561.2" fill="none" stroke="#333333" stroke-width="19.52"/><text x="8159.4" y="7005.4" font-size="185.44" fill="#888888" dominant-baseline="central">SCALE</text><text x="11892.6" y="7005.4" font-size="231.8" fill="#333333" text-anchor="end" dominant-baseline="central">NOT TO SCALE</text></g>
-<text x="-1564" y="7591" font-size="268.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><polygon points="12825,-3045 12600,-2325 12825,-2482.5 13050,-2325" fill="#333333" transform="rotate(0 12825 -2595)"/><text x="12825" y="-3253" font-size="260" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><rect x="-7350" y="11170" width="1000" height="140" fill="#333333"/><rect x="-6350" y="11170" width="1000" height="140" fill="none" stroke="#333333" stroke-width="18"/><text x="-7350" y="11510" font-size="200" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-5350" y="11510" font-size="200" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
+<g><rect x="15950" y="11170" width="3400" height="460" fill="none" stroke="#333333" stroke-width="18"/><text x="16120" y="11400" font-size="152" fill="#888888" dominant-baseline="central">SCALE</text><text x="19180" y="11400" font-size="190" fill="#333333" text-anchor="end" dominant-baseline="central">1:100</text></g>
+<text x="-8350" y="12880" font-size="250" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>"
 `;
 
