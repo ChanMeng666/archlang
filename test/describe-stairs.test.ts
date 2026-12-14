@@ -24,7 +24,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, type SceneSummary } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { RStair } from "../src/ir.js";
-import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/rules/stairs.js";
+import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/stair-facts.js";
 import { allStoreysDigestWith, type CompilerApi } from "./helpers/byte-identity-digest.js";
 import { winderLawRows } from "./helpers/block-stair-winders-law.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";

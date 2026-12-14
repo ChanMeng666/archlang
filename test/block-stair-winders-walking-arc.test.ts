@@ -29,7 +29,7 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
-import { winderGoings } from "../src/lint/rules/stairs.js";
+import { winderGoings } from "../src/lint/stair-facts.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { SceneNode, ScenePrim } from "../src/scene.js";
 import { MAX_WINDERS, verticalsOf } from "../src/vertical.js";
