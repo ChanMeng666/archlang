@@ -31,7 +31,6 @@ import type {
 import type { Expr } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
-import { BOARDS_SIZE_STOP_WORDS } from "./hatches.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
@@ -57,13 +56,25 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
 }
 
 /**
- * A board size, with a width whose first word the parser would read as a room or board clause
- * (`floor boards (joint) x 7000`) kept in parentheses, so the printed size reads back as the size.
+ * A board size, with a width that begins with a name kept in parentheses (`floor boards (BW) x 7000`),
+ * so the printed size reads back as the size. The parser takes a leading name as the size only when
+ * it is no clause word, no statement keyword of the registry in use and no assignment
+ * (`boardsSizeAt`, `src/elements/room.ts`); a parenthesised width always reads back, whatever the
+ * registry, so the printer never has to guess which names those are.
  */
 function boardsSizeStr(size: { w: Expr; h: Expr }): string {
-  const lead = /^[A-Za-z_]\w*/.exec(exprStr(size.w))?.[0];
-  if (lead === undefined || !BOARDS_SIZE_STOP_WORDS.has(lead)) return sizeStr(size);
+  if (!/^[A-Za-z_]/.test(exprStr(size.w))) return sizeStr(size);
   return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+}
+
+/**
+ * A board `along`: the axis word, or an angle; an angle that prints as a bare `x` or `y` (a variable
+ * so named) keeps its parentheses, or it would read back as the axis.
+ */
+function boardsAlongStr(along: Expr | "x" | "y"): string {
+  if (typeof along === "string") return along;
+  const text = exprStr(along);
+  return text === "x" || text === "y" ? `(${text})` : text;
 }
 
 /**
@@ -76,7 +87,7 @@ function floorStr(f: FloorClause | undefined): string {
   if (b === undefined) return ` floor ${f.word}`;
   let out = ` floor ${f.word} ${boardsSizeStr(b.size)}`;
   if (b.joint !== undefined) out += ` joint ${exprStr(b.joint)}`;
-  if (b.along !== undefined) out += ` along ${typeof b.along === "string" ? b.along : exprStr(b.along)}`;
+  if (b.along !== undefined) out += ` along ${boardsAlongStr(b.along)}`;
   if (b.origin !== undefined) out += ` origin ${ptStr(b.origin)}`;
   return out;
 }

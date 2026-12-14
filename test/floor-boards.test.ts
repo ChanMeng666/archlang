@@ -67,7 +67,7 @@ suite("floor boards — reading and printing", () => {
   it("keeps a size written as expressions and an angle", () => {
     const src = `plan "p" {\n  units mm\n  let BW = 240\n  room id=a at (0,0) size 4000x3000 floor boards BW x 7000 along 30\n}\n`;
     expect(codes(src)).toEqual([]);
-    expect(format(src)).toContain("floor boards BW x 7000 along 30");
+    expect(format(src)).toContain("floor boards (BW) x 7000 along 30");
   });
 
   it("leaves a bare `floor boards` the unknown floor word it always was", () => {
@@ -92,6 +92,32 @@ suite("floor boards — reading and printing", () => {
     expect(out).toContain("floor boards (joint) x 7000");
     expect(codes(out)).toEqual([]);
     expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+  });
+
+  // fmt round trip (#1381 review 2): a width named like a statement keyword, and an angle held in a
+  // variable named like an axis, each print in a form that reads back with the same meaning.
+  it.each(["door", "wall", "room", "BW"])("keeps the parentheses around a width named `%s`", (name) => {
+    const src = `plan "p" {\n  units mm\n  let ${name} = 240\n  room id=a at (0,0) size 4000x3000 floor boards (${name}) x 7000\n}\n`;
+    expect(codes(src)).toEqual([]);
+    const out = format(src);
+    expect(out).toContain(`floor boards (${name}) x 7000`);
+    expect(codes(out)).toEqual([]);
+    expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+    expect(format(out)).toBe(out);
+  });
+
+  it.each(["x", "y"])("keeps the parentheses around an angle held in a variable named `%s`", (name) => {
+    const src = `plan "p" {\n  units mm\n  let ${name} = 45\n  room id=a at (0,0) size 4000x3000 floor boards 240x7000 along (${name})\n}\n`;
+    expect(codes(src)).toEqual([]);
+    const out = format(src);
+    expect(out).toContain(`floor boards 240x7000 along (${name})`);
+    expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+    expect(compile(out, { noCache: true }).svg).toContain("boards-w240-j0-a45-");
+    expect(format(out)).toBe(out);
+  });
+
+  it("still prints the axis words bare", () => {
+    expect(format(oneRoom("floor boards 240x7000 along y"))).toContain("floor boards 240x7000 along y");
   });
 
   it("refuses a clause written twice", () => {

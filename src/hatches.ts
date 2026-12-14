@@ -881,8 +881,8 @@ export const BOARDS_CLAUSE_WORDS = ["joint", "along", "origin"] as const;
 
 /**
  * The words that never begin a board size after `floor boards`: the room clauses a room line goes on
- * with after its `floor` clause, and the board clauses. A size whose first word is one of these is
- * printed in parentheses, so it reads back as the size.
+ * with after its `floor` clause, and the board clauses. The printer keeps every name-led width in
+ * parentheses, so it reads back as the size.
  */
 export const BOARDS_SIZE_STOP_WORDS: ReadonlySet<string> = new Set<string>([
   "label",
