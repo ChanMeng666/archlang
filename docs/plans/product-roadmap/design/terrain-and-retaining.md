@@ -90,7 +90,7 @@ site {
 | `ground_at` | 墙的整条走线都在地形内 | 每个墙顶点一个数（按顶点顺序；闭合墙不重复第一个点），mm，相对 ±0 |
 | `ground_max` | 同上，且墙没有弧边 | 沿整条走线的最高地面：候选点是墙的顶点与墙边穿过网边的交点（有理数），精确比较 |
 | `embedment` | 与 `ground_max` 同时 | `max(0, ground_max − elevation)`：沿墙高出本层完成面的最大土深 |
-| `ground_omitted` | 给不出时 | 原因词：`outside-terrain`（走线有一部分在网外，包括压在建筑凹口里的墙）；`arc`（有弧边：`ground_at` 照报，`ground_max` 与 `embedment` 不报）；`interior`（RM9.125，所有者 2026-12-14 批准：墙在建筑里面，两个墙面外都是房间，不报其他地面键；写了 `retaining` 的墙照报。判定：每条墙边的每个墙面，离中心线一个墙厚的那条探测线，沿整条边都落在房间地面上或某面墙的墙体里，才算 `interior`；靠形状判定，不看外包框。网外的内墙也报 `interior`） |
+| `ground_omitted` | 给不出时 | 原因词：`outside-terrain`（走线有一部分在网外，包括压在建筑凹口里的墙）；`arc`（有弧边：`ground_at` 照报，`ground_max` 与 `embedment` 不报）；`interior`（RM9.125，所有者 2026-12-14 批准：墙在建筑里面，两个墙面外都是房间，不报其他地面键；写了 `retaining` 的墙照报。判定：每条墙边的每个墙面，离中心线一个墙厚的那条探测线，沿整条边都落在房间地面上，或落在本层另一面墙（不是 `status demolish`、且与这条边不平行，即与它相交或相接的墙）的墙体里，才算 `interior`；平行的墙体不算（内衬后面的外墙、拆除墙线上的新墙、沿外轮廓画的墙照报）；弧边没有单一方向，弧形墙体与任何边都不算平行；靠形状判定，不看外包框。网外的内墙也报 `interior`） |
 
 **`retaining` 不在 `walls[]` 行里（BW15.4 实现，#1479）：** 它是每层一个独立的键 `retaining: [{ id, side }]`，与 `wall_status` 同类，只在该层有墙写了标记时出现，`side` 为 `"left"` 或 `"right"`（与地形无关，见 §3.4）。理由：`heights` 块只由竖向子句打开；标记若放进 `walls[]` 行又不打开块，没有竖向子句的平面就回报不出侧向，若打开块，`describe()` 就多出整个 `heights` 块而不只是 `retaining` 键（违反 §5 第 3 条）。BW15.3 不要把它加进墙行。
 
@@ -129,7 +129,7 @@ site {
 | `E_TERRAIN_VERTEX_CONFLICT` | 同一 `(x,y)` 写了两个不同的 z | 后写的点；消息给出先写的那个点所在 `tri` 的行与列（RM9.125：一行可写两个 `tri`） |
 | `E_TERRAIN_OVERLAP` | 两个三角形的内部重叠，或一个顶点落在另一三角形一条边的内部（T 形接点） | 后写的 `tri`；消息给出另一行 |
 | `W_TERRAIN_MISSES_PLAN` | 写了地形，但没有任何一层的任何墙顶点落在它里面 | `terrain` 块。最常见的原因是单位还是米，或 y 没有翻转，提示里写这两条 |
-| `W_DATUM_LOWEST_STOREY` | 写了 `terrain` 或 `site datum <mm>`，有一层的层号小于 0，又没写 `datum level`：±0 是最低层（地下室）的完成面，从首层量的高度会差一层（RM9.125，#1106 的反馈） | `terrain` 关键字，没有时 `datum` 关键字；提示写 `datum level 0` |
+| `W_DATUM_LOWEST_STOREY` | 写了 `terrain` 或 `site datum <mm>`，有一层的层号小于 0、又有一层不小于 0，且没写 `datum level`（全部楼层都在 0 以下时不报：没有首层可指）：±0 是最低层（地下室）的完成面，从首层量的高度会差一层（RM9.125，#1106 的反馈） | `terrain` 关键字，没有时 `datum` 关键字；提示写 `datum level 0` |
 | `E_SITE_DATUM` | `site datum` 超出 ±10 km、不是字面数、缺高程系名称或名称超过 64 个字符 | `datum` 子句 |
 | `E_RETAINING_SIDE` | `retaining` 缺侧向，或写在 `between`/`around` 墙上 | `retaining` 子句 |
 | `W_TERRAIN_COCIRCULAR`、`E_TERRAIN_MIXED` | 只属于停放的 BW15.6 | — |
