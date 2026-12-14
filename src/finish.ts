@@ -361,7 +361,7 @@ interface Measured {
  * per call. It names only what the author left unwritten, and points at the author's `paper`, else
  * their `scale`, when there is one.
  */
-const tagLimitNote = (plan: Pick<PlanNode, "paper" | "scale" | "paperSpan" | "scaleSpan">): FinishNote => {
+const tagLimitNote = (plan: PlanNode): FinishNote => {
   const missing = [...(plan.paper ? [] : ["`paper`"]), ...(plan.scale !== undefined ? [] : ["`scale`"])];
   const span = plan.paperSpan ?? plan.scaleSpan;
   const added =

@@ -81,8 +81,8 @@ const newerCore = coreNamespace as Partial<
  * typechecks on a core older than it; such a core's overlap keeps its warning label, and `strict`
  * still fails on it, as on any warning.
  */
-type StrictLabel = "strictDiagnostics" extends keyof typeof coreNamespace
-  ? (typeof coreNamespace)["strictDiagnostics"]
+type StrictLabel = typeof coreNamespace extends { strictDiagnostics: infer F }
+  ? F
   : (diags: Diagnostic[], strict?: boolean) => Diagnostic[];
 const strictLabel = (coreNamespace as unknown as { strictDiagnostics?: StrictLabel }).strictDiagnostics;
 
