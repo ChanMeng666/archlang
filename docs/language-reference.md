@@ -4656,7 +4656,10 @@ two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only 
 note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
-chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. Nothing is
+chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
+with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
+step budget. If that crosses it, no sheet is chosen: `paper` and `scale` are named in
+`unresolved` with `E_STEP_LIMIT`, and the rest are still written. Nothing is
 changed only when no statement passes on its own. Running it twice changes nothing the second
 time. Like `archlang fix` it
 rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `--backup` and

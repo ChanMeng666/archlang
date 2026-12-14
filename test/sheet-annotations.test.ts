@@ -395,11 +395,26 @@ describe("schedule openings sizes", () => {
       expect(total).toBeGreaterThan(MAX_EVAL_STEPS);
       expect(placements).toBeLessThan(AUTO_SCALE_DENOMINATORS.length);
 
+      // No sheet is chosen, as when none holds the drawing; every other statement is still written.
       const first = sheetStage(crowded, {}, false, noCodes);
-      expect(first).toMatchObject({ changed: false, source: crowded, changes: [] });
-      expect(first.unresolved).toEqual([expect.objectContaining({ stage: "sheet", codes: ["E_STEP_LIMIT"] })]);
+      expect(first.changed).toBe(true);
+      expect(first.changes.map((c) => c.statement).sort()).toEqual(["dims", "legend", "schedule", "title"]);
+      expect(first.source).not.toMatch(/\b(paper|scale) /);
+      expect(first.unresolved).toEqual([
+        expect.objectContaining({ stage: "sheet", statement: "paper", codes: ["E_STEP_LIMIT"] }),
+      ]);
       // A count, never a clock: the same input stops at the same place every time.
       expect(sheetStage(crowded, {}, false, noCodes)).toEqual(first);
+    });
+
+    it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {
+      const first = sheetStage(crowded, {}, false, noCodes);
+      const note = first.unresolved.find((n) => n.codes?.includes("E_STEP_LIMIT"))!;
+      const clean = structuredClone(note);
+      note.codes!.push("W_EDITED");
+      note.reason = "edited";
+      const again = sheetStage(crowded, {}, false, noCodes);
+      expect(again.unresolved.find((n) => n.statement === "paper")).toEqual(clean);
     });
 
     it("stays within the budget on an ordinary sized plan and still chooses the sheet", () => {

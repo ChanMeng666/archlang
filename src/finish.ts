@@ -137,7 +137,10 @@ export interface FinishNote {
   room?: string;
   /** The storey of {@link room} on a plan of several: the same id on two levels is two rooms. */
   level?: number;
-  /** The diagnostic codes furnishing that room, or writing that sheet statement, would have raised. */
+  /**
+   * The diagnostic codes furnishing that room, or writing that sheet statement, would have raised;
+   * or, on a `paper` note, `E_STEP_LIMIT` when the step budget stopped the stage choosing the sheet.
+   */
   codes?: string[];
   /**
    * Set on a note that declines nothing the plan needs: `outside-table` is a room the `furnish`
@@ -345,45 +348,54 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
  *  (`drawingOverrun`). */
 interface Measured {
   building: { w: number; h: number };
-  drawnAt: DrawnAt;
+  /** Each storey's drawn extent at a denominator, or null once {@link limited} is true. */
+  drawnAt: (denom: number) => readonly DrawnExtent[] | null;
+  /** Placing the sized opening tags at the scales tried has crossed the step budget. */
+  limited: () => boolean;
   storeys: ResolvedPlan[];
   multiStorey: boolean;
 }
 
-/** Placing the sized opening tags at the scales the fit rule tried crossed the step budget. */
-class TagPlacementLimit {}
-
-/** The note a sheet stage stopped by {@link TagPlacementLimit} leaves. */
-const TAG_LIMIT_NOTE: FinishNote = {
+/** The `paper` note of a sheet stage whose fit search {@link Measured.limited} stopped: a fresh object per call. */
+const tagLimitNote = (): FinishNote => ({
   stage: "sheet",
+  statement: "paper",
   codes: ["E_STEP_LIMIT"],
   reason:
-    "placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet statement was added — write `paper` and `scale` yourself",
-};
+    "placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet was chosen — `paper` and `scale` were not added",
+});
 
 /**
  * The drawn extents at a denominator, for a plan with `schedule openings sizes`. Each storey's sized
  * tags are placed again at every denominator the fit rule tries, which `resolve()` never metered
  * here. They are placed at most once per storey and denominator, on one evaluation-step meter for the
  * whole stage that each placement charges before it inserts or probes (`tagsAt`, `src/ir/sheet.ts`).
- * Past the budget it throws {@link TagPlacementLimit}, which {@link sheetStage} turns into a note.
+ * Past the budget it answers null from then on and places nothing more: no sheet is chosen.
  */
-function meteredDrawnAt(extents: readonly ReturnType<typeof sheetExtents>[]): DrawnAt {
+function meteredDrawnAt(
+  extents: readonly ReturnType<typeof sheetExtents>[],
+): { drawnAt: Measured["drawnAt"]; limited: Measured["limited"] } {
   const placed = new Map<number, DrawnExtent[]>();
   let used = 0;
-  return (denom) => {
+  let limited = false;
+  const drawnAt = (denom: number): readonly DrawnExtent[] | null => {
     const hit = placed.get(denom);
-    if (hit) return hit;
-    const row = extents.map((e) => {
+    if (hit || limited) return hit ?? null;
+    const row: DrawnExtent[] = [];
+    for (const e of extents) {
       const run = withStepMeter(used, () => e.tagsAt(denom));
       used = run.used;
-      if ("signal" in run) throw new TagPlacementLimit();
+      if ("signal" in run) {
+        limited = true;
+        return null;
+      }
       // The frames are cached at this denominator, so `drawn` places nothing again.
-      return e.drawn(denom);
-    });
+      row.push(e.drawn(denom));
+    }
     placed.set(denom, row);
     return row;
   };
+  return { drawnAt, limited: () => limited };
 }
 
 function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry): Measured {
@@ -410,10 +422,11 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
     extents.push(e);
     drawn.push(e.drawn);
   }
-  const drawnAt: DrawnAt = storeys.some((ir) => ir.openingScheduleSizes)
+  const plain: DrawnAt = (denom) => drawn.map((d) => d(denom));
+  const at = storeys.some((ir) => ir.openingScheduleSizes)
     ? meteredDrawnAt(extents)
-    : (denom) => drawn.map((d) => d(denom));
-  return { building, drawnAt, storeys, multiStorey };
+    : { drawnAt: plain, limited: () => false };
+  return { building, ...at, storeys, multiStorey };
 }
 
 /** The deepest margin-table band any storey would draw with these two tables on or off, and each
@@ -608,23 +621,10 @@ export function fittedProject(name: string, caption: string | null): string | nu
  * would have raised.
  *
  * On a plan with `schedule openings sizes` the tag placements the fit rule asks for are held to
- * one step budget ({@link meteredDrawnAt}); past it the stage adds nothing and says so.
+ * one step budget ({@link meteredDrawnAt}). Past it no sheet is chosen, as when none holds the
+ * drawing: `paper` and `scale` are left out with an `E_STEP_LIMIT` note, and the rest are written.
  */
 export function sheetStage(
-  source: string,
-  env: AnalyzeOptions,
-  reissue: boolean,
-  codes: (source: string) => Codes,
-): StageRun {
-  try {
-    return sheetStageRun(source, env, reissue, codes);
-  } catch (e) {
-    if (e instanceof TagPlacementLimit) return untouched(source, [TAG_LIMIT_NOTE]);
-    throw e;
-  }
-}
-
-function sheetStageRun(
   source: string,
   env: AnalyzeOptions,
   reissue: boolean,
@@ -716,7 +716,10 @@ function sheetStageRun(
     const building = { ...input, extent: m.building };
     // Each page's margin-table row across the paper beside its whole left margin, as `resolveSheetDrawn`
     // asks it for `drawingFits` (`tableRowOverrun` with `ink`, which holds whenever its `fits` question does).
-    const drawn = m.drawnAt(denom).map((d, i) => (row.widths[i] ? { ...d, tableWidth: row.widths[i] } : d));
+    // Past the step budget nothing is measured, so nothing fits (`meteredDrawnAt`).
+    const extents = m.drawnAt(denom);
+    if (!extents) return false;
+    const drawn = extents.map((d, i) => (row.widths[i] ? { ...d, tableWidth: row.widths[i] } : d));
     return (
       fitsOnSheet(w, h, denom, building) &&
       !drawingOverrun(w, h, denom, building, drawn) &&
@@ -747,6 +750,7 @@ function sheetStageRun(
   const tiers: Extras[] = [want, { ...want, schedule: false, legend: false }, { ...none, title: want.title }, none];
 
   // --- decide ---------------------------------------------------------------
+  const decidedFrom = unresolved.length;
   const authoredDenom = scaleDenominator(plan.scale);
   let add: Extras = want;
   let paper: PaperSpec | undefined; // the paper to WRITE (added or replaced)
@@ -831,6 +835,16 @@ function sheetStageRun(
       });
     }
   }
+  // The step budget stopped the fit search: no sheet was chosen, as when none holds the drawing.
+  // What the search concluded about `paper` and `scale` is replaced by that one note.
+  if (m.limited()) {
+    unresolved.length = decidedFrom;
+    add = want;
+    paper = undefined;
+    denom = undefined;
+    operative = authoredDenom ?? undefined;
+    unresolved.push({ ...tagLimitNote(), ...(plan.paperSpan ? { span: plan.paperSpan } : {}) });
+  }
   if (denom !== undefined) operative = denom;
 
   // --- write: one candidate set of statements, as edits -------------------------
@@ -838,7 +852,8 @@ function sheetStageRun(
   const scaleText = denom !== undefined ? `scale 1:${denom}` : "";
   const sheetWhy = (): string => {
     // The largest drawn extent over the storeys, at the scale chosen (a hand `dim` draws at it).
-    const all = m.drawnAt(operative!);
+    // A chosen scale was measured (`fits`), so its extents are there.
+    const all = m.drawnAt(operative!) ?? [];
     const [w, h] = (["w", "h"] as const).map((k) => Math.max(0, ...all.map((d) => d[k])));
     return `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(w!)}×${fmt3(h!)} mm`;
   };
