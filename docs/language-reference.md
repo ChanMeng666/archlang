@@ -4048,6 +4048,9 @@ with no `datum`, is `0`.
 By default the lowest storey's finished floor is ±0, so a basement `level -1` puts the ground
 floor at the basement's height. `datum level <n>`, a plan setting written beside the `level`
 blocks, names the storey that is ±0 instead; the storeys below it report a negative `elevation`.
+A `terrain` or a `datum <mm>` on a plan with a storey below level 0, one at or above it, and no
+`datum level` is measured from the basement's floor, and the compile warns
+[`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey).
 A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
 millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
 
@@ -4117,6 +4120,12 @@ The `site` block takes the ground itself as a surveyor delivers it: a triangulat
 `tri` per face, each corner `(x,y,z)` in whole millimetres, with `x` and `y` in the plan's own
 coordinates and `z` relative to ±0 (up is positive).
 
+±0 is the lowest storey's floor unless `datum level` names another. On a plan with a basement,
+heights taken from the ground floor need `datum level 0`; without it, a plan with a `terrain` or a
+`site { datum … }`, a storey below level 0 and one at or above it gets
+[`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey), on the `terrain` (or `datum`)
+keyword. (When every storey is below level 0 there is no ground floor to name, and no warning.)
+
 ```arch
 plan "Garage in the slope" {
   units mm
@@ -4146,8 +4155,9 @@ them, and they are checked once, exactly:
 
 For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
 nothing. With defects, what is found does not depend on it either: each overlapping pair is
-reported once, on the later `tri`, naming the other by its line and column. Which point a height
-conflict is reported on can depend on the order. The check is
+reported once, on the later `tri`, naming the other by its line and column; a height conflict
+names the `tri` of the earlier point the same way. Which point a height conflict is reported on
+can depend on the order. The check is
 charged to the step budget by the triangles and the pairs it compares, so even a very large
 survey stays bounded. A second `terrain` in one `site` is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.
@@ -4167,7 +4177,22 @@ as derived), in mm relative to ±0:
   `ground_at[i] − elevation`, for you to subtract.
 - `ground_omitted`: why a row says less. `outside-terrain`: part of the wall lies off the
   triangles, and the row has no ground key (nothing is guessed). `arc`: the wall has a curved
-  edge, so it has `ground_at` but no `ground_max` or `embedment`.
+  edge, so it has `ground_at` but no `ground_max` or `embedment`. `interior`: the wall stands
+  inside the building, with rooms on both faces, and the row has no ground key: the terrain is
+  the ground outside, and a partition has no earth against it. A wall marked
+  [`retaining`](#wall) always keeps its figures.
+
+A wall is `interior` when, on each of its faces, the line one wall thickness off that face lies,
+along every edge, on rooms' floors or inside the body of another wall of the storey that is not
+`status demolish` and does not run parallel to that edge: a wall that meets or crosses it (a room
+drawn to a wall's inner face stops there, so the line of a partition crosses the wall it meets).
+A parallel body never counts: a lining in front of the shell, a new wall on a demolished wall's
+line, or a wall drawn along the outline keeps its figures, since beyond it is the building's edge,
+not a room. A curved edge has no one direction, so a curved wall's body is never parallel to an
+edge, nor a body to a curved edge. An edge on the building's outline, or one that runs out past
+the rooms and walls, leaves its wall with its figures, and so does every wall of a storey with no
+room. The test reads the walls' and rooms' shapes, never a bounding box, and is charged to the
+step budget.
 
 Every height is computed exactly from the triangles and the wall's coordinates, then rounded
 to 0.001 mm (half to even), so the figures are the same on every platform and in any order of
