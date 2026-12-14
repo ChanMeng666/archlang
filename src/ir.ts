@@ -117,7 +117,7 @@ import {
   stepsOf,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
-import type { PaperOpeningTags } from "./opening-schedule.js";
+import { EXTERIOR_CELL_STEPS, exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
@@ -465,9 +465,11 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
 
 /** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
  *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
- *  measured on the storey's own page. */
-function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
+ *  measured on the storey's own page, its exterior doors' cells under its share of the building's
+ *  allowance (`exteriorDoorCells`). */
+function tableRowOf(plan: ResolvedPlan, storeys: number): { rows: number; width: number } {
   const ir = drawnView(plan);
+  const text = sheetText(ir.sheetText?.entries);
   const tables = {
     schedule: ir.schedule,
     legend: ir.legend,
@@ -481,7 +483,10 @@ function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
     outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
-    text: sheetText(ir.sheetText?.entries),
+    text,
+    exteriorCells: ir.openingSchedule
+      ? exteriorDoorCells(ir.elements, text, Math.floor(EXTERIOR_CELL_STEPS / storeys))
+      : undefined,
   };
   return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
 }
@@ -574,7 +579,7 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      const row = tableRowOf(probe.ir);
+      const row = tableRowOf(probe.ir, blocks.length);
       tableRows = Math.max(tableRows, row.rows);
       tableWidths.push(row.width);
     }

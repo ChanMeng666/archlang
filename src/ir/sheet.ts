@@ -31,7 +31,13 @@ import {
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { routeLabelPrim } from "../elements/route.js";
-import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
+import {
+  chargeOpeningTagSetup,
+  EXTERIOR_CELL_STEPS,
+  exteriorDoorCells,
+  openingTagFrames,
+  type PaperOpeningTags,
+} from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
@@ -289,6 +295,7 @@ export function resolveSheet(
     ast.openingScheduleSizes,
     stampAreas,
   );
+  const text = sheetText(ast.sheetText?.entries);
   const tables = {
     schedule: ast.schedule,
     legend: ast.legend,
@@ -302,7 +309,9 @@ export function resolveSheet(
     outdoorSchedule: ast.outdoorSchedule,
     elements,
     notes: ast.notes,
-    text: sheetText(ast.sheetText?.entries),
+    text,
+    // The exterior doors' ROOM(S) cells, under this storey's own allowance (one storey).
+    exteriorCells: ast.openingSchedule ? exteriorDoorCells(elements, text, EXTERIOR_CELL_STEPS) : undefined,
   };
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
