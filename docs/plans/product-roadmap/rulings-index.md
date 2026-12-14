@@ -233,3 +233,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D222 | 沥青要不要单独一种底色？ | 暂不加。 | §6.91 |  |  | [↗](rulings.md#rm-d222) |
 | RM-D223 | 要不要新语法 `label "…" at <线段>`？ | 不加。 | §6.91 |  |  | [↗](rulings.md#rm-d223) |
 | RM-D224 | gerontec 的停车平面要不要进 `examples/`？ | 不进，留作测试夹具 | §6.91 |  |  | [↗](rulings.md#rm-d224) |
+| RM-D225 | 路线标签找不到空位时要不要报 `W_ANNOTATION_OVERLAP`（要报就得放宽"`show route` 显示与隐藏… | 不报，断言不放宽。 | §6.92 |  |  | [↗](rulings.md#rm-d225) |
+| RM-D226 | 下一次发版 | 发一次版，已用完。 | §6.92 |  |  | [↗](rulings.md#rm-d226) |
