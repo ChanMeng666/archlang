@@ -20,11 +20,13 @@
 | 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
 | 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 
-**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；12-15T00Z 后取 RM9.118 部署后 `cpu_ms`（UTC 12-14 整日，部署前基线在 #1529）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+
+**本地核心车道（下一轮，按序；有界性先做）：** RM9.93 → RM9.111 (2)(3) → RM9.112 → RM9.108 → RM9.122 (1)–(3) → RM9.99 → RM9.96 与 RM9.97 合一张 PR（sonnet）。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 部署后补 `cpu_ms` 读数到 #1529，投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1549 后约 335,902 B，余约 8.1 kB。
-- 核心车道：RM9.122 (1)–(3)（评审余项）；RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.93–RM9.99、RM9.107–RM9.112。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1549 后约 335,902 B，余约 8.1 kB。
+- 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.94、RM9.95、RM9.98、RM9.107、RM9.109、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1) 有入口清单与真人记录表（[first-use.md](../public-surfaces/first-use.md)），真人样本为 0；得到观察授权后记新访客第一次误读与卡住处；只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。
@@ -72,7 +74,7 @@
 
 ## 5. 怎样合并
 
-步骤、层级与列车见 `docs/agents/commands.md` § Merging a PR，陷阱见 `docs/agents/gotchas.md` § PRs & CI，执行者规则见 `docs/agents/orchestration.md`。本计划另有：合并前先查有没有开着的 `train/*` PR（`--search "head:train/"` 什么都找不到；用 `gh pr list --state open --json number,headRefName` 按 `headRefName` 以 `train/` 开头筛），各会话合起来一次只跑一列车；`BEHIND` 用 `npm run sync:main -- --push`，不用 `gh pr update-branch`，同步后的头重新红队再钉新头（RM-D37）；3D 回放改动另比对升墙中途的帧（`cards.md` §0）。
+步骤、层级与列车见 `docs/agents/commands.md` § Merging a PR，陷阱见 `docs/agents/gotchas.md` § PRs & CI，执行者规则见 `docs/agents/orchestration.md`。本计划另有：合并前先查有没有开着的 `train/*` PR（查法见 `commands.md`），各会话合起来一次只跑一列车；`BEHIND` 用 `npm run sync:main -- --push`，不用 `gh pr update-branch`，同步后的头重新红队再钉新头（RM-D37）；3D 回放改动另比对升墙中途的帧（`cards.md` §0）。
 
 - **记录少开 PR（RM-D37，P0-4）：** 默认一场会话结束时合成一个 `docs(plans)` 记录 PR；记录也可以随它所记录的代码 PR 一起走。
 
