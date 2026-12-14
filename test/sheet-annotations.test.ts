@@ -21,22 +21,23 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { clearCache, compile, describe as describePlan, finish, lint } from "../src/index.js";
 import { completion } from "../src/lsp.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
+import { evaluationSteps, extrasKey, openingTagsOf, resolve, resolveAll } from "../src/ir.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
-import { doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
+import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { sizesAtScale } from "../src/sheet.js";
+import { AUTO_SCALE_DENOMINATORS, sizesAtScale } from "../src/sheet.js";
+import { codesOf, sheetStage } from "../src/finish.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
 import { doorSwing, segmentDirAt } from "../src/geometry.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
 import { drawBudgetDiagnostic, storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { MAX_NOTE_LINES, NOTE_LINE_CHARS, noteLineCount, wrapNote } from "../src/sheet-tables.js";
-import { MODEL_RANGE_MM } from "../src/num-format.js";
+import { fmtWidthCm, MODEL_RANGE_MM, WIDTH_CM_FLOOR } from "../src/num-format.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -196,7 +197,7 @@ describe("schedule openings sizes", () => {
       );
       if (!("value" in run)) throw new Error("nominal placement exhausted the meter");
       expect(run.value).toHaveLength(windows);
-      expect(run.value).toEqual(ir._openingTags!.frames);
+      expect(run.value).toEqual(openingTagsOf(ir)!.frames);
       expect(visits.cells).toBeGreaterThan(0);
       expect(visits.entries).toBeGreaterThan(0);
       expect(run.used).toBeGreaterThanOrEqual(visits.cells + visits.entries);
@@ -207,7 +208,7 @@ describe("schedule openings sizes", () => {
 
   it("recomputes the paper frames when a slot belongs to a different opening", () => {
     const ir = resolve(parse(box(openings + "  schedule openings sizes\n")).plan!).ir;
-    const sheet = ir._openingTags!;
+    const sheet = openingTagsOf(ir)!;
     const sizes = sizesAtScale(ir.sheet!.denom, 1);
     const place = (frames: typeof sheet.frames) =>
       openingTagFrames(ir.elements, sizes, () => undefined, PLAIN_SHEET_TEXT, { sheet: { ...sheet, frames } });
@@ -300,7 +301,7 @@ describe("schedule openings sizes", () => {
       expect(result.errors).toEqual([]);
       const resolved = resolveAll(parse(src).plan!);
       const ir = shared ? resolved.levels[1]!.ir : resolved.ir;
-      return { scene: shared ? result.pages![1]!.scene : result.scene!, reserved: ir._openingTags! };
+      return { scene: shared ? result.pages![1]!.scene : result.scene!, reserved: openingTagsOf(ir)! };
     };
     const frame = (scene: Scene) => {
       const polygon = scene.nodes.find((n) => n.sizedTagFrame)!.prim;
@@ -356,6 +357,130 @@ describe("schedule openings sizes", () => {
       expect(p.y).toBeLessThanOrEqual(4000);
     }
     expect(moved.sheet).toMatchObject({ drawingFits: true, grown: false });
+  });
+
+  // RM9.93 (1): `finish` places the sized tags again at each scale its fit rule tries.
+  describe("finish meters the tags it places at each scale", () => {
+    // 1500 windows on a 6 m wall: dense enough that the tags crowd one another at every scale.
+    // No `paper`, so compile places no tag and spends almost no step; finish chooses the sheet.
+    const positions = Array.from({ length: 1500 }, (_, i) => Math.floor(((i + 0.5) * 6000) / 1500));
+    const crowded = `plan "Crowded" {
+      wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }
+      room id=r at (0,0) size 6000x3000
+      ${positions.map((at) => `window on w at ${at} width 10`).join("\n")}
+      schedule openings sizes
+    }`;
+    const noCodes = (): ReturnType<typeof codesOf> => ({ errors: false, codes: new Map(), profiles: new Map() });
+
+    it("would cross the step budget at the scales finish tries, so the sheet stage stops with E_STEP_LIMIT", () => {
+      const resolved = resolveAll(parse(crowded).plan!);
+      expect(resolved.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(resolved.ir.sheet).toBeUndefined();
+      expect(evaluationSteps(resolved)).toBeLessThan(MAX_EVAL_STEPS / 100);
+      // The work count: what one placement charges at each candidate scale, in the order the fit
+      // rule tries them (the same charges `tagsAt` makes), until the total passes the budget.
+      let total = 0;
+      let placements = 0;
+      for (const denom of AUTO_SCALE_DENOMINATORS) {
+        if (total > MAX_EVAL_STEPS) break;
+        const run = withStepMeter(0, () => {
+          chargeOpeningTagSetup(resolved.ir.elements, resolved.ir.walls);
+          return openingTagFrames(resolved.ir.elements, sizesAtScale(denom, 1), () => undefined, PLAIN_SHEET_TEXT, {
+            work: { charge: chargeSteps },
+          });
+        });
+        total += run.used;
+        placements++;
+      }
+      expect(total).toBeGreaterThan(MAX_EVAL_STEPS);
+      expect(placements).toBeLessThan(AUTO_SCALE_DENOMINATORS.length);
+
+      const first = sheetStage(crowded, {}, false, noCodes);
+      expect(first).toMatchObject({ changed: false, source: crowded, changes: [] });
+      expect(first.unresolved).toEqual([expect.objectContaining({ stage: "sheet", codes: ["E_STEP_LIMIT"] })]);
+      // A count, never a clock: the same input stops at the same place every time.
+      expect(sheetStage(crowded, {}, false, noCodes)).toEqual(first);
+    });
+
+    it("stays within the budget on an ordinary sized plan and still chooses the sheet", () => {
+      const source = box("  schedule openings sizes\n" + openings).replace("  paper A3\n", "");
+      const done = finish(source);
+      expect(done.changed).toBe(true);
+      expect(done.source).toMatch(/paper A\d (landscape|portrait)/);
+      expect(done.unresolved.flatMap((n) => n.codes ?? [])).not.toContain("E_STEP_LIMIT");
+      expect(finish(source)).toEqual(done);
+    });
+  });
+
+  // RM9.93 (2): the measured frames live beside the IR, never on it.
+  it.each([false, true])("keeps the measured frames off the IR (multi-storey: %s)", (levels) => {
+    const floor = `wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room id=r at (0,0) size 6000x4000
+      ${openings}`;
+    const src = `plan "Side" { paper A3\n${levels ? `level 1 { ${floor} } level 2 { ${floor} }` : floor}\nschedule openings sizes\n}`;
+    const resolved = resolveAll(parse(src).plan!);
+    const storeys = levels ? resolved.levels.map((l) => l.ir) : [resolved.ir];
+    expect(storeys).toHaveLength(levels ? 2 : 1);
+    for (const ir of storeys) {
+      expect(Object.keys(ir)).not.toContain("_openingTags");
+      expect(openingTagsOf(ir)?.frames.map((f) => f.id)).toEqual(
+        ir.elements.filter((e) => e.kind === "door" || e.kind === "window").map((e) => e.id),
+      );
+    }
+  });
+
+  // RM9.93 (3): a width under the tag's resolution is not drawn as `0`.
+  it("prints a width under 0.05 mm as the readable floor, never 0", () => {
+    expect(fmtWidthCm(0.04)).toBe(WIDTH_CM_FLOOR);
+    expect(fmtWidthCm(0.0004)).toBe(WIDTH_CM_FLOOR);
+    expect(fmtWidthCm(0.05)).toBe("0.01");
+    const source = box("  schedule openings sizes\n" + openings);
+    for (const [width, tag] of [
+      ["0.04", "D01 <0.01"],
+      ["0.05", "D01 0.01"],
+    ]) {
+      const labels = texts(sceneOf(source.replace("width 900", `width ${width}`)).nodes);
+      expect(labels).toContain(tag);
+      expect(labels).not.toContain("D01 0");
+    }
+    const comma = source.replace("schedule openings sizes", 'sheet text { decimal "," }\n  schedule openings sizes');
+    expect(texts(sceneOf(comma.replace("width 900", "width 0.04")).nodes)).toContain("D01 <0,01");
+    expect(compile(source.replace("width 900", "width 0.04")).svg).toContain(">D01 &lt;0.01<");
+    const tiny = source.replace("width 900", "width 0.04");
+    const plain = tiny.replace("schedule openings sizes", "schedule openings");
+    expect(describePlan(tiny)).toEqual(describePlan(plain));
+    expect(lint(tiny)).toEqual(lint(plain));
+  });
+
+  // RM9.93 (4): the resolve memo keys the sized frames a storey adopts.
+  it("keys the adopted tag frames in the resolve memo: different switch, no cache cross-talk", () => {
+    const floor = `wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room id=r at (0,0) size 6000x4000
+      ${openings}`;
+    const plain = `plan "Memo" { paper A3\nlevel 1 { ${floor} } level 2 { ${floor} }\nschedule openings\n}`;
+    const sized = plain.replace("schedule openings", "schedule openings sizes");
+    const ir = resolveAll(parse(sized).plan!).levels[0]!.ir;
+    const level = { level: 1 };
+    const without = extrasKey({ level, sheet: ir.sheet!, stepsBefore: 0 });
+    const withTags = extrasKey({ level, sheet: ir.sheet!, stepsBefore: 0, openingTags: openingTagsOf(ir)! });
+    expect(withTags).not.toBe(without);
+    expect(extrasKey({ level, sheet: ir.sheet!, stepsBefore: 0, openingTags: openingTagsOf(ir)! })).toBe(withTags);
+    // Through the memos, in both orders, each result is the cold one.
+    const cold = (src: string) => {
+      clearCache();
+      return compile(src, { noCache: true });
+    };
+    const want = { plain: cold(plain), sized: cold(sized) };
+    clearCache();
+    for (const order of [
+      ["plain", "sized"],
+      ["sized", "plain"],
+    ] as const) {
+      for (const name of order) {
+        const got = compile(name === "plain" ? plain : sized);
+        expect(got.pages!.map((p) => p.svg)).toEqual(want[name].pages!.map((p) => p.svg));
+      }
+    }
   });
 });
 

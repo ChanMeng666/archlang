@@ -3477,7 +3477,8 @@ widths in mm. The tag converts the resolved width to cm and rounds the binary va
 at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
 prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
 Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
-`91.4`, or `91,4` on a sheet with `decimal ","`. On paper, the fit reserves the frame at its
+`91.4`, or `91,4` on a sheet with `decimal ","`. A width under 0.05 mm, which would round
+to `0`, prints `<0.01`. On paper, the fit reserves the frame at its
 wall-relative position. A tag can move around other ink within the same outward reach.
 
 A tag's position comes from the opening's own wall: a window's first place is just inside,

@@ -48,6 +48,7 @@ import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
 import { titleRowFits, titleRows, titleValueFits } from "./chrome-layout.js";
 import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
+import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
 import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
 import {
@@ -349,10 +350,47 @@ interface Measured {
   multiStorey: boolean;
 }
 
+/** Placing the sized opening tags at the scales the fit rule tried crossed the step budget. */
+class TagPlacementLimit {}
+
+/** The note a sheet stage stopped by {@link TagPlacementLimit} leaves. */
+const TAG_LIMIT_NOTE: FinishNote = {
+  stage: "sheet",
+  codes: ["E_STEP_LIMIT"],
+  reason:
+    "placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet statement was added — write `paper` and `scale` yourself",
+};
+
+/**
+ * The drawn extents at a denominator, for a plan with `schedule openings sizes`. Each storey's sized
+ * tags are placed again at every denominator the fit rule tries, which `resolve()` never metered
+ * here. They are placed at most once per storey and denominator, on one evaluation-step meter for the
+ * whole stage that each placement charges before it inserts or probes (`tagsAt`, `src/ir/sheet.ts`).
+ * Past the budget it throws {@link TagPlacementLimit}, which {@link sheetStage} turns into a note.
+ */
+function meteredDrawnAt(extents: readonly ReturnType<typeof sheetExtents>[]): DrawnAt {
+  const placed = new Map<number, DrawnExtent[]>();
+  let used = 0;
+  return (denom) => {
+    const hit = placed.get(denom);
+    if (hit) return hit;
+    const row = extents.map((e) => {
+      const run = withStepMeter(used, () => e.tagsAt(denom));
+      used = run.used;
+      if ("signal" in run) throw new TagPlacementLimit();
+      // The frames are cached at this denominator, so `drawn` places nothing again.
+      return e.drawn(denom);
+    });
+    placed.set(denom, row);
+    return row;
+  };
+}
+
 function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry): Measured {
   // The sheet is fitted to the storeys as drawn (B3a: a `status demolish` wall is drawn).
   const storeys = plans.map(drawnView);
   const building = { w: 0, h: 0 };
+  const extents: ReturnType<typeof sheetExtents>[] = [];
   const drawn: ((denom: number) => DrawnExtent)[] = [];
   for (const [i, ir] of storeys.entries()) {
     // A `dims auto` this stage may add draws the curves' call-outs too: measured as if it did.
@@ -369,9 +407,13 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
     );
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);
+    extents.push(e);
     drawn.push(e.drawn);
   }
-  return { building, drawnAt: (denom) => drawn.map((d) => d(denom)), storeys, multiStorey };
+  const drawnAt: DrawnAt = storeys.some((ir) => ir.openingScheduleSizes)
+    ? meteredDrawnAt(extents)
+    : (denom) => drawn.map((d) => d(denom));
+  return { building, drawnAt, storeys, multiStorey };
 }
 
 /** The deepest margin-table band any storey would draw with these two tables on or off, and each
@@ -564,8 +606,25 @@ export function fittedProject(name: string, caption: string | null): string | nu
  * that is not enough, the statements are tried one at a time in a fixed order and each one
  * that passes is kept. What was left out is reported in `unresolved`, with the codes it
  * would have raised.
+ *
+ * On a plan with `schedule openings sizes` the tag placements the fit rule asks for are held to
+ * one step budget ({@link meteredDrawnAt}); past it the stage adds nothing and says so.
  */
 export function sheetStage(
+  source: string,
+  env: AnalyzeOptions,
+  reissue: boolean,
+  codes: (source: string) => Codes,
+): StageRun {
+  try {
+    return sheetStageRun(source, env, reissue, codes);
+  } catch (e) {
+    if (e instanceof TagPlacementLimit) return untouched(source, [TAG_LIMIT_NOTE]);
+    throw e;
+  }
+}
+
+function sheetStageRun(
   source: string,
   env: AnalyzeOptions,
   reissue: boolean,

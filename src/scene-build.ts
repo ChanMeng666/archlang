@@ -18,6 +18,7 @@ import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
 import {
   drawnView,
+  openingTagsOf,
   type ResolvedPlan,
   type ROutdoor,
   type RRoom,
@@ -1627,7 +1628,7 @@ export function drawScene(
         (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
         pinnedLabelNodes(nodes, labelGroups),
         ir.openingScheduleSizes ? wording : undefined,
-        ir.sheet && ir.openingScheduleSizes ? (ir._openingTags ?? { bounds: b }) : undefined,
+        ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
       ),
     );
 

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget the sheet stage adds nothing and reports `E_STEP_LIMIT` in `unresolved`.
+- A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
+- The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+
+### Deprecated
+
+- `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
+
 ## [1.74.1] - 2026-12-14
 
 Nothing is breaking in the library API or the command line (`node scripts/compat-check.mjs` against 1.74.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive), and no plan that compiled before stops compiling, except one with `retaining` walls near the drawing or step budget: a soil band now counts each point of its fill toward the drawing budget, and each extra chord on a long, flat arc toward the step budget, so such a plan can now end in `E_DRAWING_LIMIT` or `E_STEP_LIMIT`. No new statement (sheet-level or other), keyword or code: the catalogue stays at 297 codes and the 686 exports of `src/index.ts` are unchanged. This release moves a shown route's label off walls and names, draws the ground and legend patterns in the PDF, fixes a `retaining` wall's soil fill on long, flat arcs, corrects the stated direction of a default `arc`, and names the placed instance in an `E_STEP_LIMIT` raised inside a component. The playground's knobs take exact values and show the area change, and the playground counts first edits and can count visits from links ArchLang posts, as its privacy page describes.
