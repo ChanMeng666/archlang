@@ -1355,7 +1355,7 @@ What it cannot tell you:
 | Family | Example codes |
 |--------|---------------|
 | Room | `W_ROOM_TOO_SMALL`, `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_MISSING_DEFINING`, `W_LABEL_PIECE_MISSING`, `W_TABLE_NO_SEAT`, `W_ROOM_OVERLAP`, `W_ROOM_NOT_EQUATOR_FACING` |
-| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL` |
+| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL`, `W_OPENING_PAST_WALL_END` |
 | Door / circulation | `W_DOOR_CLEARANCE`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE`, `W_NO_ENTRANCE` |
 | Reachability | `W_ROOM_UNREACHABLE`, `W_BATH_VIA_BEDROOM`, `W_EXTERIOR_DOOR_ONTO_ROOF` |
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
@@ -1410,17 +1410,22 @@ room most of whose floor is inside walls: with no closed shell around it, it say
 measured exactly.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
-closed exterior shell on its storey. If either drawn end of any standing exterior wall meets
-no wall, the rule skips the whole storey with the public `LintSkipReason` value
-`open-exterior-run`. This includes an open carport attached to a closed house and a
-detached exterior wall. A wall of any category can close an end. Sections on explicit
-outdoor surfaces and fully enclosed room floors are exempt. If the rule needs to check
-the supporting floor and cannot measure it, it records `unmeasured-floor`; a counted
-work limit records `enclosure-budget`.
+closed exterior shell on its storey. If either drawn end of any exterior wall with a
+thickness meets no wall, the rule skips the whole storey with the public `LintSkipReason`
+value `open-exterior-run`. Any height counts, a parapet-high exterior wall as well as a
+storey-high one; a `status demolish` wall is not read. This includes an open carport
+attached to a closed house and a detached exterior wall. A wall of any category can close
+an end. Sections on explicit outdoor surfaces and fully enclosed room floors are exempt. If
+the rule needs to check the supporting floor and cannot measure it, it records
+`unmeasured-floor`; a counted work limit records `enclosure-budget`.
 `W_OPENING_LONGER_THAN_WALL` compares the width of a door, window or cased opening with
-its continuous straight wall run, or the length along its host arc. It gives the maximum
-width at the drawn centre, allowing for the jamb clearance `E_OPENING_NIB` requires at
-meeting walls. An opening can reach a free end.
+its continuous straight wall run, or the length along its host arc. The run carries on over
+the wall's in-line vertices and over another wall drawn on along the same line, no thicker
+than the host. It gives the maximum width at the drawn centre, allowing for the jamb
+clearance `E_OPENING_NIB` requires at meeting walls. An opening can reach a free end, but not
+pass it: `W_OPENING_PAST_WALL_END` fires when an opening that fits its run runs past an end
+where no wall meets it, and quotes how far. `W_OPENING_AT_JUNCTION` reads the walls meeting
+the whole run, so a wall standing just past an in-line vertex or a joint counts too.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's

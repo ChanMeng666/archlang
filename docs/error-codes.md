@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**180 errors** · **119 warnings**
+**180 errors** · **120 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -257,6 +257,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
+| [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
@@ -4829,7 +4830,7 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # li
 
 *warning* — An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.
 
-**Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face; on a curved host only the two ends are measured. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
+**Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face; on a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall no thicker than the host carries the line on, counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
 
 **Fix.** Move the opening along its run. The hints quote each direction that has a clear position: the span it lands on, the nib it leaves and the `on <wall> at <pos>` or `at (x,y)` clause. Every quoted position was checked: on the run, the nib kept to every meeting wall, a mullion kept to every other opening, `W_DOOR_NEAR_CORNER`'s nib kept at a corner, and the same rooms served, which the hint names. The two leaves of a double door move together, with a clause for each. When no direction has one, the hint gives the longest clear stretch of wall and says to use another wall the same rooms share, or to move the meeting wall. Accept it where the plan means it: glazing running past a junction onto a mullion, a screen stopping short of a cased opening's head, a frame fixed into the meeting wall. There is no machine-applicable fix: every remedy moves something the author placed, and there are always at least two.
 
@@ -4851,7 +4852,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 *warning* — An opening is wider than its host wall run.
 
-**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall.
+**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, no thicker than the host (the opening's cut takes it clean through). The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall, but an opening that fits its run and passes a free end is `W_OPENING_PAST_WALL_END`'s report.
 
 **Fix.** Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.
 
@@ -4922,6 +4923,26 @@ window on shell at 3800 width 1200   # lint: 250 mm of the window's span is the 
 wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 door on shell at 4600 width 900
 window on shell at 2500 width 1200   # fixed: clear of the door
+```
+
+## W_OPENING_PAST_WALL_END
+
+*warning* — An opening runs past the free end of its wall.
+
+**Cause.** A door, window or cased opening fits its straight wall run or its host arc, but sits so that its span passes an end of it where no wall meets it: the wall just stops there. Nothing is built past the end for its frame to close on, and the drawing cuts no wall there. The message gives how far it passes the end. An end another wall meets is `W_OPENING_AT_JUNCTION`'s report, and an opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s. The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, as `W_OPENING_LONGER_THAN_WALL` reads it.
+
+**Fix.** Move the opening back along its wall; the hints quote each checked position, clear of every junction and opening on the run. Or use the width quoted as the widest that fits at this centre, or extend the wall to carry it. There is no machine-applicable fix: every remedy moves something the author placed.
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (5000,0) }
+door on p at 4700 width 900   # lint: 150 mm past the wall's free end
+```
+
+**Fixed.**
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (5000,0) }
+door on p at 4500 width 900   # fixed: on the wall
 ```
 
 ## W_OUTDOOR_OVERLAPS_ROOM
@@ -5828,7 +5849,7 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 *warning* — An interior wall extends outside the building shell.
 
-**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any standing exterior wall meets no wall, the rule skips the whole storey, even when another part closes. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
+**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any exterior wall with a thickness meets no wall, the rule skips the whole storey, even when another part closes. Any height counts, a parapet-high exterior wall as well as a storey-high one; a `status demolish` wall is not read. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
 
 **Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
 

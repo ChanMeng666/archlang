@@ -66,6 +66,17 @@ export interface LintWork {
    * carries no field for it.
    */
   hobLandingTests?: number;
+  /**
+   * The opening rules' reads of a host's whole straight run (product roadmap RM9.95), as wall
+   * segment tests, one per segment of the storey for each scan, charged before the scan:
+   *  - the run itself (`inLineRun`, `src/opening-junctions.ts`), once per host segment for the
+   *    whole lint run (`inLineRunOf`, `src/lint/rules/openings.ts`), never on a cache hit;
+   *  - the walls meeting a run longer than its host segment, once per host segment for each rule
+   *    run that reads junctions (`junctionLookup`), and once per run for `W_OPENING_PAST_WALL_END`;
+   *  - `W_OPENING_PAST_WALL_END`'s probe past a free end, once per opening it judges there.
+   * Absent until first charged (read it as 0), as `hobLandingTests`.
+   */
+  inLineRunTests?: number;
 }
 
 /** A fresh set of counters, all 0 (`hobLandingTests` absent until charged). */

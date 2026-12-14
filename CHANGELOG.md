@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
 - `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` and `compile` tools' `strict:true`.
 - `W_DATUM_LOWEST_STOREY` (#1106): a plan whose `site` writes a `terrain` or a `datum <mm>`, with a storey below level 0, one at or above it, and no `datum level`, measures those heights from the basement's floor, since ±0 is the lowest storey's floor by default. Heights taken from the ground floor are then a storey off without a word; the compile now warns, on the `terrain` (or `datum`) keyword, with the hint to write `datum level 0`. It is a compile warning only: nothing is drawn, and `lint()` does not report it.
+- `W_OPENING_PAST_WALL_END`: a door, window or cased opening that fits its wall run but passes an end of it where no wall meets it. The message says how far it passes the free end; the hints quote a checked move back along the wall, the widest width that fits at its centre, and how far to extend the wall. A warning; nothing is moved or resized.
 
 ### Deprecated
 
@@ -46,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other routes' arrowheads, whose wings reach half a text height off their lines, not only off
   their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
 - The MCP `compile` tool's `strict:true` now reports `W_ROOM_OVERLAP` as an error, as `validate` and the CLI do (until now it kept the warning label). On an `@chanmeng666/archlang` older than the release that exports `strictDiagnostics`, which the MCP package's declared range still admits, both `compile` and `validate` keep the warning label on the overlap, and `strict:true` still fails the call on it, as on any warning.
+- `W_OPENING_AT_JUNCTION` now reads the walls meeting the whole straight run of an opening's host, not only its own segment: a wall standing just past an in-line vertex of the host, or past the joint where another wall of the same or smaller thickness carries the line on, is reported when it stands inside the opening or too close to a jamb. `W_OPENING_LONGER_THAN_WALL` measures that same run, so an opening across such a joint is no longer reported as longer than the first wall. No example, showcase, fixture or eval plan changes.
+- The `W_WALL_OUTSIDE_SHELL` documentation said the storey is skipped when a "standing" exterior wall has a free end. It now says what the rule does: any exterior wall with a thickness counts, a parapet-high one too, and a `status demolish` wall does not.
 
 ## [1.74.1] - 2026-12-14
 

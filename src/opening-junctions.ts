@@ -205,3 +205,70 @@ export function standingJunctionSpans(
 /** The clause a diagnostic adds after naming a kept boundary at a host's free end. */
 export const atFreeEnd = (j: JunctionSpan): string =>
   j.boundary?.freeEnd ? ", where this wall stops in a free end" : "";
+
+/** The straight stretch of built wall a host segment is part of ({@link inLineRun}). */
+export interface InLineRun {
+  /** The host extended to the stretch's two ends, keeping the host's wall id and index. */
+  run: WallSegment;
+  /** Where `host.a` lies along `run`, so a run coordinate minus it is a host coordinate. */
+  offset: number;
+  /** Every segment on the stretch, the host first. */
+  members: WallSegment[];
+}
+
+/**
+ * The straight stretch of built wall `host` belongs to: the host, extended along its line over
+ * every straight segment that lies on that line (both ends within {@link MEET_TOL_MM}) and
+ * touches or overlaps the stretch so far: the host's own in-line vertices, and another wall
+ * drawn on from where it stops. An opening's cut is a rectangle of the host's thickness, so it
+ * cuts such a neighbour clean through only when the neighbour is no thicker: a thicker wall, an
+ * open boundary (`open`, nothing built) and a wall with no body end the stretch, as do a turn,
+ * a curve and a gap. A curved host is its own stretch. One pass over `all` and a sort of the
+ * segments on the line; the caller charges `all.length` before it calls.
+ */
+export function inLineRun(host: WallSegment, all: readonly WallSegment[], open: ReadonlySet<string>): InLineRun {
+  const alone: InLineRun = { run: host, offset: 0, members: [host] };
+  const u = host.arc ? null : unitOf(sub(host.b, host.a));
+  if (!u) return alone;
+  const along = (p: Point): number => dot(sub(p, host.a), u);
+  const onLine = (p: Point): boolean => Math.abs(cross(u, sub(p, host.a))) <= MEET_TOL_MM;
+  type Piece = { s: WallSegment; lo: number; hi: number; pLo: Point; pHi: Point };
+  const pieces: Piece[] = [];
+  for (const s of all) {
+    if (sameSeg(s, host) || s.arc || !onLine(s.a) || !onLine(s.b)) continue;
+    if (
+      s.wallId !== host.wallId &&
+      (!(s.thickness > 0) || s.thickness > host.thickness + JUNCTION_EPS || open.has(s.wallId))
+    )
+      continue;
+    const [qa, qb] = [along(s.a), along(s.b)];
+    if (qa === qb) continue;
+    pieces.push(qa < qb ? { s, lo: qa, hi: qb, pLo: s.a, pHi: s.b } : { s, lo: qb, hi: qa, pLo: s.b, pHi: s.a });
+  }
+  if (pieces.length === 0) return alone;
+  let lo = 0;
+  let hi = segmentLength(host);
+  let pLo = host.a;
+  let pHi = host.b;
+  const members: WallSegment[] = [host];
+  const taken = new Set<Piece>();
+  // Grow both ways until nothing more touches: ascending for the far end, descending for the near.
+  const up = [...pieces].sort((p, q) => p.lo - q.lo || p.hi - q.hi);
+  for (const p of up) {
+    if (p.lo > hi + MEET_TOL_MM) break;
+    if (p.hi < lo - MEET_TOL_MM) continue;
+    taken.add(p);
+    if (p.hi > hi) [hi, pHi] = [p.hi, p.pHi];
+  }
+  const down = [...pieces].sort((p, q) => q.hi - p.hi || q.lo - p.lo);
+  for (const p of down) {
+    if (p.hi < lo - MEET_TOL_MM) break;
+    if (p.lo > hi + MEET_TOL_MM) continue;
+    taken.add(p);
+    if (p.lo < lo) [lo, pLo] = [p.lo, p.pLo];
+  }
+  for (const p of pieces) if (taken.has(p)) members.push(p.s);
+  if (members.length === 1) return alone;
+  const run: WallSegment = { ...host, a: pLo, b: pHi };
+  return { run, offset: pLo === host.a ? 0 : -lo, members };
+}
