@@ -237,7 +237,15 @@ remaining headroom (about 737 B). RM9.116 (4) asks the next compiler-path card t
 budget first (RM-D165), so A and C wait for that step. B only if the owner wants the author to
 control the place; then in the point form.
 
+**Outcome (RM-D223, #1549):** A shipped; C did not and should not be retried as written. `show route`
+is pinned as a pure drawing switch: `lint()` is the same whether a route is shown or hidden
+(`test/route-byte-identity.test.ts`). A warning that exists only when the route is shown breaks that
+pin, and relaxing it is the owner's call (card RM9.122 (4)).
+
 ## 3. Questions for the owner
+
+Questions 1, 2 and 4 were answered by delegated rulings RM-D222, RM-D223 and RM-D224 (`rulings.md`
+§6.91): no tarmac tint for now, no new label syntax, and the parking plan stays a test fixture.
 
 1. **A tint of its own for `tarmac` (§1.3 C).** It reverses the "three, not eleven" ground-tint
    decision and adds an authorable theme key. It moves 12 corpus sheets' SVG and needs a colour in
