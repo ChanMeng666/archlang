@@ -155,7 +155,14 @@ import {
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
-import { checkTerrain, terrainMissesPlan, type WallGround, wallGrounds } from "./terrain.js";
+import {
+  checkTerrain,
+  datumLowestStorey,
+  interiorWalls,
+  terrainMissesPlan,
+  type WallGround,
+  wallGrounds,
+} from "./terrain.js";
 
 export type {
   RBase,
@@ -776,6 +783,14 @@ function resolveLevelsImpl(
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
+    // RM9.125: a terrain or an absolute datum measured from a basement's floor, because no `datum
+    // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
+    const lowest = datumLowestStorey(
+      siteBlock(ast),
+      levels.map((l) => l.level),
+      ast.datum,
+    );
+    if (lowest) planWide.push(lowest);
   }
 
   return {
@@ -2187,6 +2202,12 @@ function resolveBody(
     const siteBeforeGround = currentStepSite();
     stepSite(terrain.span);
     grounds = wallGrounds(terrain, walls);
+    // RM9.125: a wall with a room on both faces stands inside the building, where the terrain (the
+    // ground outside) holds no earth against it: its row keeps only that reason. Every wall is read
+    // first, so `W_TERRAIN_MISSES_PLAN` still asks whether ANY wall point lies on the terrain.
+    const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+    for (const w of interiorWalls(walls, rooms))
+      grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
     stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
   }
 
