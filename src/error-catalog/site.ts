@@ -52,7 +52,7 @@ export const SITE_ENTRIES = defineEntries({
   ),
   E_TERRAIN_VERTEX_CONFLICT: e(
     "One terrain position is written with two ground heights.",
-    "Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the line of the earlier one. Corners shared by neighbouring triangles must repeat the same `z`.",
+    "Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the `tri` of the earlier one by the line and column it starts at (two may stand on one line). Corners shared by neighbouring triangles must repeat the same `z`.",
     "Give the point the same `z` everywhere it is written; the survey has one height for it.",
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,50) (4000,3000,0) (0,3000,0) } }   # error: (4000,0) at z 0 and 50",
     "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: one height",
@@ -70,6 +70,13 @@ export const SITE_ENTRIES = defineEntries({
     "Write the triangles in the plan's millimetres and axes: multiply metres by 1000, and turn y to point down the page (`Y = c − 1000·y` for some constant c), so the survey lies under the building.",
     "site { street south terrain { tri (32,8,0) (38,8,1) (32,2,2) } }\nwall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # warning: the survey is in metres",
     "site { street south terrain { tri (32000,8000,0) (38000,8000,1000) (32000,2000,2000) tri (38000,8000,1000) (38000,2000,1500) (32000,2000,2000) } }\nwall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # fixed: in millimetres",
+  ),
+  W_DATUM_LOWEST_STOREY: w(
+    "A terrain or an absolute datum is measured from a basement's floor.",
+    "A site's `terrain` heights and its `datum <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0 and no `datum level`, so ±0 is that basement's floor. Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, and what the `datum` labels. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.",
+    "Write `datum level 0` (or the storey whose floor is ±0) beside the `level` blocks, so the heights are measured from that floor; or, if they really are measured from the basement's floor, write `datum level` naming the basement to say so.",
+    'site { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }\nlevel -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }\nlevel 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # warning: ±0 is the basement floor',
+    'datum level 0\nsite { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }\nlevel -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }\nlevel 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # fixed: ±0 is the ground floor',
   ),
   E_OUTDOOR_SIZE: e(
     "An outdoor surface must have a positive size.",

@@ -88,6 +88,9 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A storey's written clear height against its height less the slab above (RM6.1): the storey
   // heights are the brief's, as the plan's `height` is.
   W_CLEAR_HEIGHT_MISMATCH: "brief",
+  // A terrain or datum measured from a basement's floor for want of `datum level` (RM9.125): the
+  // storeys and the datum are the brief's.
+  W_DATUM_LOWEST_STOREY: "brief",
   // A written size or door position the brief's `grid` moved: reported from the first element it
   // can move, a room's `size` (a door's position can only appear later, at `openings`).
   W_GRID_SNAPPED: "rooms",

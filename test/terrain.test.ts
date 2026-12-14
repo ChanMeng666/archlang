@@ -7,7 +7,8 @@
  * nothing, and its facts (§ 1.1) are read back off the parse. Then one plan per code with its span
  * pinned, the charge-before-allocate proof, law 2 (with the field, SVG, `--view` and `lint()` equal the
  * same source with the block blanked out, `describe()` differs only by the walls' ground keys of
- * BW15.3 in `heights`, and the diagnostics differ only by terrain codes), law 4 (shuffled lines and
+ * BW15.3 in `heights`, and the diagnostics differ only by terrain codes and, on a plan with a basement
+ * and no `datum level`, `W_DATUM_LOWEST_STOREY`), law 4 (shuffled lines and
  * turned triangles describe alike, the walls' ground facts included, and a defective
  * terrain is found to hold the same defects, named by its triangles), the words, the repeat, the printer and Plan JSON. The byte-identity law for plans without
  * the field is `test/terrain-byte-identity.test.ts`; the step counts are pinned in
@@ -72,6 +73,10 @@ const withoutGround = (summary: any, opened: boolean): unknown => {
     else for (const w of s.heights.walls) for (const k of GROUND_KEYS) delete w[k];
   };
   const copy = JSON.parse(JSON.stringify(summary));
+  // RM9.125: a terrain on a plan with a basement and no `datum level` adds `W_DATUM_LOWEST_STOREY` to
+  // the summary's diagnostics (pinned where it is raised, in the diagnostics law below).
+  if (Array.isArray(copy.diagnostics))
+    copy.diagnostics = copy.diagnostics.filter((d: { code?: string }) => d.code !== "W_DATUM_LOWEST_STOREY");
   strip(copy);
   for (const l of copy.levels ?? []) strip(l);
   return copy;
@@ -151,12 +156,38 @@ suite("terrain: one plan per code, its span pinned", () => {
     ]);
   });
 
-  it("E_TERRAIN_VERTEX_CONFLICT: on the later point, naming the earlier one's line", () => {
+  it("E_TERRAIN_VERTEX_CONFLICT: on the later point, naming the earlier one's `tri` by line and column", () => {
     const src = single(block("(0,0,0) (4000,0,0) (0,3000,0)", "(4000,0,50) (4000,3000,0) (0,3000,0)"));
     expect(spanned(src)).toEqual([["E_TERRAIN_VERTEX_CONFLICT", "(4000,0,50)", 112, 123]]);
+    // Was "… has z 0 on line 6: …" (RM9.125 adds the column, as E_TERRAIN_OVERLAP has since RM9.111).
     expect(diagnosticsOf(src)[0]!.message).toBe(
-      "This point's (x,y) has z 0 on line 6: one position, one ground height",
+      "This point's (x,y) has z 0 in the `tri` on line 6, column 7: one position, one ground height",
     );
+  });
+
+  it("E_TERRAIN_VERTEX_CONFLICT: two `tri` on one line are told apart by column (RM9.125)", () => {
+    // The third face writes (5000,0) at z 50; the second wrote it at z 0, after the first on line 6,
+    // which does not hold that point. Named by line alone, the report could not say which one it meant.
+    const src = single(
+      `    terrain {\n      tri (0,0,0) (1000,0,0) (0,1000,0) tri (5000,0,0) (9000,0,0) (5000,3000,0)\n` +
+        `      tri (5000,0,50) (5000,-3000,0) (9000,0,0)\n    }`,
+    );
+    const second = terrainOf(src)!.tris[1]!;
+    expect([second.line, second.col]).toEqual([6, 41]);
+    expect(offsetToLineCol(src, src.indexOf("tri (0,0,0)"))).toEqual({
+      line: 6,
+      col: 7,
+    });
+    expect(spanned(src)).toEqual([["E_TERRAIN_VERTEX_CONFLICT", "(5000,0,50)", 152, 163]]);
+    const [d] = diagnosticsOf(src);
+    expect(d!.message).toBe(
+      "This point's (x,y) has z 0 in the `tri` on line 6, column 41: one position, one ground height",
+    );
+    // The column a machine reads off the named face's own span is the column the message names.
+    expect(diagnosticToJson(src, { ...d!, span: second.span })).toMatchObject({
+      line: 6,
+      col: 41,
+    });
   });
 
   it("E_TERRAIN_OVERLAP: on the later `tri`, naming the other's line and column, for an overlap and a T-junction", () => {
@@ -386,9 +417,17 @@ suite("terrain: draws nothing, lints nothing, describes only the walls' ground (
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
   });
 
+  // RM9.125: a terrain on a plan with a storey below level 0 and no `datum level` also raises
+  // `W_DATUM_LOWEST_STOREY` (its heights are measured from the basement's floor): the house has a
+  // basement, level -1, so its case gains exactly that one warning, on the `terrain` keyword.
   it.each([...CASES, ...REFUSED])("%s: the diagnostics differ only by terrain codes", (_name, src) => {
     const all = diagnosticsOf(src);
-    expect(JSON.stringify(all.filter((d) => !isTerrainCode(d.code)))).toBe(JSON.stringify(diagnosticsOf(blanked(src))));
+    const lowest = all.filter((d) => d.code === "W_DATUM_LOWEST_STOREY");
+    expect(lowest.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(
+      src.includes("level -1") ? ["terrain"] : [],
+    );
+    const rest = all.filter((d) => !isTerrainCode(d.code) && d.code !== "W_DATUM_LOWEST_STOREY");
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(diagnosticsOf(blanked(src))));
   });
 
   it.each(CASES)("%s: Plan JSON differs only by its `site terrain` row", (_name, src) => {

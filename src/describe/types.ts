@@ -320,7 +320,8 @@ export interface HeightFacts {
      *  Present exactly when `ground_max` is. Per-point depths are `ground_at[i] − elevation`. */
     embedment?: number;
     /** Why the row reports less: `outside-terrain` (part of the route lies off the terrain; no ground
-     *  key at all) or `arc` (a curved edge: `ground_at` only). */
+     *  key at all), `arc` (a curved edge: `ground_at` only) or `interior` (a room on both faces along
+     *  the whole wall, and no `retaining` mark: no ground key at all). */
     ground_omitted?: import("../terrain.js").GroundOmitted;
   }[];
 }

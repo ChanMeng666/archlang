@@ -23,7 +23,7 @@ import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { siteBlock } from "../src/site-block.js";
-import { GROUND_TEST_STEPS, wallGrounds } from "../src/terrain.js";
+import { GROUND_TEST_STEPS, interiorWalls, wallGrounds } from "../src/terrain.js";
 import { runArch } from "./helpers/cli.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
@@ -416,6 +416,288 @@ ${PLANE.map((t) => `      tri ${t}`).join("\n")}
     expect(pages(src)).toEqual(pages(without));
     expect(pages(src, "iso")).toEqual(pages(without, "iso"));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
+  });
+});
+
+suite('interior walls report `ground_omitted: "interior"` (RM9.125, #1106)', () => {
+  // One face of ground under the whole building, 1000 mm above ±0, so every wall on it has facts.
+  const FLAT = [
+    "(-10000,-10000,1000) (20000,-10000,1000) (20000,20000,1000)",
+    "(-10000,-10000,1000) (20000,20000,1000) (-10000,20000,1000)",
+  ];
+  const FACTS = {
+    height: 3000,
+    ground_at: [1000, 1000],
+    ground_max: 1000,
+    embedment: 1000,
+  };
+  /** The shell, then `walls`, then three rooms drawn to the wall CENTRELINES: a and b west of
+   *  x = 4000, split at y = 3000, c east of it. */
+  const centreline = (walls: string): string =>
+    sited(
+      FLAT,
+      [
+        "  wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+        walls,
+        '  room id=a at (0,0) size 4000x3000 label "A" uses storage',
+        '  room id=b at (0,3000) size 4000x3000 label "B" uses storage',
+        '  room id=c at (4000,0) size 4000x6000 label "C" uses storage',
+      ].join("\n"),
+    );
+
+  it("a partition between rooms says only `interior`; the shell and a `retaining` partition keep their facts", () => {
+    const src = centreline(
+      [
+        "  wall id=part interior thickness 100 { (4000,0) (4000,6000) }",
+        "  wall id=half interior thickness 100 { (0,3000) (4000,3000) }",
+        "  wall id=ret interior thickness 100 retaining left { (6000,0) (6000,6000) }",
+      ].join("\n"),
+    );
+    expect(diagnosticsOf(src)).toEqual([]);
+    expect(rowsOf(src)).toEqual([
+      { id: "shell", ...FACTS, ground_at: [1000, 1000, 1000, 1000] },
+      { id: "part", height: 3000, ground_omitted: "interior" },
+      { id: "half", height: 3000, ground_omitted: "interior" },
+      { id: "ret", ...FACTS },
+    ]);
+  });
+
+  it("a wall partly on the outline, or partly out of the building, is not interior", () => {
+    // The shell is open along the south side, y = 6000; `ell` closes its west half.
+    const src = centreline(
+      [
+        // Runs on from the rooms' corner 3 m out of the building, its middle on the rooms' edge.
+        "  wall id=out interior thickness 100 { (4000,3000) (4000,9000) }",
+        // Its first edge between rooms, its second on the building's outline.
+        "  wall id=ell interior thickness 100 { (4000,3000) (4000,6000) (0,6000) }",
+        // Control: the same first edge alone is interior.
+        "  wall id=in interior thickness 100 { (4000,3000) (4000,6000) }",
+      ].join("\n"),
+    ).replace("{ (0,0) (8000,0) (8000,6000) (0,6000) close }", "{ (0,6000) (0,0) (8000,0) (8000,6000) }");
+    expect(rowsOf(src).map((r) => [r.id, r.ground_omitted ?? r.embedment])).toEqual([
+      ["shell", 1000],
+      ["out", 1000],
+      ["ell", 1000],
+      ["in", "interior"],
+    ]);
+    // A wall body counts as inside: `ell` drawn over the closed shell's south side has the shell's body
+    // beyond that face, so it is interior (it stands within the outer wall).
+    const over = centreline("  wall id=ell interior thickness 100 { (4000,3000) (4000,6000) (0,6000) }");
+    expect(rowOf(over, "ell").ground_omitted).toBe("interior");
+  });
+
+  it("rooms drawn to the walls' inner faces: a wall's body between two rooms counts as inside", () => {
+    // The rooms stop at the faces, so a partition's probe line crosses the shell's body at its ends
+    // and the cross wall's body at its middle; both are inside the building.
+    const src = sited(
+      FLAT,
+      [
+        "  wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+        "  wall id=part interior thickness 100 { (4000,0) (4000,6000) }",
+        "  wall id=cross interior thickness 100 { (0,3000) (4000,3000) }",
+        "  wall id=bow interior thickness 100 { (5000,1000) arc (7000,1000) radius 1500 }",
+        "  wall id=bulge interior thickness 100 { (6000,5000) arc (6000,7000) radius 1200 }",
+        '  room id=a at (150,150) size 3800x2800 label "A" uses storage',
+        '  room id=b at (150,3050) size 3800x2800 label "B" uses storage',
+        '  room id=c at (4050,150) size 3800x5700 label "C" uses storage',
+      ].join("\n"),
+    );
+    expect(diagnosticsOf(src)).toEqual([]);
+    expect(rowsOf(src).map((r) => [r.id, r.ground_omitted ?? r.embedment])).toEqual([
+      ["shell", 1000],
+      ["part", "interior"],
+      ["cross", "interior"],
+      // A curved edge inside room c is interior; one that bulges out through the shell is not (its
+      // ground stays `arc`).
+      ["bow", "interior"],
+      ["bulge", "arc"],
+    ]);
+    // Without the cross wall, rooms a and b leave a gap between them that is neither floor nor wall:
+    // the partition's west probe line crosses it, so the partition is not interior.
+    const gap = src.replace("  wall id=cross interior thickness 100 { (0,3000) (4000,3000) }\n", "");
+    expect(rowOf(gap, "part")).toEqual({ id: "part", ...FACTS });
+  });
+
+  it("interior is decided by the rooms alone: off the terrain it is still `interior`, and the miss warning still reads it", () => {
+    // A terrain under the west half only: the east room's partition leaves it, yet stands between rooms.
+    const west = [
+      "(-1000,-1000,500) (4500,-1000,500) (-1000,7000,500)",
+      "(4500,-1000,500) (4500,7000,500) (-1000,7000,500)",
+    ];
+    const body = [
+      "  wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+      "  wall id=east interior thickness 100 { (6000,0) (6000,6000) }",
+      "  wall id=mid interior thickness 100 { (4000,0) (4000,6000) }",
+      '  room id=a at (0,0) size 4000x6000 label "A" uses storage',
+      '  room id=c at (4000,0) size 2000x6000 label "C" uses storage',
+      '  room id=d at (6000,0) size 2000x6000 label "D" uses storage',
+    ].join("\n");
+    const src = sited(west, body);
+    expect(diagnosticsOf(src)).toEqual([]);
+    expect(rowsOf(src).map((r) => [r.id, r.ground_omitted ?? r.embedment])).toEqual([
+      ["shell", "outside-terrain"],
+      ["east", "interior"],
+      ["mid", "interior"],
+    ]);
+    // Only an interior wall's point, (4000,0), stands on this survey: it still counts for
+    // `W_TERRAIN_MISSES_PLAN`, which asks whether any wall point lies on the terrain, so nothing is
+    // warned (control: moved off it, the warning is back).
+    const under = sited(["(3500,-500,0) (4500,-500,0) (4000,500,0)"], body);
+    expect(rowsOf(under).map((r) => r.ground_omitted)).toEqual(["outside-terrain", "interior", "interior"]);
+    expect(diagnosticsOf(under)).toEqual([]);
+    const away = sited(["(13500,-500,0) (14500,-500,0) (14000,500,0)"], body);
+    expect(diagnosticsOf(away).map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
+  });
+
+  it("a storey with no room has no interior wall", () => {
+    const bare = sited(FLAT, "  wall id=p interior thickness 100 { (4000,0) (4000,6000) }");
+    expect(rowOf(bare, "p")).toEqual({ id: "p", ...FACTS });
+  });
+
+  /** Two walls inside one 4 × 4 m room, crossing at its middle. */
+  const ROOM = [{ at: { x: 0, y: 0 }, size: { w: 4000, h: 4000 } }];
+  const P = {
+    points: [
+      { x: 1000, y: 2000 },
+      { x: 3000, y: 2000 },
+    ],
+    closed: false,
+    thickness: 100,
+  };
+  const Q = {
+    points: [
+      { x: 2000, y: 1000 },
+      { x: 2000, y: 3000 },
+    ],
+    closed: false,
+    thickness: 100,
+  };
+
+  it("the charge is the documented count, reached exactly: one step less is `E_STEP_LIMIT`", () => {
+    // P alone: the room's ring and P's body, 8 points: ⌈8 / 14⌉ = 1 up front. Each probe line (y = 2100,
+    // then 1900, x 1000–3000) is read (1), crosses no edge, and is one piece (⌈16 / 14⌉ = 2): 1 + 2 × 3.
+    // With Q: 12 points, 1 up front, ⌈24 / 14⌉ = 2 a piece. Each of the four lines crosses the other
+    // wall's body twice (x or y = 1950, 2050): read 1, sort 2 × ⌈log₂ 2⌉ = 2, three pieces 6: 1 + 4 × 9.
+    for (const [walls, need] of [
+      [[P], 7],
+      [[P, Q], 37],
+    ] as const) {
+      const fits = withStepMeter(MAX_EVAL_STEPS - need, () => interiorWalls(walls, ROOM));
+      expect("value" in fits && [...fits.value]).toEqual([...walls]);
+      expect(fits.used).toBe(MAX_EVAL_STEPS);
+      const short = withStepMeter(MAX_EVAL_STEPS - need + 1, () => interiorWalls(walls, ROOM));
+      expect("signal" in short).toBe(true);
+    }
+    // The probe stops at the first line off the floors: P moved half out of the room is read for its
+    // first line only (its `+normal` face, y = 2100): read 1, cut once at the room's edge x = 4000
+    // (sorting one cut costs 1 × ⌈log₂ 1⌉ = 0), two pieces 2 × 2, the second off the floor.
+    const out = {
+      ...P,
+      points: [
+        { x: 3000, y: 2000 },
+        { x: 5000, y: 2000 },
+      ],
+    };
+    const run = withStepMeter(0, () => interiorWalls([out], ROOM));
+    expect("value" in run && run.value.size).toBe(0);
+    expect(run.used).toBe(1 + (1 + 0 + 2 * 2));
+    // No room, no wall, or only a `retaining` wall or one with no length to probe: nothing is charged
+    // and nothing is interior (so a terrain under rooms alone costs what its check costs).
+    const none = { value: new Set(), used: 0 };
+    expect(withStepMeter(0, () => interiorWalls([P, Q], []))).toEqual(none);
+    expect(withStepMeter(0, () => interiorWalls([], ROOM))).toEqual(none);
+    expect(withStepMeter(0, () => interiorWalls([{ ...P, retaining: "left" }], ROOM))).toEqual(none);
+    const dot = { ...P, points: [P.points[0]!, P.points[0]!] };
+    expect(withStepMeter(0, () => interiorWalls([dot], ROOM))).toEqual(none);
+  });
+
+  it("a worst case ends in ONE `E_STEP_LIMIT`, on the terrain block; fewer rooms fit", () => {
+    // `n` round rooms (48-gons) in a row, a partition between each pair: every probe line is read
+    // against every ring, so the work grows with walls × ring points.
+    const row = (n: number): string =>
+      sited(
+        FLAT,
+        `  for i in 0..${n} {\n    room circle at (i * 2000 + 1000, 1000) radius 1000 label "R" uses storage\n    wall interior thickness 100 { (i * 2000 + 2000, 0) (i * 2000 + 2000, 2000) }\n  }`,
+      );
+    // Measured on a desktop machine: 400 rooms charged 4,163,086 steps in 515 ms (124 ns a step), 200
+    // rooms 1,041,343 in 119 ms; 400 rectangles 549,829 in 50 ms (91 ns a step).
+    const big = row(480);
+    const ds = diagnosticsOf(big);
+    expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    expect(big.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
+    expect(diagnosticsOf(row(200)).map((d) => d.code)).toEqual([]);
+  });
+});
+
+suite("`W_DATUM_LOWEST_STOREY`: a terrain or datum measured from a basement (RM9.125, #1106)", () => {
+  const house = (head: string, site: string, lowest = "-1"): string => `plan "H" {
+  units mm
+${head}  site {
+    street south
+${site}
+  }
+  level ${lowest} "Keller" height 2350 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }
+  level 0 "EG" height 2660 { room id=g at (0,0) size 4000x3000 label "Living" uses living }
+}
+`;
+  const TERRAIN = "    terrain {\n      tri (-1000,-1000,-300) (9000,-1000,-300) (-1000,9000,-300)\n    }";
+  const DATUM = '    datum 680960 "DHHN2016"';
+
+  it("fires on the `terrain` keyword, or on the `datum` without one, naming the storey and the fix", () => {
+    for (const [site, word, what] of [
+      [TERRAIN, "terrain", "this `terrain`'s heights are"],
+      [DATUM, "datum", "this `datum` is"],
+      [`${DATUM}\n${TERRAIN}`, "terrain", "this `terrain`'s heights are"],
+    ] as const) {
+      const src = house("", site);
+      const ds = diagnosticsOf(src);
+      expect(ds.map((d) => [d.code, d.severity, src.slice(d.span!.start, d.span!.end)])).toEqual([
+        ["W_DATUM_LOWEST_STOREY", "warning", word],
+      ]);
+      expect(ds[0]!.message).toBe(
+        `With no \`datum level\`, ±0 is the floor of the lowest storey, level -1: ${what} measured from it`,
+      );
+      expect(ds[0]!.hints).toEqual(["Write `datum level 0` to measure from the ground floor instead"]);
+      // The hint is the fix: pasted, the warning is gone.
+      expect(diagnosticsOf(house("  datum level 0\n", site))).toEqual([]);
+    }
+  });
+
+  it("does not fire with `datum level`, with no storey below 0, or with no terrain or datum", () => {
+    expect(diagnosticsOf(house("  datum level -1\n", TERRAIN))).toEqual([]);
+    expect(diagnosticsOf(house("", TERRAIN, "1").replace('level 0 "EG"', 'level 2 "EG"'))).toEqual([]);
+    expect(diagnosticsOf(house("", "    ground -450"))).toEqual([]);
+    // A single storey has no level number at all.
+    expect(
+      diagnosticsOf(
+        sited(["(0,0,0) (4000,0,0) (0,3000,0)"], '  room id=a at (0,0) size 4000x3000 label "A" uses storage'),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the least storey at or above 0 in its hint, or the highest when every storey is below 0", () => {
+    const noZero = house("", TERRAIN).replace('level 0 "EG"', 'level 1 "EG"');
+    expect(diagnosticsOf(noZero)[0]!.hints).toEqual(["Write `datum level 1` to measure from level 1's floor instead"]);
+    const allBelow = house("", TERRAIN, "-2").replace('level 0 "EG"', 'level -1 "EG"');
+    const [d] = diagnosticsOf(allBelow);
+    expect(d!.message).toContain("level -2:");
+    expect(d!.hints).toEqual(["Write `datum level -1` to measure from level -1's floor instead"]);
+  });
+
+  it("draws, describes and lints nothing new: only the diagnostics gain it", () => {
+    // `datum level -1` names the storey that is ±0 already, so it changes nothing but the warning; the
+    // source without it keeps the line as spaces, so every offset is the same.
+    const named = house("  datum level -1\n", TERRAIN);
+    const src = house(`${" ".repeat("  datum level -1".length)}\n`, TERRAIN);
+    expect(resolvePlan(src).diagnostics.map((d) => d.code)).toEqual(["W_DATUM_LOWEST_STOREY"]);
+    expect(resolvePlan(named).diagnostics).toEqual([]);
+    const pages = (s: string) => compile(s, { noCache: true }).pages!.map((p) => p.svg);
+    expect(pages(src)).toEqual(pages(named));
+    // `describe()` carries the plan's diagnostics: there, and only there, is the warning.
+    const summary = describe(src) as { diagnostics: { code?: string }[] };
+    expect(summary.diagnostics.map((d) => d.code)).toEqual(["W_DATUM_LOWEST_STOREY"]);
+    expect(JSON.stringify({ ...summary, diagnostics: [] })).toBe(JSON.stringify(describe(named)));
+    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(named)));
   });
 });
 

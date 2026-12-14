@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**180 errors** · **118 warnings**
+**180 errors** · **119 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -204,6 +204,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
+| [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain or an absolute datum is measured from a basement's floor. |
 | [`W_DIAGNOSTIC_LIMIT`](#w_diagnostic_limit) | warning | More than 500 diagnostics, all warnings; further diagnostics were not collected. |
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
@@ -3113,7 +3114,7 @@ site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,2) } }   # fixed: w
 
 *error* — One terrain position is written with two ground heights.
 
-**Cause.** Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the line of the earlier one. Corners shared by neighbouring triangles must repeat the same `z`.
+**Cause.** Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the `tri` of the earlier one by the line and column it starts at (two may stand on one line). Corners shared by neighbouring triangles must repeat the same `z`.
 
 **Fix.** Give the point the same `z` everywhere it is written; the survey has one height for it.
 
@@ -3865,6 +3866,29 @@ plan "Corridor outside the flat" {
   window at (5000,0) width 1000 wall exterior
   door at (3000,4500) width 1000 wall exterior   # fixed: the front door is a door from outside
 }
+```
+
+## W_DATUM_LOWEST_STOREY
+
+*warning* — A terrain or an absolute datum is measured from a basement's floor.
+
+**Cause.** A site's `terrain` heights and its `datum <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0 and no `datum level`, so ±0 is that basement's floor. Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, and what the `datum` labels. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.
+
+**Fix.** Write `datum level 0` (or the storey whose floor is ±0) beside the `level` blocks, so the heights are measured from that floor; or, if they really are measured from the basement's floor, write `datum level` naming the basement to say so.
+
+```arch static
+site { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }
+level -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }
+level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # warning: ±0 is the basement floor
+```
+
+**Fixed.**
+
+```arch static
+datum level 0
+site { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }
+level -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }
+level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # fixed: ±0 is the ground floor
 ```
 
 ## W_DIAGNOSTIC_LIMIT

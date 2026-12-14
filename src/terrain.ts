@@ -26,9 +26,9 @@
  * Reports built (RM9.111): a compile shows at most `MAX_DIAGNOSTICS`, so of the reports found only
  * {@link KEEP} are built, the first in the order the compile shows them (span start, then as found):
  * at most `KEEP` objects for any number of pairs, and what any compile shows is what reporting every
- * pair showed. No two reports read alike (an overlap names the other `tri` by line and column), so a
- * plan of several storeys, which shows each different report once (`oncePerPlan`, `src/ir.ts`), shows
- * the same first `KEEP`. The charge stays per report found, so `E_STEP_LIMIT` never depends on the
+ * pair showed. No two reports read alike (an overlap names the other `tri` by line and column, as a
+ * height conflict names the earlier point's, RM9.125), so a plan of several storeys, which shows each
+ * different report once (`oncePerPlan`, `src/ir.ts`), shows the same first `KEEP`. The charge stays per report found, so `E_STEP_LIMIT` never depends on the
  * cap.
  *
  * Order: for a valid terrain the order the lines and corners are written in changes nothing, the
@@ -40,13 +40,15 @@
  * `DIAGNOSTIC_STEPS` charged.
  */
 
-import type { Point, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
+import type { Point, SiteDatum, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "./expr.js";
-import { type Arc, arcAngleOffset, arcPointAt } from "./geometry/arc.js";
+import { type Arc, arcAngleOffset, arcPointAt, arcSteps } from "./geometry/arc.js";
+import { segmentSolid, wallFaceProbes } from "./geometry.js";
 import { lineCircleParams } from "./geometry/intersect.js";
-import { cross3, RING_READS_PER_STEP } from "./geometry/polygon.js";
-import { MODEL_RANGE_MM } from "./num-format.js";
+import { cross3, pointInPolygon, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { type RoomShape, roomRing } from "./geometry/room-ring.js";
+import { fmt0, MODEL_RANGE_MM } from "./num-format.js";
 
 /** The steps charged before any work: one per triangle, and T·⌈log₂T⌉ for the sort. */
 export function terrainUpfrontSteps(n: number): number {
@@ -75,14 +77,15 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   // One height per plan position, in source order: the later point is the one reported. The key
   // packs the two coordinates exactly: (2²⁶ + 1)² < 2⁵³.
   const side = 2 * MODEL_RANGE_MM + 1;
-  const first = new Map<number, { z: number; line: number }>();
+  // The first-written point's `tri` is held by index, so its report names it by line and column.
+  const first = new Map<number, { z: number; tri: number }>();
   for (const i of live) {
     for (let k = 0; k < 3; k++) {
       const p = tris[i]!.pts[k]!;
       const key = (p.x + MODEL_RANGE_MM) * side + (p.y + MODEL_RANGE_MM);
       const seen = first.get(key);
-      if (seen === undefined) first.set(key, { z: p.z, line: tris[i]!.line });
-      else if (seen.z !== p.z) found.add(p.span.start, CONFLICT, i, k, seen.z, seen.line);
+      if (seen === undefined) first.set(key, { z: p.z, tri: i });
+      else if (seen.z !== p.z) found.add(p.span.start, CONFLICT, i, k, seen.z, seen.tri);
     }
   }
 
@@ -214,14 +217,16 @@ class Reports {
         message: "This `tri` has collinear corners: it is no surface",
         span: t.span,
       };
-    if (r[2] === CONFLICT)
+    // The other `tri` by line and column: two may stand on one line (RM9.111, RM9.125).
+    if (r[2] === CONFLICT) {
+      const e = this.tris[r[6]!]!;
       return {
         severity: "error",
         code: "E_TERRAIN_VERTEX_CONFLICT",
-        message: `This point's (x,y) has z ${r[5]} on line ${r[6]}: one position, one ground height`,
+        message: `This point's (x,y) has z ${r[5]} in the \`tri\` on line ${e.line}, column ${e.col}: one position, one ground height`,
         span: t.pts[r[4]!]!.span,
       };
-    // The other `tri` by line and column: two may stand on one line.
+    }
     const o = this.tris[r[4]!]!;
     const at = `line ${o.line}, column ${o.col}`;
     return {
@@ -274,9 +279,10 @@ export interface Ratio {
   d: bigint;
 }
 
-/** Why a wall reports no `ground_max` (design § 3.3): part of its route lies off the terrain, or it
- *  has a curved edge (its `ground_at` is still reported). */
-export type GroundOmitted = "outside-terrain" | "arc";
+/** Why a wall reports no `ground_max` (design § 3.3): part of its route lies off the terrain, it
+ *  has a curved edge (its `ground_at` is still reported), or it stands inside the building, with
+ *  rooms on both faces ({@link interiorWalls}; it reports no other ground fact). */
+export type GroundOmitted = "outside-terrain" | "arc" | "interior";
 
 /** One wall's ground facts as the resolver found them (BW15.3); `describe()` only prints them. */
 export interface WallGround {
@@ -345,6 +351,186 @@ export function wallGrounds<W extends GroundWall>(terrain: SiteTerrain, walls: r
   const mesh = meshOf(terrain.tris);
   for (const w of walls) out.set(w, wallGround(mesh, w));
   return out;
+}
+
+/** The part of a resolved wall {@link interiorWalls} reads: its centreline, its thickness and its
+ *  `retaining` mark. */
+export interface ProbedWall extends GroundWall {
+  thickness: number;
+  retaining?: unknown;
+}
+
+/** The edge reads one point test of {@link interiorWalls} makes against rooms whose rings hold `v`
+ *  points in all, as steps: each ring is read twice (`pointInPolygon` tests its edges, then counts
+ *  its crossings), {@link RING_READS_PER_STEP} reads a step. */
+export const interiorProbeSteps = (v: number): number => Math.ceil((2 * v) / RING_READS_PER_STEP);
+
+/** Each edge of a wall with a length, in order: its ends and, when curved, its arc. `f` returning `false` stops the walk. */
+function edgesOf(w: GroundWall, f: (a: Point, b: Point, arc: Arc | undefined) => unknown): void {
+  const n = w.points.length;
+  const edges = w.closed && n > 2 ? n : n - 1;
+  for (let k = 0; k < edges; k++) {
+    const a = w.points[k]!;
+    const b = w.points[(k + 1) % n]!;
+    const arc = w.arcs?.[k];
+    if (!arc && a.x === b.x && a.y === b.y) continue;
+    if (f(a, b, arc) === false) return;
+  }
+}
+
+/**
+ * The walls that stand inside the building (RM9.125): those with a room of the storey on both faces
+ * along their whole route, which report `ground_omitted: "interior"` and no other ground fact. A
+ * terrain is the ground outside, and a partition has no earth against it.
+ *
+ * The rule, read off the shape (never a box or a centroid). Each face of each edge (an edge with no
+ * length is skipped) has a PROBE LINE: the edge offset one wall thickness (at least 1 mm) onto that
+ * face, along the normal `wallFaceProbes` takes at the edge's middle (on an arc, the concentric arc
+ * through that probe), over the edge's whole run. The wall is interior when every point of every
+ * probe line lies on a room's floor or in the body of a wall of the storey (`segmentSolid`; a room's
+ * ring and a body each include their boundary). A body counts because a room drawn to a wall's inner
+ * face stops at that face: the line of a partition that meets another wall, at its end or across its
+ * middle, runs through that wall's body between two rooms. Each line is cut wherever it crosses an
+ * edge of a ring or a body, and the middle of each piece is tested (`pointInPolygon`), which decides
+ * the whole piece, as it crosses no boundary. So an edge on the building's outline, or one that runs
+ * out past the rooms and the walls, leaves its wall exterior, as does a wall with no edge of any
+ * length, and every wall of a storey with no room. A wall marked `retaining` is never probed: the
+ * author said earth lies against it, so it keeps its facts. Float geometry, like every other probe in
+ * the compiler: a piece of a line shorter than float noise can be missed.
+ *
+ * Charged to the step meter before anything is allocated, every count being of a set: once, a step
+ * per {@link RING_READS_PER_STEP} points of the rings and bodies (`v`: four per room rectangle or
+ * straight edge, the polygon's points, `2·(arcSteps + 1)` per curved edge), before they are built
+ * (nothing at all when the storey has no room, or no unmarked wall with an edge of some length);
+ * then for each probe line, before it is cut, ⌈v / 14⌉ for
+ * reading their edges, and once its `k` cuts are found, k·⌈log₂ k⌉ for sorting them and
+ * {@link interiorProbeSteps} for each of its `k + 1` pieces. A wall's edges are read in order, the
+ * `+normal` face (`wallFaceProbes`' `plus`) then the other, stopping at the first line that leaves
+ * the floors and bodies. Linear in walls × edges × ring points, times the cuts of one line.
+ */
+export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: readonly RoomShape[]): Set<W> {
+  const out = new Set<W>();
+  // Nothing to probe (no room, or no unmarked wall with a length): nothing is read, nothing charged.
+  const probes = (w: W): boolean => {
+    let any = false;
+    if (w.retaining === undefined)
+      edgesOf(w, () => {
+        any = true;
+        return false;
+      });
+    return any;
+  };
+  if (rooms.length === 0 || !walls.some(probes)) return out;
+  let v = 0;
+  for (const r of rooms) v += r.poly ? r.poly.length : 4;
+  for (const w of walls)
+    if (w.thickness > 0)
+      edgesOf(w, (_a, _b, arc) => {
+        v += arc ? 2 * (arcSteps(arc) + 1) : 4;
+      });
+  chargeSteps(Math.ceil(v / RING_READS_PER_STEP));
+  const rings: (readonly Point[])[] = rooms.map((r) => roomRing(r));
+  for (const w of walls)
+    if (w.thickness > 0)
+      edgesOf(w, (a, b, arc) => {
+        rings.push(segmentSolid(arc ? { a, b, arc } : { a, b }, w.thickness));
+      });
+  const read = Math.ceil(v / RING_READS_PER_STEP);
+  const probe = interiorProbeSteps(v);
+  const onFloor = (p: Point): boolean => {
+    for (const ring of rings) if (pointInPolygon(p.x, p.y, ring)) return true;
+    return false;
+  };
+  /** Does the probe line lie on the floors and bodies over its whole run? */
+  const covered = (line: FaceLine): boolean => {
+    chargeSteps(read);
+    const cuts: number[] = [];
+    for (const ring of rings) line.cuts(ring, cuts);
+    chargeSteps(sortSteps(cuts.length) + (cuts.length + 1) * probe);
+    cuts.sort((x, y) => x - y);
+    let from = 0;
+    for (const t of [...cuts, 1]) {
+      if (!onFloor(line.at((from + t) / 2))) return false;
+      from = t;
+    }
+    return true;
+  };
+  for (const w of walls) {
+    if (w.retaining !== undefined) continue;
+    const dist = Math.max(w.thickness, 1);
+    let probed = false;
+    let inside = true;
+    edgesOf(w, (a, b, arc) => {
+      probed = true;
+      const mid = arc ? arcPointAt(arc, 0.5) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const { plus, minus } = wallFaceProbes(arc ? { a, b, arc } : { a, b }, mid, dist);
+      inside = covered(faceLine(a, b, arc, mid, plus)) && covered(faceLine(a, b, arc, mid, minus));
+      return inside;
+    });
+    if (probed && inside) out.add(w);
+  }
+  return out;
+}
+
+/** One face's probe line: its point at `t ∈ [0, 1]` along the edge, and where it crosses a ring's edges. */
+interface FaceLine {
+  at(t: number): Point;
+  /** Push each `t` strictly inside `(0, 1)` where the line meets an edge of `ring`. */
+  cuts(ring: readonly Point[], out: number[]): void;
+}
+
+/** The edge `a → b` (on `arc` when curved) offset onto the face whose probe at the edge's middle
+ *  `mid` is `probe`: the parallel line through it, or the concentric arc through it. */
+function faceLine(a: Point, b: Point, arc: Arc | undefined, mid: Point, probe: Point): FaceLine {
+  if (!arc) {
+    const o = { x: probe.x - mid.x, y: probe.y - mid.y };
+    const p = { x: a.x + o.x, y: a.y + o.y };
+    const d = { x: b.x - a.x, y: b.y - a.y };
+    return {
+      at: (t) => ({ x: p.x + d.x * t, y: p.y + d.y * t }),
+      cuts(ring, out) {
+        for (let i = 0; i < ring.length; i++) {
+          const u = ring[i]!;
+          const e = {
+            x: ring[(i + 1) % ring.length]!.x - u.x,
+            y: ring[(i + 1) % ring.length]!.y - u.y,
+          };
+          const den = d.x * e.y - d.y * e.x;
+          if (den === 0) continue;
+          const w = { x: u.x - p.x, y: u.y - p.y };
+          const t = (w.x * e.y - w.y * e.x) / den;
+          const s = (w.x * d.y - w.y * d.x) / den;
+          if (s >= 0 && s <= 1 && t > 0 && t < 1) out.push(t);
+        }
+      },
+    };
+  }
+  const R = Math.hypot(probe.x - arc.center.x, probe.y - arc.center.y);
+  const off: Arc = { ...arc, r: R };
+  const span = Math.abs(arc.sweep);
+  return {
+    at: (t) => {
+      const th = arc.start + arc.sweep * t;
+      return {
+        x: arc.center.x + R * Math.cos(th),
+        y: arc.center.y + R * Math.sin(th),
+      };
+    },
+    cuts(ring, out) {
+      for (let i = 0; i < ring.length; i++) {
+        const u = ring[i]!;
+        const e = {
+          x: ring[(i + 1) % ring.length]!.x - u.x,
+          y: ring[(i + 1) % ring.length]!.y - u.y,
+        };
+        for (const s of lineCircleParams(u, e, arc.center, R)) {
+          if (s < 0 || s > 1) continue;
+          const t = arcAngleOffset(off, { x: u.x + s * e.x, y: u.y + s * e.y }) / span;
+          if (t > 0 && t < 1) out.push(t);
+        }
+      }
+    },
+  };
 }
 
 /** `max(0, ground_max − elevation)`, from the exact maximum and the elevation's exact binary value,
@@ -680,6 +866,49 @@ function round3(r: Ratio): number {
 export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
   if (!ds.some((d) => d.code === "W_TERRAIN_MISSES_PLAN") || !ds.some((d) => d.severity === "error")) return ds;
   return ds.filter((d) => d.code !== "W_TERRAIN_MISSES_PLAN");
+}
+
+/**
+ * `W_DATUM_LOWEST_STOREY` (RM9.125, issue #1106): a plan whose `site` writes a `terrain` or a
+ * `datum <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
+ * so ±0 is that lowest storey's floor, not the ground floor's: heights an author took from the ground
+ * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s;
+ * the hint names the least storey at or above level 0 (the highest, when every storey is below it).
+ * Nothing on a plan that writes `datum level`, has no storey below 0, or no `terrain` or `datum`.
+ * Constant work over the storeys' numbers, charged as a report is, before it is built.
+ */
+export function datumLowestStorey(
+  site: { terrain?: SiteTerrain; datum?: SiteDatum } | undefined,
+  levels: readonly number[],
+  datumLevel: unknown,
+): Diagnostic | undefined {
+  if (datumLevel !== undefined || !site || levels.length === 0) return undefined;
+  const keyword = site.terrain
+    ? { at: site.terrain.span.start, word: "terrain" }
+    : site.datum
+      ? { at: site.datum.span.start, word: "datum" }
+      : undefined;
+  if (!keyword) return undefined;
+  let lowest = levels[0]!;
+  let highest = levels[0]!;
+  let ground: number | undefined;
+  for (const l of levels) {
+    if (l < lowest) lowest = l;
+    if (l > highest) highest = l;
+    if (l >= 0 && (ground === undefined || l < ground)) ground = l;
+  }
+  if (lowest >= 0) return undefined;
+  chargeSteps(DIAGNOSTIC_STEPS);
+  const what = site.terrain ? "this `terrain`'s heights are" : "this `datum` is";
+  const name = ground ?? highest;
+  const from = name === 0 ? "the ground floor" : `level ${fmt0(name)}'s floor`;
+  return {
+    severity: "warning",
+    code: "W_DATUM_LOWEST_STOREY",
+    message: `With no \`datum level\`, ±0 is the floor of the lowest storey, level ${fmt0(lowest)}: ${what} measured from it`,
+    span: { start: keyword.at, end: keyword.at + keyword.word.length },
+    hints: [`Write \`datum level ${fmt0(name)}\` to measure from ${from} instead`],
+  };
 }
 
 /**

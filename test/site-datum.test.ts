@@ -2,7 +2,8 @@
  * `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): ±0's absolute elevation and its vertical
  * datum's name, a label. What each storey's `describe().heights` reports, that nothing else moves (law
  * 2 of the design, `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 5: SVG, `--view`,
- * `lint()`, `compile().diagnostics` and Plan JSON equal the same source with the clause blanked out;
+ * `lint()`, `compile().diagnostics` and Plan JSON equal the same source with the clause blanked out,
+ * but for `W_DATUM_LOWEST_STOREY` on a plan with a basement and no `datum level` (RM9.125);
  * `describe()` differs only in `heights`), the refusals (`E_SITE_DATUM`, at the bound and just over it),
  * the printer and Plan JSON's `dropped` row. The case is gerontec's measured house,
  * `test/stair-facts-fixtures/haus_winders.arch`, with the forms appended here, never in the fixture.
@@ -52,12 +53,18 @@ const pagesOf = (src: string, opts: { view?: "iso" } = {}): string[] => {
 /** The source with every `datum <mm> "<system>"` clause of its site overwritten by spaces, so every
  *  byte offset and line after it is unchanged. */
 const blanked = (src: string, clause = CLAUSE): string => src.split(clause).join(" ".repeat(clause.length));
+/** A summary's `diagnostics` less `W_DATUM_LOWEST_STOREY` (RM9.125), which a `datum` on a plan with a
+ *  basement and no `datum level` adds; where it is raised is pinned in the diagnostics law below. */
+const lessLowest = (k: string, v: unknown): unknown =>
+  k === "diagnostics" && Array.isArray(v) ? v.filter((d: { code?: string }) => d.code !== "W_DATUM_LOWEST_STOREY") : v;
 /** `describe()`'s JSON with every `heights` block (top level and per storey) left out. */
 const withoutHeights = (src: string): string =>
-  JSON.stringify(describe(src), (k, v) => (k === "heights" ? undefined : v));
+  JSON.stringify(describe(src), (k, v) => (k === "heights" ? undefined : lessLowest(k, v)));
 /** `describe()`'s JSON with only the two keys this field adds left out. */
 const withoutDatumKeys = (src: string): string =>
-  JSON.stringify(describe(src), (k, v) => (k === "datum_absolute" || k === "datum_system" ? undefined : v));
+  JSON.stringify(describe(src), (k, v) =>
+    k === "datum_absolute" || k === "datum_system" ? undefined : lessLowest(k, v),
+  );
 
 suite("site datum: what `describe().heights` reports", () => {
   it("every storey reports it, right after its elevation, the elevations and ground untouched", () => {
@@ -144,7 +151,16 @@ suite("site datum: draws nothing, lints nothing, adds to nothing (design § 5, l
     expect(pagesOf(src)).toEqual(pagesOf(without));
     expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
-    expect(JSON.stringify(diagnosticsOf(src))).toBe(JSON.stringify(diagnosticsOf(without)));
+    // RM9.125: a `datum` on a plan with a storey below level 0 and no `datum level` is measured from
+    // the basement's floor, and the compile says so (`W_DATUM_LOWEST_STOREY`, on the `datum` keyword):
+    // the house written without `datum level 0` gains exactly that one warning, and nothing else moves.
+    const all = diagnosticsOf(src);
+    const lowest = all.filter((d) => d.code === "W_DATUM_LOWEST_STOREY");
+    const basement = src.includes("level -1") && !src.includes("datum level");
+    expect(lowest.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(basement ? ["datum"] : []);
+    expect(JSON.stringify(all.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"))).toBe(
+      JSON.stringify(diagnosticsOf(without)),
+    );
     const doc = planToJson(src);
     expect(doc.dropped?.filter((r) => r.clause === "site datum")).toHaveLength(1);
     const rest = {
