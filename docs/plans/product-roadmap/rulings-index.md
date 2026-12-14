@@ -235,3 +235,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D224 | gerontec 的停车平面要不要进 `examples/`？ | 不进，留作测试夹具 | §6.91 |  |  | [↗](rulings.md#rm-d224) |
 | RM-D225 | 路线标签找不到空位时要不要报 `W_ANNOTATION_OVERLAP`（要报就得放宽"`show route` 显示与隐藏… | 不报，断言不放宽。 | §6.92 |  |  | [↗](rulings.md#rm-d225) |
 | RM-D226 | 下一次发版 | 发一次版，已用完。 | §6.92 |  |  | [↗](rulings.md#rm-d226) |
+| RM-D227 | 绘图阶段不计步的超线性工作（墙体接合分类读、`compile()` 内放置开口标签）要不要记进预算；记进去会让原本能编译的平面改报错 | 要记，按计数，且先提速再记。 | §6.93 |  |  | [↗](rulings.md#rm-d227) |
+| RM-D228 | `W_SCALE_WITHOUT_PAPER` 提示改措辞、`examples/parametric.arch` 的 spec 示例补… | 允许重取，只限这两处改动带动的行，且逐行说明。 | §6.93 |  |  | [↗](rulings.md#rm-d228) |
