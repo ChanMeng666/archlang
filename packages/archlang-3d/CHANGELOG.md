@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A slab with voids in a row on a non-rectangular outline is closed again. earcut may run one cap
+  edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
+  edge from the first to the third over the middle one's side, so `build` refused the plan with
+  `E3D_VERIFY_FAILED V-GEO-02: … 12 open edges` once the house got an annex (a rectangular outline
+  is cut exactly and never reaches earcut). `prism` now splits every triangle at a vertex on its
+  edge; no vertex is added and no digest moves. A test builds the case.
+
 ## [0.12.0] - 2026-12-13
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

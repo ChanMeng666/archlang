@@ -335,6 +335,34 @@ describe("voids and holes (PR #328 review round 1)", () => {
     const ok = prism({ outer, holes: [sq(1000, 1000, 1000)] }, 0, 10);
     expect(ok && openEdges(ok)).toBe(0);
   });
+
+  it("V-GEO-02: holes in a row on a non-rectangular outline stay closed (no T-junction in the cap)", () => {
+    // An L-shaped footprint (a house with an annex) and three flue voids side by side, their sides
+    // collinear: earcut ran one cap edge across the middle hole's side (12 open edges before).
+    const mm = (pts: number[][]): Array<[number, number]> =>
+      pts.map(([a, b]) => [(a as number) * 1000, (b as number) * 1000]);
+    const outer = mm([
+      [-140, 13140],
+      [-140, 150],
+      [-1740, 150],
+      [-1740, -8640],
+      [7760, -8640],
+      [7760, -140],
+      [9050, -140],
+      [9050, 13140],
+    ]);
+    const flue = (x: number) =>
+      mm([
+        [x, 6165],
+        [x + 160, 6165],
+        [x + 160, 6325],
+        [x, 6325],
+      ]);
+    const s = prism({ outer, holes: [flue(2465), flue(2865), flue(3265)] }, 0, 200_000);
+    expect(s).not.toBeNull();
+    expect(s && openEdges(s)).toBe(0);
+    expect(s && volume(s)).toBeGreaterThan(0);
+  });
 });
 
 describe("Mesh3D determinism and budget", () => {
