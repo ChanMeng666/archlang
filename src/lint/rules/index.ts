@@ -48,7 +48,13 @@ import {
 } from "./enclosure.js";
 import { furnitureOnVoid } from "./floor-gaps.js";
 import { furnClearDeclared, seatDrawnTwice, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
-import { connectorAmbiguous, openingAtJunction, openingLongerThanWall, openingOverlap } from "./openings.js";
+import {
+  connectorAmbiguous,
+  openingAtJunction,
+  openingLongerThanWall,
+  openingOverlap,
+  openingPastWallEnd,
+} from "./openings.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
@@ -245,6 +251,7 @@ export const LINT_RULES: readonly LintRule[] = [
   scaleWithoutPaper,
   wallOutsideShell,
   openingLongerThanWall,
+  openingPastWallEnd,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

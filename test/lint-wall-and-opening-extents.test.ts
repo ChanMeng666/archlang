@@ -1,10 +1,13 @@
-/** A partition outside the shell and an opening wider than its host (RM9.42). */
+/** A partition outside the shell and an opening wider than its host (RM9.42); the whole straight run
+ * and an opening past a free end (RM9.95). */
 import { describe, expect, it, vi } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import * as wallFaces from "../src/analyze/wall-faces.js";
 import { compile, lint, lintWithCoverage } from "../src/index.js";
+import { lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
+import { inLineRunOf } from "../src/lint/in-line-run.js";
 import { openingLongerThanWall } from "../src/lint/rules/openings.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import * as junctions from "../src/opening-junctions.js";
@@ -301,5 +304,287 @@ wall exterior thickness 200 { (-3000,4000) (0,4000) }`),
     expect(
       warnings(plan(recess + "\nwall partition thickness 100 { (1000,4000) (7000,4000) }"), wallCode)[0]!.message,
     ).toContain("900 mm");
+  });
+});
+
+describe("the whole straight run (RM9.95 item 1)", () => {
+  const tee = "wall partition thickness 100 { (3500,0) (3500,3000) }";
+  const vertex = plan(
+    `wall id=p partition thickness 100 { (0,0) (3000,0) (8000,0) }\n${tee}\nwindow on p at 2500 width 2000`,
+  );
+  const joint = (b = "(3000,0) (8000,0)", t = 100) =>
+    plan(`wall id=p partition thickness 100 { (0,0) (3000,0) }
+wall id=q partition thickness ${t} { ${b} }
+${tee}
+window on p at 2500 width 2000`);
+  const one = plan(`wall id=p partition thickness 100 { (0,0) (8000,0) }\n${tee}\nwindow on p at 2500 width 2000`);
+  const fact = "the partition wall at x 3500 stands inside its span (x 1500–3500; that wall occupies x 3450–3550";
+
+  it.each([
+    ["past an in-line vertex", vertex],
+    ["past the joint with a wall drawn on", joint()],
+    ["past the joint with a wall drawn back towards it", joint("(8000,0) (3000,0)")],
+  ])("W_OPENING_AT_JUNCTION sees a wall meeting the run %s, as on one segment", (_, src) => {
+    expect(warnings(one, "W_OPENING_AT_JUNCTION")[0]!.message).toContain(fact);
+    const ds = warnings(src, "W_OPENING_AT_JUNCTION");
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.message).toContain(fact);
+    // The quoted move keeps to the host segment and was checked over the whole run: pasted, it is clear.
+    const quoted = /`(on p at \d+)`/.exec(ds[0]!.hints![0]!)![1]!;
+    expect(warnings(src.replace("on p at 2500", quoted), "W_OPENING_AT_JUNCTION")).toEqual([]);
+  });
+
+  it("stops at a thicker wall, which the opening's cut does not take through", () => {
+    expect(warnings(joint("(3000,0) (8000,0)", 200), "W_OPENING_AT_JUNCTION")).toEqual([]);
+  });
+
+  const across = (b: string, t: number) =>
+    plan(`wall id=a partition thickness 100 { (0,0) (3000,0) }
+wall id=b partition thickness ${t} { ${b} }
+window on a at 2500 width 4000`);
+  it.each([
+    ["drawn on", "(3000,0) (8000,0)"],
+    ["drawn back", "(8000,0) (3000,0)"],
+  ])("W_OPENING_LONGER_THAN_WALL measures across another wall %s along the line", (_, b) => {
+    expect(warnings(across(b, 100), openingCode)).toEqual([]);
+  });
+
+  it.each([
+    ["a thicker wall", "(3000,0) (8000,0)", 200],
+    ["a thinner wall", "(3000,0) (8000,0)", 50],
+    ["a gap", "(3002,0) (8000,0)", 100],
+  ])("still measures to %s carrying on", (_, b, t) => {
+    expect(warnings(across(b, t), openingCode)[0]!.message).toContain("3000 mm host wall run");
+  });
+
+  it("reads the same run from either wall at a joint that turns by a hair", () => {
+    // Two walls meeting at (1000,333): from `a`, `b`'s far end is 9.5 mm off `a`'s line; from `b`, `a`'s
+    // far end is 0.3 mm off `b`'s. The joint turns by far less than 5 degrees and the run is straight to
+    // 0.4 mm, so both read one run: neither window is longer than its wall, and the two overlap.
+    const src = plan(`wall id=a partition thickness 100 { (0,0) (1000,333) }
+wall id=b partition thickness 100 { (1000,333) (30000,10000) }
+window on a at 900 width 1200
+window on b at 50 width 1200`);
+    expect(warnings(src, openingCode)).toEqual([]);
+    expect(warnings(src, "W_OPENING_OVERLAP")).toHaveLength(1);
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, []);
+    const [a, b] = ctx.wallSegs;
+    expect(inLineRunOf(ctx, a!).group).toBe(inLineRunOf(ctx, b!).group);
+  });
+
+  it("reads each run once for the lint run, charged before the work and never on a hit", () => {
+    const src = plan(`wall id=p partition thickness 100 { (0,0) (3000,0) (8000,0) }\n${tee}`);
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, []);
+    const [s0, s1] = ctx.wallSegs.filter((s) => s.wallId === "p");
+    const first = inLineRunOf(ctx, s0!);
+    const spent = ctx.work.inLineRunTests ?? 0;
+    // The end index (one per segment) and the reads that grew the run, before the work.
+    expect(spent).toBeGreaterThan(ctx.wallSegs.length);
+    expect(inLineRunOf(ctx, s0!)).toBe(first);
+    const second = inLineRunOf(ctx, s1!);
+    expect(ctx.work.inLineRunTests).toBe(spent);
+    // Each member sees the run as its own, under its own identity, and shares the run's id.
+    expect([second.run.wallId, second.run.index]).toEqual(["p", 1]);
+    expect([first.run.wallId, first.run.index]).toEqual(["p", 0]);
+    expect(second.key).toBe(first.key);
+    expect([first.offset, second.offset]).toEqual([0, 3000]);
+    expect(first.members).toHaveLength(2);
+    expect([first.run.a, first.run.b]).toEqual([
+      { x: 0, y: 0 },
+      { x: 8000, y: 0 },
+    ]);
+  });
+
+  it("grows with the plan, never with every opening against every wall", () => {
+    const tests = (src: string) => lintWork(src).inLineRunTests ?? 0;
+    // One straight wall per host, none joined: the end index (one per segment), two bucket reads per
+    // host growing its run, and one per opening for the overlap rule's grouping.
+    const walls = (n: number) =>
+      plan(
+        Array.from(
+          { length: n },
+          (_, i) => `wall id=w${i} partition thickness 100 { (0,${i * 1000}) (3000,${i * 1000}) }
+window on w${i} at 1500 width 900`,
+        ).join("\n"),
+      );
+    for (const n of [1, 8, 20]) expect(tests(walls(n))).toBe(4 * n);
+    // One wall of n in-line segments, a tee and a window on each: the run, its meeting walls and the
+    // overlap sweep are read once; each opening's reach into them is a binary search.
+    const tees = (n: number) =>
+      plan(`wall id=p partition thickness 100 { ${Array.from({ length: n + 1 }, (_, i) => `(${i * 2000},0)`).join(" ")} }
+${Array.from({ length: n }, (_, i) => `wall partition thickness 100 { (${i * 2000 + 1500},0) (${i * 2000 + 1500},1000) }\nwindow on p at ${i * 2000 + 600} width 400`).join("\n")}`);
+    for (const n of [10, 20]) expect(tests(tees(2 * n))).toBeLessThanOrEqual(2.5 * tests(tees(n)));
+    const windows = (n: number) =>
+      plan(`wall id=p partition thickness 100 { (0,0) (60000,0) }
+${Array.from({ length: n }, (_, i) => `window on p at ${1000 + i * 2000} width 900`).join("\n")}`);
+    expect(tests(windows(25))).toBeLessThanOrEqual(25 * tests(windows(2)));
+    // n runs of two walls, a door hosted on each but off its run: only W_DOOR_NEAR_CORNER reads the
+    // runs. Each run sorts its members by storey order, read once for the storey, never per run.
+    const doorsOff = (n: number) =>
+      plan(
+        Array.from(
+          { length: n },
+          (_, i) => `wall id=a${i} partition thickness 100 { (0,${i * 1000}) (1500,${i * 1000}) }
+wall id=b${i} partition thickness 100 { (1500,${i * 1000}) (3000,${i * 1000}) }
+door at (700,${i * 1000 + 400}) width 600 wall a${i}`,
+        ).join("\n"),
+      );
+    for (const n of [10, 20, 40]) expect(tests(doorsOff(2 * n))).toBeLessThanOrEqual(2.5 * tests(doorsOff(n)));
+  });
+});
+
+describe("an opening past a free end (RM9.95 item 2)", () => {
+  const code = "W_OPENING_PAST_WALL_END";
+  const freeEnd = (clause: string) =>
+    plan(`${shell}
+wall id=d partition thickness 100 { (4500,0) (4500,5000) }
+room id=bed at (0,0) size 4500x8000 label "Bedroom"
+room id=living at (4500,0) size 7500x8000 label "Living"
+${clause}`);
+
+  it("names the overhang and the free end, and its hints paste clean", () => {
+    const src = freeEnd("door on d at 4700 width 900");
+    const ds = warnings(src, code);
+    expect(ds).toHaveLength(1);
+    const d = ds[0]!;
+    expect(d.message).toContain("runs 150 mm past the free end of its wall at y 5000 (its span is y 4250–5150)");
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("door on d at 4700 width 900");
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints).toContain("Or use width 600, the widest that fits at this centre.");
+    const moved = /`(on d at \d+)`/.exec(d.hints![0]!)![1]!;
+    for (const fixed of [src.replace("on d at 4700", moved), src.replace("width 900", "width 600")]) {
+      const codes = lint(fixed).map((w) => w.code);
+      expect(codes).not.toContain(code);
+      expect(codes).not.toContain("W_OPENING_AT_JUNCTION");
+    }
+  });
+
+  it.each([
+    ["window", "window on p at 2500 width 2000", "x 3000", 500],
+    ["cased opening", "opening on p at 300 width 1000", "x 0", 200],
+  ])("reports a %s on a free-standing wall", (_, clause, end, over) => {
+    const ds = warnings(plan(`wall id=p partition thickness 100 { (0,0) (3000,0) }\n${clause}`), code);
+    expect(ds.map((d) => d.message.slice(0, d.message.indexOf(" ("))).map((m) => m.slice(m.indexOf("runs")))).toEqual([
+      `runs ${over} mm past the free end of its wall at ${end}`,
+    ]);
+  });
+
+  it("measures the far end of the whole run, and names a curve's end without a span", () => {
+    const src = plan(`wall id=a partition thickness 100 { (0,0) (3000,0) }
+wall id=b partition thickness 100 { (8000,0) (3000,0) }
+window on a at 1500 width 4000`);
+    expect(warnings(src, code)[0]!.message).toContain("runs 500 mm past the free end of its wall at x 0");
+    // A wall folding back on itself at its end stops there too.
+    const fold = plan("wall id=a partition thickness 100 { (0,0) (5000,0) (3000,0) }\nwindow on a at 4800 width 1000");
+    expect(warnings(fold, code)[0]!.message).toContain("runs 300 mm past the free end of its wall at x 5000");
+    const arc = plan(
+      `wall id=c partition thickness 100 { (0,0) arc (6000,0) radius 3000 }\nwindow on c at 200 width 1000`,
+    );
+    const [d] = warnings(arc, code);
+    expect(d!.message).toContain("runs 300 mm past the free end of its wall at (0, 0). No wall meets it there");
+  });
+
+  it.each([
+    ["inside its wall", "door on d at 4500 width 900", []],
+    ["past an end another wall meets (the junction's report)", "door on d at 100 width 900", ["W_OPENING_AT_JUNCTION"]],
+    ["wider than its whole run (the longer-than-wall report)", "opening on d at 2500 width 6000", [openingCode]],
+  ])("says nothing for an opening %s", (_, clause, others) => {
+    const codes = lint(freeEnd(clause)).map((w) => w.code);
+    expect(codes).not.toContain(code);
+    for (const o of others) expect(codes).toContain(o);
+  });
+
+  it.each([200, 50])("says nothing where a wall %i mm thick carries the line on (a known limit)", (t) => {
+    const src = plan(`wall id=a partition thickness 100 { (0,0) (3000,0) }
+wall id=b partition thickness ${t} { (3000,0) (8000,0) }
+window on a at 2800 width 800`);
+    expect(warnings(src, code)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a wall across the line just past the free end",
+      `wall id=h partition thickness 100 { (0,5050) (9000,5050) }
+wall id=d partition thickness 100 { (4500,0) (4500,4980) }
+door on d at 4700 width 900`,
+    ],
+    [
+      "a tee inside the span near the free end",
+      `wall id=d partition thickness 100 { (0,0) (5000,0) }
+wall partition thickness 100 { (4800,0) (4800,3000) }
+window on d at 4700 width 1000`,
+    ],
+    [
+      "a tee inside the span at the far jamb",
+      `wall id=a partition thickness 100 { (0,0) (3000,0) }
+wall partition thickness 100 { (100,0) (100,3000) }
+window on a at 300 width 900`,
+    ],
+  ])("leaves the opening to W_OPENING_AT_JUNCTION alone when %s", (_, body) => {
+    const ds = lint(plan(body)).filter((d) => /^W_OPENING_/.test(d.code!));
+    expect(ds.map((d) => d.code)).toEqual(["W_OPENING_AT_JUNCTION"]);
+  });
+
+  it.each([
+    [
+      "a corner at the other end",
+      "wall id=a partition thickness 100 { (0,3000) (0,0) (1000,0) }\ndoor on a at 3525 width 990",
+      "W_DOOR_NEAR_CORNER",
+      "runs 20 mm past the free end of its wall at x 1000",
+    ],
+    [
+      "a tee at the other end",
+      "wall id=a partition thickness 100 { (0,0) (1000,0) }\nwall partition thickness 100 { (100,0) (100,2000) }\nwindow on a at 600 width 900",
+      "W_OPENING_AT_JUNCTION",
+      "runs 50 mm past the free end of its wall at x 1000",
+    ],
+  ])("reports both defects when %s is met as well", (_, body, other, past) => {
+    const ds = lint(plan(body)).filter((d) => /^W_OPENING_|CORNER/.test(d.code!));
+    expect(ds.map((d) => d.code).sort()).toEqual([other, code].sort());
+    expect(ds.find((d) => d.code === code)!.message).toContain(past);
+  });
+});
+
+describe("a door's corner past an in-line vertex (RM9.95)", () => {
+  it("is W_DOOR_NEAR_CORNER's, as with no vertex", () => {
+    const corner = (pts: string) =>
+      lint(plan(`wall id=s exterior thickness 200 { ${pts} close }\ndoor on s at 7400 width 900`))
+        .filter((d) => /CORNER|OPENING_/.test(d.code!))
+        .map((d) => `${d.code}: ${d.message}`);
+    const plain = corner("(0,0) (8000,0) (8000,5000) (0,5000)");
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toContain("W_DOOR_NEAR_CORNER: ");
+    expect(corner("(0,0) (7500,0) (8000,0) (8000,5000) (0,5000)")).toEqual(plain);
+  });
+});
+
+describe("openings on one run across a joint (RM9.95)", () => {
+  it("overlap as they do on one wall", () => {
+    const pair = (walls: string, second: string) =>
+      lint(plan(`${walls}\nwindow on a at 2500 width 4000\n${second}`))
+        .filter((d) => d.code === "W_OPENING_OVERLAP")
+        .map((d) => d.message);
+    const one = pair("wall id=a partition thickness 100 { (0,0) (3000,0) (8000,0) }", "window on a at 4000 width 1000");
+    const two = pair(
+      "wall id=a partition thickness 100 { (0,0) (3000,0) }\nwall id=b partition thickness 100 { (3000,0) (8000,0) }",
+      "window on b at 1000 width 1000",
+    );
+    expect(one).toHaveLength(1);
+    expect(two).toEqual(one);
+  });
+});
+
+describe("the open-shell skip reads every exterior wall that stands (RM9.95 item 3)", () => {
+  const outside = `${shell}\n${partition(-4000)}`;
+  const detached = (attrs: string) => `wall exterior thickness 200 ${attrs}{ (20000,0) (20000,8000) }`;
+  it.each([
+    ["storey-high", "", 0],
+    ["parapet-high", "height 900 ", 0],
+    ["demolished", "status demolish ", 1],
+  ])("a %s detached exterior wall with free ends", (_, attrs, fired) => {
+    const src = plan(`${outside}\n${detached(attrs)}`);
+    expect(warnings(src, wallCode)).toHaveLength(fired);
+    const skipped = lintWithCoverage(src).coverage!.families.find((f) => f.family === "enclosure")?.skipped ?? [];
+    expect(skipped.some((s) => s.reason === "open-exterior-run")).toBe(fired === 0);
   });
 });

@@ -48,6 +48,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_OPENING_AT_JUNCTION",
     "W_OPENING_LONGER_THAN_WALL",
     "W_OPENING_OVERLAP",
+    "W_OPENING_PAST_WALL_END",
     "W_PATH_TOO_NARROW",
     "W_POCKET_RUN",
     "W_ROOM_DISCONNECTED",
