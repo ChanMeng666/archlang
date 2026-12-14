@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: `paper` and `scale` are named in `unresolved` with `E_STEP_LIMIT`, and the other sheet statements are still written.
 - A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
 - The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+- `E_TERRAIN_OVERLAP` names the other triangle by its line and column (`… overlaps the one on line 6, column 41 …`), not by its line alone, so of two `tri` written on one line it says which. The report's span is unchanged. On a plan of several storeys, two pairs whose other triangles share a line no longer read alike, so each is shown, as a single storey already showed them. `archlang ast` gives each `tri` its `col` beside its `line`.
 
 ### Deprecated
 
@@ -26,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
 - The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
-- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return at most 1,002, the first 501 in the order `compile()` shows them and up to 501 more that read differently. `compile()`, `describe()` and `lint()` show exactly what they showed before.
+- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return the first 501 in the order `compile()` shows them, the same first 500 `compile()` shows.
 
 ### Fixed
 

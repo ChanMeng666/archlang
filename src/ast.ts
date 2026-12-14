@@ -1763,6 +1763,9 @@ export interface TerrainTri {
   pts: [TerrainPoint, TerrainPoint, TerrainPoint];
   /** The line its `tri` word stands on, which a diagnostic about another triangle names. */
   line: number;
+  /** The column its `tri` word starts at (1-based, as a diagnostic's `col`): an overlap names it
+   *  with the line, so a `tri` is told from another written on the same line. */
+  col: number;
   /** Byte span from `tri` to its third point. */
   span: Span;
 }

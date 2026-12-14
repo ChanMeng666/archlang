@@ -15,6 +15,7 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import * as A from "../src/index.js";
 import { compile, describe, ERROR_CATALOG, lint, makeVirtualWorld } from "../src/index.js";
+import type { Diagnostic } from "../src/diagnostics.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { polygonsOverlapCost, RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { siteBlock } from "../src/site-block.js";
@@ -717,6 +718,43 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
     expect(limits).toHaveLength(1);
     expect(src.slice(limits[0]!.span!.start).startsWith("terrain {")).toBe(true);
   });
+
+  it("the step site is put back after the check: a later crossing is reported where it is without the block (RM9.111)", () => {
+    // The check runs with the site on the `terrain` block (`src/ir.ts` § 5c) and puts the earlier site
+    // back after it. A crossing in work charged later at whatever site is current, here the OUTDOOR
+    // SCHEDULE's charge, must be reported at the same statement as with the block blanked out.
+    const sited = "  site {\n    street south\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,3000,0)\n    }\n  }\n";
+    const blanked = sited.replace(/terrain \{[^}]*\}/, (m) => m.replace(/[^\n]/g, " "));
+    const burnt = (site: string, outer: number, inner: number, schedule: boolean): string =>
+      plan(
+        `${site}  for j in 0..${outer} { for i in 0..1000 { let x = i } }\n  for k in 0..${inner} { let y = k }\n` +
+          "  for i in 0..1000 { outdoor lawn at (i * 2000, 0) size 1000x1000 }",
+        schedule ? "  schedule outdoor\n" : "",
+      );
+    /** The one `E_STEP_LIMIT` of the plan whose total is the budget plus half the schedule's charge,
+     *  so the budget is crossed by that charge (the same plan without the schedule fits): the text its
+     *  span covers, and every other field. */
+    const crossing = (site: string): Omit<Diagnostic, "span"> & { at: string } => {
+      const base = stepsOf(burnt(site, 0, 0, true));
+      const perOuter = stepsOf(burnt(site, 1, 0, true)) - base;
+      const perInner = stepsOf(burnt(site, 0, 1, true)) - base;
+      const schedule = base - stepsOf(burnt(site, 0, 0, false));
+      expect(schedule).toBeGreaterThan(2 * perInner);
+      const target = MAX_EVAL_STEPS + Math.floor(schedule / 2);
+      const outer = Math.floor((target - base) / perOuter);
+      const inner = Math.floor((target - base - outer * perOuter) / perInner);
+      expect(compile(burnt(site, outer, inner, false), { noCache: true }).diagnostics).toEqual([]);
+      const src = burnt(site, outer, inner, true);
+      const limits = compile(src, { noCache: true }).diagnostics;
+      expect(limits.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+      const { span, ...rest } = limits[0]!;
+      return { at: src.slice(span!.start, span!.end), ...rest };
+    };
+    // Without the site put back, the report lands on `terrain {`.
+    const withBlock = crossing(sited);
+    expect(withBlock.at).toBe("outdoor lawn at (i * 2000, 0) size 1000x1000");
+    expect(withBlock).toEqual(crossing(blanked));
+  }, 60_000);
 });
 
 suite("the prose quotes the bound it describes", () => {
