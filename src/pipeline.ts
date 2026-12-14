@@ -25,6 +25,7 @@ import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
 import { offerScene } from "./scene-memo.js";
 import { drawBudgetDiagnostic } from "./draw-budget.js";
+import { MAX_JOINERY_READS, MAX_TAG_TESTS, meterDraw } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
 import { toIso } from "./view/iso.js";
 import { renderSvg } from "./backends/svg.js";
@@ -170,11 +171,8 @@ export function compileUncachedWithoutErrorCard(
     if (over) all.push(over);
   }
   // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
-  const diagnostics = capDiagnostics(all, source.length);
-
-  const errs = diagnostics.filter((d) => d.severity === "error");
-  const errors = errs.map((d) => toLegacy(source, d));
-  const warnings = diagnostics.filter((d) => d.severity === "warning").map((d) => toLegacy(source, d));
+  let diagnostics = capDiagnostics(all, source.length);
+  let errs = diagnostics.filter((d) => d.severity === "error");
 
   // Warnings never block rendering; any error (or no plan) aborts with svg = "".
   // The Scene is built once and serialized to SVG; it is also exposed on the
@@ -184,7 +182,10 @@ export function compileUncachedWithoutErrorCard(
   let svg = "";
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
-  if (resolved && errs.length === 0) {
+  // The storey being drawn, for a crossing of the drawing's meter (`src/draw-meter.ts`).
+  let level: number | undefined;
+  const metered = meterDraw(() => {
+    if (!resolved || errs.length > 0) return;
     if (opts.view) {
       // The opt-in axonometric. One drawing of the WHOLE building, so a
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
@@ -209,6 +210,7 @@ export function compileUncachedWithoutErrorCard(
           ? levelCaptions(resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })))
           : undefined;
       pages = resolved.levels.map((l, i) => {
+        level = l.level;
         const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderSvg(s, opts), scene: s };
@@ -221,7 +223,27 @@ export function compileUncachedWithoutErrorCard(
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderSvg(scene, opts);
     }
+  });
+  if (work) work.openingTagTests += metered.used[1]!;
+  if (metered.signal) {
+    // Work the estimate cannot see crossed its cap while drawing: nothing is drawn or counted.
+    const joinery = metered.signal.count === 0;
+    all.push({
+      severity: "error",
+      message: `${joinery ? "Joining the walls" : "Placing the opening tags"} takes more than ${joinery ? MAX_JOINERY_READS : MAX_TAG_TESTS} tests, the most a plan may make; split the plan, or draw fewer ${joinery ? "walls over one another" : "tagged openings"}`,
+      code: "E_DRAWING_LIMIT",
+      ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
+      ...(level !== undefined ? { level } : {}),
+    });
+    diagnostics = capDiagnostics(all, source.length);
+    errs = diagnostics.filter((d) => d.severity === "error");
+    svg = "";
+    scene = undefined;
+    pages = undefined;
+    if (work) Object.assign(work, newCompileWork());
   }
+  const errors = errs.map((d) => toLegacy(source, d));
+  const warnings = diagnostics.filter((d) => d.severity === "warning").map((d) => toLegacy(source, d));
 
   // `pages` is spread so a single-storey result has no such key at all (append-only).
   return { svg, errors, warnings, diagnostics, ast: plan, scene, ...(pages ? { pages } : {}) };

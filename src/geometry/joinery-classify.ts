@@ -5,6 +5,7 @@
 
 import type { Point } from "../ast.js";
 import type { CompileWork } from "../compile-work.js";
+import { chargeDraw } from "../draw-meter.js";
 import { distPointToArc } from "./arc.js";
 import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
@@ -114,13 +115,13 @@ interface Near {
  * out of the index's cells: a cut met in two cells is asked twice and answers the same,
  * and the order they come in cannot change an "any". (That walk used to go through
  * `queryBox`, which builds a `Set` and an array per probe only to de-duplicate them.)
- * Each cut edge wound is counted into `work.joineryWindingReads` when a counter is given.
+ * Each cut edge wound is counted (`wind`) before it is wound.
  */
-function ownerAt(p: Point, near: Near, cuts: GridIndex<JoineryCut>, work: CompileWork | undefined): Owner {
+function ownerAt(p: Point, near: Near, cuts: GridIndex<JoineryCut>, wind: (n: number) => void): Owner {
   let inCut = false;
   cuts.forEach({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }, (c) => {
     if (inCut) return;
-    if (work) work.joineryWindingReads += c.loop.length;
+    wind(c.loop.length);
     if (loopWinding(c.loop, p) !== 0) inCut = true;
   });
   if (inCut) return null;
@@ -320,6 +321,15 @@ export function classify(
 ): Classified[] {
   let reads = 0;
   let winds = 0;
+  // Each read and winding test is charged to the drawing's meter before it is made (`src/draw-meter.ts`).
+  const tick = (n: number): void => {
+    reads += n;
+    chargeDraw(0, n);
+  };
+  const wind = (n: number): void => {
+    winds += n;
+    chargeDraw(0, n);
+  };
   // Spatial index over each wall's BAND EDGES, so the containment question reaches only
   // the walls actually near the point. Indexing the wall's whole bbox instead is what
   // made this the hot loop: a closed ring's band bbox is the WHOLE BUILDING, so every
@@ -369,7 +379,7 @@ export function classify(
     const n = perp(edgeTangentAt(g.rep, g.mid));
     const read = (sign: 1 | -1): Owner => {
       const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
-      return ownerAt(p, near, cutIndex, work);
+      return ownerAt(p, near, cutIndex, wind);
     };
     const plus = read(1);
     const minus = read(-1);
@@ -420,15 +430,15 @@ export function classify(
     wallIndex.forEach(pointBox(mid), (i) => {
       const en = entries[i]!;
       n++;
+      tick(1);
       const d = edgeDist(mid, en.edge);
       if (d >= SNAP_MM && d < dmin) dmin = d;
       if (d > en.reach || seen[en.slot] === gi) return;
       seen[en.slot] = gi;
       near.push(en.wall);
     });
-    reads += n;
     cutIndex.forEach(pointBox(mid), (c) => {
-      reads += 1 + c.loop.length;
+      tick(1 + c.loop.length);
       for (const e of c.loop) {
         const d = edgeDist(mid, e);
         if (d >= SNAP_MM && d < dmin) dmin = d;
@@ -436,7 +446,7 @@ export function classify(
     });
     near.sort(byOwnership);
     const covers = (i: number, p: Point): boolean => {
-      if (work) winds += 1 + bandSize(near[i]!);
+      wind(1 + bandSize(near[i]!));
       return bandContains(near[i]!, p);
     };
     out[gi] = readGroup(gi, cap, dmin, { walls: near, covers });
@@ -467,7 +477,7 @@ export function classify(
    */
   function crowded(ids: readonly number[], cx: number, cy: number): Crowd {
     // The build reads each of the cell's entries a bounded number of times: one read each.
-    reads += ids.length;
+    tick(ids.length);
     shared ??= share();
     const s = shared;
     const tag = ++made;
@@ -524,16 +534,16 @@ export function classify(
     let r = 0;
     let dmin = 0;
     const visit = (i: number): void => {
-      reads++;
+      tick(1);
       if (s.seen[i] === q) return;
       s.seen[i] = q;
       if (far(s.ownOf(i), mid, r)) return;
-      reads++;
+      tick(1);
       const d = edgeDist(mid, entries[i]!.edge);
       if (d >= SNAP_MM && d < dmin) dmin = d;
     };
     const covers = (k: number, p: Point): boolean => {
-      winds++;
+      wind(1);
       const w = slots[k]!;
       if (cannotWind(s.bandBoxes[w]!, p)) return false;
       if (s.known[w] !== q) {
@@ -548,9 +558,9 @@ export function classify(
         }
         if (!far(box, mid, reach)) {
           for (const i of list) {
-            reads++;
+            tick(1);
             if (far(s.ownOf(i), mid, reach)) continue;
-            reads++;
+            tick(1);
             if (!(edgeDist(mid, entries[i]!.edge) > reach)) {
               s.isNear[w] = 1;
               break;
@@ -559,7 +569,7 @@ export function classify(
         }
       }
       if (s.isNear[w] === 0) return false;
-      winds += s.bandSizes[w]!;
+      wind(s.bandSizes[w]!);
       return bandContains(walls[w]!, p);
     };
     const near: Near = { walls: slots.map((w) => walls[w]!), covers };
@@ -571,13 +581,13 @@ export function classify(
       const w = wide(mid, r);
       if (span >= 0 && w >= 0) {
         // One read for the query itself.
-        reads++;
+        tick(1);
         fine.forEach({ minX: mid.x - w, minY: mid.y - w, maxX: mid.x + w, maxY: mid.y + w }, visit);
       } else for (const i of ids) visit(i);
       cutIndex.forEach(pointBox(mid), (c) => {
-        reads++;
+        tick(1);
         if (far(s.cutReach.get(c)!, mid, r)) return;
-        reads += c.loop.length;
+        tick(c.loop.length);
         for (const e of c.loop) {
           const d = edgeDist(mid, e);
           if (d >= SNAP_MM && d < dmin) dmin = d;
