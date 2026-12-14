@@ -109,6 +109,7 @@ import {
   groundOfIr,
   instanceBodiesOfIr,
   lotLineOffIr,
+  openingTagsOfIr,
   stepsSpent,
   keepStateOfIr,
   stackedResultsOfIr,
@@ -116,6 +117,7 @@ import {
   stepsOf,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
+import type { PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
@@ -206,6 +208,7 @@ export {
   instanceBodiesOf,
   keepResultsOf,
   evaluationSteps,
+  openingTagsOf,
 } from "./ir/side-tables.js";
 export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
@@ -241,7 +244,8 @@ interface ResolveExtras {
   storeyCount?: number;
   /** A pre-resolved sheet to adopt verbatim (skips deriving one + its overflow warning). */
   sheet?: ResolvedSheet;
-  openingTags?: ResolvedPlan["_openingTags"];
+  /** This storey's sized opening-tag frames, measured on the building-wide meter for the shared sheet. */
+  openingTags?: PaperOpeningTags;
   /**
    * This storey's floor level above the building's lowest, in mm — the sum of the
    * heights of the storeys BELOW it, which only the multi-storey caller can know because
@@ -290,8 +294,9 @@ interface ResolveExtras {
 }
 
 /** A value-based key for {@link ResolveExtras}, so the memo hits across calls (an
- *  identity token would miss every time — the sheet object is rebuilt per call). */
-function extrasKey(extras: ResolveExtras | undefined): string {
+ *  identity token would miss every time — the sheet object is rebuilt per call). Exported for
+ *  the memo test alone; `src/index.ts` does not export it. */
+export function extrasKey(extras: ResolveExtras | undefined): string {
   if (!extras) return "";
   const l = extras.level ? `L${extras.level.level}/${extras.level.name ?? ""}` : "";
   const s = extras.sheet
@@ -305,7 +310,10 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
   const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}${extras.terrain ? "|G" : ""}${extras.terrainSound ? "|g" : ""}`;
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}`;
+  // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
+  // so its keys are what they were.
+  const o = extras.openingTags ? "|O" : "";
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}`;
 }
 
 export function resolve(
@@ -2246,7 +2254,6 @@ function resolveBody(
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
     ...(ast.outdoorSchedule ? { outdoorSchedule: true } : {}),
-    ...(paper?.openingTags ? { _openingTags: paper.openingTags } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
@@ -2287,6 +2294,7 @@ function resolveBody(
     if (union) ir._roomUnions = union;
   }
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
+  if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
   if (grounds) groundOfIr.set(ir, grounds);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);

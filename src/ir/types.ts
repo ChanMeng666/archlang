@@ -1014,7 +1014,11 @@ export interface ResolvedPlan {
   /** `schedule outdoor` — draw the OUTDOOR SCHEDULE of the named ground surfaces.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   outdoorSchedule?: boolean;
-  /** The storey's sized frames as measured for its issued paper sheet. */
+  /**
+   * @deprecated Never set and never read: the measured frames are internal, beside the IR
+   * (`openingTagsOf`, `src/ir/side-tables.ts`). Kept on the type only because removing a member
+   * fails the release-compatibility gate; it goes at the next major (ADR 0031 promises no `_` field).
+   */
   _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
