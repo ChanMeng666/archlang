@@ -154,6 +154,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         anyOf: [{ required: ["x", "y", "width", "height"] }, { required: ["polygon"] }],
+        // A room has one floor: a pattern or boards, never both (`compile --from-json` refuses both).
+        not: { required: ["floor", "floor_boards"] },
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique room id (referenced by furniture/openings)." },
@@ -174,6 +176,31 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             enum: [...FLOOR_MATERIALS],
             description:
               "`floor <pattern>`: the hatch the room's floor is drawn with. A drawing fact: no area, use or rule reads it. Omitted when not written.",
+          },
+          floor_boards: {
+            type: "object",
+            additionalProperties: false,
+            required: ["width", "length", "joint", "along", "origin"],
+            description:
+              "`floor boards <width>x<length> joint <gap> along <degrees> origin (x,y)`: straight boards whose seams are drawn in plan millimetres, one per joint, a board centre line through `origin`. A drawing fact: no area, use or rule reads it. Omitted when not written; never beside `floor`.",
+            properties: {
+              width: { type: "number", exclusiveMinimum: 0, description: "Board face width in millimetres." },
+              length: {
+                type: "number",
+                exclusiveMinimum: 0,
+                description: "Stock board length in millimetres (the legend's; no end joints are drawn).",
+              },
+              joint: {
+                type: "number",
+                minimum: 0,
+                description: "Clear gap between long edges in millimetres; the pitch is width + joint.",
+              },
+              along: {
+                type: "number",
+                description: "Board direction in degrees, clockwise from +x (y down): 0 along x, 90 along y.",
+              },
+              origin: POINT_SCHEMA,
+            },
           },
           x: { type: "number", description: "Top-left corner X in millimetres." },
           y: { type: "number", description: "Top-left corner Y in millimetres." },

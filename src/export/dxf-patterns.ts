@@ -36,6 +36,7 @@
 
 import type { Point } from "../ast.js";
 import {
+  ACAD_LINE_SPACING_MM,
   dxfPatternName,
   type HatchSpec,
   hatchHairlineMm,
@@ -90,7 +91,7 @@ const ACAD_ISO_PATTERNS: Readonly<Record<string, readonly PatternLine[]>> = {
     [0, 0, 0, 0, 3.175],
     [90, 0, 0, 0, 3.175],
   ],
-  LINE: [[0, 0, 0, 0, 3.175]],
+  LINE: [[0, 0, 0, 0, ACAD_LINE_SPACING_MM]],
   DOTS: [[0, 0, 0, 0.79375, 1.5875, 0, -1.5875]],
   CROSS: [
     [0, 0, 0, 6.35, 6.35, 3.175, -9.525],
@@ -259,6 +260,22 @@ export function dxfPatternPhase(
   return { x: u * c - v * s, y: u * s + v * c };
 }
 
+/** The predefined pattern a `floor boards` field is written with: one family of continuous lines. */
+export const BOARDS_DXF_PATTERN = "LINE";
+
+/**
+ * The DXF pattern scale of a `floor boards` field: its pitch in plan mm over the `LINE` definition's
+ * own spacing, so the family repeats at the board pitch (never at the sheet's hatch module).
+ */
+export function boardsDxfScale(pitch: number): number {
+  return pitch / patternSpacing(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!);
+}
+
+/** The `LINE` definition of a `floor boards` field as a HATCH holds it ({@link dxfPatternLines}). */
+export function boardsDxfLines(scale: number, turn: number): DxfPatternLine[] {
+  return definitionLines(ACAD_ISO_PATTERNS[BOARDS_DXF_PATTERN]!, scale, turn);
+}
+
 /** One line of a pattern definition as a HATCH entity holds it: drawing units, y up, turned and scaled. */
 export interface DxfPatternLine {
   /** Line angle in degrees, counter-clockwise, in [0, 360). */
@@ -292,8 +309,13 @@ function cosSin(deg: number): readonly [number, number] {
  * taken in the drawing's axes. Empty for the solid fill.
  */
 export function dxfPatternLines(material: string, scale: number, turn: number): DxfPatternLine[] {
+  return definitionLines(dxfPatternDef(material), scale, turn);
+}
+
+/** {@link dxfPatternLines} of a definition itself. */
+function definitionLines(def: readonly PatternLine[], scale: number, turn: number): DxfPatternLine[] {
   const [c, s] = cosSin(turn);
-  return dxfPatternDef(material).map(([a, x, y, dx, dy, ...dashes]) => {
+  return def.map(([a, x, y, dx, dy, ...dashes]) => {
     const angle = turnOf(a! + turn);
     const [ca, sa] = cosSin(angle);
     return {
@@ -343,17 +365,11 @@ export function hatchSegments(lines: readonly DxfPatternLine[], loops: readonly 
   return total;
 }
 
-/**
- * The most short lines one pattern HATCH may draw ({@link hatchSegments}): half the fewest at which
- * Autodesk Viewer was seen to drop a hatch, rounded down. Its translator leaves out, without a word,
- * a hatch denser than it takes, though AutoCAD opens and plots it.
- *
- * Measured 2026-12-07 (card RM4.3e): one `AR-RSHKE` floor hatch in a 10 m room, its definition scaled
- * down step by step, each step uploaded on its own. Drawn at 24,088 and 96,351; left out at 104,999,
- * 114,999, 135,999, 192,651 and 385,405 (the rest of the page drawn). Two such hatches of 59,997 in
- * one file were both drawn, so the limit is per hatch. Half of 104,999, rounded down to 50,000.
- */
-export const MAX_HATCH_SEGMENTS = 50_000;
+// The bound lives beside the hatch table so the resolver can read it without pulling the DXF
+// pattern definitions into the compiler (the DXF backend loads on first export).
+import { MAX_HATCH_SEGMENTS } from "../hatches.js";
+
+export { MAX_HATCH_SEGMENTS };
 
 /**
  * The whole number the DXF scales a pattern by so it draws at most {@link MAX_HATCH_SEGMENTS}: the

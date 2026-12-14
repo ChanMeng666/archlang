@@ -142,6 +142,9 @@ function emitRows(p: PlanBodyJson, L: string[]): void {
     if (r.label !== undefined) line += ` label ${q(r.label)}`;
     // After `label`, before `uses`: one of the two places the grammar reads it.
     if (r.floor !== undefined) line += ` floor ${r.floor}`;
+    const b = r.floor_boards;
+    if (b !== undefined)
+      line += ` floor boards ${num(b.width)}x${num(b.length)} joint ${num(b.joint)} along ${num(b.along)} origin (${num(b.origin.x)},${num(b.origin.y)})`;
     const uses = usesForRoom(r);
     if (uses.length > 0) line += ` uses ${uses.join(" ")}`;
     L.push(line);
