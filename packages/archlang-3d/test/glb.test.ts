@@ -75,6 +75,28 @@ describe("GLB from Mesh3D", () => {
     });
   }
 
+  it("names a storey below ground level:L-1 and V-GLTF-02 accepts it", async () => {
+    const src = `plan "Keller" {
+  units mm
+  level -1 "Keller" height 2500 {
+    room id=k at (0, 0) size 4000 x 3000 label "Keller"
+    walls from rooms exterior 300 partition 100
+  }
+  level 0 "EG" height 2600 {
+    room id=e at (0, 0) size 4000 x 3000 label "EG"
+    walls from rooms exterior 300 partition 100
+  }
+}
+`;
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const mesh = buildMesh(r.scene);
+    const { levels, nodes } = await readGlbNodes(await writeGlb(mesh));
+    expect(levels).toContain("level:L-1");
+    expect(checkNaming(nodes, levels, mesh).failures).toEqual([]);
+    expect(checkNaming(nodes, ["level:Lx"], mesh).failures).toContain('group "level:Lx" is not level:L<n>');
+  });
+
   it("carries each node's facts in extras.archlang and a fixed generator, no time", async () => {
     const { mesh } = meshOf("laneway-house.arch");
     const glb = await writeGlb(mesh);
