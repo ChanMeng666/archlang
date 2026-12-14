@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.1] - 2026-12-14
+
+Nothing is breaking in the library API or the command line, and no plan that compiled before stops compiling (`node scripts/compat-check.mjs` against 1.74.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive). No new statement (sheet-level or other), keyword or code: the catalogue stays at 297 codes and the 686 exports of `src/index.ts` are unchanged. This release moves a shown route's label off walls and names, draws the ground and legend patterns in the PDF, fixes a `retaining` wall's soil fill on long, flat arcs, corrects the stated direction of a default `arc`, and names the placed instance in an `E_STEP_LIMIT` raised inside a component. The playground's knobs take exact values and show the area change, and the playground counts first edits and visits from the links ArchLang posts, as its privacy page describes.
+
+### Added
+
+- Playground knobs: a number input beside each slider takes an exact value, with the slider's
+  bounds and step (card RM9.49). A value outside them, or between two steps, is refused with the
+  bounds shown on the row, never clamped; an accepted one changes the plan exactly as letting the
+  slider go there would. When a move ends (the slider let go, a value confirmed, Reset), a line
+  under the knobs lists each room whose axis or net area changed against the plan the move started
+  from, with the floor area totals: `describe()`'s own figures in m², rounded to 0.01, with the
+  conventions of `arch impact --json`, on the lowest storey only (the line says so when the plan has
+  more). The readout clears when the next move starts.
+- The playground counts how often a first edit works, with two more events in its closed list
+  (cards RM9.117, RM9.120). `example_open` is sent the first time the editor holds a bundled plan
+  word for word (its name, such as `first-room`) or the plan of a `#z=`/`#src=` link (the word
+  `share`); `edit_ok` is sent the first time a change typed in the source compiles without errors,
+  with only where that source came from: `example`, `share` or `blank`. Each is sent at most once a
+  page load, carries no link, link token or id, and stores nothing in the browser. Undo, Redo and a
+  document the page sets (a plan picked, a knob let go, Format, Finish, Repair or a fix) are not
+  typed changes, and such a document set after a typed change takes it back. The Worker accepts an `example_open` name only from the list of bundled plan names. The
+  privacy page describes both, and that Cloudflare Analytics Engine records when each of the
+  playground's counts arrives.
+- `https://playground.archlang.uk/api/r/<name>` counts a visit from a link ArchLang posts, then
+  redirects (card RM9.118). A name on a fixed list in the repository (`playground/worker/landing-refs.ts`)
+  is counted with the day and a guess at whether a person or a program followed it, into a new
+  Analytics Engine dataset, and leads to its one page on archlang.uk or playground.archlang.uk; any
+  other name is not counted and leads to `https://archlang.uk/`. Nothing in the request chooses the
+  destination. A `HEAD` request, a browser sending Global Privacy Control or Do Not Track, and an
+  address over a rate limit get the same redirect and are not counted. A count holds no IP address,
+  cookie, user agent, referring page or id. The privacy page has a new section, "Links we post".
+
 ### Changed
 
 - A shown route's label no longer prints over a wall or a room's or `outdoor` surface's name
@@ -85,6 +118,16 @@ arcs and the pattern's fill follows chords, which sag up to half a thickness. Wh
 the arc's centre the pattern reaches past the outline's outer arc and leaves a strip inside its inner
 arc bare; facing away, it stops short of the outer arc and reaches into the wall. At radius 100 m,
 200 thick, over 60°, the difference is 95 mm. The language reference now states the limit.
+
+### Shipped alongside
+
+- **`@chanmeng666/archlang-mcp` 0.2.62**, re-pinned to `^1.74.1`. Its baked `archlang://spec` and
+  `llms-full.txt` carry this release's corrected `arc` direction; the tools, their descriptions and
+  their count are unchanged.
+- **VS Code extension 0.60.1** (`editors/vscode/CHANGELOG.md`): rebundles this core.
+- This release keeps `@chanmeng666/archlang-3d` at 0.12.0 (its core peer range stays `^1.61.0`),
+  `@chanmeng666/arch-plan` at 0.1.3 (the `<arch-plan>` element served from archlang.uk loads this
+  core) and `@chanmeng666/archlang-font-cjk` at 1.0.1.
 
 ## [1.74.0] - 2026-12-13
 
