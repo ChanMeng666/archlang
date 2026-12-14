@@ -446,7 +446,8 @@ describe("schedule openings sizes", () => {
     const comma = source.replace("schedule openings sizes", 'sheet text { decimal "," }\n  schedule openings sizes');
     expect(texts(sceneOf(comma.replace("width 900", "width 0.04")).nodes)).toContain("D01 <0,01");
     expect(compile(source.replace("width 900", "width 0.04")).svg).toContain(">D01 &lt;0.01<");
-    const tiny = source.replace("width 900", "width 0.04");
+    // The switch goes last so the openings' lint spans are the same bytes in both sources.
+    const tiny = box(openings.replace("width 900", "width 0.04") + "  schedule openings sizes\n");
     const plain = tiny.replace("schedule openings sizes", "schedule openings");
     expect(describePlan(tiny)).toEqual(describePlan(plain));
     expect(lint(tiny)).toEqual(lint(plain));
