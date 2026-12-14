@@ -31,6 +31,8 @@
  *    the entries, edges and cuts it read to find each edge group's near walls and nearest other
  *    boundary, and the walls it asked about a probe with the edges their winding tests walked.
  *    Every row reads some, since every row draws walls.
+ *  - `openingTagTests`: the obstacle cells and tests the drawing's opening tags made (card RM9.123 (c)),
+ *    over every storey drawn. 0 on a plan that tags no opening, as most rows are.
  *  - `labelChainReads`: the line reads the label placer made of the `dims auto` chain lines and of
  *    a ground surface's own edge lines (`compileWork()`; card SR7.74i), each span the grid hands a
  *    read counted once. Only a ground surface's label is read, so a plan with no labelled ground
@@ -79,6 +81,7 @@ export interface WorkCounts {
   joinerySplitTests: number;
   joineryClassifyReads: number;
   joineryWindingReads: number;
+  openingTagTests: number;
   labelRelocations: number;
   labelChainReads: number;
   labelLeaders: number;
@@ -142,6 +145,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
         joinerySplitTests: 0,
         joineryClassifyReads: 0,
         joineryWindingReads: 0,
+        openingTagTests: 0,
         labelRelocations: 0,
         labelChainReads: 0,
         labelLeaders: 0,
@@ -166,6 +170,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
     joinerySplitTests,
     joineryClassifyReads,
     joineryWindingReads,
+    openingTagTests,
     labelRelocations,
     labelChainReads,
     labelLeaders,
@@ -185,6 +190,7 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
       joinerySplitTests,
       joineryClassifyReads,
       joineryWindingReads,
+      openingTagTests,
       labelRelocations,
       labelChainReads,
       labelLeaders,

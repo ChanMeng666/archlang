@@ -68,6 +68,13 @@ export const edgeBBox = (e: Edge): GridBox => loopBBox([e]);
  * coincident sub-edges into one pair of readings instead of N.
  * ------------------------------------------------------------------------- */
 
+/**
+ * A group's own reading (its offset, its two probes, the sorting and the allocation around them) and an
+ * edge's place in the wall index, each in units of one read: about forty reads' time apiece, measured
+ * over plans of every shape (`test/drawing-meter.test.ts`).
+ */
+const GROUP_WORK = 40;
+
 /** A sub-edge's owner on one side: the thickest wall whose material is there, or `null`. */
 type Owner = JoineryWall | null;
 
@@ -321,15 +328,19 @@ export function classify(
 ): Classified[] {
   let reads = 0;
   let winds = 0;
-  // Each read and winding test is charged to the drawing's meter before it is made (`src/draw-meter.ts`).
+  // The work is charged to the drawing's meter before it is done (`src/draw-meter.ts`), in units of one
+  // read: a wound edge is an eighth of one, and an indexed edge and a group's own reading
+  // ({@link GROUP_WORK}) forty each, so the charge tracks the time whatever the plan's shape.
   const tick = (n: number): void => {
     reads += n;
     chargeDraw(0, n);
   };
   const wind = (n: number): void => {
     winds += n;
-    chargeDraw(0, n);
+    chargeDraw(0, (n + 7) >> 3);
   };
+  const bandSize = (w: JoineryWall): number => w.loops.reduce((n, l) => n + l.length, 0);
+  chargeDraw(0, GROUP_WORK * walls.reduce((n, w) => n + bandSize(w), 0));
   // Spatial index over each wall's BAND EDGES, so the containment question reaches only
   // the walls actually near the point. Indexing the wall's whole bbox instead is what
   // made this the hot loop: a closed ring's band bbox is the WHOLE BUILDING, so every
@@ -369,7 +380,6 @@ export function classify(
   for (const c of cuts) cutIndex.insert(c.bbox, c);
 
   const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
-  const bandSize = (w: JoineryWall): number => w.loops.reduce((n, l) => n + l.length, 0);
 
   /** Group `gi`'s readings, given its offset ceiling, its `dmin` and its candidate walls. */
   const readGroup = (gi: number, cap: number, dmin: number, near: Near): Classified => {
@@ -413,6 +423,7 @@ export function classify(
   let made = 0;
   const size = wallIndex.cellSize;
   groups.forEach((g, gi) => {
+    chargeDraw(0, GROUP_WORK);
     const mid = g.mid;
     const cap = capOf(g);
     // `Math.floor(v / cellSize)` is the index's own cell rule, so this is the cell the scan reads.

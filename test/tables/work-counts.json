@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.123 review 1: joineryClassifyReads also counts each crowded cell's fine query and each edge measured after a box test, and sparse cells are scanned in full again; no other column moves",
+  "_reason": "RM9.123 (c) fix round 1: adds the openingTagTests column (the drawing's opening-tag placement tests); no other count moved, taken on the branch at 104cded6e plus the round's working tree",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -18,6 +18,7 @@
       "joinerySplitTests": 78,
       "joineryClassifyReads": 232,
       "joineryWindingReads": 734,
+      "openingTagTests": 0,
       "labelRelocations": 36,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -36,6 +37,7 @@
       "joinerySplitTests": 346,
       "joineryClassifyReads": 1070,
       "joineryWindingReads": 3487,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -54,6 +56,7 @@
       "joinerySplitTests": 115,
       "joineryClassifyReads": 349,
       "joineryWindingReads": 714,
+      "openingTagTests": 0,
       "labelRelocations": 36,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -72,6 +75,7 @@
       "joinerySplitTests": 369,
       "joineryClassifyReads": 1078,
       "joineryWindingReads": 3186,
+      "openingTagTests": 0,
       "labelRelocations": 163,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -90,6 +94,7 @@
       "joinerySplitTests": 400,
       "joineryClassifyReads": 1262,
       "joineryWindingReads": 3809,
+      "openingTagTests": 1693,
       "labelRelocations": 114,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -108,6 +113,7 @@
       "joinerySplitTests": 805,
       "joineryClassifyReads": 1775,
       "joineryWindingReads": 5071,
+      "openingTagTests": 0,
       "labelRelocations": 154,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -126,6 +132,7 @@
       "joinerySplitTests": 295,
       "joineryClassifyReads": 915,
       "joineryWindingReads": 2703,
+      "openingTagTests": 0,
       "labelRelocations": 88,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -144,6 +151,7 @@
       "joinerySplitTests": 987,
       "joineryClassifyReads": 2196,
       "joineryWindingReads": 6123,
+      "openingTagTests": 0,
       "labelRelocations": 244,
       "labelChainReads": 63,
       "labelLeaders": 0
@@ -162,6 +170,7 @@
       "joinerySplitTests": 712,
       "joineryClassifyReads": 1993,
       "joineryWindingReads": 5192,
+      "openingTagTests": 0,
       "labelRelocations": 136,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -180,6 +189,7 @@
       "joinerySplitTests": 367,
       "joineryClassifyReads": 1060,
       "joineryWindingReads": 2331,
+      "openingTagTests": 0,
       "labelRelocations": 158,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -198,6 +208,7 @@
       "joinerySplitTests": 108,
       "joineryClassifyReads": 273,
       "joineryWindingReads": 875,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -216,6 +227,7 @@
       "joinerySplitTests": 462,
       "joineryClassifyReads": 1412,
       "joineryWindingReads": 5107,
+      "openingTagTests": 0,
       "labelRelocations": 577,
       "labelChainReads": 604,
       "labelLeaders": 0
@@ -234,6 +246,7 @@
       "joinerySplitTests": 180,
       "joineryClassifyReads": 566,
       "joineryWindingReads": 1172,
+      "openingTagTests": 0,
       "labelRelocations": 115,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -252,6 +265,7 @@
       "joinerySplitTests": 433,
       "joineryClassifyReads": 1794,
       "joineryWindingReads": 3768,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -270,6 +284,7 @@
       "joinerySplitTests": 1374,
       "joineryClassifyReads": 3803,
       "joineryWindingReads": 10720,
+      "openingTagTests": 0,
       "labelRelocations": 473,
       "labelChainReads": 4,
       "labelLeaders": 0
@@ -288,6 +303,7 @@
       "joinerySplitTests": 46,
       "joineryClassifyReads": 88,
       "joineryWindingReads": 348,
+      "openingTagTests": 0,
       "labelRelocations": 50,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -306,6 +322,7 @@
       "joinerySplitTests": 267,
       "joineryClassifyReads": 494,
       "joineryWindingReads": 1396,
+      "openingTagTests": 0,
       "labelRelocations": 86,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -324,6 +341,7 @@
       "joinerySplitTests": 202,
       "joineryClassifyReads": 566,
       "joineryWindingReads": 1200,
+      "openingTagTests": 0,
       "labelRelocations": 58,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -342,6 +360,7 @@
       "joinerySplitTests": 995,
       "joineryClassifyReads": 3804,
       "joineryWindingReads": 8593,
+      "openingTagTests": 0,
       "labelRelocations": 99,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -360,6 +379,7 @@
       "joinerySplitTests": 260,
       "joineryClassifyReads": 953,
       "joineryWindingReads": 1932,
+      "openingTagTests": 0,
       "labelRelocations": 100,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -378,6 +398,7 @@
       "joinerySplitTests": 168,
       "joineryClassifyReads": 470,
       "joineryWindingReads": 1343,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -396,6 +417,7 @@
       "joinerySplitTests": 473,
       "joineryClassifyReads": 1341,
       "joineryWindingReads": 3566,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -414,6 +436,7 @@
       "joinerySplitTests": 551,
       "joineryClassifyReads": 1609,
       "joineryWindingReads": 4984,
+      "openingTagTests": 0,
       "labelRelocations": 55,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -432,6 +455,7 @@
       "joinerySplitTests": 46,
       "joineryClassifyReads": 88,
       "joineryWindingReads": 352,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -450,6 +474,7 @@
       "joinerySplitTests": 278,
       "joineryClassifyReads": 436,
       "joineryWindingReads": 1344,
+      "openingTagTests": 0,
       "labelRelocations": 108,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -468,6 +493,7 @@
       "joinerySplitTests": 405,
       "joineryClassifyReads": 1187,
       "joineryWindingReads": 3554,
+      "openingTagTests": 1728,
       "labelRelocations": 116,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -486,6 +512,7 @@
       "joinerySplitTests": 301,
       "joineryClassifyReads": 594,
       "joineryWindingReads": 1738,
+      "openingTagTests": 0,
       "labelRelocations": 36,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -504,6 +531,7 @@
       "joinerySplitTests": 296,
       "joineryClassifyReads": 898,
       "joineryWindingReads": 2538,
+      "openingTagTests": 0,
       "labelRelocations": 16,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -522,6 +550,7 @@
       "joinerySplitTests": 106,
       "joineryClassifyReads": 361,
       "joineryWindingReads": 1163,
+      "openingTagTests": 613,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -540,6 +569,7 @@
       "joinerySplitTests": 179,
       "joineryClassifyReads": 513,
       "joineryWindingReads": 1506,
+      "openingTagTests": 0,
       "labelRelocations": 36,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -558,6 +588,7 @@
       "joinerySplitTests": 1068,
       "joineryClassifyReads": 3140,
       "joineryWindingReads": 8834,
+      "openingTagTests": 0,
       "labelRelocations": 44,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -576,6 +607,7 @@
       "joinerySplitTests": 81,
       "joineryClassifyReads": 231,
       "joineryWindingReads": 788,
+      "openingTagTests": 0,
       "labelRelocations": 36,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -594,6 +626,7 @@
       "joinerySplitTests": 233,
       "joineryClassifyReads": 530,
       "joineryWindingReads": 1625,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -612,6 +645,7 @@
       "joinerySplitTests": 473,
       "joineryClassifyReads": 1435,
       "joineryWindingReads": 4327,
+      "openingTagTests": 0,
       "labelRelocations": 144,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -630,6 +664,7 @@
       "joinerySplitTests": 637,
       "joineryClassifyReads": 2035,
       "joineryWindingReads": 5822,
+      "openingTagTests": 0,
       "labelRelocations": 84,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -648,6 +683,7 @@
       "joinerySplitTests": 154,
       "joineryClassifyReads": 429,
       "joineryWindingReads": 1462,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -666,6 +702,7 @@
       "joinerySplitTests": 311,
       "joineryClassifyReads": 668,
       "joineryWindingReads": 1845,
+      "openingTagTests": 0,
       "labelRelocations": 57,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -684,6 +721,7 @@
       "joinerySplitTests": 249,
       "joineryClassifyReads": 777,
       "joineryWindingReads": 2321,
+      "openingTagTests": 0,
       "labelRelocations": 179,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -702,6 +740,7 @@
       "joinerySplitTests": 4800,
       "joineryClassifyReads": 16200,
       "joineryWindingReads": 36800,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -720,6 +759,7 @@
       "joinerySplitTests": 7600,
       "joineryClassifyReads": 25300,
       "joineryWindingReads": 59200,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0
@@ -738,6 +778,7 @@
       "joinerySplitTests": 18,
       "joineryClassifyReads": 40,
       "joineryWindingReads": 160,
+      "openingTagTests": 0,
       "labelRelocations": 0,
       "labelChainReads": 0,
       "labelLeaders": 0

@@ -25,7 +25,7 @@ import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
 import { offerScene } from "./scene-memo.js";
 import { drawBudgetDiagnostic } from "./draw-budget.js";
-import { MAX_JOINERY_READS, MAX_TAG_TESTS, meterDraw } from "./draw-meter.js";
+import { drawStorey, MAX_JOINERY_WORK, MAX_TAG_TESTS, meterDraw } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
 import { toIso } from "./view/iso.js";
 import { renderSvg } from "./backends/svg.js";
@@ -182,8 +182,7 @@ export function compileUncachedWithoutErrorCard(
   let svg = "";
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
-  // The storey being drawn, for a crossing of the drawing's meter (`src/draw-meter.ts`).
-  let level: number | undefined;
+  // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
     if (!resolved || errs.length > 0) return;
     if (opts.view) {
@@ -210,7 +209,7 @@ export function compileUncachedWithoutErrorCard(
           ? levelCaptions(resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })))
           : undefined;
       pages = resolved.levels.map((l, i) => {
-        level = l.level;
+        drawStorey(l.level);
         const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderSvg(s, opts), scene: s };
@@ -226,14 +225,14 @@ export function compileUncachedWithoutErrorCard(
   });
   if (work) work.openingTagTests += metered.used[1]!;
   if (metered.signal) {
-    // Work the estimate cannot see crossed its cap while drawing: nothing is drawn or counted.
-    const joinery = metered.signal.count === 0;
+    // Work the estimate cannot see crossed a storey's cap while drawing: nothing is drawn or counted.
+    const { count, level } = metered.signal;
     all.push({
       severity: "error",
-      message: `${joinery ? "Joining the walls" : "Placing the opening tags"} takes more than ${joinery ? MAX_JOINERY_READS : MAX_TAG_TESTS} tests, the most a plan may make; split the plan, or draw fewer ${joinery ? "walls over one another" : "tagged openings"}`,
+      message: `${count ? "Placing the opening tags" : "Joining the walls"}${level === undefined ? "" : ` of level ${level}`} takes more than ${count ? `${MAX_TAG_TESTS} tests` : `${MAX_JOINERY_WORK} units of work`}, the most one storey may take; split the storey, or draw fewer ${count ? "tagged openings" : "walls"} over one another`,
       code: "E_DRAWING_LIMIT",
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
-      ...(level !== undefined ? { level } : {}),
+      ...(level === undefined ? {} : { level }),
     });
     diagnostics = capDiagnostics(all, source.length);
     errs = diagnostics.filter((d) => d.severity === "error");

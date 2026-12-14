@@ -15,6 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { compile } from "../src/index.js";
 import { compileWork } from "../src/pipeline.js";
 import {
   rowProblems,
@@ -43,6 +44,7 @@ const COUNTS: readonly (keyof WorkCounts)[] = [
   "joinerySplitTests",
   "joineryClassifyReads",
   "joineryWindingReads",
+  "openingTagTests",
   "labelRelocations",
   "labelChainReads",
 ];
@@ -185,6 +187,8 @@ suite("the joinery's classification reads stay local (card RM9.123)", () => {
   // every near wall was wound, before the box test that skips a band which cannot hold the probe); the
   // bound 320,000 holds that test. Counts, never time.
   it("N overlapping zig-zags: joineryClassifyReads <= 120,000 and joineryWindingReads <= 320,000 at N = 16", () => {
+    // Drawn whole, so the bounds read real counts: a refused drawing counts nothing (`src/draw-meter.ts`).
+    expect(compile(pile(0), { noCache: true }).diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
     const work = compileWork(pile(0));
     expect(work.joineryClassifyReads, "the classification read nothing").toBeGreaterThan(0);
     expect(work.joineryWindingReads, "no probe was wound").toBeGreaterThan(0);
