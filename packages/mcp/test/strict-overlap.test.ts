@@ -44,6 +44,16 @@ describe("validate strict:true and the room overlap", () => {
     expect(overlapSeverity(plain)).toEqual(["warning"]);
   });
 
+  it("compile strict:true reports the overlap as an error too, as validate does (RM9.124 (6))", async () => {
+    const client = await connect();
+    const strict = await call(client, "compile", { source: OVERLAP, strict: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(overlapSeverity(strict)).toEqual(["error"]);
+    const plain = await call(client, "compile", { source: OVERLAP });
+    expect(plain.ok).toBe(true);
+    expect(overlapSeverity(plain)).toEqual(["warning"]);
+  });
+
   it("still scores taste under strict:true", async () => {
     const client = await connect();
     seen.inputs.length = 0;

@@ -81,7 +81,9 @@ const newerCore = coreNamespace as Partial<
  * typechecks on a core older than it; such a core's overlap keeps its warning label, and `strict`
  * still fails on it, as on any warning.
  */
-type StrictLabel = (diags: Diagnostic[], strict?: boolean) => Diagnostic[];
+type StrictLabel = "strictDiagnostics" extends keyof typeof coreNamespace
+  ? (typeof coreNamespace)["strictDiagnostics"]
+  : (diags: Diagnostic[], strict?: boolean) => Diagnostic[];
 const strictLabel = (coreNamespace as unknown as { strictDiagnostics?: StrictLabel }).strictDiagnostics;
 
 /**
@@ -575,7 +577,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: diags,
         });
       if (a.strict) {
-        const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
+        // As `validate` and the CLI do: a strict run reports `W_ROOM_OVERLAP` as an error.
+        const labelled = strictLabel ? toJson(r.source, strictLabel(diagnostics, true)) : diags;
+        const checked = [...labelled, ...toJsonWithRule(r.source, lint(r.source))];
         if (checked.length) return failed("source", { format, diagnostics: checked });
       }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`

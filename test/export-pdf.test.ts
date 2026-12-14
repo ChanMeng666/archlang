@@ -985,7 +985,7 @@ describe("PDF export", () => {
   // Card RM9.114 (2): at 1:500 the paving, poché and tarmac legend swatches printed as one flat
   // `pocheBase` rectangle each, and every ground surface as its bare tint. An `outdoor` surface's
   // pattern and every legend swatch now draw the SVG's own `<pattern>`, read back as a PDF tiling
-  // pattern; the walls and a room's `floor` keep their stand-ins (above).
+  // pattern; a room's `floor` does too since card RM9.122 (1), and only the walls keep their flat stand-in.
 
   describe("ground and legend patterns are the SVG's own (card RM9.114 (2))", () => {
     const PARKING = readFileSync("test/site-fixtures/parking-1383.arch", "utf8");
@@ -1054,7 +1054,7 @@ describe("PDF export", () => {
       expect(pdfBytes(await toPdf(parking()))).toBe(pdfBytes(pdf));
     });
 
-    /** The SVG knock-out's holes for each masked ground surface: each hole a closed point list. */
+    /** The SVG knock-out's holes for each masked surface (ground or room floor): each hole a closed point list. */
     const svgHoles = (s: Scene): Map<SceneNode, { x: number; y: number }[][]> => {
       const { defs, maskOf } = knockoutMasks(s.nodes, "t");
       const out = new Map<SceneNode, { x: number; y: number }[][]>();

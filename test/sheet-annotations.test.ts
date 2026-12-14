@@ -372,7 +372,7 @@ describe("schedule openings sizes", () => {
     }`;
     const noCodes = (): ReturnType<typeof codesOf> => ({ errors: false, codes: new Map(), profiles: new Map() });
 
-    it("would cross the step budget at the scales finish tries, so the sheet stage stops with E_STEP_LIMIT", () => {
+    it("would cross the step budget at the scales finish tries, so the sheet stage chooses no sheet and notes E_STEP_LIMIT", () => {
       const resolved = resolveAll(parse(crowded).plan!);
       expect(resolved.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       expect(resolved.ir.sheet).toBeUndefined();
@@ -405,6 +405,19 @@ describe("schedule openings sizes", () => {
       ]);
       // A count, never a clock: the same input stops at the same place every time.
       expect(sheetStage(crowded, {}, false, noCodes)).toEqual(first);
+    });
+
+    it("names only what the author left unwritten, at the span of the `scale` they wrote (RM9.124 (3))", () => {
+      const note = (src: string) =>
+        sheetStage(src, {}, false, noCodes).unresolved.find((n) => n.codes?.includes("E_STEP_LIMIT"))!;
+      const at = (src: string, n: { span?: { start: number; end: number } }) => src.slice(n.span!.start, n.span!.end);
+      const neither = note(crowded);
+      expect(neither.reason).toMatch(/`paper` and `scale` were not added$/);
+      expect(neither.span).toBeUndefined();
+      const withScale = crowded.replace("room id=r", "scale 1:500\n      room id=r");
+      const sc = note(withScale);
+      expect(sc.reason).toMatch(/— `paper` was not added$/);
+      expect(at(withScale, sc)).toBe("scale 1:500");
     });
 
     it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {

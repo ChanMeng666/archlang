@@ -1416,7 +1416,7 @@ of the outside face, and `window.measures()` covers it. The page margin absorbs 
 ### D.5 · A hatch's `origin`/`zoom` is honoured by SVG only — `todo`
 
 `toDxf` writes a `HATCH` from the material, scale and angle and drops `origin` and `zoom`
-(`src/export/dxf.ts`); PDF fills every hatch with the solid poché base, so neither applies there.
+(`src/export/dxf.ts`); PDF draws a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>`, and fills only the walls with the solid poché base.
 Re-run: `examples/garden-house.arch -f dxf` carries the legend and 23 `HATCH` entities on level 1,
 so its ground swatches tile from the drawing origin at full size, the framing the SVG swatch was
 moved off. A plugin's hatch with an `origin` is affected the same way.

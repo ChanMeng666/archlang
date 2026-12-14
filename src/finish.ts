@@ -356,14 +356,24 @@ interface Measured {
   multiStorey: boolean;
 }
 
-/** The `paper` note of a sheet stage whose fit search {@link Measured.limited} stopped: a fresh object per call. */
-const tagLimitNote = (): FinishNote => ({
-  stage: "sheet",
-  statement: "paper",
-  codes: ["E_STEP_LIMIT"],
-  reason:
-    "placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet was chosen — `paper` and `scale` were not added",
-});
+/**
+ * The `paper` note of a sheet stage whose fit search {@link Measured.limited} stopped: a fresh object
+ * per call. It names only what the author left unwritten, and points at the author's `paper`, else
+ * their `scale`, when there is one.
+ */
+const tagLimitNote = (plan: Pick<PlanNode, "paper" | "scale" | "paperSpan" | "scaleSpan">): FinishNote => {
+  const missing = [...(plan.paper ? [] : ["`paper`"]), ...(plan.scale !== undefined ? [] : ["`scale`"])];
+  const span = plan.paperSpan ?? plan.scaleSpan;
+  const added =
+    missing.length === 0 ? "nothing was added" : `${missing.join(" and ")} ${missing.length === 1 ? "was" : "were"} not added`;
+  return {
+    stage: "sheet",
+    statement: "paper",
+    codes: ["E_STEP_LIMIT"],
+    reason: `placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet was chosen — ${added}`,
+    ...(span ? { span } : {}),
+  };
+};
 
 /**
  * The drawn extents at a denominator, for a plan with `schedule openings sizes`. Each storey's sized
@@ -844,7 +854,7 @@ export function sheetStage(
     paper = undefined;
     denom = undefined;
     operative = authoredDenom ?? undefined;
-    unresolved.push({ ...tagLimitNote(), ...(plan.paperSpan ? { span: plan.paperSpan } : {}) });
+    unresolved.push(tagLimitNote(plan));
   }
   if (denom !== undefined) operative = denom;
 

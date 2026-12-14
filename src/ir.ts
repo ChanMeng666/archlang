@@ -339,6 +339,10 @@ export function resolve(
  * settings, components, imports and plan-global `let`/`set`, but with per-level element
  * namespaces (so `stair` may exist on every floor and mean vertical identity, and auto-ids
  * restart per storey). Levels come back sorted ASCENDING, so the lowest is page 1.
+ *
+ * Its diagnostics are the resolver's own: it cannot see the caller's parse or import errors, so
+ * `W_TERRAIN_MISSES_PLAN` is withheld only for a resolve error. A caller holding parse errors
+ * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain.ts`).
  */
 export function resolveAll(
   ast: PlanNode,
