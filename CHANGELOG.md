@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A room's floor can be straight timber boards set out in real millimetres: `floor boards 240x7000 joint 1 along y origin (1845,0)` (#1323). One seam is drawn per joint, a board centred on the origin, at every paper scale; two rooms with the same field carry the seams on through an opening between them. The SVG and PNG draw the seams, the DXF writes a native `HATCH` with the `LINE` pattern at the board pitch, the native PDF and the 3D preview show the floor as timber, and the legend gets one row per board size, joint and direction. Inside a `place`d component the origin and direction turn and mirror with it. Plan JSON carries the field as the optional `floor_boards`. A measure out of its domain, or a field too fine for one DXF hatch, is the new error `E_FLOOR_BOARDS`. Plans that do not write the form compile, describe and lint byte for byte as before.
 - `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
 - `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` tool's `strict:true`.
 
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: `paper` and `scale` are named in `unresolved` with `E_STEP_LIMIT`, and the other sheet statements are still written.
 - A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
 - The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+- `E_TERRAIN_OVERLAP` names the other triangle by its line and column (`… overlaps the one on line 6, column 41 …`), not by its line alone, so of two `tri` written on one line it says which. The report's span is unchanged. On a plan of several storeys, two pairs whose other triangles share a line no longer read alike, so each is shown, as a single storey already showed them. `archlang ast` gives each `tri` its `col` beside its `line`.
 
 ### Deprecated
 
@@ -25,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
 - The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
-- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return at most 1,002, the first 501 in the order `compile()` shows them and up to 501 more that read differently. `compile()`, `describe()` and `lint()` show exactly what they showed before.
+- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return the first 501 in the order `compile()` shows them, the same first 500 `compile()` shows.
 - Wall joinery reads far less where walls overlap (card RM9.123). To find which wall owns each side of a wall face, the drawing used to read every band edge near that face's midpoint, for every face piece: 200 overlapping 50-point walls compiled in about 200 s. It now reads only the edges that can change the answer, and skips the containment test for a wall whose band provably cannot hold the probe point. The same plan compiles in about 10 s. Every drawing is byte-identical. The internal work counter (`compileWork()` in `src/pipeline.ts`, not a package export) gains `joineryClassifyReads` and `joineryWindingReads`.
 
 ### Fixed

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**179 errors** · **118 warnings**
+**180 errors** · **118 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_FACING_TIE`](#e_facing_tie) | error | Two fronts of the piece point at its `facing` target equally near. |
 | [`E_FACING_TRANSPOSED`](#e_facing_transposed) | error | Facing the target would put the piece's back on its short side. |
 | [`E_FENCE_CURVED`](#e_fence_curved) | error | A fence cannot have a curved (`arc`) edge. |
+| [`E_FLOOR_BOARDS`](#e_floor_boards) | error | Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold. |
 | [`E_FURN_AGAINST`](#e_furn_against) | error | Invalid `against wall` or `against <room>.<edge>` fixture placement. |
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid `clear` depth. |
@@ -970,6 +971,24 @@ fence picket { (0,0) arc (3000,3000) radius 3000 }   # error: curved edge
 
 ```arch static
 fence picket { (0,0) (1000,300) (2000,1000) (2700,2000) (3000,3000) }   # fixed: short straight runs
+```
+
+## E_FLOOR_BOARDS
+
+*error* — Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.
+
+**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.
+
+**Fix.** Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.
+
+```arch static
+room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0
+```
+
+**Fixed.**
+
+```arch static
+room at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y   # fixed: a positive width
 ```
 
 ## E_FURN_AGAINST
@@ -3058,7 +3077,7 @@ site { street south terrain { tri (0,0,0) (2000,0,0) (4000,3000,100) } }   # fix
 
 *error* — Two terrain triangles overlap, or meet at a T-junction.
 
-**Cause.** The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. Each such pair is reported once, on the later `tri`, and the message names the line of the other. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.
+**Cause.** The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. Each such pair is reported once, on the later `tri`, and the message names the other by the line and column its `tri` starts at. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.
 
 **Fix.** Make neighbouring triangles share whole edges: split the edge at the corner that lies on it, or remove the doubled face.
 

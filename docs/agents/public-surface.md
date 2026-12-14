@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 687 exports (235 values, 452 types), 442 flagged (76 values).
+Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -152,6 +152,7 @@ Totals: 687 exports (235 values, 452 types), 442 flagged (76 values).
 | `FURNITURE_ANCHORS` | value | none |
 | `FenceNode` | type | none |
 | `FenceStyle` | type | none |
+| `FloorBoards` | type | none |
 | `FloorClause` | type | none |
 | `ForNode` | type | none |
 | `FurnitureAgainst` | type | none |
