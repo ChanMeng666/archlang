@@ -4,7 +4,7 @@ This design is in English so the reporter can check the measurements against the
 
 ## What to measure
 
-For one room in each state, we still need a dimensioned section. Mark the finished floor, inside wall faces, kneewall, ridge and any floor above. Measure the ceiling lining at two known horizontal positions on each distinct slope, or give its pitch and one measured point. Mark where a flat ceiling meets it. Identify dimensions estimated from photographs. The reported main roof (about 37°) and cross-wing (about 20°, with higher eaves) give the exterior shape but leave the lining depth and the two valleys unresolved.
+For one room in each state, a dimensioned section would settle the open conventions. The owner ruled on 2026-12-14 that the work starts without it, on the defaults in [Measurement conventions](#measurement-conventions); a section, once supplied, is checked against them. Mark the finished floor, inside wall faces, kneewall, ridge and any floor above. Measure the ceiling lining at two known horizontal positions on each distinct slope, or give its pitch and one measured point. Mark where a flat ceiling meets it. Identify dimensions estimated from photographs. The reported main roof (about 37°) and cross-wing (about 20°, with higher eaves) give the exterior shape but leave the lining depth and the two valleys unresolved.
 
 Today `roof polygon` draws the eaves outline. `roof overhang` follows the outer face of a closed wall ring. The core already reports authored height data and can derive clear height from the storey and slab above. A downstream preview may assume a flat slab. Interior measurements need their own evidence. [Roof element](../../../../src/elements/roof.ts) · [Height datum](../../../../src/datum.ts)
 
@@ -29,6 +29,90 @@ Take a 6 m × 4 m room measured between finished faces. The ceiling rises at 45�
 | Ceiling raised 0.50 m | 1.00 m | at wall / 1.00 m | 16 m² | 8 m² | 0 m² | 20 m² |
 
 The central strip grows from 3 m to 4 m wide along the 4 m length. Both middle strips remain 1 m wide. After the lift, the 1 m threshold touches the walls and there is no internal 1 m line. The finished footprint stays at 24 m². The counted gain is 4 m². Check this synthetic pair separately from the reporter's measured room.
+
+### Independent check of the 6 m × 4 m pair
+
+Two methods that share no intermediate numbers. Both use a symmetric ceiling, height `h(d) = h0 + s·d`, where `d` is the horizontal distance from the nearer long wall, `s` is rise over run (1 at 45°), `W` is the 6 m span and `L` the 4 m length.
+
+**Method 1: geometry.** Solve `h(d) = t` for the line position, then add up the strips.
+
+| State | 1 m line at `d` | 2 m line at `d` | From 2 m | 1–2 m (two strips) | Under 1 m (two strips) |
+|---|---:|---:|---|---|---|
+| Existing, `h0` = 0.50 m | (1 − 0.5)/1 = 0.50 m | (2 − 0.5)/1 = 1.50 m | (6 − 2·1.5) × 4 = 12 m² | 2 × (1.5 − 0.5) × 4 = 8 m² | 2 × 0.5 × 4 = 4 m² |
+| Raised, `h0` = 1.00 m | 0 m (at the wall, not internal) | (2 − 1)/1 = 1.00 m | (6 − 2·1.0) × 4 = 16 m² | 2 × (1.0 − 0) × 4 = 8 m² | 0 m² |
+
+**Method 2: closed form.** For a symmetric ceiling with no flat part, `A(t) = L · clamp(W − 2(t − h0)/s, 0, W)`. The three bands are `A(2)`, `A(1) − A(2)` and `F − A(1)` with `F = W·L = 24 m²`.
+
+| State | `A(2)` | `A(1)` | From 2 m | 1–2 m | Under 1 m | Counted `A(2) + ½(A(1) − A(2))` |
+|---|---|---|---:|---:|---:|---:|
+| Existing | 4 · (6 − 2·1.5/1) = 12 | 4 · (6 − 2·0.5/1) = 20 | 12 | 20 − 12 = 8 | 24 − 20 = 4 | 12 + 4 = 16 |
+| Raised | 4 · (6 − 2·1.0/1) = 16 | 4 · (6 − 0) = 24 | 16 | 24 − 16 = 8 | 24 − 24 = 0 | 16 + 4 = 20 |
+
+The two methods agree in every cell, and both match the table above (12/8/4/16 becomes 16/8/0/20 m²). An implementation card may use either method as a test oracle; each is separate from the clip-and-sum the evaluator will run.
+
+## Measurement conventions
+
+These are the defaults RM9.72–RM9.75 build on. The reporter's measured sections have not arrived. On 2026-12-14 the owner ruled that the chain starts without them, so every convention below is a default, not a finding about any real house. **Revisable** marks a choice a measured section could change. German clauses are quoted from the official text (WoFlV §§3–4); DIN 277 is cited only as this document's table above cites it.
+
+| # | Convention | Basis | Revisable |
+|---|---|---|---|
+| C1 | **Finished floor.** Every height is in metres above the top of the finished floor covering of that room (FFL), not the structural slab. A floor build-up is one number per room. | WoFlV §3(1) measures to the front edge of the lining (*Vorderkante der Bekleidung*); this document's "between finished faces" reading. | Yes, if a section shows a build-up that differs between states |
+| C2 | **Inner wall face.** The plan boundary of a room is the finished face of the wall lining. Distances `d` on a ceiling slope run from that face. A wall without a bounding component uses the built edge. | WoFlV §3(1), second and third sentences. | No |
+| C3 | **Kneewall (*Drempel*).** Its height is the vertical distance from FFL to the point where the finished ceiling plane meets the finished inner wall face. It is not the top of the structural kneewall and not the rafter. A low partition or access hatch does not anchor the slope. | Design doc, "What to measure". | Yes |
+| C4 | **Ridge.** The highest line of the finished ceiling lining inside the room, not the exterior ridge. If a flat collar ceiling cuts the slopes, the ridge is not in the room and the flat height is recorded instead. | Design doc, steps 1 and 3. | Yes |
+| C5 | **Slab above.** Where a floor lies above, it bounds the room from below at the underside of its finished ceiling. If that lining is unknown, the structural underside is used and the room is flagged as unlined. | Design doc, step 1 (an intervening floor or flat ceiling can bound the room). | Yes |
+| C6 | **Sloped and flat ceiling meet.** The meeting line is where the sloped plane reaches the flat height, `d = (hc − h0)/s`. A flat patch at exactly 1 m or 2 m is in the upper band. A flat room at exactly 2 m has no internal line. | Design doc, step 3. | No |
+| C7 | **Slope given as two points, or a point and a pitch.** Two points are `(d1, z1)` and `(d2, z2)` on one run, with `d` from C2 and `z` above FFL (C1). One point plus a pitch is `(d1, z1)` and a rise over run, `s`. Degrees convert by `s = tan(angle)`; 45° is `s` = 1. The lining pitch is independent of the roof's exterior pitch unless a build-up is declared. | Design doc, "What to measure" and "Model each surface…". | Yes, for the reporter's cross-wing with its higher eaves |
+| C8 | **Clear height.** At a plan point, `h = z_ceiling − z_floor`: vertical, from FFL up to the lowest finished surface above (C4, C5). It is not measured perpendicular to the slope. | Design doc, step 2. WoFlV §4 says *lichte Höhe* without stating a direction; the vertical reading is this document's default. | Yes |
+| C9 | **Lines and zone areas.** For thresholds `t` of 1.00 m and 2.00 m, the line is where `h = t`; the point at `t` belongs to the upper band. `F` is the horizontal floor area, `A(t)` the horizontal area where `h ≥ t`. Zones are from 2 m (`A(2)`), 1–2 m (`A(1) − A(2)`) and under 1 m (`F − A(1)`). Areas are horizontal projections and stay unrounded until display. | Design doc, steps 2–4. | No |
+| C10 | **Counted area (WoFlV).** For an eligible ordinary room: `A(2)` at 100 %, the 1–2 m zone at 50 %, under 1 m not counted. Deductions under §3(3) (stairs, chimneys, niches) come first and are out of scope here. | WoFlV §4 Nr. 1–2. Weights for winter gardens and balconies (§4 Nr. 3–4) are not used. | No, unless the owner names another profile |
+
+Nothing in this table adds a rule beyond the design doc and the two German clauses. Where the design doc was silent (C1, C2, C5 reading) the choice follows the WoFlV text.
+
+## A constructed reference section
+
+**This room is constructed, not measured.** It is plausible but describes no real house, and it must never be cited as evidence about the reporter's. It exists so RM9.72–RM9.75 have a second hand-checkable pair that includes a flat ceiling, which the 6 m × 4 m pair lacks.
+
+An attic room with a symmetric ceiling, before and after a renovation that raises the kneewall and the collar ceiling.
+
+| Item | Before | After |
+|---|---|---|
+| Attic FFL above ground-floor FFL | +5.40 m | +5.40 m (unchanged) |
+| Room width `W` between inner faces, across the ridge | 5.00 m | 5.00 m |
+| Room length `L`, along the ridge | 4.50 m | 4.50 m |
+| Kneewall height `h0` (C3) | 0.80 m | 1.10 m |
+| Lining slope `s` (C7) | 0.75 (36.87°) | 0.75 (36.87°) |
+| Slope as two points `(d, z)` | (0, 0.80) and (2.00, 2.30) | (0, 1.10) and (1.8333, 2.50) |
+| Flat collar ceiling `hc` (C4) | 2.30 m | 2.50 m |
+| Floor above | none | none |
+
+The collar is flat between the two meeting lines (C6): before, `d = (2.30 − 0.80)/0.75 = 2.00 m`, so the flat part is 5.00 − 4.00 = 1.00 m wide; after, `d = (2.50 − 1.10)/0.75 = 1.8333 m` and the flat part is 5.00 − 3.6667 = 1.3333 m wide. Positions below are measured across the width from the west inner face, `x` in 0 to 5.00 m (east face at 5.00 m); every line runs the 4.50 m length and is mirrored about `x` = 2.50 m.
+
+**Line positions.** `d = (t − h0)/s`.
+
+| Line | Before | After |
+|---|---|---|
+| 1 m | `d` = 0.2/0.75 = 0.2667 m; `x` = 0.2667 and 4.7333 | none: `h0` = 1.10 m is above 1 m everywhere |
+| 2 m | `d` = 1.2/0.75 = 1.60 m; `x` = 1.60 and 3.40 | `d` = 0.9/0.75 = 1.20 m; `x` = 1.20 and 3.80 |
+| Slope meets flat ceiling | `x` = 2.00 and 3.00 | `x` = 1.8333 and 3.1667 |
+
+Neither collar height is exactly 2 m, so no flat patch sits on a threshold.
+
+**Zone areas by geometry** (strips × `L` = 4.50 m). `F` = 5.00 × 4.50 = 22.50 m².
+
+| Zone | Before | After |
+|---|---|---|
+| From 2 m | (3.40 − 1.60) × 4.5 = 1.80 × 4.5 = 8.10 m² | (3.80 − 1.20) × 4.5 = 2.60 × 4.5 = 11.70 m² |
+| 1–2 m | 2 × (1.60 − 0.2667) × 4.5 = 2 × 1.3333 × 4.5 = 12.00 m² | 2 × 1.20 × 4.5 = 10.80 m² |
+| Under 1 m | 2 × 0.2667 × 4.5 = 2.40 m² | 0 m² |
+| Sum | 22.50 m² | 22.50 m² |
+| Counted (C10) | 8.10 + ½ × 12.00 = 14.10 m² | 11.70 + ½ × 10.80 = 17.10 m² |
+
+**Cross-check by the closed form** `A(t) = L · (W − 2(t − h0)/s)` (valid while `t` ≤ the flat height): before, `A(2)` = 4.5 × (5 − 3.2) = 8.10 and `A(1)` = 4.5 × (5 − 0.5333) = 20.10, so the zones are 8.10, 12.00 and 2.40. After, `A(2)` = 4.5 × (5 − 2.4) = 11.70 and `A(1)` = `F` (since `t` ≤ `h0`), so the zones are 11.70, 10.80 and 0. The counted gain is 3.00 m².
+
+## Slot for the reporter's measured section
+
+When the reporter supplies a dimensioned section of one room in each state (the "What to measure" list), RM9.71 resumes: check it against C1–C10 and the two pairs above before RM9.72 is accepted. Specifically, derive its line positions and zone areas by both methods, list each convention it contradicts, and note which dimensions came from photographs. A contradicted convention marked **Revisable** is updated here and in the cards that cite it; one marked **No** goes to the owner. Measured results go in a new subsection after this one and never replace the constructed section. Until then no card waits on this slot.
 
 ## Measurement basis
 
