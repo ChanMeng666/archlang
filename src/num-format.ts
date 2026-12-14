@@ -81,12 +81,18 @@ export function fmtTenthsOf2dp(n: number): string {
 }
 
 /** A positive opening width in mm, printed in cm to two decimals. The hundredths
- * digit of the mm value decides the tie before unit conversion or rounding. */
+ * digit of the mm value decides the tie before unit conversion or rounding. A width
+ * under 0.05 mm, which would round to `0`, prints as {@link WIDTH_CM_FLOOR}: a drawn
+ * figure never says a real opening has no width. */
 export function fmtWidthCm(mm: number): string {
   const [whole, fraction = ""] = plainDigits(mm).split(".");
   const tenths = Number(whole) * 10 + Number(fraction[0] ?? 0);
-  return String((tenths + Number((fraction[1] ?? "0") >= "5")) / 100);
+  const hundredthsCm = tenths + Number((fraction[1] ?? "0") >= "5");
+  return hundredthsCm === 0 ? WIDTH_CM_FLOOR : String(hundredthsCm / 100);
 }
+
+/** What {@link fmtWidthCm} prints for a width below its resolution: under 0.01 cm. */
+export const WIDTH_CM_FLOOR = "<0.01";
 
 /**
  * The decimal mark a DRAWN number is printed with: `.` unless the plan's `sheet text` says `decimal ","`.

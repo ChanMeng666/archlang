@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
 - `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` tool's `strict:true`.
 
+### Fixed
+
+- `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: `paper` and `scale` are named in `unresolved` with `E_STEP_LIMIT`, and the other sheet statements are still written.
+- A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
+- The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+
+### Deprecated
+
+- `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
 ### Changed
 
 - Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.

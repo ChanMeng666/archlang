@@ -3477,7 +3477,8 @@ widths in mm. The tag converts the resolved width to cm and rounds the binary va
 at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
 prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
 Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
-`91.4`, or `91,4` on a sheet with `decimal ","`. On paper, the fit reserves the frame at its
+`91.4`, or `91,4` on a sheet with `decimal ","`. A width under 0.05 mm, which would round
+to `0`, prints `<0.01`. On paper, the fit reserves the frame at its
 wall-relative position. A tag can move around other ink within the same outward reach.
 
 A tag's position comes from the opening's own wall: a window's first place is just inside,
@@ -4656,7 +4657,10 @@ two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only 
 note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
-chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. Nothing is
+chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
+with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
+step budget. If that crosses it, no sheet is chosen: `paper` and `scale` are named in
+`unresolved` with `E_STEP_LIMIT`, and the rest are still written. Nothing is
 changed only when no statement passes on its own. Running it twice changes nothing the second
 time. Like `archlang fix` it
 rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `--backup` and
