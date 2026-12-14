@@ -98,7 +98,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // vocabulary cards (`docs/plans/product-roadmap/cards.md`), so the next form still pays by
     // cuts or names its cost in a raise.
     // RM9.69 (29,995 → 29,705) folded the placement advice into Elements and removed
-    // the duplicate `suggest` row, freeing room for RM9.68.
+    // the duplicate `suggest` row, freeing room for RM9.68, which spent it on the room line's
+    // `floor boards` form and lifted the reserve it held.
     // The second trim (29,834 → 29,197) kept CLI summaries for the authoring loop plus `watch` and
     // `import` only: every other command is named on one line, its summary served on demand by
     // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
@@ -174,12 +175,5 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(() => assertNoStrayFence("x\nsee ```arch here\n")).toThrow(/outside any fence/);
     expect(() => assertNoStrayFence("```text\na\n")).toThrow(/never closes/);
     expect(() => assertNoStrayFence("```text\na\n```\n")).not.toThrow();
-  });
-
-  it("reserves at least 150 UTF-16 units for RM9.68", () => {
-    const spec = renderLlmSpec(exampleSources());
-    // RM9.68 (`floor boards`, #1323, RM-D180) owns this reserve. Only RM9.68 may lift
-    // this tighter bound. The strict 30,000-unit cap above still applies.
-    expect(spec.length).toBeLessThanOrEqual(30_000 - 1 - 150);
   });
 });

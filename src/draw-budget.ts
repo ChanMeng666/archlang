@@ -46,7 +46,7 @@ import {
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
-import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
 import { groundMaterialsUsed } from "./elements/outdoor.js";
 import { DEFAULT_THEME } from "./theme.js";
@@ -150,6 +150,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         PLAIN_SHEET_TEXT,
         hatched.length < standing.length,
         all,
+        boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
       ),
       all,
     );
