@@ -63,7 +63,7 @@ import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { PathEdge, PathLoop, ScenePrim } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
-import { GridIndex } from "./grid-index.js";
+import { GridIndex, MAX_CELLS_PER_BOX } from "./grid-index.js";
 import {
   type Edge,
   type EdgeLoop,
@@ -472,8 +472,22 @@ function bandContains(w: JoineryWall, p: Point): boolean {
 const byOwnership = (a: JoineryWall, b: JoineryWall): number => b.thickness - a.thickness || a.index - b.index;
 
 /**
+ * The walls a probe point may belong to, as {@link ownerAt} and {@link faceAt} ask them: `walls`
+ * thickest-first ({@link byOwnership}), and `covers(i, p)`, whether `walls[i]` is one of the
+ * walls NEAR the group's midpoint (some band edge of it within its reach) AND its band contains
+ * `p`. Those are the two filters the classification always applied, one after the other: a wall
+ * list built from the near walls, then a winding test. `covers` applies them lazily and in the
+ * order that skips the most work (see `joinWalls`), and both are pure, so asking them in another
+ * order cannot change an answer.
+ */
+interface Near {
+  walls: readonly JoineryWall[];
+  covers: (i: number, p: Point) => boolean;
+}
+
+/**
  * The wall a point belongs to, or `null` when it is in open air or inside an opening.
- * `wallsNear` arrives thickest-first, so the FIRST band that covers the point is the
+ * `near.walls` arrives thickest-first, so the FIRST band that covers the point is the
  * answer and the rest need no winding test — which matters, because the winding walk is
  * this layer's hottest loop.
  *
@@ -482,14 +496,17 @@ const byOwnership = (a: JoineryWall, b: JoineryWall): number => b.thickness - a.
  * out of the index's cells: a cut met in two cells is asked twice and answers the same,
  * and the order they come in cannot change an "any". (That walk used to go through
  * `queryBox`, which builds a `Set` and an array per probe only to de-duplicate them.)
+ * Each cut edge wound is counted into `work.joineryWindingReads` when a counter is given.
  */
-function ownerAt(p: Point, wallsNear: readonly JoineryWall[], cuts: GridIndex<JoineryCut>): Owner {
+function ownerAt(p: Point, near: Near, cuts: GridIndex<JoineryCut>, work: CompileWork | undefined): Owner {
   let inCut = false;
   cuts.forEach({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }, (c) => {
-    if (!inCut && loopWinding(c.loop, p) !== 0) inCut = true;
+    if (inCut) return;
+    if (work) work.joineryWindingReads += c.loop.length;
+    if (loopWinding(c.loop, p) !== 0) inCut = true;
   });
   if (inCut) return null;
-  for (const w of wallsNear) if (bandContains(w, p)) return w;
+  for (let i = 0; i < near.walls.length; i++) if (near.covers(i, p)) return near.walls[i]!;
   return null;
 }
 
@@ -600,6 +617,401 @@ export function groupEdges(edges: readonly Edge[], key: KeyOf): EdgeGroup[] {
     }
   }
   return groups;
+}
+
+/**
+ * A box no point that the classification measures or winds on some edges lies outside, and the
+ * `slack` every test against it adds; `null` when a coordinate is not finite, and such a box
+ * never prunes anything.
+ *
+ * An ARC counts as its whole circle plus its two ends. `distPointToArc` and the winding test
+ * both read points of the circle that the arc's own extremes need not bound: an interned end
+ * sits up to `SNAP_MM` off the circle, so the sweep they measure from is not quite the one the
+ * ends span. The slack covers the floating-point error of what is compared with the box:
+ * `SNAP_MM`, plus a millionth of the magnitudes involved, which is far above both the rounding
+ * of a distance or a ray crossing at any coordinate and the square-root error of an arc's ray
+ * crossing near its tangent (about `r · 3e-8`).
+ */
+interface Reach extends GridBox {
+  slack: number;
+}
+
+/** The {@link Reach} of some edges. */
+function reachBox(edges: readonly Edge[]): Reach | null {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let size = 0;
+  // `Math.min`/`Math.max`, not a comparison: they carry a NaN through, and a NaN box is `null`.
+  const take = (x: number, y: number): void => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+  for (const e of edges) {
+    if (e.t === "line") {
+      take(e.a.x, e.a.y);
+      take(e.b.x, e.b.y);
+      continue;
+    }
+    const { center: c, a, b } = e.arc;
+    const r = Math.abs(e.arc.r);
+    take(c.x - r, c.y - r);
+    take(c.x + r, c.y + r);
+    take(a.x, a.y);
+    take(b.x, b.y);
+    size = Math.max(size, r);
+  }
+  if (!(Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY))) return null;
+  size += Math.max(-minX, -minY, maxX, maxY, 0);
+  return { minX, minY, maxX, maxY, slack: SNAP_MM + 1e-6 * size };
+}
+
+/** The union of some {@link Reach}es; `null` when one is. */
+function unionReach(boxes: readonly (Reach | null)[]): Reach | null {
+  const out = { ...boxes[0]! };
+  for (const b of boxes) {
+    if (b === null) return null;
+    out.minX = Math.min(out.minX, b.minX);
+    out.minY = Math.min(out.minY, b.minY);
+    out.maxX = Math.max(out.maxX, b.maxX);
+    out.maxY = Math.max(out.maxY, b.maxY);
+    out.slack = Math.max(out.slack, b.slack);
+  }
+  return out;
+}
+
+/** The slack a test of `p` against `b` adds: the box's own, plus a millionth of `p`'s magnitude. */
+const slackAt = (b: Reach, p: Point): number => b.slack + 1e-6 * (Math.abs(p.x) + Math.abs(p.y));
+
+/**
+ * PROVABLY every edge in `b` is more than `r` from `p`: some axis gap to the box exceeds `r` plus
+ * the slack, and an edge lies inside its box. False whenever anything is NaN, so a NaN is read.
+ */
+function far(b: Reach | null, p: Point, r: number): boolean {
+  if (b === null) return false;
+  const s = r + slackAt(b, p);
+  return b.minX - p.x > s || p.x - b.maxX > s || b.minY - p.y > s || p.y - b.maxY > s;
+}
+
+/**
+ * PROVABLY a winding test of `p` against the loops in `b` counts 0 (`loopWinding`, which casts a
+ * `+x` ray): `p` lies above or below every edge, so no edge straddles the ray's line (a straight
+ * edge's test compares the very coordinates the box was built from), or right of every edge, so
+ * no crossing lies on the ray. Left of the box is NOT read: the crossings there cancel only as a
+ * whole loop, and a skipped near-tangent arc crossing could break that.
+ */
+function cannotWind(b: Reach | null, p: Point): boolean {
+  if (b === null) return false;
+  const s = slackAt(b, p);
+  return p.y < b.minY - s || p.y > b.maxY + s || p.x > b.maxX + s;
+}
+
+/**
+ * Cell size for the fine index behind `dmin` ({@link classify}): {@link pointCell}'s, doubled until the
+ * boxes occupy at most {@link FINE_CELLS_PER_BOX} cells each on average, counted as `GridIndex.insert`
+ * buckets them. The queries are points, so the finest cell is best, but a band's tiny bevel pieces can
+ * make the median so small that each long face lands in thousands of cells; the cap keeps building the
+ * index linear in the edges. Each doubling is one pass over the boxes, and the doubling ends at the
+ * latest once the largest box spans two cells a side.
+ */
+function fineCell(boxes: readonly GridBox[]): number {
+  let cell = pointCell(boxes);
+  for (;;) {
+    let total = 0;
+    for (const b of boxes) {
+      const cols = Math.floor(b.maxX / cell) - Math.floor(b.minX / cell) + 1;
+      const rows = Math.floor(b.maxY / cell) - Math.floor(b.minY / cell) + 1;
+      total += Math.min(cols * rows, MAX_CELLS_PER_BOX);
+    }
+    if (!(total > FINE_CELLS_PER_BOX * boxes.length)) return cell;
+    cell *= 2;
+  }
+}
+
+/** The average cells per box {@link fineCell} allows. */
+const FINE_CELLS_PER_BOX = 8;
+
+/**
+ * Phase 2 itself: each edge group's two readings (see the phase header), and a face for each when
+ * `faces` is given. `walls` and `cuts` come sorted by `index`.
+ *
+ * ## What a group reads, and what it may skip (card RM9.123)
+ *
+ * A group reads two things off the wall index's CELL that holds its midpoint (`wallIndex`, whose
+ * boxes are each band edge's box grown by the wall's reach): the walls NEAR the midpoint (a band
+ * edge of the wall within its reach, the candidates a probe may belong to), and `dmin`, the nearest
+ * boundary at least `SNAP_MM` away, of which only `min(cap, dmin / 2)` is ever used. Reading every
+ * entry of the cell for both was sub-edges x band-edges when bands overlap: a cell of 200 overlapping
+ * walls handed each group all of their 20,000 edges. Each read is now asked only where it can matter,
+ * and every skip is PROVEN not to change the answer:
+ *
+ *  - `dmin` changes the result only through an edge nearer than `2 · cap`, so it reads only the cell's
+ *    entries a second, fine index (each edge's own {@link reachBox}) puts within that, and the cuts
+ *    whose box comes that near. Restricted to the cell's own entries (`inCell`), so the set it could
+ *    read is still the cell's, as before.
+ *  - A probe asks the cell's walls in the same order (thickest first), and a wall can be its owner only
+ *    if its band contains the probe ({@link cannotWind} rules most out with no read) and it is near the
+ *    midpoint: asked once per group and wall, reading the wall's entries in the cell only until one is
+ *    within reach, and skipping the entries (and whole walls) whose box is beyond it.
+ *
+ * So the walls a probe could pick and the offset it is read at are the ones the full scan produced,
+ * and the output is byte-identical (`test/joinery-classify.test.ts` holds this against the full scan).
+ * The work is counted (`src/compile-work.ts`): into `work.joineryClassifyReads` each entry a cell hands
+ * over, each edge the fine index or a near-test hands over (read or pruned), each cut asked and each cut
+ * edge measured; into `work.joineryWindingReads` each wall asked about a probe and each edge a winding
+ * test walks (`ownerAt` adds the cut edges it winds).
+ *
+ * Two walls that share an `index` share a slot, and the full scan kept the first one met; reading
+ * lazily cannot tell which that was, so such an input (no caller makes one) takes the full scan.
+ */
+function classify(
+  groups: readonly EdgeGroup[],
+  walls: readonly JoineryWall[],
+  cuts: readonly JoineryCut[],
+  faces: readonly string[] | undefined,
+  work: CompileWork | undefined,
+  offsets?: number[],
+): Classified[] {
+  let reads = 0;
+  let winds = 0;
+  // Spatial index over each wall's BAND EDGES, so the containment question reaches only
+  // the walls actually near the point. Indexing the wall's whole bbox instead is what
+  // made this the hot loop: a closed ring's band bbox is the WHOLE BUILDING, so every
+  // midpoint wound every wall in the plan.
+  const reachOf = (w: JoineryWall): number => (w.thickness / 2) * REACH_FACTOR;
+  const edgeBoxes: GridBox[] = [];
+  const entries: Array<{ wall: JoineryWall; edge: Edge; reach: number; slot: number }> = [];
+  // One SLOT per distinct wall `index`, so a group can de-duplicate candidate walls by
+  // index with a stamp array instead of a `Set` per group. Keyed by the index VALUE, as the
+  // `Set` was, so two walls that shared an index would still collapse to the first one met.
+  const slotOf = new Map<number, number>();
+  for (const w of walls) {
+    const reach = reachOf(w);
+    let slot = slotOf.get(w.index);
+    if (slot === undefined) {
+      slot = slotOf.size;
+      slotOf.set(w.index, slot);
+    }
+    for (const l of w.loops) {
+      for (const e of l) {
+        const b = edgeBBox(e);
+        // Grown by the offset ceiling too: a wall that covers the PROBE must be a
+        // candidate, and the probe sits up to `SNAP_MM * 4` off the midpoint queried.
+        const g = reach + SNAP_MM * 4;
+        const box = { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
+        edgeBoxes.push(box);
+        entries.push({ wall: w, edge: e, reach: g, slot });
+      }
+    }
+  }
+  // Sized by `pointCell`, because the queries here are single POINTS: a fine cell keeps
+  // the candidate list per probe short, and the distance test that follows is what stops
+  // a winding walk. Coarsening it to `spanCell` was measured and is 50% slower overall.
+  const wallIndex = new GridIndex<number>(pointCell(edgeBoxes));
+  for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
+  const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)));
+  for (const c of cuts) cutIndex.insert(c.bbox, c);
+
+  const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
+  const bandSize = (w: JoineryWall): number => w.loops.reduce((n, l) => n + l.length, 0);
+
+  /** Group `gi`'s readings, given its offset ceiling, its `dmin` and its candidate walls. */
+  const readGroup = (gi: number, cap: number, dmin: number, near: Near): Classified => {
+    const g = groups[gi]!;
+    // A floor keeps a pathologically close neighbour from collapsing the step to zero.
+    const d = Math.max(Math.min(cap, dmin / 2), 1e-9);
+    if (offsets) offsets[gi] = d;
+    const n = perp(edgeTangentAt(g.rep, g.mid));
+    const read = (sign: 1 | -1): Owner => {
+      const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
+      return ownerAt(p, near, cutIndex, work);
+    };
+    const plus = read(1);
+    const minus = read(-1);
+    if (!faces) return { edge: g.rep, plus, minus };
+    // A split also asks which FACE the solid on each side belongs to (`faceAt`), at the
+    // very probe point the owner was read at.
+    const face = (sign: 1 | -1, owner: Owner): string | undefined => {
+      const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
+      return faceAt(p, owner, near, faces);
+    };
+    return { edge: g.rep, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus) };
+  };
+
+  /**
+   * The ceiling is deliberately SMALL - four times the interner's own fusing distance,
+   * or a quarter of the edge if that is smaller. It does not need to be the largest
+   * safe step, only a safe one, and a large ceiling makes the search box large too.
+   */
+  const capOf = (g: EdgeGroup): number => {
+    let cap = Math.min(edgeLength(g.rep) / 4, SNAP_MM * 4);
+    if (g.rep.t === "arc") cap = Math.min(cap, g.rep.arc.r / 4);
+    return cap;
+  };
+
+  const out = new Array<Classified>(groups.length);
+  if (slotOf.size !== walls.length) {
+    // The full scan, kept for walls that share an index (see above).
+    const seen = new Int32Array(slotOf.size).fill(-1);
+    groups.forEach((g, gi) => {
+      const mid = g.mid;
+      const near: JoineryWall[] = [];
+      let dmin = Number.POSITIVE_INFINITY;
+      wallIndex.forEach(pointBox(mid), (i) => {
+        const en = entries[i]!;
+        reads++;
+        const d = edgeDist(mid, en.edge);
+        if (d >= SNAP_MM && d < dmin) dmin = d;
+        if (d > en.reach || seen[en.slot] === gi) return;
+        seen[en.slot] = gi;
+        near.push(en.wall);
+      });
+      cutIndex.forEach(pointBox(mid), (c) => {
+        reads += 1 + c.loop.length;
+        for (const e of c.loop) {
+          const d = edgeDist(mid, e);
+          if (d >= SNAP_MM && d < dmin) dmin = d;
+        }
+      });
+      near.sort(byOwnership);
+      const covers = (i: number, p: Point): boolean => {
+        winds += 1 + bandSize(near[i]!);
+        return bandContains(near[i]!, p);
+      };
+      out[gi] = readGroup(gi, capOf(g), dmin, { walls: near, covers });
+    });
+    if (work) {
+      work.joineryClassifyReads += reads;
+      work.joineryWindingReads += winds;
+    }
+    return out;
+  }
+
+  // Indices are distinct, so slot `s` is `walls[s]`.
+  const own = entries.map((en) => reachBox([en.edge]));
+  const bandBoxes = walls.map((w) => reachBox(w.loops.flat()));
+  const bandSizes = walls.map(bandSize);
+  const rank = new Int32Array(walls.length);
+  const owning = [...walls.keys()].sort((a, b) => byOwnership(walls[a]!, walls[b]!));
+  for (let k = 0; k < owning.length; k++) rank[owning[k]!] = k;
+  const cutReach = new Map(cuts.map((c) => [c, reachBox(c.loop)]));
+  // The fine index behind `dmin`: each edge's own box, a non-finite one in every query's answer.
+  const fine = new GridIndex<number>(fineCell(own.filter((b): b is Reach => b !== null)));
+  let fineSlack = 0;
+  own.forEach((b, i) => {
+    fine.insert(b ?? { minX: Number.NaN, minY: Number.NaN, maxX: Number.NaN, maxY: Number.NaN }, i);
+    if (b) fineSlack = Math.max(fineSlack, b.slack);
+  });
+
+  // The groups by the wall-index cell their midpoint is in: a cell is read once for all of them.
+  // `Math.floor(v / cellSize)` is the index's own cell rule, so a cell here is the one it visits.
+  const size = wallIndex.cellSize;
+  const cells = new Map<number, Map<number, number[]>>();
+  groups.forEach((g, gi) => {
+    const cx = Math.floor(g.mid.x / size);
+    const cy = Math.floor(g.mid.y / size);
+    let col = cells.get(cx);
+    if (!col) {
+      col = new Map();
+      cells.set(cx, col);
+    }
+    const list = col.get(cy);
+    if (list) list.push(gi);
+    else col.set(cy, [gi]);
+  });
+
+  const inCell = new Int32Array(entries.length).fill(-1);
+  const slotIn = new Int32Array(walls.length).fill(-1);
+  const slotPos = new Int32Array(walls.length);
+  // `known[s] === stamp` once the current group has asked whether wall `s` is near; `isNear[s]` is the answer.
+  const known = new Int32Array(walls.length).fill(-1);
+  const isNear = new Uint8Array(walls.length);
+  let cell = 0;
+  let stamp = 0;
+  for (const col of cells.values()) {
+    for (const members of col.values()) {
+      cell++;
+      // The entries the full scan read for every group here, in its order: the cell, then overflow.
+      const slots: number[] = [];
+      const lists: number[][] = [];
+      wallIndex.forEach(pointBox(groups[members[0]!]!.mid), (i) => {
+        reads++;
+        inCell[i] = cell;
+        const s = entries[i]!.slot;
+        if (slotIn[s] !== cell) {
+          slotIn[s] = cell;
+          slotPos[s] = slots.length;
+          slots.push(s);
+          lists.push([]);
+        }
+        lists[slotPos[s]!]!.push(i);
+      });
+      // The cell's walls thickest first, the order the full scan sorted its candidates into.
+      const order = slots.map((_, k) => k).sort((a, b) => rank[slots[a]!]! - rank[slots[b]!]!);
+      const cellSlots = order.map((k) => slots[k]!);
+      const cellLists = order.map((k) => lists[k]!);
+      const cellBoxes = cellLists.map((list) => unionReach(list.map((i) => own[i]!)));
+      const cellWalls = cellSlots.map((s) => walls[s]!);
+
+      for (const gi of members) {
+        const g = groups[gi]!;
+        const mid = g.mid;
+        const cap = capOf(g);
+        const r = 2 * cap;
+        const q = stamp++;
+        let dmin = Number.POSITIVE_INFINITY;
+        const s = r + fineSlack + 2e-6 * (Math.abs(mid.x) + Math.abs(mid.y));
+        fine.forEach({ minX: mid.x - s, minY: mid.y - s, maxX: mid.x + s, maxY: mid.y + s }, (i) => {
+          reads++;
+          if (inCell[i] !== cell || far(own[i]!, mid, r)) return;
+          const d = edgeDist(mid, entries[i]!.edge);
+          if (d >= SNAP_MM && d < dmin) dmin = d;
+        });
+        cutIndex.forEach(pointBox(mid), (c) => {
+          reads++;
+          if (far(cutReach.get(c)!, mid, r)) return;
+          reads += c.loop.length;
+          for (const e of c.loop) {
+            const d = edgeDist(mid, e);
+            if (d >= SNAP_MM && d < dmin) dmin = d;
+          }
+        });
+        const covers = (k: number, p: Point): boolean => {
+          winds++;
+          const w = cellSlots[k]!;
+          if (cannotWind(bandBoxes[w]!, p)) return false;
+          if (known[w] !== q) {
+            known[w] = q;
+            isNear[w] = 0;
+            const list = cellLists[k]!;
+            const reach = entries[list[0]!]!.reach;
+            if (!far(cellBoxes[k]!, mid, reach)) {
+              for (const i of list) {
+                reads++;
+                if (far(own[i]!, mid, reach)) continue;
+                if (!(edgeDist(mid, entries[i]!.edge) > reach)) {
+                  isNear[w] = 1;
+                  break;
+                }
+              }
+            }
+          }
+          if (isNear[w] === 0) return false;
+          winds += bandSizes[w]!;
+          return bandContains(walls[w]!, p);
+        };
+        out[gi] = readGroup(gi, cap, dmin, { walls: cellWalls, covers });
+      }
+    }
+  }
+  if (work) {
+    work.joineryClassifyReads += reads;
+    work.joineryWindingReads += winds;
+  }
+  return out;
 }
 
 /* ---------------------------------------------------------------------------
@@ -816,12 +1228,31 @@ function finishLoops(chains: Chain[], key: KeyOf): EdgeLoop[] {
  * ------------------------------------------------------------------------- */
 
 /**
+ * What {@link joinWalls} hands a `trace`: the classification's input and its answer, with the
+ * offset each group's probes were read at. For `test/joinery-classify-oracle.test.ts` only, which
+ * holds it against the full scan it replaced.
+ */
+export interface ClassifyTrace {
+  groups: readonly EdgeGroup[];
+  walls: readonly JoineryWall[];
+  cuts: readonly JoineryCut[];
+  faces: readonly string[] | undefined;
+  classified: ReadonlyArray<{
+    plus: JoineryWall | null;
+    minus: JoineryWall | null;
+    plusFace?: string;
+    minusFace?: string;
+  }>;
+  offsets: readonly number[];
+}
+
+/**
  * Join a set of wall bands into one outline plus one fill region per material group.
  *
  * Pure: no I/O, no clock, no randomness, and no dependence on the ORDER of the `walls`
  * or `cuts` arrays — every decision keys off their `index` fields. See the module header
- * for the four movements. `work`, when given, counts the split phase's candidate pairs
- * (`src/compile-work.ts`); an out-parameter only.
+ * for the four movements. `work`, when given, counts the split phase's candidate pairs and
+ * the classification's reads (`src/compile-work.ts`); an out-parameter only, as is `trace`.
  */
 export function joinWalls(
   walls: readonly JoineryWall[],
@@ -829,6 +1260,7 @@ export function joinWalls(
   groups: readonly string[],
   faces?: readonly string[],
   work?: CompileWork,
+  trace?: (t: ClassifyTrace) => void,
 ): JoineryResult {
   const empty: JoineryResult = { outline: [], fills: groups.map((group) => ({ group, loops: [] })) };
   if (walls.length === 0) return empty;
@@ -898,110 +1330,9 @@ export function joinWalls(
     key,
   );
 
-  // Spatial index over each wall's BAND EDGES, so the containment question reaches only
-  // the walls actually near the point. Indexing the wall's whole bbox instead is what
-  // made this the hot loop: a closed ring's band bbox is the WHOLE BUILDING, so every
-  // midpoint wound every wall in the plan.
-  const reachOf = (w: JoineryWall): number => (w.thickness / 2) * REACH_FACTOR;
-  const edgeBoxes: GridBox[] = [];
-  const entries: Array<{ wall: JoineryWall; edge: Edge; reach: number; slot: number }> = [];
-  // One SLOT per distinct wall `index`, so `contextAt` can de-duplicate candidate walls by
-  // index with a stamp array instead of a `Set` per group. Keyed by the index VALUE, as the
-  // `Set` was, so two walls that shared an index would still collapse to the first one met.
-  const slotOf = new Map<number, number>();
-  for (const w of wallsSorted) {
-    const reach = reachOf(w);
-    let slot = slotOf.get(w.index);
-    if (slot === undefined) {
-      slot = slotOf.size;
-      slotOf.set(w.index, slot);
-    }
-    for (const l of w.loops) {
-      for (const e of l) {
-        const b = edgeBBox(e);
-        // Grown by the offset ceiling too: a wall that covers the PROBE must be a
-        // candidate, and the probe sits up to `SNAP_MM * 4` off the midpoint queried.
-        const g = reach + SNAP_MM * 4;
-        const box = { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
-        edgeBoxes.push(box);
-        entries.push({ wall: w, edge: e, reach: g, slot });
-      }
-    }
-  }
-  // Sized by `pointCell`, because the queries here are single POINTS: a fine cell keeps
-  // the candidate list per probe short, and the distance test that follows is what stops
-  // a winding walk. Coarsening it to `spanCell` was measured and is 50% slower overall.
-  const wallIndex = new GridIndex<number>(pointCell(edgeBoxes));
-  for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
-  const cutIndex = new GridIndex<JoineryCut>(pointCell(cutsSorted.map((c) => c.bbox)));
-  for (const c of cutsSorted) cutIndex.insert(c.bbox, c);
-
-  const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
-
-  /**
-   * Everything a group needs, from ONE index query.
-   *
-   * The candidate walls and the safe offset come out of the same scan because they read
-   * the same thing: the band edges near the midpoint, with their exact distances. Asking
-   * separately cost five queries per group (one for the offset, two per side for walls
-   * and cuts) where one does.
-   *
-   * `dmin` counts only boundaries at least `SNAP_MM` away. Anything nearer is, by this
-   * layer's own resolution, the same curve as the one being classified - which is exactly
-   * what the group's coincident members are - so including it would collapse the offset
-   * to nothing on every ordinary edge.
-   */
-  // `seen[slot] === query` marks a wall already taken by the current `contextAt` call.
-  const seen = new Int32Array(slotOf.size).fill(-1);
-  let query = 0;
-  const contextAt = (mid: Point, cap: number): { walls: JoineryWall[]; dmin: number } => {
-    const stamp = query++;
-    const walls: JoineryWall[] = [];
-    let dmin = Number.POSITIVE_INFINITY;
-    wallIndex.forEach(pointBox(mid), (i) => {
-      const en = entries[i]!;
-      const d = edgeDist(mid, en.edge);
-      if (d >= SNAP_MM && d < dmin) dmin = d;
-      if (d > en.reach || seen[en.slot] === stamp) return;
-      seen[en.slot] = stamp;
-      walls.push(en.wall);
-    });
-    cutIndex.forEach(pointBox(mid), (c) => {
-      for (const e of c.loop) {
-        const d = edgeDist(mid, e);
-        if (d >= SNAP_MM && d < dmin) dmin = d;
-      }
-    });
-    walls.sort(byOwnership);
-    return { walls, dmin: Math.min(cap, dmin / 2) };
-  };
-
-  const classified = edgeGroups.map((g): Classified => {
-    const span = edgeLength(g.rep);
-    // The ceiling is deliberately SMALL - four times the interner's own fusing distance,
-    // or a quarter of the edge if that is smaller. It does not need to be the largest
-    // safe step, only a safe one, and a large ceiling makes the search box large too.
-    let cap = Math.min(span / 4, SNAP_MM * 4);
-    if (g.rep.t === "arc") cap = Math.min(cap, g.rep.arc.r / 4);
-    const ctx = contextAt(g.mid, cap);
-    // A floor keeps a pathologically close neighbour from collapsing the step to zero.
-    const d = Math.max(ctx.dmin, 1e-9);
-    const n = perp(edgeTangentAt(g.rep, g.mid));
-    const read = (sign: 1 | -1): Owner => {
-      const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
-      return ownerAt(p, ctx.walls, cutIndex);
-    };
-    const plus = read(1);
-    const minus = read(-1);
-    if (!faces) return { edge: g.rep, plus, minus };
-    // A split also asks which FACE the solid on each side belongs to (`faceAt`), at the
-    // very probe point the owner was read at.
-    const face = (sign: 1 | -1, owner: Owner): string | undefined => {
-      const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
-      return faceAt(p, owner, ctx.walls, faces);
-    };
-    return { edge: g.rep, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus) };
-  });
+  const offsets: number[] = [];
+  const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work, trace && offsets);
+  trace?.({ groups: edgeGroups, walls: wallsSorted, cuts: cutsSorted, faces, classified, offsets });
 
   // OUTLINE: exactly one side owned. Directed so the solid is on the +perp side, which is
   // the clockwise-positive orientation this codebase uses for "material inside". No
@@ -1078,20 +1409,16 @@ export function joinWalls(
  * reads): it re-files geometry, never redraws it. Precondition: every wall's face is listed
  * (`classifyWallSet` checks it).
  */
-function faceAt(
-  p: Point,
-  owner: Owner,
-  wallsNear: readonly JoineryWall[],
-  faces: readonly string[],
-): string | undefined {
+function faceAt(p: Point, owner: Owner, near: Near, faces: readonly string[]): string | undefined {
   if (owner === null) return undefined;
   const rank = (w: JoineryWall): number => faces.indexOf(w.face ?? "");
   let best = owner;
   let bestRank = rank(owner);
-  for (const w of wallsNear) {
+  for (let i = 0; i < near.walls.length; i++) {
+    const w = near.walls[i]!;
     if (w === owner || w.thickness !== owner.thickness || w.group !== owner.group) continue;
     const r = rank(w);
-    if (r < bestRank && bandContains(w, p)) {
+    if (r < bestRank && near.covers(i, p)) {
       best = w;
       bestRank = r;
     }
@@ -1187,8 +1514,11 @@ export function spanCell(boxes: readonly GridBox[]): number {
  * `max(shorter, longer / 8)` gives a cell on the scale of the geometry's own THICKNESS,
  * so a probe's cell holds only the walls actually near it. The `/ 8` floor keeps a
  * zero-thickness sliver from collapsing the cell to nothing.
+ *
+ * Exported for `test/joinery-classify-oracle.test.ts` only, whose full scan must see the cells the
+ * classification sees.
  */
-function pointCell(boxes: readonly GridBox[]): number {
+export function pointCell(boxes: readonly GridBox[]): number {
   if (boxes.length === 0) return 1;
   const ext = boxes
     .map((b) => {

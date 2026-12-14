@@ -41,6 +41,8 @@ const COUNTS: readonly (keyof WorkCounts)[] = [
   "seatWallTests",
   "hobLandingTests",
   "joinerySplitTests",
+  "joineryClassifyReads",
+  "joineryWindingReads",
   "labelRelocations",
   "labelChainReads",
 ];
@@ -158,6 +160,50 @@ suite("the joinery's split scan stays below all pairs, and linear where nothing 
     expect(work.joinerySplitTests, "the scan measured nothing").toBeGreaterThan(0);
     expect(work.joinerySplitTests).toBeLessThanOrEqual(100 * n * n);
     expect(100 * n * n).toBeLessThan((4 * n * n * (4 * n * n - 1)) / 2);
+  });
+});
+
+suite("the joinery's classification reads stay local (card RM9.123)", () => {
+  // N zig-zag walls a millimetre apart, 100 mm thick, so every band covers every other (the shape
+  // that took 150 s at 200 walls of 50 points): every group's midpoint sits in a cell holding all N
+  // walls' band edges. The full scan read every one of them for every group, 507,904 reads at
+  // N = 16 (16 points each); the pruned classification measured 88,570 (the cells handed over once,
+  // then only the edges the fine index puts near enough to matter), so the bound 100,000 turns red on
+  // a slip back to the full scan. Its probes walked 279,252 walls and edges (393,492 when every near wall was wound,
+  // before the box test that skips a band which cannot hold the probe); the bound 320,000 holds that
+  // test. Counts, never time.
+  it("N overlapping zig-zags: joineryClassifyReads <= 100,000 and joineryWindingReads <= 320,000 at N = 16", () => {
+    const n = 16;
+    const lines = ['plan "Pile" {', "  units mm"];
+    for (let k = 0; k < n; k++) {
+      const points = Array.from({ length: 16 }, (_, i) => `(${i},${k + (i % 2)})`);
+      lines.push(`  wall partition thickness 100 { ${points.join(" ")} }`);
+    }
+    lines.push("}");
+    const work = compileWork(lines.join("\n"));
+    expect(work.joineryClassifyReads, "the classification read nothing").toBeGreaterThan(0);
+    expect(work.joineryWindingReads, "no probe was wound").toBeGreaterThan(0);
+    expect(work.joineryClassifyReads).toBeLessThanOrEqual(100_000);
+    expect(work.joineryWindingReads).toBeLessThanOrEqual(320_000);
+  });
+
+  // The opening cuts are counted too: each cut asked and each cut edge measured, and each cut edge a
+  // probe's winding walks. Measured 24 reads and 28 windings for the bare wall, 212 and 308 with five
+  // windows.
+  it("a wall's openings add to both counts", () => {
+    const plan = (windows: number): string =>
+      [
+        'plan "Cuts" {',
+        "  units mm",
+        "  wall id=w exterior thickness 300 { (0,0) (10000,0) }",
+        ...Array.from({ length: windows }, (_, k) => `  window on w at ${(k + 1) * 1600} width 900`),
+        "}",
+      ].join("\n");
+    const bare = compileWork(plan(0));
+    const cut = compileWork(plan(5));
+    expect(bare.joineryClassifyReads).toBeGreaterThan(0);
+    expect(cut.joineryClassifyReads).toBeGreaterThan(bare.joineryClassifyReads);
+    expect(cut.joineryWindingReads).toBeGreaterThan(bare.joineryWindingReads);
   });
 });
 
