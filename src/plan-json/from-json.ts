@@ -455,6 +455,23 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
   // refused with its path rather than drawn as no pattern (`W_UNKNOWN_MATERIAL`).
   if (r.floor !== undefined && !(isStr(r.floor) && (FLOOR_MATERIALS as readonly string[]).includes(r.floor)))
     val.err(`${path}/floor`, `expected ${enumList(FLOOR_MATERIALS)}`);
+  // Printed as `floor boards <w>x<l> joint <j> along <a> origin (x,y)`: every number checked, the
+  // magnitudes held to their domains, so the emitted clause always reads back.
+  if (r.floor_boards !== undefined) {
+    const b = r.floor_boards;
+    const at = `${path}/floor_boards`;
+    if (r.floor !== undefined) val.err(at, "a room writes one floor: `floor` or `floor_boards`, not both");
+    if (!isObj(b)) val.err(at, "expected an object with width, length, joint, along and origin");
+    else {
+      for (const k of ["width", "length"] as const)
+        if (!(isNum(b[k]) && b[k] > 0)) val.err(`${at}/${k}`, "expected a number above 0");
+      if (!(isNum(b.joint) && b.joint >= 0)) val.err(`${at}/joint`, "expected a number of 0 or more");
+      if (!isNum(b.along)) val.err(`${at}/along`, "expected a number");
+      reqPoint(b.origin, `${at}/origin`, val);
+      for (const k of Object.keys(b))
+        if (!["width", "length", "joint", "along", "origin"].includes(k)) val.err(`${at}/${k}`, "unknown field");
+    }
+  }
 }
 
 /**

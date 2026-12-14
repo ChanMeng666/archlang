@@ -171,6 +171,7 @@ export type {
   FurniturePlacement,
   FurnitureAuthored,
   RRoom,
+  RBoards,
   RDoor,
   WindowCorner,
   RWindow,
