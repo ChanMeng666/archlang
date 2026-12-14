@@ -13,7 +13,7 @@ import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { outdoorScheduleSteps } from "../src/sheet-tables.js";
-import { countWork, outdoorScheduleWork } from "./helpers/outdoor-schedule-work.js";
+import { COUNTED_SLOTS, countWork, outdoorScheduleWork } from "./helpers/outdoor-schedule-work.js";
 
 const WORD = "schedule outdoor";
 /** The same plan with the statement's bytes blanked, so every span and step stays comparable. */
@@ -304,8 +304,10 @@ describe("the table is bounded and counted", () => {
     // RM9.108: the charge resolve() takes (`outdoorScheduleSteps`) and the work counted above stay
     // proportional over a family growing eightfold on each axis. A rewrite whose work outgrows the
     // formula (a scan per zone, per surface, in either direction or by iteration) breaks the upper
-    // bound at the large end; a formula that charges more than is done breaks the lower one.
-    const family: [number, number][] = [
+    // bound at the large end; a formula that charges more than is done breaks the lower one. The last
+    // three add zones that hold nothing: they cost the grouping a pass and nothing else, so they pin
+    // the formula's zone term (without it the charge falls far below the work).
+    const family: [number, number, number?][] = [
       [100, 200],
       [200, 200],
       [100, 400],
@@ -313,9 +315,12 @@ describe("the table is bounded and counted", () => {
       [400, 800],
       [100, 800],
       [800, 800],
+      [100, 200, 800],
+      [100, 200, 3200],
+      [800, 800, 3200],
     ];
-    const ratios = family.map(([zones, faces]) => {
-      const w = outdoorScheduleWork(zones, faces);
+    const ratios = family.map(([zones, faces, empty]) => {
+      const w = outdoorScheduleWork(zones, faces, empty);
       expect(w.rows).toBe(faces);
       expect(w.steps).toBeGreaterThan(0);
       return w.reads / w.steps;
@@ -327,7 +332,7 @@ describe("the table is bounded and counted", () => {
     expect(Math.max(...ratios) / Math.min(...ratios)).toBeLessThan(1.5);
   });
 
-  it("the work counter sees Map, Set and for…of iteration and the backward Array scans", () => {
+  it("the work counter sees Map, Set and for…of iteration, the backward and copying Array scans and Object.keys", () => {
     // Each form, run n times over n items, must count at least n²: the counter cannot miss it.
     // `findLast`/`findLastIndex` are ES2023, past this repo's `lib`, so they are typed here.
     type Backward = {
@@ -335,6 +340,13 @@ describe("the table is bounded and counted", () => {
       findLastIndex(p: (x: number) => boolean): number;
     };
     const back = (a: number[]) => a as unknown as Backward;
+    // Likewise the ES2023 copying methods.
+    type Copying = {
+      toSorted(c: (x: number, y: number) => number): number[];
+      toReversed(): number[];
+      toSpliced(start: number, del: number): number[];
+    };
+    const copying = (a: number[]) => a as unknown as Copying;
     const n = 40;
     const xs = Array.from({ length: n }, (_, i) => i);
     const forms: Record<string, (xs: number[], m: Map<number, number>, s: Set<number>) => number> = {
@@ -394,16 +406,82 @@ describe("the table is bounded and counted", () => {
         for (let i = 0; i < n; i++) k += a.reduceRight((s, x) => s + x, 0);
         return k;
       },
+      slice: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.slice().length;
+        return k;
+      },
+      concat: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.concat([]).length;
+        return k;
+      },
+      join: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.join(",").length;
+        return k;
+      },
+      "sort without a comparator": (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += a.sort().length;
+        return k;
+      },
+      toSorted: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toSorted((x, y) => x - y).length;
+        return k;
+      },
+      toReversed: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toReversed().length;
+        return k;
+      },
+      toSpliced: (a) => {
+        let k = 0;
+        for (let i = 0; i < n; i++) k += copying(a).toSpliced(0, 0).length;
+        return k;
+      },
+      "Object.keys": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.keys(o).length;
+        return k;
+      },
+      "Object.values": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.values(o).length;
+        return k;
+      },
+      "Object.entries": (a) => {
+        const o = Object.fromEntries(a.map((x) => [`k${x}`, x]));
+        let k = 0;
+        for (let i = 0; i < n; i++) k += Object.entries(o).length;
+        return k;
+      },
     };
+    // Node 18 has no `toSorted`/`toReversed`/`toSpliced`: the counter leaves them out there, and so
+    // must the forms (code that runs on it cannot call them).
+    const absent = (name: string) =>
+      !(name in Array.prototype) && ["toSorted", "toReversed", "toSpliced"].includes(name);
+    const before = COUNTED_SLOTS.map((s) => (s.target as Record<string | symbol, unknown>)[s.name]);
     for (const [name, form] of Object.entries(forms)) {
+      if (absent(name)) continue;
       const { reads } = countWork(() => {
         const m = new Map(xs.map((x) => [x, x]));
         const s = new Set(xs);
-        return () => form(xs, m, s);
+        const ys = [...xs]; // a copy per form: `sort` reorders it in place
+        return () => form(ys, m, s);
       });
       expect(reads, name).toBeGreaterThanOrEqual(n * n);
     }
-    // Every patch is undone: the prototypes are their own again.
+    // Every patch is undone: each patched slot holds its own function again, native.
+    expect(COUNTED_SLOTS.length).toBeGreaterThan(30);
+    COUNTED_SLOTS.forEach((s, i) => {
+      const now = (s.target as Record<string | symbol, unknown>)[s.name];
+      expect(now, String(s.name)).toBe(before[i]);
+      expect(String(now), String(s.name)).toContain("[native code]");
+    });
     expect(String((Array.prototype as unknown as Record<string, unknown>).findLast)).toContain("[native code]");
     expect(Object.getPrototypeOf([][Symbol.iterator]()).next.toString()).toContain("[native code]");
     expect(Map.prototype.get.toString()).toContain("[native code]");
