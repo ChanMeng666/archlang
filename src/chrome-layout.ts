@@ -19,6 +19,7 @@ import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
+import type { OutdoorSchedule } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
@@ -224,6 +225,8 @@ export interface ChromeInput {
   legend?: readonly LegendEntry[] | null;
   /** DOOR & WINDOW SCHEDULE rows when the plan set `schedule openings`. */
   openings?: readonly OpeningRow[] | null;
+  /** The OUTDOOR SCHEDULE when the plan set `schedule outdoor`. */
+  outdoor?: OutdoorSchedule | null;
   /** The plan's `notes`, when it wrote any. */
   notes?: readonly string[] | null;
   /** Which storey this page draws, for a multi-storey plan (see {@link titleRows}). */
@@ -309,6 +312,8 @@ export function dimReach(
   for (const n of nodes) {
     if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
       for (const p of n.prim.pts) ext(p.x, p.y);
+    } else if (!layers && n.marginInk && n.prim.t === "text") {
+      textInkPoints(n.prim, ext);
     } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
   }
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
@@ -331,6 +336,18 @@ export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) =>
     ext(p.center.x - p.r, p.center.y - p.r);
     ext(p.center.x + p.r, p.center.y + p.r);
   }
+}
+
+/**
+ * The four corners of the box a text's ink fills, turned with the text, passed to `ext`: what a
+ * {@link SceneNode.marginInk} node grows the page margin by in {@link dimReach}, and what the sheet
+ * fit measures a shown route's label with (`sheetExtents`, `src/ir/sheet.ts`), so both read one box.
+ * The fit reads a route's label at its first place (`routeLabelPrim`), the page where it is drawn;
+ * a label the drawing moved stays within the drawing's extent grown by that first box
+ * (`placeRouteLabels`), so the page never reaches past what the fit measured.
+ */
+export function textInkPoints(p: Extract<SceneNode["prim"], { t: "text" }>, ext: (x: number, y: number) => void): void {
+  for (const c of textBox(p, inkExtent(p).w).rect) ext(c.x, c.y);
 }
 
 /** The bottom gutter below the plan sheet's scale, title and tables. */
@@ -415,6 +432,7 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     schedule: input.schedule ?? null,
     legend: input.legend ?? null,
     openings: input.openings ?? null,
+    ...(input.outdoor ? { outdoor: input.outdoor } : {}),
     notes: input.notes ?? null,
     text,
   });

@@ -52,7 +52,7 @@ export type {
   Span,
   Severity,
 } from "./types.js";
-export { formatDiagnostic, offsetToLineCol } from "./diagnostics.js";
+export { formatDiagnostic, offsetToLineCol, strictDiagnostics } from "./diagnostics.js";
 // The remedy a diagnostic shows: its code's fix in the caller's table, or the root-first one when it
 // names a `cause` (RM9.4) — what the JSON, the CLI, the error cards and the playground panel show.
 export { diagnosticFix } from "./catalog-fix.js";
@@ -115,6 +115,7 @@ export {
   REL_DIRS,
   REL_DIR_AXIS,
   REPEATED_SETTING_SLOTS,
+  ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
   SITE_FIELDS,
   STRIP_DIRS,
@@ -207,6 +208,7 @@ export type {
   OutdoorSummary,
   FenceSummary,
   SectionSummary,
+  RouteSummary,
   RoomSummary,
   FloorArcSummary,
   DoorSummary,
@@ -215,8 +217,12 @@ export type {
   WindowSummary,
   OpeningSummary,
   HeightFacts,
+  WallHeightRow,
+  GroundOmitted,
   WallStatusFacts,
   WallStatus,
+  RetainingWall,
+  RetainingSide,
   FurnitureSummary,
   ClearFact,
   InstanceSummary,
@@ -228,6 +234,7 @@ export type {
   AxesSummary,
   AxisSummary,
   ScheduleRow,
+  OutdoorScheduleRow,
   ZoneSummary,
   FreedomReport,
   FreedomElement,
@@ -602,6 +609,7 @@ export type {
   ROutdoor,
   RFence,
   RSection,
+  RRoute,
 } from "./ir.js";
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read

@@ -14,6 +14,21 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.60.1] - 2026-12-14
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.74.1`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's fixes (a shown route's label moves off a wall or a room's
+  or `outdoor` surface's name; a `retaining` wall's soil fill on a long, flat arc no longer sags
+  into the wall), and an `E_STEP_LIMIT` the editor lists for a room pair or a soil band inside a
+  placed component now names the instance and points to its `place` line.
+
+## [0.60.0] - 2026-12-13
+
+Bundles core 1.74.0: the new `site` `datum` and `terrain`, `wall … retaining left|right`, `route`,
+`schedule outdoor` and `schedule openings sizes` forms, and their diagnostics, reach the editor.
+
 ### Added
 
 - **Lint warnings in the Problems panel**: the warnings `archlang validate` adds to the compiler's,

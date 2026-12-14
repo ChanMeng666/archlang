@@ -1,7 +1,7 @@
 /**
  * **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR &
- * WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`) and the authored
- * NOTES (`notes "…"`), each drawn only when the plan writes it.
+ * WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE
+ * (`schedule outdoor`) and the authored NOTES (`notes "…"`), each drawn only when the plan writes it.
  * The step meter bounds the room union and zone membership work for schedule totals.
  *
  * A professional floor-plan sheet is not just the drawing: it carries tabular blocks in
@@ -33,7 +33,7 @@
  * {@link roomScheduleFromAreas}, which `describe()` also reads: the rows stay the plan's facts.
  */
 
-import { MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import {
   inZone,
   netRoomTotal,
@@ -45,7 +45,7 @@ import {
   type UnionArea,
 } from "./analyze/room-union.js";
 import type { ResolvedElement } from "./ir/types.js";
-import type { Point } from "./ast.js";
+import { OUTDOOR_KINDS, type OutdoorKind, type Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
 import type { BoardsLegendField, HatchSpec } from "./hatches.js";
@@ -62,7 +62,9 @@ import {
 } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
-import { groundMaterialsUsed, groundTintUnder } from "./elements/outdoor.js";
+import { ROUTE_KINDS, type RouteKind } from "./ast.js";
+import { ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "./elements/route.js";
+import { groundMaterialsUsed, groundTintUnder, outdoorAreaMm2 } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
 import { doorSwatch } from "./elements/door-panels.js";
 import { windowSwatch } from "./elements/window.js";
@@ -74,7 +76,7 @@ import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
-import { openingCount, type OpeningRow } from "./opening-schedule.js";
+import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
@@ -315,28 +317,145 @@ function groupingZone(zone: string | undefined, declared: ReadonlyMap<string, Zo
  * in the plan's zone-declaration order, with un-zoned rooms in a final block. Returns null
  * when there is nothing to group (no zones declared, no room inside one, or every zone a
  * `place` instance) — the signal that keeps the ungrouped table byte-identical. Rooms stay
- * in source order within their block.
+ * in source order within their block. The OUTDOOR SCHEDULE groups its surfaces by this very
+ * function ({@link outdoorSchedule}), so the two tables share one rule.
  */
-function groupRoomsByZone(
-  rooms: readonly RRoom[],
+function groupRoomsByZone<T extends { _zone?: string }>(
+  rooms: readonly T[],
   zones: readonly ZoneRef[] | undefined,
-): { path?: string; name: string; rooms: RRoom[] }[] | null {
+): { path?: string; name: string; rooms: T[] }[] | null {
   if (!zones || zones.length === 0) return null;
   const declared = new Map(zones.map((z) => [z.path, z]));
   const groupOf = new Map(rooms.map((r) => [r, groupingZone(r._zone, declared)]));
   if (![...groupOf.values()].some((g) => g !== undefined)) return null;
-  const out: { path?: string; name: string; rooms: RRoom[] }[] = [];
+  // One pass buckets the rooms by grouping zone, in source order; the headings then follow the
+  // zone-declaration order. Linear in rooms + zones: a filter per zone was zones × rooms.
+  const buckets = new Map<string | undefined, T[]>();
+  for (const r of rooms) {
+    const g = groupOf.get(r);
+    const bucket = buckets.get(g);
+    if (bucket) bucket.push(r);
+    else buckets.set(g, [r]);
+  }
+  const out: { path?: string; name: string; rooms: T[] }[] = [];
   for (const z of zones) {
     if (z.instance === true) continue; // never its own heading — its rooms sit in an ancestor
-    const members = rooms.filter((r) => groupOf.get(r) === z.path);
-    if (members.length > 0) out.push({ path: z.path, name: z.label ?? z.path, rooms: members });
+    const members = buckets.get(z.path);
+    if (members) out.push({ path: z.path, name: z.label ?? z.path, rooms: [...members] });
   }
   // A room whose declared zone is not in `zones` cannot exist (the ledger is filled by the
   // very expansion that stamps membership), so the remainder is exactly the rooms no
   // written `zone` encloses — un-zoned, or inside nothing but instances.
-  const loose = rooms.filter((r) => groupOf.get(r) === undefined);
-  if (loose.length > 0) out.push({ name: "(no zone)", rooms: loose });
+  const loose = buckets.get(undefined);
+  if (loose) out.push({ name: "(no zone)", rooms: loose });
   return out;
+}
+
+// ---- outdoor schedule data ---------------------------------------------------
+
+/** One OUTDOOR SCHEDULE line (`schedule outdoor`): a ground surface the author named. */
+export interface OutdoorScheduleRow {
+  /** The surface's resolved id, the handle `describe().outdoor[]` keys off (an auto id when only a label was written). */
+  id: string;
+  /** The printed name: the surface's `label`, else its written id. */
+  name: string;
+  /** The `outdoor` kind word. */
+  kind: OutdoorKind;
+  /** The surface's own area in m², rounded to 2dp: byte-identical to `describe().outdoor[].area_m2`. */
+  area_m2: number;
+  /** Dotted path of the innermost `zone` the surface was declared in, as {@link ScheduleRow.zone}. */
+  zone?: string;
+}
+
+/** The whole OUTDOOR SCHEDULE as data: its rows, its zone groups and the total that closes it. */
+export interface OutdoorSchedule {
+  rows: OutdoorScheduleRow[];
+  /**
+   * The rows' areas summed and rounded to 2dp, as `describe().totals.outdoor_area_m2` sums its rows. A
+   * surface's area is its own (RM-D191), so two that overlap are not unioned. Only the listed surfaces
+   * count, and none of it enters a floor area.
+   */
+  total_m2: number;
+  /** Zone groups, as {@link RoomSchedule.groups}: empty unless a listed surface sits in a written zone. */
+  groups: ScheduleGroup[];
+}
+
+/** A surface the schedule lists: one whose id the author wrote, or that carries a label. An auto id
+ *  names nothing a reader wrote, so a surface with only that is left out. */
+const listedOutdoor = (e: { kind: string }): e is ROutdoor =>
+  e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || (e as ROutdoor).label !== undefined);
+
+/** A sum of rounded rows, rounded again: the figure a reader can add up from the drawn cells. */
+const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((s, r) => s + r.area_m2, 0));
+
+/**
+ * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
+ * rings it measures, and the zone grouping ({@link groupRoomsByZone}): one pass over the zones, and per
+ * listed surface its walk out through the zone path's segments plus its bucket. Linear, never zones ×
+ * surfaces. `resolve()` charges it to the step meter BEFORE any of it runs, once per storey: one
+ * derivation's work. The table is derived again a fixed number of times per storey (the sheet fit's
+ * row depth, {@link planTableRows}, and row width, {@link planTableWidth}; the drawing budget;
+ * `toScene`; `describe()`), so the work is a constant multiple of the charge, never a larger order.
+ */
+export function outdoorScheduleSteps(
+  elements: readonly { kind: string }[],
+  zones: readonly ZoneRef[] | undefined,
+): number {
+  let listed = 0;
+  let vertices = 0;
+  let segments = 0;
+  for (const e of elements) {
+    if (!listedOutdoor(e)) continue;
+    listed++;
+    vertices += e.poly?.length ?? 4;
+    if (e._zone === undefined) continue;
+    segments++;
+    for (let i = e._zone.indexOf("."); i >= 0; i = e._zone.indexOf(".", i + 1)) segments++;
+  }
+  return elements.length + vertices + 2 * (zones?.length ?? 0) + 3 * listed + segments;
+}
+
+/** Charge {@link outdoorScheduleSteps} to the active step meter (a no-op outside one). */
+export function chargeOutdoorSchedule(
+  elements: readonly { kind: string }[],
+  zones: readonly ZoneRef[] | undefined,
+): void {
+  chargeSteps(outdoorScheduleSteps(elements, zones));
+}
+
+/**
+ * The OUTDOOR SCHEDULE: one row per listed surface ({@link listedOutdoor}), grouped by the innermost
+ * zone the author wrote, exactly as the ROOM SCHEDULE groups rooms, each group closed by a SUBTOTAL and
+ * the table by a TOTAL. Derived, closed-form, from the resolved storey; nothing is inferred from a kind
+ * (no parking count, no use).
+ */
+export function outdoorSchedule(
+  elements: readonly { kind: string }[],
+  zones: readonly ZoneRef[] | undefined,
+): OutdoorSchedule {
+  const listed = elements.filter(listedOutdoor);
+  const grouped = groupRoomsByZone(listed, zones);
+  const ordered = grouped ? grouped.flatMap((g) => g.rooms) : listed;
+  const rows: OutdoorScheduleRow[] = ordered.map((o) => ({
+    id: o.id,
+    name: o.label ?? o.id,
+    kind: o.surface,
+    area_m2: r2(outdoorAreaMm2(o) / 1_000_000),
+    ...(o._zone !== undefined ? { zone: o._zone } : {}),
+  }));
+  const groups: ScheduleGroup[] = [];
+  let at = 0;
+  for (const g of grouped ?? []) {
+    const slice = rows.slice(at, at + g.rooms.length);
+    groups.push({
+      ...(g.path !== undefined ? { path: g.path } : {}),
+      name: g.name,
+      count: slice.length,
+      subtotal_m2: rowSum(slice),
+    });
+    at += g.rooms.length;
+  }
+  return { rows, total_m2: rowSum(rows), groups };
 }
 
 // ---- legend data -------------------------------------------------------------
@@ -346,8 +465,10 @@ export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
    *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
-   *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "boards";
+   *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol;
+   *  `route` draws a shown route kind's line, as the plan draws it (RM9.79);
+   *  `boards` draws a `floor boards` field's seams, as the plan lays them. */
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
@@ -360,6 +481,8 @@ export interface LegendEntry {
   category?: string;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
+  /** The route kind whose line fills the swatch (`route` entries only). */
+  routeKind?: RouteKind;
   /**
    * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
    * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
@@ -417,6 +540,11 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
  *    have none, which keeps their legends where they are.
  *
+ * 5. **Routes** — one row per route kind the storey draws (a `route` whose kind the plan shows,
+ *    RM9.79), in {@link ROUTE_KINDS} order, after the opening rows, each worded by its `sheet text`
+ *    key (`route_ped`, `route_veh`, `route_fire`, `route_service`). A plan that shows none has no
+ *    such row.
+ *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
  * so a word + ` window` would be wrong, and the row's swatch already shows which it is.
  *
@@ -429,7 +557,7 @@ export function legendEntries(
   hatches: readonly HatchSpec[],
   furniture: readonly RFurniture[],
   demolished = false,
-  openings: readonly { kind: string; windowKind?: string; doorKind?: string }[] = [],
+  openings: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[] = [],
   text: SheetText = PLAIN_SHEET_TEXT,
   newWalls = false,
   fixtures = true,
@@ -466,6 +594,11 @@ export function legendEntries(
   if (openings.some((o) => o.doorKind === "glazed_sliding")) {
     const name = text.has("glazed_sliding") ? text.word("glazed_sliding") : "glazed_sliding door";
     out.push({ kind: "opening", key: "glazed_sliding", name });
+  }
+  const routes = new Set(openings.filter((o) => o.kind === "route" && o._shown).map((o) => o.routeKind));
+  for (const k of ROUTE_KINDS) {
+    const key = ROUTE_STYLES[k].legendKey;
+    if (routes.has(k)) out.push({ kind: "route", key, name: text.word(key), routeKind: k });
   }
   return out;
 }
@@ -526,6 +659,17 @@ export interface OpeningTableBox extends TableBox {
   rows: OpeningRow[];
 }
 
+/**
+ * The OUTDOOR SCHEDULE (`schedule outdoor`): NAME, KIND and AREA. One block per zone group, each under a
+ * merged heading and closed by a SUBTOTAL, or one headless block when the table is not grouped; a TOTAL
+ * closes the table. Every cell is already a drawn string.
+ */
+export interface OutdoorTableBox extends TableBox {
+  cols: TableColumn[];
+  blocks: { heading?: string; cells: string[][]; subtotal?: string }[];
+  total: string;
+}
+
 /** The NOTES table (`notes "…"`): a number column and the note text, one drawn line per row. */
 export interface NotesTableBox extends TableBox {
   /** Width of the number column (`1.`, `2.`, …). */
@@ -541,6 +685,8 @@ export interface SheetTables {
   /** Present only when the plan wrote `schedule openings`, so an existing layout's object
    *  (and the bytes drawn from it) is unchanged. */
   openings?: OpeningTableBox;
+  /** Present only when the plan wrote `schedule outdoor`. */
+  outdoor?: OutdoorTableBox;
   legend: LegendTableBox | null;
   /** Present only when the plan wrote `notes`. */
   notes?: NotesTableBox;
@@ -563,10 +709,25 @@ export interface SheetTablesInput {
   legend?: readonly LegendEntry[] | null;
   /** The DOOR & WINDOW SCHEDULE rows when the plan set `schedule openings`. */
   openings?: readonly OpeningRow[] | null;
+  /** The OUTDOOR SCHEDULE when the plan set `schedule outdoor`. */
+  outdoor?: OutdoorSchedule | null;
   /** The plan's `notes`, when it wrote any. */
   notes?: readonly string[] | null;
   /** The plan's `sheet text`, absent for the English. */
   text?: SheetText;
+  /**
+   * Measure the DOOR & WINDOW SCHEDULE's ROOM(S) column from these instead of from the rows' cells,
+   * which are then not read: an upper bound for a fit that probes no opening ({@link planTableWidth}).
+   * `toScene()` never passes it, so what is drawn is read from the cells, as it always was.
+   */
+  roomNames?: RoomCellNames;
+}
+
+/** What bounds the ROOM(S) cells without probing an opening: the storey's room names, and whether a
+ *  door stands on an exterior wall (only such a door can open onto the outside). */
+export interface RoomCellNames {
+  names: readonly string[];
+  exteriorDoor: boolean;
 }
 
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
@@ -601,6 +762,10 @@ const COL_TYPE = 0.08;
 /** The longest word that column has held: `sliding`. A longer one widens it, below. */
 const COL_TYPE_CHARS = 7;
 const COL_HAND = 0.06;
+/** OUTDOOR SCHEDULE columns, FIXED: an authored name is clipped to NAME, as a room is to ROOM(S). AREA is
+ *  sized to its heading as NET AREA is; KIND holds the longest kind word (`COL_KIND`, below). */
+const COL_OUT_NAME = 0.2;
+const COL_OUT_AREA = 0.14;
 /** NOTES: the number column and the text column, both FIXED; a note wraps to the column. */
 const NOTES_NO = 0.035;
 const NOTES_TEXT = 0.7;
@@ -627,13 +792,13 @@ function typeColumn(rows: readonly OpeningRow[]): number {
 /** The column a word of `chars` characters fills, with one font of padding: {@link charsIn} undone. */
 const wordsColumn = (chars: number): number => FONT + chars * textWidth("x", FONT);
 
-/** The LEGEND's name column. An opening row's name comes from the closed kind vocabulary, so it
- *  may widen the column, as a long TYPE word does; no other row's does, so a legend with none
- *  keeps its width. */
+/** The LEGEND's name column. An opening or route row's name comes from a closed kind vocabulary,
+ *  so it may widen the column, as a long TYPE word does; no other row's does, so a legend with
+ *  neither keeps its width. */
 function legendNameColumn(entries: readonly LegendEntry[]): number {
   // A board row's name is built from its numbers (bounded by the modelling range), so it widens too.
   const longest = entries.reduce(
-    (n, e) => (e.kind === "opening" || e.kind === "boards" ? Math.max(n, e.name.length) : n),
+    (n, e) => (e.kind === "opening" || e.kind === "route" || e.kind === "boards" ? Math.max(n, e.name.length) : n),
     0,
   );
   return Math.max(LEGEND_NAME, wordsColumn(longest));
@@ -646,6 +811,11 @@ const legendKey = (e: LegendEntry): string =>
 /** Characters per NOTES line, and per ROOM(S) cell. */
 export const NOTE_LINE_CHARS = charsIn(NOTES_TEXT);
 const ROOMS_CELL_CHARS = charsIn(COL_ROOMS);
+/** The OUTDOOR SCHEDULE's KIND column holds the longest `outdoor` kind word, so no kind is cut. */
+const COL_KIND = wordsColumn(OUTDOOR_KINDS.reduce((n, k) => Math.max(n, k.length), 0));
+/** Characters per OUTDOOR SCHEDULE name cell, and per zone heading (which spans the table). */
+const OUT_NAME_CHARS = charsIn(COL_OUT_NAME);
+const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
 
 /**
  * The most wrapped NOTES lines a sheet may carry — about one A0 sheet's height of table.
@@ -784,6 +954,9 @@ export const scheduleRowCount = (s: RoomSchedule): number => 3 + s.rows.length +
 export const legendRowCount = (entries: number): number => 1 + entries;
 /** The DOOR & WINDOW SCHEDULE: caption, column headings, one row per tagged opening. */
 export const openingRowCount = (openings: number): number => 2 + openings;
+/** The OUTDOOR SCHEDULE: as the ROOM SCHEDULE, caption, headings, a row per surface, a heading and a
+ *  SUBTOTAL per zone group, and the TOTAL. */
+export const outdoorRowCount = (s: OutdoorSchedule): number => 3 + s.rows.length + 2 * s.groups.length;
 /** The NOTES table's drawn lines, per note, as {@link wrapNote} wraps them. */
 const noteLines = (notes: readonly string[]): string[][] => notes.map((s) => wrapNote(s));
 /**
@@ -805,8 +978,8 @@ export const notesRowCount = (notes: readonly string[]): number => 1 + noteLineC
 /**
  * How deep the table ROW is, for the tables a plan actually opted into: the tallest of
  * them, or `0` when it opted into none (which is what keeps an opted-out plan's margins,
- * and therefore its bytes, unchanged). `extraRows` is the taller of the DOOR & WINDOW
- * SCHEDULE and NOTES tables (`0` when neither is drawn).
+ * and therefore its bytes, unchanged). `extraRows` is the tallest of the DOOR & WINDOW
+ * SCHEDULE, OUTDOOR SCHEDULE and NOTES tables (`0` when none is drawn).
  */
 export function tableBandRows(
   schedule: RoomSchedule | null,
@@ -852,6 +1025,8 @@ export function planTableRows(input: {
    * of the band, so the fit rule must reserve it.
    */
   openingSchedule?: boolean | undefined;
+  /** `schedule outdoor`: its table is a row of the band too, counted from the same `elements`. */
+  outdoorSchedule?: boolean | undefined;
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
   /** The plan's `notes`, which draw a table in the same band. */
   notes?: readonly string[] | undefined;
@@ -862,7 +1037,10 @@ export function planTableRows(input: {
   const legend = input.legend ? planLegend(input) : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
   const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
-  return tableBandRows(schedule, legend, Math.max(openings, notes));
+  const extra = Math.max(openings, notes);
+  if (!input.outdoorSchedule) return tableBandRows(schedule, legend, extra);
+  const outdoor = outdoorRowCount(outdoorSchedule(input.elements ?? [], input.zones));
+  return tableBandRows(schedule, legend, Math.max(extra, outdoor));
 }
 
 /**
@@ -876,7 +1054,9 @@ export function planLegend(input: {
   walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
-  elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
+  elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
+  /** The plan's `sheet text`, which words the rows' names ({@link planTableWidth} reads them). */
+  text?: SheetText;
 }): LegendEntry[] | null {
   // The storey as drawn (B3b): a `status demolish` wall draws no poché, and adds the legend's
   // `demolished` row; a `status new` one draws the solid wall pen and adds the `new` row
@@ -890,13 +1070,95 @@ export function planLegend(input: {
       input.furniture,
       standing.length < input.walls.length,
       input.elements,
-      PLAIN_SHEET_TEXT,
+      input.text ?? PLAIN_SHEET_TEXT,
       hatched.length < standing.length,
       all,
       boardsLegendFields(input.rooms),
     ),
     all,
   );
+}
+
+/**
+ * How wide the margin-table ROW a resolved storey draws is, at the reference dimension `refDim`:
+ * the tables side by side, as {@link layoutSheetTables} lays them out, from its first table's left
+ * edge to its last table's right one. `0` when the plan draws none.
+ *
+ * {@link planTableRows} is how deep the row is; this is how wide, and the sheet fit needs both
+ * (`DrawnExtent.tableWidth`, `src/sheet.ts`). The row starts at the drawing's left edge and the
+ * page's right margin grows to hold it (`layoutChrome`), so a row wider than the paper leaves it
+ * issues a page wider than the paper while `sheet.fits` says `true`, which is the bug this exists
+ * for. It is the LAYOUT's own arithmetic, on the inputs `toScene()` hands it, so the two cannot
+ * disagree; only the inputs a width never reads are left out. A table's rows add height, never
+ * width, except the words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words
+ * ({@link openingTypeRows}); the OUTDOOR SCHEDULE's KIND words; the LEGEND's names. The NOTES column
+ * is FIXED (each note wraps to it), so one empty note stands for them all and no note is wrapped
+ * here. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
+ * cells name the rooms each opening serves: no opening is probed for them (that is geometry, and
+ * the drawing reads it unmetered), so the column is bounded from the room names instead
+ * (`roomsColumnBound`), never narrower than drawn. Every other column is exact.
+ */
+export function planTableWidth(
+  input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
+    elements?: readonly ResolvedElement[];
+    text?: SheetText;
+  },
+  refDim: number,
+): number {
+  const text = input.text ?? PLAIN_SHEET_TEXT;
+  const t = layoutSheetTables({
+    bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    refDim,
+    top: 0,
+    schedule: input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null,
+    legend: input.legend ? planLegend({ ...input, text }) : null,
+    openings: input.openingSchedule ? openingTypeRows(input.elements ?? []) : null,
+    outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
+    notes: input.notes && input.notes.length > 0 ? [""] : null,
+    text,
+    roomNames: {
+      names: input.rooms.map((r) => r.label ?? r.id),
+      exteriorDoor: (input.elements ?? []).some((e) => e.kind === "door" && e.host?.category === "exterior"),
+    },
+  });
+  return t ? t.right - t.left : 0;
+}
+
+/** Past this many name pairs a ROOM(S) column's bound is not read cell by cell ({@link roomsColumnBound}). */
+const MAX_ROOM_PAIRS = 4096;
+
+/**
+ * An upper bound on the ROOM(S) column `layoutSheetTables` draws under the plan's own word for the
+ * outside, from the storey's room names alone: no opening is probed. A cell names the one or two
+ * spaces an opening joins, joined by ` / `, the outside first; it holds the word only as a door's
+ * outside (a door on an exterior wall), inside a room's name, or across the join (a word with a
+ * slash or an end space). Each cell that can hold it is measured as `at` measures a drawn one (the
+ * same clip), both orders of a pair, so the bound is the column drawn whenever the cells it reads
+ * are the cells drawn. Past {@link MAX_ROOM_PAIRS} pairs it is the two widest names joined and
+ * clipped instead (a clip never widens a cell by more than its `...`), still never narrower.
+ */
+function roomsColumnBound(
+  b: RoomCellNames,
+  outside: string,
+  at: (n: number, raw: string) => number,
+  plain: number,
+  fs: number,
+): number {
+  let n = plain;
+  if (b.exteriorDoor) {
+    n = at(n, outside);
+    for (const r of b.names) n = at(n, `${outside} / ${r}`);
+  }
+  const held = /\/|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
+  if (held.length * b.names.length > MAX_ROOM_PAIRS) {
+    const widest = b.names.reduce((m, r) => Math.max(m, inkWidth(r, fs)), inkWidth(outside, fs));
+    return Math.max(n, 2 * widest + inkWidth(" / ...", fs) + fs);
+  }
+  for (const h of held) {
+    n = at(n, h);
+    for (const r of b.names) n = at(at(n, `${h} / ${r}`), `${r} / ${h}`);
+  }
+  return n;
 }
 
 /**
@@ -909,8 +1171,9 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   const sched = input.schedule ?? null;
   const legendRows = input.legend ?? null;
   const openingData = input.openings ?? null;
+  const outdoorData = input.outdoor ?? null;
   const notesData = input.notes && input.notes.length > 0 ? input.notes : null;
-  if (!sched && !legendRows && !openingData && !notesData) return null;
+  if (!sched && !legendRows && !openingData && !outdoorData && !notesData) return null;
   const text = input.text ?? PLAIN_SHEET_TEXT;
 
   const rowH = refDim * ROW_H;
@@ -982,13 +1245,15 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // the cell. A row that reads no authored word keeps its clip and leaves the column alone.
     const outside = text.word("exterior");
     const gained = Math.max(0, outside.length - PLAIN_SHEET_TEXT.word("exterior").length);
-    const roomCells = openingData.map((r) =>
-      clip(r.rooms, ROOMS_CELL_CHARS + gained * (r.rooms.split(outside).length - 1)),
-    );
-    const roomsW = roomCells.reduce(
-      (n, c) => (text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n),
-      holds(refDim * COL_ROOMS, ["rooms"]),
-    );
+    const cell = (rooms: string): string => clip(rooms, ROOMS_CELL_CHARS + gained * (rooms.split(outside).length - 1));
+    const roomCells = openingData.map((r) => cell(r.rooms));
+    const at = (n: number, c: string): number =>
+      text.has("exterior") && c.includes(outside) ? Math.max(n, inkWidth(c, fs) + fs) : n;
+    const plain = holds(refDim * COL_ROOMS, ["rooms"]);
+    const roomsW =
+      input.roomNames && text.has("exterior")
+        ? roomsColumnBound(input.roomNames, outside, (n, raw) => at(n, cell(raw)), plain, fs)
+        : roomCells.reduce(at, plain);
     const cols: TableColumn[] = [
       { heading: text.word("tag"), w: holds(refDim * COL_TAG, ["tag"]), align: "middle" },
       { heading: text.word("rooms"), w: roomsW, align: "start" },
@@ -1020,6 +1285,62 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
         type: text.word(r.type),
         hand: text.word(r.hand),
       })),
+    };
+    x += w + refDim * TABLE_GAP;
+    bottom = Math.max(bottom, top + h);
+  }
+
+  // The OUTDOOR SCHEDULE follows the other schedules, before the legend. Absent → `x` is untouched.
+  let outdoor: OutdoorTableBox | undefined;
+  if (outdoorData) {
+    const areaCell = cellOf(text);
+    const cols: TableColumn[] = [
+      // The merged SUBTOTAL, TOTAL and zone rows read over NAME and KIND, as over NO. and NAME.
+      {
+        heading: text.word("name"),
+        w: holds(refDim * COL_OUT_NAME, ["name", "subtotal", "total", "no_zone"]),
+        align: "start",
+      },
+      {
+        heading: text.word("kind"),
+        w: holds(refDim * COL_KIND, ["kind", ...outdoorData.rows.map((r) => r.kind)]),
+        align: "start",
+      },
+      { heading: text.word("outdoor_area"), w: holds(refDim * COL_OUT_AREA, ["outdoor_area"]), align: "end" },
+    ];
+    captionHeld(cols, "outdoor_schedule");
+    const w = cols.reduce((s, c) => s + c.w, 0);
+    const h = tableRowsHeight(refDim, outdoorRowCount(outdoorData));
+    const cells = (r: OutdoorScheduleRow): string[] => [
+      clip(r.name, OUT_NAME_CHARS),
+      text.word(r.kind),
+      areaCell(r.area_m2),
+    ];
+    let at = 0;
+    const blocks: OutdoorTableBox["blocks"] =
+      outdoorData.groups.length > 0
+        ? outdoorData.groups.map((g) => {
+            const slice = outdoorData.rows.slice(at, at + g.count);
+            at += g.count;
+            return {
+              heading: g.path === undefined ? text.word("no_zone") : clip(g.name, OUT_HEADING_CHARS),
+              cells: slice.map(cells),
+              subtotal: areaCell(g.subtotal_m2),
+            };
+          })
+        : [{ cells: outdoorData.rows.map(cells) }];
+    outdoor = {
+      x0: x,
+      y0: top,
+      w,
+      h,
+      rowH,
+      fs,
+      pad: w * 0.02,
+      caption: text.word("outdoor_schedule"),
+      cols,
+      blocks,
+      total: areaCell(outdoorData.total_m2),
     };
     x += w + refDim * TABLE_GAP;
     bottom = Math.max(bottom, top + h);
@@ -1071,6 +1392,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   return {
     schedule,
     ...(openings ? { openings } : {}),
+    ...(outdoor ? { outdoor } : {}),
     legend,
     ...(notes ? { notes } : {}),
     left: b.minX,
@@ -1091,6 +1413,7 @@ export function translateSheetTables(t: SheetTables, dx: number, dy: number): Sh
   return {
     schedule: t.schedule ? move(t.schedule) : null,
     ...(t.openings ? { openings: move(t.openings) } : {}),
+    ...(t.outdoor ? { outdoor: move(t.outdoor) } : {}),
     legend: t.legend ? move(t.legend) : null,
     ...(t.notes ? { notes: move(t.notes) } : {}),
     left: t.left + dx,
@@ -1354,12 +1677,24 @@ export interface SwatchThemes {
  * or `undefined` to draw it as before. Read from the element that paints the colour under the
  * pattern, never from a table here: a room's real wash (`floorWash`: under `rendered`, the three
  * floor-only words) or a ground's tint where its kind keeps it (`groundTintUnder`: `sand` and
- * `soil`, under every theme). Two stand-ins read it: the legend swatch, drawn on that colour, and
- * the PDF (`src/export/pdf.ts`), which has no pattern fills and so draws no fill for the pattern
- * rather than flattening it to `pocheBase` over the colour.
+ * `soil`, under every theme). The legend swatch is drawn on that colour, in every backend. The PDF
+ * (`src/export/pdf.ts`) draws every `floor`-pass pattern and every legend swatch as the SVG's own;
+ * where it falls back to a flat stand-in (a pattern it cannot read back) it reads this too, and draws
+ * no fill for the pattern rather than flattening it to `pocheBase` over the colour.
  */
 export function tintUnderPattern(material: string, themes: SwatchThemes): string | undefined {
   return floorWash(themes.room, material) ?? groundTintUnder(themes.outdoor, material);
+}
+
+/**
+ * The swatch box of the LEGEND's row `i` (0 = the first entry, under the caption): inset inside the
+ * swatch column so adjacent rows never touch. Every swatch draws inside it.
+ */
+export function legendSwatchBox(t: LegendTableBox, i: number): { x: number; y: number; w: number; h: number } {
+  const { x0, y0, rowH, pad, swatchW } = t;
+  const inset = rowH * 0.2;
+  const top = y0 + rowH * (1 + i);
+  return { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
 }
 
 /** The LEGEND table's primitives — each row a real swatch beside its name. */
@@ -1376,12 +1711,10 @@ function legendNodes(
   d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
   d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
 
-  // The swatch box, inset inside the swatch column so adjacent rows never touch.
-  const inset = rowH * 0.2;
   t.entries.forEach((e, i) => {
     const top = y0 + rowH * (1 + i);
     if (i > 0) d.rule({ x: x0, y: top }, { x: x0 + w, y: top }, true);
-    const box = { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
+    const box = legendSwatchBox(t, i);
     const loop: Point[] = rectRing(box);
     if (e.kind === "material" && e.hatch) {
       // Fill with the very pattern the walls use (the id is already in `scene.hatches`,
@@ -1439,6 +1772,13 @@ function legendNodes(
       // As a fixture's: the drawing's own symbol, re-tagged onto the annotation pass.
       const glyph = e.windowKind ? windowSwatch(e.windowKind, box, theme, sizes) : doorSwatch(box, theme, sizes);
       out.push(...glyph.map((n) => ({ ...n, layer: "annotations" as const })));
+    } else if (e.kind === "route" && e.routeKind) {
+      // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
+      // dash, and for a kind that carries one an arrowhead, sized down to fit the swatch
+      // (`swatchArrow`). On the annotation layer, like the table.
+      const y = box.y + box.h / 2;
+      const arrow = swatchArrow(sizes, box.w, box.h);
+      out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
     } else if (e.kind === "demolished") {
       // A wall drawn as the plan draws a demolished one: its outline in the wall pen, dashed,
       // with no poché (`toScene`'s second `lowerWallSet` call).
@@ -1495,6 +1835,79 @@ function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes,
   });
 }
 
+/**
+ * The OUTDOOR SCHEDULE's primitives. Column rules run per block and through the column headings, so no
+ * merged cell (the caption, a zone heading, a SUBTOTAL or the TOTAL label) is cut; the AREA rule runs on
+ * through each SUBTOTAL and the TOTAL, whose values sit under it. At most `15 + 4 × rows + 7 × groups`
+ * primitives: the drawing budget's count.
+ */
+function outdoorTableNodes(
+  t: OutdoorTableBox,
+  theme: Theme,
+  sizes: RenderSizes,
+  text: SheetText,
+  out: SceneNode[],
+): void {
+  const d = drawer(theme, sizes, out);
+  const { x0, y0, w, h, rowH, fs, pad } = t;
+  d.frame(x0, y0, w, h);
+  const rowTop = (i: number): number => y0 + rowH * i;
+  const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
+  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
+  d.rule({ x: x0, y: rowTop(1) }, { x: x0 + w, y: rowTop(1) });
+  const lefts: number[] = [];
+  let cx = x0;
+  for (const c of t.cols) {
+    lefts.push(cx);
+    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
+      weight: BOLD,
+      muted: true,
+    });
+    cx += c.w;
+  }
+  for (let i = 1; i < lefts.length; i++) d.rule({ x: lefts[i]!, y: rowTop(1) }, { x: lefts[i]!, y: rowTop(2) }, true);
+  d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
+
+  const areaCol = t.cols.length - 1;
+  const area = t.cols[areaCol]!;
+  const areaX = anchorX(lefts[areaCol]!, area.w, pad, area.align);
+  let row = 2;
+  t.blocks.forEach((b, bi) => {
+    if (bi > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) });
+    if (b.heading !== undefined) {
+      d.text({ x: x0 + pad, y: rowMid(row) }, b.heading, fs, "start", { weight: BOLD, muted: true });
+      row++;
+    }
+    const dataTop = rowTop(row);
+    b.cells.forEach((cells, i) => {
+      if (i > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) }, true);
+      t.cols.forEach((c, ci) => {
+        d.text({ x: anchorX(lefts[ci]!, c.w, pad, c.align), y: rowMid(row) }, cells[ci]!, fs, c.align);
+      });
+      row++;
+    });
+    const dataBottom = rowTop(row);
+    if (b.cells.length > 0) {
+      for (let i = 1; i < areaCol; i++) d.rule({ x: lefts[i]!, y: dataTop }, { x: lefts[i]!, y: dataBottom }, true);
+      const areaBottom = b.subtotal !== undefined ? rowTop(row + 1) : dataBottom;
+      d.rule({ x: lefts[areaCol]!, y: dataTop }, { x: lefts[areaCol]!, y: areaBottom }, true);
+    }
+    if (b.subtotal !== undefined) {
+      d.rule({ x: x0, y: dataBottom }, { x: x0 + w, y: dataBottom }, true);
+      d.text({ x: x0 + pad, y: rowMid(row) }, text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
+      d.text({ x: areaX, y: rowMid(row) }, b.subtotal, fs, area.align, { weight: BOLD, muted: true });
+      row++;
+    }
+  });
+
+  // TOTAL closes the table: the label over NAME and KIND, the sum under AREA.
+  const totalTop = y0 + h - rowH;
+  d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
+  d.rule({ x: lefts[areaCol]!, y: totalTop }, { x: lefts[areaCol]!, y: y0 + h }, true);
+  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
+  d.text({ x: areaX, y: totalTop + rowH / 2 }, t.total, fs, area.align, { weight: BOLD });
+}
+
 /** The NOTES table's primitives: frame, caption, a rule, then each line's number and text.
  *  At most `3 + 2 × lines`. */
 function notesNodes(t: NotesTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
@@ -1525,6 +1938,7 @@ export function sheetTableNodes(
   const out: SceneNode[] = [];
   if (t.schedule) scheduleNodes(t.schedule, theme, sizes, text, out);
   if (t.openings) openingTableNodes(t.openings, theme, sizes, out);
+  if (t.outdoor) outdoorTableNodes(t.outdoor, theme, sizes, text, out);
   if (t.legend) legendNodes(t.legend, theme, sizes, out, swatchThemes);
   if (t.notes) notesNodes(t.notes, theme, sizes, out);
   return out;

@@ -27,6 +27,7 @@ import {
   nextDiagnostic,
   offsetToLineCol,
   parseLockList,
+  strictDiagnostics,
 } from "../index.js";
 import type {
   LockSpan,
@@ -98,7 +99,6 @@ import {
   makeNodeWorld,
   readInput,
   usageError,
-  strictDiagnostics,
   usageErrorFor,
   withSource,
 } from "./io.js";
@@ -169,6 +169,15 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "voids",
   // `walls from rooms` (ADR 0028 §6): present only on a storey that derived a wall.
   "derived_walls",
+  // The walls' remodel status (B3a): present only on a storey whose wall writes `status`.
+  "wall_status",
+  // `wall … retaining left|right` (BW15.4): present only on a storey whose wall writes it.
+  "retaining",
+  // The ground surfaces and fences (RM3.1): present only on a storey that writes one.
+  "outdoor",
+  "fences",
+  // The routes (RM9.79): present only on a storey that writes one.
+  "routes",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
   "sections",
   // The vertical datum. Conditional like `voids` — present only when the plan
@@ -186,6 +195,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "input_graph",
   "freedom",
   "schedule",
+  // `schedule outdoor` (RM9.80): present only on a plan that selects it.
+  "schedule_outdoor",
   "zones",
   "levels",
   "vertical",

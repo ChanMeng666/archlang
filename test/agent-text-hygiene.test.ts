@@ -1,5 +1,5 @@
 /**
- * Agent text and source comments do not regrow history. Two guards:
+ * Agent text and source comments do not regrow history. Three guards:
  *
  * 1. The agent instruction files (the rules, commands and agents under `.claude`, and
  *    `docs/agents/{commands,gotchas,orchestration}.md`) hold no local drive path (`D:\…`, `d:/…`), no
@@ -11,6 +11,11 @@
  *    ISO date or a PR number stay at or below BASELINE, and no comment cites the private lab
  *    repository or a file only it holds (a public reader cannot open it). Lower BASELINE when a PR
  *    removes such a line. Card ids are not counted: they resolve to public rulings and tombstones.
+ *
+ * 3. The plans (every `.md` under `docs/plans`) hold no local drive path; they may cite dates and PRs.
+ *
+ * 4. The product-roadmap `handoff.md` (now / next / owner only) stays within HANDOFF_CAP bytes and its
+ *    lines carrying a date (ISO, or a year-less MM-DD) stay at or below HANDOFF_DATE_LINES; history goes to the private lab.
  *
  * The file list is HEAD's tree (`git ls-tree`), filtered here: CI runs this file on every PR.
  */
@@ -32,10 +37,17 @@ const readLf = (f: string): string => readFileSync(join(ROOT, f), "utf8").replac
 /** Bytes an agent instruction file may hold. */
 const FILE_CAP = 20_000;
 
+/** Bytes the product-roadmap handoff may hold, and the ceiling on its lines carrying a date (may only go down). */
+const HANDOFF = "docs/plans/product-roadmap/handoff.md";
+const HANDOFF_CAP = 12_288;
+const HANDOFF_DATE_LINES = 9;
+
 const DRIVE_PATH = /\b[A-Za-z]:[\\/]/;
 /** `#1234` (not quoted, not a hex colour such as `#000` or `#111827`), `PR 1234`, or a `pull/1234` URL. */
 const PR_NUMBER = /(?<![\w"'`&#])#[1-9]\d{2,4}(?![\w"`])|\bPR \d{3,}|\bpull\/\d+/;
 const ISO_DATE = /20\d{2}-[01]\d-[0-3]\d/;
+/** A year-less `12-17` (not part of a longer token such as a version or an id). */
+const MD_DATE = /(?<![\w./-])(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\w./-])/;
 
 /** The `file:line what` hits of `text`: a drive path, a PR number or a date. */
 function historyHits(file: string, text: string): string[] {
@@ -72,6 +84,32 @@ describe("agent instruction files hold no history", () => {
       hits,
       "history belongs in git, CHANGELOG.md or the lab repository; say the rule in the present tense",
     ).toEqual([]);
+  });
+
+  it("the product-roadmap handoff stays within its byte cap and date-line ceiling", () => {
+    const text = readLf(HANDOFF);
+    expect(
+      Buffer.byteLength(text),
+      "move history to the private lab; keep now / next / owner only",
+    ).toBeLessThanOrEqual(HANDOFF_CAP);
+    const dated = text.split("\n").filter((l) => ISO_DATE.test(l) || MD_DATE.test(l)).length;
+    expect(dated, "lower HANDOFF_DATE_LINES when a PR removes a dated line; never raise it").toBeLessThanOrEqual(
+      HANDOFF_DATE_LINES,
+    );
+  });
+
+  it("the plans hold no local drive path", () => {
+    // Plans may cite dates and PRs; only a machine-local path is barred.
+    const plans = HEAD_FILES.filter((f) => /^docs\/plans\/.+\.md$/.test(f));
+    expect(plans.length, "the plans scan reads no file: did docs/plans move?").toBeGreaterThan(10);
+    const hits = plans.flatMap((f) =>
+      readLf(f)
+        .split("\n")
+        .flatMap((line, i) =>
+          DRIVE_PATH.test(line) ? [`${f}:${i + 1} drive path: ${line.trim().slice(0, 100)}`] : [],
+        ),
+    );
+    expect(hits, "name the store or the convention, not the drive path").toEqual([]);
   });
 
   it(`each file is at most ${FILE_CAP} bytes`, () => {

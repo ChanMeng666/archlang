@@ -99,6 +99,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_SETTING_REPEATED: "brief",
   // Rooms laid on top of each other.
   W_ROOM_OVERLAP: "rooms",
+  // A site terrain no wall point lies on (BW15.3): judged on the walls' points, so first at `walls`.
+  W_TERRAIN_MISSES_PLAN: "walls",
   // An opening that did not land on its wall, or a swing naming a room it does not border.
   W_DOOR_OFF_WALL: "openings",
   W_WINDOW_OFF_WALL: "openings",
@@ -118,6 +120,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_UNKNOWN_THEME: "drafting",
   W_ROOM_LABEL_OUTSIDE: "drafting",
   W_DIM_NO_WALL: "drafting",
+  // A route's zero-length segment (RM9.103): a line on the sheet, like a dimension's.
+  W_ROUTE_ZERO_LENGTH: "drafting",
   W_SCALE_OVERFLOW: "drafting",
   W_DRAWING_OVERFLOW: "drafting",
   // A broken hard keep is the stage of what it measures ({@link keepStage}); this is the
@@ -235,6 +239,7 @@ export const ELEMENT_KIND_STAGES: Readonly<Record<ResolvedElement["kind"], Autho
     furniture: "fixtures",
     dim: "drafting",
     section: "drafting",
+    route: "drafting",
   });
 
 /** What {@link keepStage} needs: the kind of the element an id names, if any. */

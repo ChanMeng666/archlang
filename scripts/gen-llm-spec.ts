@@ -24,6 +24,7 @@ import {
   HEMISPHERES,
   AXIS_ALIGNS,
   FENCE_STYLES,
+  ROUTE_KINDS,
   NORTH_DIRS,
   OUTDOOR_KINDS,
   RAIL_EDGES,
@@ -51,6 +52,7 @@ import {
   SCHEDULE_MODIFIERS,
   TITLE_FIELDS,
   WALL_STATUSES,
+  RETAINING_SIDES,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import { FLOOR_MATERIALS, KNOWN_MATERIALS } from "../src/hatches.js";
@@ -75,6 +77,31 @@ const ROOT = resolve(HERE, "..");
 /** The example files embedded verbatim under `## Worked examples`, in order. The page's lead
  *  example is {@link LEAD_EXAMPLE}, not a file: it replaced `attached.arch` (ADR 0028 §7). */
 export const SPEC_EXAMPLES = ["parametric.arch"] as const;
+
+/**
+ * The CLI commands the `## CLI loop` table prints with their summary: the authoring loop
+ * (compile, check, read the facts, correct, finish), the two lookups it points to, and two
+ * whose bare name would mislead: `watch` (interactive) and `import` (a CLI converter, not the
+ * language's `import` statement). The rest of the manifest is named on one line after the
+ * table, and each summary is read on demand from `archlang context --section cli` or
+ * `archlang://capabilities` (`docs/plans/product-roadmap/design/spec-context-audit.md` §2).
+ * `test/llm-spec-drift.test.ts` holds every manifest command to one of the two.
+ */
+export const SPEC_CLI_ROWS = [
+  "compile",
+  "watch",
+  "validate",
+  "describe",
+  "score",
+  "lint",
+  "repair",
+  "fix",
+  "finish",
+  "impact",
+  "context",
+  "import",
+  "explain",
+] as const;
 
 /**
  * The room-graph example the spec leads with (ADR 0028 §7, card PS3.6): rooms (absolute, then
@@ -155,8 +182,8 @@ export function doorKindClauses(
  * new element can't ship without a spec line (the drift guard).
  */
 export const ELEMENT_GRAMMAR: Record<string, string> = {
-  wall: `wall [id=…] <category> thickness <mm> [material ${KNOWN_MATERIALS.join("|")} [scale <n>] [angle <deg>]] [height <mm>] [status ${WALL_STATUSES.join("|")}] { (x,y) (x,y) … [arc (x,y) radius <mm> [${ARC_DIRS.join("|")}] [major]] … [close] } | between <A> and <B> | around [<A> …]   # category e.g. exterior/partition. An unlisted material is W_UNKNOWN_MATERIAL; \`scale\`/\`angle\`: either order, each once. \`close\` makes a loop. An \`arc\` clause makes THAT edge a circular arc from the PREVIOUS vertex (default: the minor arc turning \`ccw\` AS DRAWN, bulging left of travel; \`cw\`/\`major\` pick the other circle / the long way round; R < chord/2 = E_ARC_RADIUS). A closed curve is two arcs. Openings work: \`on <wall> at <pos>\` walks RUN length (an arc contributes R·θ, not its chord); \`furniture … against wall\` on an arc = E_FURN_AGAINST (use at+rotate). \`between\`/\`around\`: points from rooms (their shared edge; their outline, one ring cw from top-left vertex, no hole). \`status demolish\`: drawn; encloses, hosts (E_OPENING_ON_DEMOLISHED_WALL), measures nothing`,
-  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}|boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]]   # \`floor\`: drawn only; boards: a seam per joint, a board centred on origin. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be \`arc (x,y) radius <mm> [cw|ccw] [major]\` as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
+  wall: `wall [id=…] <category> thickness <mm> [material ${KNOWN_MATERIALS.join("|")} [scale <n>] [angle <deg>]] [height <mm>] [status ${WALL_STATUSES.join("|")}] [retaining ${RETAINING_SIDES.join("|")}] { (x,y) (x,y) … [arc (x,y) radius <mm> [${ARC_DIRS.join("|")}] [major]] … [close] } | between <A> and <B> | around [<A> …]   # category e.g. exterior/partition. An unlisted material is W_UNKNOWN_MATERIAL; \`scale\`/\`angle\`: either order, each once. \`close\` makes a loop. An \`arc\` clause makes THAT edge a circular arc from the PREVIOUS vertex (default: the minor arc turning \`ccw\` AS DRAWN, bowing right of travel; \`cw\`/\`major\` pick the other circle / the long way round; R < chord/2 = E_ARC_RADIUS). A closed curve is two arcs. Openings work: \`on <wall> at <pos>\` walks RUN length (an arc contributes R·θ, not its chord); \`furniture … against wall\` on an arc = E_FURN_AGAINST (use at+rotate). \`between\`/\`around\`: points from rooms (their shared edge; their outline, one ring cw from top-left vertex, no hole). \`status demolish\`: drawn; encloses, hosts (E_OPENING_ON_DEMOLISHED_WALL), measures nothing. \`retaining\`: earth's side as drawn (right = \`swing in\`); an annotation, no structural or retaining-capacity check; draws a soil band on that side`,
+  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}|boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]]   # \`floor\`: a hatch, drawn only; boards: a seam per joint, a board centred on origin. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be an \`arc\` clause as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
   // The two value lists are INTERPOLATED from `DOOR_ENUMS` (+ `DOOR_HINGE_NEAR`), never
   // typed out: this line is prose inside a generator, so a retyped list would document a
   // language that no longer exists while `check:drift` stayed green. `assertDoorEnumsRendered`
@@ -175,6 +202,7 @@ export const ELEMENT_GRAMMAR: Record<string, string> = {
   outdoor: `outdoor [id=…] ${OUTDOOR_KINDS.join("|")} (at (x,y) size <W>x<H> | polygon (x,y) (x,y) (x,y) …) [label "…"] [rail ${RAIL_EDGES.join("|")} …]   # GROUND outside the building. NOT a room — absent from \`rooms[]\`, \`totals.floor_area_m2\`, \`schedule rooms\` and the access graph — and it obstructs NOTHING (water included). Its facts are \`describe --json\`'s \`outdoor[]\` + \`totals.outdoor_area_m2\`, area by exact shoelace on the ring form. \`rail\` is \`balcony\`-only (E_OUTDOOR_RAIL) and rectangle-only (E_OUTDOOR_POLY_DEGENERATE); omitted, it is DERIVED — every edge with no wall one thickness behind it. W_OUTDOOR_OVERLAPS_ROOM covers a surface over a room's floor, W_BALCONY_NO_DOOR a balcony with no opening within a wall thickness. It grows the page, so a site plan wants \`paper\` (E_OUTDOOR_SIZE, E_OUTDOOR_POLY_SELF_INTERSECT)`,
   fence: `fence [id=…] [${FENCE_STYLES.join("|")}] { (x,y) (x,y) … [close] }   # a posted boundary line; the style word defaults to the first. NOT a thin wall: no thickness, no poché, hosts NO opening, absent from \`describe().walls\` and the access graph (a gate is deferred by name). It measures (\`fences[]\`: \`length_mm\` + \`closed\`) and grows the page. An \`arc\` edge is E_FENCE_CURVED — write short straight runs`,
   walls: `walls from rooms exterior <mm> partition <mm> [status <s>] [{ except <room>… | open [id=] between <A> and <B> [width <mm>] | between … thickness <mm> }]   # a ring + a partition per shared edge (\`open\`: an opening across it, centred; else \`opening between\`); rooms: rectangles or rectilinear polygons tiling one floor. Openings: never \`on <wall>\``,
+  route: `route [id=…] ${ROUTE_KINDS.join("|")} (x,y)… [label "…"]   # drawn by \`show route <kind>\``,
   section: `section <name|int> (x,y)->(x,y) look ${COMPASS_DIRECTIONS.join("|")}   # plan level only, drawn on the lowest storey: a horizontal or vertical cut, looking across it. \`describe\` adds \`sections[]\` (\`toward\`: the page direction)`,
 };
 
@@ -189,11 +217,11 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
     'level <int> ["Name"] [height <mm>] [slab <mm>] [clear <mm>] { … }   # ONE STOREY = one whole drawing. `height` in the body: E_LEVEL_MIX; `heights.elevation` ACCUMULATES heights (NOT level × height) up from ±0 = the lowest storey or plan-level `datum level <n>`. `slab`: floor build-up UNDER this storey; `clear`: its clear height. Neither draws; `heights` adds `slab`, `clear_height` (the `clear`, else height − slab above) or `clear_height_omitted`; W_CLEAR_HEIGHT_MISMATCH. A plan is single-storey or ALL levels (a drawable statement beside them = E_LEVEL_MIX); settings/`component`/`import`/plan-global `let`/`set` stay OUTSIDE, applying to every level. Integers, unique, 0/negative legal, ASCENDING — lowest = page 1. Ids unique WITHIN a level (see `stair`). `arch compile` writes plan.L<n>.svg (`--level <n>` = one); `describe --json` adds `levels[]`. Plan-level only',
   strip: `strip <${STRIP_DIRS.join("|")}> at (x,y) gap <mm> [height|width <mm>] { room [id=…] size <main>[x<cross>] [label "…"] [uses …] … }   # a row/column of rooms laid end to end: each room's offset is the running sum of the previous extents + gap, and the shared cross dimension is the strip's height (right/left) or width (down/up). Pure sugar — expands to absolute rooms. Plan-level block only`,
   zone: 'zone <id> ["Label"] { … }   # a WING/DEPARTMENT grouping, pure metadata: every statement inside resolves as if the wrapper were deleted. Membership is DECLARED, never inferred from position. Nests (`zone west { zone galleries { … } }` → path `west.galleries`, innermost wins) and is legal wherever a statement is, incl. inside `level`. `describe --json` adds `zones[]` (path/rooms/floor_area_m2; nested rooms roll UP, so summing zones double-counts) + `describe --zone <path>` to read one wing',
-  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, either or both. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` names the default net stamp. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds width in cm) + a DOOR & WINDOW SCHEDULE`,
+  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, any mix. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` names the default net stamp. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds width in cm) + a DOOR & WINDOW SCHEDULE`,
   legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
-  site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] }   # \`street\`/\`hemisphere\`/\`ground\` draw NOTHING; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`boundary\` is the LOT LINE (grows the page), adding \`site.lot_area_m2\` + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`) naming five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). A DRAFTING HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
+  site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }   # ONLY \`boundary\` draws; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`terrain\`: surveyed faces, whole mm, z vs ±0 (walls' ground: \`heights.walls[]\`); \`boundary\` is the LOT LINE (grows the page), adding \`site.lot_area_m2\` + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`) naming five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). A DRAFTING HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
   // ADR 0033: every form, measure, level and grade word interpolated from `KEEP_WORDS`/`KEEP_GRADES`
   // (guarded in `renderLlmSpec`). The spec says what each grade does; the measures are the reference's.
   keep: `keep (${KEEP_WORDS.forms.align[0]} <d>… | ${KEEP_WORDS.forms.equal[0]} ${KEEP_WORDS.measures.join("|")} <id>… | ${KEEP_WORDS.forms.offset[0]} <d|id> from <d> <mm> | ${KEEP_WORDS.forms["min-clear"].join(" ")} <room> <mm> | ${KEEP_WORDS.forms["on-axis"].join(" ")} <label> <wall|column> | ${KEEP_WORDS.forms.stacked[0]} <room|stair|elevator|void> ${KEEP_WORDS.levels.join(" ")} <n>… | ${KEEP_WORDS.forms.fixed[0]} <d> at <mm>) [${KEEP_GRADES.join("|")}]   # CHECKED, never solved: draws/moves nothing. <d>: r.left…, axis <label>, straight wall; authored ids; stacked: plan root; others in their level. Broken: hard (default) W_KEEP_VIOLATED ±mm, fails --strict; soft in next; advisory in describe/validate/impact`,
@@ -372,13 +400,21 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "status",
   // `level … slab <mm>` (MF-D1), taught by `STATEMENT_GRAMMAR.level`.
   "slab",
-  // `site { … ground <mm> }` (BW11), taught by `STATEMENT_GRAMMAR.site`.
+  // `site { … ground <mm> }` (BW11), taught by `STATEMENT_GRAMMAR.site`; its `datum <mm> "<system>"`
+  // (BW15.1) is the `datum` word below.
   "ground",
   // `datum level <n>` (BW11), a plan setting taught by `STATEMENT_GRAMMAR.level`: it names a storey,
   // so the single-storey Structure template, where a setting line is shown, cannot carry it.
   "datum",
   // `section … look <compass>` (RM6.1), taught by `ELEMENT_GRAMMAR.section`.
   "look",
+  // `show route <kind>` (RM9.79), a plan setting taught by `ELEMENT_GRAMMAR.route`.
+  "show",
+  // `wall … retaining left|right` (BW15.4), taught by `ELEMENT_GRAMMAR.wall`.
+  "retaining",
+  // `site { … terrain { tri … } }` (BW15.2), taught by `STATEMENT_GRAMMAR.site`.
+  "terrain",
+  "tri",
 ];
 
 /**
@@ -500,6 +536,34 @@ function codeContext(doc: string): string {
   ].join("\n");
 }
 
+/**
+ * Throw when a triple backtick appears anywhere but a fence's own opening or closing line.
+ *
+ * {@link codeContext} pairs fences with a lazy match, so a "```" inside a fenced body or a
+ * line of prose (the `arch md` summary's "```arch block" did it) closes the fence early and
+ * shifts every later pairing: prose is then read as code and a keyword passes as taught. A fence
+ * opens on a line that starts with "```" and closes on a line that is exactly "```". Exported so
+ * `test/llm-spec-drift.test.ts` can prove it fires.
+ */
+export function assertNoStrayFence(doc: string): void {
+  const lines = doc.split("\n");
+  let openedAt = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const opens = openedAt < 0 && line.startsWith("```");
+    const closes = openedAt >= 0 && line === "```";
+    if (opens) openedAt = i;
+    else if (closes) openedAt = -1;
+    else if (line.includes("```")) {
+      throw new Error(
+        `spec line ${i + 1} holds a "\`\`\`" ${openedAt >= 0 ? `inside the fence opened on line ${openedAt + 1}` : "outside any fence"}, ` +
+          `which breaks the fence pairing the keyword checks read. Reword it (e.g. "an arch fence").\n  ${line.slice(0, 200)}`,
+      );
+    }
+  }
+  if (openedAt >= 0) throw new Error(`the fence opened on spec line ${openedAt + 1} never closes.`);
+}
+
 /** Hyphen-aware whole-word test of one keyword against {@link codeContext}'s text. */
 const inCode = (code: string, k: string): boolean => new RegExp(`(?<![\\w-])${k}(?![\\w-])`).test(code);
 
@@ -561,7 +625,7 @@ export function assertScriptingKeywordsTaught(
  * Pure and exported so `test/spec-forms.test.ts` can hold every rendered clause to an
  * exercised one. Reads ONLY the syntax half (the generator separates syntax from prose
  * with three spaces and a `#`), then drops everything that is not a literal:
- * `<placeholders>`, quoted strings, `(x,y)` coordinate templates, `->`, brackets/braces
+ * `<placeholders>`, quoted strings, `(x,y)`/`(x,y,z)` coordinate templates, `->`, brackets/braces
  * /parens, ellipses, bare digits, and a three-word allowlist — the leading `keyword`
  * itself, `id` (from `[id=<name>]`, universal and already ruled by rule 6) and the `x`
  * of `WxH`.
@@ -576,7 +640,7 @@ export function clauseAtoms(line: string, keyword: string): string[] {
   const stripped = syntax
     .replace(/"[^"]*"/g, " ") // quoted string literals (`label "…"`)
     .replace(/<[^>]*>/g, " ") // <placeholders>, incl. <id|category> and <0..1>
-    .replace(/\(\s*c?x\s*,\s*c?y\s*\)/g, " ") // (x,y) / (cx,cy) coordinate templates
+    .replace(/\(\s*c?x\s*,\s*c?y\s*(?:,\s*z\s*)?\)/g, " ") // (x,y) / (cx,cy) / (x,y,z) coordinate templates
     .replace(/->/g, " ")
     .replace(/[{}[\]()…]/g, " ");
   const allow = new Set([keyword, "id", "x"]);
@@ -680,8 +744,8 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   assertVocabRendered(el("fence"), "fence style", FENCE_STYLES);
   assertVocabRendered(st("strip"), "strip direction", STRIP_DIRS);
   assertVocabRendered(st("schedule"), "schedule subject", SCHEDULE_SUBJECTS);
-  for (const s of SCHEDULE_SUBJECTS)
-    assertVocabRendered(st("schedule"), "schedule modifier", [`${s} [${SCHEDULE_MODIFIERS[s]}]`]);
+  for (const [s, modifier] of Object.entries(SCHEDULE_MODIFIERS))
+    assertVocabRendered(st("schedule"), "schedule modifier", [`${s} [${modifier}]`]);
   // The setting lines' own closed sets. `paper`/`north` were previously asserted against
   // the whole document, which was true but imprecise — the assertion should name the line
   // that must carry the set, so a future edit that moves the words elsewhere still fails.
@@ -713,33 +777,46 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   });
   const settingLines = settingParts.map((p) => `  ${p.form}  # ${p.note}`).join("\n");
 
-  // `style <kind>` takes every element kind but two (`opening`, and `walls`, whose derived walls
-  // take `style wall`). Printing the RULE rather than the
+  // `style <kind>` takes every element kind but three (`opening`; `walls`, whose derived walls
+  // take `style wall`; and `route`, drawn by its kind's convention, RM9.79). Printing the RULE rather than the
   // ten-item list is both shorter (this page has a hard budget) and more useful — and it
-  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls}, so
-  // giving `opening` a palette (or taking another element's away) throws here.
+  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls,
+  // route}, so giving `opening` a palette (or taking another element's away) throws here.
   const styleless = KEYWORDS.element.filter((k) => !STYLE_KINDS.includes(k));
-  if (styleless.length !== 2 || !styleless.includes("opening") || !styleless.includes("walls")) {
+  if (styleless.join(" ") !== "opening walls route") {
     throw new Error(
-      `The Scripting section says \`style\` takes any element kind but two (\`opening\`, \`walls\`), and ${styleless.length} ` +
+      `The Scripting section says \`style\` takes any element kind but three (\`opening\`, \`walls\`, \`route\`), and ${styleless.length} ` +
         `element(s) now have no STYLE_KEYS entry (${styleless.join(", ") || "none"}). Rewrite the ` +
         `bullet to state the real rule — do not let the page keep asserting a shape the table lost.`,
     );
   }
 
-  // The CLI table follows the manifest. Omit the duplicate `suggest` row to save prompt space.
-  // The topology recipe below shows when to use it. The full entry is in
-  // `archlang context --section cli`, the website CLI reference and the MCP capabilities resource.
-  // Only `commands` + `exitCodes` are read, and the spec never emits a version — pass a
-  // constant so this stays pure (no package.json read) for the in-memory drift test.
+  // The CLI table follows the manifest, in its order, but prints a row only for the
+  // authoring-loop commands (`SPEC_CLI_ROWS`). Every other command is NAMED on one line after
+  // the table, derived from the manifest, and its summary is read on demand: the same entry
+  // is in `archlang context --section cli`, the website CLI reference and the MCP capabilities
+  // resource (`spec-context-audit.md` §2, CLI loop). `suggest` is neither: the topology recipe
+  // below teaches it. Only `commands` + `exitCodes` are read, and the spec never emits a
+  // version — pass a constant so this stays pure (no package.json read) for the drift test.
   const manifest = buildManifest("0.0.0");
+  const unknownRows = SPEC_CLI_ROWS.filter((n) => !manifest.commands.some((c) => c.name === n));
+  if (unknownRows.length > 0) {
+    throw new Error(`SPEC_CLI_ROWS names ${unknownRows.join(", ")}, which the CLI manifest does not have.`);
+  }
   // First sentence only: the spec has a hard size budget (it goes in a system prompt),
   // so a long manifest summary must not silently eat into it.
   const brief = (s: string): string => s.split(". ")[0]!.replace(/\.$/, "");
   const cliRows = manifest.commands
-    .filter((c) => c.name !== "suggest")
+    .filter((c) => (SPEC_CLI_ROWS as readonly string[]).includes(c.name))
     .map((c) => `arch ${c.name}  # ${brief(c.summary)}`);
-  const cliLines = "```text\n" + cliRows.join("\n") + "\n```";
+  const cliNamed = manifest.commands
+    .filter((c) => c.name !== "suggest" && !(SPEC_CLI_ROWS as readonly string[]).includes(c.name))
+    .map((c) => `\`${c.name}\``);
+  const cliLines =
+    "```text\n" +
+    cliRows.join("\n") +
+    "\n```\n\n" +
+    `Also ${cliNamed.join(", ")}: each in \`archlang context --section cli\` (MCP: \`archlang://capabilities\`).`;
   const exitLines = Object.entries(manifest.exitCodes)
     .map(([code, meaning]) => `\`${code}\` ${meaning}`)
     .join(" · ");
@@ -865,6 +942,7 @@ ${exampleBlocks}
   // ~650 characters of a hard budget for words the grammar lines spell out in context. The
   // remainder is DERIVED from the rendered draft, so a new enum word that no line teaches
   // lands here automatically and an enum word that is taught stops costing a character.
+  assertNoStrayFence(draft);
   const code = codeContext(draft);
   const untaughtEnums = KEYWORDS.enum.filter((k) => !inCode(code, k));
   // The control keywords the same way: a bullet re-listing all twenty-one was ~200 characters

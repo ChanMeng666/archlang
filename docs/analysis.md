@@ -229,8 +229,8 @@ on a real sheet at a real scale, and `describe()` reports which:
 | `paper` / `orientation` | the declared sheet (`A4`…`A0`, `landscape` or `portrait`) |
 | `scale_denominator` | the **operative** denominator — the `200` of `1:200`. Every annotation size is a fixed sheet-millimetre value times this |
 | `scale_auto` | `true` when the plan declared no `scale` and the sheet auto-fitted one (the finest of 1:50 / 1:100 / 1:200 / 1:500 that fits) |
-| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row `schedule rooms` / `legend` add below it**? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet where the drawing needs the room, rather than clip it |
-| `drawing_fits` | the same question about **everything the plan draws** — the building plus whatever is drawn beyond its outer faces, which `bbox_outer` does not contain: ground, a fence, a lot line, eaves, a fixture outside the shell, hand-written dimensions, and the axis bubbles those can push out. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition |
+| `fits` | does the building's `bbox_outer` fit the sheet at this scale, after the margins the page keeps around it — each grown where the `dims auto` chains or the axis bubbles stand further out, the bottom one to hold the chrome band **and the margin-table row the schedules, `legend` and `notes` add below it**, and does that row fit across the paper beside the left margin? `false` is the [`W_SCALE_OVERFLOW`](error-codes.md#w_scale_overflow) condition — the drawing is still produced, and the page grows past the sheet where the drawing needs the room, rather than clip it |
+| `drawing_fits` | the same question about **everything the plan draws** — the building plus whatever is drawn beyond its outer faces, which `bbox_outer` does not contain: ground, a fence, a lot line, eaves, a fixture outside the shell, hand-written dimensions, and the axis bubbles those can push out. **Present only when it is `false`**, so an existing summary is unchanged; absent means the whole drawing fits. `false` with `fits: true` is the [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) condition. It is `false` whenever `fits` is, so a margin-table row too wide for the paper makes both `false` |
 
 `fits` is a question about the **sheet**, not only about the building: a plan whose walls
 fit comfortably can still answer `false` because the schedule and legend it asked for take
@@ -528,6 +528,29 @@ exactly once. Each group measures the union of its own rooms. The `TOTAL` counts
   { "no": "02", "id": "gal_a", "name": "Gallery A", "area_m2": 16, "zone": "west.galleries" }
 ]
 ```
+
+## The outdoor schedule — named ground, as data
+
+When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),
+`describe().schedule_outdoor` reports the OUTDOOR SCHEDULE exactly as the sheet draws it: one
+row for each `outdoor` with a written `id` or a `label`, in the drawn order. The key is
+**absent entirely** when the plan does not opt in, and `schedule` stays the room schedule's.
+
+```json
+"schedule_outdoor": [
+  { "id": "paving_1", "name": "S12",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
+  { "id": "s13",      "name": "s13",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
+  { "id": "driveway_3", "name": "Aisle", "kind": "driveway", "area_m2": 30 }
+]
+```
+
+- `id` is the surface's id in `outdoor[]`: the one you wrote, or the compiler's when you wrote
+  only a `label`. `name` is the `label`, falling back to the written `id`.
+- `area_m2` is byte-identical to that surface's `outdoor[].area_m2`. The drawn `SUBTOTAL` and
+  `TOTAL` rows are these rows' areas summed and rounded to 2 dp; none of it enters
+  `totals.floor_area_m2`, and `totals.outdoor_area_m2` still sums every surface, named or not.
+- `zone` is the dotted path of the innermost zone, present only inside one. Rows group by zone
+  in declaration order, as the room schedule's do, with the unzoned rows last.
 
 ## Zones — the declared grouping
 
@@ -1502,7 +1525,7 @@ label, as in every lint message. The reasons:
 |---|---|---|
 | `no-uses` | room, reachability, privacy, daylight, contents and orientation checks | a room with no `uses` whose label classifies to no use |
 | `no-site` | orientation | the plan declares no `site` and has a bedroom, living or dining room with a window, so no window has a compass facing |
-| `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a `ground`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
+| `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary`, a `ground` or a `datum`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
@@ -1818,6 +1841,8 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
 | `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys between it and the datum storey, negative below it), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
 | `datum level <n>` and `site { … ground <mm> }` | `describe --json` `heights`: the storey `datum` names reports `elevation` `0` (without a `datum`, the lowest storey does), and every storey reports the same `ground`, the outdoor ground level relative to that floor (up is positive). Both open the `heights` block and draw nothing |
+| `site { … datum <mm> "<system>" }` | `describe --json` `heights`: every storey reports `datum_absolute` (±0's absolute elevation, mm) and `datum_system` (the vertical datum's name, as written), right after `elevation`. A label added to no other number; it opens the `heights` block and draws nothing |
+| `site { … terrain { tri … } }` | `describe --json` `heights.walls[]`: each wall's `ground_at` (the ground at each of its points), `ground_max` (the highest ground along it, crossings of the triangles' edges included) and `embedment` (`max(0, ground_max − elevation)`, per storey), mm relative to ±0, exact and rounded to 0.001 mm; or `ground_omitted` (`outside-terrain`, `arc`: a curved wall has `ground_at` only). It opens the `heights` block and draws nothing; `W_TERRAIN_MISSES_PLAN` when no wall stands on it |
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |

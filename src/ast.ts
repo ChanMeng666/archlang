@@ -11,6 +11,7 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
   TitleField,
   WallStatus,
   WindowKind,
@@ -75,7 +76,8 @@ export type ElementKind =
   | "outdoor"
   | "fence"
   | "walls"
-  | "section";
+  | "section"
+  | "route";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -127,6 +129,14 @@ export interface WallNode extends NodeBase {
    * wall is drawn solid in the wall pen (SR7.32).
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` (BW15.4), after `status`: the side of the wall's drawn direction (first
+   * point toward the next) on which earth lies. An annotation the author writes, not a structural or
+   * retaining-capacity check: the compiler infers nothing from it and no lint reads it; `describe()`
+   * echoes it and the drawing shows a soil band on that side (BW15.5). Absent unless written with a
+   * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
+   */
+  retaining?: { side: RetainingSide; span: Span };
   /** Whether the polyline closes back to its first vertex. */
   closed: boolean;
   /**
@@ -1021,6 +1031,37 @@ export interface FenceNode extends NodeBase {
   arcSpan?: Span;
 }
 
+/**
+ * The `route` kinds (DS16, RM9.79): a pedestrian, vehicle, fire-access or service route. A kind is
+ * data: it picks the line type, the CAD layer and the legend row, and `show route <kind>` names it.
+ */
+export const ROUTE_KINDS = Object.freeze(["ped", "veh", "fire", "service"] as const);
+/** One `route <kind>` word. */
+export type RouteKind = (typeof ROUTE_KINDS)[number];
+
+/**
+ * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
+ * (DS16; RM9.79). Hidden by default: it draws only when the plan writes `show route <kind>` for
+ * its kind ({@link PlanNode.showRoutes}), and `describe().routes[]` reports it either way. It is
+ * a line and nothing else: it hosts nothing, joins no graph and implies no right, capacity or
+ * other fact beyond its points.
+ */
+export interface RouteNode extends NodeBase {
+  kind: "route";
+  /** The kind word, which leads (as a `fence` style does). */
+  routeKind: RouteKind;
+  /** Polyline vertices in order (at least two). */
+  points: ExprPoint[];
+  /**
+   * Byte span of each written point, `(` to `)`, in {@link points} order: `W_ROUTE_ZERO_LENGTH` points at a repeat.
+   * Named `…Span` though it is a list: every reader that compares statements (`impact`, `reroll`, the print
+   * round-trip) drops a key ending in `Span` as position, not content.
+   */
+  pointsSpan?: Span[];
+  /** `label "…"`: the route's printed name, drawn along its longest segment (a string expression). */
+  label?: Expr;
+}
+
 /** One room child of a `strip` block. It carries its main-axis extent and an
  *  optional cross-axis override; the strip supplies the shared cross dimension
  *  when the child omits it. Expanded into an ordinary absolute {@link RoomNode}
@@ -1164,7 +1205,8 @@ export type AstElement =
   | OutdoorNode
   | FenceNode
   | WallsFromRoomsNode
-  | SectionNode;
+  | SectionNode
+  | RouteNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design
@@ -1573,13 +1615,14 @@ export interface AxesNode {
 }
 
 /**
- * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE) or
- * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE). The keyword takes an
+ * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE),
+ * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE) or `outdoor` (the
+ * OUTDOOR SCHEDULE of the named ground surfaces). The keyword takes an
  * explicit subject so the surface grows without a second keyword or a respelling. An
  * unrecognised subject is a parse error with a did-you-mean over this list, never a
- * silently ignored word. The two subjects are independent opt-ins: a plan may write both.
+ * silently ignored word. The subjects are independent opt-ins: a plan may write any of them.
  */
-export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings"] as const);
+export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings", "outdoor"] as const);
 export type ScheduleSubject = (typeof SCHEDULE_SUBJECTS)[number];
 
 /**
@@ -1603,7 +1646,7 @@ export type Hemisphere = (typeof HEMISPHERES)[number];
 
 /** The field words of a `site { … }` block, in the order `arch fmt` prints them; the one list the
  *  parser reads them by and `W_SETTING_REPEATED` names them from (RM-D145). */
-export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground"] as const);
+export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum", "terrain"] as const);
 export type SiteField = (typeof SITE_FIELDS)[number];
 
 /**
@@ -1669,6 +1712,18 @@ export interface SiteNode {
   ground?: number;
   /** Byte span of the `ground` clause. */
   groundSpan?: Span;
+  /**
+   * `datum <mm> "<system>"` (BW15.1) — the absolute elevation of ±0 in mm and the name of the
+   * vertical datum it is measured in. A pure label: the core never adds it to any other number.
+   * Reported on every storey's `describe().heights`; it draws nothing.
+   */
+  datum?: SiteDatum;
+  /**
+   * `terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` (BW15.2) — the ground as the author's (or a
+   * surveyor's) triangles, integer mm, z relative to ±0. Validated once by the resolver
+   * (`checkTerrain`, `src/terrain.ts`); it draws nothing.
+   */
+  terrain?: SiteTerrain;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
@@ -1688,8 +1743,55 @@ export interface SiteNodeWithoutStreet {
   boundarySpan?: Span;
   ground?: number;
   groundSpan?: Span;
+  datum?: SiteDatum;
+  terrain?: SiteTerrain;
   line: number;
   span?: Span;
+}
+
+/** One point of a `tri` (BW15.2): whole mm as written, `|x|, |y| ≤ MODEL_RANGE_MM`, `|z| ≤ MAX_HEIGHT`. */
+export interface TerrainPoint {
+  x: number;
+  y: number;
+  z: number;
+  /** Byte span of the `(x,y,z)`. */
+  span: Span;
+}
+
+/** One `tri` line (BW15.2): its three points in the order written. */
+export interface TerrainTri {
+  pts: [TerrainPoint, TerrainPoint, TerrainPoint];
+  /** The line its `tri` word stands on, which a diagnostic about another triangle names. */
+  line: number;
+  /** Byte span from `tri` to its third point. */
+  span: Span;
+}
+
+/**
+ * A site's `terrain { … }` block (BW15.2): the triangles whose points all passed
+ * `E_TERRAIN_POINT`, in source order. Nothing re-triangulates, snaps or rounds them.
+ */
+export interface SiteTerrain {
+  tris: TerrainTri[];
+  /** Byte span of the `terrain { … }` field. */
+  span: Span;
+  /** Some point was refused (`E_TERRAIN_POINT`) and its `tri` dropped: the surface is incomplete, so
+   *  no wall's ground is read off it (BW15.3). Absent otherwise. */
+  refused?: true;
+}
+
+/**
+ * A site's `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation and its vertical datum's name,
+ * both as written. A literal within ±10 000 000 mm (10 km) with at most three decimals, and a name of
+ * 1–64 code points (`E_SITE_DATUM`).
+ */
+export interface SiteDatum {
+  /** The absolute elevation of ±0, in mm. */
+  mm: number;
+  /** The vertical datum's name, free text (`"DHHN2016"`, an EPSG code). */
+  system: string;
+  /** Byte span of the `datum` clause. */
+  span: Span;
 }
 
 /**
@@ -1803,6 +1905,12 @@ export interface PlanNode {
   /** Show the width in centimetres on the opening tags. */
   openingScheduleSizes?: true;
   /**
+   * `schedule outdoor` — draw the OUTDOOR SCHEDULE: one row per `outdoor` with a written id or
+   * label, grouped by zone. Presentation only; absent unless the plan opts in, so an existing
+   * drawing is byte-identical.
+   */
+  outdoorSchedule?: boolean;
+  /**
    * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
    * drawing needs explained (its hatches, the `status` walls, the window kinds and a
    * `glazed_sliding` door), never the furniture, whose symbols explain themselves. Absent unless
@@ -1814,6 +1922,13 @@ export interface PlanNode {
    * together with {@link PlanNode.legend}; absent unless written.
    */
   legendAll?: boolean;
+  /**
+   * `show route <kind>` — draw every `route` of that kind on the plan (RM9.79), in the order the
+   * kinds were first written; a repeat is idempotent. A drawing switch only: `lint()` never moves
+   * with it, and of `describe()` only the sheet-fit verdict may (SR-D10). Absent unless written, so
+   * a plan without it is byte-identical.
+   */
+  showRoutes?: RouteKind[];
   /**
    * `notes "…" ["…" …]` — the sheet's general NOTES, one entry per string in source
    * order (repeated statements append). Drawn as a numbered NOTES table in the sheet's

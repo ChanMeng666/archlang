@@ -168,7 +168,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
     id: d.id,
     rooms: named(connectorConnection(d, roomRects, DEFAULT_TOL).between),
     width: fmt2(d.width),
-    type: d.doorKind ?? "hinged",
+    type: openingType(d),
     hand: doorHand(d) ?? "-",
   }));
   windows.forEach((w, i) => {
@@ -183,11 +183,35 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       id: w.id,
       rooms: named(between),
       width: fmt2(w.width),
-      type: w.windowKind ?? "window",
+      type: openingType(w),
       hand: "-",
     });
   });
   return rows;
+}
+
+/** A row's TYPE word: a door's kind (`hinged` when none was written); a window's, or `window`. */
+function openingType(e: RDoor | RWindow): string {
+  return e.kind === "door" ? (e.doorKind ?? "hinged") : (e.windowKind ?? "window");
+}
+
+/**
+ * The schedule rows with only what the table's WIDTH can read without a probe: each row's TYPE
+ * word, which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
+ * left empty; no room is probed, so no geometry runs. Doors first, then windows, as
+ * {@link openingRows} lists them.
+ */
+export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRow[] {
+  const { doors, windows } = taggable(elements);
+  return [...doors, ...windows].map((e) => ({
+    tag: "",
+    kind: e.kind,
+    id: e.id,
+    rooms: "",
+    width: "",
+    type: openingType(e),
+    hand: "-",
+  }));
 }
 
 /** Primitives one tag draws: its frame (a door's circle, a window's box) and its text. */

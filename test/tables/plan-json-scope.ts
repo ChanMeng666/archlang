@@ -36,7 +36,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "site { street … hemisphere … }",
     status: "partial",
-    dropped: ["site boundary", "site ground", "site hemisphere"],
+    dropped: ["site boundary", "site ground", "site datum", "site terrain", "site hemisphere"],
     note: "`site`; a site with no `street` (RM-D144) is left out, its `hemisphere` reported",
   },
   { form: "dims auto", status: "round-trips", note: "`dims_auto`" },
@@ -51,7 +51,14 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "axes", status: "dropped", dropped: ["axes"], note: "an `at axis …` opening is exported by its coordinates" },
   { form: "schedule rooms", status: "dropped", dropped: ["schedule rooms"], note: "sheet layer" },
   { form: "schedule openings", status: "dropped", dropped: ["schedule openings"], note: "sheet layer" },
+  { form: "schedule outdoor", status: "dropped", dropped: ["schedule outdoor"], note: "sheet layer" },
   { form: "legend", status: "dropped", dropped: ["legend"], note: "sheet layer" },
+  {
+    form: "show route <kind>",
+    status: "dropped",
+    dropped: ["show route"],
+    note: "drawing switch, routed or not (RM9.103)",
+  },
   { form: "notes", status: "dropped", dropped: ["notes"], note: "sheet layer" },
   { form: "sheet text { … }", status: "dropped", dropped: ["sheet text"], note: "sheet layer" },
   { form: "sheet text { decimal … }", status: "dropped", dropped: ["decimal mark"], note: "sheet layer" },
@@ -92,6 +99,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     status: "partial",
     dropped: ["poche hatch"],
     note: "a non-default material carries its scale and angle",
+  },
+  {
+    form: "wall … retaining left|right",
+    status: "partial",
+    dropped: ["wall retaining"],
+    note: "BW15.4: the wall travels; its annotation, which the document has no field for, does not",
   },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
   {
@@ -169,6 +182,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "roof", status: "dropped", dropped: ["roof"], note: "drawing-only" },
   { form: "void", status: "dropped", dropped: ["void"], note: "not projected" },
   { form: "section", status: "dropped", dropped: ["section"], note: "a drawing mark (RM6.1)" },
+  { form: "route", status: "dropped", dropped: ["route"], note: "not projected, nor `show route` (RM9.79)" },
   { form: "hidden (any sheet mark)", status: "dropped", dropped: ["hidden"], note: "sheet layer" },
   {
     form: "a wall, room, door, window or piece with no `id=` (an auto id)",

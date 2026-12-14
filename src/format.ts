@@ -219,6 +219,15 @@ function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
   if (site.boundary) rows.push(`boundary ${site.boundary.map(ptStr).join(" ")}`);
   // The constant ground level (BW11), last, as the parser reads it.
   if (site.ground !== undefined) rows.push(`ground ${numStr(site.ground)}`);
+  // ±0's absolute elevation and its vertical datum (BW15.1), after it, in `SITE_FIELDS` order.
+  if (site.datum !== undefined) rows.push(`datum ${numStr(site.datum.mm)} ${quote(site.datum.system)}`);
+  // The terrain (BW15.2), last: one `tri` per line, its points in the order written.
+  if (site.terrain) {
+    const tris = site.terrain.tris.map(
+      (t) => `tri ${t.pts.map((p) => `(${numStr(p.x)}, ${numStr(p.y)}, ${numStr(p.z)})`).join(" ")}`,
+    );
+    rows.push(concat(["terrain {", indent(concat([hardline, join(hardline, tris)])), hardline, "}"]));
+  }
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
@@ -354,7 +363,10 @@ export function formatPlan(plan: PlanNode, source: string): string {
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
   if (plan.openingSchedule) settings.push(plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
+  if (plan.outdoorSchedule) settings.push("schedule outdoor");
   if (plan.legend) settings.push(plan.legendAll ? "legend all" : "legend");
+  // One line per shown route kind, in the order first written (RM9.79).
+  for (const k of plan.showRoutes ?? []) settings.push(`show route ${k}`);
   if (hide?.title) settings.push("title hidden");
   // One `notes` line per note, in source order — repeated statements append, so this is a
   // fixed point whether the author wrote one statement or several.

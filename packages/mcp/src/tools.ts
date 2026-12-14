@@ -76,6 +76,15 @@ const newerCore = coreNamespace as Partial<
 >;
 
 /**
+ * The core's strict labelling (`strictDiagnostics`, the CLI's `--strict`): `W_ROOM_OVERLAP` an
+ * error. Read off the namespace, typed off the export rather than `Pick`ed, so the module loads and
+ * typechecks on a core older than it; such a core's overlap keeps its warning label, and `strict`
+ * still fails on it, as on any warning.
+ */
+type StrictLabel = (diags: Diagnostic[], strict?: boolean) => Diagnostic[];
+const strictLabel = (coreNamespace as unknown as { strictDiagnostics?: StrictLabel }).strictDiagnostics;
+
+/**
  * The `overprint` option of the installed core's `diagnosticToJson` (card AL6), `unknown` on a core
  * whose options have none. Typed off the option rather than by `Pick`ing the export, so this module
  * also typechecks against a core older than the export (a worktree whose core resolves to an older
@@ -553,6 +562,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       });
       const diags = toJson(r.source, diagnostics);
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
+      // A `level` this plan does not declare is refused with the real set — never silently
+      // answered with the ground floor, which would look like a successful render of it. Checked
+      // before `strict`, as the CLI does: a wrong call argument is not a verdict on the source.
+      const levelSet = pages?.map((p) => p.level) ?? [];
+      const wantedPage = a.level === undefined ? undefined : pages?.find((p) => p.level === a.level);
+      if (a.level !== undefined && !wantedPage)
+        return failed("arguments", {
+          format,
+          error: `no level ${a.level} in this plan`,
+          levels: levelSet,
+          diagnostics: diags,
+        });
       if (a.strict) {
         const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
         if (checked.length) return failed("source", { format, diagnostics: checked });
@@ -592,13 +613,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         );
         return rows.length > 0 ? { dropped: rows } : {};
       };
-      // A `level` this plan does not declare is refused with the real set — never silently
-      // answered with the ground floor, which would look like a successful render of it.
       if (a.level !== undefined) {
-        const levels = pages?.map((p) => p.level) ?? [];
-        const want = pages?.find((p) => p.level === a.level);
-        if (!want)
-          return failed("arguments", { format, error: `no level ${a.level} in this plan`, levels, diagnostics: diags });
+        const levels = levelSet;
+        const want = wantedPage!;
         if (format === "png")
           return pngResult(r.source, want.scene, want.svg, { level: want.level, levels }, diags, a.width, a.strict);
         return json({
@@ -746,9 +763,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: [],
         });
       const compiled = compile(source, { noCache: true });
-      const diagnostics = strict
-        ? compiled.diagnostics.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" as const } : d))
-        : compiled.diagnostics;
+      const diagnostics = strictLabel ? strictLabel(compiled.diagnostics, strict) : compiled.diagnostics;
       const lintDiags = lint(source);
       // As the CLI does: under `profile` its warnings are the ones reported; the default run still ranks `next`.
       const profileLint = profile !== undefined ? lint(source, { profile }) : undefined;

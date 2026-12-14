@@ -94,16 +94,17 @@ plan "Edit one room" {
 }
 `;
 
-/** One sample: its gallery label and its source. */
+/** One sample: its gallery label, its name (the word a page event carries, card RM9.117) and its source. */
 export interface Sample {
   label: string;
+  name: string;
   source: string;
 }
 
 /** The samples, in gallery order. */
 export const SAMPLES: readonly Sample[] = [
-  { label: CHECKS_SAMPLE, source: FLAT_ONE_FIX },
-  { label: EDIT_ONE_ROOM_SAMPLE, source: EDIT_ONE_ROOM },
+  { label: CHECKS_SAMPLE, name: "flat-one-fix", source: FLAT_ONE_FIX },
+  { label: EDIT_ONE_ROOM_SAMPLE, name: "edit-one-room", source: EDIT_ONE_ROOM },
 ];
 
 /** The source of the sample labelled `label`, if there is one. */
@@ -111,6 +112,15 @@ export const sampleSource = (label: string): string | undefined => SAMPLES.find(
 
 /** The label of the sample whose source is exactly `src` (line ends aside), if `src` is an unedited sample. */
 export function sampleLabelFor(src: string): string | undefined {
+  return sampleFor(src)?.label;
+}
+
+/** The name of the sample whose source is exactly `src` (line ends aside), if `src` is an unedited sample. */
+export function sampleNameFor(src: string): string | undefined {
+  return sampleFor(src)?.name;
+}
+
+function sampleFor(src: string): Sample | undefined {
   const lf = (s: string) => s.replace(/\r\n?/g, "\n");
-  return SAMPLES.find((s) => lf(s.source) === lf(src))?.label;
+  return SAMPLES.find((s) => lf(s.source) === lf(src));
 }

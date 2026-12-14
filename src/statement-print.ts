@@ -225,6 +225,8 @@ export function statementText(s: LeafStatement): Doc {
       // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
       // demolished wall as a standing one.
       if (s.status !== undefined) head += ` status ${s.status}`;
+      // `retaining` (BW15.4) follows `status`, as the parser reads it.
+      if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
       // A pairwise form (ADR 0028 §4) stands where the point list would.
       if (s.relation) {
         return s.relation.kind === "between"
@@ -387,6 +389,10 @@ export function statementText(s: LeafStatement): Doc {
       }
     case "section":
       return `section ${s.name} ${ptStr(s.from)}->${ptStr(s.to)} look ${s.look}`;
+    case "route": {
+      const label = s.label ? ` label ${exprStr(s.label)}` : "";
+      return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
+    }
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

@@ -868,6 +868,17 @@ export function stepSite(span: Span | undefined, file?: string, frame?: unknown)
   }
 }
 
+/** The `place` frame each instance element was expanded in, set by the resolver on the element in
+ *  every frame it is read in: its component-coordinate original, each ancestor's `descendantView`
+ *  copy (RM9.122 (2)) and its copy in plan coordinates. The walls a `walls from rooms` derives are
+ *  not recorded: they never hold soil, so nothing reads them under {@link elementSite}. */
+export const elementFrames = new WeakMap<object, unknown>();
+
+/** Record an element as the site: a crossing while testing it names its instance (RM9.116). */
+export function elementSite(el: { span?: Span; _file?: string }): void {
+  stepSite(el.span, el._file, elementFrames.get(el));
+}
+
 /**
  * Run `fn` with a fresh meter starting at `used` steps (what earlier storeys of the same
  * resolution spent), restoring whatever meter was active before. Returns the steps used in

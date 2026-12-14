@@ -162,6 +162,17 @@ export const ATTRIBUTE_KEYWORDS = [
   // `site { … ground <mm> }` (BW11): leads a field of the `site` block, beside `boundary`; read only
   // there, so `let ground = 0` keeps parsing.
   "ground",
+  // `show route <kind>` (RM9.79): a plan setting read only when `route` follows it, so contextual
+  // like `sheet`, never a `STATEMENT_STARTS` word: `room id=show` and `let show = 1` keep parsing.
+  "show",
+  // `wall … retaining left|right` (BW15.4): leads a wall-head clause, read only after a wall's
+  // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
+  // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
+  "retaining",
+  // `site { … terrain { tri (x,y,z) … } }` (BW15.2): `terrain` leads a field of the `site` block and
+  // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
+  "terrain",
+  "tri",
 ] as const;
 
 /** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
@@ -225,6 +236,9 @@ export const KEYWORDS = {
     // contextual (`ElementDef.contextual`), read only when a name and `(` follow it, so it is never
     // a statement start and `room id=section` keeps parsing.
     "section",
+    // `route [id=…] <kind> (x,y) (x,y) … [label "…"]` (RM9.79). Contextual like `section`: read only
+    // before a kind word or `id=`, so `room id=route` keeps parsing.
+    "route",
   ],
   /** Setting / attribute keywords → `keyword.other`, CM `propertyName` ({@link ATTRIBUTE_KEYWORDS}). */
   attribute: ATTRIBUTE_KEYWORDS,
@@ -357,6 +371,11 @@ export const KEYWORDS = {
     "existing",
     "demolish",
     "new",
+    // The route kinds (`ROUTE_KINDS`, RM9.79): values read only after `route` or `show route`.
+    "ped",
+    "veh",
+    "fire",
+    "service",
   ],
 } as const;
 
@@ -370,6 +389,12 @@ export const KEYWORDS = {
 export const WALL_STATUSES = ["existing", "demolish", "new"] as const;
 /** One of {@link WALL_STATUSES}. */
 export type WallStatus = (typeof WALL_STATUSES)[number];
+
+/** The sides of `wall … retaining left|right` (BW15.4), relative to the wall's drawn direction. An
+ *  annotation: earth lies on that side; nothing is checked or inferred from it. */
+export const RETAINING_SIDES = ["left", "right"] as const;
+/** One of {@link RETAINING_SIDES}. */
+export type RetainingSide = (typeof RETAINING_SIDES)[number];
 
 /**
  * Door clause value sets — the ONE source for the `hinge` / `swing` / `slide`
@@ -644,8 +669,36 @@ export const RULES = {
  * `outdoor` (and the closed set refuses any other word there), so they are no reserved words either:
  * an importer keeps an id spelled `sand` or `soil` as it did before them
  * (`test/import-openplan3d.test.ts`). The three floor words of RM8.7 are not keywords at all.
+ *
+ * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either;
+ * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block.
+ *
+ * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
+ * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
+ * `status` (a wall clause). So
+ * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
+ * them, which it renamed before (`w_status`).
  */
-export const UNRESERVED_KEYWORDS: readonly string[] = ["section", "slab", "look", "sand", "soil"];
+export const UNRESERVED_KEYWORDS: readonly string[] = [
+  "section",
+  "slab",
+  "look",
+  "sand",
+  "soil",
+  "route",
+  "show",
+  "ped",
+  "veh",
+  "fire",
+  "service",
+  "retaining",
+  "terrain",
+  "tri",
+  "datum",
+  "ground",
+  "sheet",
+  "status",
+];
 
 /**
  * Keywords that begin a plan-body statement (settings + declarations + control

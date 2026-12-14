@@ -64,6 +64,11 @@ export const GENERATORS: readonly {
   { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
+  // The card and ruling indexes of the product roadmap, from the card headings and the ruling anchors.
+  {
+    script: "gen:roadmap-index",
+    artifacts: ["docs/plans/product-roadmap/cards-index.md", "docs/plans/product-roadmap/rulings-index.md"],
+  },
   // What each test file is for and what each test file and helper imports, from the test headers and imports.
   { script: "gen:test-index", artifacts: ["test/INDEX.md"] },
   { script: "gen:agent-manifests", artifacts: allOutputs() },
@@ -75,6 +80,10 @@ export const GENERATORS: readonly {
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
+  // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the
+  // Worker's closed list, since it cannot import the page's `?raw` example sources. Before
+  // gen:module-map, which reads the generated module's first comment.
+  { script: "gen:plan-names", artifacts: ["playground/worker/plan-names.ts"] },
   // The module map: every source module's header summary and budget, from the tracked tree.
   { script: "gen:module-map", artifacts: ["docs/agents/module-map.md"] },
   // The /showcase page, from the manifest `npm run sync:showcase` writes out of an archlang-showcase

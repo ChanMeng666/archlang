@@ -20,6 +20,7 @@ import type {
   Point,
   RelAlign,
   RelDir,
+  RouteKind,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -33,6 +34,7 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
   WallStatus,
   WindowKind,
 } from "../grammar/tokens.js";
@@ -209,6 +211,12 @@ export interface RWall extends RBase {
    * {@link ResolvedPlan.elements}: it encloses nothing, hosts nothing and counts in no area.
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` as written (BW15.4): the side of the drawn direction on which earth lies,
+   * in plan terms (a mirrored `place` flips it with the geometry). An annotation: `describe()` echoes
+   * it and the soil band (BW15.5, `src/elements/wall-soil-band.ts`) draws on it. Absent unless written.
+   */
+  retaining?: RetainingSide;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the
    *  drawn-tile range check (`checkDrawnSizes`) blames the clause. Internal; never in the
    *  Scene/SVG/exports (the `_` prefix keeps it out). */
@@ -844,6 +852,9 @@ export interface ROutdoor extends RBase {
   /** True when the rail set above was DERIVED rather than written. `describe()` does not
    *  report this — it is what `arch fmt` reads to decide whether to re-emit the clause. */
   railDerived?: boolean;
+  /** The author wrote this surface's `id=` (set only then). Read by `schedule outdoor`, which
+   *  lists a surface only when it has a written id or a label. Internal. */
+  _idAuthored?: true;
 }
 
 /**
@@ -855,6 +866,22 @@ export interface RFence extends RBase {
   style: FenceStyle;
   points: Point[];
   closed: boolean;
+}
+
+/**
+ * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
+ * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
+ * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
+ */
+export interface RRoute extends RBase {
+  kind: "route";
+  routeKind: RouteKind;
+  points: Point[];
+  label?: string;
+  /** Set when the plan writes `show route <kind>` for this route's kind: it draws, and its points
+   *  join the drawing's extent. Absent otherwise. `lint()` never moves with it; of `describe()`
+   *  only the sheet-fit verdict may (`drawing_fits`, through the route's bounds; SR-D10). */
+  _shown?: true;
 }
 
 export type ResolvedElement =
@@ -874,7 +901,8 @@ export type ResolvedElement =
   | ROutdoor
   | RFence
   | RWallsFromRooms
-  | RSection;
+  | RSection
+  | RRoute;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {
@@ -1003,7 +1031,14 @@ export interface ResolvedPlan {
   openingSchedule?: boolean;
   /** Show the width in centimetres on the opening tags. */
   openingScheduleSizes?: true;
-  /** The storey's sized frames as measured for its issued paper sheet. */
+  /** `schedule outdoor` — draw the OUTDOOR SCHEDULE of the named ground surfaces.
+   *  Presentation only, copied from the AST, absent unless the plan opts in. */
+  outdoorSchedule?: boolean;
+  /**
+   * @deprecated Never set and never read: the measured frames are internal, beside the IR
+   * (`openingTagsOf`, `src/ir/side-tables.ts`). Kept on the type only because removing a member
+   * fails the release-compatibility gate; it goes at the next major (ADR 0031 promises no `_` field).
+   */
   _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;

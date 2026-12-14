@@ -238,6 +238,7 @@ function readsOf(s: Statement): Reads {
     case "fence":
     case "walls":
     case "section":
+    case "route":
       break;
     default:
       nonElementKind(s.kind);

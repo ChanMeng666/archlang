@@ -131,6 +131,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_SETTING_REPEATED: "brief",
       W_KEEP_VIOLATED: "brief",
       W_ROOM_OVERLAP: "rooms",
+      // BW15.3: a terrain no wall point lies on, judged on the walls' points.
+      W_TERRAIN_MISSES_PLAN: "walls",
       W_DOOR_OFF_WALL: "openings",
       W_WINDOW_OFF_WALL: "openings",
       W_OPENING_OFF_WALL: "openings",
@@ -147,6 +149,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_UNKNOWN_THEME: "drafting",
       W_ROOM_LABEL_OUTSIDE: "drafting",
       W_DIM_NO_WALL: "drafting",
+      // RM9.103: a route's zero-length segment, a line on the sheet like a dimension's.
+      W_ROUTE_ZERO_LENGTH: "drafting",
       W_SCALE_OVERFLOW: "drafting",
       W_DRAWING_OVERFLOW: "drafting",
     });

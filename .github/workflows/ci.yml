@@ -626,14 +626,16 @@ jobs:
       # oracles and the two vocabulary suites: every `arch` fence of every Markdown page under
       # `docs/` and the root. label-fit: the fences of `docs/**/*.md` but `docs/plans/`.
       # new-families- and rm89-families-byte-identity: the text of every file under `docs/` but
-      # `docs/plans/`. npm-tarball: CHANGELOG.md. backlog-index: docs/backlog.md. module-map and
+      # `docs/plans/`. npm-tarball: CHANGELOG.md. backlog-index: docs/backlog.md. roadmap-index:
+      # docs/plans/product-roadmap/ cards and rulings, and every link into them from docs/plans/. module-map and
       # workspace-seams: their generated pages under docs/agents/. agent-docs-gate: docs/agents/,
       # `.claude/**/*.md`, docs/backlog.md. agent-text-hygiene and instruction-budget: the agent
       # instruction files' bytes and text. no-control-bytes: every tracked `*.md`, and every tracked
       # path's name (the portable-path check, which runs here, in every Node 22 shard set). task-skills:
       # every tracked `*SKILL.md`, `.claude/` included. ignore-generators: the folders under
       # docs/plans/. release-compat: CHANGELOG.md (scripts/compat-check.mjs).
-      # workflow-setup-node: .github/ISSUE_TEMPLATE/.
+      # workflow-setup-node: .github/ISSUE_TEMPLATE/. id-registry: the first token of lines of
+      # docs/backlog.md and docs/plans (its prefixes must be in docs/agents/ids.md).
       - name: "Docs leg: the suites that read a record"
         if: env.FULL_CI != 'true'
         run: |
@@ -651,6 +653,8 @@ jobs:
             test/rm89-families-byte-identity.test.ts
             test/npm-tarball.test.ts
             test/backlog-index.test.ts
+            test/roadmap-index.test.ts
+            test/id-registry.test.ts
             test/module-map.test.ts
             test/workspace-seams.test.ts
             test/agent-docs-gate.test.ts

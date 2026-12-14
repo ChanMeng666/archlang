@@ -68,22 +68,27 @@
   "kv_namespaces": [{ "binding": "SHARE", "id": "1a147498742b4bd4b4579175085ef9a0" }],
 
   // Per-address abuse guards, keyed on CF-Connecting-IP (never stored or logged): POST
-  // /api/share, /s/<id>.png cache misses (a hit renders nothing) and POST /api/event. Held to
-  // SHARE_PER_PERIOD, PREVIEW_PER_PERIOD and EVENT_PER_PERIOD by test. Their own namespaces:
-  // 2601, 2602 and 2605 are the MCP Worker's.
+  // /api/share, /s/<id>.png cache misses (a hit renders nothing), POST /api/event and counted
+  // landings, GET /api/r/<ref> (over it, the redirect still answers, uncounted). Held to
+  // SHARE_PER_PERIOD, PREVIEW_PER_PERIOD, EVENT_PER_PERIOD and LANDING_PER_PERIOD by test. Their
+  // own namespaces: 2601, 2602 and 2605 are the MCP Worker's.
   "ratelimits": [
     { "name": "RATE_SHARE", "namespace_id": "2603", "simple": { "limit": 30, "period": 60 } },
     { "name": "RATE_PREVIEW", "namespace_id": "2604", "simple": { "limit": 120, "period": 60 } },
-    { "name": "RATE_EVENT", "namespace_id": "2606", "simple": { "limit": 120, "period": 60 } }
+    { "name": "RATE_EVENT", "namespace_id": "2606", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RATE_LANDING", "namespace_id": "2607", "simple": { "limit": 10, "period": 60 } }
   ],
 
   // SHARE_ANALYTICS: one data point per create and per resolve, the event, the id and the UTC day.
   // EVENTS: one per page event (ruling RM-D86, worker/event-core.ts), the name, one listed word,
   // the catalogued codes and the UTC day; no plan, label, id (but a contribution's short link),
-  // cookie or address. Analytics Engine creates a dataset on its first write.
+  // cookie or address. LANDINGS: one per counted landing, GET /api/r/<ref> (worker/landing-core.ts),
+  // the allowlisted ref, `human` or `bot`, and the UTC day; no address, cookie, user agent or id.
+  // Analytics Engine creates a dataset on its first write.
   "analytics_engine_datasets": [
     { "binding": "SHARE_ANALYTICS", "dataset": "archlang_share" },
-    { "binding": "EVENTS", "dataset": "archlang_playground" }
+    { "binding": "EVENTS", "dataset": "archlang_playground" },
+    { "binding": "LANDINGS", "dataset": "archlang_landing" }
   ],
 
   // Workers Logs on, for the script's own errors (it logs an error's name, never a plan).

@@ -54,11 +54,12 @@ plan "My Home" {
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
-| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Draws nothing and moves nothing: it gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
+| `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri … }] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Only a `boundary` draws (the lot line); the other fields draw nothing and move nothing. It gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
 | `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `schedule outdoor` | Draw the **OUTDOOR SCHEDULE** — name, kind and area of every `outdoor` with a written id or a label, grouped by zone with subtotals and a total. Outside the floor area; composes with the other two. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
@@ -134,9 +135,15 @@ The fit test is closed-form: the building's **outer-face** extent has to fit the
 minus the page margins, each grown where something stands further out than it — the
 `dims auto` chains (on the sides that mode draws them), the `axes` bubbles — and the bottom
 one grown to hold the chrome band (scale bar and title block) and the **margin-table row**
-that `schedule rooms` / `legend` occupy below that band. The tables are part of the sheet, so
-asking for a schedule can legitimately be what makes a scale stop fitting — auto-fit then
-steps out to the next coarser one instead of quietly running the table off the paper.
+that `schedule rooms` / `legend` occupy below that band. That row, its tables side by side
+from the drawing's left edge, has to fit across the paper too, beside the left margin the
+building and its chains ask for. The tables are part of the sheet, so asking for a schedule can
+legitimately be what makes a scale stop fitting — auto-fit then steps out to the next coarser
+one instead of quietly running the table off the paper. A row too wide for the paper beside
+that margin is no narrower at a coarser scale, so auto-fit keeps the building's scale and the
+sheet reports that it does not fit. Where hand-written dimensions or an axis drawn left of the
+building push the row out, the drawing is what does not fit
+([`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow)), and a coarser scale can help.
 
 #### When it does not fit
 
@@ -150,7 +157,8 @@ drawing area's), or not at all, where the fit reserves room the page does not dr
 storey's deeper margin tables (every storey reserves the deepest).
 It can also grow by more, since what is drawn beyond the building (ground, say) grows the
 page too. Fix it by choosing a coarser scale, a larger sheet, or by dropping the `scale` line
-and letting auto-fit choose.
+and letting auto-fit choose; a row of tables too wide for the paper wants a wider sheet or one
+table fewer.
 
 #### What paper mode changes in the output
 
@@ -213,12 +221,12 @@ habitable room whose windows all miss the equator-facing aspect.
 
 Rules, all of them refusals rather than defaults:
 
-- A site writes at least one of `street`, `hemisphere`, `boundary` and `ground`: an empty block
+- A site writes at least one of `street`, `hemisphere`, `boundary`, `ground`, `datum` and `terrain`: an empty block
   declares nothing ([`E_SITE_NO_STREET`](error-codes.md#e_site_no_street)).
 - The five names come only with a `street`. A site without one (only a `hemisphere`, a
-  `boundary` or a `ground`) has no `site` key in `describe --json`; its lot, if it writes a
+  `boundary`, a `ground` or a `datum`) has no `site` key in `describe --json`; its lot, if it writes a
   `boundary`, is the top-level `lot` (`lot_area_m2`, `lot_bbox`, as below), its `ground` is
-  `heights.ground`, and an intent's `windows.facing` name is `E_INTENT_NO_SITE`, as with no
+  `heights.ground`, its `datum` is `heights.datum_absolute` and `heights.datum_system`, and an intent's `windows.facing` name is `E_INTENT_NO_SITE`, as with no
   `site`. A `hemisphere` written without a `street` still orients the plan for
   `W_ROOM_NOT_EQUATOR_FACING` (and the taste score's aspect criterion), though `describe()` names
   no direction for it; with neither a `street` nor a `hemisphere` no orientation rule runs.
@@ -231,6 +239,10 @@ Rules, all of them refusals rather than defaults:
   when the block writes a `street`, otherwise only the fields written.
 - `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
   `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).
+- `datum <mm> "<system>"` is a fifth: the absolute elevation of ±0 and its vertical datum's name,
+  reported in `heights` and drawn nowhere ([§ The absolute elevation of the datum](#the-absolute-elevation-of-the-datum)).
+- `terrain { tri (x,y,z) … }` is a sixth: the ground as surveyed triangles, checked and drawn
+  nowhere ([§ The terrain](#the-terrain)).
 
 #### The lot line — `boundary` (v1.31)
 
@@ -832,11 +844,12 @@ while i < COUNT {
   whole (every storey, component and import together) is held to 5,000,000 steps,
   where a step is an expression evaluated, a statement run, a loop iteration, a value
   or character produced (charged before it is built), a binding copied, a diagnostic
-  raised, a pair of a polygon ring's edges tested, or a few edges read when two polygon
-  or round rooms have overlapping boxes: loops nested in loops, a recursion that
+  raised, a pair of a polygon ring's edges tested, a few edges read when two polygon
+  or round rooms have overlapping boxes, or a distance tested to cut a `retaining` wall's
+  soil band at an arc corner: loops nested in loops, a recursion that
   calls itself twice, a string that doubles, a polygon of thousands of vertices, or many
   polygon or round rooms whose boxes overlap stop with `E_STEP_LIMIT` at the statement
-  or the pair of rooms that crossed the budget, in about a second or two. And before
+  or the pair of rooms or the wall that crossed the budget, in about a second or two. And before
   anything is drawn, `compile` estimates the drawing over every
   storey (an upper bound per kind: a room 3 primitives, 4 with a floor finish and 2 more
   for a leader's line and dot when it is named and its label is not pinned; a door 5; a run one or two lines
@@ -1027,6 +1040,73 @@ no material or `material none`; an `existing` wall, or one with no status, stays
 wall id=shell exterior thickness 250 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000) }
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
+```
+
+**Retaining** (an annotation): `retaining left|right`, after `status` and before the points, marks
+the side of the wall that earth lies on. The side is `left` or `right` of the wall's drawn
+direction, walking from its first point toward the next, the same rule as a door's `swing in`
+(`right`). The page's y axis points down, so on a wall drawn toward +x, `right` is the lower side
+of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
+a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
+source (write that wall by its points instead). The marker is not a structural or
+retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
+band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
+thicknesses off the centreline), the `soil` pattern over the soil tint, at most one band per wall
+edge, straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
+stop where they are as far from both edges, the mitre between two straight edges, however sharp the
+corner short of an exact 180° return (below), so neither reaches onto the other edge's earth-free side. A straight edge too short for its
+band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts
+close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner
+and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
+becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
+where the corner leaves no more room; an edge whose band such a corner leaves no room for draws
+none. Where a wall's own edges touch or come close, a band cut this way can be broken along its
+edge, and only its first unbroken stretch from the edge's start draws, however short: on
+`(13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major`, 200 thick,
+`retaining right`, whose first point lies on its own arc, the arc's band draws a 0.004 m² sliver
+beside the corner and nothing along the 44 m of arc past the point where the two edges touch. Where
+two edges' bodies overlap, a band cut this way keeps to the points nearer its own edge, but those can
+lie on the other edge's earth-free side: on `(0,0) (4000,0) arc (3000,20) radius 600 cw`, 200 thick,
+`retaining right`, whose arc ends 20 mm off the first edge's centreline, the first edge's band reaches
+221 mm off the arc's centreline on the arc's earth-free side. The input is degenerate and raises no
+diagnostic. Each distance that cut tests is one step of the
+evaluation budget, charged once per wall however often the band is read, in `describe` and `lint`
+too, so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall. On the outside, two straight edges share the mitre when it stays within the
+mitre limit; every other end is cut square to its edge (radially on an arc). A wall that doubles
+back on itself, such as `(0,0) (4000,0) (1000,0)`, is degenerate input: no diagnostic is raised,
+and along the shared stretch the returning edge's square-cut band falls on the first edge's
+earth-free side, reaching 1.5 thicknesses off the centreline. A turn into the earth just short of
+such a return draws no band instead: the mitre stands half a thickness times the cotangent of half the
+angle between the edges back along each, so on `(0,0) (4000,0) (1000,10)`, 200 thick, `retaining right`
+(the edges 0.19° apart) it stands 60 m back and closes off both bands. The drawing jumps within 10 mm:
+`(1000,0)` draws both bands as above, and `(1000,-10)`, turning out of the earth, draws both, cut
+square. A corner's cut reads only the two
+edges that meet there, each as if it ran on past its far end: past an edge shorter than the band is
+wide, the edge after it is not read, so the band before can reach onto that edge's earth-free side,
+or stop short of where it is the nearer. A wall that crosses itself has no one earth side where it
+crosses; each edge's band keeps to its own edge's side, so near the crossing one band lies on the
+other edge's earth-free side. On an arc the fill follows the curve by chords short enough that none
+sags more than half a thickness, so it does not pass the wall's centreline, up to 4096 chords an arc;
+past that (a radius over about 1.7 million thicknesses on a full circle) the fill may sag past the
+centreline. The outline follows the true arcs, so the soil pattern can differ from it by up to half
+a thickness: where the band faces the arc's centre, the pattern reaches past the outline's outer arc
+and leaves a strip inside its inner arc bare; facing away, it stops short of the outer arc and reaches
+into the wall. At radius 100 m, 200 thick, over 60°, the difference is 95 mm. Each chord a long, flat
+arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
+counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
+wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
+comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
+draw the same outline and the soil pattern in it (in the PDF as the SVG's own pattern, in a DXF on
+`L-PLNT` with a `HATCH` of the soil pattern, as an `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
+hold it, and on a sheet it counts toward whether the drawing fits (`describe().sheet.drawing_fits`,
+`W_DRAWING_OVERFLOW`). `describe --json` lists each marked wall of a storey under `retaining`
+(`{ "id", "side" }`, in the order `describe` lists the storey's walls, as `wall_status` does: a placed component's
+walls first, then the storey's own in source order); a wall of a component placed with `mirror` reports the
+mirrored side, since the earth stays on the same face, and the band mirrors with the wall. Plan JSON has no field for it and lists it
+under `dropped` as `wall retaining`.
+
+```arch static
+wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # earth below, on the page
 ```
 
 ### Walls from rooms
@@ -1428,15 +1508,15 @@ It is a pattern and not a colour: it follows the `theme`, stays legible under `m
 a real `HATCH` and earns one [`legend`](#sheet-tables--room-schedule--legend) row per word, which
 `sheet text` can rename (`deck "Parkett"`). It runs with the sheet, so boards do not turn with a
 `place`, as a wall's hatch does not. `tile` and `concrete` paint no background here, so a tiled room
-does not take a wall's tint, and their legend row reads `tile floor`, apart from a wall's `tile`. A PDF has no pattern fills, so it draws a floor pattern as one flat
-colour, the wall's poché base, as it does an `outdoor` kind's pattern; the exceptions are a washed
-floor (below) and `sand` and `soil`, whose pattern it leaves out so the colour under it shows.
+does not take a wall's tint, and their legend row reads `tile floor`, apart from a wall's `tile`. A PDF draws
+a room's floor pattern, an `outdoor` kind's pattern and every legend swatch with the same pattern the
+SVG draws, stopped short of the room's name and area as the SVG's is.
 
 Under `theme rendered` a `timber`, `carpeting` or `stone` room is also washed in a pale tint of its
 material (wood, wool, stone: a third of the way from the room colour to the tint its furniture takes),
 pale enough that the pattern still reads against it at 2:1 or more; the four older words take no wash,
-and no other theme draws one. The PDF shows the wash in place of the pattern, and the word's legend
-swatch is drawn on it. The 3D preview lays a room in the finish its `floor` word names, and
+and no other theme draws one. The PDF, like the SVG, draws the pattern over the wash on the plan and in
+the word's legend swatch. The 3D preview lays a room in the finish its `floor` word names, and
 falls back to one chosen by its `uses` only when it has none. (`carpet` is the `rug` family, a piece
 of furniture; the fitted floor is `carpeting`.)
 
@@ -1765,7 +1845,7 @@ are the common case:
 
 | Clause | Meaning |
 | --- | --- |
-| *(nothing)* | the **minor** arc turning **`ccw`** as drawn — a shallow bow to the left of travel |
+| *(nothing)* | the **minor** arc turning **`ccw`** as drawn — a shallow bow to the right of travel (centre to the left) |
 | `cw` | turn clockwise as drawn (the centre sits to the **right** of the direction of travel) |
 | `ccw` | turn counter-clockwise (centre to the **left**) — the default |
 | `major` | take the **long way round** — the arc greater than a half circle |
@@ -3072,6 +3152,58 @@ enclosure round the pool — which is the drawing saying what the model does not
 obstructs nothing, water included — and a `picket` street frontage that stops either side of
 the path and the drive.
 
+### Route — a way across the site
+
+```
+route [id=<id>] ped|veh|fire|service (x,y) (x,y) … [label "…"]
+show route ped|veh|fire|service
+```
+
+A polyline of two or more points that says how something crosses the site: people (`ped`),
+vehicles (`veh`), fire appliances (`fire`) or buried services (`service`, a trench or a duct).
+A route is **hidden by default**: it draws nothing and does not grow the page until the plan
+says `show route <kind>` at plan level, once per kind it wants drawn. Shown, `ped`, `veh` and
+`fire` draw as thin, medium and heavy lines with a direction arrow at the middle of each
+segment, pointing the way the points are written; `service` draws dashed, with no arrows. The
+label runs along the longest segment (the first, when two tie), and the page grows to hold it
+when it is longer than its segment. Where it would print over a wall or a room's or `outdoor`
+surface's name or area figure, or come within a quarter of its text height of one, the drawing
+moves it to the first clear place in a fixed order: the same side of the line, then the other;
+along the four longest segments, longest first; centred, then starting at the segment's first
+point, then ending at its last. A place counts as clear when the label keeps that quarter height
+off every wall and name and stays within what the page already holds; a place it moves to also
+keeps it clear of every shown route's line, of the other routes' arrowheads and of the other
+routes' labels. Walls and labels are
+read as the turned rectangles they are, so a sloped wall blocks only its own band. Nothing else
+is read: a dimension, an opening tag, a symbol or a fixture does not move a route's label. With
+no clear place the label stays where it was, and nothing warns (`lint` answers the same whether
+a route is shown or not): shorten it and give the rest in `notes`. A label already clear never
+moves. The sheet fit judges the label at that first place, beside the middle of the longest
+segment; a moved label never reaches past what the fit measured, so its page can come out
+smaller than the fit expects, never larger. When the plan also writes `legend`, the legend gains one row
+per kind shown, its swatch the kind's line and arrowhead; the row's words are the `sheet text`
+keys `route_ped`, `route_veh`, `route_fire` and `route_service`. In DXF each kind has its own
+layer: `L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE` and `L-SITE-SERV`, the last with the `DASHED`
+linetype.
+
+`describe --json` reports every route, shown or not, and `lint` answers the same either way, so
+the drawing switch changes no fact about the plan. Only the sheet-fit verdict may change: a shown
+route and its label are drawn, so on a `paper` sheet they can make the drawing outgrow its drawing
+area, and `describe().sheet` then says `drawing_fits: false` and the compile reports
+[`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow), as for anything else drawn beyond the
+building. `compile -f json` lists the kinds the plan shows under `dropped` as `show route`, each
+kind once. The routes as `describe --json` lists them:
+
+```json
+"routes": [ { "id": "trench", "kind": "service", "label": "Water, sewage, power, Ethernet (planned)",
+  "points": [ { "x": 60900, "y": 9000 }, { "x": 60900, "y": 13500 }, { "x": 57400, "y": 13500 },
+    { "x": 57400, "y": 15230 } ], "length_mm": 9730 } ]
+```
+
+`length_mm` is the sum of the segment lengths. A route records a line and nothing else: it
+claims no easement or right of way, and no capacity. A route may stand inside a `level`; the
+plan-level `show route <kind>` draws that kind on every storey that has one.
+
 ### Section mark — where a section cuts the plan
 
 ```
@@ -3283,6 +3415,7 @@ plan "Clinic" {
   dims auto all
   schedule rooms      # the ROOM SCHEDULE table
   schedule openings   # door/window tags + the DOOR & WINDOW SCHEDULE
+  schedule outdoor    # the OUTDOOR SCHEDULE of the named ground surfaces
   legend              # the LEGEND table, derived from the plan (`legend all`: + fixtures)
   notes "Do not scale from this drawing."   # the NOTES table
   # … walls, rooms, fixtures …
@@ -3307,9 +3440,9 @@ renders exactly as before.
 A final **`TOTAL`** row closes the table with the same numbers as
 `describe().totals.floor_area_m2` and `.net_floor_area_m2`, so the drawn table and the JSON
 can never disagree.
-The keyword takes a subject — `rooms` or `openings` — and an unknown one is a parse error
-with a did-you-mean, never a silently ignored word. The two subjects compose: write both
-and both tables draw.
+The keyword takes a subject — `rooms`, `openings` or `outdoor` — and an unknown one is a parse
+error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
+them, in any order, as often as you like, and each table you named draws once.
 
 Room labels show the net floor area by default, even without a schedule. When a wall covers part of the room, the label rounds the schedule’s two-decimal net figure half up to one decimal (9.45 prints as 9.5). With no deduction it keeps the original outline figure. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
 
@@ -3344,7 +3477,8 @@ widths in mm. The tag converts the resolved width to cm and rounds the binary va
 at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
 prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
 Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
-`91.4`, or `91,4` on a sheet with `decimal ","`. On paper, the fit reserves the frame at its
+`91.4`, or `91,4` on a sheet with `decimal ","`. A width under 0.05 mm, which would round
+to `0`, prints `<0.01`. On paper, the fit reserves the frame at its
 wall-relative position. A tag can move around other ink within the same outward reach.
 
 A tag's position comes from the opening's own wall: a window's first place is just inside,
@@ -3360,6 +3494,43 @@ If none is, two tags still never overlap: it takes the first place clear of the 
 the outside face of an exterior wall only when that place is clear of the dimension chains
 and everything else. A room's name
 under a tag is moved by the label pass instead, once it is buried far enough.
+
+**`schedule outdoor`** draws the **OUTDOOR SCHEDULE**: a table of the ground surfaces you
+named, such as parking bays and a driving aisle, kept out of the floor area. One row for each
+[`outdoor`](#outdoor--ground-outside-the-building-v131) that has an `id=` you wrote or a `label`.
+A surface with neither is left out, since its id was made by the compiler and names nothing a
+reader wrote.
+
+| Column | Contents |
+|--------|----------|
+| `NAME` | The surface's `label`, falling back to its written `id`. Clipped to the column with `...`. |
+| `KIND` | The `outdoor` kind (`driveway`, `paving`, `lawn`, …). |
+| `AREA (m²)` | The surface's own area, to two decimals: the same number as `describe().outdoor[].area_m2` (the exact shoelace of a ring, `w × h` of a rectangle). |
+
+The rows group by zone exactly as the room schedule's do: under the **innermost** `zone` you
+wrote, in the order the zones are declared, each group under a heading and closed by a
+`SUBTOTAL`, with surfaces in no zone in a trailing `(no zone)` group. A `place`d instance is no
+heading. A **`TOTAL`** row closes the table. A subtotal and the total add up the rows' rounded
+areas, so a reader can check them from the drawn cells, and two surfaces that overlap are each
+counted whole.
+
+```arch
+plan "Parking" {
+  units mm
+  schedule outdoor
+  zone unit8 "Unit 8" {
+    outdoor paving at (0,0) size 2500x5000 label "S12"
+    outdoor paving id=s13 at (2500,0) size 2500x5000
+  }
+  outdoor driveway at (0,5000) size 5000x6000 label "Aisle"
+  outdoor lawn at (0,11000) size 5000x2000
+}
+```
+
+Here `S12` and `s13` sit under `Unit 8` with a subtotal of 25.00, `Aisle` sits under
+`(no zone)`, the unnamed lawn has no row, and the total is 55.00. Nothing in the table reaches
+`totals.floor_area_m2`, the room schedule or any room, and nothing is inferred from a kind: a
+row says nothing about parking duty or a count of cars.
 
 **`notes "…"`** draws the sheet's general notes as a numbered **NOTES** table in source
 order; a statement may carry several strings and repeated statements append. The text
@@ -3392,13 +3563,14 @@ ground or floor pattern, status or window kind) draws no table; a `legend all` w
 list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
-The tables sit side by side in one row — room schedule, door & window schedule, legend,
-notes — and the sheet fit reserves the tallest. All of them, and the tags, are ordinary
+The tables sit side by side in one row — room schedule, door & window schedule, outdoor
+schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
 `annotations`-pass primitives on the CAD layer **`A-ANNO`**, so
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]` (see [Analysis](analysis.md)); `legend`, `schedule openings` and `notes` are
+`schedule[]` and the outdoor schedule as `schedule_outdoor[]` (see [Analysis](analysis.md)),
+each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
 (`furniture`, `doors`, `windows`) or the source.
 
@@ -3477,9 +3649,15 @@ plan "Haus" {
 }
 ```
 
-**The keys.** A door kind (`hinged`, `glazed_sliding`), a window kind (`casement`), a wall or ground
-material (`brick`, `grass`) and a fixture category (`sofa`, `bed`) are each their own key, in the
-spelling the language uses, and replace that word in the door and window schedule and the legend. An
+**The keys.** A word the language spells is its own key, in that spelling, and replaces that word
+where the sheet draws it. A door kind (`hinged`, `glazed_sliding`) and a window kind (`casement`) reach
+the door and window schedule, and the legend's rows for window kinds and `glazed_sliding`. An `outdoor`
+kind (`driveway`, `lawn`) reaches the outdoor schedule's KIND column. A wall, floor or ground material
+(`brick`, `tarmac`, `grass`) reaches the legend, whose rows name materials, not places: a driveway's row
+is `tarmac`, a lawn's `grass`. A fixture category (`sofa`, `bed`) reaches its `legend all` row. Where a
+kind and its material share a word (`planting`, `paving`, `deck`, `gravel`, `water`, `sand`, `soil`),
+one key words both tables. The kinds that differ are `driveway` (`tarmac`), `lawn` (`grass`) and `patio`
+(`paving`), and those need both keys: `driveway "Zufahrt"` and `tarmac "Asphalt"`. An
 authored window kind or `glazed_sliding` stands alone in the legend, where the English reads
 `casement window`: German compounds, so a word and a word would be wrong. The other keys:
 
@@ -3491,10 +3669,12 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
+| `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
+| `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
 no key. What you wrote yourself, such as a room's `label`, a `notes` line or a title value, is
@@ -3660,7 +3840,7 @@ no ground, because it ignores keys it does not know.
 | `stair`, `elevator`, `escalator`, `roof`, `void`, `section` | the whole element |
 | `zone` | a `zone` block (its contents are exported) |
 | `level` | a storey's number and name: each storey is its own document |
-| `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `legend`, `notes` | the statement |
+| `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes` | the statement |
 | `theme`, `style` | paint |
 | `accTitle`, `accDescr` | the accessible title and description |
 
@@ -3733,7 +3913,7 @@ stays outside (and applies to **every** level):
 
 - every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
-  `theme`/`style` and `sheet text`;
+  `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
 - the **plan-global scope** — `let` bindings and `set` defaults;
 - a `keep stacked`, and a plan-level `section` mark (drawn on the lowest storey).
@@ -3901,6 +4081,104 @@ and a `street` its derived facts.
 - `archlang fmt` prints `datum level <n>` after the plan's `height`, and `ground` last in the
   `site` block. Plan JSON has no field for either: `compile -f json` lists them under `dropped`.
 
+#### The absolute elevation of the datum
+
+±0 stays the datum storey's finished floor, and every other height stays relative to it. To
+say where ±0 is in a survey's terms, the `site` block takes `datum <mm> "<system>"`: the
+absolute elevation of ±0 in millimetres, then the name of the vertical datum it is measured in
+(free text, such as `"DHHN2016"` or an EPSG code). The name is required: an absolute elevation
+without its system is the classic survey mistake.
+
+```arch
+plan "Garage" {
+  units mm
+  site { ground -130 datum 680960 "DHHN2016" }
+  room id=g at (0,0) size 6000x3000 label "Garage" uses garage
+}
+```
+
+`describe --json` reports `datum_absolute` `680960` and `datum_system` `"DHHN2016"` in every
+storey's `heights`, right after `elevation`. It is a label: the compiler adds it to no other
+number, so a storey's absolute floor level is `datum_absolute + elevation`, for you to add. It
+draws nothing, `lint()` never reads it, and it opens the `heights` block on its own, like
+`ground`.
+
+- The value is one literal number (no expression, no name) within ±10 000 000 mm (10 km), with
+  at most three decimals of a millimetre; the name is 1–64 code points. Anything else is
+  [`E_SITE_DATUM`](error-codes.md#e_site_datum), and the clause then sets nothing.
+- A second `datum` in one `site` is [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated); the
+  later one wins.
+- `archlang fmt` prints it after `ground`. Plan JSON has no field for it: `compile -f json` lists
+  it under `dropped` as `site datum`.
+
+#### The terrain
+
+The `site` block takes the ground itself as a surveyor delivers it: a triangulated surface, one
+`tri` per face, each corner `(x,y,z)` in whole millimetres, with `x` and `y` in the plan's own
+coordinates and `z` relative to ±0 (up is positive).
+
+```arch
+plan "Garage in the slope" {
+  units mm
+  site {
+    ground -130
+    terrain {
+      tri (0, 0, 0) (6000, 0, 1200) (0, 6000, 400)
+      tri (6000, 0, 1200) (6000, 6000, 1500) (0, 6000, 400)
+    }
+  }
+  room id=g at (500,500) size 5000x5000 label "Garage" uses garage
+}
+```
+
+The triangles are taken as written: never re-triangulated, snapped or rounded, so the
+surveyor's break lines stay where they were measured. They draw nothing, `lint()` never reads
+them, and they are checked once, exactly:
+
+- A corner is three whole-millimetre number literals (no expression, unit or decimal), `x` and
+  `y` within ±33 554 432 mm and `z` within ±100 000 mm; anything else is
+  [`E_TERRAIN_POINT`](error-codes.md#e_terrain_point), and its `tri` is dropped.
+- Three corners on one line are no face: [`E_TERRAIN_DEGENERATE`](error-codes.md#e_terrain_degenerate).
+- One `(x,y)` with two different `z` is [`E_TERRAIN_VERTEX_CONFLICT`](error-codes.md#e_terrain_vertex_conflict):
+  neighbouring faces repeat a shared corner's height.
+- Two faces whose interiors overlap, or a corner of one inside another's edge (a T-junction), is
+  [`E_TERRAIN_OVERLAP`](error-codes.md#e_terrain_overlap): faces share whole edges.
+
+For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
+nothing. With defects, what is found does not depend on it either: each overlapping pair is
+reported once, on the later line, naming the other. Which point a height conflict is reported on
+can depend on the order. The check is
+charged to the step budget by the triangles and the pairs it compares, so even a very large
+survey stays bounded. A second `terrain` in one `site` is
+[`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.
+`archlang fmt` prints it last in the `site` block, one `tri` per line. Plan JSON has no field for
+it: `compile -f json` counts its triangles under `dropped` as `site terrain`.
+
+A terrain opens the `heights` block of `describe --json`, and every wall's row in
+`heights.walls[]` gains the ground under it, read on its centreline (the points as written, or
+as derived), in mm relative to ±0:
+
+- `ground_at`: the ground at each wall point, in order (a closed wall's first point once).
+- `ground_max`: the highest ground along the whole wall, at a point or where the wall crosses
+  a triangle's edge. A wall on a slope can be in the ground in the middle and at grade at both
+  ends, so this is not the larger of `ground_at`.
+- `embedment`: `max(0, ground_max − elevation)`, the most earth above the storey's floor along
+  the wall. Each storey measures it from its own `elevation`; the depth at one point is
+  `ground_at[i] − elevation`, for you to subtract.
+- `ground_omitted`: why a row says less. `outside-terrain`: part of the wall lies off the
+  triangles, and the row has no ground key (nothing is guessed). `arc`: the wall has a curved
+  edge, so it has `ground_at` but no `ground_max` or `embedment`.
+
+Every height is computed exactly from the triangles and the wall's coordinates, then rounded
+to 0.001 mm (half to even), so the figures are the same on every platform and in any order of
+the `tri` lines. They are facts, not a structural check: no rule decides from them whether a
+wall retains earth (that is the author's [`retaining`](#wall) mark). When the plan has walls
+but no point of any of them lies on the terrain, the compile warns
+[`W_TERRAIN_MISSES_PLAN`](error-codes.md#w_terrain_misses_plan): a survey still in metres, or
+with y pointing up the page. It is not reported when the plan already has an error, a parse
+error included, as that error may have dropped or moved the walls it would judge. Reading the
+ground is charged to the step budget like the checks.
+
 ### The gate: heights are reported only when you write one
 
 `describe --json` and Plan JSON emit height keys **only when the source authored at least one
@@ -4047,7 +4325,7 @@ zone, a `SUBTOTAL` closing each group, and the usual `TOTAL` closing the table. 
 groups on the **innermost** zone, so every room appears exactly once. Each subtotal counts
 the group's floor once. The total also counts floor shared by different groups once. Rooms outside every zone get a
 trailing `(no zone)` group. A plan with no zones draws the flat table, byte for byte as
-before.
+before. **`schedule outdoor`** groups its named ground surfaces by the same rule.
 
 ## Theming
 
@@ -4091,8 +4369,8 @@ style wall { stroke: "#1f2a24" }
 style room { fill: "#f6f4ef" }
 ```
 
-`<kind>` is any element kind except `opening` (a hole, with no ink) and `walls` (walls derived by
-`walls from rooms` take `style wall`). `style` is a plan-level statement; a `level` or `component`
+`<kind>` is any element kind except `opening` (a hole, with no ink), `walls` (walls derived by
+`walls from rooms` take `style wall`) and `route` (drawn by its kind's convention). `style` is a plan-level statement; a `level` or `component`
 body does not take it. The keys are friendly attributes, and each kind takes its own: `room` takes
 `fill`, `label` and `area`; `wall` takes `stroke`, `fill` and `hatch`; `door` takes `leaf` and `opening`; `window`
 takes `pane` and `opening`; every other kind takes a subset of `fill`, `stroke` and `label`. A
@@ -4359,7 +4637,9 @@ The sheet stage fills only what is missing and deletes nothing:
 | `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
 `finish` adds plain `schedule rooms` because room stamps already show net area and the sheet
-states the basis whenever a deduction changes a printed figure.
+states the basis whenever a deduction changes a printed figure or a stamp carries an `*` (an outline
+figure, where no net area is available); the note also explains the `*`. With `drawingOnly` the
+sheet furniture is left out, so the stamps keep their figures and `*` and the basis note is not drawn.
 
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
@@ -4377,7 +4657,10 @@ two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only 
 note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
-chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. Nothing is
+chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
+with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
+step budget. If that crosses it, no sheet is chosen: `paper` and `scale` are named in
+`unresolved` with `E_STEP_LIMIT`, and the rest are still written. Nothing is
 changed only when no statement passes on its own. Running it twice changes nothing the second
 time. Like `archlang fix` it
 rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `--backup` and

@@ -64,6 +64,7 @@ import {
   OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
+  RETAINING_SIDES,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import {
@@ -395,11 +396,16 @@ function rules(): [string, string][] {
     ["site-stmt", `"site" ws "{" ws ( site-field ws )* "}"`],
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
     // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
-    // signed literal, as the parser reads it.
+    // signed literal, as the parser reads it. `datum` (BW15.1) is a fifth: a signed literal and the
+    // vertical datum's name, which the parser requires. `terrain` (BW15.2) is a sixth: one or more
+    // `tri` lines of three points, each three signed whole-mm literals (no unit, no decimal).
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number | "datum" rws ( "-" ws )? number rws string | "terrain" ws "{" ws ( terrain-tri ws )+ "}"`,
     ],
+    ["terrain-tri", `"tri" ws terrain-point ws terrain-point ws terrain-point`],
+    ["terrain-point", `"(" ws terrain-mm ws "," ws terrain-mm ws "," ws terrain-mm ws ")"`],
+    ["terrain-mm", `( "-" ws )? digits`],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],
@@ -407,7 +413,14 @@ function rules(): [string, string][] {
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
     // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
     ["schedule-stmt", `"schedule" rws schedule-subject`],
-    ["schedule-subject", SCHEDULE_SUBJECTS.map((s) => `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s])} )?`).join(" | ")],
+    [
+      "schedule-subject",
+      SCHEDULE_SUBJECTS.map((s) =>
+        s in SCHEDULE_MODIFIERS
+          ? `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s as keyof typeof SCHEDULE_MODIFIERS])} )?`
+          : lit(s),
+      ).join(" | "),
+    ],
     ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],
@@ -506,10 +519,13 @@ function rules(): [string, string][] {
     // ---- elements --------------------------------------------------------
     [
       "wall-stmt",
-      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ws ( wall-body | wall-relation )`,
+      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ws wall-body | ws wall-relation )`,
     ],
     // `status existing|demolish|new` (B3a): after `height`, before the body, as the parser reads it.
     ["wall-status", `"status" rws ( ${litAlt(WALL_STATUSES)} )`],
+    // `retaining left|right` (BW15.4): after `status`, side required, and only before a point body
+    // (a `between`/`around` wall's direction is not the author's, so the parser refuses it there).
+    ["wall-retaining", `"retaining" rws ( ${litAlt(RETAINING_SIDES)} )`],
     ["wall-body", `"{" ws point ws ( wall-vertex ws )+ ( "close" ws )? "}"`],
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the rooms' shared
     // edge, or one ring on the outline of at least one listed room.

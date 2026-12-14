@@ -5,15 +5,17 @@
  * (`W_ROOM_OVERLAP`) and furniture room references (`E_FURN_ROOM`).
  *
  * Invariant: a check reads resolved elements and reports; it never edits one (the number domain
- * returns what the caller drops). Step meter: nothing here calls `chargeSteps`. The one metered
- * cost is the exact polygon test in {@link checkRoomOverlaps}: `polygonsOverlap`
- * (`src/geometry/polygon.ts`) charges its edge reads, with the pair under test as the step site.
+ * returns what the caller drops). Step meter: nothing here calls `chargeSteps`. The metered
+ * costs are the exact polygon test in {@link checkRoomOverlaps}: `polygonsOverlap`
+ * (`src/geometry/polygon.ts`) charges its edge reads, with the pair under test as the step site;
+ * and a `retaining` wall's `bounds()` in {@link checkNumberDomain}, whose soil band charges its
+ * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { tryChargeSteps, stepSite } from "../expr.js";
+import { tryChargeSteps, elementSite } from "../expr.js";
 import type { Registry } from "../registry.js";
 import type { ResolvedSheet } from "../sheet.js";
 import { drawingBounds, renderSizes } from "../sheet.js";
@@ -349,7 +351,7 @@ export function checkRoomOverlaps(
     if (!(r1.poly || r2.poly)) return rectsOverlap(b1, b2);
     if (!rectsOverlap(b1, b2)) return false;
     // A budget crossed here is reported at this pair, never at whichever room came last.
-    stepSite(r2.span, r2._file);
+    elementSite(r2);
     // An arc-edged room (card ARC2) is a discretised ring within its chords' sagitta of the curve
     // (`roomRingSag`, at most `ROOM_ARC_MAX_SAG_MM`): two rooms sharing a curve, each cutting it at
     // its own vertices, overlap by up to that much along it, and their common vertices agree to

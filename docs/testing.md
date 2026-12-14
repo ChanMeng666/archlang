@@ -153,6 +153,7 @@ table literal. Record the measured tree and the patch in the baseline's header.
 - **A byte-identity law for every new language form**, and a cross-feature test whenever two
   branches edit a shared literal or predicate — with a control case on the identical geometry, so the
   test can tell "it works" from "the check never ran".
+- **Find a fixture folder.** `test/DATA.md` lists every data directory under `test/` with its README and readers; a new one is added there (`test/data-manifest.test.ts`).
 - **Find the test first, then use the shared helpers.** `test/INDEX.md` (generated; `npm run gen:test-index`) lists,
   per test file, its header's first sentence and what it imports, and per helper what it imports: search it for a
   module's path to find its tests (repeat for each helper line); `npm run gen:test-index -- --unimported` prints the

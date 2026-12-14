@@ -21,6 +21,8 @@ src/context-size.ts
 docs/cli-reference.md
 docs/error-codes.md
 docs/backlog-index.md
+docs/plans/product-roadmap/cards-index.md
+docs/plans/product-roadmap/rulings-index.md
 docs/showcase.md
 docs/showcase.json
 src/error-catalog-fixes.ts
@@ -31,6 +33,7 @@ test/INDEX.md
 docs/agents/public-surface.md
 docs/agents/module-map.md
 docs/agents/workspace-seams.md
+playground/worker/plan-names.ts
 grammars/archlang.gbnf
 schemas/*.schema.json
 editors/archlang.tmLanguage.json

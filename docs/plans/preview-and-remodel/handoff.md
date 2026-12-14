@@ -18,7 +18,7 @@ D1 in wave 4.
 `data/metrics-log.csv`: four weeks to the post, 8 signups and 4 first frames, weekly medians 2 and 0.5, so a
 signal moved at 4 signups or 1 first frame a week. n is tiny. Posts 2–4 are ready in growth
 `marketing/content/posts/2026-10-30-tier-a-replay-posts-final.md`; media on the owner's machine in
-`D:\.claude-scratch\2026-10-29\tier-a-posts\`. Posting stays the owner's unless they ask again.
+the owner's scratch store (`2026-10-29/tier-a-posts/`). Posting stays the owner's unless they ask again.
 
 **Released:** core 1.53.0, MCP shim 0.2.36 and `@chanmeng666/archlang-3d` 0.1.2 with provenance (D20). VS Code extension 0.41.0 is on the Marketplace and Open VSX. The J round is done: `research/2026-11-02-as-built.md`.
 

@@ -7,25 +7,205 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Overlapping rooms count once in floor-area totals. The caption, room schedule, building total, Plan JSON and takeoff keep their respective outline and net bases. `compile --strict` and `validate --strict` report `W_ROOM_OVERLAP` as an error and exit 2. Default compilation keeps the warning. A cluster past its measurement allowance contributes its rounded row sums.
-
-- **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
-
 ### Added
 
 - A room's floor can be straight timber boards set out in real millimetres: `floor boards 240x7000 joint 1 along y origin (1845,0)` (#1323). One seam is drawn per joint, a board centred on the origin, at every paper scale; two rooms with the same field carry the seams on through an opening between them. The SVG and PNG draw the seams, the DXF writes a native `HATCH` with the `LINE` pattern at the board pitch, the native PDF and the 3D preview show the floor as timber, and the legend gets one row per board size, joint and direction. Inside a `place`d component the origin and direction turn and mirror with it. Plan JSON carries the field as the optional `floor_boards`. A measure out of its domain, or a field too fine for one DXF hatch, is the new error `E_FLOOR_BOARDS`. Plans that do not write the form compile, describe and lint byte for byte as before.
+- `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
+- `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` tool's `strict:true`.
+
+### Fixed
+
+- `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: `paper` and `scale` are named in `unresolved` with `E_STEP_LIMIT`, and the other sheet statements are still written.
+- A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
+- The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+
+### Deprecated
+
+- `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
+### Changed
+
+- Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
+- The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
+- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return at most 1,002, the first 501 in the order `compile()` shows them and up to 501 more that read differently. `compile()`, `describe()` and `lint()` show exactly what they showed before.
+
+### Fixed
+
+- `roomSchedule()` runs the pair tests that find overlapping rooms under their own allowance, as the resolver runs them before the drawn table measures, so they no longer spend the union measurement's: 250 stacked slanted rooms total 13.49 m², as `describe()` gives, where it gave the 3000 m² row sum (card RM9.99).
+- `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. `--strict --error-svg -o "x-{level}.svg"` on a broken single-storey plan now exits 3 (the single-page template usage error), like the non-strict path. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
+- `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse or import error: such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once lists that point once in `ground_at`, as a single copy already did.
+- The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of
+  the room's name and area, instead of one flat poché colour, or, under `theme rendered`, the bare
+  wash. Walls keep their flat poché fill.
+- An `E_STEP_LIMIT` raised while an instance reads a wall or room of its own component, or a copy of
+  a nested component's, before either reaches plan coordinates (a plugin element measuring a wall's
+  `bounds()`), now names the instance and points to its `place` line, as RM9.116 did for the plan's
+  copies (card RM9.122 (2)).
+- A shown route's label that the drawing moves now also keeps a quarter of its text height off the
+  other routes' arrowheads, whose wings reach half a text height off their lines, not only off
+  their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
+
+## [1.74.1] - 2026-12-14
+
+Nothing is breaking in the library API or the command line (`node scripts/compat-check.mjs` against 1.74.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive), and no plan that compiled before stops compiling, except one with `retaining` walls near the drawing or step budget: a soil band now counts each point of its fill toward the drawing budget, and each extra chord on a long, flat arc toward the step budget, so such a plan can now end in `E_DRAWING_LIMIT` or `E_STEP_LIMIT`. No new statement (sheet-level or other), keyword or code: the catalogue stays at 297 codes and the 686 exports of `src/index.ts` are unchanged. This release moves a shown route's label off walls and names, draws the ground and legend patterns in the PDF, fixes a `retaining` wall's soil fill on long, flat arcs, corrects the stated direction of a default `arc`, and names the placed instance in an `E_STEP_LIMIT` raised inside a component. The playground's knobs take exact values and show the area change, and the playground counts first edits and can count visits from links ArchLang posts, as its privacy page describes.
+
+### Added
+
+- Playground knobs: a number input beside each slider takes an exact value, with the slider's
+  bounds and step (card RM9.49). A value outside them, or between two steps, is refused with the
+  bounds shown on the row, never clamped; an accepted one changes the plan exactly as letting the
+  slider go there would. When a move ends (the slider let go, a value confirmed, Reset), a line
+  under the knobs lists each room whose axis or net area changed against the plan the move started
+  from, with the floor area totals: `describe()`'s own figures in m², rounded to 0.01, with the
+  conventions of `arch impact --json`, on the lowest storey only (the line says so when the plan has
+  more). The readout clears when the next move starts.
+- The playground counts how often a first edit works, with two more events in its closed list
+  (cards RM9.117, RM9.120). `example_open` is sent the first time the editor holds a bundled plan
+  word for word (its name, such as `first-room`) or the plan of a `#z=`/`#src=` link (the word
+  `share`); `edit_ok` is sent the first time a change typed in the source compiles without errors,
+  with only where that source came from: `example`, `share` or `blank`. Each is sent at most once a
+  page load, carries no link, link token or id, and stores nothing in the browser. Undo, Redo and a
+  document the page sets (a plan picked, a knob let go, Format, Finish, Repair or a fix) are not
+  typed changes, and such a document set after a typed change takes it back. The Worker accepts an
+  `example_open` name only from the list of bundled plan names. The privacy page describes both,
+  and that Cloudflare Analytics Engine records when each of the playground's counts arrives.
+- `https://playground.archlang.uk/api/r/<name>` can count a visit from a link ArchLang posts, then
+  redirects (card RM9.118). A name on a fixed list in the repository is counted with the day and
+  a guess at whether a person or a program followed it, into a new Analytics Engine dataset, and
+  leads to its one page on archlang.uk or playground.archlang.uk; any other name is not counted and
+  leads to `https://archlang.uk/`. Nothing in the request chooses the destination. A `HEAD`
+  request, a browser sending Global Privacy Control or Do Not Track, and an address over a rate
+  limit get the same redirect and are not counted. A count holds no IP address, cookie, user agent,
+  referring page or id. The privacy page has a new section, "Links we post".
+
+### Changed
+
+- A shown route's label no longer prints over a wall or a room's or `outdoor` surface's name
+  (card RM9.114 (3), from the report on #1382). Where it would, or would come within a quarter of
+  its text height of one, the drawing moves it to the first clear place of a fixed list: the same
+  side of the line then the other, along the four longest segments, centred then from either end.
+  A moved label keeps off every shown route's line and the other routes' labels, and stays within
+  what the page already held, so the page can come out smaller (the margin that held the label
+  where it stood is no longer needed), never larger. A label already clear does not move, and one
+  with no clear place stays where it was. Only the drawing of a plan with a shown, labelled route
+  changes; `describe()`, `lint()` and the sheet-fit verdicts do not move.
+
+### Fixed
+
+- The PDF now draws the ground and legend patterns the SVG draws (card RM9.114 (2), from the
+  report on #1383). At every scale the `paving`, `poche` and `tarmac` legend swatches printed as
+  one flat colour each, the poché base, and every ground surface as its bare tint; at 1:500, where
+  it was reported, the bays and the aisle of a car park were the same colour. An `outdoor`
+  surface's pattern, a `retaining` wall's soil band and every legend swatch are now PDF tiling
+  patterns read back from the SVG's own `<pattern>`s: the same tile, marks, pen, turn and swatch
+  framing, stopped short of the labels in a surface as the SVG's knock-out stops it, so the PDF
+  now draws a soil band's `soil` pattern as the SVG does. Walls and a room's `floor` keep their
+  flat fill. Only the PDF of a plan with an `outdoor`
+  surface, a `retaining` band or a legend changes; the SVG, PNG, DXF, `describe()` and `lint()` do not move.
+- `spec.llm.md` said a default `arc` (no `cw`/`ccw`) bulges left of travel, and the language
+  reference's table called it "a shallow bow to the left of travel". It bows to the right of travel,
+  with its centre to the left: from `(0,0)` to `(4000,0)` it bulges toward +y, the lower side of the
+  page. Both texts now say so; nothing compiles differently.
+- A `retaining` wall's soil fill on a long, flat arc no longer sags into the wall. The fill followed
+  the arc by 7.5° chords, which on a large radius bowed past the wall's centreline (114 mm at radius
+  100 m and thickness 200, 57 mm at radius 50 m and thickness 100); it now takes enough chords that
+  none sags more than half a thickness, up to 4096 an arc. Arcs of ordinary radius draw exactly as
+  before. A `status demolish` wall, which draws no band, no longer counts one toward the drawing
+  budget or the range check. A band now counts each point of its fill toward the drawing budget
+  (it counted two units an edge), and each chord a long, flat arc takes beyond the usual 7.5° ones
+  toward the step budget, which `describe()` and `lint()` pay too, so a plan with `retaining`
+  walls near either limit can now exceed it (`E_DRAWING_LIMIT`, `E_STEP_LIMIT`).
+- An `E_STEP_LIMIT` raised inside a placed component, while testing overlapping rooms or computing a
+  `retaining` wall's soil band, now names the instance and component and points to its `place`
+  line, as the component's other diagnostics do (card RM9.116 (3)).
+
+**Known limitation: a `retaining` wall that crosses itself.** Where a wall such as
+`(0,0) (4000,0) (4000,3000) (2000,3000) (2000,-2000)` crosses itself it has no one earth side: each
+edge's soil band keeps to its own edge's side, so near the crossing one band lies on the other
+edge's earth-free side. The language reference now states the limit.
+
+**Known limitation: a `retaining` corner beside a short edge.** A corner's cut reads only the two
+edges that meet there, each as if it ran on past its far end. Past an edge shorter than the band is
+wide the next edge is not read, so the band before it can reach onto that edge's earth-free side, or
+stop short of where it is the nearer. The language reference now states the limit.
+
+**Known limitation: a `retaining` wall that doubles back on itself.** On a wall such as
+`(0,0) (4000,0) (1000,0)` each edge's soil band is cut square at the turn, so along the shared
+stretch the returning edge's band falls on the first edge's earth-free side, reaching 1.5
+thicknesses off the centreline (450 mm at thickness 300). The input is degenerate and raises no
+diagnostic; the language reference now states the limit.
+
+**Known limitation: a `retaining` wall whose own edges touch.** Where a band cut along its edge at a
+sharp arc corner is broken, only its first unbroken stretch from the edge's start draws, however
+short. On `(13155.697,4788.282) (14000,0) arc (-13155.697,-4788.282) radius 14000 cw major`, 200 thick,
+`retaining right`, whose first point lies on its own arc, the arc's band draws a 0.004 m² sliver
+beside the corner and nothing along the 44 m of arc past the point where the edges touch. The
+language reference now states the limit.
+
+**Known limitation: a `retaining` wall whose edges' bodies overlap.** A band cut along its edge at a
+sharp arc corner keeps to the points nearer its own edge, but where the two edges' bodies overlap
+those can lie on the other edge's earth-free side. On `(0,0) (4000,0) arc (3000,20) radius 600 cw`,
+200 thick, `retaining right`, the arc ends 20 mm off the first edge's centreline, and the first
+edge's band reaches 221 mm off the arc's centreline on the arc's earth-free side. The input is
+degenerate and raises no diagnostic; the language reference now states the limit.
+
+**Known limitation: a `retaining` turn just short of a return.** On a turn into the earth the mitre
+stands half a thickness times the cotangent of half the angle between the edges back along each, so
+`(0,0) (4000,0) (1000,10)`, 200 thick, `retaining right`, draws no band at all (the mitre stands
+60 m back), while `(1000,0)` draws both bands, the returning one on the first edge's earth-free
+side, and `(1000,-10)` draws both, cut square. The drawing jumps within 10 mm. The language reference
+now states the limit.
+
+**Known limitation: a `retaining` arc's soil pattern and its outline.** The outline follows the true
+arcs and the pattern's fill follows chords, which sag up to half a thickness. Where the band faces
+the arc's centre the pattern reaches past the outline's outer arc and leaves a strip inside its inner
+arc bare; facing away, it stops short of the outer arc and reaches into the wall. At radius 100 m,
+200 thick, over 60°, the difference is 95 mm. The language reference now states the limit.
+
+### Shipped alongside
+
+- **`@chanmeng666/archlang-mcp` 0.2.62**, re-pinned to `^1.74.1`. Its baked `archlang://spec` and
+  `llms-full.txt` carry this release's corrected `arc` direction; the tools, their descriptions and
+  their count are unchanged.
+- **VS Code extension 0.60.1** (`editors/vscode/CHANGELOG.md`): rebundles this core.
+- This release keeps `@chanmeng666/archlang-3d` at 0.12.0 (its core peer range stays `^1.61.0`),
+  `@chanmeng666/arch-plan` at 0.1.3 (the `<arch-plan>` element served from archlang.uk loads this
+  core) and `@chanmeng666/archlang-font-cjk` at 1.0.1.
+
+## [1.74.0] - 2026-12-13
+
+This is a minor release for new language forms and diagnostics. The new forms are `site { … datum … }`, `site { … terrain { tri … } }`, `wall … retaining left|right`, `route …` with `show route <kind>`, `schedule outdoor` and the `sizes` modifier of `schedule openings`. The diagnostic catalogue grows from 285 to 297 codes (`E_INTENT_FIXTURE_COUNT`, `E_RETAINING_SIDE`, `E_SITE_DATUM`, `E_TERRAIN_DEGENERATE`, `E_TERRAIN_OVERLAP`, `E_TERRAIN_POINT`, `E_TERRAIN_VERTEX_CONFLICT`, `W_OPENING_LONGER_THAN_WALL`, `W_ROUTE_ZERO_LENGTH`, `W_SCALE_WITHOUT_PAPER`, `W_TERRAIN_MISSES_PLAN`, `W_WALL_OUTSIDE_SHELL`), and `src/index.ts` from 670 to 686 exports. `node scripts/compat-check.mjs` against 1.73.0 reads every change to the public types, the MCP tool schemas, the Plan JSON schema and the code set as additive.
+
+Plans that compiled before can draw, measure or warn differently; each entry below gives the detail. Room labels show net area by default, rounded half up, and overlapping rooms count once in floor-area totals. The sheet fit counts the width of the margin-table row, so a `paper` plan whose tables run past the paper now reports `fits: false` (or `drawing_fits: false`) with `W_SCALE_OVERFLOW` or `W_DRAWING_OVERFLOW`, and `finish` may choose a larger or turned sheet. A plan with `scale` and no `paper` prints `NOT TO SCALE` in its title block and gets `W_SCALE_WITHOUT_PAPER`. Lint adds `W_WALL_OUTSIDE_SHELL` and `W_OPENING_LONGER_THAN_WALL`, and `open-exterior-run` skips a storey where either end of any standing exterior wall meets no wall. `describe --level` no longer reports the lowest storey's outdoor surfaces or fences on a storey that writes none. The MCP `suggest`, `repair` and `lint` tools return `ok:false` with `error_kind: "source"` for a plan that does not compile, and `lint` refuses an unknown `profile`.
+
+New sheet-level output, for a consumer that strips or owns the sheet layer: `show route <kind>` draws routes and, with `legend`, one legend row per kind; `schedule outdoor` draws an OUTDOOR SCHEDULE; `schedule openings sizes` adds the width to each opening tag; a note explains the room area basis; and `sheet text` gains the keys `route_ped`, `route_veh`, `route_fire`, `route_service`, `outdoor_schedule`, `kind`, `outdoor_area`, `lawn`, `driveway`, `patio`, `balcony` and `area_basis`. A wall marked `retaining left|right` draws a soil band on its written side (no legend row; DXF layer `L-PLNT`), except a `status demolish` wall, which draws none. Its ray work is charged to the step budget, so a plan with very many such arc corners can stop with `E_STEP_LIMIT`, whose message and catalogue entry now name the soil band as a cause; a terrain's check and its ground reading are charged the same way.
+
+### Added
+
+- A site's `terrain` now gives every wall the ground under it. In `describe --json`, each row of `heights.walls[]` gains `ground_at` (the ground at each wall point), `ground_max` (the highest ground along the wall, including where it crosses a triangle's edge) and `embedment` (`max(0, ground_max − elevation)`, measured from each storey's own elevation), in mm relative to ±0. Each value is computed exactly from the triangles and the wall's centreline, then rounded to 0.001 mm (half to even). A wall that leaves the triangles reports `ground_omitted: "outside-terrain"` and no value; a wall with a curved edge reports `ground_at` and `ground_omitted: "arc"`. A terrain alone now opens the `heights` block. The order of the `tri` lines changes nothing. The figures are facts, not a structural check: nothing is drawn and no lint reads them. A plan with walls none of whose points lies on the terrain gets `W_TERRAIN_MISSES_PLAN` (a survey still in metres, or with y pointing up). Reading the ground is charged to the step budget: the #1106 garage's two walls cost 1,228 steps.
+
+- `site { … terrain { tri (x,y,z) (x,y,z) (x,y,z) … } }` takes the ground as surveyed triangles, one `tri` per face, each corner three whole-millimetre literals with `z` relative to ±0. The triangles are taken as written (never re-triangulated, snapped or rounded) and checked once, exactly: a corner that is not three whole-mm literals within range (`|x|`, `|y|` ≤ 33 554 432 mm, `|z|` ≤ 100 000 mm) is `E_TERRAIN_POINT`; collinear corners are `E_TERRAIN_DEGENERATE`; one `(x,y)` with two heights is `E_TERRAIN_VERTEX_CONFLICT`; overlapping faces or a T-junction are `E_TERRAIN_OVERLAP`. The check is charged to the step budget before it allocates (the #1106 survey's 271 faces cost 4,919 steps), so faces that all overlap end in `E_STEP_LIMIT`. It draws nothing and `lint()` does not read it; `describe()` reports each wall's ground from it (see the ground-facts entry above). A second `terrain` in one `site` is `W_SETTING_REPEATED`; `terrain` and `tri` stay usable as names. Plan JSON counts the triangles under `dropped` as `site terrain`.
+
+- A wall marked `retaining left|right` draws a soil band on the side it names, along that face: one wall thickness wide, from half a thickness to 1.5 thicknesses off the centreline, with the `soil` pattern over the soil tint, at most one band per wall edge (straight or arc). On the inside of a corner (where the wall turns toward the earth) the two bands stop where they are as far from both edges, the mitre between two straight edges, however sharp the corner, so neither reaches onto the other edge's earth-free side. A straight edge too short for its band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge becomes the nearer, so both still end where they are as far from both edges, narrowing to a point where the corner leaves no more room; an edge whose band such a corner leaves no room for draws none. Where a wall's own edges touch or come close, a band cut this way can be broken along its edge, and only its first unbroken stretch draws. Each distance that cut tests is one step of the evaluation budget, charged once per wall however often the band is read (`describe` and `lint` count it too), so a plan of very many such corners can stop with `E_STEP_LIMIT` at a wall, whose message and catalogue entry name the soil band as a cause. On the outside, two straight edges share the mitre within the mitre limit; every other end is cut square to its edge (radially on an arc). A `status demolish` wall draws no band, since it no longer holds the earth; `describe` still lists its side. SVG, PDF and DXF draw the same outline; the DXF puts it, with a `HATCH` of the soil pattern, on `L-PLNT`, the layer of an `outdoor soil` surface. The band adds no legend row, and nothing about it comes from `terrain`: its place and width come only from the wall and the written side. Under `place … mirror` it mirrors with the wall, so the earth stays on the same face. It widens the wall's extent, so the page of a plan with no `paper` grows to hold it, and on a `paper` plan it counts toward whether the drawing fits the sheet (`describe().sheet.drawing_fits`, `W_DRAWING_OVERFLOW`). Plans without the marker draw exactly as before.
+
+- `wall … retaining left|right`, after `status`, marks the side of a wall that earth lies on: `left` or `right` of the wall's drawn direction (from its first point toward the next; `right` is the side of a door's `swing in`). It is an annotation, not a structural or retaining-capacity check: the compiler infers nothing from it, no lint reads it, and it draws a soil band on that side. `describe --json` lists each marked wall of a storey under `retaining` as `{ id, side }`, and a wall of a component placed with `mirror` reports the mirrored side. The side is required: `retaining` without one, or on a `between`/`around` wall (whose direction comes from the rooms), is `E_RETAINING_SIDE`, and the plan goes on parsing. `retaining` stays usable as a name (`room id=retaining`, `let retaining = 1`). `fmt` keeps the clause; Plan JSON lists it under `dropped` as `wall retaining`.
+
+- `site { … datum <mm> "<system>" }` records the absolute elevation of ±0 and the name of its vertical datum, such as `datum 680960 "DHHN2016"`. `describe --json` reports `datum_absolute` and `datum_system` in each storey's `heights`, right after `elevation`. It is a label: the compiler adds it to no other number, it draws nothing and `lint()` never reads it. The value is a literal within ±10 000 000 mm with at most three decimals, and the name is required (1–64 code points); anything else is `E_SITE_DATUM`. A second `datum` in one `site` is `W_SETTING_REPEATED`. Plan JSON lists it under `dropped` as `site datum`.
+
+- `route [id=…] ped|veh|fire|service (x,y) (x,y) … [label "…"]` records a way across the site: a pedestrian, vehicle or fire access route, or a service trench. A route is hidden until the plan says `show route <kind>`. Shown, `service` draws dashed with no arrows and the other kinds draw arrows along their direction, with the label on the longest segment, the page grown to hold it, and, when the plan writes `legend`, one legend row per kind worded by the `sheet text` keys `route_ped`, `route_veh`, `route_fire` and `route_service`. DXF puts each kind on its own layer (`L-SITE-PEDS`, `L-SITE-VEHS`, `L-SITE-FIRE`, `L-SITE-SERV`). `describe --json` lists every route in `routes[]` with its points and `length_mm`, whether it is shown or not, and `lint()` is the same either way; only the sheet-fit verdict can change, since a shown route is drawn (`describe().sheet.drawing_fits`, `W_DRAWING_OVERFLOW`). Plan JSON lists the kinds a plan shows with `show route` under `dropped` as `show route`, each kind once, with or without a route of that kind.
+
+- A route that writes the same point twice in a row gets `W_ROUTE_ZERO_LENGTH`. The warning points at the repeated point and names the segment of zero length. A route whose points are all one point gets one warning on the whole statement. The warning comes from `compile()`, whether or not the plan writes `show route`, so switching `show` changes neither this warning nor `lint()`. The route is still kept, and `describe --json` reports its length as written.
+
 - `takeoff` reports centreline and net room areas together in CSV, Markdown and JSON. CLI and MCP report captions name the basis of room areas. Sheets explain the room area basis in one note, translatable with `sheet text { area_basis "…" }`.
 - `archlang compile --strict` checks compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning exits 2 before any file is written. Strict JSON failures include `strict: true` and lint diagnostics carry their rule provenance when available. MCP `compile` accepts `strict: true` and returns the diagnostics with `error_kind: "source"` on a warning. The edit skill checks the edited copy for new validity warnings and gives the user the measured gap and the nearest valid change before writing back.
 
 - Lint measures how far an interior wall extends beyond the building shell (`W_WALL_OUTSIDE_SHELL`). Two new public `LintSkipReason` values explain skipped measurements. If either drawn end of any standing exterior wall meets no wall, `open-exterior-run` skips the whole storey, even when another part closes. `unmeasured-floor` records an unavailable supporting-floor measurement. When a door, window or cased opening exceeds its straight wall run or host arc, `W_OPENING_LONGER_THAN_WALL` gives the drawn width, host length and widest opening that fits at its centre.
 
 - `arch repair --import-root <dir>` sets the root for resolving imports.
-- `completion()` lists the room and wall ids the file declares where a clause names one, such as after `door between`, `window on`, `swing into` or `against wall`. The VS Code extension and the playground editor use it.
+- `completion()` lists the room and wall ids the file declares where a clause names one, such as after `door between`, `window on`, `swing into` or `against wall`, and offers a schedule subject's optional modifier after it (`net` after `schedule rooms`, `sizes` after `schedule openings`). The VS Code extension and the playground editor use it.
 - `archlang md --keep-source` keeps each rendered block's source after its image, folded in a `<details>` element. Without the flag the output is unchanged.
 - When `arch fix` applies no fixes and warnings remain, `--json` includes `unfixedWarnings` with the reason for each warning instance.
 - `schedule openings sizes` adds the width in centimetres to each door and window tag, for example `D01 90` and `W01 151`.
+- `schedule outdoor` draws an OUTDOOR SCHEDULE: one row for each `outdoor` with a written `id` or a `label`, with its name (the label, else the id), kind and own area, grouped by the innermost `zone` with subtotals and closed by a total. It composes with `schedule rooms` and `schedule openings` in any order, its rows count toward the sheet fit and the drawing budget, and `describe --json` lists them as `schedule_outdoor[]` only when the plan asks for the table. Nothing in it enters `totals.floor_area_m2` or the room schedule, and nothing is inferred from a kind. `sheet text` words it with the new keys `outdoor_schedule`, `kind` and `outdoor_area`, and the `outdoor` kinds `lawn`, `driveway`, `patio` and `balcony` become keys too (issue #1383).
 - `room id living …`, with the `=` of `id=living` left out, now reports an `E_PARSE` that names the slip and carries a machine-applicable fix to `id=living`. The form is still refused.
 - `arch impact --json` gives each changed room `area_m2` and `net_area_m2` as `{ before, after, delta }`, and the floor area and net floor area as `totals` (the lowest storey, as `changed[]`). The figures are `describe`'s own. The text report is unchanged.
 
@@ -43,6 +223,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Overlapping rooms count once in floor-area totals. The caption, room schedule, building total, Plan JSON and takeoff keep their respective outline and net bases. `compile --strict` and `validate --strict` report `W_ROOM_OVERLAP` as an error and exit 2. Default compilation keeps the warning. A cluster past its measurement allowance contributes its rounded row sums.
+
+- **Behaviour change.** Room labels now show net area by default on SVG, PDF, PNG and DXF sheets. The default room stamp rounds its two-decimal net figure half up, as the explicit net stamp already did. The sheet explains the basis when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk marks an outline measurement when exact net area is unavailable. The room schedule and takeoff retain both figures.
+
+- `archlang spec` is 637 UTF-16 units shorter. Its CLI table keeps a summary for the authoring commands, `watch` and `import`, and names the other commands on one line. Read their summaries with `archlang context --section cli` or the MCP `archlang://capabilities` resource.
+
 - The MCP `suggest` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its errors, instead of an empty list that read as nothing to suggest. Its description says when to use it rather than `repair` and gives an example call (card RM9.18).
 - The MCP `repair` tool returns a plan that does not compile as `ok:false` with `error_kind: "source"` and its error diagnostics, instead of `ok:true` with only an `unresolved` note. Its description says when to use `fix` or `finish` instead and gives an example call (card RM9.18).
 - The MCP `score` tool marks a malformed brief with `error_kind: "arguments"`, and its description says when to use `validate` instead and gives an example call (card RM9.18).
@@ -52,6 +238,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The spec (`spec.llm.md`: `archlang spec`, the MCP servers' `archlang://spec` resource, and the spec section of `llms-full.txt`) no longer tells the reader to run `npx` or a command from a shell (backlog HX.5). `arch` is named as the `archlang` CLI, the topology recipe names `suggest` as both the CLI command and the MCP tool, and its pointer to the workflow section names the `archlang://context` resource too.
 - The playground loads about 14.5 KB less compressed JavaScript on each of its three paths (backlog 3.20). The compiler path fell from 333,610 to 319,079 B gzip, the embed page from 319,648 to 305,127 B, and a first use from 438,247 to 423,739 B. Door and circulation diagnostics load with lint, and features such as the 3D preview load the Plan JSON exporter when they need it.
 - The README's animated card now matches the profile card and shows room areas, preliminary electrical and plumbing sheets from the independent `archlang-mep` package, and a turning 3D preview.
+
+### Fixed
+
+- The language reference now says which table each `sheet text` key reaches. The legend names ground materials, not `outdoor` kinds, so a driveway's legend row is translated by `tarmac`, and the `driveway` key changes only the outdoor schedule's KIND column. Drawing is unchanged (#1383).
+- **Behaviour change.** The sheet fit now counts how wide the margin-table row is. A `paper` plan's tables (`schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes`) stand side by side from the drawing's left edge, and the page grows to the right to hold them. A row wider than the paper leaves it used to issue a page wider than the declared paper while `describe().sheet.fits` said `true` and nothing warned (on A4 portrait at 1:50, four tables made a 219.32 mm page). Now each page's row is measured against the paper less that page's left margin and a gap. A row that runs past the paper beside the margin the building and its `dims auto` chains ask for makes `fits` (and `drawing_fits`) `false` and raises `W_SCALE_OVERFLOW`, a new case of that warning which quotes the row's width and the width it has, in sheet mm; that row is no narrower at a coarser scale, so auto-fit keeps the scale it chose for the building. A row that hand-written dimensions or an axis drawn left of the building push past the paper makes `drawing_fits` `false` and raises `W_DRAWING_OVERFLOW`, quoted the same way. `finish` asks the same question, so it may choose a larger or turned sheet where the tables need it. Under `sheet text { exterior "…" }` the DOOR & WINDOW SCHEDULE's ROOM(S) column is bounded from the room names, never narrower than drawn. For library callers, `DrawnExtent.tableWidth` (sheet mm) and `tableRowOverrun()` are added to `src/sheet.ts`, and `planTableWidth()` to `src/sheet-tables.ts`; `fitsOnSheet()` and `drawingOverrun()` are unchanged.
+- `describe --level <n>` (and `describeLevel()`) no longer reports the lowest storey's `outdoor` and `fences` on a storey that writes none of its own; the new `routes` follow the same rule. Whole-plan `describe()`, `lint()` and the drawing are unchanged (card RM9.101).
+
+### Shipped alongside
+
+- **`@chanmeng666/archlang-mcp` 0.2.61** depends on core `^1.74.0` and ships the MCP tool changes above (`error_kind` on failures, `lint`'s profile check, and each tool's description and example; card RM9.18).
+- **`@chanmeng666/archlang-3d` 0.12.0** (`packages/archlang-3d/CHANGELOG.md`) adds `archlang3d --version`. Its core peer range stays `^1.61.0`.
+- **VS Code extension 0.60.0** (`editors/vscode/CHANGELOG.md`) rebundles this core and adds lint warnings in the Problems panel and room and wall id completion. The extension is published from the release tag to the VS Code Marketplace and Open VSX through trusted publishing (OIDC).
+- This release keeps `@chanmeng666/arch-plan` at 0.1.3 and `@chanmeng666/archlang-font-cjk` at 1.0.1.
 
 ## [1.73.0] - 2026-12-11
 

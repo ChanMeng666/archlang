@@ -61,6 +61,7 @@ repository, in `archlang-lab/agents/local-machine.md`.
 - **`spec.llm.md` is capped below 30,000 UTF-16 units** (`test/llm-spec-drift.test.ts`) with little
   headroom, so new spec text must be paid for by cuts elsewhere in the file. Two PRs that each fit can
   overflow together after merging: re-measure after every merge and pay with a provable-duplicate cut.
+- **Geometry computed inside `bounds()` or `measures()` runs once per pass**: the range check (also in `describe`/`lint`), the budget, the scene and the sheet, so 4-5 times per compile. Memoise it per resolved element (a `WeakMap` keyed by the element, as `soilBands` in `src/elements/wall-soil-band.ts`) and charge the step meter on the computation, never on a cache hit.
 
 ## PRs & CI
 

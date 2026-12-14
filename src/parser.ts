@@ -38,8 +38,13 @@ import type {
   Hemisphere,
   NorthCardinal,
   RepeatedSettingSlot,
+  RouteKind,
   ScheduleSubject,
+  SiteDatum,
   SiteField,
+  SiteTerrain,
+  TerrainPoint,
+  TerrainTri,
   StripDir,
 } from "./ast.js";
 import {
@@ -48,6 +53,7 @@ import {
   HEMISPHERES,
   LEVEL_SHARED_KINDS,
   NORTH_DIRS,
+  ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
   SITE_FIELDS,
   STRIP_DIRS,
@@ -81,6 +87,7 @@ import {
   TITLE_FIELDS,
   TOKEN_TEXT,
   type TitleField,
+  UNRESERVED_KEYWORDS,
 } from "./grammar/tokens.js";
 import type { KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
@@ -860,6 +867,10 @@ class Parser {
           this.parseDatumSetting(plan, start);
           continue;
         }
+        if (this.atShowRoute()) {
+          this.parseShowRoute(plan);
+          continue;
+        }
         switch (t.value) {
           case "units":
             this.parseUnitsSetting(plan);
@@ -1060,6 +1071,47 @@ class Parser {
       (n.type === "number" || n.type === "minus") &&
       n.line === kw.line
     );
+  }
+
+  /**
+   * Does `show route` start here? `show` is contextual, never a `STATEMENT_STARTS` word: `room
+   * id=show`, `let show = 1` and a macro call `show()` keep parsing. `route` must follow on the line.
+   */
+  private atShowRoute(): boolean {
+    const [kw, route] = [this.peek(), this.peek(1)];
+    return (
+      kw.type === "ident" &&
+      kw.value === "show" &&
+      route.type === "ident" &&
+      route.value === "route" &&
+      route.line === kw.line
+    );
+  }
+
+  /**
+   * `show route <kind>` (RM9.79) — draw every `route` of that kind on the plan. The kind is closed
+   * (`ROUTE_KINDS`); an unknown word fails with the list and a did-you-mean, on the word. Repeats
+   * are idempotent, and each kind is its own switch, so `show route ped` and `show route fire`
+   * compose. A drawing switch only: `lint()` never moves with it, and of `describe()` only the
+   * sheet-fit verdict may (SR-D10).
+   */
+  private parseShowRoute(plan: PlanNode): void {
+    this.next();
+    this.next();
+    const word = this.peek();
+    if (word.type !== "ident" || !(ROUTE_KINDS as readonly string[]).includes(word.value)) {
+      const hint = word.type === "ident" ? closest(word.value, [...ROUTE_KINDS]) : undefined;
+      this.fail(
+        `Expected a route kind after \`show route\` but found ${describe(word)}${hint ? ` — did you mean "${hint}"?` : ""}` +
+          ` (available: ${ROUTE_KINDS.join(", ")})`,
+        word,
+        { expected: ROUTE_KINDS },
+      );
+    }
+    this.next();
+    const kind = word.value as RouteKind;
+    const shown = plan.showRoutes ?? [];
+    if (!shown.includes(kind)) plan.showRoutes = [...shown, kind];
   }
 
   /** The storey number after `datum level`: a whole number, negative allowed, as `level <n>` reads it. */
@@ -1451,11 +1503,11 @@ class Parser {
 
   /**
    * `schedule <subject>` — opt into a sheet schedule table. The subject is required and
-   * closed (`SCHEDULE_SUBJECTS`: `rooms`, `openings`) so the surface can grow without
+   * closed (`SCHEDULE_SUBJECTS`: `rooms`, `openings`, `outdoor`) so the surface can grow without
    * a respelling; an unknown word fails with the available list plus a `closest()`
    * did-you-mean, spanned on the OFFENDING WORD rather than the keyword. Repeating the
    * statement is idempotent (declarative), never a duplicate error, and each subject is
-   * its own flag, so `schedule rooms` and `schedule openings` compose.
+   * its own flag, so `schedule rooms`, `schedule openings` and `schedule outdoor` compose.
    */
   private parseScheduleSetting(plan: PlanNode): void {
     this.next();
@@ -1470,7 +1522,10 @@ class Parser {
         { expected: SCHEDULE_SUBJECTS },
       );
     }
-    if ((subject as ScheduleSubject) === "openings") {
+    if ((subject as ScheduleSubject) === "outdoor") {
+      // No modifier: the next line's first word always starts the next statement.
+      plan.outdoorSchedule = true;
+    } else if ((subject as ScheduleSubject) === "openings") {
       plan.openingSchedule = true;
       if (
         this.isKeyword(SCHEDULE_MODIFIERS.openings) &&
@@ -1630,6 +1685,13 @@ class Parser {
     let groundSpan: Span | undefined;
     // A `ground` the range check refused was still written: the block is not empty for it.
     let groundWritten = false;
+    // `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation, a label nothing adds to. Refused
+    // (`E_SITE_DATUM`) values set nothing; like a refused `ground`, they still make the block non-empty.
+    let datum: SiteDatum | undefined;
+    let datumWritten = false;
+    // `terrain { tri … }` (BW15.2): the ground's triangles. A block always sets the field (a refused
+    // point drops only its own `tri`), so a second block overrides the first (RM-D145).
+    let terrain: SiteTerrain | undefined;
     const FIELDS: string[] = [...SITE_FIELDS];
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
@@ -1685,6 +1747,19 @@ class Parser {
             hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
           });
         }
+      } else if (f.value === "datum") {
+        this.next();
+        datumWritten = true;
+        const d = this.parseSiteDatum(f);
+        // A refused value (`E_SITE_DATUM`) sets nothing, so it overrides nothing (RM-D145).
+        if (d !== undefined) {
+          datum = d;
+          written("datum", f);
+        }
+      } else if (f.value === "terrain") {
+        this.next();
+        terrain = this.parseTerrain(f);
+        written("terrain", f);
       } else {
         const hint = closest(f.value, FIELDS);
         this.fail(
@@ -1698,11 +1773,18 @@ class Parser {
     this.eat("rcurly");
     const span = this.spanFrom(t.start);
     // RM-D144: any one field makes a site; only an empty block declares nothing.
-    if (street === undefined && !hemisphereWritten && boundary === undefined && !groundWritten) {
+    if (
+      street === undefined &&
+      !hemisphereWritten &&
+      boundary === undefined &&
+      !groundWritten &&
+      !datumWritten &&
+      terrain === undefined
+    ) {
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
-        message: "`site` declares nothing — write a `street`, a `hemisphere`, a `boundary` or a `ground`",
+        message: "`site` declares nothing — write a `street`, a `hemisphere`, a `boundary`, a `ground` or a `datum`",
         span,
         hints: ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
       });
@@ -1724,6 +1806,8 @@ class Parser {
       ...(boundary ? { boundary } : {}),
       ...(boundarySpan ? { boundarySpan } : {}),
       ...(ground !== undefined ? { ground, groundSpan } : {}),
+      ...(datum !== undefined ? { datum } : {}),
+      ...(terrain !== undefined ? { terrain } : {}),
       line: t.line,
       span,
     };
@@ -1733,15 +1817,153 @@ class Parser {
       plan.siteWithoutStreet = { ...(hemisphereWritten ? { hemisphere } : {}), ...rest };
       return;
     }
-    plan.site = {
-      street,
-      hemisphere,
-      ...(boundary ? { boundary } : {}),
-      ...(boundarySpan ? { boundarySpan } : {}),
-      ...(ground !== undefined ? { ground, groundSpan } : {}),
-      line: t.line,
-      span,
+    // The same keys in the same order as before `rest` was shared (`boundary` … `span`).
+    plan.site = { street, hemisphere, ...rest };
+  }
+
+  /**
+   * The rest of a site's `datum <mm> "<system>"` clause (BW15.1), its `datum` word already read:
+   * a signed number literal of millimetres and the vertical datum's name. Every refusal is one
+   * `E_SITE_DATUM` on the clause, never thrown, and sets nothing: a value that is not a literal, one
+   * beyond ±{@link SITE_DATUM_MAX_MM} mm or written finer than 0.001 mm, a missing or blank name, a
+   * name longer than {@link SITE_DATUM_NAME_MAX} code points. Nothing here evaluates, so no step is
+   * charged.
+   */
+  private parseSiteDatum(kw: Token): SiteDatum | undefined {
+    let sign = 1;
+    if (this.isType("minus")) {
+      this.next();
+      sign = -1;
+    }
+    const n = this.peek();
+    const after = this.peek(1);
+    const isField = (x: Token): boolean => x.type === "ident" && (SITE_FIELDS as readonly string[]).includes(x.value);
+    // A literal is one number token that no operator, bracket, second operand or glued word (`1e3`,
+    // `1_000`) continues. A separate word after it is the next field (or a misspelt one): the name
+    // was left out.
+    const literal =
+      n.type === "number" &&
+      (after.type === "string" ||
+        after.type === "rcurly" ||
+        after.type === "eof" ||
+        after.line !== n.line ||
+        (after.type === "ident" && after.start > n.end));
+    const refuse = (message: string): undefined => {
+      this.report({
+        severity: "error",
+        code: "E_SITE_DATUM",
+        message,
+        span: { start: kw.start, end: this.peek(-1).end },
+        hints: [
+          "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
+        ],
+      });
+      return undefined;
     };
+    if (!literal) {
+      // Skip the rest of the clause on its line, through its name if one is written, so the block
+      // goes on at the next field. A field word ends the skip, unless it is the value itself and a
+      // name follows it (`datum ground "X"` reads a binding named `ground`; `datum street south` is a
+      // value left out before the next field).
+      if (isField(n) && after.type === "string") this.next();
+      while (!this.isType("rcurly") && !this.isType("eof") && this.peek().line === kw.line && !isField(this.peek())) {
+        if (this.next().type === "string") break;
+      }
+      return refuse("A site's `datum` takes a literal number of millimetres, not an expression or a name");
+    }
+    this.next();
+    const mm = sign * n.num! + 0; // `+ 0` folds `-0` into 0
+    const shown = `datum ${plainDigits(mm)}`;
+    if (!this.isType("string")) {
+      return refuse(`The site's \`${shown}\` names no vertical datum: an absolute elevation needs its system's name`);
+    }
+    const system = this.eatString();
+    if (Math.abs(mm) > SITE_DATUM_MAX_MM) {
+      return refuse(`The site's \`${shown}\` is outside ±${plainDigits(SITE_DATUM_MAX_MM)} mm (10 km)`);
+    }
+    if (mmDecimals(n.value, n.num!) > 3) {
+      return refuse(
+        `The site's \`datum ${sign < 0 ? "-" : ""}${n.value}\` is finer than 0.001 mm: write at most three decimals of a millimetre`,
+      );
+    }
+    if (system.trim() === "") {
+      return refuse(`The site's \`${shown}\` names no vertical datum: its name is blank`);
+    }
+    const chars = [...system].length;
+    if (chars > SITE_DATUM_NAME_MAX) {
+      return refuse(
+        `The site's \`datum\` names a vertical datum of ${chars} code points: at most ${SITE_DATUM_NAME_MAX}`,
+      );
+    }
+    return { mm, system, span: { start: kw.start, end: this.peek(-1).end } };
+  }
+
+  /**
+   * The rest of a site's `terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` (BW15.2), its `terrain` word
+   * already read: one triangle per `tri`. A point that is not three whole-mm literals in range is
+   * `E_TERRAIN_POINT` on that point and drops its `tri`. Nothing evaluates, so nothing is charged
+   * here; what needs the whole set (degenerate, conflicting and overlapping triangles) is checked
+   * once by the resolver, under the step meter (`checkTerrain`, `src/terrain.ts`).
+   */
+  private parseTerrain(kw: Token): SiteTerrain {
+    this.eat("lcurly");
+    const tris: TerrainTri[] = [];
+    let refused = false;
+    if (this.isType("rcurly")) this.fail("A `terrain` block needs at least one `tri (x,y,z) (x,y,z) (x,y,z)`");
+    while (!this.isType("rcurly") && !this.isType("eof")) {
+      const t = this.peek();
+      if (t.type !== "ident" || t.value !== "tri") {
+        this.fail(`Expected \`tri\` or \`}\` in a \`terrain\` block but found ${describe(t)}`, t, {
+          near: ["tri"],
+          expected: ["tri", TOKEN_TEXT.rcurly],
+        });
+      }
+      this.next();
+      const a = this.parseTerrainPoint();
+      const b = this.parseTerrainPoint();
+      const c = this.parseTerrainPoint();
+      if (a && b && c) tris.push({ pts: [a, b, c], line: t.line, span: { start: t.start, end: this.peek(-1).end } });
+      else refused = true;
+    }
+    this.eat("rcurly");
+    return { tris, span: { start: kw.start, end: this.peek(-1).end }, ...(refused ? { refused: true as const } : {}) };
+  }
+
+  /** One `(x,y,z)` of a `tri` (BW15.2): three signed whole-mm literals, never an expression, a unit
+   *  or a decimal, and never snapped or rounded. A refused point is reported and returns nothing. */
+  private parseTerrainPoint(): TerrainPoint | undefined {
+    const open = this.peek();
+    if (open.type !== "lparen")
+      this.fail("A `tri` takes three points `(x,y,z)`", open, { expected: [TOKEN_TEXT.lparen] });
+    this.next();
+    const v: number[] = [];
+    let literal = true;
+    while (literal && v.length < 3) {
+      if (v.length > 0 && !this.isType("comma")) break;
+      if (v.length > 0) this.next();
+      const neg = this.isType("minus");
+      if (neg) this.next();
+      const n = this.peek();
+      literal = n.type === "number" && /^\d+$/.test(n.value);
+      if (literal) v.push((neg ? -this.next().num! : this.next().num!) + 0);
+    }
+    literal &&= v.length === 3 && this.isType("rparen");
+    // A refused point is skipped to its `)` on its line, so the block goes on at the next point.
+    while (!this.isType("rparen") && !this.isType("rcurly") && !this.isType("eof") && this.peek().line === open.line)
+      this.next();
+    this.eat("rparen");
+    const span = { start: open.start, end: this.peek(-1).end };
+    const [x = 0, y = 0, z = 0] = v;
+    const message = !literal
+      ? "A terrain point is `(x,y,z)`: three whole-mm number literals, no expression, unit or decimal"
+      : Math.abs(x) > MODEL_RANGE_MM || Math.abs(y) > MODEL_RANGE_MM
+        ? `A terrain point's x and y lie within ±${plainDigits(MODEL_RANGE_MM)} mm`
+        : Math.abs(z) > MAX_HEIGHT
+          ? `A terrain point's z lies within ±${plainDigits(MAX_HEIGHT)} mm (100 m) of ±0`
+          : undefined;
+    if (message === undefined) return { x, y, z, span };
+    this.report({ severity: "error", code: "E_TERRAIN_POINT", message, span });
+    return undefined;
   }
 
   /** Optional `id=<ident>` prefix; returns "" when absent. */
@@ -1767,7 +1989,9 @@ class Parser {
    * wall's or furniture's next word after `id` may be its kind (`door id sliding on …`), where the
    * name, not the `=`, was left out, and a fix to `id=sliding` would compile into a hinged door
    * named `sliding`. Anything else (`id at (0,0)`, `id = x`) is left to {@link parseIdOpt}'s own
-   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`). It
+   * `E_PARSE`, as is a statement or clause word in the name's place (`id at right-of …`), save a
+   * contextual one ({@link UNRESERVED_KEYWORDS}: `terrain`, `tri`, `retaining`, …), which a room's
+   * head never reads and a name may spell (`id terrain at …` is `id=terrain` without its `=`). It
    * reports an `E_PARSE` whose fix writes `id=<name>`, consumes `id`, and leaves the name at the
    * cursor, so the statement parses on as if the `=` were there: one error, never a legal form.
    */
@@ -1785,7 +2009,7 @@ class Parser {
     // `id at right-of …`: the name is what was left out, not the `=`.
     if (
       this.statementStarts.has(w) ||
-      (ATTRIBUTE_KEYWORDS as readonly string[]).includes(w) ||
+      ((ATTRIBUTE_KEYWORDS as readonly string[]).includes(w) && !UNRESERVED_KEYWORDS.includes(w)) ||
       (REL_DIRS as readonly string[]).includes(w)
     )
       return false;
@@ -2438,6 +2662,16 @@ class Parser {
       this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
     }
+    // `show route <kind>` switches the whole sheet's drawing (RM9.79), so it is plan-level only, as
+    // `sheet text` is: inside a `level`, a component or a block it is read and refused.
+    if (this.atShowRoute()) {
+      this.next();
+      this.next();
+      if (this.isType("ident") && this.peek().line === t.line) this.next();
+      const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
+      this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
+      return { kind: "error", id: "", line: t.line, message: msg };
+    }
     // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
     if (this.atDatum()) {
@@ -2866,6 +3100,27 @@ class Parser {
 
 /** Room use-kind keywords, for the strip-child `uses` clause. */
 const USE_SET: ReadonlySet<string> = new Set<string>(USE_KINDS);
+
+/** The largest `|datum|` a site writes (BW15.1): 10 km, every land elevation, within `MODEL_RANGE_MM`. */
+const SITE_DATUM_MAX_MM = 10_000_000;
+/** The longest vertical datum name a site writes (BW15.1), in code points. */
+const SITE_DATUM_NAME_MAX = 64;
+
+/**
+ * How many decimals of a millimetre a number literal writes (BW15.1's `site datum`), read off its
+ * source text so no float rounding decides it: `680960.125` has 3, `680.96m` has 0 (the `m` shifts
+ * three places), `1.5000` has 1 (trailing zeros say nothing). A literal of another shape (an
+ * imperial one, folded to whole mm by the lexer) counts 0 when its value is whole and 4 otherwise.
+ */
+function mmDecimals(raw: string, value: number): number {
+  const m = /^\d*(?:\.(\d+))?(mm|cm|m)?$/.exec(raw);
+  if (m === null) return Number.isInteger(value) ? 0 : 4;
+  const digits = m[1] ?? "";
+  let frac = digits.length;
+  while (frac > 0 && digits[frac - 1] === "0") frac--;
+  const shift = m[2] === "m" ? 3 : m[2] === "cm" ? 1 : 0;
+  return Math.max(0, frac - shift);
+}
 
 /** Every word of the language, built on the first misspelling a parse reports (AF2). */
 let LANGUAGE_WORDS: Set<string> | undefined;

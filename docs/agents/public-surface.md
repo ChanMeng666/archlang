@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
+Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -197,6 +197,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `REL_DIRS` | value | none |
 | `REL_DIR_AXIS` | value | none |
 | `REPEATED_SETTING_SLOTS` | value | none |
+| `ROUTE_KINDS` | value | none |
 | `RailEdge` | type | none |
 | `RailSide` | type | none |
 | `RelAlign` | type | none |
@@ -205,6 +206,8 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `RoofNode` | type | none |
 | `RoomNode` | type | none |
 | `RoomRel` | type | none |
+| `RouteKind` | type | none |
+| `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
@@ -214,9 +217,11 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `SetNode` | type | none |
 | `SetOverride` | type | none |
 | `SheetTextNode` | type | none |
+| `SiteDatum` | type | none |
 | `SiteField` | type | none |
 | `SiteNode` | type | none |
 | `SiteNodeWithoutStreet` | type | none |
+| `SiteTerrain` | type | none |
 | `StairNode` | type | none |
 | `StairPiece` | type | none |
 | `Statement` | type | none |
@@ -224,6 +229,8 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `StripNode` | type | none |
 | `StripRoomChild` | type | none |
 | `TITLE_FIELD_KEY` | value | none |
+| `TerrainPoint` | type | none |
+| `TerrainTri` | type | none |
 | `TitleNode` | type | none |
 | `USE_KINDS` | value | none |
 | `UseKind` | type | none |
@@ -350,7 +357,9 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `LevelSummary` | type | none |
 | `OpeningSummary` | type | none |
 | `OutdoorSummary` | type | none |
+| `RetainingWall` | type | none |
 | `RoomSummary` | type | `eval`, `playground`, `test` |
+| `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
 | `SectionSummary` | type | none |
 | `SheetSummary` | type | none |
@@ -359,6 +368,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `VerticalReport` | type | none |
 | `VerticalSummary` | type | none |
 | `VoidSummary` | type | none |
+| `WallHeightRow` | type | none |
 | `WallStatusFacts` | type | none |
 | `WindowSummary` | type | none |
 | `ZoneSummary` | type | none |
@@ -392,6 +402,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `Span` | type | `editors`, `test` |
 | `formatDiagnostic` | value | `src/cli`, `test` |
 | `offsetToLineCol` | value | `playground`, `src/cli`, `test` |
+| `strictDiagnostics` | value | `src/cli` |
 
 ## `src/diff.ts`
 
@@ -548,6 +559,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `PAPER_SIZES` | value | none |
 | `PaperOrientation` | type | none |
 | `PaperSize` | type | none |
+| `RetainingSide` | type | none |
 | `WallStatus` | type | none |
 | `WindowKind` | type | none |
 
@@ -683,6 +695,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
+| `RRoute` | type | none |
 | `RSection` | type | none |
 | `RStair` | type | `packages/archlang-3d` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
@@ -1004,6 +1017,7 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `LegendEntry` | type | none |
+| `OutdoorScheduleRow` | type | none |
 | `RoomSchedule` | type | none |
 | `ScheduleGroup` | type | none |
 | `ScheduleRow` | type | none |
@@ -1118,6 +1132,12 @@ Totals: 673 exports (233 values, 440 types), 429 flagged (75 values).
 | `TasteSkipReason` | type | none |
 | `TasteSubscore` | type | `test` |
 | `TasteVerified` | type | none |
+
+## `src/terrain.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `GroundOmitted` | type | none |
 
 ## `src/theme.ts`
 

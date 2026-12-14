@@ -88,6 +88,8 @@ describe("element facets (src/elements/facets.ts)", () => {
       // RM3.1 (PS0.21): `outdoor` and `fence` are projected, in `outdoor[]` and `fences[]`.
       // RM6.1: Plan JSON has no field for a section mark; an export lists it under `dropped`.
       "section",
+      // RM9.79: nor for a route (or `show route`); an export lists it under `dropped`.
+      "route",
     ]);
     expect(kindsWith("opening"), `src/plan-json/from-json.ts OPENING_KINDS: ${CHANGED}`).toEqual([
       "door",

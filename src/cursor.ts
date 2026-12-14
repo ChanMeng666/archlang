@@ -198,6 +198,10 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     pt(out, s.from);
     pt(out, s.to);
   },
+  route: (s, out) => {
+    for (const p of s.points) pt(out, p);
+    if (s.label) out.push(s.label);
+  },
   strip: (s, out) => {
     pt(out, s.at);
     out.push(s.gap);
@@ -296,6 +300,7 @@ export function statementBodies(s: Statement): Statement[][] {
     case "fence":
     case "walls":
     case "section":
+    case "route":
       return [];
     default:
       nonElementKind(s.kind);

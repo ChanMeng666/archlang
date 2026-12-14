@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { compile, describe, planToJson, roomSchedule } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
+import { withStepMeter } from "../src/expr.js";
 import type { RRoom } from "../src/ir/types.js";
 
 const shell = "wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }";
@@ -93,6 +94,63 @@ it("keeps both rounded rows when the overlap check rejects a sub-tolerance polyg
   expect(s.totals).toMatchObject({ floor_area_m2: 0.04, net_floor_area_m2: 0.04 });
 });
 
+const roomsOf = (ir: { elements: readonly { kind: string }[] }) =>
+  ir.elements.filter((e): e is RRoom => e.kind === "room");
+/** The drawn ROOM SCHEDULE's TOTAL cell (the first number after the TOTAL row's label). */
+const drawnTotal = (svg: string): number => {
+  const at = svg.indexOf(">TOTAL<");
+  expect(at).toBeGreaterThan(-1);
+  return Number(/>([0-9.]+)</.exec(svg.slice(at + 7))![1]);
+};
+
+it("gives roomSchedule the storey's share of the allowance, so it totals what the drawn table does", () => {
+  // RM9.99 (review of #1458): 250 stacked rooms measure as one union under the whole allowance
+  // (13.74 m²), but each storey of a two-storey plan has half, where the drawn table and
+  // describe() keep the row sums (3000 m²); the public wrapper measured 13.74 there.
+  const stack = Array.from({ length: 250 }, (_, i) => `room id=r${i} at (${i},${i}) size 4000x3000`).join("\n");
+  const source = plan(`schedule rooms\nlevel 1 {\n${stack}\n}\nlevel 2 {\nroom id=t at (0,0) size 1000x1000\n}`);
+  const drawn = compile(source, { noCache: true }).pages!.map((p) => drawnTotal(p.svg));
+  expect(drawn).toEqual([3000, 1]);
+  expect(describe(source).levels!.map((l) => l.totals.floor_area_m2)).toEqual(drawn);
+  const { levels } = resolvePlan(source);
+  const scheduled = levels.map(({ ir }) => roomSchedule(roomsOf(ir), ir.zones, ir.walls, levels.length).total_m2);
+  expect(scheduled).toEqual(drawn);
+  // Without the count a storey is measured under the whole allowance, as a one-storey plan is.
+  const ground = levels[0]!.ir;
+  expect(roomSchedule(roomsOf(ground), ground.zones, ground.walls).total_m2).toBe(13.74);
+  expect(describe(plan(stack)).totals.floor_area_m2).toBe(13.74);
+  // A count that is no storey count is read as one storey.
+  for (const odd of [0, -2, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
+    expect(roomSchedule(roomsOf(ground), ground.zones, ground.walls, odd).total_m2).toBe(13.74);
+});
+
+/** `n` slanted rooms, each 1 mm up and right of the last: their pair tests are exact polygon tests. */
+const slanted = (n: number) =>
+  Array.from(
+    { length: n },
+    (_, i) =>
+      `room id=r${i} polygon (${i},${i}) (${4000 + i},${i}) (${5000 + i},${3000 + i}) (${1000 + i},${3000 + i})`,
+  ).join("\n");
+
+it("runs roomSchedule's pair tests under their own allowance, as the resolver runs them before the table", () => {
+  // The exact polygon pair tests spent the storey's allowance inside the wrapper, so it kept the
+  // row sums where describe() measured the union.
+  const source = plan(slanted(250));
+  expect(describe(source).totals.floor_area_m2).toBe(13.49);
+  const ir = resolvePlan(source).ir!;
+  expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1).total_m2).toBe(13.49);
+});
+
+it("charges roomSchedule's pair tests to a step meter of its own, never to the caller's", () => {
+  // A work count, not a time. 650 slanted rooms' exact pair tests charge 422,499 steps. The wrapper
+  // runs them under a meter of their own, capped at MAX_EVAL_STEPS, so a caller's meter sees none
+  // of them. Without it they land on whatever meter is active: here the caller's (422,499), and
+  // outside any resolution on none at all, so n² exact tests would run unbounded.
+  const ir = resolvePlan(plan(slanted(650))).ir!;
+  const caller = withStepMeter(0, () => roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1));
+  expect(caller).toMatchObject({ used: 0, value: { total_m2: 7800 } });
+});
+
 it("bounds dense distinct overlaps and measures coincident rooms once", () => {
   const pile = (diagonal: boolean) =>
     plan(
@@ -109,4 +167,8 @@ it("bounds dense distinct overlaps and measures coincident rooms once", () => {
   expect(distinct.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   expect(distinct.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
   expect(describe(pile(true)).totals).toMatchObject({ floor_area_m2: 7800, net_floor_area_m2: 7800 });
+  // The public wrapper's union sweep stops at the same allowance and keeps the row sums. These are
+  // rectangles, whose pair tests charge no step: the pair-test meter is pinned by the test above.
+  const ir = resolvePlan(pile(true)).ir!;
+  expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1)).toMatchObject({ total_m2: 7800, net_total_m2: 7800 });
 });

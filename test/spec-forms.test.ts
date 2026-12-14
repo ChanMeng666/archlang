@@ -149,6 +149,15 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    // BW15.4: an annotation of the side earth lies on, after `status`, before the point body.
+    note: "`retaining left|right` after `status`, and alone",
+    src: plan(
+      `  wall id=t garden thickness 300 status new retaining right { (0,6000) (6000,6000) }\n` +
+        `  wall id=u garden thickness 300 retaining left { (0,7000) (6000,7000) }`,
+    ),
+  },
+  {
+    keyword: "wall",
     note: "the pairwise forms (ADR 0028 §4): `between <A> and <B>`, `around [<A> …]`",
     src: plan(
       `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
@@ -568,6 +577,13 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "schedule",
+    note: "`outdoor` subject, beside `rooms` and `openings`: named surfaces grouped by zone",
+    src: plan(
+      `  paper A3\n  schedule outdoor\n  schedule rooms\n  room id=r1 at (0,0) size 4000x3000 label "Hall"\n  zone u8 "Unit 8" {\n    outdoor paving at (0,4000) size 2500x5000 label "S12"\n  }\n  outdoor driveway id=aisle at (2500,4000) size 6000x5000`,
+    ),
+  },
+  {
     keyword: "notes",
     note: "one or more strings; repeats append",
     src: plan(
@@ -605,6 +621,20 @@ const POSITIVE: Snippet[] = [
     // BW11: one constant outdoor ground level, relative to the datum, signed.
     note: "`ground <mm>` below ±0",
     src: plan(`  site { street south ground -450 }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    keyword: "site",
+    // BW15.1: ±0's absolute elevation and its vertical datum's name, a label.
+    note: '`datum <mm> "<system>"` alone',
+    src: plan(`  site { datum 680960 "DHHN2016" }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    keyword: "site",
+    // BW15.2: the ground as surveyed triangles, whole mm, z against ±0; two faces sharing an edge.
+    note: "`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` alone",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,-120) tri (4000,0,0) (4000,3000,0) (0,3000,-120) } }
   room id=r1 at (0,0) size 4000x3000`),
   },
   {
@@ -738,6 +768,21 @@ const POSITIVE: Snippet[] = [
       `  room id=a at (0,0) size 6000x4000\n  section B (2000,-1000)->(2000,5000) look west\n  section 2 (-1000,1000)->(7000,1000) look south`,
     ),
   },
+  // --- route (RM9.79) ----------------------------------------------------------
+  {
+    keyword: "route",
+    note: "the id, a kind word, a point list and a label; drawn by `show route <kind>`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route id=t service (0,5000) (6000,5000) (6000,6000) label "Trench"\n  show route service`,
+    ),
+  },
+  {
+    keyword: "route",
+    note: "the other three kinds, hidden: no `show`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route ped (0,-500) (6000,-500)\n  route veh (0,-1000) (6000,-1000)\n  route fire (0,-1500) (6000,-1500)`,
+    ),
+  },
   // --- site boundary ---------------------------------------------------------
   {
     keyword: "site",
@@ -809,6 +854,39 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a site `ground` more than 100 m from the datum (BW11)",
     src: plan(`  site { street south ground -450000 }`),
+  },
+  {
+    code: "E_SITE_DATUM",
+    channel: "compile",
+    note: "a site `datum` with no vertical datum named (BW15.1): the spec's `<system>` is not optional",
+    src: plan(`  site { datum 680960 }`),
+  },
+  {
+    code: "E_TERRAIN_POINT",
+    channel: "compile",
+    note: "a terrain point written in metres (BW15.2): the spec says whole mm",
+    src: plan(`  site { terrain { tri (0,0,0) (4,0,0) (0,3,0.12) } }`),
+  },
+  {
+    code: "E_TERRAIN_OVERLAP",
+    channel: "compile",
+    note: "two terrain faces over the same ground (BW15.2): they are surveyed faces, one surface",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (100,100,0) (5000,100,0) (100,5000,0) } }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` with no side (BW15.4): the spec's `left|right` is not optional",
+    src: plan(`  wall id=t garden thickness 300 retaining { (0,6000) (6000,6000) }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` on a pairwise wall (BW15.4): its direction comes from the rooms",
+    src: plan(
+      `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
+        `  wall id=p partition thickness 100 retaining left between a and b`,
+    ),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",
@@ -1316,7 +1394,7 @@ const PARSE_ERRORS: { note: string; src: string }[] = [
     src: plan(`  furniture bed size 1600x2000 at (0,0)`),
   },
   {
-    note: "`rooms` is the only `schedule` subject",
+    note: "`schedule` takes only its closed subjects (`rooms`, `openings`, `outdoor`)",
     src: plan(`  schedule doors`),
   },
   {
@@ -1555,6 +1633,8 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The leading keyword itself is dropped; a DIFFERENT keyword would not be.
     expect(clauseAtoms("widget foo bar", "widget")).toEqual(["foo", "bar"]);
     expect(clauseAtoms("widget foo bar", "gadget")).toEqual(["widget", "foo", "bar"]);
+    // A 3D point template is a coordinate template too; its clause word is not.
+    expect(clauseAtoms("widget { tri (x,y,z) (x, y, z) … }", "widget")).toEqual(["tri"]);
   });
 
   it("a planted new clause with no snippet is actually caught", () => {

@@ -253,6 +253,15 @@ const COMPILER_OPTIONS = {
 };
 
 /**
+ * A symbol-keyed member name without the checker's per-program symbol id: `__@iterator@12` and
+ * `__@AREA_BASIS_NOTE@5685` become `[Symbol.iterator]` / `[Symbol.AREA_BASIS_NOTE]`. The name is any
+ * identifier (a `unique symbol` export may contain `_` or `$`), not only letters.
+ */
+export function symbolKeyName(name) {
+  return name.replace(/^__@([A-Za-z_$][\w$]*)@\d+$/, "[Symbol.$1]");
+}
+
+/**
  * A printed type in canonical form: bundler renames (`Point$1`) and `import("…").` qualifiers
  * removed, well-known symbol keys named stably, and every union's members sorted at every nesting
  * level (the checker prints a union in type-id order, which differs from program to program).
@@ -262,7 +271,7 @@ export function normType(s) {
     s
       .replace(/import\("[^"]*"\)\./g, "")
       .replace(/\b([A-Za-z_][A-Za-z0-9_]*)\$\d+\b/g, "$1")
-      .replace(/__@([A-Za-z]+)@\d+/g, "[Symbol.$1]"),
+      .replace(/__@([A-Za-z_$][\w$]*)@\d+/g, "[Symbol.$1]"),
   );
 }
 
@@ -601,7 +610,7 @@ export function typeSurface(entryFile) {
     }
     for (const p of type.getProperties()) {
       const optional = !!(p.flags & ts.SymbolFlags.Optional);
-      const key = `${prefix}.${optional ? "?" : ""}${p.getName().replace(/^__@([A-Za-z]+)@\d+$/, "[Symbol.$1]")}`;
+      const key = `${prefix}.${optional ? "?" : ""}${symbolKeyName(p.getName())}`;
       leaf(out, key, checker.getTypeOfSymbol(p), depth + 1, next);
     }
   }
@@ -718,11 +727,20 @@ function subsumes(sub, sup, extraOk) {
   );
 }
 
+function isSingleObject(s) {
+  return s.startsWith("{") && s.endsWith("}") && splitTop(s, "&").length === 1 && splitTop(s, "|").length === 1;
+}
+
 function arraySubsumes(sub, sup, extraOk) {
   // An element is parenthesised, one bare word, or an inline object type (`{a: T;}[]`, which the
   // checker prints without parentheses), so a member added to an array's object element is judged
   // field by field like any object, in the same variance.
-  const el = (s) => /^(readonly )?(?:\((.+)\)|([^\s|()]+)|(\{.*\}))\[\]$/.exec(s);
+  // The object branch must be ONE inline object: `{a: T;} & {b: U;}[]` is an intersection with an array,
+  // and `\{.*\}` alone would swallow it as an array of an element spanning `} & {`.
+  const el = (s) => {
+    const m = /^(readonly )?(?:\((.+)\)|([^\s|()]+)|(\{.*\}))\[\]$/.exec(s);
+    return m?.[4] !== undefined && !isSingleObject(m[4]) ? null : m;
+  };
   const a = el(sub);
   const b = el(sup);
   return !!a && !!b && (a[1] ?? "") === (b[1] ?? "") && subsumes(a[2] ?? a[3] ?? a[4], b[2] ?? b[3] ?? b[4], extraOk);

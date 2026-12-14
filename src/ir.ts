@@ -43,6 +43,7 @@ import {
   chargeSteps,
   currentStepSite,
   DIAGNOSTIC_STEPS,
+  elementFrames,
   evalExpr,
   exprSpan,
   MAX_EVAL_STEPS,
@@ -63,8 +64,8 @@ import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
-import type { DrawnAt, ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
+import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale, SHEET_MM } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -77,7 +78,8 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { measureRoomUnions, planTableRows } from "./sheet-tables.js";
+import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth } from "./sheet-tables.js";
+import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -104,8 +106,10 @@ import {
   datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
+  groundOfIr,
   instanceBodiesOfIr,
   lotLineOffIr,
+  openingTagsOfIr,
   stepsSpent,
   keepStateOfIr,
   stackedResultsOfIr,
@@ -113,6 +117,7 @@ import {
   stepsOf,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
+import type { PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
@@ -123,6 +128,7 @@ import {
   scaleInRange,
   scaleOverflowDiagnostic,
   drawingOverflowDiagnostic,
+  withTableRows,
 } from "./ir/sheet.js";
 import {
   farthest,
@@ -149,6 +155,7 @@ import {
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
+import { checkTerrain, terrainMissesPlan, type WallGround, wallGrounds } from "./terrain.js";
 
 export type {
   RBase,
@@ -185,6 +192,7 @@ export type {
   DerivedWallRow,
   RWallsFromRooms,
   RSection,
+  RRoute,
   RAxis,
   ResolvedPlan,
   ResolvedLevel,
@@ -197,9 +205,11 @@ export {
   datumElevationOf,
   datumTablesOf,
   droppedForErrorValue,
+  groundOf,
   instanceBodiesOf,
   keepResultsOf,
   evaluationSteps,
+  openingTagsOf,
 } from "./ir/side-tables.js";
 export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
@@ -235,7 +245,8 @@ interface ResolveExtras {
   storeyCount?: number;
   /** A pre-resolved sheet to adopt verbatim (skips deriving one + its overflow warning). */
   sheet?: ResolvedSheet;
-  openingTags?: ResolvedPlan["_openingTags"];
+  /** This storey's sized opening-tag frames, measured on the building-wide meter for the shared sheet. */
+  openingTags?: PaperOpeningTags;
   /**
    * This storey's floor level above the building's lowest, in mm — the sum of the
    * heights of the storeys BELOW it, which only the multi-storey caller can know because
@@ -269,11 +280,24 @@ interface ResolveExtras {
   keepsLimited?: boolean;
   rootKeeps?: readonly KeepNode[];
   keepAuthored?: boolean;
+  /**
+   * Check the site's `terrain` in this pass (BW15.2): set on a multi-storey plan's lowest storey's
+   * drawn pass only, so the triangles are checked, and charged, once for the building. A
+   * single-storey resolution (no `level`) always checks them.
+   */
+  terrain?: boolean;
+  /**
+   * The lowest storey's check found the site's `terrain` sound (BW15.3): set on the drawn pass of
+   * every storey above it, so each reads its walls' ground off the triangles without checking them
+   * again. The lowest storey (and a single-storey resolution) decides from its own check.
+   */
+  terrainSound?: boolean;
 }
 
 /** A value-based key for {@link ResolveExtras}, so the memo hits across calls (an
- *  identity token would miss every time — the sheet object is rebuilt per call). */
-function extrasKey(extras: ResolveExtras | undefined): string {
+ *  identity token would miss every time — the sheet object is rebuilt per call). Exported for
+ *  the memo test alone; `src/index.ts` does not export it. */
+export function extrasKey(extras: ResolveExtras | undefined): string {
   if (!extras) return "";
   const l = extras.level ? `L${extras.level.level}/${extras.level.name ?? ""}` : "";
   const s = extras.sheet
@@ -286,8 +310,11 @@ function extrasKey(extras: ResolveExtras | undefined): string {
   // Where the step counter starts decides whether the storey crosses the budget, so it is
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
-  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}`;
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}`;
+  const k = `${extras.probe ? "|P" : ""}${extras.keepsBefore ? `|K${extras.keepsBefore}${extras.keepsLimited ? "!" : ""}` : ""}${extras.rootKeeps ? `|R${extras.rootKeeps.length}` : ""}${extras.keepAuthored ? "|A" : ""}${extras.terrain ? "|G" : ""}${extras.terrainSound ? "|g" : ""}`;
+  // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
+  // so its keys are what they were.
+  const o = extras.openingTags ? "|O" : "";
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}`;
 }
 
 export function resolve(
@@ -420,11 +447,12 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
   };
 }
 
-/** The margin-table row count one resolved storey will draw — the second thing (after the
- *  extent) a shared sheet has to be the maximum of. */
-function tableRowsOf(plan: ResolvedPlan): number {
+/** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
+ *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
+ *  measured on the storey's own page. */
+function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
   const ir = drawnView(plan);
-  return planTableRows({
+  const tables = {
     schedule: ir.schedule,
     legend: ir.legend,
     legendAll: ir.legendAll,
@@ -434,9 +462,12 @@ function tableRowsOf(plan: ResolvedPlan): number {
     furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
     outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
     openingSchedule: ir.openingSchedule,
+    outdoorSchedule: ir.outdoorSchedule,
     elements: ir.elements,
     notes: ir.notes,
-  });
+    text: sheetText(ir.sheetText?.entries),
+  };
+  return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
@@ -502,6 +533,8 @@ function resolveLevelsImpl(
     // largest any page occupies. Reserving the ground floor's would let a taller schedule
     // upstairs run off the paper the fit rule just approved.
     let tableRows = 0;
+    // …but each page draws its own row across the paper, so each is measured on its own page.
+    const tableWidths: number[] = [];
     // A probe that crosses the step budget is where the plan stops: it is refused with what
     // the geometry pass found (every storey up to and including the crossing; the sheet,
     // which needs every storey, is never derived), rather than evaluated again.
@@ -525,7 +558,9 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      tableRows = Math.max(tableRows, tableRowsOf(probe.ir));
+      const row = tableRowOf(probe.ir);
+      tableRows = Math.max(tableRows, row.rows);
+      tableWidths.push(row.width);
     }
     const fit: SheetFitInput = {
       extent: { w, h },
@@ -538,7 +573,10 @@ function resolveLevelsImpl(
       ...axesDrawn(probes.flatMap((p) => p.ir.axes ?? [])),
       tableRows,
     };
-    const at: DrawnAt = (denom) => extents.map((e) => e.drawn(denom));
+    const at = withTableRows(
+      extents.map((e) => e.drawn),
+      tableWidths,
+    );
     const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
     // The geometry probes have finished. Reserve each page's frames at the shared
     // denominator on the same building-wide meter, even when the building overflows.
@@ -566,7 +604,7 @@ function resolveLevelsImpl(
       }
     }
     sheet = resolveSheetDrawn(scale, fit, at);
-    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit));
+    if (!sheet.fits) shared.push(scaleOverflowDiagnostic(ast, sheet, fit, at));
     else if (!sheet.drawingFits) shared.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   }
 
@@ -590,6 +628,9 @@ function resolveLevelsImpl(
   let steps = probeSteps;
   let stopped = false;
   let keeps: KeepState | undefined;
+  // Whether the lowest storey found the site's terrain sound and read its walls' ground off it
+  // (BW15.3): the storeys above then read theirs without a second check.
+  let terrainSound = false;
   // A report about a root keep is the plan's, not the storey's that happened to expand it.
   const inRootKeep = (d: Diagnostic): boolean =>
     d.span !== undefined && rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
@@ -605,8 +646,11 @@ function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
+      ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
+      ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
+    if (i === 0) terrainSound = groundOfIr.has(ir);
     const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
     if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
@@ -713,6 +757,21 @@ function resolveLevelsImpl(
     }
     const grid = axesDiffer(levels, ast);
     if (grid) planWide.push(grid);
+    // BW15.3: a terrain that no storey's wall stands on, reported once for the building, and not
+    // when the building already has an error (its knock-on; see `resolveBody`). A parse or import
+    // error, which the resolver cannot see, withholds it where the stages meet
+    // (`withoutTerrainMissOnError`, `src/terrain.ts`).
+    const terrain = siteBlock(ast)?.terrain;
+    const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
+    const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
+    const misses =
+      terrain &&
+      clean &&
+      terrainMissesPlan(
+        terrain.span,
+        levels.map((l) => groundOfIr.get(l.ir)),
+      );
+    if (misses) planWide.push(misses);
   }
 
   return {
@@ -988,7 +1047,7 @@ function stepLimitDiagnostic(signal: StepLimitSignal): Diagnostic {
       message:
         `Evaluation stopped after ${MAX_EVAL_STEPS} steps — the plan does more work than any plan needs ` +
         "(a loop nested in a loop, recursion that branches, a string that doubles, a polygon of thousands of vertices, " +
-        "or many polygon or round rooms whose boxes overlap?)",
+        "many polygon or round rooms whose boxes overlap, or many `retaining` walls whose soil bands are cut at arc corners?)",
       code: "E_STEP_LIMIT",
       ...(at.span ? { span: at.span } : {}),
     },
@@ -1297,6 +1356,7 @@ function resolveBody(
           : rooms.some((x) => r.rooms.has(x)),
       )?.cause,
     north: ast.north,
+    ...(ast.showRoutes ? { shownRoutes: ast.showRoutes } : {}),
     squaredName: (e) => squaredName(e, activeEnv),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
   };
@@ -1439,6 +1499,8 @@ function resolveBody(
         if (e.poisoned && (r.kind === "wall" || def.yieldsWalls)) wallsShort = true;
         e.resolved = r;
         entryOf.set(r, e);
+        // An instance's element in its own frame names its instance too (RM9.122 (2)).
+        if (e.frame) elementFrames.set(r, e.frame);
         markPlacement(r, e.node, e.fromStrip === true);
         // Declared zone membership — a `zone` block the element was written inside, or
         // the `place`d instance that expanded it (an instance IS a zone). Set only when
@@ -1474,6 +1536,9 @@ function resolveBody(
           if (e.idAuthored === true) r._idAuthored = true;
         } else if (r.kind === "window") {
           // The same, for `W_HOB_UNDER_WINDOW`'s hint (plan-soundness PS2.46).
+          if (e.idAuthored === true) r._idAuthored = true;
+        } else if (r.kind === "outdoor") {
+          // The same, for `schedule outdoor`, which lists a surface with a written id or a label.
           if (e.idAuthored === true) r._idAuthored = true;
         } else if (def.yieldsWalls) {
           // Derived walls join the group's wall list at once, before any opening resolves
@@ -1758,6 +1823,8 @@ function resolveBody(
       }
       e.resolved = t;
       entryOf.set(t, e);
+      // A budget crossed later while testing it (a room pair, a soil band) names this instance.
+      elementFrames.set(t, e.frame);
       carried.push(t);
     }
     placed.set(grp, { diagnostics: buffer, local: locals, carried });
@@ -2090,6 +2157,40 @@ function resolveBody(
     }
   }
 
+  // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
+  //     before it allocates, each report included), its reports in source order. It draws nothing
+  //     and sets nothing. The step site is put back after it, as around the overlap check above,
+  //     so a later crossing is reported where it was without the block.
+  const terrain = siteNode?.terrain;
+  let terrainSound = extras.terrainSound === true;
+  if (terrain && (extras.level === undefined || extras.terrain)) {
+    const siteBeforeTerrain = currentStepSite();
+    stepSite(terrain.span);
+    const found: Diagnostic[] = [];
+    checkTerrain(terrain, (d) => found.push(d));
+    for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
+    stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
+    terrainSound = found.length === 0;
+  }
+  // 5d. The walls' ground (BW15.3, design § 3.3): each wall's height of ground at its points, the
+  //     highest along it, read off a terrain the checks passed (one with a refused point is not whole,
+  //     and is read by nothing), on the drawn pass only, charged as `wallGrounds` documents. Every
+  //     wall as drawn, a demolished one included, as `describe().heights.walls[]` lists them. Nothing
+  //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
+  //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
+  let grounds: Map<RWall, WallGround> | undefined;
+  if (terrain && !terrain.refused && !extras.probe && terrainSound) {
+    const siteBeforeGround = currentStepSite();
+    stepSite(terrain.span);
+    grounds = wallGrounds(terrain, walls);
+    stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
+  }
+
+  // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
+  // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
+  if (ast.outdoorSchedule)
+    chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
+
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
   //    denominator, and report an overflow. Purely arithmetic over the extent already
   //    computed above — no rendering, so `describe()` and `toScene()` both just read it.
@@ -2120,6 +2221,15 @@ function resolveBody(
   if (extras.level === undefined || extras.probe)
     checkDrawnSizes(ast, elements, walls, siteBoundary, sheet, registry, diagnostics, extras.level === undefined);
 
+  // A single storey's terrain that no wall stands on (BW15.3), once the storey has resolved: not on a
+  // storey that already has an error, which may have dropped or misplaced the walls it would judge,
+  // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet). A parse or
+  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain.ts`).
+  if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
+    const misses = terrainMissesPlan(terrain.span, [grounds]);
+    if (misses) diagnostics.push(misses);
+  }
+
   const ir: ResolvedPlan = {
     name: ast.name,
     units: ast.units,
@@ -2144,7 +2254,7 @@ function resolveBody(
     ...(ast.scheduleNet ? { scheduleNet: true } : {}),
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
-    ...(paper?.openingTags ? { _openingTags: paper.openingTags } : {}),
+    ...(ast.outdoorSchedule ? { outdoorSchedule: true } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
@@ -2185,7 +2295,9 @@ function resolveBody(
     if (union) ir._roomUnions = union;
   }
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
+  if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  if (grounds) groundOfIr.set(ir, grounds);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0)

@@ -417,6 +417,18 @@ ${extra}`);
     });
   });
 
+  it("a `let`-driven route point: why = [route → let], not an edit (its point spans are position, not content)", () => {
+    const src = plan(`  let x = 1000
+  room id=a at (0,0) size 4000x3000 label "A"
+  route id=r ped (0,0) (x,0) (x,2000)`);
+    // `--set x=20000` writes five digits for four, so every byte after it moves, the route's points too.
+    expect(changed(setImpact(src, "x", "20000"), "r")).toMatchObject({
+      kind: "route",
+      why: [{ via: "param", name: "x", change: "1000 → 20000" }],
+      root: "let",
+    });
+  });
+
   it("chains are bounded by a count and a cycle terminates", () => {
     expect(MAX_WHY_DEPTH).toBe(32);
     // A relational chain longer than the bound: r0 reads W; r(i) is right-of r(i-1).

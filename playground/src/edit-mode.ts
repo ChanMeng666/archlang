@@ -30,7 +30,8 @@ import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
 import { offerContribution } from "./contribute.js";
-import { countEvent, eventCodes } from "./telemetry.js";
+import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
+import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
@@ -50,6 +51,10 @@ export interface EditCtx {
   mobileViews: MobileViewsHandle;
   /** The lint gutter's diagnostics of a document, once its render has compiled it (main.ts). */
   gutterFor: (text: string) => Promise<readonly Diagnostic[]>;
+  /** The plan this visit's link (`#z=`/`#src=`) opened, or null: a first-edit event's `share`. */
+  sharedSrc: string | null;
+  /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
+  builtIns: Readonly<Record<string, string>> | undefined;
 }
 
 export interface EditMode {
@@ -73,7 +78,10 @@ export interface EditMode {
     activeLevel: number | null,
     lintDiags: Diagnostic[] | null,
   ): void;
-  /** The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`). */
+  /**
+   * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
+   * first-edit event.
+   */
   afterCompile(source: string, diagnostics: Diagnostic[]): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
   readonly lintUrl: string;
@@ -153,6 +161,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     syncLintCaption();
   }
 
+  // The first-edit events (first-edits.ts, card RM9.117): `example_open` the first time this load's
+  // editor holds a bundled plan or the link's plan; `edit_ok` for the first compile without errors
+  // of a user's edit, which a document set from outside takes back (so does Undo/Redo across one).
+  const firsts = firstEdits(pageEvents(), ctx.sharedSrc, ctx.builtIns);
+
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
   const view: EditorView = createEditor({
@@ -162,9 +175,12 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       changedAt = performance.now();
       ctx.onDocChanged(text);
     },
+    onUserEdit: firsts.userEdit,
+    onSetByHistory: firsts.replaced,
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
+  firsts.holds(ctx.doc);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -307,8 +323,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: src },
         annotations: isolateHistory.of("full"),
+        effects: setFromOutside.of(null),
       });
       followPlan(src);
+      firsts.replaced(src);
     },
     setDoc(src) {
       // Only the characters that differ change, so the caret, the scroll and the folds keep
@@ -327,7 +345,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       view.dispatch({
         changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
         annotations: isolateHistory.of("full"),
+        effects: setFromOutside.of(null),
       });
+      firsts.replaced(src);
     },
     jumpToOffset,
     updatePanels(source, ok, summary, activeLevel, given) {
@@ -365,6 +385,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
     },
     afterCompile(source, diagnostics) {
+      // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
+      firsts.compiled(!diagnostics.some((d) => d.severity === "error"), source, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source

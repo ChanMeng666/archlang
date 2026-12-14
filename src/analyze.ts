@@ -18,6 +18,7 @@ import {
 import { parse, type ParseOutcome } from "./parser.js";
 import { link } from "./import.js";
 import { checkRoomOverlaps, resolveAll } from "./ir.js";
+import { withStepMeter } from "./expr.js";
 import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
 import type { OutdoorKind, PlanNode, UseKind } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
@@ -25,6 +26,7 @@ import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
 import { NULL_WORLD, type World } from "./world.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { capDiagnostics } from "./diagnostics.js";
+import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
 import { segmentsOfWall, wallFaceProbes, type WallLike, type WallSegment } from "./geometry.js";
@@ -196,9 +198,10 @@ export function resolveParsed(
 ): ReturnType<typeof resolvePlan> {
   const linked = plan ? link(plan, world, registry, parseModule) : null;
   const resolved = linked ? resolve(linked.plan, registry, world) : null;
-  // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`.
+  // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
+  // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
   const diagnostics: Diagnostic[] = capDiagnostics(
-    [...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])],
+    withoutTerrainMissOnError([...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])]),
     source.length,
   );
 
@@ -227,6 +230,15 @@ export function resolveParsed(
  * of un-zoned rooms. `no` is then the row's position in the TABLE (which is what the
  * number labels), not in the source. A zone that owns no room directly gets no block — a
  * heading with nothing under it would be a lie about the drawing.
+ *
+ * **Overlapping rooms** count once in the totals, measured under the storey's share of the
+ * building's allowance; a cluster past it contributes its rounded rows. Pass `storeys`, the
+ * building's storey count (`resolvePlan(source).levels.length`, or 1 for a plan of one storey),
+ * for the share the drawn table and `describe()` measure with: without it a storey of a
+ * multi-storey plan is measured under the whole allowance, so its total can differ from theirs.
+ * The pair tests that find the clusters run under their own allowance, as the resolver runs them
+ * before the drawn table measures. The drawn table also charges the storey's other elements, so
+ * within that many steps of the allowance's edge this can still measure a cluster it does not.
  */
 export function roomSchedule(
   rooms: readonly RRoom[],
@@ -237,8 +249,12 @@ export function roomSchedule(
   // reports the figures passes the storey's walls; the sheet fit's row count (`planTableRows`)
   // passes none, since no net area changes how many rows the table has.
   walls?: readonly BandWall[],
+  storeys?: number,
 ): RoomSchedule {
-  const union = measureRoomUnions(rooms, zones, walls ?? [], 1, (members) => checkRoomOverlaps(members, []));
+  const share = storeys !== undefined && Number.isSafeInteger(storeys) && storeys > 1 ? storeys : 1;
+  const tested = withStepMeter(0, () => checkRoomOverlaps(rooms, []));
+  const components = "value" in tested ? tested.value : undefined;
+  const union = components ? measureRoomUnions(rooms, zones, walls ?? [], share, () => components) : undefined;
   return roomScheduleFromAreas(rooms, zones, measureRoomAreas(rooms, walls), union);
 }
 

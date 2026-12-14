@@ -231,6 +231,24 @@ describe("`id <name>` without the `=`", () => {
     }
   });
 
+  it("a contextual word is a name: `id terrain`, `id status`, `id slab`, … get the fix too", () => {
+    // These words are clause words only in their own place (a `site` block, a wall's head, a `level`
+    // header, before `level` or `text {`: UNRESERVED_KEYWORDS), so in a room's name position they can
+    // only be the name whose `=` was left out. RM9.111 added `datum`, `ground`, `sheet`, `status`.
+    for (const w of ["terrain", "tri", "retaining", "slab", "look", "show", "datum", "ground", "sheet", "status"]) {
+      const src = plan(`  room id ${w} at (0,0) size 3000x3000`);
+      const errs = parseErrors(src);
+      expect(errs, w).toHaveLength(1);
+      expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toBe(`id ${w}`);
+      const after = fixed(src, errs[0]!);
+      expect(after).toBe(plan(`  room id=${w} at (0,0) size 3000x3000`));
+      expect(
+        compile(after).diagnostics.filter((x) => x.severity === "error"),
+        w,
+      ).toEqual([]);
+    }
+  });
+
   it("leaves a missing name to the plain `E_PARSE`", () => {
     for (const body of [
       "  room id at (0,0) size 3000x3000", // `(` after the word: no name was written

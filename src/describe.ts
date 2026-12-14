@@ -33,6 +33,7 @@ import type {
   RFence,
   RWallsFromRooms,
   RSection,
+  RRoute,
   DerivedWallRow,
   RWall as RWallFact,
   OpeningPlacement,
@@ -71,7 +72,8 @@ import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/de
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
-import { measureRoomAreas, roomScheduleFromAreas } from "./sheet-tables.js";
+import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
+import { outdoorAreaMm2 } from "./elements/outdoor.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -86,7 +88,8 @@ import {
 } from "./vertical.js";
 import { fmt2 } from "./num-format.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, datumElevationOf, drawnView, keepResultsOf } from "./ir.js";
+import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf } from "./ir.js";
+import { embedmentOf } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
@@ -98,12 +101,14 @@ import type {
   WindowSummary,
   OpeningSummary,
   WallStatusFacts,
+  RetainingWall,
   HeightFacts,
   FurnitureSummary,
   VerticalSummary,
   VoidSummary,
   OutdoorSummary,
   FenceSummary,
+  RouteSummary,
   SectionSummary,
   InstanceSummary,
   FreedomElement,
@@ -122,7 +127,7 @@ import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
 import { siteBlock } from "./site-block.js";
 
-export type { ScheduleRow } from "./sheet-tables.js";
+export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
 
 export type { VerticalConnection, VerticalKind, VerticalStop } from "./vertical.js";
 
@@ -186,6 +191,9 @@ export type { AccessEdge, AccessGraph, AccessRoomNode, MainEntranceBasis, MainEn
 export type { DoorKind, WindowKind } from "./grammar/tokens.js";
 // And for the wall status (B3a): {@link WallStatusFacts} is where a consumer meets it.
 export type { WallStatus } from "./grammar/tokens.js";
+// And for the `retaining` marker's side (BW15.4): {@link RetainingWall} is where a consumer meets it.
+export type { RetainingSide } from "./grammar/tokens.js";
+export type { GroundOmitted } from "./terrain.js";
 
 export type {
   RoomSummary,
@@ -194,7 +202,9 @@ export type {
   WindowSummary,
   OpeningSummary,
   WallStatusFacts,
+  RetainingWall,
   HeightFacts,
+  WallHeightRow,
   FurnitureSummary,
   ClearFact,
   VerticalSummary,
@@ -203,6 +213,7 @@ export type {
   VoidSummary,
   OutdoorSummary,
   FenceSummary,
+  RouteSummary,
   SectionSummary,
   VerticalReport,
   InstanceSummary,
@@ -280,6 +291,41 @@ function wallStatusFacts(ir: ResolvedPlan): WallStatusFacts | undefined {
     return { id: w.id, category: w.category, status };
   });
   return { counts, walls: rows };
+}
+
+/**
+ * {@link HeightFacts.walls}: every wall as drawn, in source order, with the height it resolved to and,
+ * on a plan whose site writes a sound `terrain`, its ground facts (BW15.3, design § 3.3) as the
+ * resolver found them: `ground_at` and `ground_max` already rounded, and `embedment`, the highest
+ * ground above this storey's floor, `max(0, ground_max − elevation)` from the exact maximum, rounded
+ * once. A wall whose route leaves the terrain, or that has a curved edge, says why it reports less
+ * (`ground_omitted`).
+ */
+function wallHeightRows(ir: ResolvedPlan, elevation: number): HeightFacts["walls"] {
+  const grounds = groundOf(ir);
+  return drawnView(ir).walls.map((w) => {
+    const g = grounds?.get(w);
+    return {
+      id: w.id,
+      height: w.height,
+      ...(g?.at ? { ground_at: g.at } : {}),
+      ...(g?.max !== undefined && g.maxExact
+        ? { ground_max: g.max, embedment: embedmentOf(g.maxExact, elevation) }
+        : {}),
+      ...(g?.omitted ? { ground_omitted: g.omitted } : {}),
+    };
+  });
+}
+
+/**
+ * {@link SceneSummary.retaining}: each wall of the storey that writes `retaining left|right`, in the
+ * order the storey's walls are listed (`drawnView`, as `wall_status` lists them), with the side as
+ * written (mirrored with a mirrored `place`). Its own key rather than
+ * a key of `heights.walls[]`: that block opens only on a vertical clause, and a marker must not open
+ * it, or the summary would gain more than the marker.
+ */
+function retainingFacts(ir: ResolvedPlan): RetainingWall[] {
+  return drawnView(ir).walls.flatMap((w) => (w.retaining !== undefined ? [{ id: w.id, side: w.retaining }] : []));
 }
 
 /**
@@ -664,9 +710,24 @@ function summarizeStorey(
   // the one constant ground level.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
-  const heightsBlock = heights || ceiling !== undefined || datumElevation !== undefined || ground !== undefined;
+  // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
+  // and added to nothing (a storey's absolute level is the consumer's `datum_absolute + elevation`).
+  const siteDatum = siteBlock(ir)?.datum;
+  // The site's `terrain` (BW15.3) opens it too: each wall's row then carries its ground facts, which
+  // the resolver found (`groundOf`); here they are only printed, the embedment measured from this
+  // storey's elevation by one exact subtraction.
+  const terrain = siteBlock(ir)?.terrain;
+  const heightsBlock =
+    heights ||
+    ceiling !== undefined ||
+    datumElevation !== undefined ||
+    ground !== undefined ||
+    siteDatum !== undefined ||
+    terrain !== undefined;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
+  // `wall … retaining left|right` (BW15.4), echoed as written: an annotation no other fact reads.
+  const retaining = retainingFacts(ir);
 
   const doors: DoorSummary[] = doorSummaries(doorEls, roomRects, tol, heights);
 
@@ -744,7 +805,7 @@ function summarizeStorey(
     id: o.id,
     kind: o.surface,
     ...(o.label !== undefined ? { label: o.label } : {}),
-    area_m2: r2((o.poly ? polygonArea(o.poly) : o.size.w * o.size.h) / 1_000_000),
+    area_m2: r2(outdoorAreaMm2(o) / 1_000_000),
     bbox: { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h },
     // Present on a balcony and absent on every other kind, INCLUDING when the list is
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
@@ -763,6 +824,26 @@ function summarizeStorey(
       len += Math.hypot(b.x - a.x, b.y - a.y);
     }
     return { id: f.id, style: f.style, length_mm: r2(len), closed: f.closed };
+  });
+
+  // The routes (RM9.79), every one whether or not the plan shows its kind: `show` is a drawing
+  // switch, so it never reaches the summary. The length is summed along the polyline as written.
+  const routes: RouteSummary[] = ir.elements.flatMap((e): RouteSummary[] => {
+    if (e.kind !== "route") return [];
+    const r = e as RRoute;
+    let len = 0;
+    for (let i = 0; i + 1 < r.points.length; i++) {
+      len += Math.hypot(r.points[i + 1]!.x - r.points[i]!.x, r.points[i + 1]!.y - r.points[i]!.y);
+    }
+    return [
+      {
+        id: r.id,
+        kind: r.routeKind,
+        ...(r.label !== undefined ? { label: r.label } : {}),
+        points: r.points.map((p) => ({ x: p.x, y: p.y })),
+        length_mm: r2(len),
+      },
+    ];
   });
 
   // The section marks (RM6.1), as written: a resolved plan holds only marks that resolved clean,
@@ -960,6 +1041,8 @@ function summarizeStorey(
     ...(voids.length > 0 ? { voids } : {}),
     ...(outdoor.length > 0 ? { outdoor } : {}),
     ...(fences.length > 0 ? { fences } : {}),
+    // Append-only: present only on a storey that writes a `route` (RM9.79), shown or not.
+    ...(routes.length > 0 ? { routes } : {}),
     // Append-only: present only on a storey that `walls from rooms` derived walls for.
     ...(derivedRows.length > 0 ? { derived_walls: derivedRows } : {}),
     // Append-only: present only on a plan that marks a section. Whole-plan: `summarizeResolved`
@@ -974,16 +1057,19 @@ function summarizeStorey(
           heights: {
             storey_height: ir.storeyHeight,
             elevation: datumElevation ?? ir.elevation,
+            // Only when the site writes a `datum` (BW15.1), right after the elevation it labels.
+            ...(siteDatum !== undefined ? { datum_absolute: siteDatum.mm, datum_system: siteDatum.system } : {}),
             // Only when the site writes a `ground` (BW11).
             ...(ground !== undefined ? { ground } : {}),
             // Only when the plan writes a `slab` or a `clear` (MF-D1, RM-D17).
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.
-            walls: drawnView(ir).walls.map((w) => ({ id: w.id, height: w.height })),
+            walls: wallHeightRows(ir, datumElevation ?? ir.elevation),
           },
         }
       : {}),
     ...(wallStatus ? { wall_status: wallStatus } : {}),
+    ...(retaining.length > 0 ? { retaining } : {}),
     access,
     circulation,
     totals,
@@ -1000,6 +1086,9 @@ function summarizeStorey(
     ...(ir.schedule === "rooms"
       ? { schedule: roomScheduleFromAreas(roomEls, ir.zones, measureRoomAreas(roomEls, ir.walls), union).rows }
       : {}),
+    // `schedule outdoor`: the OUTDOOR SCHEDULE's rows as drawn, from the same derivation, zone order
+    // included. Opt-in only, and never in `schedule`, which stays the room schedule's.
+    ...(ir.outdoorSchedule ? { schedule_outdoor: outdoorSchedule(ir.elements, ir.zones).rows } : {}),
     ...(zones ? { zones } : {}),
     // Opt-in derived facts: computed and present ONLY when requested, so the default
     // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.
@@ -1242,6 +1331,12 @@ export const PER_STOREY_OPTIONAL_KEYS = [
   "derived_walls",
   // B3a: a storey's walls' remodel status, present only on a storey that writes one.
   "wall_status",
+  // BW15.4: a storey's `retaining` markers, present only on a storey whose wall writes one.
+  "retaining",
+  // RM9.101: a storey's ground surfaces, fences and routes, present only on a storey that writes one.
+  "outdoor",
+  "fences",
+  "routes",
 ] as const satisfies readonly (keyof SceneSummary)[];
 
 /**

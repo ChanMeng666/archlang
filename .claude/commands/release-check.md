@@ -108,7 +108,8 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    (`npm run train -- <pr>`); tag the resulting `main` commit when its push run is green.
 
 6. **Built artifacts** (CI's `builds` job; run locally if it has not run), in the PRIMARY checkout
-   (`.claude/rules/release-and-packages.md`), BEFORE the release PR's CI runs the suite: CI's vitest
+   (`.claude/rules/release-and-packages.md`; a fresh worktree at the release branch with its own `npm ci` is
+   equivalent, since the primary is shared and may be behind `main`; unlink its junctions before removing it), BEFORE the release PR's CI runs the suite: CI's vitest
    shards include `editors/vscode/test/stdio.test.ts`, which compares the bundled server's stamped
    core version with the workspace's, so a stale `editors/vscode/dist/server.js` fails it.
 
@@ -212,7 +213,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
      `Identity Version`/`Publisher` in `extension.vsixmanifest`; `extension/package.json`'s version
      and core range; `ARCHLANG_CORE_VERSION` in `dist/server.js`; the release's new keywords/error
      codes in `dist/core.mjs`, searched with a literal matcher. Check
-     `https://open-vsx.org/api/ChanMeng/archlang`.
+     `https://open-vsx.org/api/ChanMeng/archlang`; it can lag minutes behind "Published", so poll `/latest`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT; a re-run skips what each store already holds.
   4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
@@ -227,9 +228,10 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
   the Claude Desktop extension. The manifest is generated, never committed.
 - **OpenAI plugin directory** (`docs/integrations.md`; submit and publish are the owner's). After a
-  deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab. After
-  a release that changes the skills or the language: in the primary checkout,
-  `npm run build:openai-plugin` (between core releases, `-- --plugin-version=<version>`), then
+  deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab; "Last checked" may not move, so confirm by comparing the portal's
+  stored instructions and tool descriptions with what `https://mcp.archlang.uk/mcp` serves. After
+  a release that changes the skills or the language: in the primary checkout
+  (or a fresh worktree at the tag with its own `npm ci`), `npm run build:openai-plugin` (between core releases, `-- --plugin-version=<version>`), then
   "Create draft from ZIP"; an agent may upload it. Wait for the scans, then the owner submits (six
   attestations) and publishes.
 - **ClawHub skill (OpenClaw).** Republish `skills/archlang` at the core's version:

@@ -79,7 +79,7 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 
 - **Land reviewed PRs with the train**: `npm run train -- <pr> …`, then the red team on the train head
   (unless law 3 waives it), then `npm run train -- --land <train pr> --wait` (`commands.md` § Merging
-  a PR). One train at a time across sessions (check `gh pr list --search "head:train/"` before any merge
+  a PR). One train at a time across sessions (filter open PRs on `headRefName` starting `train/` before any merge
   to `main`): a second train's base goes stale when the first lands, and `--land` then says "rebuild".
   `--land` and `--abandon` remove the train's worktree, so never delete one by hand. `npm run sync:main`
   is in `.claude/settings.json`'s allow list; `npm run train` is not, so outside bypass mode each use asks

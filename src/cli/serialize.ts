@@ -142,6 +142,7 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 /** The note's words for one dropped clause: what the format lacks, the thing counted, its plural. */
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
+  "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
   "column order": [
@@ -167,17 +168,22 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   roof: ["roofs", "roof", "roofs"],
   void: ["voids", "void", "voids"],
   section: ["section marks", "section mark", "section marks"],
+  route: ["routes", "route", "routes"],
   place: ["placed instances", "`place`d instance", "`place`d instances"],
   zone: ["zones", "zone", "zones"],
   level: ["level numbers or names", "level", "levels"],
   axes: ["axes", "axis", "axes"],
   "site boundary": ["site boundaries", "site boundary", "site boundaries"],
   "site ground": ["site ground levels", "site ground level", "site ground levels"],
+  "site datum": ["site absolute datums", "site absolute datum", "site absolute datums"],
+  "site terrain": ["site terrains", "terrain triangle", "terrain triangles"],
   "site hemisphere": ["hemisphere on a site without a street", "site hemisphere", "site hemispheres"],
   datum: ["datums", "`datum` line", "`datum` lines"],
   "schedule rooms": ["schedules", "`schedule rooms` statement", "`schedule rooms` statements"],
   "schedule openings": ["schedules", "`schedule openings` statement", "`schedule openings` statements"],
+  "schedule outdoor": ["schedules", "`schedule outdoor` statement", "`schedule outdoor` statements"],
   legend: ["legends", "legend", "legends"],
+  "show route": ["`show route` switches", "kind shown by `show route`", "kinds shown by `show route`"],
   hidden: ["hidden sheet marks", "`hidden` mark", "`hidden` marks"],
   notes: ["sheet notes", "sheet note", "sheet notes"],
   "sheet text": ["sheet words", "sheet word", "sheet words"],
@@ -385,14 +391,15 @@ export async function renderArtifact(
     return { diagnostics, levels, badLevel: true };
   // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
   // target that cannot name it before strict lint or a renderer can mask the usage error.
-  const errorCard = !args.strict && args.errorSvg && svg && (format === "svg" || format === "png");
+  const errorCard = args.errorSvg && svg && (format === "svg" || format === "png");
   if (page === "all" && ((!errored && scene) || errorCard)) {
     if (levels.length && args.o === "-") return { diagnostics, levels, badTarget: "multiPageStdout" };
     if (!levels.length && args.o?.includes("{level}")) return { diagnostics, levels, badTarget: "singlePageTemplate" };
   }
   // Gate the whole plan before projecting Plan JSON or loading a renderer.
-  if (args.strict) {
-    const checked = errored ? diagnostics : [...diagnostics, ...lint(source, { world })];
+  // A broken plan is not gated here: it fails below, with the `--error-svg` card when asked.
+  if (args.strict && !errored) {
+    const checked = [...diagnostics, ...lint(source, { world })];
     if (checked.length) return { diagnostics: checked, levels };
   }
   if (errored || !scene) {

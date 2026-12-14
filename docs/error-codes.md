@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**174 errors** · **116 warnings**
+**180 errors** · **118 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -124,6 +124,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_RATE_LIMITED`](#e_rate_limited) | error | This address sent more requests than the host answers per minute. |
 | [`E_RECURSION`](#e_recursion) | error | Component recursion too deep. |
 | [`E_REDEF`](#e_redef) | error | Name already defined in this scope. |
+| [`E_RETAINING_SIDE`](#e_retaining_side) | error | A wall's `retaining` marker has no side, or stands on a `between`/`around` wall. |
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
@@ -153,6 +154,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_SILL_ABOVE_HEAD`](#e_sill_above_head) | error | A window's sill sits at or above its head. |
 | [`E_SITE_BOUNDARY_DEGENERATE`](#e_site_boundary_degenerate) | error | The site `boundary` encloses no lot. |
 | [`E_SITE_BOUNDARY_SELF_INTERSECT`](#e_site_boundary_self_intersect) | error | The site `boundary` crosses itself. |
+| [`E_SITE_DATUM`](#e_site_datum) | error | A site's `datum` is not a literal elevation with its vertical datum's name. |
 | [`E_SITE_DUP`](#e_site_dup) | error | Two `site` blocks in one plan. |
 | [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares nothing. |
 | [`E_STAIR_PIECES`](#e_stair_pieces) | error | A stair's flights and landings do not make one stair. |
@@ -162,6 +164,10 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_STRIP_NEST`](#e_strip_nest) | error | Illegal `strip` nesting. |
 | [`E_STRIP_SIZE`](#e_strip_size) | error | Room in a `strip` is missing a size. |
 | [`E_SWING_SIDE`](#e_swing_side) | error | `swing inward` or `swing outward` on a wall with no single inside. |
+| [`E_TERRAIN_DEGENERATE`](#e_terrain_degenerate) | error | A terrain triangle's three corners are on one line. |
+| [`E_TERRAIN_OVERLAP`](#e_terrain_overlap) | error | Two terrain triangles overlap, or meet at a T-junction. |
+| [`E_TERRAIN_POINT`](#e_terrain_point) | error | A terrain point is not three whole-millimetre literals in range. |
+| [`E_TERRAIN_VERTEX_CONFLICT`](#e_terrain_vertex_conflict) | error | One terrain position is written with two ground heights. |
 | [`E_TYPE`](#e_type) | error | Type mismatch. |
 | [`E_UNKNOWN_COMPONENT`](#e_unknown_component) | error | Unknown component. |
 | [`E_UNKNOWN_FN`](#e_unknown_fn) | error | Unknown function. |
@@ -267,6 +273,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_ROOM_TOO_SMALL`](#w_room_too_small) | warning | Room is implausibly small. |
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
+| [`W_ROUTE_ZERO_LENGTH`](#w_route_zero_length) | warning | A route repeats a point, or has no length at all. |
 | [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
 | [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
@@ -287,6 +294,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
 | [`W_TABLE_NO_SEAT`](#w_table_no_seat) | warning | A dining table stands in a home's day room with no seat lint counts for it. |
+| [`W_TERRAIN_MISSES_PLAN`](#w_terrain_misses_plan) | warning | No wall of the plan stands on its terrain. |
 | [`W_TITLE_OVERFLOW`](#w_title_overflow) | warning | A title-block value, or a `sheet text` caption with its value, is wider than its row. |
 | [`W_UNKNOWN_FURNITURE`](#w_unknown_furniture) | warning | A furniture word is not a catalogued kind but is close to one. |
 | [`W_UNKNOWN_MATERIAL`](#w_unknown_material) | warning | Unknown wall material or room floor; the wall takes the default hatch, the room none. |
@@ -2294,6 +2302,24 @@ let x = 1
 let y = 2   # fixed: a new name
 ```
 
+## E_RETAINING_SIDE
+
+*error* — A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.
+
+**Cause.** `wall … retaining left|right` is an annotation: earth lies on that side of the wall, `left` or `right` of its drawn direction (from its first point toward the next; `right` is the side a door's `swing in` opens to). It is not a structural or retaining-capacity check, and the compiler infers nothing from it; `describe` echoes the side, and a soil band is drawn along that face. The side is required, because a marker without one says nothing about where the earth is. A `between` or `around` wall takes its points, and so its direction, from the rooms, where the author cannot see it, so the marker is refused there. A refused marker sets nothing, and the plan goes on parsing.
+
+**Fix.** Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.
+
+```arch static
+wall exterior thickness 300 retaining { (0,0) (6000,0) }   # error: no side
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth below, on the page
+```
+
 ## E_ROOF_AMBIGUOUS
 
 *error* — `roof overhang` cannot tell which wall ring to follow.
@@ -2841,6 +2867,24 @@ site { street north
   boundary (0,0) (10000,0) (10000,10000) (0,10000) }   # fixed: traced once around
 ```
 
+## E_SITE_DATUM
+
+*error* — A site's `datum` is not a literal elevation with its vertical datum's name.
+
+**Cause.** `site { … datum <mm> "<system>" }` labels ±0 (the datum storey's finished floor) with its absolute elevation in millimetres and the name of the vertical datum that elevation is measured in, such as `"DHHN2016"` or an EPSG code. It is a label: the compiler adds it to no other number, and every other height stays relative to ±0. The name is required, because an absolute elevation without its system is the classic survey mistake (one point differs by centimetres between two national datums). Refused: a value that is not one literal number (an expression, a name, or a number with a word glued to it such as `1e3`), beyond ±10 000 000 mm (10 km), or finer than 0.001 mm; a missing or blank name; a name longer than 64 code points. A refused clause sets nothing.
+
+**Fix.** Write `datum <mm> "<name>"`: a number literal within ±10 km with at most 3 decimals, then the vertical datum's name of 1–64 code points.
+
+```arch static
+site { street south datum 680960 }   # error: no vertical datum named
+```
+
+**Fixed.**
+
+```arch static
+site { street south datum 680960 "DHHN2016" }   # fixed: the system named
+```
+
 ## E_SITE_DUP
 
 *error* — Two `site` blocks in one plan.
@@ -2870,9 +2914,9 @@ plan "H" {
 
 *error* — A `site` block declares nothing.
 
-**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary` and `ground` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
+**Cause.** A `site` writes at least one of `street`, `hemisphere`, `boundary`, `ground`, `datum` and `terrain` (RM-D144): an empty block says nothing, and refusing beats defaulting — there is no direction a building's frontage faces by default. Any one field is enough. Without a `street`, `describe --json` has no `site` (no direction name; a `boundary`'s lot facts are `lot`); a `hemisphere` still orients the plan for `W_ROOM_NOT_EQUATOR_FACING`, and with neither a `street` nor a `hemisphere` no orientation rule runs.
 
-**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary` or a `ground`; or delete the empty block.
+**Fix.** Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground`, a `datum` or a `terrain`; or delete the empty block.
 
 ```arch static
 plan "H" {
@@ -2942,9 +2986,9 @@ archlang fix plan.arch --expected-hash 9f86d081884c…   # error: plan.arch chan
 
 *error* — Evaluation did more work than any plan needs.
 
-**Cause.** One counter measures the work the whole resolution does (every storey, component instance and import): an expression evaluated, a statement run, a loop iteration, a value or character produced (charged before it is built), a binding copied, a diagnostic raised, a pair of a polygon ring's edges tested for a crossing, a few edges read when two polygon or round rooms have overlapping boxes. Past 5,000,000 steps evaluation stops at the statement that crossed the budget and the plan draws nothing. Each loop's own caps hold (`E_RANGE_LIMIT`, `E_WHILE_LIMIT`, `E_ELEMENT_LIMIT`), but loops nested in loops, recursion that calls itself twice and a string that doubles multiply inside them. A ring's edge pairs grow with the square of its vertices, so one ring of about 3,000 vertices spends the budget with no loop in the plan, and so do many polygon or round rooms whose boxes overlap and whose outlines run to hundreds of vertices.
+**Cause.** One counter measures the work the whole resolution does (every storey, component instance and import): an expression evaluated, a statement run, a loop iteration, a value or character produced (charged before it is built), a binding copied, a diagnostic raised, a pair of a polygon ring's edges tested for a crossing, a few edges read when two polygon or round rooms have overlapping boxes, a distance tested to cut a `retaining` wall's soil band at an arc corner. Past 5,000,000 steps evaluation stops at the statement that crossed the budget and the plan draws nothing. Each loop's own caps hold (`E_RANGE_LIMIT`, `E_WHILE_LIMIT`, `E_ELEMENT_LIMIT`), but loops nested in loops, recursion that calls itself twice and a string that doubles multiply inside them. A ring's edge pairs grow with the square of its vertices, so one ring of about 3,000 vertices spends the budget with no loop in the plan, and so do many polygon or round rooms whose boxes overlap and whose outlines run to hundreds of vertices. A `retaining` wall whose soil band is cut at an arc corner tests from about a thousand to about 150,000 distances, the most where the wall's own edges run close along each other, so a few dozen of the worst spend it; the report is then at the wall.
 
-**Fix.** Remove the inner loop or the doubling, compute the value directly, draw long outlines with fewer vertices, keep the boxes of polygon rooms apart, or split the plan.
+**Fix.** Remove the inner loop or the doubling, compute the value directly, draw long outlines with fewer vertices, keep the boxes of polygon rooms apart, give a `retaining` wall's arc corners room or mark fewer such walls, or split the plan.
 
 ```arch static
 for i in 0..100000 { for j in 0..1000 { let x = i } }   # error: 100 million iterations
@@ -3009,6 +3053,78 @@ wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }
 room id=a at (0,0) size 3000x3000
 room id=b at (3000,0) size 3000x3000
 door on w1 at 50% width 800 swing into a   # fixed: the room the leaf opens into
+```
+
+## E_TERRAIN_DEGENERATE
+
+*error* — A terrain triangle's three corners are on one line.
+
+**Cause.** A `tri` of a site's `terrain` is one face of the ground. Three corners on one line (or two at the same `(x,y)`) enclose no area, so the triangle says nothing about the ground between them and is refused. The test is exact: whole-millimetre coordinates within the modelling range make the orientation test exact in double arithmetic.
+
+**Fix.** Move a corner off the line through the other two, or delete the `tri`: the faces beside it already cover its line.
+
+```arch static
+site { street south terrain { tri (0,0,0) (2000,0,0) (4000,0,100) } }   # error: the corners lie on y = 0
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (0,0,0) (2000,0,0) (4000,3000,100) } }   # fixed: a corner off the line
+```
+
+## E_TERRAIN_OVERLAP
+
+*error* — Two terrain triangles overlap, or meet at a T-junction.
+
+**Cause.** The triangles of a site's `terrain` tile the ground: two may share an edge or a corner, never part of their interiors, or the ground would have two heights. A corner of one inside an edge of another (a T-junction) is refused too: the ground on the two sides of that edge would not meet. Each such pair is reported once, on the later `tri`, and the message names the line of the other. The core never re-triangulates the author's faces, so the fix is the author's: split the long edge at the corner, or move the corner onto a shared one.
+
+**Fix.** Make neighbouring triangles share whole edges: split the edge at the corner that lies on it, or remove the doubled face.
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (2000,1500,0) (4000,3000,0) (0,3000,0) } }   # error: (2000,1500) lies inside the first one's edge
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: a shared edge
+```
+
+## E_TERRAIN_POINT
+
+*error* — A terrain point is not three whole-millimetre literals in range.
+
+**Cause.** Each point of a `terrain`'s `tri` is `(x,y,z)`: three whole-millimetre number literals, signed, with no expression, unit or decimal, because the core takes the surveyor's ground as written and never rounds or snaps it. `x` and `y` lie within the modelling range of ±33 554 432 mm; `z` is the ground's height relative to ±0 (the datum storey's finished floor) and lies within ±100 000 mm, as a site's `ground` does. A refused point drops its whole `tri`; the block's other triangles still count.
+
+**Fix.** Write each point as `(x,y,z)` in whole millimetres within range: a survey in metres is ×1000.
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,1.5) } }   # error: 1.5 mm is no whole mm
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,2) } }   # fixed: whole millimetres
+```
+
+## E_TERRAIN_VERTEX_CONFLICT
+
+*error* — One terrain position is written with two ground heights.
+
+**Cause.** Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the line of the earlier one. Corners shared by neighbouring triangles must repeat the same `z`.
+
+**Fix.** Give the point the same `z` everywhere it is written; the survey has one height for it.
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,50) (4000,3000,0) (0,3000,0) } }   # error: (4000,0) at z 0 and 50
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (4000,0,0) (4000,3000,0) (0,3000,0) } }   # fixed: one height
 ```
 
 ## E_TYPE
@@ -3933,7 +4049,7 @@ door at (9999,9999) width 900   # warning: not on a wall
 
 *warning* — The whole drawing does not fit the declared paper, though the building, if the plan has one, does.
 
-**Cause.** Same ruler as `W_SCALE_OVERFLOW`, different subject. That rule measures the BUILDING's outer-face extent against the sheet minus those margins. This one measures **everything the plan draws** against that same area, except that the `dims auto` band is not reserved where the drawing already holds it (the chains stand off the building, so on ground drawn past a facade the band lies inside the drawing) — and a plan draws more than its building: everything it draws beyond the building's outer faces, such as ground, a fence, a lot line, eaves, a fixture set down outside the shell or a hand-written `dim`'s line and number, which can push the positioning-axis bubbles and the title block out, by as much as it reaches past the `dims auto` band. A positioning axis set left, right, above or below the building is measured too: its line, bubble and label stand at its position, so the drawing reaches there. None of that is in the building's extent, so none of it can make the fit test say no, and `sheet.fits` stays `true` while the sheet cannot hold the drawing. A plan with no building (no room and no wall on any storey, only ground, say) gives the fit test nothing to measure, so all it draws can overrun, and the warning says that the plan draws no building rather than that the building fits. The two are mutually exclusive by design: the drawn extent CONTAINS the building, so when the building itself overflows you get `W_SCALE_OVERFLOW` instead and this would only repeat it. The warning quotes, on each axis, the drawn extent and the drawing area it is measured against (on a multi-storey plan, those of the storey that overruns that axis the most) and the overflow — a millimetre of eaves and a 40 m yard want different answers. Nothing is clipped: the page grows past the paper as far as the drawing needs, which can be less than the overflow quoted. `describe().sheet.drawing_fits` is this fact; `scene.sheet.page` is the page that actually came out. Advisory: a site plan you intend to issue oversize, trim or tile is legitimate.
+**Cause.** Same ruler as `W_SCALE_OVERFLOW`, different subject. That rule measures the BUILDING's outer-face extent against the sheet minus those margins. This one measures **everything the plan draws** against that same area, except that the `dims auto` band is not reserved where the drawing already holds it (the chains stand off the building, so on ground drawn past a facade the band lies inside the drawing) — and a plan draws more than its building: everything it draws beyond the building's outer faces, such as ground, a fence, a lot line, eaves, a fixture set down outside the shell or a hand-written `dim`'s line and number, which can push the positioning-axis bubbles and the title block out, by as much as it reaches past the `dims auto` band. A positioning axis set left, right, above or below the building is measured too: its line, bubble and label stand at its position, so the drawing reaches there. The margin-table row counts as well: where hand-written dimensions or an axis drawn left of the building push the row, which starts at the drawing's left edge, past the paper's right edge, the warning quotes the row and the paper beside the left margin, in sheet mm. None of that is in the building's extent, so none of it can make the fit test say no, and `sheet.fits` stays `true` while the sheet cannot hold the drawing. A plan with no building (no room and no wall on any storey, only ground, say) gives the fit test nothing to measure, so all it draws can overrun, and the warning says that the plan draws no building rather than that the building fits. The two are mutually exclusive by design: the drawn extent CONTAINS the building, so when the building itself overflows you get `W_SCALE_OVERFLOW` instead and this would only repeat it. The warning quotes, on each axis, the drawn extent and the drawing area it is measured against (on a multi-storey plan, those of the storey that overruns that axis the most) and the overflow — a millimetre of eaves and a 40 m yard want different answers. Nothing is clipped: the page grows past the paper as far as the drawing needs, which can be less than the overflow quoted. `describe().sheet.drawing_fits` is this fact; `scene.sheet.page` is the page that actually came out. Advisory: a site plan you intend to issue oversize, trim or tile is legitimate.
 
 **Fix.** Move up a paper size or pick a coarser scale — both also shrink the building, so check the drawing still reads — or draw less beyond the building. There is deliberately NO machine fix: every remedy rewrites a decision the author made, and unlike a building overflow there is no defensible default, since re-scaling shrinks a building that was already sized correctly for the sheet (ADR 0005).
 
@@ -5103,6 +5219,24 @@ plan "Living with a door of its own" {
 }
 ```
 
+## W_ROUTE_ZERO_LENGTH
+
+*warning* — A route repeats a point, or has no length at all.
+
+**Cause.** `route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Two points are the same only when their coordinates are exactly equal as evaluated, with no tolerance: `(4000,0)` then `(4000.001,0)` is a segment 0.001 mm long, not a repeat. Read off the points alone, so it is reported whether or not the plan writes `show route`.
+
+**Fix.** Delete the repeated point, or give it the coordinates it was meant to have.
+
+```arch static
+route id=walk ped (0,0) (4000,0) (4000,0) (4000,3000)   # warning: (4000,0) is written twice in a row
+```
+
+**Fixed.**
+
+```arch static
+route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
+```
+
 ## W_SANITIZED_CONFIG
 
 *warning* — A disallowed config value was stripped.
@@ -5125,9 +5259,9 @@ theme { wall: "#333333" }   # fixed: a colour
 
 *warning* — The drawing does not fit the declared paper at the declared scale.
 
-**Cause.** The plan declares a `paper` size, so `scale` is operative: the building's outer-face extent has to fit the sheet minus the margins the page keeps around it: the sheet margin on each side, grown where the `dims auto` chains (on the sides that mode draws them) or the positioning-axis bubbles stand further out, and at the bottom grown to hold the chrome band (scale bar + title block) and the margin-table row that `schedule rooms` / `legend` occupy below it. At the scale in force it does not. Your scale is NEVER silently overridden — a drawing is issued at the scale printed in its own title block — so nothing is clipped: the page keeps its margins and grows past the paper where the drawing needs the room. It can grow by less than the overflow quoted, or not at all, where the fit reserves room the page does not draw: a `dims auto` band no chain runs along, or another storey's deeper margin tables. Note that the SHEET FURNITURE counts, not just the building: adding a schedule to a tight sheet can raise this with no change to the plan's geometry. Advisory: an oversize sheet you intend to trim or tile is legitimate.
+**Cause.** The plan declares a `paper` size, so `scale` is operative: the building's outer-face extent has to fit the sheet minus the margins the page keeps around it: the sheet margin on each side, grown where the `dims auto` chains (on the sides that mode draws them) or the positioning-axis bubbles stand further out, and at the bottom grown to hold the chrome band (scale bar + title block) and the margin-table row that `schedule rooms` / `legend` occupy below it. That row, its tables side by side from the drawing's left edge, has to fit across the paper too, beside the left margin the building and its chains ask for. At the scale in force one of them does not. Your scale is NEVER silently overridden — a drawing is issued at the scale printed in its own title block — so nothing is clipped: the page keeps its margins and grows past the paper where the drawing needs the room. It can grow by less than the overflow quoted, or not at all, where the fit reserves room the page does not draw: a `dims auto` band no chain runs along, or another storey's deeper margin tables. Note that the SHEET FURNITURE counts, not just the building: adding a schedule to a tight sheet can raise this with no change to the plan's geometry, and a row of tables wider than the paper raises it however small the building is. Advisory: an oversize sheet you intend to trim or tile is legitimate.
 
-**Fix.** Pick a coarser scale (a larger denominator draws the building smaller), move up a paper size, drop a margin table you can do without, or drop the `scale` line and let the sheet auto-fit choose the finest scale from 1:50 / 1:100 / 1:200 / 1:500.
+**Fix.** Pick a coarser scale (a larger denominator draws the building smaller), move up a paper size, drop a margin table you can do without, or drop the `scale` line and let the sheet auto-fit choose the finest scale from 1:50 / 1:100 / 1:200 / 1:500. A row of tables too wide for the paper is no narrower at a coarser scale: use a wider sheet (or turn it landscape) or drop a table.
 
 ```arch static
 paper A4 landscape
@@ -5219,7 +5353,7 @@ furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on
 
 *warning* — A setting written twice: the later one silently overrides its value.
 
-**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, a `grid` out of range) overrides nothing and is not reported here. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
+**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, `E_SITE_DATUM`, a `grid` out of range) overrides nothing and is not reported here. A second `terrain { … }` in one `site` replaces the first whole: its triangles do not append. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
 
 **Fix.** Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.
 
@@ -5510,6 +5644,26 @@ furniture table in r_din centered size 1400x900   # lint: a table and no seat
 room id=r_din at (0,0) size 4000x3500 label "Dining"
 furniture table in r_din centered size 1400x900
 furniture chair at (1775,800) size 450x450 in r_din   # fixed: a chair north of the table, facing it
+```
+
+## W_TERRAIN_MISSES_PLAN
+
+*warning* — No wall of the plan stands on its terrain.
+
+**Cause.** A site's `terrain` is read under the walls: `describe --json` gives each wall the ground at its points and the highest ground along it (`heights.walls[]`). Here the plan has walls and the terrain passed its checks, yet not one wall point of any storey lies on a triangle, so no wall has a ground. The usual cause is a survey pasted in its own units or axes: coordinates still in metres (the triangles a few millimetres across), or y pointing up the page where the plan's points down. A wall that only partly leaves the terrain is not this warning: its row says `ground_omitted` instead. It is not reported when the plan already has an error, a parse error included, as that error may have dropped or moved the walls it would judge.
+
+**Fix.** Write the triangles in the plan's millimetres and axes: multiply metres by 1000, and turn y to point down the page (`Y = c − 1000·y` for some constant c), so the survey lies under the building.
+
+```arch static
+site { street south terrain { tri (32,8,0) (38,8,1) (32,2,2) } }
+wall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # warning: the survey is in metres
+```
+
+**Fixed.**
+
+```arch static
+site { street south terrain { tri (32000,8000,0) (38000,8000,1000) (32000,2000,2000) tri (38000,8000,1000) (38000,2000,1500) (32000,2000,2000) } }
+wall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # fixed: in millimetres
 ```
 
 ## W_TITLE_OVERFLOW

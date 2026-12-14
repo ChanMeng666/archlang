@@ -9,8 +9,9 @@
 > **v3（2026-11-18）：** 本文 §3 里还没做的排期，已由 [`v3.md`](v3.md) 替代。v3 的依据是两场调研：AI 优先语言调研和 growth 的用户需求调研。v3 新增第 11 轨（RM9.0…RM9.15；2026-11-27 RM-D95 又加 RM9.16…RM9.18），开工要所有者一句话（RM-D64）。本文的裁定、§4 和 §5 保留，v3 另有补充。
 
 1. 先读 `handoff.md`，确认当前位置。按 RM-D15，全部开发排期的恢复点都在这里，其他计划的 handoff 只留一行指向它（RM0.1 落地这些指针）。
+   涉及 SVG 组合或改图反馈时，从 [RM-D195](rulings.md#rm-d195) 分清宿主隔离、跨版本配对与读者理解，再查 [v3 排期](v3.md#svg-work) 和 [面积读数验收](cards.md#rm9-49)。
 2. 读 §2、§4（§0、§1 已移走，见下）；约十分钟。动某张卡前，读它在 `archlang-lab/plans/product-roadmap/evidence.md` 里引用的出处。
-3. 选 `cards.md` 里依赖已完成、所在阶段已开放的第一张 `todo` 卡；同一阶段先做"线"以上的卡。
+3. 选 `cards.md` 里依赖已完成、所在阶段已开放的第一张 `todo` 卡；同一阶段先做"线"以上的卡。卡的状态与依赖先查生成的 [`cards-index.md`](cards-index.md)，裁定查 [`rulings-index.md`](rulings-index.md)（`npm run gen:roadmap-index`）。
 4. 本计划的卡大多是**对已有卡的排序和打包**。打包卡落地时，被打包的原卡（backlog 的 `U.*`、`PS*`、`CRF*` 等）同时裁掉，不要留两份记录。
 5. 法则照旧：`AGENTS.md`、`docs/agents/*`。各卡门禁见 `cards.md` §0。执行节律见 §3 开头：一个执行者，只有纯文档卡可以由第二个执行者并行。
 

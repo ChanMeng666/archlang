@@ -578,6 +578,68 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* The exact value beside a slider (knob-extras.ts), its refusal, and the area readout. */
+.knob-numbox {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.knob-num {
+  width: 8ch;
+  padding: 2px 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--paper-panel);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.knob-num:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
+}
+.knob-num[aria-invalid="true"] {
+  border-color: var(--redline);
+}
+.knob-num:disabled {
+  opacity: 0.5;
+}
+.knob-unit {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.knob-err {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--redline-ink);
+}
+.knob-err[hidden] {
+  display: none;
+}
+.knobs-delta {
+  padding: 0 12px 10px;
+  font-size: 12px;
+  color: var(--ink);
+  border-top: 1px solid var(--hairline);
+}
+.knobs-delta[hidden] {
+  display: none;
+}
+.knobs-delta-head {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.knobs-delta ul {
+  margin: 0;
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 900px) {
   .knobs {
     left: 0;
@@ -597,6 +659,14 @@
   }
   .knob input[type="range"] {
     min-height: 32px;
+  }
+  .knobs-delta {
+    padding: 0 16px 14px;
+  }
+  .knob-num {
+    min-height: 32px;
+    font-size: 16px;
+    width: 9ch;
   }
 }
 

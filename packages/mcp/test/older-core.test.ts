@@ -3,7 +3,7 @@
  * the two calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, no `strictDiagnostics`, a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -20,6 +20,14 @@ const TINY_ROOM = `plan "Small" {
   wall exterior thickness 200 { (0,0) (1500,0) (1500,1500) (0,1500) close }
   room id=a at (0,0) size 1500x1500 label "Den"
   door id=d0 at (750,1500) width 800 wall exterior hinge left swing in
+}
+`;
+
+/** Two rooms that overlap: `W_ROOM_OVERLAP`, which a newer core labels an error under `strict`. */
+const OVERLAP = `plan "Overlap" {
+  wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  room id=a at (0,0) size 7000x8000
+  room id=b at (6000,0) size 6000x8000
 }
 `;
 
@@ -43,6 +51,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     isOptionalDepError: undefined,
     diagnosticRule: undefined,
     diagnosticOverprint: undefined,
+    strictDiagnostics: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -96,6 +105,13 @@ describe("the shim on a core older than its release", () => {
     expect(multi).toMatchObject({ ok: false, error_kind: "environment", error: JSON_PAGES_NEED_NEWER_CORE });
     expect(JSON_PAGES_NEED_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
     expect((await call(client, "compile", { source: TWO_ROOMS, format: "json" })).ok).toBe(true);
+  });
+
+  it("validate strict:true still fails on a room overlap, labelled a warning (RM9.99)", async () => {
+    const out = await call(await connect(), "validate", { source: OVERLAP, strict: true });
+    expect(out).toMatchObject({ ok: false, strict: true });
+    const ds = out.diagnostics as Array<{ code?: string; severity: string }>;
+    expect(ds.filter((d) => d.code === "W_ROOM_OVERLAP").map((d) => d.severity)).toEqual(["warning"]);
   });
 
   it("explain still answers, with the entry the core has and no `fixed` (AF5)", async () => {

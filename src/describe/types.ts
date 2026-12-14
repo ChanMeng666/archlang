@@ -8,7 +8,7 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, VerticalDir } from "../ast.js";
+import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -18,7 +18,7 @@ import type { CirculationModel } from "../analyze/circulation.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
-import type { ScheduleRow } from "../sheet-tables.js";
+import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
 import type { RectEdge } from "../fixture-orientation.js";
@@ -229,7 +229,7 @@ export interface OpeningSummary {
  *
  * The block is present **only when the source authored at least one `height`, `sill` or
  * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
- * or a `slab`, a `clear`, a `datum level` or a site's `ground`, which open this block and
+ * or a `slab`, a `clear`, a `datum level` or a site's `ground` or `datum`, which open this block and
  * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
  * whole block, and it is what makes the byte-identity law total — every plan written
  * before this layer existed describes exactly as it did.
@@ -250,6 +250,19 @@ export interface WallStatusFacts {
   walls: Array<{ id: string; category: string; status: WallStatus }>;
 }
 
+/** One row of {@link SceneSummary.retaining}: a wall's id and the side its marker names. */
+export interface RetainingWall {
+  id: string;
+  side: import("../grammar/tokens.js").RetainingSide;
+}
+
+/**
+ * One row of {@link HeightFacts.walls}. The ground keys appear only on a plan whose site writes a
+ * `terrain` the checks pass (BW15.3), sampled on the wall's centreline (the points as written, or as
+ * derived), in mm relative to ±0, each computed exactly and rounded half-to-even to 0.001 mm.
+ */
+export type WallHeightRow = HeightFacts["walls"][number];
+
 export interface HeightFacts {
   /** This storey's floor-to-floor height in mm: the `level`'s own `height`, else the
    *  plan's, else 3000. What a wall inherits when it declares none. */
@@ -266,6 +279,13 @@ export interface HeightFacts {
    * plans that bothered to declare per-storey heights.
    */
   elevation: number;
+  /** ±0's absolute elevation in mm, the site's `datum <mm> "<system>"` (BW15.1), the same on every
+   *  storey. Present only when written. A label: nothing in the summary is measured from it, and a
+   *  storey's absolute floor level is `datum_absolute + elevation`, for the consumer to add. */
+  datum_absolute?: number;
+  /** The vertical datum {@link datum_absolute} is measured in, as written (`"DHHN2016"`, an EPSG
+   *  code). Present exactly when {@link datum_absolute} is. */
+  datum_system?: string;
   /** The site's one constant outdoor ground level, `site { … ground <mm> }` (BW11), in mm relative
    *  to the datum storey's floor (up is positive), the same on every storey. Present only when
    *  written; the storey's floor stands `elevation - ground` above the ground. */
@@ -282,8 +302,27 @@ export interface HeightFacts {
   /** Why a storey of a multi-storey plan has no {@link clear_height}: `top-storey` (no `clear`
    *  written), `no-slab-above`, `default-storey-height` (no `height` written), `slab-above-too-thick`. */
   clear_height_omitted?: import("../datum.js").ClearHeightOmitted;
-  /** Every wall on this storey, in source order, with the height it resolved to. */
-  walls: { id: string; height: number }[];
+  /** Every wall on this storey, in source order, with the height it resolved to, and, on a plan whose
+   *  site writes a `terrain` (BW15.3), its ground facts: see {@link WallHeightRow}. The row is written
+   *  inline because the release-compatibility check (`scripts/compat-check.mjs`) compares a named
+   *  type only by its name: inline, it reads the row field by field against the published
+   *  `{ id; height }` row, which this one extends with optional fields. */
+  walls: {
+    id: string;
+    height: number;
+    /** The ground under each wall point, in order (a closed wall's first point once). Present when
+     *  the whole route lies on the terrain. */
+    ground_at?: number[];
+    /** The highest ground along the whole route: at a point, or where the route crosses a triangle's
+     *  edge. Present with `ground_at` on a wall with no curved edge. */
+    ground_max?: number;
+    /** `max(0, ground_max − elevation)`: the most earth above this storey's floor along the wall.
+     *  Present exactly when `ground_max` is. Per-point depths are `ground_at[i] − elevation`. */
+    embedment?: number;
+    /** Why the row reports less: `outside-terrain` (part of the route lies off the terrain; no ground
+     *  key at all) or `arc` (a curved edge: `ground_at` only). */
+    ground_omitted?: import("../terrain.js").GroundOmitted;
+  }[];
 }
 
 export interface FurnitureSummary {
@@ -436,6 +475,22 @@ export interface FenceSummary {
   /** Total run length in mm, summed along the segments (plus the closing one). */
   length_mm: number;
   closed: boolean;
+}
+
+/**
+ * One `route` (RM9.79): its kind, its label, its points as written and its length. Every route is
+ * listed whether or not the plan shows its kind. A route states its line and nothing else: no
+ * easement, right of way or capacity is read from it.
+ */
+export interface RouteSummary {
+  id: string;
+  kind: RouteKind;
+  /** The `label "…"`, when written. */
+  label?: string;
+  /** The polyline's vertices in plan mm, as written (never grid-snapped). */
+  points: { x: number; y: number }[];
+  /** The polyline's length in mm, summed along its segments. */
+  length_mm: number;
 }
 
 /**
@@ -750,6 +805,8 @@ export interface SceneSummary {
   /** The fence runs. Absent when the storey declares none. A fence is not a
    *  wall: it hosts nothing and joins no graph. */
   fences?: FenceSummary[];
+  /** The storey's routes (RM9.79), shown or not. Absent when the storey writes none. */
+  routes?: RouteSummary[];
   /**
    * The walls `walls from rooms` derived (ADR 0028 §6): one row per derived wall, with its
    * internal name (`exterior`, `exterior#2`, `A|B`, `A|B#2`; never an id an author can type) and
@@ -780,6 +837,15 @@ export interface SceneSummary {
    * (`access.edges` carries the run, named by the wall's id).
    */
   wall_status?: WallStatusFacts;
+  /**
+   * `wall … retaining left|right` (BW15.4): each wall of the storey that writes the marker, in the
+   * order `describe` lists the storey's walls (as `wall_status` does: a placed component's walls come
+   * first, then the storey's own in source order), with the side as written: `left` or `right` of the wall's drawn direction (first point
+   * toward the next), the side earth lies on. A mirrored `place` reports the mirrored side. **An
+   * annotation, not a structural or retaining-capacity check**: nothing is inferred from it, and no
+   * other fact of the summary reads it. Absent unless a wall on the storey writes it.
+   */
+  retaining?: RetainingWall[];
   /**
    * The modeled access graph: entrances, room reachability/depth from the exterior,
    * and connector edges (doors and cased openings) with estimated clear widths.
@@ -906,6 +972,14 @@ export interface SceneSummary {
    * and the source.
    */
   schedule?: ScheduleRow[];
+  /**
+   * The OUTDOOR SCHEDULE exactly as the sheet draws it: `{ id, name, kind, area_m2, zone? }` per
+   * `outdoor` that has a written id or a label, in drawn (zone-grouped, then source) order. Present
+   * **only when the plan sets `schedule outdoor`**. `area_m2` matches {@link OutdoorSummary.area_m2};
+   * the drawn SUBTOTALs and TOTAL are these rows' areas summed and rounded to 2dp. Nothing here enters
+   * {@link schedule} or `totals.floor_area_m2`.
+   */
+  schedule_outdoor?: OutdoorScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in
    * first-declaration order, with the rooms each groups. Present **only** when the plan

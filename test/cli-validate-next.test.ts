@@ -27,13 +27,15 @@ import { runArch } from "./helpers/cli.js";
  *   it; the human `next (<tier>):` line is on stderr, and `--quiet` drops it.
  */
 
-const stub = vi.hoisted(() => ({ off: false }));
+const stub = vi.hoisted(() => ({ off: false, record: false, seen: [] as Array<{ taste?: unknown }> }));
 vi.mock("../src/next.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/next.js")>();
   return {
     ...real,
-    nextDiagnostic: (input: Parameters<typeof real.nextDiagnostic>[0]) =>
-      stub.off ? undefined : real.nextDiagnostic(input),
+    nextDiagnostic: (input: Parameters<typeof real.nextDiagnostic>[0]) => {
+      if (stub.record) stub.seen.push(input);
+      return stub.off ? undefined : real.nextDiagnostic(input);
+    },
   };
 });
 
@@ -241,6 +243,33 @@ describe("validate · next tiers through the CLI", () => {
     expect(out.next.hint).toMatch(/ scored 0\.\d+ under generic \(source: /);
     // A higher tier still wins with --taste given.
     expect(JSON.parse(runValidate([BAD, "--json", "--taste", "generic"]).stdout).next.tier).toBe("validity");
+  });
+
+  it("--strict --taste: the overlap is labelled an error, and the plan is still scored (RM9.99)", async () => {
+    // `--strict` relabels `W_ROOM_OVERLAP` an error; the taste gate reads the diagnostics as
+    // compiled, where it is a warning. `next` ranks the overlap first, so the score is read where
+    // the command hands it to `nextDiagnostic`.
+    const input = `plan "Overlap" {
+  wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  room id=a at (0,0) size 7000x8000 label "Living"
+  room id=b at (6000,0) size 6000x8000 label "Bedroom"
+  door id=d at (3000,0) width 900 wall exterior hinge left swing in
+}
+`;
+    stub.seen.length = 0;
+    stub.record = true;
+    let r: Run;
+    try {
+      r = await cli(["-", "--strict", "--taste", "generic", "--json"], input);
+    } finally {
+      stub.record = false;
+    }
+    expect(r.status).toBe(2);
+    const out = JSON.parse(r.stdout);
+    expect(out.diagnostics).toContainEqual(expect.objectContaining({ code: "W_ROOM_OVERLAP", severity: "error" }));
+    expect(out.next).toMatchObject({ tier: "error", code: "W_ROOM_OVERLAP" });
+    expect(stub.seen).toHaveLength(1);
+    expect(stub.seen[0]!.taste).toMatchObject({ profile: "generic" });
   });
 
   it("--intent: a gating violation is next, and next is still the last key", () => {
