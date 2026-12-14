@@ -2593,7 +2593,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 出自 RM9.112 (4) 与 #1558 的评审。(1) 墙体接合（`src/geometry/joinery.ts` 的 `joinWalls` → `contextAt` → `edgeDist`）的分类读次数 = 子边数 × 带边数，密集重叠时超线性：200 墙×50 点编译 150.9 s，50×50 约 3.2 s；同样 200 墙间隔 300 mm 只要 179 万次读。绘图时步数表不在运行，`MAX_DRAW_UNITS` 只估图元与点数，两者都管不到它。(2) `compile()` 内放置开口标签（`scene-build.ts` → `openingTagFrames`，含 `addFrame` 的名义重放）不计步；每次查询有 `MAX_PROBE` 封顶，线性，但 1500 扇窗的 `finish --only sheet` 在 main 上约 100 s。
 
-**做法（按序）：** (a) 先做输出逐字节不变的更快算法（空间索引剪枝），不动任何预算；(b) 在 `CompileWork` 加分类读计数并钉进工作量表，回退会变红；(c) 绘图阶段的这类工作记到哪个预算（步数表或 `E_DRAWING_LIMIT` 加一项）会让原本能编译的平面报错，**先问所有者**。
+**做法（按序）：** (a) 先做输出逐字节不变的更快算法（空间索引剪枝），不动任何预算；(b) 在 `CompileWork` 加分类读计数并钉进工作量表，回退会变红；(c) 〔RM-D227：记进现有绘图预算 `E_DRAWING_LIMIT` 的新计数项，做之前记；上限取 (a) 之后全语料实测最大值的至少 10 倍；新报错的只能是构造的病态输入，逐个列出。〕
 
 **证明：** 计数型测试（不计时）；语料 SVG、`describe()`、`lint()` 逐字节不变。
 
@@ -2601,6 +2601,6 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 ### RM9.124 · 本轮（RM9.93/108/111/112/122/96/97/99）的评审余项 — `todo` · 0.5 日 · sonnet · 依赖无
 
-都不影响已合并的行为是否正确。(1) #1559：`compile()` 自身的错误（如 `E_OUT_OF_RANGE`、`E_DRAWING_LIMIT`）也压掉 `W_TERRAIN_MISSES_PLAN`，与 `resolvePlan()` 不一致，CHANGELOG 只写了解析与导入错误，`src/cli/commands-analyze.ts:902` 的注释随之不准；导入错误一例无测试；AST 层的 `resolve()`/`resolveAll()` 在调用方自己的 `parse()` 有错时仍报；闭合墙开头重复首点时 `ground_at` 仍多一点。(2) #1560：`src/export/pdf.ts:353` `PatternCtx.holes` 注释、`test/export-pdf.test.ts` 约 985–988 与 1057 两处注释仍说只有地面；`docs/backlog.md` D.5 说 PDF 把每个图案填成 poché 底色，#1539 起已不对。(3) #1558：作者写了 `paper` 时停止提示仍说"没加 `paper`"，作者的 `scale` 丢了 span；CHANGELOG 与语言参考说 `paper`、`scale` "named in `unresolved`"，实为一条 `paper` 提示；新测试名里的 "stops" 已不准；`[Unreleased]` 有两个 `### Fixed` 小标题、`### Changed` 前缺空行。(4) #1562：`W_SCALE_WITHOUT_PAPER` 的提示措辞（"删掉 `scale` 行"、`paper A3` 可能溢出）会动 `KEEP_WEAK_BASELINE`（`validate --json` 带出提示），要所有者认可按理由重取；`examples/parametric.arch` 的 spec 示例同样动摘要；strict 升级的 `W_ROOM_OVERLAP` 印成错误却不写错误卡，帮助文字已改为"compile errors"。(5) #1557：`for…in`、手写下标循环、字符串扫描仍看不见（已写明）。(6) #1564：MCP 的 `compile` 在 `strict:true` 下不把 `W_ROOM_OVERLAP` 改标为错误（`validate` 与 CLI 会）；`packages/mcp/src/tools.ts` 手写的 `StrictLabel` 类型不随核心签名检查；低于声明下限的旧核心上 strict 不再改标签，CHANGELOG 未写；1.74.0 已发布段落里 strict 的说法只在 `[Unreleased]` 加了更正。
+都不影响已合并的行为是否正确。(1) #1559：`compile()` 自身的错误（如 `E_OUT_OF_RANGE`、`E_DRAWING_LIMIT`）也压掉 `W_TERRAIN_MISSES_PLAN`，与 `resolvePlan()` 不一致，CHANGELOG 只写了解析与导入错误，`src/cli/commands-analyze.ts:902` 的注释随之不准；导入错误一例无测试；AST 层的 `resolve()`/`resolveAll()` 在调用方自己的 `parse()` 有错时仍报；闭合墙开头重复首点时 `ground_at` 仍多一点。(2) #1560：`src/export/pdf.ts:353` `PatternCtx.holes` 注释、`test/export-pdf.test.ts` 约 985–988 与 1057 两处注释仍说只有地面；`docs/backlog.md` D.5 说 PDF 把每个图案填成 poché 底色，#1539 起已不对。(3) #1558：作者写了 `paper` 时停止提示仍说"没加 `paper`"，作者的 `scale` 丢了 span；CHANGELOG 与语言参考说 `paper`、`scale` "named in `unresolved`"，实为一条 `paper` 提示；新测试名里的 "stops" 已不准；`[Unreleased]` 有两个 `### Fixed` 小标题、`### Changed` 前缺空行。(4) #1562：`W_SCALE_WITHOUT_PAPER` 的提示措辞（"删掉 `scale` 行"、`paper A3` 可能溢出）会动 `KEEP_WEAK_BASELINE`（`validate --json` 带出提示），〔RM-D228：允许按理由重取，只限这两处带动的行，逐行说明，各一张 PR〕；`examples/parametric.arch` 的 spec 示例同样动摘要；strict 升级的 `W_ROOM_OVERLAP` 印成错误却不写错误卡，帮助文字已改为"compile errors"。(5) #1557：`for…in`、手写下标循环、字符串扫描仍看不见（已写明）。(6) #1564：MCP 的 `compile` 在 `strict:true` 下不把 `W_ROOM_OVERLAP` 改标为错误（`validate` 与 CLI 会）；`packages/mcp/src/tools.ts` 手写的 `StrictLabel` 类型不随核心签名检查；低于声明下限的旧核心上 strict 不再改标签，CHANGELOG 未写；1.74.0 已发布段落里 strict 的说法只在 `[Unreleased]` 加了更正。
 
-**证明：** 每项一条测试或可指的文字改动；(4) 的重取先有所有者的话。
+**证明：** 每项一条测试或可指的文字改动；(4) 按 RM-D228 先证明每行载荷差异只来自该处改动。
