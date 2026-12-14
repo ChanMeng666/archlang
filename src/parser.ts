@@ -1922,7 +1922,8 @@ class Parser {
       const a = this.parseTerrainPoint();
       const b = this.parseTerrainPoint();
       const c = this.parseTerrainPoint();
-      if (a && b && c) tris.push({ pts: [a, b, c], line: t.line, span: { start: t.start, end: this.peek(-1).end } });
+      if (a && b && c)
+        tris.push({ pts: [a, b, c], line: t.line, col: t.col, span: { start: t.start, end: this.peek(-1).end } });
       else refused = true;
     }
     this.eat("rcurly");
