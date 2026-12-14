@@ -429,7 +429,7 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 1b. **余下：PDF 与 SVG 的图例色块。**
    - 现象：带 `legend` 的图上，PDF 平面里草地已是绿色（`#eef3e7`），图例里 `grass` 色块仍是 poché 底色（`#e9e4db`）；`paving`、`tarmac` 等同理，读者按颜色对不上图例。SVG 的色块是白底上的图案，平面是浅色底上的图案，也对不上，只是不那么显眼。`sand`、`soil` 两种不受影响（RM8.7b）。
    - 原因：色块的浅色只来自 `tintUnderPattern`（`src/sheet-tables.ts`），其中地面一半是 `groundTintUnder`（`src/elements/outdoor.ts`），只对带 `keepsTint` 的种类（`sand`、`soil`）给出颜色；其余种类的色块在 SVG 里没有浅色底框，在 PDF 里被 `fillColor` 换成 `pocheBase`。
-   - 为什么不能简单做完：(i) `paving` 和 `deck` 同时是房间 `floor` 的图案词，一行图例可能代表房间地面、室外地面或两者，而房间地面在 PDF 里保持 poché 底色（#1208 有测试钉住），所以色块取哪种颜色要先定规则；(ii) 去掉 `keepsTint`、让所有地面种类都给出浅色，会改动 SVG：#1208 时在 `main@f90ce079` 上量过，138 张语料图里有 25 张的 SVG 会变（只有图例；`describe()`、`lint()` 不变），涉及的写死字节恒等 digest 要逐条带理由重取，不能整批重新认可；(iii) 只改 PDF（在 `annotations` 层把地面图案换成浅色）可以不动 SVG，但需要一个不看 `keepsTint` 的地面浅色查询，要对照"不许另设颜色表"检查，而且仍要先解决 (i)。
+   - 为什么不能简单做完：(i) `paving` 和 `deck` 同时是房间 `floor` 的图案词，一行图例可能代表房间地面、室外地面或两者，而房间地面在 PDF 里保持 poché 底色（#1208 有测试钉住；#1560 起房间地面在 PDF 里也画图案，(i) 的前提要重核），所以色块取哪种颜色要先定规则；(ii) 去掉 `keepsTint`、让所有地面种类都给出浅色，会改动 SVG：#1208 时在 `main@f90ce079` 上量过，138 张语料图里有 25 张的 SVG 会变（只有图例；`describe()`、`lint()` 不变），涉及的写死字节恒等 digest 要逐条带理由重取，不能整批重新认可；(iii) 只改 PDF（在 `annotations` 层把地面图案换成浅色）可以不动 SVG，但需要一个不看 `keepsTint` 的地面浅色查询，要对照"不许另设颜色表"检查，而且仍要先解决 (i)。
    - 会变的 25 张：`examples/` 下的 `courtyard-family`、`courtyard-house`、`garden-house`、`hillside-villa`；`examples/showcase/` 下的 `drafting-sheets` 及其 `.blueprint`、`.dark`、`.materials`、`.mono`、`.presentation`、`.rendered`、`.theme-from`、`.theme-override` 八个变体，以及 `ferry-terminal`、`garden-courtyard`；`test/fixtures/` 下的 `gaps`、`sheet-text`；archlang-showcase 仓库的 `fire-station`、`monticello`、`mountain-hut`、`pantheon`、`railroad-apartment`、`tea-pavilion`、`tempietto`、`villa-rotonda`（其 docs 站 `/showcase` 图是同步来的副本，要随之重新同步）。
    - 证明：每个地面种类一条 PDF 测试，色块颜色等于平面上同一种类的浅色；房间 `floor paving` / `floor deck` 的色块单独一条测试，说明按 (i) 定下的规则；SVG 若变，列出每张变动的图和理由。
    - 已知边界（#1208 评审）：`isGroundSurfacePattern` 看节点的形状（`floor` 层、地面 CAD 层、地面图案），不看是哪个元素画的；扩展元素在地面层画地面图案时必须自己在下面画浅色，否则 PDF 里什么都不填。改这张卡时一并确认这一点仍成立。
@@ -2207,7 +2207,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="rm9-93"></a>
 
-### RM9.93 · 尺寸标注（#1399/RM9.81）的余项 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.93 · 尺寸标注（#1399/RM9.81）的余项 — `done`（#1558，train #1563，`c0f01658f`；(1) sheet 阶段放标注先记后做，独立计步，超限时只不写 `paper`/`scale`，其余照写；(2) 数据移到旁表 `openingTagsOf`，类型上的 `_openingTags` 标 deprecated、下个主版本删（删掉会被 compat-check 判为破坏性）；(3) 极小宽度印 `<0.01`；(4) `extrasKey` 含标签框；编译器路径 +51 B；余项见 RM9.124） · 0.5 日 · opus · 依赖无
 
 **出自 #1417 的两轮评审。** (1) `finish` 放置标注时，按分母计的工作量没有记账，补上计量（先记后做）；(2) `_openingTags` 出现在公开类型上，收回为内部字段或写进公开面清单；(3) 极小的宽度印成 `0`，改为拒绝或给出可读的最小值；(4) 缓存键没有包含标注开关，补上并加一条“开关不同、缓存不串”的测试。
 
@@ -2227,13 +2227,13 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="rm9-96"></a>
 
-### RM9.96 · `compile --strict`（RM9.43）的余项 — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.96 · `compile --strict`（RM9.43）的余项 — `done`（#1562，train #1563，`c0f01658f`；(1) MCP 先查楼层号再查 strict；(2) 协调者定：`--strict` 失败照写 `--error-svg` 错误卡，只有警告时不写，帮助文字与 CHANGELOG 写明） · 0.5 日 · sonnet · 依赖无
 
 **出自 #1450 的评审。** (1) MCP 的 `compile` 在楼层号无效之前先查 strict，错误顺序与 CLI 不同；(2) `--strict` 失败时也不写 `--error-svg` 的错误卡，决定并写明哪一种是对的。
 
 <a id="rm9-97"></a>
 
-### RM9.97 · 小余项合集 — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.97 · 小余项合集 — `done`（#1562，train #1563，`c0f01658f`；(1) 41 行 RM9.41 钉子补 "was …" 注，提示措辞与 spec 示例未做：`validate --json` 带出提示，动 `KEEP_WEAK_BASELINE`，转 RM9.124；(2) 锚定内联对象数组形；(3) main 上已经过 helper，无需改；(4)(5) 做完） · 0.5 日 · sonnet · 依赖无
 
 (1) RM9.41（#1413）：修复提示的措辞、spec 的示例、几处钉子缺“was …”来历；(2) `scripts/compat-check.mjs` 对 `X & {…}[]` 的正则没有锚定；(3) `test/finish.test.ts` 把半进位的印数写成字面量（`"9.5 m²"`、`"11.2 m²"`），不经被测的 helper；(4) `test/net-area-stamp.test.ts:171` 的标题仍写“centreline stamp keeps toFixed”，改成现在的意思；(5) `docs/language-reference.md` 里 `finish` 那句补上 `*` 与 `drawingOnly` 两种情况。
 
@@ -2245,7 +2245,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="rm9-99"></a>
 
-### RM9.99 · 房间重叠总数（RM9.67 阶段 A）的余项 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.99 · 房间重叠总数（RM9.67 阶段 A）的余项 — `done`（#1564，`6b08423a3`；(1) 协调者定取代码方案（不改 ADR 0027）：`roomSchedule()` 收层数，按图上同一份额计量，配对测试另用自己的计步器（与解析器同形，不抬上限，计数测试钉住）；(2) `strictDiagnostics` 合成一处，由核心导出；(3)–(5) 做完，1.74.0 已发布段落的说法在 `[Unreleased]` 加更正；余项见 RM9.124 (6)） · 0.5 日 · opus · 依赖无
 
 **出自 #1458 的第二轮评审。** (1) 公开的 `roomSchedule()` 按单层给计量，图上的表按层数分摊，多层平面里同一层的总数可能不同（250 间的斜叠堆加一层 1 m² 的房间：图上 3000，`roomSchedule` 13.74）；让包装函数接受层数，或在 ADR 0027 写明；(2) strict 升级的映射在 `packages/mcp/src/tools.ts` 与 `src/cli/io.ts` 各写一份，合成一处，并补 MCP `strict:true` 报 `error`、`validate --strict` 下 `--taste` 仍打分的测试；(3) `test/schedule.test.ts:206-207` 恢复 main 的单行断言（`total_m2` 又是 `number`）；(4) CHANGELOG 写成“只改了严重度标签”（strict 原本就退出 2）；(5) `src/lint/rules/outdoor.ts:117-118` 的注释已过时（现在有 `src/analyze/room-union.ts`）。
 
@@ -2449,7 +2449,7 @@ RM9.101（#1471）只收了 `routes`、`outdoor`、`fences`。评审另见：(1)
 
 <a id="rm9-108"></a>
 
-### RM9.108 · `schedule outdoor` 线性守卫（RM9.102）的盲区 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.108 · `schedule outdoor` 线性守卫（RM9.102）的盲区 — `done`（#1557，train #1561，`7469d5841`；计数补 Map/Set 迭代、`for…of`、`findLast` 等与 `slice`/`concat`/`join`/`toSorted`、`Object.keys` 等，含空区域的公式与实测同测；`for…in`、手写下标循环、字符串扫描写明为盲区） · 0.5 日 · opus · 依赖无
 
 #1474 的守卫数 `Array.prototype` 的扫描和排序比较，看不见 `Map`/`for…of` 迭代，也看不见 `findLast`、`findLastIndex`、`lastIndexOf`、`reduceRight`。把这些纳入计数，并把 `outdoorScheduleSteps` 的公式和实测工作量绑在一起（同一测试里两者成比例）。
 
@@ -2473,7 +2473,7 @@ RM9.101（#1471）只收了 `routes`、`outdoor`、`fences`。评审另见：(1)
 
 <a id="rm9-111"></a>
 
-### RM9.111 · `terrain`（BW15.2）的余项 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.111 · `terrain`（BW15.2）的余项 — `todo`（(2)(3) 已做：#1556，`752cb14c9`；超上限后至多建 2×(MAX_DIAGNOSTICS+1) 个报告对象，计步照旧；`datum`、`ground`、`sheet`、`status` 进 `UNRESERVED_KEYWORDS`，导入器不再改名；余 (4)(5)） · 0.5 日 · opus · 依赖无
 
 (1) 〔已随 BW15.3 改，#1488〕`src/terrain.ts` 头注释说全部互相重叠的三角形"约 3,000 个"才到 `E_STEP_LIMIT`；改为每对都报以后，每对另记 `DIAGNOSTIC_STEPS`（64），实测约 400 个就到。改注释，写成"重叠对数 × 65"。(2) 报告数过了 `MAX_DIAGNOSTICS` 以后不再生成报告对象（现在最多约 77k 个对象生成、排序后才截到 500）；是否同时停止计步要先想清楚：停止计步会让判定依赖上限。(3) 缺 `=` 的 `id` 修复：`datum`、`ground`、`sheet`、`status` 也是可作名字的上下文词，却不在 `UNRESERVED_KEYWORDS` 里，仍没有修复；`slab`、`look`、`show` 的新修复没有测试，也没有 CHANGELOG 行。(4) 地形检查后恢复步数计量的当前位置（`src/ir.ts`）没有测试。(5) 两个 `tri` 写在同一行时，重叠消息只说"第 N 行"，指不出是哪一个；改为同时给列，或给三角形的序号。
 
@@ -2481,7 +2481,7 @@ RM9.101（#1471）只收了 `routes`、`outdoor`、`fences`。评审另见：(1)
 
 <a id="rm9-112"></a>
 
-### RM9.112 · 墙的地面事实（BW15.3）的余项 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.112 · 墙的地面事实（BW15.3）的余项 — `done`（#1559，`f06f508d9`；(1)–(3) 做完；(4) 实测见 RM9.123：密集重叠的 200 墙×50 点编译 150.9 s，97% 在墙体接合分类，超线性且不计步） · 0.5 日 · opus · 依赖无
 
 (1) `W_TERRAIN_MISSES_PLAN` 只在解析阶段之后的错误面前让路：一个解析错误丢掉了测区内唯一的墙（`(100,100) (200 100)`），仍会报这条警告；改为看全部诊断（解析错误在内），并补一个 `E_PARSE` 的测试，同时把语言参考与目录原因里的说法改回"已有错误就不报"。(2) 闭合墙重复写首点两次以上时，`ground_at` 仍多出一个点（`{ … (1000,1000) (1000,1000) close }`）。(3) 设计稿 §6 的"忘了乘 1000"一例写错：小数坐标会被 BW15.2 以 `E_TERRAIN_POINT` 拒收，到不了这条警告；改设计稿，换成"整数但按米写"的例子。(4) 200 道墙 × 50 个极小坐标点的平面，不带 `terrain` 也要编译约 3.2 s，不是地形的开销；先量是哪一段，再定是否要计步。
 
@@ -2581,8 +2581,26 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-122"></a>
 
-### RM9.122 · 小比例可读性（RM9.114）与 RM9.116 的评审余项 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.122 · 小比例可读性（RM9.114）与 RM9.116 的评审余项 — `done`（(1)–(3)：#1560，train #1561，`7469d5841`；PDF 房间 `floor` 画图案；组件框原件与子孙副本记帧；移动的标签避开别的路线的箭头翼，计入 `MAX_ROUTE_LABEL_WORK`；(4) RM-D225 关闭；编译器路径 +166 B） · 0.5 日 · opus · 依赖无
 
 出自 #1539、#1547、#1549 的评审，都不影响已合并的行为是否正确。(1) PDF 已画地面与图例的填充图案，房间的 `floor` 图案仍画成纯色。(2) `E_STEP_LIMIT` 点名实例只记平面坐标的副本，嵌套组件的子孙副本不归因（`elementSite`）。(3) 移动后的路线标签离别的路线的线留 ¼ 字高，但箭头翼伸出 ½ 字高，最多压翼 ¼ 字高。(4) 标签找不到空位时不报 `W_ANNOTATION_OVERLAP`：`show route` 钉为纯画图开关，`lint()` 显示与隐藏都相同（`test/route-byte-identity.test.ts`）；要报须先放宽这条钉住的断言。〔RM-D225：不报，断言不放宽；本项关闭。〕
 
 **证明：** (1)–(3) 每项一条会因回退而变红的测试，或写明并钉住。
+
+<a id="rm9-123"></a>
+
+### RM9.123 · 绘图阶段不计步的超线性工作 — `todo` · 1 日 · opus · 依赖无
+
+出自 RM9.112 (4) 与 #1558 的评审。(1) 墙体接合（`src/geometry/joinery.ts` 的 `joinWalls` → `contextAt` → `edgeDist`）的分类读次数 = 子边数 × 带边数，密集重叠时超线性：200 墙×50 点编译 150.9 s，50×50 约 3.2 s；同样 200 墙间隔 300 mm 只要 179 万次读。绘图时步数表不在运行，`MAX_DRAW_UNITS` 只估图元与点数，两者都管不到它。(2) `compile()` 内放置开口标签（`scene-build.ts` → `openingTagFrames`，含 `addFrame` 的名义重放）不计步；每次查询有 `MAX_PROBE` 封顶，线性，但 1500 扇窗的 `finish --only sheet` 在 main 上约 100 s。
+
+**做法（按序）：** (a) 先做输出逐字节不变的更快算法（空间索引剪枝），不动任何预算；(b) 在 `CompileWork` 加分类读计数并钉进工作量表，回退会变红；(c) 绘图阶段的这类工作记到哪个预算（步数表或 `E_DRAWING_LIMIT` 加一项）会让原本能编译的平面报错，**先问所有者**。
+
+**证明：** 计数型测试（不计时）；语料 SVG、`describe()`、`lint()` 逐字节不变。
+
+<a id="rm9-124"></a>
+
+### RM9.124 · 本轮（RM9.93/108/111/112/122/96/97/99）的评审余项 — `todo` · 0.5 日 · sonnet · 依赖无
+
+都不影响已合并的行为是否正确。(1) #1559：`compile()` 自身的错误（如 `E_OUT_OF_RANGE`、`E_DRAWING_LIMIT`）也压掉 `W_TERRAIN_MISSES_PLAN`，与 `resolvePlan()` 不一致，CHANGELOG 只写了解析与导入错误，`src/cli/commands-analyze.ts:902` 的注释随之不准；导入错误一例无测试；AST 层的 `resolve()`/`resolveAll()` 在调用方自己的 `parse()` 有错时仍报；闭合墙开头重复首点时 `ground_at` 仍多一点。(2) #1560：`src/export/pdf.ts:353` `PatternCtx.holes` 注释、`test/export-pdf.test.ts` 约 985–988 与 1057 两处注释仍说只有地面；`docs/backlog.md` D.5 说 PDF 把每个图案填成 poché 底色，#1539 起已不对。(3) #1558：作者写了 `paper` 时停止提示仍说"没加 `paper`"，作者的 `scale` 丢了 span；CHANGELOG 与语言参考说 `paper`、`scale` "named in `unresolved`"，实为一条 `paper` 提示；新测试名里的 "stops" 已不准；`[Unreleased]` 有两个 `### Fixed` 小标题、`### Changed` 前缺空行。(4) #1562：`W_SCALE_WITHOUT_PAPER` 的提示措辞（"删掉 `scale` 行"、`paper A3` 可能溢出）会动 `KEEP_WEAK_BASELINE`（`validate --json` 带出提示），要所有者认可按理由重取；`examples/parametric.arch` 的 spec 示例同样动摘要；strict 升级的 `W_ROOM_OVERLAP` 印成错误却不写错误卡，帮助文字已改为"compile errors"。(5) #1557：`for…in`、手写下标循环、字符串扫描仍看不见（已写明）。(6) #1564：MCP 的 `compile` 在 `strict:true` 下不把 `W_ROOM_OVERLAP` 改标为错误（`validate` 与 CLI 会）；`packages/mcp/src/tools.ts` 手写的 `StrictLabel` 类型不随核心签名检查；低于声明下限的旧核心上 strict 不再改标签，CHANGELOG 未写；1.74.0 已发布段落里 strict 的说法只在 `[Unreleased]` 加了更正。
+
+**证明：** 每项一条测试或可指的文字改动；(4) 的重取先有所有者的话。

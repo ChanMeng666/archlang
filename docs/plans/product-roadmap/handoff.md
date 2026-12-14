@@ -22,11 +22,11 @@
 
 **本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；12-15T00Z 后取 RM9.118 部署后 `cpu_ms`（RM9.118 部署于 12-13，取 UTC 12-14 整日，与 #1529 的部署前读数对比后贴回 #1529）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（下一轮，按序；有界性先做）：** RM9.93 → RM9.111 (2)(3) → RM9.112 → RM9.108 → RM9.122 (1)–(3) → RM9.99 → RM9.96 与 RM9.97 合一张 PR（sonnet）。
+**本地核心车道（下一轮，按序；有界性先做）：** RM9.123 (a)(b)（(c) 先问所有者）→ RM9.111 (4)(5) → RM9.124（(4) 等所有者）→ RM9.94 → RM9.95 → RM9.109。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1549 后约 335,902 B，余约 8.1 kB。
-- 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.94、RM9.95、RM9.98、RM9.107、RM9.109、RM9.110。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），12-14 一轮后约 336,750 B，余约 7.2 kB。
+- 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1) 有入口清单与真人记录表（[first-use.md](../public-surfaces/first-use.md)），真人样本为 0；得到观察授权后记新访客第一次误读与卡住处；只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。
