@@ -226,6 +226,11 @@ const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
 const levelsCache = new Map<string, PlanResolution>();
 
+/** How many synthetic storey plans the memo holds: a test seam (`test/stage-cache.test.ts`), not public. */
+export function levelPlanMemoSize(): number {
+  return levelPlanCache.size;
+}
+
 /** Clear the resolve stage memo (called by `clearCache`). */
 export function clearResolveCache(): void {
   resolveCache.clear();

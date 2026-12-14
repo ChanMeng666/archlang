@@ -6,7 +6,7 @@ import type { ElementDef } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { repairErrors } from "../src/repair-check.js";
-import { resolve, resolveAll, resolveAllUnmemoised } from "../src/ir.js";
+import { levelPlanMemoSize, resolve, resolveAll, resolveAllUnmemoised } from "../src/ir.js";
 import { NULL_WORLD } from "../src/world.js";
 
 const SRC = `plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R" }`;
@@ -103,9 +103,15 @@ describe("T4.5 — memos are transparent (determinism intact)", () => {
     const building = resolveAll(plan!);
     expect(building.diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
     expect(building.levels.slice(1).map((l) => l.ir.elements)).toEqual([[], []]);
+    // The memo holds the one storey plan that was evaluated (level 0's sheet probe); the two
+    // unresolved storeys build theirs uncached, so they add none.
+    expect(levelPlanMemoSize()).toBe(1);
     const trial = resolveAllUnmemoised(plan!, BUILTIN_REGISTRY, NULL_WORLD);
     expect(trial.levels.map((l) => l.ir)).toEqual(building.levels.map((l) => l.ir));
     expect(trial.levels[1]!.ir).not.toBe(building.levels[1]!.ir);
+    // A trial of another parse adds nothing either.
+    resolveAllUnmemoised(parse(over.replace('"Over"', '"Over trial"')).plan!, BUILTIN_REGISTRY, NULL_WORLD);
+    expect(levelPlanMemoSize()).toBe(1);
     expect(resolveAll(plan!)).toBe(building);
   });
 
