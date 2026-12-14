@@ -135,7 +135,7 @@ export function routeSegmentNodes(
  * from `a` to `b`; none on a segment shorter than {@link ARROW_MIN_RUN} arrowheads. Each wing ends
  * `h / 2` off the line.
  */
-function arrowWings(a: Point, b: Point, run: number, h: number): Point[][] {
+function arrowWings(a: Point, b: Point, run: number, h: number): [Point, Point][] {
   if (!(run >= ARROW_MIN_RUN * h)) return [];
   const u = mul(sub(b, a), 1 / run);
   const n = normal(u);
