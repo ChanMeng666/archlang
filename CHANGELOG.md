@@ -11,20 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A room's floor can be straight timber boards set out in real millimetres: `floor boards 240x7000 joint 1 along y origin (1845,0)` (#1323). One seam is drawn per joint, a board centred on the origin, at every paper scale; two rooms with the same field carry the seams on through an opening between them. The SVG and PNG draw the seams, the DXF writes a native `HATCH` with the `LINE` pattern at the board pitch, the native PDF and the 3D preview show the floor as timber, and the legend gets one row per board size, joint and direction. Inside a `place`d component the origin and direction turn and mirror with it. Plan JSON carries the field as the optional `floor_boards`. A measure out of its domain, or a field too fine for one DXF hatch, is the new error `E_FLOOR_BOARDS`. Plans that do not write the form compile, describe and lint byte for byte as before.
 - `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
-- `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` tool's `strict:true`.
+- `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` and `compile` tools' `strict:true`.
 - `W_DATUM_LOWEST_STOREY` (#1106): a plan whose `site` writes a `terrain` or a `datum <mm>`, with a storey below level 0 and no `datum level`, measures those heights from the basement's floor, since ±0 is the lowest storey's floor by default. Heights taken from the ground floor are then a storey off without a word; the compile now warns, on the `terrain` (or `datum`) keyword, with the hint to write `datum level 0`. It is a compile warning only: nothing is drawn, and `lint()` does not report it.
-
-### Fixed
-
-- `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: `paper` and `scale` are named in `unresolved` with `E_STEP_LIMIT`, and the other sheet statements are still written.
-- A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
-- The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
-- `E_TERRAIN_VERTEX_CONFLICT` names the `tri` of the earlier point by its line and column (``… has z 0 in the `tri` on line 6, column 41 …``), not by its line alone, so of two `tri` on one line it says which.
-- `E_TERRAIN_OVERLAP` names the other triangle by its line and column (`… overlaps the one on line 6, column 41 …`), not by its line alone, so of two `tri` written on one line it says which. The report's span is unchanged. On a plan of several storeys, two pairs whose other triangles share a line no longer read alike, so each is shown, as a single storey already showed them. `archlang ast` gives each `tri` its `col` beside its `line`.
 
 ### Deprecated
 
 - `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
+
 ### Changed
 
 - A site's `terrain` no longer gives ground figures to a wall inside the building (#1106). A wall with rooms on both faces along its whole length reports `ground_omitted: "interior"` in `describe --json` `heights.walls[]`, and no `ground_at`, `ground_max` or `embedment`: the terrain is the ground outside, and a partition has no earth against it. The test is read off the shapes: on each face, the line one wall thickness off it must lie, along every edge, on rooms' floors or inside walls (a room drawn to a wall's inner face stops at that wall). A wall on the building's outline, or one that runs out past the rooms, keeps its figures, and so does any wall marked `retaining`. The test is charged to the step budget. Only plans with a `terrain` move; on the #1106 garage nothing changes (its walls are the outline).
@@ -34,9 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: one `paper` note in `unresolved` with `E_STEP_LIMIT` says which of `paper` and `scale` were not added (it names only what you left unwritten and points at the `paper`, else the `scale`, you wrote), and the other sheet statements are still written.
+- A sized opening tag no longer prints a width under 0.05 mm as `0`. It prints `<0.01` (`<0,01` with `decimal ","`).
+- The resolve memo now keys the sized tag frames a storey takes from the shared sheet.
+- `E_TERRAIN_VERTEX_CONFLICT` names the `tri` of the earlier point by its line and column (``… has z 0 in the `tri` on line 6, column 41 …``), not by its line alone, so of two `tri` on one line it says which.
+- `E_TERRAIN_OVERLAP` names the other triangle by its line and column (`… overlaps the one on line 6, column 41 …`), not by its line alone, so of two `tri` written on one line it says which. The report's span is unchanged. On a plan of several storeys, two pairs whose other triangles share a line no longer read alike, so each is shown, as a single storey already showed them. `archlang ast` gives each `tri` its `col` beside its `line`.
 - `roomSchedule()` runs the pair tests that find overlapping rooms under their own allowance, as the resolver runs them before the drawn table measures, so they no longer spend the union measurement's: 250 stacked slanted rooms total 13.49 m², as `describe()` gives, where it gave the 3000 m² row sum (card RM9.99).
 - `archlang compile --strict` on a plan with errors now writes the `--error-svg` card, as any failing compile does, and still exits 2; a plan with only warnings under `--strict` writes nothing. `--strict --error-svg -o "x-{level}.svg"` on a broken single-storey plan now exits 3 (the single-page template usage error), like the non-strict path. The MCP `compile` tool checks a `level` the plan lacks before `strict`, as the CLI does, so it returns `error_kind: "arguments"` rather than `"source"`. `compile()`, `describe()` and `lint()` do not move.
-- `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse or import error: such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once lists that point once in `ground_at`, as a single copy already did.
+- `W_TERRAIN_MISSES_PLAN` is no longer reported when the plan has a parse, import or resolve error (an error only `compile()` adds, such as a pen from its options, leaves it, as `resolvePlan()` cannot see it): such an error can drop the only wall that stands on the terrain, so the warning was its knock-on (card RM9.112). A closed wall that writes its first point again at its end more than once, or right after the first point, lists that point once in `ground_at`, as a single copy already did. `resolve()` and `resolveAll()` still report it when the caller's own `parse()` had errors; `compile()` and `resolvePlan()` drop it.
 - The PDF now draws a room's `floor` pattern as the SVG does (card RM9.122 (1)), stopped short of
   the room's name and area, instead of one flat poché colour, or, under `theme rendered`, the bare
   wash. Walls keep their flat poché fill.
@@ -47,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shown route's label that the drawing moves now also keeps a quarter of its text height off the
   other routes' arrowheads, whose wings reach half a text height off their lines, not only off
   their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
+- The MCP `compile` tool's `strict:true` now reports `W_ROOM_OVERLAP` as an error, as `validate` and the CLI do (until now it kept the warning label). On an `@chanmeng666/archlang` older than the release that exports `strictDiagnostics`, which the MCP package's declared range still admits, both `compile` and `validate` keep the warning label on the overlap, and `strict:true` still fails the call on it, as on any warning.
 
 ## [1.74.1] - 2026-12-14
 

@@ -310,14 +310,16 @@ export interface HeightFacts {
   walls: {
     id: string;
     height: number;
-    /** The ground under each wall point, in order (a closed wall's first point once). Present when
-     *  the whole route lies on the terrain. */
+    /** The ground under each of the wall's distinct run points, in order: a closed wall's first point,
+     *  repeated at its start or end, is listed once, so index `i` is the `i`-th point listed, not the
+     *  `i`-th written (an interior zero-length edge is still listed twice). Present when the whole
+     *  route lies on the terrain. */
     ground_at?: number[];
     /** The highest ground along the whole route: at a point, or where the route crosses a triangle's
      *  edge. Present with `ground_at` on a wall with no curved edge. */
     ground_max?: number;
     /** `max(0, ground_max − elevation)`: the most earth above this storey's floor along the wall.
-     *  Present exactly when `ground_max` is. Per-point depths are `ground_at[i] − elevation`. */
+     *  Present exactly when `ground_max` is. The depth at a listed point is `ground_at[i] − elevation`. */
     embedment?: number;
     /** Why the row reports less: `outside-terrain` (part of the route lies off the terrain; no ground
      *  key at all), `arc` (a curved edge: `ground_at` only) or `interior` (a room on both faces along

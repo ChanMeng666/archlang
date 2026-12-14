@@ -236,6 +236,21 @@ suite("the #1106 garage (design § 6)", () => {
       expect(diagnosticsOf(src.replace("(200 100)", "(200,100)"))).toEqual([]);
     }
   });
+
+  it("an import error withholds the warning too, and an error only compile() adds does not (RM9.124 (1))", () => {
+    const site = "  site {\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,4000,0)\n    }\n  }\n";
+    const b = "  wall id=b exterior thickness 100 { (90000,100) (90200,100) }";
+    const src = `plan "P" {\n  units mm\n${site}${b}\n}\n`;
+    // An import that cannot be read may have brought the wall that stands on the survey.
+    const imp = src.replace("  units mm\n", '  units mm\n  import "m.arch": s1\n');
+    expect(diagnosticsOf(imp).map((d) => d.code)).toEqual(["E_IMPORT_NOT_FOUND"]);
+    expect(resolvePlan(imp).diagnostics.map((d) => d.code)).toEqual(["E_IMPORT_NOT_FOUND"]);
+    // The pen from the compile options is `compile()`'s own error: it drops no wall, so the warning,
+    // which `resolvePlan()` (blind to it) reports as well, stays.
+    const own = compile(src, { noCache: true, theme: { lineWeight: 1e12 } }).diagnostics.map((d) => d.code);
+    expect(own).toEqual(["W_TERRAIN_MISSES_PLAN", "E_OUT_OF_RANGE"]);
+    expect(resolvePlan(src).diagnostics.map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
+  });
 });
 
 suite("the ridge, the rounding and the gate", () => {
@@ -290,12 +305,24 @@ suite("the ridge, the rounding and the gate", () => {
     expect(diagnosticsOf(sited(RIDGE, wall)).map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
   });
 
-  it("a closed wall that writes its first point again at its end, once or more, reports it once (RM9.112)", () => {
+  it("a closed wall that writes its first point again at its start or end, once or more, reports it once (RM9.112, RM9.124 (1))", () => {
     // On z = 0.4·x + 0.2·y the four corners stand at 600, 1400, 1600 and 800.
     const plane = ["(0,0,0) (10000,0,4000) (10000,10000,6000)", "(0,0,0) (10000,10000,6000) (0,10000,2000)"];
     const ring = "(1000,1000) (3000,1000) (3000,2000) (1000,2000)";
-    for (const copies of [0, 1, 2, 3]) {
-      const src = sited(plane, `  wall id=c exterior thickness 200 { ${ring}${" (1000,1000)".repeat(copies)} close }`);
+    for (const [lead, copies] of [
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 0],
+      [2, 0],
+      [1, 2],
+    ] as const) {
+      const first = "(1000,1000) ";
+      const src = sited(
+        plane,
+        `  wall id=c exterior thickness 200 { ${first.repeat(lead)}${ring}${" (1000,1000)".repeat(copies)} close }`,
+      );
       expect(diagnosticsOf(src)).toEqual([]);
       expect(rowOf(src, "c")).toEqual({
         id: "c",
