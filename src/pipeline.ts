@@ -147,9 +147,10 @@ export function compileUncachedWithoutErrorCard(
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
   const resolved = linked ? resolveAll(linked.plan, registry, world) : null;
-  // A terrain no wall stands on yields to a parse, import or resolve error (RM9.112, RM9.124 (1)): any
-  // of them may have dropped the wall that stands on it. The errors `compile()` adds below (a pen, the
-  // drawing budget) drop no wall, so they leave it, as `resolvePlan()`, which cannot see them, does.
+  // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
+  // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
+  // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
+  // pen, the drawing budget), do not suppress it, so both routes report the same.
   const all: Diagnostic[] = withoutTerrainMissOnError([
     ...parseDiags,
     ...(linked?.diagnostics ?? []),

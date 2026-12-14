@@ -4158,7 +4158,7 @@ A terrain opens the `heights` block of `describe --json`, and every wall's row i
 `heights.walls[]` gains the ground under it, read on its centreline (the points as written, or
 as derived), in mm relative to ±0:
 
-- `ground_at`: the ground at each wall point, in order (a closed wall's first point once).
+- `ground_at`: the ground at each of the wall's points, in order. A closed wall's first point, written again at its start or end, is listed once, so index `i` is the `i`-th point listed, not the `i`-th written; a zero-length edge between two other points is still listed twice.
 - `ground_max`: the highest ground along the whole wall, at a point or where the wall crosses
   a triangle's edge. A wall on a slope can be in the ground in the middle and at grade at both
   ends, so this is not the larger of `ground_at`.

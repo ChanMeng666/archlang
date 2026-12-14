@@ -678,8 +678,8 @@ function round3(r: Ratio): number {
  * The parse, import and resolve diagnostics of a compile or an analysis, less `W_TERRAIN_MISSES_PLAN`
  * when they hold any error (RM9.112): the resolver already withholds it on a resolve error, but cannot
  * see a parse or import error, which may have dropped the very wall that stands on the terrain. An
- * error `compile()` adds afterwards (a pen, the drawing budget) drops no wall and is not read. The list itself
- * when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
+ * error only `compile()` adds afterwards, from its options and budgets (a pen, the drawing budget), is
+ * not read, so `compile()` and `resolvePlan()` agree. The list itself when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
  * stages that built it already bounded.
  */
 export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {

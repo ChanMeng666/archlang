@@ -85,7 +85,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | M.22 | `finish` furnish stage: what it leaves alone (limits, not defects) | `todo` | Found in the robustness programme (ADR 0022) | [↗](backlog.md#m22--finish-furnish-stage-what-it-leaves-alone-limits-not-defects--todo) |
 | M.23 | Default PNG export of a large sheet is over 2000 px on a side | `todo` | Found in the robustness programme (ADR 0022) | [↗](backlog.md#m23--default-png-export-of-a-large-sheet-is-over-2000-px-on-a-side--todo) |
 | D.4 | Fence ticks and window sills draw outside `bounds()` | `declared` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d4--fence-ticks-and-window-sills-draw-outside-bounds--declared) |
-| D.5 | A hatch's `origin`/`zoom` is honoured by SVG only | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d5--a-hatchs-originzoom-is-honoured-by-svg-only--todo) |
+| D.5 | DXF drops a hatch's `origin`/`zoom` | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d5--dxf-drops-a-hatchs-originzoom--todo) |
 | D.6 | `pool_table` is catalogued `symmetric` but is not quarter-turn exact | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d6--pool_table-is-catalogued-symmetric-but-is-not-quarter-turn-exact--todo) |
 | D.7 | The sheet draws two different hairlines (an owner decision) | `decision` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d7--the-sheet-draws-two-different-hairlines-an-owner-decision--decision) |
 | D.8 | The before/after specimen tool lives outside the repo (a want) | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d8--the-beforeafter-specimen-tool-lives-outside-the-repo-a-want--todo) |

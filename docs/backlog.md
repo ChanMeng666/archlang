@@ -1413,10 +1413,10 @@ a corner tick lies along the bisector, past both runs. Re-run: `fence picket { (
 (5932.8, 67.2). `window.bounds()` is empty on purpose (its comment); the sill stands 0.2 t proud
 of the outside face, and `window.measures()` covers it. The page margin absorbs both today.
 
-### D.5 · A hatch's `origin`/`zoom` is honoured by SVG only — `todo`
+### D.5 · DXF drops a hatch's `origin`/`zoom` — `todo`
 
 `toDxf` writes a `HATCH` from the material, scale and angle and drops `origin` and `zoom`
-(`src/export/dxf.ts`); PDF draws a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>`, and fills only the walls with the solid poché base.
+(`src/export/dxf.ts`); SVG and PDF honour them (PDF tiles a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>` at its `origin` and `zoom`, `drawPatterned` in `src/export/pdf.ts`, and fills only the walls with the solid poché base).
 Re-run: `examples/garden-house.arch -f dxf` carries the legend and 23 `HATCH` entities on level 1,
 so its ground swatches tile from the drawing origin at full size, the framing the SVG swatch was
 moved off. A plugin's hatch with an `origin` is affected the same way.

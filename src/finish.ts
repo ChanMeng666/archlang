@@ -358,21 +358,23 @@ interface Measured {
 
 /**
  * The `paper` note of a sheet stage whose fit search {@link Measured.limited} stopped: a fresh object
- * per call. It names only what the author left unwritten, and points at the author's `paper`, else
- * their `scale`, when there is one.
+ * per call. It names only what the author left unwritten (what is written stays as it is), and points
+ * at the author's `paper`, else their `scale`, when there is one.
  */
 const tagLimitNote = (plan: PlanNode): FinishNote => {
   const missing = [...(plan.paper ? [] : ["`paper`"]), ...(plan.scale !== undefined ? [] : ["`scale`"])];
   const span = plan.paperSpan ?? plan.scaleSpan;
   const added =
     missing.length === 0
-      ? "nothing was added"
+      ? "the authored `paper` and `scale` were kept"
       : `${missing.join(" and ")} ${missing.length === 1 ? "was" : "were"} not added`;
+  // With a written `scale` the fit tries that one scale; without, every scale it may choose.
+  const where = plan.scale !== undefined ? "at the authored scale" : "at each scale the sheet fit tried";
   return {
     stage: "sheet",
     statement: "paper",
     codes: ["E_STEP_LIMIT"],
-    reason: `placing the sized opening tags at each scale the sheet fit tried crossed the evaluation step budget, so no sheet was chosen — ${added}`,
+    reason: `placing the sized opening tags ${where} crossed the evaluation step budget, so no sheet was chosen — ${added}`,
     ...(span ? { span } : {}),
   };
 };
@@ -635,7 +637,8 @@ export function fittedProject(name: string, caption: string | null): string | nu
  *
  * On a plan with `schedule openings sizes` the tag placements the fit rule asks for are held to
  * one step budget ({@link meteredDrawnAt}). Past it no sheet is chosen, as when none holds the
- * drawing: `paper` and `scale` are left out with an `E_STEP_LIMIT` note, and the rest are written.
+ * drawing: the `paper` and `scale` the author left unwritten are not added, with one `E_STEP_LIMIT` note, and the
+ * rest are written.
  */
 export function sheetStage(
   source: string,

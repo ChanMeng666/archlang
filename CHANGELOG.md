@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `roomSchedule()` takes an optional fourth argument, the building's storey count (`resolvePlan(source).levels.length`). With it, a storey of a multi-storey plan is totalled under that storey's share of the overlap measurement's allowance, as the drawn ROOM SCHEDULE and `describe()` total it: 250 stacked rooms on one storey of two total 3000 m² by every route, where `roomSchedule()` gave 13.74 (card RM9.99). Without it a storey is measured under the whole allowance, as before.
 - `strictDiagnostics()`, the labelling a strict run applies (`W_ROOM_OVERLAP` as an error), now shared by the CLI's `--strict` and the MCP `validate` and `compile` tools' `strict:true`.
 
+### Deprecated
+
+- `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
+
+### Changed
+
+- Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
+- The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
+- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return the first 501 in the order `compile()` shows them, the same first 500 `compile()` shows.
+
 ### Fixed
 
 - `finish` on a plan with `schedule openings sizes` now counts the sized tags it places at each scale it tries against the evaluation step budget, and places each storey's tags at most once per scale. Past the budget no sheet is chosen: one `paper` note in `unresolved` with `E_STEP_LIMIT` says which of `paper` and `scale` were not added (it names only what you left unwritten and points at the `paper`, else the `scale`, you wrote), and the other sheet statements are still written.
@@ -32,17 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shown route's label that the drawing moves now also keeps a quarter of its text height off the
   other routes' arrowheads, whose wings reach half a text height off their lines, not only off
   their lines (card RM9.122 (3)). No corpus plan moves: none shows a route with arrowheads.
-- The MCP `compile` tool's `strict:true` now reports `W_ROOM_OVERLAP` as an error, as `validate` and the CLI do (it kept the warning label). On an `@chanmeng666/archlang` older than the release that exports `strictDiagnostics`, which the MCP package's declared range still admits, `strict:true` no longer relabels the overlap in either tool: it keeps its warning label and still fails the call, as any warning does.
-
-### Deprecated
-
-- `ResolvedPlan._openingTags` is no longer set. The measured frames are internal now, and the field goes at the next major.
-
-### Changed
-
-- Correction to the 1.74.0 entry on overlapping rooms: `compile --strict` and `validate --strict` already exited 2 on a plan with `W_ROOM_OVERLAP`, as on any warning. Only its severity label changed, from `warning` to `error`; the same holds for the MCP `validate` tool's `strict:true`.
-- The missing-`=` fix (`room id living …` to `id=living`) is also offered when the name is `slab`, `look`, `show`, `datum`, `ground`, `sheet` or `status`, words that are clause words only in their own place; the OpenPlan3D importer now keeps an id spelled `datum`, `ground`, `sheet` or `status` instead of renaming it (`w_status`).
-- `resolve()` and `resolveAll()` no longer return every terrain report when a `terrain` has more than 500: they return the first 501 in the order `compile()` shows them, the same first 500 `compile()` shows.
+- The MCP `compile` tool's `strict:true` now reports `W_ROOM_OVERLAP` as an error, as `validate` and the CLI do (until now it kept the warning label). On an `@chanmeng666/archlang` older than the release that exports `strictDiagnostics`, which the MCP package's declared range still admits, both `compile` and `validate` keep the warning label on the overlap, and `strict:true` still fails the call on it, as on any warning.
 
 ## [1.74.1] - 2026-12-14
 

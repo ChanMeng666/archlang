@@ -420,6 +420,42 @@ describe("schedule openings sizes", () => {
       expect(at(withScale, sc)).toBe("scale 1:500");
     });
 
+    // 900 windows: `paper` alone still compiles, yet the fit search crosses the budget.
+    const crowded900 = (header: string): string => {
+      const at = Array.from({ length: 900 }, (_, i) => Math.floor(((i + 0.5) * 6000) / 900));
+      return `plan "Crowded" {
+      wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }
+      room id=r at (0,0) size 6000x3000
+      ${header}
+      ${at.map((x) => `window on w at ${x} width 10`).join("\n")}
+      schedule openings sizes
+    }`;
+    };
+    const limitNote = (src: string, reissue: boolean) =>
+      sheetStage(src, {}, reissue, noCodes).unresolved.find((n) => n.codes?.includes("E_STEP_LIMIT"))!;
+    const bytesOf = (src: string, n: { span?: { start: number; end: number } }) =>
+      src.slice(n.span!.start, n.span!.end);
+
+    it("a written `paper` alone: only `scale` was not added, at the `paper` span (RM9.124 (3))", () => {
+      const src = crowded900("paper A3 landscape");
+      expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const note = limitNote(src, false);
+      expect(note.reason).toMatch(/at each scale the sheet fit tried crossed .* — `scale` was not added$/);
+      expect(bytesOf(src, note)).toBe("paper A3 landscape");
+    });
+
+    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", () => {
+      const src = crowded900("paper A4 portrait\n      scale 1:5");
+      const note = limitNote(src, true);
+      expect(note.reason).toMatch(/at the authored scale crossed .* — the authored `paper` and `scale` were kept$/);
+      expect(bytesOf(src, note)).toBe("paper A4 portrait");
+      const done = finish(src, { reissue: true });
+      expect(done.changes.map((c) => c.statement)).toEqual(
+        expect.arrayContaining(["dims", "schedule", "legend", "title"]),
+      );
+      expect(compile(done.source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    });
+
     it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {
       const first = sheetStage(crowded, {}, false, noCodes);
       const note = first.unresolved.find((n) => n.codes?.includes("E_STEP_LIMIT"))!;

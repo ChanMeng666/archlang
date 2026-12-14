@@ -1054,7 +1054,7 @@ describe("PDF export", () => {
       expect(pdfBytes(await toPdf(parking()))).toBe(pdfBytes(pdf));
     });
 
-    /** The SVG knock-out's holes for each masked surface (ground or room floor): each hole a closed point list. */
+    /** The SVG knock-out's holes for each masked ground surface: each hole a closed point list. */
     const svgHoles = (s: Scene): Map<SceneNode, { x: number; y: number }[][]> => {
       const { defs, maskOf } = knockoutMasks(s.nodes, "t");
       const out = new Map<SceneNode, { x: number; y: number }[][]>();
