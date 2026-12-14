@@ -124,6 +124,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_SET_VALUE_WORD: "brief",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",
+      // RM9.125: a terrain or datum measured from a basement's floor; the storeys are the brief's.
+      W_DATUM_LOWEST_STOREY: "brief",
       W_GRID_SNAPPED: "rooms",
       // EH-D8's cap: about the whole report, a budget like `E_STEP_LIMIT` (brief), so every stage shows it.
       W_DIAGNOSTIC_LIMIT: "brief",
