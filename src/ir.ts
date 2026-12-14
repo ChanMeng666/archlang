@@ -233,6 +233,11 @@ const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
 const levelsCache = new Map<string, PlanResolution>();
 
+/** How many synthetic storey plans the memo holds: a test seam (`test/stage-cache.test.ts`), not public. */
+export function levelPlanMemoSize(): number {
+  return levelPlanCache.size;
+}
+
 /** Clear the resolve stage memo (called by `clearCache`). */
 export function clearResolveCache(): void {
   resolveCache.clear();
@@ -914,7 +919,14 @@ function rootKeepsOf(ast: PlanNode, storeys: number, out: Diagnostic[]): { stack
   return { stacked, spans };
 }
 
-/** A storey left unevaluated because a storey below it crossed the step budget. */
+/**
+ * A storey left unevaluated because a storey below it crossed the step budget.
+ *
+ * Its synthetic plan is built uncached on purpose (RM9.94): `unresolvedPlan` only reads its settings
+ * and is never resolved, so the plan keys no memo, and a cached copy would be one entry nobody reads
+ * (in a repair trial, an entry it must not make). It runs once per storey above the crossing, only on
+ * a resolution that crossed the budget (none over the examples' `repair`/`fix`).
+ */
 function unresolvedLevel(ast: PlanNode, b: LevelNode, stamp: LevelStamp, registry: Registry): ResolvedLevel {
   return {
     level: b.level,

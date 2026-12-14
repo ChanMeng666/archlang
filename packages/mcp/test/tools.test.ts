@@ -677,6 +677,50 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(broken.ok).toBe(false);
     expect(codes(broken)).toContain("E_ATTACH_WALL_REF");
   });
+
+  it("(vi) with nothing applied, explains each warning it left as `archlang fix --json` does (RM9.94)", async () => {
+    const client = await connect();
+    const out = await call(client, "fix", { source: AMBIGUOUS });
+    expect(out.applied).toEqual([]);
+    type Unfixed = { code?: string; message: string; reason: string };
+    const unfixed = out.unfixedWarnings as Unfixed[];
+    expect(unfixed).toContainEqual(
+      expect.objectContaining({
+        code: "W_DOOR_OFF_WALL",
+        reason: expect.stringContaining("needs review (--unsafe): "),
+      }),
+    );
+    const dir = mkdtempSync(join(tmpdir(), "mcp-fix-unfixed-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, AMBIGUOUS, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "fix", file, "--dry-run", "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.stdout, cli.stderr).not.toBe("");
+      // The CLI also explains lint's warnings; this tool reads the compile diagnostics alone.
+      const compiled = new Set(
+        ((await call(client, "compile", { source: AMBIGUOUS })).diagnostics as Unfixed[]).map((d) => d.message),
+      );
+      const arch = (JSON.parse(cli.stdout) as { unfixedWarnings: Unfixed[] }).unfixedWarnings;
+      expect(unfixed).toEqual(arch.filter((w) => compiled.has(w.message)));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // A run that applies a fix explains nothing, as the CLI's does not.
+    expect(await call(client, "fix", { source: AMBIGUOUS, unsafe: true })).not.toHaveProperty("unfixedWarnings");
+    // A rolled-back pass is the reason its admissible fix was not applied.
+    expect(await call(client, "fix", { source: ROLLBACK })).toMatchObject({
+      unfixedWarnings: expect.arrayContaining([
+        expect.objectContaining({
+          code: "W_DOOR_OFF_WALL",
+          reason: "pass 1 would raise the error count 0 → 1; rolled back",
+        }),
+      ]),
+    });
+  }, 30000);
 });
 
 // ---------------------------------------------------------------------------

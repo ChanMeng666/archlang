@@ -3,7 +3,7 @@
  * the two calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, no `strictDiagnostics`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -52,6 +52,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     diagnosticRule: undefined,
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
+    explainUnfixed: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -112,6 +113,19 @@ describe("the shim on a core older than its release", () => {
     expect(out).toMatchObject({ ok: false, strict: true });
     const ds = out.diagnostics as Array<{ code?: string; severity: string }>;
     expect(ds.filter((d) => d.code === "W_ROOM_OVERLAP").map((d) => d.severity)).toEqual(["warning"]);
+  });
+
+  it("fix still answers a run that applied nothing, with no `unfixedWarnings` (RM9.94)", async () => {
+    // A door equidistant from two walls: its compile warning's fix is `maybe-incorrect`, so nothing applies.
+    const source = `plan "Tie" {
+  wall id=wa partition thickness 100 { (0,0) (4000,0) }
+  wall id=wb partition thickness 100 { (0,2000) (4000,2000) }
+  door id=d1 at (2000,1000) width 900
+}
+`;
+    const out = await call(await connect(), "fix", { source });
+    expect(out).toMatchObject({ ok: true, passes: 0, applied: [] });
+    expect(out).not.toHaveProperty("unfixedWarnings");
   });
 
   it("explain still answers, with the entry the core has and no `fixed` (AF5)", async () => {
