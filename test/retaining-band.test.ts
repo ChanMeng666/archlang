@@ -694,7 +694,10 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
       const errs = compile(src, { plugins: [surveyor], noCache: true }).diagnostics.filter(
         (d) => d.severity === "error",
       );
-      expect(errs.map((d) => d.code), where).toEqual(["E_STEP_LIMIT"]);
+      expect(
+        errs.map((d) => d.code),
+        where,
+      ).toEqual(["E_STEP_LIMIT"]);
       const [e] = errs;
       // Non-vacuity: the budget ran out while the surveyor read the walls of its own frame (a
       // descendant's copies in `yard`, the originals in `bank`), before any wall reached the plan.

@@ -843,7 +843,10 @@ describe("PDF export", () => {
       const { defs, maskOf } = knockoutMasks(s.nodes, "t");
       const id = maskOf.get(hatch);
       expect(id, "the SVG masks the room's floor round its label").toBeDefined();
-      const body = defs.slice(defs.indexOf(`<mask id="${id}"`), defs.indexOf("</mask>", defs.indexOf(`<mask id="${id}"`)));
+      const body = defs.slice(
+        defs.indexOf(`<mask id="${id}"`),
+        defs.indexOf("</mask>", defs.indexOf(`<mask id="${id}"`)),
+      );
       const d = body.slice(body.indexOf(' d="', body.indexOf("<path ")) + 4);
       const holes = d
         .slice(0, d.indexOf('"'))
