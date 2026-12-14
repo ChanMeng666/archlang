@@ -51,12 +51,7 @@ import {
 } from "../src/sheet.js";
 import type { DrawnExtent } from "../src/sheet.js";
 import { sheetText } from "../src/sheet-text.js";
-import {
-  EXTERIOR_CELL_STEPS,
-  exteriorDoorCells,
-  exteriorDoorCellSteps,
-  openingRows,
-} from "../src/opening-schedule.js";
+import { EXTERIOR_CELL_STEPS, exteriorDoorCells, exteriorDoorCellSteps, openingRows } from "../src/opening-schedule.js";
 import { withStepMeter } from "../src/expr.js";
 import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 
@@ -851,7 +846,8 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
   const comb = (teeth: number, doors: string) => {
     const w = teeth * 100;
     const ring: string[] = [];
-    for (let i = 0; i < teeth; i++) ring.push(`(${i * 100},0) (${i * 100},300) (${i * 100 + 50},300) (${i * 100 + 50},0)`);
+    for (let i = 0; i < teeth; i++)
+      ring.push(`(${i * 100},0) (${i * 100},300) (${i * 100 + 50},300) (${i * 100 + 50},0)`);
     return `plan "Comb" {
   units mm
   paper A1 landscape
@@ -865,7 +861,11 @@ suite("sheet — the margin-table row's width is inside the fit rule", () => {
   };
 
   it("pays for every ring point the probe reads: the charge bounds the work", () => {
-    const ir = resolve(parse(comb(20, "door on shell at 5% width 900\n  door on shell at 12% width 900\n  door on shell at 30% width 900")).plan!).ir;
+    const ir = resolve(
+      parse(
+        comb(20, "door on shell at 5% width 900\n  door on shell at 12% width 900\n  door on shell at 30% width 900"),
+      ).plan!,
+    ).ir;
     // Count each ring point the probe reads, through the room's own ring.
     let reads = 0;
     const counted = ir.elements.map((e) => {

@@ -447,7 +447,11 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
     : { drawnAt: plain, limited: () => false };
   const exteriorCells = storeys.map((ir) =>
     ir.openingSchedule
-      ? exteriorDoorCells(ir.elements, sheetText(ir.sheetText?.entries), Math.floor(EXTERIOR_CELL_STEPS / storeys.length))
+      ? exteriorDoorCells(
+          ir.elements,
+          sheetText(ir.sheetText?.entries),
+          Math.floor(EXTERIOR_CELL_STEPS / storeys.length),
+        )
       : undefined,
   );
   return { building, ...at, storeys, exteriorCells, multiStorey };
