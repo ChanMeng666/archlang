@@ -21,7 +21,7 @@ const BROKEN = 'plan "Broken" {\n  room id=r at (0,0) size\n}\n';
 const fence = (info: string, body: string) => `\`\`\`${info}\n${body}\`\`\`\n`;
 
 const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const unescapeText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 describe("archMarkdownIt", () => {
   const md = () => new MarkdownIt().use(archMarkdownIt, { compile });
@@ -71,7 +71,7 @@ describe("archMarkdownIt", () => {
     const html = new MarkdownIt().use(archMarkdownIt, { output: "element" }).render(fence("arch", tricky));
     const m = /^<arch-plan class="arch-plan" v-pre>\n([^<]*)<\/arch-plan>\n$/.exec(html);
     expect(m).not.toBeNull();
-    expect(unescape(m?.[1] ?? "")).toBe(tricky);
+    expect(unescapeText(m?.[1] ?? "")).toBe(tricky);
   });
 
   it("hands a render hook the fence and markdown-it's own output", () => {
