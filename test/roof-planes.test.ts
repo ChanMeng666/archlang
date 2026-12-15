@@ -209,13 +209,104 @@ describe("the legacy outline, its wall, and the support lines", () => {
   });
 });
 
+describe("every rise direction, the kneewall's boundary and the clause's line", () => {
+  const MONO = (clause: string) => `plan "Mono" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000
+  roof overhang 300 ${clause}
+}
+`;
+
+  it("`rise down` rises toward larger y from the face at y = -100", () => {
+    const [s] = roofsOf(MONO("rise down pitch 45 eaves 2500"))[0]!.surfaces!;
+    expect(zAt(s!)).toEqual(["-400,-400:2200", "4400,-400:2200", "-400,3400:6000", "4400,3400:6000"].sort());
+    expect(s!.datum).toEqual({
+      z: 2500,
+      line: [
+        { x: -100, y: -100 },
+        { x: 4100, y: -100 },
+      ],
+    });
+  });
+
+  it("`rise right` rises toward larger x from the face at x = -100, its lining from the inner face at x = 100", () => {
+    const s = roofsOf(MONO("rise right pitch 45 eaves 2500 ceiling 2400"))[0]!.surfaces!;
+    expect(zAt(s[0]!)).toEqual(["-400,-400:2200", "-400,3400:2200", "4400,-400:7000", "4400,3400:7000"].sort());
+    expect(s[0]!.datum.line).toEqual([
+      { x: -100, y: -100 },
+      { x: -100, y: 3100 },
+    ]);
+    expect(zAt(s[1]!)).toEqual(["100,100:2400", "100,2900:2400", "3900,100:6200", "3900,2900:6200"].sort());
+  });
+
+  it("the kneewall may meet the roof at the inner face, and not a millimetre above it", () => {
+    // 45 degrees, eaves 600 at the outer face: the roof is at 600 + 200 = 800 at the inner face.
+    const meets = roofsOf(MONO("ridge x pitch 45 eaves 600 ceiling 800"))[0]!.surfaces!;
+    expect(Math.min(...meets.filter((p) => p.kind === "ceiling").flatMap((p) => p.z))).toBe(800);
+    expect(errorCodes(MONO("ridge x pitch 45 eaves 600 ceiling 801"))).toEqual(["E_ROOF_CEILING"]);
+  });
+
+  it("a derived height over 100 m is E_HEIGHT_RANGE at the pitch; one below the floor at the overhang edge stands", () => {
+    const src = MONO("ridge x pitch 89.99 eaves 600");
+    const [d] = compile(src).diagnostics.filter((x) => x.severity === "error");
+    expect(d!.code).toBe("E_HEIGHT_RANGE");
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe("89.99");
+    expect(d!.message).toMatch(/^Roof "roof_1" rises to \d+(\.\d+)? mm at this `pitch`/);
+    const low = roofsOf(MONO("ridge x pitch 60 eaves 100"))[0]!.surfaces!;
+    expect(Math.min(...low[0]!.z)).toBeLessThan(0);
+  });
+
+  it("an outline that is not a rectangle has its own message under E_ROOF_PITCH", () => {
+    const L = MONO("rise up pitch 20").replace("(4000,3000) (0,3000)", "(4000,3000) (2000,3000) (2000,5000) (0,5000)");
+    const [d] = compile(L).diagnostics.filter((x) => x.severity === "error");
+    expect([d!.code, d!.message]).toEqual([
+      "E_ROOF_PITCH",
+      'Roof "roof_1" declares planes on an outline that is not an axis-aligned rectangle',
+    ]);
+  });
+
+  it("a clause word that starts the next line's statement stays that statement", () => {
+    const lets = "  units mm\n  let flat = 1\n  let eaves = 1\n  let pitch = 1\n  let ceiling = 1\n";
+    // Each word where the roof line would read it next: `eaves`/`ceiling` after the pitch, `flat` after the ceiling.
+    for (const [roof, next] of [
+      ["ridge x pitch 30", "eaves = 2"],
+      ["ridge x pitch 30", "ceiling = 4"],
+      ["ridge x pitch 30 eaves 2400", "ceiling = 4"],
+      ["ridge x pitch 30 ceiling 500", "flat = 2300"],
+      ["rise up pitch 30", "pitch = 3"],
+    ]) {
+      const src = MONO(`${roof}\n  ${next}`).replace("  units mm\n", lets);
+      expect(
+        compile(src).diagnostics.map((x) => x.code),
+        next,
+      ).toEqual(["W_REASSIGN_DEPRECATED"]);
+      expect(roofsOf(src)[0]!.surfaces, next).toEqual(roofsOf(MONO(roof))[0]!.surfaces);
+    }
+    expect(errorCodes(MONO("ridge x\n  pitch 30"))).toEqual(["E_PARSE"]);
+  });
+});
+
 describe("the frame carries the planes", () => {
-  /** `g` applied to a surface, vertex by vertex (heights are invariant). */
+  /**
+   * `g` applied to a surface, vertex by vertex (heights are invariant), then the ring put back in the
+   * order the type promises: wound clockwise on the page (y down: positive shoelace sum), starting at
+   * the corner of least x + y. Corners and heights move as pairs.
+   */
   const carry = (f: ReturnType<typeof makeFrame>, s: RRoofSurface): RRoofSurface => {
     const pts = (ps: Point[]) => ps.map((p) => tp(f, p));
+    let pairs = pts(s.ring).map((p, i) => ({ p, z: s.z[i]! }));
+    const area2 = pairs.reduce((a, { p }, i) => {
+      const q = pairs[(i + 1) % pairs.length]!.p;
+      return a + (p.x * q.y - q.x * p.y);
+    }, 0);
+    if (area2 < 0) pairs = pairs.reverse();
+    const first = pairs.reduce((b, c, i) => (c.p.x + c.p.y < pairs[b]!.p.x + pairs[b]!.p.y ? i : b), 0);
+    pairs = [...pairs.slice(first), ...pairs.slice(0, first)];
     return {
       ...s,
-      ring: pts(s.ring),
+      ring: pairs.map((c) => c.p),
+      z: pairs.map((c) => c.z),
       datum: s.datum.line ? { ...s.datum, line: pts(s.datum.line) as [Point, Point] } : s.datum,
       ...(s.ridge ? { ridge: pts(s.ridge) as [Point, Point] } : {}),
     };
@@ -245,6 +336,41 @@ describe("the frame carries the planes", () => {
       }
     }
   });
+
+  it.each([
+    [" rotate 90", "rotate 90"],
+    [" mirror x", "mirror x"],
+    [" rotate 180 mirror y", "rotate 180 + mirror y"],
+  ])(
+    "under%s every ring starts at its least-x, least-y corner and runs clockwise, heights with their corners",
+    (extra) => {
+      const world = makeVirtualWorld({ "m.arch": GABLE });
+      const at = (more: string) =>
+        roofsOf(
+          `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${more}\n}\n`,
+          world,
+        ).find((r) => r.surfaces)!.surfaces!;
+      const placed = at(extra);
+      const f = makeFrame({
+        origin: { x: 1300, y: -700 },
+        rotate: extra.includes("180") ? 180 : extra.includes("90") ? 90 : 0,
+        ...(extra.includes("mirror") ? { mirror: extra.endsWith("x") ? ("x" as const) : ("y" as const) } : {}),
+        prefix: "g",
+        component: "m",
+      });
+      for (const [k, s] of placed.entries()) {
+        const [a, b, c, d] = s.ring;
+        const x0 = Math.min(...s.ring.map((p) => p.x));
+        const y0 = Math.min(...s.ring.map((p) => p.y));
+        expect([a, b!.y === a!.y && b!.x > a!.x, c!.x === b!.x && c!.y > b!.y, d!.x === a!.x && d!.y === c!.y]).toEqual(
+          [{ x: x0, y: y0 }, true, true, true],
+        );
+        // The same corner keeps the same height: as a set of corner:height pairs, the placed patch is g · P0's.
+        const raw = roofsOf(GABLE)[0]!.surfaces![k]!;
+        expect(zAt(s)).toEqual(raw.ring.map((p, i) => `${tp(f, p).x},${tp(f, p).y}:${raw.z[i]}`).sort());
+      }
+    },
+  );
 
   it("a plan written transposed (x and y swapped, `ridge y` → `ridge x`) resolves to the transposed planes", () => {
     const swap = (src: string) =>

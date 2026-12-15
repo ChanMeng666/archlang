@@ -33,4 +33,20 @@ export const ROOF_PLANES_INLINE_ROWS: readonly LawRow[] = [
     ),
   },
   { name: "inline:malformed-roof", src: plan(`${BOX}\n  roof overhang 600 foo`) },
+  // A statement that starts with a clause word, on the line after a roof, stays a statement.
+  { name: "inline:rise-reassigned-after-roof", src: plan(`  let rise = 1\n${BOX}\n  roof overhang 600\n  rise = 2`) },
+  {
+    name: "inline:ridge-called-after-roof",
+    src: plan(
+      `  component ridge(n) {\n    room id=nook at (0,0) size n x n label "Nook" uses storage\n  }\n` +
+        `${BOX}\n  roof overhang 600\n  ridge(1000)`,
+    ),
+  },
+  {
+    name: "inline:words-reassigned-after-roof",
+    src: plan(
+      `  let flat = 1\n  let eaves = 2\n  let pitch = 3\n  let ceiling = 4\n${BOX}\n` +
+        `  roof overhang 600\n  flat = 5\n  eaves = 6\n  roof polygon (0,0) (100,0) (100,100) (0,100)\n  pitch = 7\n  ceiling = 8`,
+    ),
+  },
 ];

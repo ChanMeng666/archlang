@@ -201,6 +201,9 @@ export function fmtMessage(n: number): string {
   return Number.isInteger(n) || !(a >= 1e-6 && a < 1e21) ? String(n) : String(Number(n.toPrecision(15)));
 }
 
+/** `n` read back from {@link fmtMessage}: the float noise of a computed ratio dropped, so `tan(45°)` is exactly 1. */
+export const atDblDig = (n: number): number => Number(fmtMessage(n));
+
 /**
  * `String(n)` — the shortest decimal that reads back as `n` — with a positive exponent
  * expanded into zeros (`1e+24` → a 1 and 24 zeros), so the lexer, which has no exponent form,

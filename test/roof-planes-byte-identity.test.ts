@@ -4,8 +4,10 @@
  *
  * A plan that declares no planes parses, resolves, draws, describes and lints exactly as before the
  * form existed. The rows are every top-level example and `test/tables/roof-planes-plans.ts`: both
- * legacy spellings, a named ring, the six clause words spelt as names (they are unreserved), and a
- * malformed roof line.
+ * legacy spellings, a named ring, the six clause words spelt as names (they are unreserved), a
+ * malformed roof line, and statements that start with a clause word on the line after a roof (a
+ * reassignment, `rise = 2`, and a component call, `ridge(1000)`): the clause is read only on the roof's
+ * line and never before `=` or `(`, so each stays the statement it was.
  *
  * Each digest is {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()`, `lint()`
  * and `compile().diagnostics`), **measured against `src/` at `cbbd89dd1`** (`main` before the form),
@@ -21,7 +23,9 @@
  * Proved able to fail: with `plansAuthorHeights` planted to count every `roof` as a height clause
  * (`src/datum.ts`, the slip its "a kind that gains one moves up" comment invites), `describe()` grew
  * its heights block on every roofed plan and 40 of the 43 rows went red; the malformed row above
- * was the law's own first catch.
+ * was the law's own first catch. With the clause words read by a bare keyword test (no line or
+ * `=`/`(` guard), the `rise` and `ridge` after-roof rows went red. The other four words are read only
+ * after a `ridge`/`rise`, which no row here may declare, so `test/roof-planes.test.ts` pins those.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -84,6 +88,9 @@ const BASELINE: [string, string][] = [
   ["94ca7c5a7baff9ee7ce3ade1a6e19a6abbd1bbec566f2ebadac1198da1c699b0", "inline:legacy-polygon"],
   ["0fd7a421f22f5924530ccff288a9c43a307e3942878214a3514294a771b7a9fe", "inline:clause-words-as-names"],
   ["1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4", "inline:malformed-roof"],
+  ["bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff", "inline:rise-reassigned-after-roof"],
+  ["3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99", "inline:ridge-called-after-roof"],
+  ["9e5e295b66757a8225947ef73c4da3cb196889c739d5afff89149bce2b02411b", "inline:words-reassigned-after-roof"],
 ];
 
 /** The one moved row (see the header): its digest now, and `cbbd89dd1`'s, which the swap-back recovers. */

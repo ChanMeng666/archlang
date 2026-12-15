@@ -48,8 +48,10 @@
  * datum's source. It draws nothing, joins no `describe()` height and no lint rule, and moves
  * no byte of the outline. Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
  * otherwise, and for a pitch outside (0, 90)); `ceiling` needs the wall of the `overhang`
- * form (`E_ROOF_CEILING`). Step meter: one step per roof that declares planes, charged after
- * its checks; the work is the outline's own vertex pass plus at most five four-corner patches.
+ * form (`E_ROOF_CEILING`). The clauses are read only on the roof's line and never before `=` or `(`.
+ * Step meter: one step per roof that declares planes, charged before its work (a pass over the
+ * outline's vertices, then at most five four-corner patches). A derived height over 100 m is
+ * `E_HEIGHT_RANGE` at the `pitch`; a ring stays in its corner order under a `place` frame.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
@@ -59,11 +61,11 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
-import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
+import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
 import { wallHasArc } from "../geometry.js";
 import { effectiveVertices, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
-import { fmtMessage } from "../num-format.js";
+import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 
 /**
@@ -243,14 +245,16 @@ function planesOf(
   overhang = 0,
 ): RRoofSurface[] | undefined {
   const sl = n.slope as RoofSlope;
-  const diag = (code: string, why: string): undefined => {
-    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span: n.span });
+  const diag = (code: string, why: string, span = n.span): undefined => {
+    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span });
     return undefined;
   };
   const pitch = evaluateIn(ctx, sl.pitch);
   const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
   const h0 = sl.ceiling && evaluateIn(ctx, sl.ceiling);
   const flat = sl.flat && evaluateIn(ctx, sl.flat);
+  // One step per roof that declares planes, charged before its own pass over the outline.
+  chargeSteps(1);
   const v = effectiveVertices(ring);
   if (!(pitch > 0 && pitch < 90))
     return diag("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
@@ -268,10 +272,9 @@ function planesOf(
   }
   if (h0 !== undefined && !wall)
     return diag("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
-  chargeSteps(1);
-  // Rise over run, its float noise dropped as a message drops it (15 significant digits, `fmtMessage`):
-  // 45° is exactly 1, so a 45° plane's heights stay whole millimetres.
-  const s = Number(fmtMessage(Math.tan((pitch * Math.PI) / 180)));
+  // Rise over run, its float noise dropped (`atDblDig`): 45° is exactly 1, so a 45° plane's heights
+  // stay whole millimetres.
+  const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
   const gable = sl.dir === "x" || sl.dir === "y";
   // `a`: the axis the heights vary along; `sg`: +1 rising toward its larger coordinate.
   const ay = sl.dir === "x" || sl.dir === "up" || sl.dir === "down";
@@ -324,6 +327,14 @@ function planesOf(
   };
   const face = wall ? inset(overhang) : R;
   sheet("roof", R, face, eaves, sl.eaves ? (wall ? "wall-face" : "edge") : "storey");
+  // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
+  const top = Math.max(...out.flatMap((p) => p.z));
+  if (top > MAX_HEIGHT)
+    return diag(
+      "E_HEIGHT_RANGE",
+      `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
+      sl.pitchSpan,
+    );
   if (h0 !== undefined) {
     const t = wall!.thickness;
     const I = inset(overhang + t);
@@ -343,25 +354,36 @@ function planesOf(
 /** `r` with its declared planes, or as it was when they were refused. */
 const withPlanes = (r: RRoof, surfaces?: RRoofSurface[]): RRoof => (surfaces ? { ...r, surfaces } : r);
 
-/** The clauses after either spelling: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `flat`. */
+/** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
+ *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
+ *  would be the clause (AF4, `expected`). */
+function isClause(ctx: ParseCtx, word: string): boolean {
+  if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
+  const after = ctx.peek(1).type;
+  return after !== "equals" && after !== "lparen";
+}
+
+/** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `flat`. */
 function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
-  const gable = ctx.isKeyword("ridge");
-  if (!gable && !ctx.isKeyword("rise")) return node;
+  const gable = isClause(ctx, "ridge");
+  if (!gable && !isClause(ctx, "rise")) return node;
   ctx.next();
   const t = ctx.peek();
   const dir = ctx.eatIdent().value as RoofSlope["dir"];
-  if (!(gable ? ["x", "y"] : ["up", "down", "left", "right"]).includes(dir))
+  if (t.line !== ctx.peek(-2).line || !(gable ? ["x", "y"] : ["up", "down", "left", "right"]).includes(dir))
     ctx.fail(
       gable
         ? "`ridge` takes `x` or `y`: the axis the ridge runs along"
         : "`rise` takes `up`, `down`, `left` or `right`",
       t,
     );
+  if (ctx.peek().line !== t.line) ctx.fail("`pitch <degrees>` follows on the roof's line");
   ctx.eatKeyword("pitch");
-  const slope: RoofSlope = { dir, pitch: ctx.parseExpr() };
+  const at = ctx.peek().start;
+  const slope: RoofSlope = { dir, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
   for (const w of ["eaves", "ceiling", "flat"] as const) {
     if (w === "flat" && !slope.ceiling) break;
-    if (ctx.isKeyword(w)) {
+    if (isClause(ctx, w)) {
       ctx.next();
       slope[w] = ctx.parseExpr();
     }
@@ -570,13 +592,31 @@ export const roof: ElementDef = {
       id,
       ring: el.ring.map((p) => t.point(p)),
       ...(el._follows !== undefined ? { _follows: t.nsId(el._follows) } : {}),
-      // Heights are invariant; every plan point rides through the frame (a mirror reverses a ring's winding).
+      // Heights are invariant; every plan point rides through the frame. A turn moves the ring's
+      // start and a mirror reverses its winding, so the ring is put back in its order (least x and y
+      // first, then clockwise on the page), each corner taking its height with it.
       ...(el.surfaces
         ? {
             surfaces: el.surfaces.map((s) => {
               const pts = (ps: Point[]) => ps.map((p) => t.point(p)) as [Point, Point];
               const datum = s.datum.line ? { ...s.datum, line: pts(s.datum.line) } : s.datum;
-              return { ...s, ring: pts(s.ring), datum, ...(s.ridge ? { ridge: pts(s.ridge) } : {}) };
+              const ring = pts(s.ring);
+              const xs = ring.map((p) => p.x);
+              const ys = ring.map((p) => p.y);
+              const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+              const order = [
+                [x0, y0],
+                [x1, y0],
+                [x1, y1],
+                [x0, y1],
+              ].map(([x, y]) => ring.findIndex((p) => p.x === x && p.y === y));
+              return {
+                ...s,
+                ring: order.map((i) => ring[i]!),
+                z: order.map((i) => s.z[i]!),
+                datum,
+                ...(s.ridge ? { ridge: pts(s.ridge) } : {}),
+              };
             }),
           }
         : {}),

@@ -818,7 +818,8 @@ export interface RRoof extends RBase {
 export interface RRoofSurface {
   /** `roof`: an exterior plane. `ceiling`: a patch of the interior finished lining. */
   kind: "roof" | "ceiling";
-  /** The patch's boundary in plan, mm, implicitly closed, clockwise on the page from its top-left. */
+  /** The patch's rectangle in plan, mm, implicitly closed: its least-x, least-y corner first, then
+   *  clockwise on the page, under any `place … rotate|mirror` too (each corner keeps its {@link z}). */
   ring: Point[];
   /** The height at each {@link ring} vertex, mm above the storey's finished floor. */
   z: number[];

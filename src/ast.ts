@@ -889,6 +889,8 @@ export interface RoofSlope {
   dir: "x" | "y" | "up" | "down" | "left" | "right";
   /** Degrees from horizontal, `0 < pitch < 90`. */
   pitch: Expr;
+  /** Where {@link pitch} was written: a refusal of the height it derives points here. */
+  pitchSpan?: Span;
   /** Height of the plane at its support line (an outer wall face, or a `polygon`'s own edge),
    *  mm above this storey's finished floor. Absent = the storey height. */
   eaves?: Expr;
