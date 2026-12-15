@@ -40,10 +40,12 @@ import {
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
-import { doorLeaves, sectorIntersectsRect, segmentsOfWall } from "../geometry.js";
+import { doorLeaves, segmentsOfWall } from "../geometry.js";
+import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../geometry/rect.js";
+import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";

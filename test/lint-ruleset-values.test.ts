@@ -5,7 +5,7 @@
  *
  * `resolveRuleset` lays a caller's `ruleset` over the defaults and the named profile and used to
  * check nothing, so `lint(src, { ruleset: { doorwayLandingMm: NaN } })`, or `undefined` spread over
- * the default, reached the rules and the grid index. `validateRuleset` (`src/lint/ruleset.ts`)
+ * the default, reached the rules and the grid index. `validateRuleset` (`src/lint/ruleset-values.ts`)
  * holds every field whose DEFAULT is a number or `null`, and the three per-use tables entry by
  * entry, and `lintRun` (`src/lint.ts`) returns its errors alone, in dotted-key order, at byte 0,
  * with no coverage, without resolving the plan. A message names the key and what is wrong with
@@ -23,7 +23,8 @@ import {
   lintWithCoverage,
   type LintRuleset,
 } from "../src/index.js";
-import { resolveRuleset, validateRuleset } from "../src/lint/ruleset.js";
+import { resolveRuleset } from "../src/lint/ruleset.js";
+import { validateRuleset } from "../src/lint/ruleset-values.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 
 const SRC = readFileSync("examples/studio.arch", "utf8");

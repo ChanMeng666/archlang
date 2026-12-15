@@ -21,7 +21,8 @@
 
 import { rectOf } from "../analyze.js";
 import type { FixSuggestion } from "../diagnostics.js";
-import { doorLeaves, sectorIntersectsRect, segmentLength, swingsCollide } from "../geometry.js";
+import { doorLeaves, segmentLength } from "../geometry.js";
+import { sectorIntersectsRect, swingsCollide } from "../geometry/swing-overlap.js";
 import type { RDoor, RFurniture, ROpening } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { relationalClause, relationText } from "../opening-relation.js";

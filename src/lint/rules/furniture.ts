@@ -20,7 +20,8 @@ import {
 } from "../../analyze.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../../geometry/rect.js";
+import { type BBox, doorLandingRect, rectsOverlap } from "../../geometry/rect.js";
+import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RFurniture } from "../../ir.js";
