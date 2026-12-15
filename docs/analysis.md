@@ -1364,6 +1364,24 @@ storey; past the budget every later room of the storey is withheld as `coverage`
 archlang describe attic.arch --facts woflv --json --select woflv
 ```
 
+### The printed table
+
+`compile(src, { overlays: ["woflv"] })` — `archlang compile attic.arch --overlay woflv` — prints these
+figures on each storey's page as a separate table, **WoFlV AREAS (m²)**, at the end of the table row:
+a row per room (named as the ROOM SCHEDULE names it), the columns **from 2 m**, **1–2 m**, **under 1 m**
+and **counted (WoFlV)**, and the storey's TOTAL. It prints the `woflv` fact and computes nothing of its
+own: a figure the fact withholds prints as a marker, `(u)` use, `(d)` deduction, `(c)` coverage in a
+room's row, `(o)` overlap, `(b)` budget or `(t)` a withheld room in the TOTAL row, and a footnote line
+under the table says what each marker it uses means. A storey with no room under a lining prints none.
+
+The table stands a table gap after the last table of the row (after the ROOM SCHEDULE, the LEGEND, the
+NOTES…) at the row's top, or, on a page with no table, where the row would stand; the ROOM SCHEDULE and
+every other table are drawn as without it, and only the page grows to hold it (the area-basis footer,
+which stands at the page's foot, moves down with it). In DXF it sits on the layer `A-AREA-WOFL`, its
+entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
+as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
+output is byte-identical.
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or

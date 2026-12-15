@@ -1,0 +1,546 @@
+/**
+ * The WoFlV area table on the sheet (card RM9.75, owner rulings RM-D189 and RM-D250):
+ * `compile(src, { overlays: ["woflv"] })` and `archlang compile --overlay woflv` print, on each storey's page, a
+ * separate "WoFlV AREAS" table at the end of the table row (`src/overlays/woflv-table.ts`), which prints
+ * `describe --facts woflv` and computes nothing of its own.
+ *
+ * Held here:
+ *   - the 6 m × 4 m renovation pair (`test/fixtures/roof-planes/gable-room.arch`, and raised 0.50 m) read back from
+ *     the SVG text, without paper, on A4 at 1:50 and beside a ROOM SCHEDULE: 12.00/8.00/4.00/16.00 m² before,
+ *     16.00/8.00/0.00/20.00 m² after;
+ *   - the drawing law with the option ON, over every row of the woflv law (`test/helpers/woflv-law.ts`): each
+ *     page's Scene is the Scene without it plus table nodes at its end, every other Scene field equal but the
+ *     page's size (`width`/`height`, the margins of a page without paper, the page of a sheet); the SVG with the
+ *     `A-AREA-WOFL` group cut out is the SVG without the option drawn on the grown page, byte for byte, and every
+ *     group of the SVG without it (the ROOM SCHEDULE and every other table included) is in the SVG with it, byte
+ *     for byte; the diagnostics are the same; every cell is the `describe()` fact's figure or a withheld marker,
+ *     each marker used is footnoted; the table overlaps no other table, the title block, the scale bar or the
+ *     drawing, and stays on the page; it draws no more than its budget;
+ *   - RM-D241's bookkeeping, as for the headroom lines: the DXF, handles included, differs only in `$HANDSEED`,
+ *     the LAYER count and the new rows (numbered after every other handle, the headroom lines' included); the
+ *     PDF's operators are those without it plus the table run after everything else;
+ *   - `describe()`/`lint()` never learn the option (the Scene `lint()` reads is the one offered before the table),
+ *     and the playground's cardless compile never draws it;
+ *   - with the headroom lines too: the lines, then the table, each as alone;
+ *   - every storey of a two-storey plan its own table; no table where no room stands under a lining;
+ *   - the CLI flag.
+ * The option OFF: `test/woflv-table-byte-identity.test.ts` (DXF and PDF, measured before the table) and
+ * `test/woflv-byte-identity.test.ts` (SVG, `describe()`, `lint()`), over the same rows.
+ */
+
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
+import { describe as suite, expect, it } from "vitest";
+import {
+  clearCache,
+  compile,
+  describe,
+  lint,
+  resolvePlan,
+  type CompileResult,
+  type Scene,
+  type SceneNode,
+  type WoflvFacts,
+} from "../src/index.js";
+import { makeNodeWorld } from "../src/cli/io.js";
+import { renderSvg } from "../src/backends/svg.js";
+import { chromeBandBottom } from "../src/chrome-layout.js";
+import { toDxf } from "../src/export/dxf.js";
+import type { RRoom } from "../src/ir.js";
+import { HEADROOM_LAYER } from "../src/overlays/headroom.js";
+import {
+  WOFLV_CAPTION,
+  WOFLV_HEADINGS,
+  WOFLV_MARKS,
+  WOFLV_TABLE_LAYER,
+  woflvTableUnits,
+} from "../src/overlays/woflv-table.js";
+import { memoScene } from "../src/scene-memo.js";
+import { charsIn, clip, COL_NAME } from "../src/sheet-tables.js";
+import { dxfDeclaredLayers } from "./helpers/dxf.js";
+import { woflvLawRows } from "./helpers/woflv-law.js";
+import { runArch } from "./helpers/cli.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const GABLE = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8").replace(/\r\n/g, "\n");
+const RAISED = GABLE.replace("eaves 600 ceiling 500", "eaves 1000 ceiling 1000");
+const ON = { overlays: ["woflv"] } as const;
+const PAPER = (src: string) => src.replace("  units mm\n", "  units mm\n  paper A4 landscape\n  scale 1:50\n");
+const TABLES = (src: string) => src.replace("  units mm\n", "  units mm\n  schedule rooms\n  legend\n");
+
+const pagesOf = (r: CompileResult): { svg: string; scene: Scene; level?: number }[] =>
+  r.pages ? r.pages.map((p) => ({ svg: p.svg, scene: p.scene, level: p.level })) : [{ svg: r.svg, scene: r.scene! }];
+const tableNodes = (s: Scene): SceneNode[] => s.nodes.filter((n) => n.layerName === WOFLV_TABLE_LAYER);
+const textsOf = (nodes: readonly SceneNode[]): string[] =>
+  nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
+
+/** The SVG's `<g id="…">` groups by id (sliced by index: no lazy regex over compiler output). */
+function groups(svg: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let at = svg.indexOf('<g id="'); at >= 0; ) {
+    const id = svg.slice(at + 7, svg.indexOf('"', at + 7));
+    const end = svg.indexOf("</g>\n", at) + "</g>\n".length;
+    out.set(id, svg.slice(at, end));
+    at = svg.indexOf('<g id="', end);
+  }
+  return out;
+}
+
+/** The SVG with the table's group cut out. */
+function withoutTableGroup(svg: string): string {
+  const g = groups(svg).get(WOFLV_TABLE_LAYER);
+  return g === undefined ? svg : svg.replace(g, "");
+}
+
+/** The text of each `<text>` in the table's group, in order. */
+function svgTexts(svg: string): string[] {
+  const g = groups(svg).get(WOFLV_TABLE_LAYER) ?? "";
+  return g
+    .split("\n")
+    .filter((l) => l.startsWith("<text "))
+    .map((l) => l.slice(l.indexOf(">") + 1, l.lastIndexOf("</text>")));
+}
+
+/** Give `scene` (a Scene without the option) the page `grown` stands on: its size, margins and sheet page. */
+function onPageOf(scene: Scene, grown: Scene): Scene {
+  scene.width = grown.width;
+  scene.height = grown.height;
+  if (grown.chrome) scene.chrome = { ...scene.chrome!, margin: grown.chrome.margin };
+  if (grown.sheet) scene.sheet = { ...scene.sheet!, page: grown.sheet.page, grown: grown.sheet.grown };
+  return scene;
+}
+
+/** A Scene's fields but its nodes and its page's size. */
+function rest(s: Scene): Record<string, unknown> {
+  const { nodes: _n, width: _w, height: _h, chrome, sheet, ...others } = s;
+  return {
+    ...others,
+    chrome: chrome && { ...chrome, margin: undefined },
+    sheet: sheet && { ...sheet, page: undefined, grown: undefined },
+  };
+}
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const boxOf = (nodes: readonly SceneNode[]): Box => {
+  const frame = nodes[0]!.prim;
+  if (frame.t !== "polygon") throw new Error("the table starts with its frame");
+  const xs = frame.pts.map((p) => p.x);
+  const ys = frame.pts.map((p) => p.y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+};
+const meets = (a: Box, b: Box): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** What the table must print for one storey's fact, read from `describe()` alone: every text, in order. */
+function expectedTexts(f: WoflvFacts, names: Map<string, string>): string[] | undefined {
+  if (!f.rooms.some((r) => r.bands)) return undefined;
+  const n = (x: number) => x.toFixed(2);
+  const mark = { use: "(u)", deduction: "(d)", coverage: "(c)", overlap: "(o)", budget: "(b)", rooms: "(t)" };
+  const used = new Set<keyof typeof mark>();
+  const m = (k: keyof typeof mark) => {
+    used.add(k);
+    return mark[k];
+  };
+  const rows = f.rooms.flatMap((r) => [
+    clip(names.get(r.id) ?? r.id, charsIn(COL_NAME)),
+    ...(r.bands
+      ? [n(r.bands.from_2_m2), n(r.bands.from_1_to_2_m2), n(r.bands.under_1_m2)]
+      : [m("coverage"), m("coverage"), m("coverage")]),
+    r.counted_m2 !== undefined ? n(r.counted_m2) : m(r.withheld!),
+  ]);
+  const t = f.totals;
+  const tot = (v: number | undefined) => (v !== undefined ? n(v) : m(f.totals_withheld!));
+  const total = ["TOTAL", tot(t.from_2_m2), tot(t.from_1_to_2_m2), tot(t.under_1_m2), tot(t.counted_m2)];
+  const order = ["use", "deduction", "coverage", "overlap", "budget", "rooms"] as const;
+  return [
+    WOFLV_CAPTION,
+    ...WOFLV_HEADINGS,
+    ...rows,
+    ...total,
+    ...order.filter((k) => used.has(k)).map((k) => WOFLV_MARKS[k][1]),
+  ];
+}
+
+suite("the 6 m × 4 m renovation pair, read back from the SVG text", () => {
+  for (const [name, wrap] of [
+    ["without paper", (s: string) => s],
+    ["on A4 at 1:50", PAPER],
+    ["beside a ROOM SCHEDULE and a LEGEND", TABLES],
+    ["beside the tables on A4 at 1:50", (s: string) => PAPER(TABLES(s))],
+  ] as const) {
+    it(`${name}: 12.00 / 8.00 / 4.00 / 16.00 m² before, 16.00 / 8.00 / 0.00 / 20.00 m² after`, () => {
+      const head = [WOFLV_CAPTION, "ROOM", "from 2 m", "1–2 m", "under 1 m", "counted (WoFlV)"];
+      expect(svgTexts(compile(wrap(GABLE), ON).svg)).toEqual([
+        ...head,
+        ...["Attic", "12.00", "8.00", "4.00", "16.00"],
+        ...["TOTAL", "12.00", "8.00", "4.00", "16.00"],
+      ]);
+      expect(svgTexts(compile(wrap(RAISED), ON).svg)).toEqual([
+        ...head,
+        ...["Attic", "16.00", "8.00", "0.00", "20.00"],
+        ...["TOTAL", "16.00", "8.00", "0.00", "20.00"],
+      ]);
+      expect(compile(wrap(GABLE)).svg).not.toContain(WOFLV_TABLE_LAYER);
+    });
+  }
+
+  it("the drawing's figures are the fact's: describe --facts woflv gives the same numbers", () => {
+    for (const [src, row] of [
+      [GABLE, [12, 8, 4, 16]],
+      [RAISED, [16, 8, 0, 20]],
+    ] as const) {
+      const f = describe(src, { facts: ["woflv"] }).woflv!;
+      const r = f.rooms[0]!;
+      expect([r.bands!.from_2_m2, r.bands!.from_1_to_2_m2, r.bands!.under_1_m2, r.counted_m2]).toEqual(row);
+    }
+  });
+});
+
+suite("the drawing law with the option on, over the woflv law's rows", () => {
+  const drawn: string[] = [];
+  for (const row of woflvLawRows(ROOT)) {
+    it(`${row.name}: only the table is added, at each page's end; only the page grows; every cell is describe()'s`, () => {
+      const world = row.dir ? makeNodeWorld(row.dir) : undefined;
+      const opts = world ? { world, noCache: true } : { noCache: true };
+      const off = compile(row.src, opts);
+      const on = compile(row.src, { ...opts, ...ON });
+      expect(on.diagnostics).toEqual(off.diagnostics);
+      if (off.errors.length > 0) return;
+      const a = pagesOf(on);
+      const b = pagesOf(off);
+      expect(a.length).toBe(b.length);
+      const d = describe(row.src, { ...(world ? { world } : {}), facts: ["woflv"] });
+      const resolved = resolvePlan(row.src, world ? { world } : {});
+      b.forEach((p, i) => {
+        const s = a[i]!.scene;
+        const n = p.scene.nodes.length;
+        const table = s.nodes.slice(n);
+        expect(table.every((x) => x.layerName === WOFLV_TABLE_LAYER)).toBe(true);
+        expect(s.nodes.slice(0, n)).toEqual(p.scene.nodes);
+        expect(rest(s)).toEqual(rest(p.scene));
+
+        // The cells: describe()'s figures, or a marker and its footnote.
+        const fact = a[i]!.level === undefined ? d.woflv! : d.levels!.find((l) => l.level === a[i]!.level)!.woflv!;
+        const ir = resolved.levels.find((l) => l.level === a[i]!.level)?.ir ?? resolved.ir!;
+        const names = new Map(
+          ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id]),
+        );
+        const want = expectedTexts(fact, names);
+        if (!want) {
+          expect(table).toEqual([]);
+          expect(a[i]!.svg).toBe(p.svg);
+          expect(s.width).toBe(p.scene.width);
+          expect(s.height).toBe(p.scene.height);
+          return;
+        }
+        drawn.push(row.name);
+        expect(textsOf(table)).toEqual(want);
+        const marks = want.filter((t) => /^\([a-z]\) /.test(t)).length;
+        expect(table.length).toBeLessThanOrEqual(woflvTableUnits(fact.rooms.length, marks));
+
+        // Clear of every other table, the title block, the scale bar's band and the drawing; on the page.
+        const box = boxOf(table);
+        const c = s.chrome!;
+        const t = c.tables;
+        const others = t ? [t.schedule, t.openings, t.outdoor, t.legend, t.notes].filter((x) => !!x) : [];
+        for (const o of others)
+          expect(meets(box, { x0: o!.x0, y0: o!.y0, x1: o!.x0 + o!.w, y1: o!.y0 + o!.h })).toBe(false);
+        const tb = c.titleBlock;
+        if (tb) expect(meets(box, { x0: tb.x0, y0: tb.y0, x1: tb.x0 + tb.w, y1: tb.y0 + tb.h })).toBe(false);
+        if (!c.scaleBar.hidden) {
+          const sb = c.scaleBar;
+          expect(meets(box, { x0: sb.x0, y0: sb.y0, x1: sb.x0 + sb.barLen, y1: chromeBandBottom(c) })).toBe(false);
+        }
+        const bd = s.bounds;
+        expect(meets(box, { x0: bd.minX, y0: bd.minY, x1: bd.maxX, y1: bd.maxY })).toBe(false);
+        const page = s.sheet
+          ? s.sheet.page
+          : { x: bd.minX - c.margin.left, y: bd.minY - c.margin.top, w: s.width, h: s.height };
+        expect(box.x0 >= page.x && box.y0 >= page.y).toBe(true);
+        expect(box.x1 <= page.x + page.w && box.y1 <= page.y + page.h).toBe(true);
+        expect(s.width >= p.scene.width && s.height >= p.scene.height).toBe(true);
+
+        // The SVG: every group without it is in it, byte for byte (the ROOM SCHEDULE and every other table among
+        // them); cut the table's group out and it is the drawing without the option, on the grown page.
+        const ga = groups(a[i]!.svg);
+        for (const [id, g] of groups(p.svg)) expect(ga.get(id)).toBe(g);
+        expect([...ga.keys()].filter((k) => !groups(p.svg).has(k))).toEqual([WOFLV_TABLE_LAYER]);
+        expect(withoutTableGroup(a[i]!.svg)).toBe(renderSvg(onPageOf(p.scene, s), {}));
+      });
+    });
+  }
+
+  it("the rows draw a table somewhere: the law is not vacuous", () => {
+    expect(new Set(drawn).size).toBeGreaterThanOrEqual(30);
+  });
+});
+
+suite("withheld cells: a marker each, and a footnote for each marker", () => {
+  it("an L stair on the hall's floor: (d) in the hall's counted cell, the bedroom in its notch counted, the totals' (t)", () => {
+    const L = woflvLawRows(ROOT).find((r) => r.name === "inline:woflv-l-stair")!.src;
+    const texts = svgTexts(compile(L, ON).svg);
+    const hall = texts.indexOf("Hall");
+    expect(texts.slice(hall, hall + 10)).toEqual([
+      "Hall",
+      "8.82",
+      "5.95",
+      "2.98",
+      "(d)",
+      "Bedroom",
+      "2.83",
+      "1.95",
+      "0.98",
+      "3.80",
+    ]);
+    expect(texts.slice(texts.indexOf("TOTAL"), texts.indexOf("TOTAL") + 5)).toEqual([
+      "TOTAL",
+      "(t)",
+      "(t)",
+      "(t)",
+      "(t)",
+    ]);
+    expect(texts.slice(-2)).toEqual([WOFLV_MARKS.deduction[1], WOFLV_MARKS.rooms[1]]);
+  });
+
+  it("rooms that overlap: their figures printed, every total (o)", () => {
+    const src = woflvLawRows(ROOT).find((r) => r.name === "inline:woflv-overlap")!.src;
+    const texts = svgTexts(compile(src, ON).svg);
+    const at = texts.indexOf("TOTAL");
+    expect(texts.slice(at - 10, at)).toEqual([
+      "Attic",
+      "12.00",
+      "8.00",
+      "4.00",
+      "16.00",
+      "Bath",
+      "2.00",
+      "2.00",
+      "0.00",
+      "3.00",
+    ]);
+    expect(texts.slice(at)).toEqual(["TOTAL", "(o)", "(o)", "(o)", "(o)", WOFLV_MARKS.overlap[1]]);
+  });
+});
+
+/** A DXF's records: each group-0 code and the pairs after it, as `[code, value]`. */
+function dxfRecords(dxf: string): string[][][] {
+  const lines = dxf.split("\n");
+  const out: string[][][] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    if (lines[i] === "0") out.push([]);
+    out[out.length - 1]?.push([lines[i]!, lines[i + 1]!]);
+  }
+  return out;
+}
+const groupAt = (r: string[][], code: string): string | undefined => r.find(([c]) => c === code)?.[1];
+
+suite("RM-D241: the DXF's bookkeeping", () => {
+  it("handles included: only $HANDSEED, the LAYER count and the new rows differ; the new rows are numbered after every other handle", () => {
+    for (const src of [GABLE, RAISED, PAPER(GABLE), TABLES(GABLE), PAPER(TABLES(GABLE))]) {
+      for (const overlays of [["woflv"], ["headroom", "woflv"]] as const) {
+        const scene = compile(src, { overlays, noCache: true }).scene!;
+        const on = toDxf(scene);
+        const before = overlays.length > 1 ? (["headroom"] as const) : ([] as const);
+        const off = toDxf(onPageOf(compile(src, { overlays: before, noCache: true }).scene!, scene));
+        expect(dxfDeclaredLayers(off)).not.toContain(WOFLV_TABLE_LAYER);
+        const added = (r: string[][]) =>
+          groupAt(r, "8") === WOFLV_TABLE_LAYER ||
+          (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === WOFLV_TABLE_LAYER);
+        const rows = dxfRecords(on);
+        const fresh = rows.filter(added);
+        expect(fresh.length).toBeGreaterThan(20);
+        const seedText = (dxf: string) => {
+          const lines = dxf.split("\n");
+          return lines[lines.indexOf("$HANDSEED") + 2]!;
+        };
+        const seed = (dxf: string) => parseInt(seedText(dxf), 16);
+        const layerCount = (r: string[][][]) =>
+          Number(groupAt(r.find((x) => groupAt(x, "0") === "TABLE" && groupAt(x, "2") === "LAYER")!, "70"));
+        expect(layerCount(rows)).toBe(layerCount(dxfRecords(off)) + 1);
+        const flat = (r: string[][][]) => r.flat().map(([c, v]) => `${c}\n${v}`);
+        const x = flat(rows.filter((r) => !added(r)));
+        const y = flat(dxfRecords(off));
+        expect(x.length).toBe(y.length);
+        const moved = x.flatMap((v, i) => (v === y[i] ? [] : [`${y[i]!.split("\n")[1]} -> ${v.split("\n")[1]}`]));
+        expect(moved).toEqual([
+          `${seedText(off)} -> ${seedText(on)}`,
+          `${layerCount(dxfRecords(off))} -> ${layerCount(rows)}`,
+        ]);
+        const handles = fresh.map((r) => parseInt(groupAt(r, "5")!, 16)).sort((p, q) => p - q);
+        expect(handles).toEqual(handles.map((_, i) => seed(off) + i));
+        expect(seed(on)).toBe(seed(off) + fresh.length);
+        // The table's text reads as drawn (DXF spells a non-ASCII character `\U+XXXX`).
+        const texts = fresh
+          .filter((r) => groupAt(r, "0") === "TEXT")
+          .map((r) =>
+            groupAt(r, "1")!.replace(/\\U\+([0-9A-F]{4})/g, (_, h: string) => String.fromCodePoint(parseInt(h, 16))),
+          );
+        expect(texts).toEqual(textsOf(tableNodes(scene)));
+      }
+    }
+  });
+});
+
+/** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
+async function hasPdfkit(): Promise<boolean> {
+  try {
+    await import("pdfkit" as string);
+    return true;
+  } catch {
+    return false;
+  }
+}
+const HAS_PDFKIT = await hasPdfkit();
+
+/** The page's operator stream: the inflated stream that sets the page transform. */
+function pageOps(pdf: Uint8Array): string {
+  const buf = Buffer.from(pdf);
+  const text = buf.toString("latin1");
+  const header = /\/Length (\d+)[^>]*>>\s*stream\r?\n/g;
+  for (let m = header.exec(text); m; m = header.exec(text)) {
+    const start = m.index + m[0].length;
+    try {
+      const s = inflateSync(buf.subarray(start, start + Number(m[1]))).toString("latin1");
+      if (s.includes(" cm\n")) return s;
+    } catch {
+      /* an uncompressed stream */
+    }
+  }
+  throw new Error("no page content stream found in the PDF");
+}
+
+suite("RM-D241: the PDF's operators", () => {
+  it.skipIf(!HAS_PDFKIT && !process.env.CI)(
+    "the operators without the option, on the grown page, then the table's run after everything else",
+    async () => {
+      if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
+      const { toPdf } = await import("../src/export/pdf.js");
+      for (const src of [GABLE, PAPER(GABLE), TABLES(GABLE), PAPER(TABLES(RAISED))]) {
+        const scene = compile(src, { ...ON, noCache: true }).scene!;
+        const on = pageOps(await toPdf(scene));
+        const off = pageOps(await toPdf(onPageOf(compile(src, { noCache: true }).scene!, scene)));
+        expect(off.endsWith("Q\n")).toBe(true);
+        expect(on.endsWith("Q\n")).toBe(true);
+        expect(on.startsWith(off.slice(0, -2))).toBe(true);
+        const run = on.slice(off.length - 2, -2);
+        // The frame, the rules and one text object per cell.
+        expect(run.split("BT\n").length - 1).toBe(textsOf(tableNodes(scene)).length);
+      }
+    },
+    30_000,
+  );
+});
+
+suite("describe(), lint(), the memo and the playground", () => {
+  it("describe() and lint() are the same after a table compile as before it", () => {
+    clearCache();
+    const d0 = JSON.stringify(describe(GABLE, { facts: ["woflv"] }));
+    const l0 = JSON.stringify(lint(PAPER(GABLE)));
+    compile(GABLE, ON);
+    compile(PAPER(GABLE), ON);
+    expect(JSON.stringify(describe(GABLE, { facts: ["woflv"] }))).toBe(d0);
+    expect(JSON.stringify(lint(PAPER(GABLE)))).toBe(l0);
+    clearCache();
+  });
+
+  it("the Scene lint() reads from the memo is the one without the table", () => {
+    clearCache();
+    // Ask the memo for the plain key first, so the compile below offers its Scene under it.
+    const probe = resolvePlan(RAISED.replace('"Gable room"', '"Probe"')).ir!;
+    memoScene(probe, {});
+    const on = compile(GABLE, ON);
+    expect(tableNodes(on.scene!).length).toBeGreaterThan(0);
+    const kept = memoScene(resolvePlan(GABLE).ir!, {});
+    expect(kept.nodes.some((n) => n.layerName === WOFLV_TABLE_LAYER)).toBe(false);
+    const plain = compile(GABLE, { noCache: true }).scene!;
+    expect(kept.nodes).toEqual(plain.nodes);
+    expect([kept.width, kept.height]).toEqual([plain.width, plain.height]);
+    const warm = lint(GABLE);
+    clearCache();
+    expect(warm).toEqual(lint(GABLE));
+    clearCache();
+  });
+
+  it("the playground's cardless compile never draws it", async () => {
+    const { compileWithoutErrorCard } = await import("../src/compile-memo.js");
+    clearCache();
+    const cardless = compileWithoutErrorCard(GABLE, { overlays: ["woflv", "headroom"] });
+    expect(tableNodes(cardless.scene!)).toEqual([]);
+    expect(cardless.svg).toBe(compile(GABLE).svg);
+    clearCache();
+  });
+
+  it("`drawingOnly` draws no table, so none is printed: the drawing is the drawing without the option", () => {
+    for (const src of [GABLE, PAPER(TABLES(GABLE))]) {
+      const off = compile(src, { drawingOnly: true, noCache: true });
+      const on = compile(src, { ...ON, drawingOnly: true, noCache: true });
+      expect(on.svg).toBe(off.svg);
+      expect(on.diagnostics).toEqual(off.diagnostics);
+    }
+  });
+
+  it("with the headroom lines too: the lines, then the table, each as drawn alone", () => {
+    for (const src of [GABLE, PAPER(TABLES(GABLE))]) {
+      const both = compile(src, { overlays: ["headroom", "woflv"], noCache: true }).scene!;
+      const lines = compile(src, { overlays: ["headroom"], noCache: true }).scene!;
+      const table = compile(src, { ...ON, noCache: true }).scene!;
+      expect(both.nodes.slice(0, lines.nodes.length)).toEqual(lines.nodes);
+      expect(both.nodes.slice(lines.nodes.length)).toEqual(tableNodes(table));
+      expect(lines.nodes.some((n) => n.layerName === HEADROOM_LAYER)).toBe(true);
+      expect([both.width, both.height]).toEqual([table.width, table.height]);
+    }
+  });
+});
+
+suite("storeys", () => {
+  const TWO = `plan "Two" {
+  units mm
+  level 1 "Ground" height 1900 {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=hall at (-150,-150) size 5300x4800 label "Hall" uses hall
+    roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4 flat 2300
+  }
+  level 2 "Attic" slab 200 {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=attic at (-150,-150) size 5300x4800 label "Bedroom" uses bedroom
+    roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4 flat 2300
+  }
+}
+`;
+
+  it("each storey's page prints its own rooms, as describe() reports them per storey", () => {
+    const r = compile(TWO, ON);
+    const d = describe(TWO, { facts: ["woflv"] });
+    expect(r.pages!.map((p) => p.level)).toEqual([1, 2]);
+    for (const p of r.pages!) {
+      const f = d.levels!.find((l) => l.level === p.level)!.woflv!;
+      const texts = svgTexts(p.svg);
+      const room = f.rooms[0]!;
+      expect(texts[6]).toBe(p.level === 1 ? "Hall" : "Bedroom");
+      expect(texts.slice(7, 10)).toEqual(
+        [room.bands!.from_2_m2, room.bands!.from_1_to_2_m2, room.bands!.under_1_m2].map((x) => x.toFixed(2)),
+      );
+    }
+  });
+
+  it("no table where no room stands under a lining: the drawing is the drawing without the option", () => {
+    for (const file of ["examples/studio.arch", "examples/two-storey.arch"]) {
+      const src = readFileSync(join(ROOT, file), "utf8");
+      const off = compile(src, { noCache: true });
+      const on = compile(src, { ...ON, noCache: true });
+      expect(pagesOf(on).map((p) => p.svg)).toEqual(pagesOf(off).map((p) => p.svg));
+    }
+  });
+});
+
+suite("the CLI", () => {
+  it("`compile --overlay woflv` prints the table; without it the SVG has none", async () => {
+    const on = await runArch(["compile", "-", "--overlay", "woflv", "-o", "-"], { input: GABLE });
+    const off = await runArch(["compile", "-", "-o", "-"], { input: GABLE });
+    expect(on.status).toBe(0);
+    expect(svgTexts(on.stdout)).toContain("16.00");
+    expect(off.stdout).not.toContain(WOFLV_TABLE_LAYER);
+    expect(groups(on.stdout).get("A-WALL")).toBe(groups(off.stdout).get("A-WALL"));
+  });
+});
