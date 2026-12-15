@@ -1113,10 +1113,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "What an edit changes, before you keep it",
       annotations: { ...TOOL_ANNOTATIONS, title: "What an edit changes, before you keep it" },
       description:
-        "Compare a plan with an edit of it and report what the edit changes, before you write it anywhere: which top-level `let`s changed, every element that moved or resized and why (`why`, the chain back to the edited value), what held although something it depends on changed, and the diagnostics the edit broke or healed. Each changed room carries `area_m2` as { before, after, delta } (`before` absent for an added room, `after` for a removed one), and `net_area_m2` likewise where its net area can be computed on a side; `totals` gives the lowest storey's floor area (and net area where computable) when both sides resolve. Give exactly one of `against` (the plan before the edit; `source` is the plan after it) or `set` (`NAME=value`: `source` with one top-level `let` changed). `lock` names ids that must not change; the report gains `lock`, with `ok:false` when a locked element changed (`violations`) or a locked id names no element (`refused`). Returns the same JSON as the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, diagnostics: { broke, healed, unchanged_count }, keeps?, lock?, totals?, summary }. " +
+        "Compare a plan with an edit of it and report what the edit changes, before you write it anywhere: which top-level `let`s changed, every element that moved or resized and why (`why`, the chain back to the edited value), what held although something it depends on changed, and the diagnostics the edit broke or healed. Each changed room carries `area_m2` as { before, after, delta } (`before` absent for an added room, `after` for a removed one), and `net_area_m2` likewise when its net area can be computed on every side it is on; `totals` gives the lowest storey's floor area (and net area where computable) when both sides resolve and compare. Give exactly one of `against` (the plan before the edit; `source` is the plan after it) or `set` (`NAME=value`: `source` with one top-level `let` changed). `lock` names ids that must not change; the report gains `lock`, with `ok:false` when a locked element changed (`violations`) or a locked id cannot be checked (`refused`: it names no written id on the lowest storey). Returns the same JSON as the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, diagnostics: { broke, healed, unchanged_count }, keeps?, lock?, totals?, summary }. " +
         "Use it to check an edit before keeping it, with `lock` on what the brief says must stay; `describe` gives one plan's facts, and `validate` gates the result. " +
         'Example: { "source": "plan \\"Room\\" {\\n  let W = 4000\\n  room id=r1 at (0,0) size W x 3000 label \\"Room\\"\\n}", "set": "W=4500", "lock": ["r1"] }. ' +
-        'An edit that changes nothing is `ok:true` with empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors (`argument` \"set\" is `source` with the override applied). Nothing here reads files, so a plan that uses `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result, so change the plan or the call before calling again.',
+        'An edit that changes nothing is `ok:true` with empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors on the text of that argument. A `set` value that breaks a plan which resolves without it is `error_kind` \"arguments\", with `unresolved` [{ argument: \"set\", diagnostics }] whose errors carry no span (the edited text is not returned). With `set`, every `after` span in the report (`lock.violations[].after`) indexes into that edited text, not `source`. Nothing here reads files, so a plan that uses `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source: the plan after the edit, or the plan `set` edits."),
         against: z.string().optional().describe("ArchLang source of the plan before the edit. Give this OR `set`."),
@@ -1184,21 +1184,30 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const { ok, ...rest } = report;
       const fields = { ...(setField ? { set: setField } : {}), ...rest };
       if (ok) return json({ ok, ...fields });
-      // A side that does not resolve: its errors, with spans, named by the argument they index into.
-      // The report alone lists only what differs between the sides, so an error both share (a `set` on
-      // a plan that already fails, an `import` no side can read here) would otherwise go unsaid.
-      // With `set`, the before side is `source` itself and the after side is `source` with the override
-      // applied, named `set`: its spans index into that edited text, on the lines `source` has.
-      const unresolved = (
-        [
-          [against === undefined ? "source" : "against", before],
-          [against === undefined ? "set" : "source", after],
-        ] as const
-      ).flatMap(([argument, side]) => {
-        const errors = resolvePlan(side).diagnostics.filter((d) => d.severity === "error");
-        return errors.length > 0 ? [{ argument, diagnostics: toJson(side, errors) }] : [];
-      });
-      return failed("source", { ...fields, unresolved });
+      // A side that does not resolve: its errors, with spans, named by the argument whose text they index
+      // into. The report alone lists only what differs between the sides, so an error both share (an
+      // `import` no side can read here, a `set` on a plan that already fails) would otherwise go unsaid.
+      const errorsOf = (side: string) => resolvePlan(side).diagnostics.filter((d) => d.severity === "error");
+      if (against !== undefined) {
+        const unresolved = (
+          [
+            ["against", before],
+            ["source", after],
+          ] as const
+        ).flatMap(([argument, side]) => {
+          const errors = errorsOf(side);
+          return errors.length > 0 ? [{ argument, diagnostics: toJson(side, errors) }] : [];
+        });
+        return failed("source", { ...fields, unresolved });
+      }
+      // With `set`: a `source` that fails already is the plan's fault, reported on `source`'s own text.
+      const own = errorsOf(source);
+      if (own.length > 0)
+        return failed("source", { ...fields, unresolved: [{ argument: "source", diagnostics: toJson(source, own) }] });
+      // A `source` that resolves and fails only with the value set is the call's: the edited text is not
+      // returned, so its errors carry no span or fix that would point into a text the caller lacks.
+      const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
+      return failed("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
     }),
   );
 }

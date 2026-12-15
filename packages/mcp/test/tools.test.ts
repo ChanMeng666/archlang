@@ -1516,6 +1516,9 @@ describe("impact tool (AF25)", () => {
     const refused = await call(client, "impact", { source: WIDE, set: "X=4500" });
     expect(codes(refused)).toEqual(["E_SET_OVERRIDE"]);
     expect(typeof refused.error).toBe("string");
+    // A lock id is taken whole, never split on a comma as the CLI's `--lock a,b` text is.
+    const comma = await call(client, "impact", { source: WIDE, against: WIDE, lock: ["d1,r1"] });
+    expect((comma.lock as { locked: string[] }).locked).toEqual(["d1,r1"]);
     const broken = 'plan "B" {\n  room at (0,0) size 4000x\n}\n';
     const before = await call(client, "impact", { source: WIDE, against: broken });
     expect(before).toMatchObject({ ok: false, error_kind: "source", argument: "against" });
@@ -1545,14 +1548,19 @@ describe("impact tool (AF25)", () => {
     const failing = 'plan "A" {\n  let W = 4000\n  room at (0,0) size W x 0\n}\n';
     const out = await call(client, "impact", { source: failing, set: "W=4500" });
     expect(out).toMatchObject({ ok: false, error_kind: "source", diagnostics: { broke: [], unchanged_count: 1 } });
-    const sides = (out.unresolved as Array<{ argument: string; diagnostics: Array<{ code: string }> }>).map((u) => [
-      u.argument,
-      u.diagnostics.map((d) => d.code),
-    ]);
-    expect(sides).toEqual([
-      ["source", ["E_ROOM_SIZE"]],
-      ["set", ["E_ROOM_SIZE"]],
-    ]);
+    // Reported once, on `source`'s own text: the span indexes into what the caller holds.
+    const own = (out.unresolved as Array<{ argument: string; diagnostics: Array<{ code: string; span: number[] }> }>)!;
+    expect(own.map((u) => [u.argument, u.diagnostics.map((d) => d.code)])).toEqual([["source", ["E_ROOM_SIZE"]]]);
+    const span = own[0]!.diagnostics[0]!.span;
+    expect(failing.slice(span[0], span[1])).toContain("room");
+    // A value that breaks a plan which resolves without it is the call's fault, with no span into the
+    // edited text the caller does not have.
+    const zero = await call(client, "impact", { source: WIDE, set: "W=0" });
+    expect(zero).toMatchObject({ ok: false, error_kind: "arguments" });
+    const set = zero.unresolved as Array<{ argument: string; diagnostics: Array<Record<string, unknown>> }>;
+    expect(set.map((u) => u.argument)).toEqual(["set"]);
+    expect(set[0]!.diagnostics.length).toBeGreaterThan(0);
+    for (const d of set[0]!.diagnostics) expect(Object.keys(d).sort()).toEqual(["code", "message", "severity"]);
     // Nothing reads files here: a plan that imports does not resolve, and says why.
     const imports = readFileSync(join(REPO, "examples", "imports.arch"), "utf8");
     const imp = await call(client, "impact", { source: imports, against: imports });
