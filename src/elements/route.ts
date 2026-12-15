@@ -203,7 +203,7 @@ export function* routeLabelPlaces(r: RRoute, sizes: RenderSizes): Generator<Extr
  * reads (`side` 1) or below (-1); centred on the line's middle (`end` 0), or with its ink starting
  * {@link LABEL_CLEAR} past `a` (-1) or ending as far short of `b` (1).
  */
-function labelPrim(
+export function labelPrim(
   value: string,
   a: Point,
   b: Point,

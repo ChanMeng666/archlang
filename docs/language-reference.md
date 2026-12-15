@@ -2856,7 +2856,9 @@ under them. They are data for downstream readers (clear height, the 3D preview),
 `resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
 same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
-bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)):
+bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
+which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)). The
+clauses:
 
 ```
 roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
@@ -5059,11 +5061,20 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   `data-span="start:end"` attribute so tooling can map a clicked element back to its
   source. **Default output is byte-identical** without it (see
   [ADR 0007](adr/0007-opt-in-source-annotation.md)).
-- `overlays` — opt-in diagnostic overlays drawn on top of the plan. Currently only
-  `["circulation"]` (the entrance→room walks, bottleneck markers, and key routes from
-  the [circulation](#circulation) model — [ADR 0008](adr/0008-circulation-as-facts.md));
-  also via `archlang compile --overlay circulation`. Default output is **byte-identical**
-  without it, so shipped SVGs stay clean.
+- `overlays` — opt-in overlays drawn on top of the plan. `["circulation"]` draws the
+  entrance→room walks, bottleneck markers, and key routes from
+  the [circulation](#circulation) model ([ADR 0008](adr/0008-circulation-as-facts.md));
+  also via `archlang compile --overlay circulation`. `["headroom"]` draws the clear-height lines
+  under a declared roof lining on each storey's page: where the clear height crosses 1.00 m and
+  2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
+  planes**). Each is a thin short-dashed line, labelled with its height beside it ("1.00 m", with the
+  plan's decimal mark), apart from the eaves line's longer dashes; a line too short for its label,
+  or with no clear place for it inside its room, is drawn without one. In DXF the lines and labels
+  sit on the layer `A-CLNG-HGHT` in the `HIDDEN` linetype. Nothing else on the page moves, and
+  `describe()` and `lint()` never learn the option. More than 10,000 lines in one plan is
+  [`E_DRAWING_LIMIT`](error-codes.md#e_drawing_limit). Also via
+  `archlang compile --overlay headroom`. Default output is **byte-identical** without either,
+  so shipped SVGs stay clean.
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and

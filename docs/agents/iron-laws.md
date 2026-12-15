@@ -116,6 +116,7 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   Both are off by default, preserving the existing bytes. With either option on, only the selected
   contours, their labels and the selected schedule cells may change. Everything else stays
   byte-identical. Drawing options never change analytical facts. Sections, elevations, roof views and 3D meshes stay downstream.
+  The contours are `overlays: ["headroom"]`, held by `test/headroom-drawing.test.ts`.
 - **Generators**: derive templates from `KEYWORDS`/`RULES`/`buildManifest()`, and give each generator a
   guard that fails when a source-of-truth entry has no rendering.
 - **The byte-identity law's proof** is a SHA-256 sweep whose payload is SVG + `describe()` + `lint()`

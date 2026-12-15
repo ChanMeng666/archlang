@@ -116,7 +116,7 @@ export interface Args {
   scale?: number;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
-  /** `--overlay <name>`: draw an opt-in diagnostic overlay (currently `circulation`). */
+  /** `--overlay <name>`: draw an opt-in overlay (`circulation`, or `headroom`: RM9.74's lines). */
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;

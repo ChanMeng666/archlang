@@ -1274,7 +1274,9 @@ adds `headroom`: per storey (the top-level object is the lowest storey's, and ea
 carries its own), every room in source order measured under the declared roof lining of that storey
 (`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
 [language reference](language-reference.md)). Opt-in like `stairs`; without `--facts` the key is
-absent and every other byte of the summary is unchanged. It draws nothing. Like every storey fact it
+absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
+`--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
+storey's plan, labelled, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
 The clear height at a point is the lining's height there, vertical and above the storey's own

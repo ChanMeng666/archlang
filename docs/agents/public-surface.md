@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 696 exports (236 values, 460 types), 448 flagged (76 values).
+Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1025,7 +1025,7 @@ Totals: 696 exports (236 values, 460 types), 448 flagged (76 values).
 | `RenderPass` | type | none |
 | `RenderSizes` | type | none |
 | `Scene` | type | `packages/mcp`, `playground`, `scripts`, `src/cli`, `test` |
-| `SceneNode` | type | `src/cli` |
+| `SceneNode` | type | `src/cli`, `test` |
 | `ScenePart` | type | none |
 | `ScenePrim` | type | `test` |
 | `SceneSheet` | type | none |
@@ -1178,7 +1178,7 @@ Totals: 696 exports (236 values, 460 types), 448 flagged (76 values).
 | `CompileError` | type | none |
 | `CompileOptions` | type | `playground`, `test` |
 | `CompilePage` | type | none |
-| `CompileResult` | type | none |
+| `CompileResult` | type | `test` |
 | `CompileWarning` | type | none |
 
 ## `src/unified-diff.ts`

@@ -17,8 +17,9 @@ const CACHE_MAX = 64;
 
 /**
  * `compile()` without the error card (card 3.19): `opts.onError` is ignored, so a plan with an
- * error has `svg === ""`; every other field, and every result of a plan without an error, is
- * `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
+ * error has `svg === ""`; and without the headroom lines (RM9.74): a `"headroom"` overlay is dropped,
+ * as no page of the playground asks for it. Every other field, and every result of a plan without an
+ * error or that overlay, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
@@ -28,7 +29,10 @@ const CACHE_MAX = 64;
  * @internal
  */
 export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
-  const cardless = opts.onError === undefined ? opts : { ...opts, onError: undefined };
+  const cardless =
+    opts.onError === undefined && !opts.overlays?.includes("headroom")
+      ? opts
+      : { ...opts, onError: undefined, overlays: opts.overlays?.filter((o) => o !== "headroom") };
   return memoised(source, cardless, compileUncachedWithoutErrorCard);
 }
 

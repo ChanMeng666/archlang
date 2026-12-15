@@ -67,6 +67,7 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { ROUTE_STYLES } from "../elements/route.js";
+import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
 import { minorArcDegrees } from "../geometry.js";
 import {
@@ -692,6 +693,13 @@ const ROUTE_DXF_LAYERS: DxfLayer[] = ROUTE_KINDS.map((k) => ({
   ...(ROUTE_STYLES[k].dashed ? { ltype: "DASHED" } : {}),
 }));
 
+/**
+ * The headroom lines' layer (RM9.74, `overlays: ["headroom"]`), declared only on a drawing that draws
+ * them, so every other DXF is byte-identical: the `extraThin` pen and the `HIDDEN` linetype its lines
+ * are drawn in; grey, as the eaves outline on `A-ROOF` and the other annotation.
+ */
+const HEADROOM_DXF_LAYER: DxfLayer = { name: HEADROOM_LAYER, color: 8, pen: "extraThin", ltype: "HIDDEN" };
+
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
  *  layers, the railing layer and any `V-` view layer only when an entity actually references it (see
  *  {@link VIEW_LAYER_STYLES}). */
@@ -704,6 +712,7 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
   const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
   const routes = ROUTE_DXF_LAYERS.filter((l) => used.has(l.name));
+  const headroom = used.has(HEADROOM_LAYER) ? [HEADROOM_DXF_LAYER] : [];
   return [
     ...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []),
     extr!,
@@ -712,6 +721,7 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
     ...rest,
     ...rail,
     ...routes,
+    ...headroom,
     ...extra,
   ];
 }

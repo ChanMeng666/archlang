@@ -17,7 +17,7 @@
 
 import { parse } from "./parser.js";
 import { drawnView, lineWeightOutOfRange, resolveAll } from "./ir.js";
-import type { PlanResolution } from "./ir.js";
+import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
 import { levelCaptions } from "./describe.js";
 import { buildingArrivals } from "./describe/verticals.js";
@@ -44,7 +44,7 @@ import type { Runtime } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
 import { link } from "./import.js";
 import type { Scene } from "./scene.js";
-import type { Diagnostic } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
 import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
@@ -130,8 +130,20 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
 }
 
 /**
+ * A layer drawn over each storey once it is drawn (RM9.74: the opt-in headroom lines,
+ * `src/overlays/headroom.ts`). Handed every storey before any is drawn, it returns the drawing-budget
+ * error the layer is past, or what draws it on storey `i`'s Scene (appended after every node, so the
+ * Scene `lint()` reads, offered before it draws, never holds it). `compileUncached` alone hands one,
+ * so the playground's compiler chunk (`src/compile-path.ts`) does not carry the layer.
+ */
+export type StoreyLayer = (
+  storeys: readonly { ir: ResolvedPlan; level?: number }[],
+  span: Span | undefined,
+) => Diagnostic | ((i: number, scene: Scene) => void);
+
+/**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
- * (see {@link compileWork}). `opts.onError` is not read here: a plan with an error has
+ * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -141,6 +153,7 @@ export function compileUncachedWithoutErrorCard(
   source: string,
   opts: CompileOptions,
   work?: CompileWork,
+  layer?: StoreyLayer,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -172,12 +185,18 @@ export function compileUncachedWithoutErrorCard(
   if (pen) all.push(pen);
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
+  let draw: ((i: number, scene: Scene) => void) | undefined;
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !all.some((d) => d.severity === "error")) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan);
     if (over) all.push(over);
+    else if (layer) {
+      const drawn = layer(storeys, plan.headerSpan);
+      if (typeof drawn === "function") draw = drawn;
+      else all.push(drawn);
+    }
   }
   // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
   let diagnostics = capDiagnostics(all, source.length);
@@ -221,6 +240,7 @@ export function compileUncachedWithoutErrorCard(
         drawStorey(l.level);
         const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
+        draw?.(i, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderSvg(s, opts), scene: s };
       });
       scene = pages[0]!.scene;
@@ -229,6 +249,7 @@ export function compileUncachedWithoutErrorCard(
       scene = drawScene(resolved.ir, opts, runtime, work);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
+      draw?.(0, scene);
       svg = renderSvg(scene, opts);
     }
   });
