@@ -150,7 +150,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
       if ((SPEC_CLI_ROWS as readonly string[]).includes(name)) {
         expect(loop, name).toContain(`\narch ${name}  # ${brief}\n`);
       } else if (name === "suggest") {
-        expect(loop).toContain("`suggest` (`arch suggest --json`, or the MCP tool)");
+        expect(loop).toContain("`arch suggest` (or the MCP tool)");
       } else {
         expect(also, name).toContain(`\`${name}\``);
         // The CLI entry itself, holding the summary the spec no longer prints.

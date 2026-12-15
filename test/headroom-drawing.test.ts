@@ -1,24 +1,36 @@
 /**
- * The headroom lines on the floor plan (card RM9.74, owner ruling RM-D188): `compile(src, { overlays: ["headroom"] })`
- * and `archlang compile --overlay headroom` draw, on each storey's page, the lines `describe --facts headroom`
- * reports (`src/overlays/headroom.ts`), each labelled with its clear height.
+ * The headroom lines on the floor plan (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242):
+ * `compile(src, { overlays: ["headroom"] })` and `archlang compile --overlay headroom` draw, on each storey's page,
+ * the lines `describe --facts headroom` reports (`src/overlays/headroom.ts`), each labelled with its clear height.
  *
  * Held here:
  *   - the design's 6 m × 4 m renovation pair (`test/fixtures/roof-planes/gable-room.arch`, and raised 0.50 m),
  *     read back from the SVG, the DXF and the PDF, on a plan without paper and on A4 at 1:50: the 1.00 m and 2.00 m
- *     lines at 0.50/1.50 m in from each inner face before and the 2.00 m line alone at 1.00 m after, their pen, dash,
- *     layer and linetype, their labels, and their distinction from the eaves outline;
+ *     lines at 0.50/1.50 m in from each inner face before and the 2.00 m line alone at 1.00 m after, their pen, dash
+ *     (1.00 m chain, 2.00 m short dashes: told apart without a label), layer and linetype, their labels, and their
+ *     distinction from the eaves outline;
+ *   - RM-D241, the content unchanged: with the option ON the drawn content is the content without it plus the
+ *     headroom lines and labels; only the containers' bookkeeping moves. The DXF, handles included, differs only in
+ *     `$HANDSEED`, the LAYER table's count and the new rows (its entities and its layer row, numbered after every
+ *     other handle); the PDF's page operators are the operators without it plus the headroom run after everything
+ *     else, and its other objects differ only in the font subset (the font file, the `/W` widths, the ToUnicode map)
+ *     and the cross-reference offsets;
  *   - the drawing law with the option ON, over every row of the headroom byte law (`test/helpers/headroom-law.ts`:
  *     every example, the roof-plane fixtures, the lining plans): each page's Scene is the Scene without it plus
  *     headroom nodes at its end, every other Scene field equal; the SVG with the `A-CLNG-HGHT` group cut out is the
- *     SVG without it, byte for byte; the DXF's entities less those on the layer are the DXF's without it; and
+ *     SVG without it, byte for byte; the diagnostics are those without it plus `W_HEADROOM_NOT_DRAWN` alone; and
  *     `describe()`/`lint()` take no such option (the Scene `lint()` reads is the one offered before the lines);
+ *   - RM-D242: a room the measurement leaves out is named by one `W_HEADROOM_NOT_DRAWN`, with its id, the reason and
+ *     its span, only with the option on;
+ *   - where a label goes when its first place is blocked by text, a wall band, the room's edge, a furniture symbol or
+ *     another headroom line, and no label rather than one beside the wrong line;
  *   - the drawn lines are describe's lines (one measurement, one storey cap), on every storey of a two-storey plan;
  *   - every drawn point inside a room of the drawing, the page size unchanged; the budget counted (one stroke and at
  *     most one label per line);
  *   - a placed import under every D4 frame: the lines carried by the frame;
  *   - the line budget refusing an adversarial roof × rooms plan with `E_DRAWING_LIMIT`, which the same plan without
- *     the overlay does not raise;
+ *     the overlay does not raise; and the lines joining the drawing budget's estimate, a plan just under it refused
+ *     with the overlay;
  *   - the CLI flag.
  * The option OFF is the existing laws: `test/headroom-byte-identity.test.ts` (58 rows, measured before RM9.73) and
  * `test/height-byte-identity.test.ts`, which this change does not touch.
@@ -44,6 +56,10 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { HEADROOM_LAYER, MAX_HEADROOM_LINES } from "../src/overlays/headroom.js";
+import { labelPrim } from "../src/elements/route.js";
+import { drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.js";
+import { drawnView } from "../src/ir.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { ROOF_LAYER } from "../src/elements/roof.js";
 import { memoScene } from "../src/scene-memo.js";
 import { weightWidth } from "../src/scene.js";
@@ -94,13 +110,27 @@ function svgLines(svg: string): string[] {
     });
 }
 
+/** A DXF's records: each group-0 code and the pairs after it, as `[code, value]`. */
+function dxfRecords(dxf: string): string[][][] {
+  const lines = dxf.split("\n");
+  const out: string[][][] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    if (lines[i] === "0") out.push([]);
+    out[out.length - 1]?.push([lines[i]!, lines[i + 1]!]);
+  }
+  return out;
+}
+const groupAt = (r: string[][], code: string): string | undefined => r.find(([c]) => c === code)?.[1];
+
 suite("the 6 m × 4 m renovation pair, read back from the SVG", () => {
   it("existing: the 1.00 m lines 0.50 m and the 2.00 m lines 1.50 m in from each inner face, each labelled", () => {
     const { svg, scene } = pagesOf(compile(GABLE, { ...ON, noCache: true }))[0]!;
-    const dash = `${fmt2(scene.sizes.thin * 3)} ${fmt2(scene.sizes.thin * 3)}`;
+    const u = scene.sizes.thin;
+    const chain = [12 * u, 3 * u, 3 * u, 3 * u].map(fmt2).join(" ");
+    const dash = [3 * u, 3 * u].map(fmt2).join(" ");
     expect(svgLines(svg)).toEqual([
-      `500,0-500,4000 dash ${dash}`,
-      `5500,0-5500,4000 dash ${dash}`,
+      `500,0-500,4000 dash ${chain}`,
+      `5500,0-5500,4000 dash ${chain}`,
       `1500,0-1500,4000 dash ${dash}`,
       `4500,0-4500,4000 dash ${dash}`,
     ]);
@@ -130,26 +160,39 @@ suite("the 6 m × 4 m renovation pair, read back from the SVG", () => {
     });
   });
 
-  it("at print scale (A4, 1:50): a 0.13 mm pen, 0.54 mm dashes and 2.5 mm text; the eaves line stays thin and long-dashed", () => {
+  it("at print scale (A4, 1:50): a 0.13 mm pen, 1.00 m in chain (2.16/0.54 mm), 2.00 m in 0.54 mm dashes, 2.5 mm text; the eaves line stays thin and long-dashed", () => {
     for (const src of [GABLE, RAISED]) {
       const { svg, scene } = pagesOf(compile(PAPER(src), { ...ON, noCache: true }))[0]!;
       const denom = scene.sheet!.denom;
       expect(denom).toBe(50);
-      for (const { node } of linesOf(scene)) {
+      const lines = linesOf(scene);
+      const labels = labelsOf(scene).map((l) => l.prim.value);
+      expect(labels).toHaveLength(lines.length);
+      lines.forEach(({ node }, i) => {
         expect(node.lineWeight).toBe("extraThin");
-        expect(node.lineType).toBe("hidden");
+        // Unlabelled, a line still says its height by its dash: chain at 1.00 m, short dashes at 2.00 m.
+        expect(node.lineType).toBe(labels[i] === "1.00 m" ? "center" : "hidden");
         expect(node.paint.width! / denom).toBeCloseTo(0.13, 10);
-        expect(node.paint.dash).toHaveLength(2);
-        for (const d of node.paint.dash!) expect(d / denom).toBeCloseTo(0.54, 10);
-      }
+        if (node.lineType === "hidden") {
+          expect(node.paint.dash).toHaveLength(2);
+          for (const d of node.paint.dash!) expect(d / denom).toBeCloseTo(0.54, 10);
+        } else expect(node.paint.dash).toBeUndefined();
+      });
       for (const { prim } of labelsOf(scene)) expect(prim.size / denom).toBeCloseTo(2.5, 10);
       // The eaves outline: another pen, another dash, another layer.
       const eaves = scene.nodes.find((n) => n.layerName === ROOF_LAYER)!;
       expect([eaves.lineWeight, eaves.lineType]).toEqual(["thin", "dashed"]);
-      expect(eaves.paint.dash).not.toEqual(linesOf(scene)[0]!.node.paint.dash);
-      expect(eaves.paint.stroke).not.toBe(linesOf(scene)[0]!.node.paint.stroke);
+      for (const { node } of lines) {
+        expect(eaves.lineType).not.toBe(node.lineType);
+        expect(eaves.paint.dash).not.toEqual(node.paint.dash);
+        expect(eaves.paint.stroke).not.toBe(node.paint.stroke);
+      }
       // The SVG draws what the Scene says, and the page is the page without the lines.
-      expect(svgLines(svg)[0]).toContain(`dash ${0.54 * denom} ${0.54 * denom}`);
+      const two = `dash ${0.54 * denom} ${0.54 * denom}`;
+      const one = `dash ${2.16 * denom} ${0.54 * denom} ${0.54 * denom} ${0.54 * denom}`;
+      expect(svgLines(svg).map((l) => l.slice(l.indexOf("dash")))).toEqual(
+        labels.map((v) => (v === "1.00 m" ? one : two)),
+      );
       expect(withoutHeadroomGroup(svg)).toBe(compile(PAPER(src), { noCache: true }).svg);
     }
   });
@@ -166,13 +209,13 @@ suite("the pair read back from the DXF", () => {
     ["existing", GABLE, ["500", "5500", "1500", "4500"], ["1.00 m", "1.00 m", "2.00 m", "2.00 m"]],
     ["raised", RAISED, ["1000", "5000"], ["2.00 m", "2.00 m"]],
   ] as const) {
-    it(`${name}: LINEs on ${HEADROOM_LAYER} in HIDDEN, y flipped, a TEXT label each; the layer declared once, HIDDEN`, () => {
+    it(`${name}: LINEs on ${HEADROOM_LAYER}, 1.00 m in CENTER and 2.00 m in HIDDEN, y flipped, a TEXT label each; the layer declared once, HIDDEN`, () => {
       const dxf = toDxf(compile(PAPER(src), { ...ON, noCache: true }).scene!);
       const on = dxfEntities(dxf).filter((e) => e.layer === HEADROOM_LAYER);
       const lines = on.filter((e) => e.type === "LINE");
       const v = (e: (typeof on)[number], c: number) => e.body.find(([k]) => k === c)?.[1];
       expect(lines.map((e) => [v(e, 6), v(e, 10), v(e, 20), v(e, 11), v(e, 21)])).toEqual(
-        xs.map((x) => ["HIDDEN", x, "0", x, "-4000"]),
+        xs.map((x, i) => [labels[i] === "1.00 m" ? "CENTER" : "HIDDEN", x, "0", x, "-4000"]),
       );
       expect(on.filter((e) => e.type === "TEXT").map((e) => v(e, 1))).toEqual(labels);
       const row = dxfTableRows(dxf, "LAYER").filter((r) => groupOf(r, 2) === HEADROOM_LAYER);
@@ -182,13 +225,43 @@ suite("the pair read back from the DXF", () => {
     });
   }
 
-  it("without the option the DXF declares no such layer, and with it nothing else in the DXF moves", () => {
-    for (const src of [GABLE, RAISED, PAPER(GABLE)]) {
+  it("RM-D241, handles included: only $HANDSEED, the LAYER count and the new rows differ; the new rows are numbered after every other handle", () => {
+    // An area note too (`label "36.0 m²"`), the one entity numbered after the layers without the option.
+    const NOTE = GABLE.replace('label "Attic"', 'label "36.0 m²"');
+    for (const src of [GABLE, RAISED, PAPER(GABLE), NOTE, PAPER(NOTE)]) {
       const off = toDxf(compile(src, { noCache: true }).scene!);
       const on = toDxf(compile(src, { ...ON, noCache: true }).scene!);
       expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
-      expect(dxfDeclaredLayers(on).filter((l) => l !== HEADROOM_LAYER)).toEqual(dxfDeclaredLayers(off));
-      expect(dxfEntities(on).filter((e) => e.layer !== HEADROOM_LAYER)).toEqual(dxfEntities(off));
+      const added = (r: string[][]) =>
+        groupAt(r, "8") === HEADROOM_LAYER || (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER);
+      const rows = dxfRecords(on);
+      const kept = rows.filter((r) => !added(r));
+      const fresh = rows.filter(added);
+      expect(fresh.length).toBeGreaterThan(2);
+      // Every other record, byte for byte, but the seed and the count.
+      const seedText = (dxf: string) => {
+        const lines = dxf.split("\n");
+        return lines[lines.indexOf("$HANDSEED") + 2]!;
+      };
+      const seed = (dxf: string) => parseInt(seedText(dxf), 16);
+      const layerCount = (r: string[][][]) => {
+        const head = r.find((x) => groupAt(x, "0") === "TABLE" && groupAt(x, "2") === "LAYER")!;
+        return Number(groupAt(head, "70"));
+      };
+      expect(layerCount(rows)).toBe(layerCount(dxfRecords(off)) + 1);
+      const flat = (r: string[][][]) => r.flat().map(([c, v]) => `${c}\n${v}`);
+      const a = flat(kept);
+      const b = flat(dxfRecords(off));
+      expect(a.length).toBe(b.length);
+      const moved = a.flatMap((x, i) => (x === b[i] ? [] : [`${b[i]!.split("\n")[1]} -> ${x.split("\n")[1]}`]));
+      expect(moved).toEqual([
+        `${seedText(off)} -> ${seedText(on)}`,
+        `${layerCount(dxfRecords(off))} -> ${layerCount(rows)}`,
+      ]);
+      // The new rows take the handles from the old seed on, one each, none reused.
+      const handles = fresh.map((r) => parseInt(groupAt(r, "5")!, 16)).sort((x, y) => x - y);
+      expect(handles).toEqual(handles.map((_, i) => seed(off) + i));
+      expect(seed(on)).toBe(seed(off) + fresh.length);
     }
   });
 });
@@ -221,30 +294,85 @@ function pageOps(pdf: Uint8Array): string {
   throw new Error("no page content stream found in the PDF");
 }
 
+/** A PDF's objects by number and its cross-reference section, sliced by index (no regex over the bytes). */
+function pdfObjects(pdf: Uint8Array): { objs: Map<number, string>; xref: string } {
+  const t = Buffer.from(pdf).toString("latin1");
+  const objs = new Map<number, string>();
+  let end = 0;
+  for (let at = t.indexOf(" 0 obj\n"); at >= 0; at = t.indexOf(" 0 obj\n", end)) {
+    const n = Number(t.slice(t.lastIndexOf("\n", at) + 1, at));
+    end = t.indexOf("endobj", at);
+    objs.set(n, t.slice(at, end));
+  }
+  return { objs, xref: t.slice(t.indexOf("\nxref\n", end)) };
+}
+
+/** `obj` without its `/W [ … ]` widths array (brackets nest one level: `/W [0 [w w] 5 [w]]`). */
+function withoutWidths(obj: string): string {
+  const at = obj.indexOf("/W [");
+  if (at < 0) return obj;
+  let depth = 0;
+  let i = at + 3;
+  for (; i < obj.length; i++) {
+    if (obj[i] === "[") depth++;
+    else if (obj[i] === "]" && --depth === 0) break;
+  }
+  return obj.slice(0, at) + obj.slice(i + 1);
+}
+
+/** The object number `key N 0 R` names in any object, or undefined. */
+function referenced(objs: Map<number, string>, key: string): number | undefined {
+  for (const o of objs.values()) {
+    const at = o.indexOf(`${key} `);
+    if (at >= 0) return Number(o.slice(at + key.length + 1, o.indexOf(" ", at + key.length + 1)));
+  }
+  return undefined;
+}
+
 suite("the pair read back from the PDF", () => {
   it.skipIf(!HAS_PDFKIT && !process.env.CI)(
-    "each line stroked with its dash, in plan millimetres; outside the lines and labels only the font subset's glyph numbers move",
+    "RM-D241: the page's operators are those without the option plus the headroom run after everything else; the other objects differ only in the font subset and the offsets",
     async () => {
       if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
       const { toPdf } = await import("../src/export/pdf.js");
+      const num = (x: number) => String(Number(x.toFixed(6)));
       for (const [src, xs] of [
+        [GABLE, [500, 5500, 1500, 4500]],
         [PAPER(GABLE), [500, 5500, 1500, 4500]],
         [PAPER(RAISED), [1000, 5000]],
       ] as const) {
         const scene = compile(src, { ...ON, noCache: true }).scene!;
-        const on = pageOps(await toPdf(scene));
-        const off = pageOps(await toPdf(compile(src, { noCache: true }).scene!));
-        const d = scene.sizes.thin * 3;
-        for (const x of xs) expect(on).toContain(`${x} 0 m\n${x} 4000 l\n`);
-        expect(on.split(`[${d} ${d}] 0 d\n`).length - 1).toBe(xs.length);
-        // The headroom ops are one run inserted into the stream; the rest is the stream without them, but for
-        // the subset glyph numbers of text drawn after them (the new labels' characters join the subset first).
-        let i = 0;
-        while (i < off.length && on[i] === off[i]) i++;
-        const tail = on.slice(i + on.length - off.length);
-        const glyphless = (s: string) => s.replace(/\[<[0-9a-f]+> [^\]]*\] TJ/g, "TJ");
-        expect(glyphless(tail)).toBe(glyphless(off.slice(i)));
-        expect(on.slice(0, i)).toBe(off.slice(0, i));
+        const onPdf = await toPdf(scene);
+        const offPdf = await toPdf(compile(src, { noCache: true }).scene!);
+        const on = pageOps(onPdf);
+        const off = pageOps(offPdf);
+        // Drawn content: every operator without the option, in order, then the headroom run, then the closing restore.
+        expect(off.endsWith("Q\n")).toBe(true);
+        expect(on.endsWith("Q\n")).toBe(true);
+        expect(on.startsWith(off.slice(0, -2))).toBe(true);
+        const run = on.slice(off.length - 2, -2);
+        for (const x of xs) expect(run).toContain(`${x} 0 m\n${x} 4000 l\n`);
+        const u = scene.sizes.thin;
+        const ones = labelsOf(scene).filter((l) => l.prim.value === "1.00 m").length;
+        expect(run.split(`[${num(12 * u)} ${num(3 * u)} ${num(3 * u)} ${num(3 * u)}] 0 d\n`).length - 1).toBe(ones);
+        expect(run.split(`[${num(3 * u)} ${num(3 * u)}] 0 d\n`).length - 1).toBe(xs.length - ones);
+        // Bookkeeping: the content stream, the font file, the widths and the ToUnicode map may move; nothing else.
+        const a = pdfObjects(onPdf);
+        const b = pdfObjects(offPdf);
+        expect([...a.objs.keys()]).toEqual([...b.objs.keys()]);
+        const free = new Set(["/Contents", "/FontFile2", "/ToUnicode"].map((k) => referenced(a.objs, k)));
+        expect(free.has(undefined)).toBe(false);
+        const moved = [...a.objs.keys()].filter((n) => a.objs.get(n) !== b.objs.get(n) && !free.has(n));
+        for (const n of moved) {
+          expect(a.objs.get(n)).toContain("/Subtype /CIDFontType2");
+          expect(withoutWidths(a.objs.get(n)!)).toBe(withoutWidths(b.objs.get(n)!));
+        }
+        const offsets = (x: string) =>
+          x
+            .split("\n")
+            .map((l) => (/^\d{10} 00000 n $/.test(l) || /^\d+$/.test(l) ? "#" : l))
+            .join("\n");
+        expect(offsets(a.xref)).toBe(offsets(b.xref));
       }
     },
     30_000,
@@ -258,7 +386,8 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
       const opts = world ? { world, noCache: true } : { noCache: true };
       const off = compile(row.src, opts);
       const on = compile(row.src, { ...opts, ...ON });
-      expect(on.diagnostics).toEqual(off.diagnostics);
+      // The one diagnostic the option adds (RM-D242); every other is the plan's own.
+      expect(on.diagnostics.filter((d) => d.code !== "W_HEADROOM_NOT_DRAWN")).toEqual(off.diagnostics);
       if (off.errors.length > 0) return;
       const a = pagesOf(on);
       const b = pagesOf(off);
@@ -393,6 +522,140 @@ suite("one measurement: the drawn lines are describe's", () => {
   });
 });
 
+suite("RM-D242: a room left out is named, only with the option", () => {
+  const SHELL = "  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }\n";
+  const ROOF = "  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500\n";
+  const plan = (body: string) => `plan "Left out" {\n  units mm\n${body}}\n`;
+  const warned = (src: string) =>
+    compile(src, { ...ON, noCache: true }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN");
+
+  it("a round room under the lining: one warning naming the room, the reason, its id in the hint and its span; none without the option", () => {
+    const room = "  room id=tub circle at (3000,2000) radius 1000\n";
+    const src = plan(SHELL + room + ROOF);
+    const w = warned(src);
+    expect(w).toHaveLength(1);
+    expect(w[0]!.severity).toBe("warning");
+    // Named as the plan names it (PS2.29: a message never quotes an id); the id and the reason ride the hint.
+    expect(w[0]!.message).not.toContain("tub");
+    expect(w[0]!.message).toMatch(/^The headroom is not drawn in the room\b.*: it is round/);
+    expect(w[0]!.hints).toEqual([
+      'The room is `tub`; `describe --facts headroom` reports it with `omitted: "curved-room"`.',
+    ]);
+    expect(src.slice(w[0]!.span!.start, w[0]!.span!.end)).toBe(room.trim());
+    expect(compile(src, { noCache: true }).diagnostics.some((d) => d.code === "W_HEADROOM_NOT_DRAWN")).toBe(false);
+    // describe() reports the same room as omitted, and neither it nor lint() learns the warning.
+    expect(describe(src, { facts: ["headroom"] }).headroom!.rooms).toEqual([{ id: "tub", omitted: "curved-room" }]);
+    expect(lint(src).some((d) => d.code === "W_HEADROOM_NOT_DRAWN")).toBe(false);
+  });
+
+  it("a curved wall over two rooms: one warning each, the reason named", () => {
+    const src = plan(
+      SHELL +
+        "  wall id=p partition thickness 100 { (-50,2000) (2000,2000) arc (4000,2000) radius 1500 (6050,2000) }\n" +
+        '  room id=a at (-100,-100) size 6200x2100 label "North"\n  room id=b at (-100,2000) size 6200x2100 label "South"\n' +
+        ROOF,
+    );
+    const w = warned(src);
+    expect(w.map((d) => d.message.slice(0, d.message.indexOf(":")))).toEqual([
+      'The headroom is not drawn in room "North"',
+      'The headroom is not drawn in room "South"',
+    ]);
+    for (const d of w) expect(d.message).toContain("curved wall");
+    expect(w.map((d) => d.hints![0]!.slice(0, d.hints![0]!.indexOf(";")))).toEqual([
+      "The room is `a`",
+      "The room is `b`",
+    ]);
+    for (const d of w) expect(d.hints![0]).toContain('`omitted: "curved-wall"`');
+  });
+
+  it("quiet where nothing is left out: a room with no lining over it, a round room with no roof, the gable", () => {
+    expect(warned(plan(SHELL + "  room id=hall at (-100,-100) size 6200x4200\n"))).toEqual([]);
+    expect(warned(plan("  room id=tub circle at (3000,2000) radius 1000\n"))).toEqual([]);
+    expect(warned(GABLE)).toEqual([]);
+  });
+});
+
+/** Which of the six places `label` stands at beside `line` (`side,end`, as `labelPrim` takes them), or "none". */
+function placeOf(scene: Scene, threshold: string, x: number): string {
+  const nodes = headroomNodes(scene);
+  const at = nodes.findIndex(
+    (n) => n.prim.t === "line" && Math.abs(n.prim.a.x - x) < 0.5 && Math.abs(n.prim.b.x - x) < 0.5,
+  );
+  expect(at, `a line at x=${x}`).toBeGreaterThanOrEqual(0);
+  const line = nodes[at]!.prim;
+  const next = nodes[at + 1]?.prim;
+  if (line.t !== "line" || next?.t !== "text") return "none";
+  expect(next.value).toBe(threshold);
+  for (const side of [1, -1])
+    for (const end of [0, -1, 1]) {
+      const p = labelPrim(next.value, line.a, line.b, scene.sizes, side, end);
+      if (p.at.x === next.at.x && p.at.y === next.at.y) return `${side},${end}`;
+    }
+  return "elsewhere";
+}
+
+suite("where a label goes when its first place is blocked", () => {
+  const scene = (src: string) => compile(src, { ...ON, noCache: true }).scene!;
+  const edit = (...pairs: [string, string][]) =>
+    pairs.reduce((s, [a, b]) => (s.includes(a) ? s.replace(a, b) : "missing"), GABLE);
+  const before = (stmt: string) => edit(["  door id=entry", `${stmt}\n  door id=entry`]);
+
+  it("unblocked, every line of the gable takes its first place: above the line as it reads, centred", () => {
+    const s = scene(GABLE);
+    expect([500, 5500].map((x) => placeOf(s, "1.00 m", x))).toEqual(["1,0", "1,0"]);
+    expect([1500, 4500].map((x) => placeOf(s, "2.00 m", x))).toEqual(["1,0", "1,0"]);
+  });
+
+  it("by text (the room's name pinned on it): the same side, at the line's start", () => {
+    const s = scene(edit(['label "Attic"', 'label "Attic" at (680,2000)']));
+    expect(placeOf(s, "1.00 m", 500)).toBe("1,-1");
+    expect(placeOf(s, "1.00 m", 5500)).toBe("1,0");
+  });
+
+  it("by a wall band (a partition stub beside the line): the same side, at the line's start", () => {
+    const s = scene(before("  wall id=stub partition thickness 100 { (680,1700) (680,2300) }"));
+    expect(placeOf(s, "1.00 m", 500)).toBe("1,-1");
+  });
+
+  it("by a furniture symbol: the same side, at the line's start", () => {
+    const s = scene(before("  furniture desk at (620,1800) size 300x400 in attic"));
+    expect(placeOf(s, "1.00 m", 500)).toBe("1,-1");
+  });
+
+  it("by the room's edge, with no wall there (the next room starts beside the line): the other side", () => {
+    const s = scene(
+      edit([
+        'room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom',
+        'room id=attic at (-100,-100) size 700x4200 label "Attic"\n  room id=rest at (600,-100) size 5500x4200 label "Rest"',
+      ]),
+    );
+    expect(placeOf(s, "1.00 m", 500)).toBe("-1,0");
+  });
+
+  it("by another line of its height (a 2.00 m band 100 mm wide): the other side", () => {
+    const s = scene(
+      edit(
+        ["(6100,-100) (6100,4100)", "(3200,-100) (3200,4100)"],
+        ['size 6200x4200 label "Attic"', 'size 3300x4200 label "Attic" at (800,3500)'],
+        ["door id=entry at (3000,4100)", "door id=entry at (1600,4100)"],
+      ),
+    );
+    expect(placeOf(s, "2.00 m", 1500)).toBe("-1,0");
+    expect(placeOf(s, "2.00 m", 1600)).toBe("1,0");
+  });
+
+  it("by another height's line (a steep slope): the other side, and no label where both sides are blocked", () => {
+    const s = scene(edit(["pitch 45", "pitch 80"]));
+    const xs = linesOf(s).map((l) => l.a.x);
+    expect(xs).toHaveLength(4);
+    // The 1.00 m lines: the 2.00 m line on one side, the wall on the other, so none rather than a wrong one.
+    expect(placeOf(s, "1.00 m", xs[0]!)).toBe("none");
+    expect(placeOf(s, "1.00 m", xs[1]!)).toBe("none");
+    expect(placeOf(s, "2.00 m", xs[2]!)).toBe("1,0");
+    expect(placeOf(s, "2.00 m", xs[3]!)).toBe("-1,0");
+  });
+});
+
 suite("frames: a placed import under every D4 frame", () => {
   it("draws the plain plan's lines carried by the frame", () => {
     const world = makeVirtualWorld({ "m.arch": GABLE });
@@ -450,6 +713,42 @@ suite("the budget", () => {
     expect(errs[0]!.span).toBeDefined();
     expect(on.svg).toBe("");
     expect(compile(src, { noCache: true }).errors).toEqual([]);
+  }, 30_000);
+
+  it("the lines join the drawing budget: a plan just under it is refused with the overlay, at the overlay", () => {
+    const estimate = (src: string) => {
+      const r = resolvePlan(src);
+      const storeys = r.levels.length > 0 ? r.levels.map((l) => l.ir) : [r.ir!];
+      let n = 0;
+      for (const s of storeys) {
+        for (const el of drawnView(s).elements) n += drawUnits(el, BUILTIN_REGISTRY);
+        n += storeyPassUnits(s, BUILTIN_REGISTRY);
+      }
+      return n;
+    };
+    const pad = (k: number, m: number) =>
+      GABLE.replace(
+        "  roof",
+        `  for i in 0..${k} { escalator at (20000, i * 2000) size 300000x1200 dir up }\n` +
+          `  for j in 0..${m} { column at (-5000, j * 400) size 100x100 }\n  roof`,
+      );
+    const base = estimate(pad(0, 0));
+    const big = estimate(pad(1, 0)) - base;
+    const small = estimate(pad(0, 1)) - base;
+    // Four lines, four labels: eight units. Padded to within a unit of `small` short of the budget less them.
+    expect(small).toBeLessThanOrEqual(8);
+    const k = Math.floor((MAX_DRAW_UNITS - 8 - base) / big);
+    const m = Math.ceil((MAX_DRAW_UNITS - 7 - base - k * big) / small);
+    const src = pad(k, m);
+    const units = estimate(src);
+    expect(units).toBeLessThanOrEqual(MAX_DRAW_UNITS);
+    expect(units + 8).toBeGreaterThan(MAX_DRAW_UNITS);
+    const on = compile(src, { ...ON, noCache: true });
+    const errs = on.diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+    expect(errs[0]!.message).toContain(`estimated at`);
+    expect(errs[0]!.message).toContain("crossed at the overlay");
+    expect(on.svg).toBe("");
   }, 30_000);
 
   it("within it, the same family draws every line, and a short line goes unlabelled rather than overflowing it", () => {

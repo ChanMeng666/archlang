@@ -82,8 +82,8 @@ function a11yName(node: SceneNode): string {
 /** First letter upper-cased, the rest left exactly as it came. */
 const cap = (s: string): string => (s === "" ? "" : s.charAt(0).toUpperCase() + s.slice(1));
 
-/** Named line type → dash pattern in mm (undefined = solid). */
-function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
+/** Named line type → dash pattern in mm (undefined = solid); the PDF's headroom lines follow it too. */
+export function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
   const u = sizes.thin;
   switch (t) {
     case "continuous":

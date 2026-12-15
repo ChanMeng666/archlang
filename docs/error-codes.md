@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**182 errors** · **120 warnings**
+**182 errors** · **121 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -243,6 +243,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a written size or door position. |
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
+| [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room under a roof lining is drawn without its headroom lines. |
 | [`W_HOB_FRIDGE_GAP`](#w_hob_fridge_gap) | warning | A fridge or other tall unit stands too close beside a hob. |
 | [`W_HOB_NO_LANDING`](#w_hob_no_landing) | warning | A hob has too little worktop beside it to land a pan on. |
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
@@ -757,7 +758,7 @@ room id=main at (0,0) size 3000x3000   # then, in the plan: furniture bed in wes
 
 *error* — The drawing is larger than any plan may draw.
 
-**Cause.** Before anything is drawn, `compile()` estimates the drawing primitives every element will emit (an upper bound per kind: a room 3 (4 with a floor finish), plus 2 when it is named and its label is not pinned, a door 5, a run one or two lines per tread, a fixture its own symbol), plus one per point of its outline and what `dims auto`, the axes and the margin tables add, summed over every storey because a multi-storey plan holds all its pages at once. Past 300,000 the drawing would take hundreds of megabytes, so the plan is refused, at the element whose estimate crosses the budget. Usually a loop that repeats long runs or large fixtures far more often than meant. The same code refuses `notes` that wrap to more than 200 lines of 57 characters, the most the NOTES table may draw, reported at the plan header with its own message. Drawing, it also counts each storey's wall joinery (the walls joined, and the walls cut where they cross) and tag placement before doing it, and sums each over every storey; past a storey's cap or the whole plan's, nothing is drawn, and the error names the storey being drawn; when it is the whole plan's cap the storey met (which can depend on the storeys before it), the message says so and what those storeys counted. With the opt-in `headroom` overlay, more than 10,000 headroom lines over the plan is refused too, at the plan header, before any is drawn; without the overlay the plan draws. `describe` draws nothing and is not held by it; `lint` holds the storeys it draws for its annotation rules to the same caps, and past one skips those rules there instead of reporting this error.
+**Cause.** Before anything is drawn, `compile()` estimates the drawing primitives every element will emit (an upper bound per kind: a room 3 (4 with a floor finish), plus 2 when it is named and its label is not pinned, a door 5, a run one or two lines per tread, a fixture its own symbol), plus one per point of its outline and what `dims auto`, the axes and the margin tables add, summed over every storey because a multi-storey plan holds all its pages at once. Past 300,000 the drawing would take hundreds of megabytes, so the plan is refused, at the element whose estimate crosses the budget. Usually a loop that repeats long runs or large fixtures far more often than meant. The same code refuses `notes` that wrap to more than 200 lines of 57 characters, the most the NOTES table may draw, reported at the plan header with its own message. Drawing, it also counts each storey's wall joinery (the walls joined, and the walls cut where they cross) and tag placement before doing it, and sums each over every storey; past a storey's cap or the whole plan's, nothing is drawn, and the error names the storey being drawn; when it is the whole plan's cap the storey met (which can depend on the storeys before it), the message says so and what those storeys counted. With the opt-in `headroom` overlay, its lines and their labels (two per line) join the estimate, and more than 10,000 headroom lines over the plan is refused too, at the plan header, before any is drawn; without the overlay the plan draws. `describe` draws nothing and is not held by it; `lint` holds the storeys it draws for its annotation rules to the same caps, and past one skips those rules there instead of reporting this error.
 
 **Fix.** Draw fewer or shorter runs, shrink the loop, or split the building into separate plans. When the message names the `notes`, shorten them, or keep the long text in a separate document and reference it in one note. When it names the headroom lines, split the building into separate plans or compile without the overlay. When it names a storey, split the storey, draw fewer walls or tagged openings over one another, or draw a long curved wall as an `arc`; when it names the whole plan, draw fewer storeys, or split or thin the storey it names.
 
@@ -4651,6 +4652,28 @@ wall exterior thickness 200 material brick scale 0 { (0,0) (1,0) }
 
 ```arch static
 wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a positive scale
+```
+
+## W_HEADROOM_NOT_DRAWN
+
+*warning* — A room under a roof lining is drawn without its headroom lines.
+
+**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box reaches it. Without it, an empty room under a roof would read as one with full headroom. A room with no lining over it is not left out: it has no headroom line to draw. `describe()` and `lint()` never raise it, and without the overlay nothing does.
+
+**Fix.** Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. The rest of the plan's lines are drawn either way.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+room id=tub circle at (3000,2000) radius 1000   # compile --overlay headroom: a round room
+roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+room id=tub at (2000,1000) size 2000x2000   # compile --overlay headroom: fixed, a rectangle is measured
+roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 ```
 
 ## W_HOB_FRIDGE_GAP

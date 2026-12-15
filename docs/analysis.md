@@ -1276,7 +1276,8 @@ carries its own), every room in source order measured under the declared roof li
 [language reference](language-reference.md)). Opt-in like `stairs`; without `--facts` the key is
 absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
-storey's plan, labelled, and changes no figure here. Like every storey fact it
+storey's plan, labelled, names each room it `omitted` (but `no-lining`) with `W_HEADROOM_NOT_DRAWN`,
+and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
 The clear height at a point is the lining's height there, vertical and above the storey's own

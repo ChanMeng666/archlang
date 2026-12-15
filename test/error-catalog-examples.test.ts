@@ -172,16 +172,22 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
 /** The smallest legal plan an example fragment can be dropped into. */
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
-/** Every code an example raises through both channels a `.arch` source has, and through `lint()`
- *  under the profile its comment names (`# lint --profile <name>: …`), when it names one. */
+/** Every code an example raises through both channels a `.arch` source has, through `lint()`
+ *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
+ *  `compile()` with the opt-in headroom overlay when its comment asks for it
+ *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). */
 function codesRaisedBy(example: string): string[] {
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
+  const headroom = /# compile --overlay headroom\b/.test(example);
   try {
     return [
       ...compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "<uncoded>"),
       ...lint(src).map((d) => d.code ?? "<uncoded>"),
       ...(profile ? lint(src, { profile }).map((d) => d.code ?? "<uncoded>") : []),
+      ...(headroom
+        ? compile(src, { noCache: true, overlays: ["headroom"] }).diagnostics.map((d) => d.code ?? "<uncoded>")
+        : []),
     ];
   } catch (e) {
     return [`<threw: ${(e as Error).message}>`];

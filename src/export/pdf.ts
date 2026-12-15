@@ -69,7 +69,8 @@ import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "../elements/outdoor.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4 } from "../num-format.js";
-import { knockoutMasks } from "../backends/svg.js";
+import { dashPattern, knockoutMasks } from "../backends/svg.js";
+import { HEADROOM_LAYER } from "../overlays/headroom.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -120,8 +121,9 @@ function loopsPath(loops: PathLoop[]): string {
     .join(" ");
 }
 
-/** Apply fill/stroke/width/dash to the path currently built on `doc`. */
-function applyPaint(doc: any, paint: Paint, theme: Theme): void {
+/** Apply fill/stroke/width/dash to the path currently built on `doc`; `dash` in place of the paint's
+ *  own pair when a caller follows a named line type (the headroom lines, {@link drawLast}). */
+function applyPaint(doc: any, paint: Paint, theme: Theme, dash: readonly number[] | undefined = paint.dash): void {
   const fill = fillColor(paint, theme);
   const stroke = paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
   if (paint.width !== undefined) doc.lineWidth(paint.width);
@@ -130,7 +132,7 @@ function applyPaint(doc: any, paint: Paint, theme: Theme): void {
   // joint grew a spike in the PDF that the SVG never had.
   if (paint.miterLimit !== undefined) doc.miterLimit(paint.miterLimit);
   doc.lineCap(paint.linecap === "square" ? "square" : "butt");
-  if (paint.dash) doc.dash(paint.dash[0], { space: paint.dash[1] });
+  if (dash) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
   else doc.undash();
   if (fill && stroke) doc.fillAndStroke(fill, stroke);
   else if (fill) doc.fill(fill);
@@ -728,10 +730,11 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // Element/wall primitives, bucketed by layer (deterministic draw order).
   const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
-    for (const node of scene.nodes) if (node.layer === pass) drawNode(doc, node, theme, ctx, pats);
+    for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, theme, ctx, pats);
   }
 
   drawChrome(doc, scene, ctx);
+  drawLast(doc, scene, ctx, pats);
 
   doc.restore();
   doc.end();
@@ -758,10 +761,34 @@ function collectTexts(scene: Scene): string[] {
   );
   // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
   for (const pass of RENDER_PASSES) {
-    for (const node of scene.nodes) if (node.layer === pass) drawNode(recorder, node, scene.theme, ctx, null);
+    for (const node of scene.nodes)
+      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene.theme, ctx, null);
   }
   drawChrome(recorder, scene, ctx);
+  drawLast(recorder, scene, ctx, null);
   return record;
+}
+
+/** A node drawn after the chrome: a headroom line or its label (`overlays: ["headroom"]`). */
+const isLast = (node: SceneNode): boolean => node.layerName === HEADROOM_LAYER;
+
+/**
+ * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
+ * on changes no operator drawn before them and their glyphs join the font subset after every other.
+ * A line is dashed by its named line type, the pattern the SVG draws it with (a 1.00 m line's
+ * `center` has four lengths, which a paint's dash pair cannot carry).
+ */
+function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+  for (const pass of RENDER_PASSES) {
+    for (const node of scene.nodes) {
+      if (node.layer !== pass || !isLast(node)) continue;
+      const { prim } = node;
+      if (prim.t === "line" && node.lineType) {
+        doc.moveTo(prim.a.x, prim.a.y).lineTo(prim.b.x, prim.b.y);
+        applyPaint(doc, node.paint, scene.theme, dashPattern(node.lineType, scene.sizes));
+      } else drawNode(doc, node, scene.theme, ctx, pats);
+    }
+  }
 }
 
 /** North arrow + scale bar + title block — PDF parity with the SVG chrome. */

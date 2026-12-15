@@ -501,6 +501,11 @@ class DxfBuilder {
   toString(): string {
     return this.out.join("\n") + "\n";
   }
+
+  /** True while nothing has been written. */
+  get empty(): boolean {
+    return this.out.length === 0;
+  }
 }
 
 /** CAD layers and their DXF colour numbers (group code 62).
@@ -695,8 +700,9 @@ const ROUTE_DXF_LAYERS: DxfLayer[] = ROUTE_KINDS.map((k) => ({
 
 /**
  * The headroom lines' layer (RM9.74, `overlays: ["headroom"]`), declared only on a drawing that draws
- * them, so every other DXF is byte-identical: the `extraThin` pen and the `HIDDEN` linetype its lines
- * are drawn in; grey, as the eaves outline on `A-ROOF` and the other annotation.
+ * them, so every other DXF is byte-identical: the `extraThin` pen and the `HIDDEN` linetype of the
+ * 2.00 m lines (a 1.00 m line names `CENTER` itself); grey, as the eaves outline on `A-ROOF` and the
+ * other annotation. Its row and its entities take their handles after every other (see {@link toDxf}).
  */
 const HEADROOM_DXF_LAYER: DxfLayer = { name: HEADROOM_LAYER, color: 8, pen: "extraThin", ltype: "HIDDEN" };
 
@@ -712,7 +718,6 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
   const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
   const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
   const routes = ROUTE_DXF_LAYERS.filter((l) => used.has(l.name));
-  const headroom = used.has(HEADROOM_LAYER) ? [HEADROOM_DXF_LAYER] : [];
   return [
     ...(used.has(PLAIN_WALL_LAYER.name) ? [PLAIN_WALL_LAYER] : []),
     extr!,
@@ -721,7 +726,6 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
     ...rest,
     ...rail,
     ...routes,
-    ...headroom,
     ...extra,
   ];
 }
@@ -1556,6 +1560,9 @@ export function toDxf(scene: Scene): string {
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
+  // The headroom lines (RM-D241): written apart, numbered after every other handle and declared by a
+  // LAYER row of their own at the table's end, so turning them on renumbers nothing already drawn.
+  const overlay = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
   for (let i = 0; i < scene.nodes.length; i++) {
@@ -1568,14 +1575,15 @@ export function toDxf(scene: Scene): string {
     const node = scene.nodes[i]!;
     const write = refiled.get(node);
     if (write) write(b);
-    else emit(b, node);
+    else emit(node.layerName === HEADROOM_LAYER ? overlay : b, node);
   }
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles
   // follow one fixed order: the objects every file holds and the linetypes, the block records,
   // the blocks and the entities in the order the file writes them, and last the rows whose
   // number follows from what was drawn (the dimension style, the layers), so a layer more or
-  // less never renumbers an entity. `$HANDSEED` is known only after the last.
+  // less never renumbers an entity; then the area note, and last the headroom lines and their
+  // layer. `$HANDSEED` is known only after the last.
   const h = new Handles();
   const ids = fixedHandles(h);
   const ltypes = LTYPES.map(() => h.next());
@@ -1592,13 +1600,16 @@ export function toDxf(scene: Scene): string {
     : undefined;
   const dimStyle = dimSizes ? { sizes: dimSizes, handle: h.next() } : undefined;
   const layers = layerRows(b.used).map((layer) => ({ layer, handle: h.next() }));
-  const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
   const note = scene[AREA_BASIS_NOTE];
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
+  // The headroom lines and then their layer row, after all of that.
+  const drawnLast = overlay.empty ? "" : placeEntities(overlay.toString(), ids.modelRecord, h);
+  if (overlay.used.has(HEADROOM_LAYER)) layers.push({ layer: HEADROOM_DXF_LAYER, handle: h.next() });
+  const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   const objects = objectsSection(ids);
   return (
     headerSection(h.seed, dimSizes, sheet) +
@@ -1606,6 +1617,7 @@ export function toDxf(scene: Scene): string {
     tables +
     blockSection +
     entities +
+    drawnLast +
     endEntities +
     objects +
     "0\nEOF\n"

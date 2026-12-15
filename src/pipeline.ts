@@ -131,15 +131,16 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
 
 /**
  * A layer drawn over each storey once it is drawn (RM9.74: the opt-in headroom lines,
- * `src/overlays/headroom.ts`). Handed every storey before any is drawn, it returns the drawing-budget
- * error the layer is past, or what draws it on storey `i`'s Scene (appended after every node, so the
- * Scene `lint()` reads, offered before it draws, never holds it). `compileUncached` alone hands one,
- * so the playground's compiler chunk (`src/compile-path.ts`) does not carry the layer.
+ * `src/overlays/headroom.ts`). Handed every storey before any is drawn, it returns the primitives it
+ * may draw (`units`, added to the drawing budget's estimate), its own diagnostics, and, unless one is
+ * an error, what draws it on storey `i`'s Scene (appended after every node, so the Scene `lint()`
+ * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
+ * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer.
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   span: Span | undefined,
-) => Diagnostic | ((i: number, scene: Scene) => void);
+) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => void };
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
@@ -190,12 +191,12 @@ export function compileUncachedWithoutErrorCard(
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !all.some((d) => d.severity === "error")) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
-    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan);
+    const extra = layer?.(storeys, plan.headerSpan);
+    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units);
     if (over) all.push(over);
-    else if (layer) {
-      const drawn = layer(storeys, plan.headerSpan);
-      if (typeof drawn === "function") draw = drawn;
-      else all.push(drawn);
+    else if (extra) {
+      all.push(...extra.diagnostics);
+      draw = extra.draw;
     }
   }
   // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.

@@ -5067,11 +5067,18 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   also via `archlang compile --overlay circulation`. `["headroom"]` draws the clear-height lines
   under a declared roof lining on each storey's page: where the clear height crosses 1.00 m and
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
-  planes**). Each is a thin short-dashed line, labelled with its height beside it ("1.00 m", with the
-  plan's decimal mark), apart from the eaves line's longer dashes; a line too short for its label,
-  or with no clear place for it inside its room, is drawn without one. In DXF the lines and labels
-  sit on the layer `A-CLNG-HGHT` in the `HIDDEN` linetype. Nothing else on the page moves, and
-  `describe()` and `lint()` never learn the option. More than 10,000 lines in one plan is
+  planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
+  2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
+  eaves line's longer dashes. Each is labelled with its height beside it ("1.00 m", with the plan's
+  decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
+  symbols and the other headroom lines; a line too short for its label, or with no such place, is
+  drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
+  `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
+  in `describe`, but `no-lining`) is named by
+  [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
+  unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
+  the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
+  the drawing budget; more than 10,000 lines in one plan is
   [`E_DRAWING_LIMIT`](error-codes.md#e_drawing_limit). Also via
   `archlang compile --overlay headroom`. Default output is **byte-identical** without either,
   so shipped SVGs stay clean.

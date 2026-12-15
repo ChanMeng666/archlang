@@ -646,9 +646,9 @@ export function parseFormat(args: Args): Format | null {
  *    author that a plan with two `level` blocks "declares no `level` blocks (it is
  *    single-storey)" — a confident wrong answer about their own source, which is worse
  *    than any silence;
- *  - `--overlay`, because a diagnostic overlay is a MEASUREMENT drawn on a plan — routes,
- *    bottleneck markers — and the whole contract of this view is that nothing measured
- *    reaches it. `toIso` does not draw one, so accepting the flag would ignore it.
+ *  - `--overlay`, because an overlay is a MEASUREMENT drawn on a plan — routes and
+ *    bottleneck markers, or headroom lines — and the whole contract of this view is that
+ *    nothing measured reaches it. `toIso` does not draw one, so accepting the flag would ignore it.
  *
  * **Deprecated**: a valid `--view` prints a one-line notice on stderr (never stdout); `--quiet` silences it.
  *
@@ -705,7 +705,7 @@ export function resolveView(
       code: usageErrorFor(
         io,
         command,
-        `--view cannot be combined with --overlay ${args.overlay} — an overlay draws a MEASUREMENT (routes, bottlenecks) and nothing measured is drawn on a projection`,
+        `--view cannot be combined with --overlay ${args.overlay} — an overlay draws a measurement on the floor plan (routes and bottlenecks, or headroom lines), and a projection draws nothing measured`,
       ),
     };
   }
