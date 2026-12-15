@@ -450,10 +450,10 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "9c37d973df768b829ce160b95609bb09b99a22d8f8a5bd7b47c322c2136c60c4",
+          "frameSha256": "e75770c1e1163921ea800721552be3921f9cefb14424e9466f6c8eb251fbcbaf",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
             "chromium": "156.0.8078.4"
           }
@@ -484,8 +484,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "8a46a8cb1bf77ac0b6710353b2a84226b767da0d455a56653db7cd0eb27cb251",
-        "contentSha256": "a59575c6ab006419985189545f6493b7f1f0c213914fea6d43a4db6e656934f8",
+        "sha256": "b505418678fd1925fbe90197b508b1dc83cecbb86ef7f370a8c301d15189eaee",
+        "contentSha256": "297ee4a4789d0e38d572f953727ed228740ae0e9a9523007d783b5a95701c26c",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -503,15 +503,15 @@
       "files": [
         {
           "path": "turning-stair.poster.webp",
-          "bytes": 36432,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 36460,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "turning-stair.poster.png",
-          "bytes": 142918,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 142411,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "turning-stair.poster-full.webp",
@@ -527,15 +527,15 @@
         },
         {
           "path": "turning-stair.replay.mp4",
-          "bytes": 335374,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 340698,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "turning-stair.glb",
           "bytes": 58360,
-          "archlang": "1.66.0",
-          "archlang3d": "0.9.0"
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "turning-stair.plan.png",
@@ -1845,10 +1845,10 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "1f6269857db07a0cd4c7f270f4e53bf972a1131379017a5a7ef3a537228abfc1",
+          "frameSha256": "71f51e29d5fb5faee6281727faa0ed07499a9a7ebcfeb046f77d5bc462ff7c54",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
             "chromium": "156.0.8078.4"
           }
@@ -1871,8 +1871,8 @@
         }
       ],
       "glb": {
-        "sha256": "bf7a1c809b5b84cdf465a189211a05f3e7ba07485ef30fb8b68c1ef4ff367f87",
-        "contentSha256": "c7e997cab84b713a56659ec07cebd7f027a0478e11b2a37f946acdcf67d4f91a",
+        "sha256": "bcdfb16f4e6235c2188c8b804bb01f27d870f1c1b18f752cf9c79619b83a6a21",
+        "contentSha256": "be169956c175fe6be5646bbbbbf57ec7f747dde375cc91e30a7dd1ec2a534b1c",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1891,15 +1891,15 @@
       "files": [
         {
           "path": "library-pavilion.poster.webp",
-          "bytes": 62700,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 62718,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "library-pavilion.poster.png",
-          "bytes": 231969,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 231942,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "library-pavilion.poster-full.webp",
@@ -1915,9 +1915,9 @@
         },
         {
           "path": "library-pavilion.glb",
-          "bytes": 1413260,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 1413256,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "library-pavilion.plan.png",
