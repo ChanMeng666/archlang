@@ -50,8 +50,8 @@
  * otherwise, and for a pitch outside (0, 90)); `ceiling` needs the wall of the `overhang`
  * form (`E_ROOF_CEILING`). The clauses are read only on the roof's line and never before `=` or `(`.
  * Step meter: one step per roof that declares planes, charged before its work (a pass over the
- * outline's vertices, then at most five four-corner patches). A derived height over 100 m is
- * `E_HEIGHT_RANGE` at the `pitch`; a ring stays in its corner order under a `place` frame.
+ * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
+ * lower bound) is `E_HEIGHT_RANGE` at the `pitch`; a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
@@ -253,6 +253,7 @@ function planesOf(
   const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
   const h0 = sl.ceiling && evaluateIn(ctx, sl.ceiling);
   const flat = sl.flat && evaluateIn(ctx, sl.flat);
+  const clauseSpan = { eaves: sl.eavesSpan, ceiling: sl.ceilingSpan, flat: sl.flatSpan };
   // One step per roof that declares planes, charged before its own pass over the outline.
   chargeSteps(1);
   const v = effectiveVertices(ring);
@@ -266,12 +267,16 @@ function planesOf(
     ["flat", flat],
   ] as const) {
     if (x !== undefined && !isDrawableHeight(x)) {
-      ctx.diag({ ...heightRangeDiagnostic(`Roof "${id}"`, w, x), span: n.span });
+      ctx.diag({ ...heightRangeDiagnostic(`Roof "${id}"`, w, x), span: clauseSpan[w] ?? n.span });
       return undefined;
     }
   }
   if (h0 !== undefined && !wall)
-    return diag("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
+    return diag(
+      "E_ROOF_CEILING",
+      "has a `ceiling` but no wall to measure it from: use `roof overhang`",
+      sl.ceilingSpan,
+    );
   // Rise over run, its float noise dropped (`atDblDig`): 45° is exactly 1, so a 45° plane's heights
   // stay whole millimetres.
   const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
@@ -335,16 +340,26 @@ function planesOf(
       `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
       sl.pitchSpan,
     );
+  // The plane runs on past its support line to the outline's edge: a long overhang at a steep pitch
+  // derives a depth no building has, and terrain's ground is bounded at the same −100 m.
+  const bottom = Math.min(...out.flatMap((p) => p.z));
+  if (bottom < -MAX_HEIGHT)
+    return diag(
+      "E_HEIGHT_RANGE",
+      `descends to ${fmtMessage(bottom)} mm at this \`pitch\`: a height must be no less than ${-MAX_HEIGHT} mm (−100 m)`,
+      sl.pitchSpan,
+    );
   if (h0 !== undefined) {
     const t = wall!.thickness;
     const I = inset(overhang + t);
     const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     if (h0 > eaves + s * t)
-      return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
+      return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face", sl.ceilingSpan);
     if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
       return diag(
         "E_ROOF_CEILING",
         "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+        sl.flatSpan,
       );
     sheet("ceiling", I, I, h0, "inner-face", flat);
   }
@@ -370,7 +385,14 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   ctx.next();
   const t = ctx.peek();
   const dir = ctx.eatIdent().value as RoofSlope["dir"];
-  if (t.line !== ctx.peek(-2).line || !(gable ? ["x", "y"] : ["up", "down", "left", "right"]).includes(dir))
+  const sides = gable ? ["x", "y"] : ["up", "down", "left", "right"];
+  if (sides.includes(dir) && t.line !== ctx.peek(-2).line)
+    ctx.fail(
+      `\`${gable ? "ridge" : "rise"}\` and its \`${dir}\` belong on the same line: \`${dir}\` starts the next, so write ` +
+        `\`${gable ? "ridge" : "rise"} ${dir} pitch <degrees>\` on the roof's line`,
+      t,
+    );
+  if (!sides.includes(dir))
     ctx.fail(
       gable
         ? "`ridge` takes `x` or `y`: the axis the ridge runs along"
@@ -384,8 +406,9 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   for (const w of ["eaves", "ceiling", "flat"] as const) {
     if (w === "flat" && !slope.ceiling) break;
     if (isClause(ctx, w)) {
-      ctx.next();
+      const start = ctx.next().start;
       slope[w] = ctx.parseExpr();
+      slope[`${w}Span`] = ctx.spanFrom(start);
     }
   }
   node.slope = slope;

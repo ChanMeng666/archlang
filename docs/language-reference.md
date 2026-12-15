@@ -858,11 +858,14 @@ while i < COUNT {
   `E_DRAWING_LIMIT`, which keeps the largest drawing under about 0.35 GB of memory.
   While it draws, `compile` also counts, each storey on its own and before the work, what
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
-  of an edge near a probe; each edge a containment test walks is an eighth of one, each edge
-  indexed and each group of coincident edges read forty), and placing the opening tags, at
-  most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
-  shipped examples and the tests' plans; past either, the storey is `E_DRAWING_LIMIT` at the plan
-  header, naming the storey, and nothing is drawn. Only constructed inputs reach them: walls stacked
+  of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
+  coincident edges read forty, and each edge indexed the larger of forty and the index cells it
+  fills, charged before it is inserted), and placing the opening tags, at
+  most 2,960,000 tests a storey. Each count is also summed over every storey, at most
+  34,913,000 units and 2,960,000 tests a plan. Each cap is at least ten times the largest storey, or
+  the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
+  `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
+  plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
   a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
   grows with the points, whatever the shape; draw a long curved wall as an `arc`), or hundreds of
   windows at one spot.
@@ -2876,9 +2879,9 @@ plane declared on an outline that is not an axis-aligned rectangle, or with a pi
 0–90°, is [`E_ROOF_PITCH`](error-codes.md#e_roof_pitch). A `ceiling` on a `polygon` roof, a
 kneewall above the roof plane, or a `flat` outside the lining is
 [`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). An `eaves`, `ceiling` or `flat` of 0 or less or
-over 100 m, or a pitch that carries the roof above 100 m, is
-[`E_HEIGHT_RANGE`](error-codes.md#e_height_range). A plane may run below the floor at the edge
-of a long overhang under a steep pitch: that height stands as derived, and is not refused.
+over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range) at its own clause, and so is a
+derived plane height outside ±100 m (above it under a steep pitch over a wide span, below it at the
+edge of a long overhang), at the `pitch`. A plane may still run below the floor within that bound.
 
 ```arch
 plan "Gable room" {

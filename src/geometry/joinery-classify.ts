@@ -10,7 +10,7 @@ import { distPointToArc } from "./arc.js";
 import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
-import { GridIndex, MAX_CELLS_PER_BOX } from "./grid-index.js";
+import { cellsSpanned, GridIndex } from "./grid-index.js";
 import { type Edge, SNAP_MM, edgeEnd, edgeStart, edgeTangentAt, loopBBox, loopWinding } from "./band.js";
 import { perp } from "./intersect.js";
 import type { EdgeGroup, JoineryCut, JoineryWall } from "./joinery.js";
@@ -71,7 +71,8 @@ export const edgeBBox = (e: Edge): GridBox => loopBBox([e]);
 /**
  * A group's own reading (its offset, its two probes, the sorting and the allocation around them) and an
  * edge's place in the wall index, each in units of one read: about forty reads' time apiece, measured
- * over plans of every shape (`test/drawing-meter.test.ts`).
+ * over plans of every shape (`test/drawing-meter.test.ts`). An edge whose box occupies more cells of the
+ * index than this is charged one unit per cell instead.
  */
 const GROUP_WORK = 40;
 
@@ -261,11 +262,7 @@ function fineCell(boxes: readonly GridBox[], floor: number): number {
   let cell = Math.max(pointCell(boxes), floor);
   for (;;) {
     let total = 0;
-    for (const b of boxes) {
-      const cols = Math.floor(b.maxX / cell) - Math.floor(b.minX / cell) + 1;
-      const rows = Math.floor(b.maxY / cell) - Math.floor(b.minY / cell) + 1;
-      total += Math.min(cols * rows, MAX_CELLS_PER_BOX);
-    }
+    for (const b of boxes) total += cellsSpanned(b, cell);
     if (!(total > FINE_CELLS_PER_BOX * boxes.length)) return cell;
     cell *= 2;
   }
@@ -329,8 +326,9 @@ export function classify(
   let reads = 0;
   let winds = 0;
   // The work is charged to the drawing's meter before it is done (`src/draw-meter.ts`), in units of one
-  // read: a wound edge is an eighth of one, and an indexed edge and a group's own reading
-  // ({@link GROUP_WORK}) forty each, so the charge tracks the time whatever the plan's shape.
+  // read: a wound edge is an eighth of one, a group's own reading ({@link GROUP_WORK}) forty, and an
+  // indexed edge forty or, where its box fills more of the index's cells, one per cell (charged below,
+  // before the index is built), so the charge tracks the time whatever the plan's shape.
   const tick = (n: number): void => {
     reads += n;
     chargeDraw(0, n);
@@ -375,6 +373,13 @@ export function classify(
   // the candidate list per probe short, and the distance test that follows is what stops
   // a winding walk. Coarsening it to `spanCell` was measured and is 50% slower overall.
   const wallIndex = new GridIndex<number>(pointCell(edgeBoxes));
+  // An edge is bucketed into every cell its box occupies, and the median box sets the cell, so one long
+  // edge among short ones can fill thousands. Its place is charged by its cells, one unit each, with the
+  // {@link GROUP_WORK} charged above as the floor that already prices an ordinary edge's few: before any
+  // cell is filled (card RM9.128).
+  let cells = 0;
+  for (const b of edgeBoxes) cells += Math.max(cellsSpanned(b, wallIndex.cellSize) - GROUP_WORK, 0);
+  chargeDraw(0, cells);
   for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
   const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)));
   for (const c of cuts) cutIndex.insert(c.bbox, c);
