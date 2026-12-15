@@ -71,6 +71,7 @@ import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4 } from "../num-format.js";
 import { dashPattern, knockoutMasks } from "../backends/svg.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
+import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -769,8 +770,11 @@ function collectTexts(scene: Scene): string[] {
   return record;
 }
 
-/** A node drawn after the chrome: a headroom line or its label (`overlays: ["headroom"]`). */
-const isLast = (node: SceneNode): boolean => node.layerName === HEADROOM_LAYER;
+/**
+ * A node drawn after the chrome: a headroom line or its label (`overlays: ["headroom"]`), or the WoFlV
+ * table (`overlays: ["woflv"]`), so either changes no operator drawn before it.
+ */
+const isLast = (node: SceneNode): boolean => node.layerName === HEADROOM_LAYER || node.layerName === WOFLV_TABLE_LAYER;
 
 /**
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
