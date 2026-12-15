@@ -44,7 +44,7 @@
  *   (on the floor finish, or hung at its family's mount), each part's shell carrying its material
  *   slot (`materials.ts`), else a grey box on the floor finish, its height a per-family default;
  * - stair (card X3; in its parts since card RM8.6, `stairDetail`): tread boards with open risers and
- *   solid landings (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
+ *   landing slabs (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
  *   RM1.2g), two stringers a flight (`stair:<id>:stringer`) and a balustrade
  *   on each edge with no wall past it (`stair:<id>:rail`), on the floor finish of the storey it
  *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
@@ -593,8 +593,8 @@ function levelNodes(
     });
     // Card RM1.2g: a winder landing is built as the tapered treads the plan's lines cut it into, one
     // riser each (counted in `risers` above): derived from the drawing, never assumed. Each tread is
-    // solid down to the floor, as a level landing is, so its risers are closed, not the flights'
-    // open ones (`risers_form` below).
+    // solid down to the floor (a level landing is a slab, `stair-landing-slab` below), so its risers
+    // are closed, not the flights' open ones (`risers_form` below).
     (s.landings ?? []).forEach((l, k) => {
       if (l.winders?.length)
         ledger.push(
@@ -637,18 +637,31 @@ function levelNodes(
         provenance: "default",
         rule: "stair-stringer-default",
       },
-      ...(s.landings?.length
+      // A level landing is a slab (`stairDetail`); a stair whose landings are all winders has none,
+      // its tapered treads still solid from the floor (`stair-winders-solid` above).
+      ...(s.landings?.some((l) => !l.winders?.length)
         ? [
             {
               kind: "stair",
               id: s.id,
-              field: "landing",
-              value: "solid",
+              field: "landing_mm",
+              value: d.landing,
               provenance: "default" as const,
-              rule: "stair-landing-solid",
+              rule: "stair-landing-slab",
             },
           ]
-        : []),
+        : s.landings?.length
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: "landing",
+                value: "solid",
+                provenance: "default" as const,
+                rule: "stair-landing-solid",
+              },
+            ]
+          : []),
       {
         kind: "stair",
         id: s.id,
