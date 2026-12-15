@@ -469,6 +469,7 @@ describe("review residue (RM9.132): clause hints, the lower bound, clause spans"
       ["roof overhang 300 ridge x pitch 30 ceiling 800 flat 99999999", "flat 99999999"],
       ["roof overhang 300 ridge x pitch 30 eaves 1000 ceiling 1300", "ceiling 1300"],
       ["roof overhang 300 ridge x pitch 30 ceiling 800 flat 700", "flat 700"],
+      ["roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 ceiling 800", "ceiling 800"],
     ] as const) {
       const src = roofPlan(line);
       const [d] = errors(src);
@@ -479,7 +480,8 @@ describe("review residue (RM9.132): clause hints, the lower bound, clause spans"
   it("the catalogue entry names the roof clauses", () => {
     const entry = ERROR_CATALOG.E_HEIGHT_RANGE;
     expect(JSON.stringify(entry)).toMatch(/eaves/);
-    expect(JSON.stringify(entry)).toMatch(/-100 m|−100 m|below/);
+    expect(JSON.stringify(entry)).toContain("[−100 m, 100 m]");
+    expect(JSON.stringify(entry)).toContain("A roof clause carries no automatic fix");
   });
 
   it("`ridge` and its axis split over two lines say so, not that the axis is not x or y", () => {
@@ -487,6 +489,9 @@ describe("review residue (RM9.132): clause hints, the lower bound, clause spans"
     expect(d!.code).toBe("E_PARSE");
     expect(d!.message).not.toContain("takes `x` or `y`");
     expect(d!.message).toContain("same line");
+    const [r] = errors(roofPlan("roof overhang 300 rise\n  up pitch 20"));
+    expect(r!.code).toBe("E_PARSE");
+    expect(r!.message).toContain("`rise` and its `up` belong on the same line");
     const [z] = errors(roofPlan("roof overhang 300 ridge z pitch 30"));
     expect(z!.message).toContain("takes `x` or `y`");
   });
