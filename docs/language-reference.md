@@ -5086,7 +5086,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   end of each storey's table row: per room the floor from 2 m, from 1 m to under 2 m and under 1 m and
   the area WoFlV §4 counts, with the totals, as the opt-in `woflv` fact of `describe` reports them (a
   withheld figure prints as a marker with a footnote; see
-  [analysis](analysis.md#the-printed-table)); the other tables are unchanged and only the page grows.
+  [analysis](analysis.md#the-printed-table)); besides the table only the page's size, its background
+  and the area-basis footer at its foot change.
   In DXF it sits on the layer `A-AREA-WOFL`. Also via `archlang compile --overlay woflv`. Default
   output is **byte-identical** without any of them, so shipped SVGs stay clean.
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the

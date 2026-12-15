@@ -1,5 +1,5 @@
 /**
- * The WoFlV table (card RM9.75, owner ruling RM-D250): the byte-identity law with the option OFF, for the two
+ * The WoFlV table (card RM9.75; layout RM-D250, delegated by the owner; RM-D251, the owner's): the byte-identity law with the option OFF, for the two
  * writers the table touches. Without `overlays: ["woflv"]` every storey's DXF and every storey's PDF is the
  * one before the table existed, over the woflv law's 82 rows (`test/helpers/woflv-law.ts`: every
  * top-level example, the roof-plane fixtures, the lining plans, the headroom and woflv tests' plans). The SVG,
