@@ -27,6 +27,20 @@ export interface GridBox {
  */
 export const MAX_CELLS_PER_BOX = 1 << 14;
 
+/**
+ * The cells {@link GridIndex.insert} buckets `box` into at cell size `cellSize` (an index's own
+ * `cellSize`), capped at {@link MAX_CELLS_PER_BOX}: the work an insert does, known before it is done.
+ * A box with a NaN or infinite extent counts as the cap, as does one past it (both go to the overflow
+ * list, which every later query reads); a finite inverted box, which is dropped, counts 0.
+ */
+export function cellsSpanned(box: GridBox, cellSize: number): number {
+  const cols = Math.floor(box.maxX / cellSize) - Math.floor(box.minX / cellSize) + 1;
+  const rows = Math.floor(box.maxY / cellSize) - Math.floor(box.minY / cellSize) + 1;
+  if (cols < 1 || rows < 1) return 0;
+  const n = cols * rows;
+  return n <= MAX_CELLS_PER_BOX ? n : MAX_CELLS_PER_BOX;
+}
+
 /** Cell indices at or beyond this magnitude (2^52) are treated as unsteppable. Integers up to
  *  2^53 ARE exactly steppable by `cx++`; 2^52 is a conservative margin below that limit. */
 const MAX_SAFE_CELL = 2 ** 52;

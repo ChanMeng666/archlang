@@ -1,9 +1,9 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents and `cellsSpanned`; overlapIndex ≡ a full scan. */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { compile } from "../src/index.js";
-import { boxesMeet, GridIndex, overlapIndex } from "../src/geometry/grid-index.js";
+import { boxesMeet, cellsSpanned, GridIndex, MAX_CELLS_PER_BOX, overlapIndex } from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { MAX_OVERLAP_PAIRS_LISTED, type RRoom } from "../src/ir.js";
 import { roomOverlapNamer } from "../src/naming.js";
@@ -189,6 +189,34 @@ describe("GridIndex extreme extents", () => {
     const small = { minX: 0, minY: 0, maxX: 400, maxY: 400 };
     const huge = { minX: -1e12, minY: -1e12, maxX: 1e12, maxY: 1e12 };
     expect(a.queryBox(huge)).toEqual(b.queryBox(small));
+  });
+
+  // Card RM9.128: the cells an insert fills, known before it fills them. A point query visits an item once
+  // per cell it was bucketed into, so walking every cell of the box counts them; an overflowed item is
+  // visited once, from the overflow list, and counts as the cap.
+  it("cellsSpanned is the cells insert buckets a box into, capped, and 0 for a dropped box", () => {
+    const filled = (box: { minX: number; minY: number; maxX: number; maxY: number }, cell: number): number => {
+      const g = new GridIndex<number>(cell);
+      g.insert(box, 0);
+      let n = 0;
+      g.forEach(box, () => n++);
+      return n;
+    };
+    for (const [box, cell] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 100],
+      [{ minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 }, 1],
+      [{ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47],
+      [{ minX: -1e3, minY: 3, maxX: 1e3, maxY: 3 }, 7],
+    ] as const) {
+      expect(cellsSpanned(box, cell), JSON.stringify(box)).toBe(filled(box, cell));
+    }
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47)).toBe(109 * 109);
+    // Past the cap, and a box that cannot be bucketed: the overflow list, charged as the cap.
+    expect(filled({ minX: 0, minY: 0, maxX: 1e12, maxY: 200 }, 100)).toBe(1);
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: 1e12, maxY: 200 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: Infinity, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
   });
 });
 
