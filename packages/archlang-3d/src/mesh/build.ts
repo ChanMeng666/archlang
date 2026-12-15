@@ -55,7 +55,10 @@
  * - roof: a 150 mm flat slab on the storey's ring at the top of its tallest wall, hidden (Q7, D3);
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
- *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered).
+ *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
+ * - void railing (card RM9.134): on each edge of a floor void the core rails (`Level.voidRails`),
+ *   the balcony's railing on the hole's side, as the plan draws it, its foot on the floor finish's
+ *   level [e + 5 mm, e + 5 mm + 1100 mm] (`voidRailPieces`, every default ledgered).
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
@@ -98,6 +101,7 @@ import {
   OUTDOOR_MM,
   outdoorColour,
   tintOf,
+  voidRailPieces,
 } from "./outdoor.js";
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
@@ -683,7 +687,8 @@ function levelNodes(
         provenance: "derived" as const,
         rule: "stair-balustrade-side",
       })),
-      // The guard round the void of the storey above is not built.
+      // The stair builds no guard of its own round the void of the storey above; a railing the plan
+      // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
       ...(above
         ? [
             {
@@ -1337,6 +1342,59 @@ function levelNodes(
       i,
       pieces.map((p) => prism(p.poly, e + p.z[0] * MM, e + p.z[1] * MM)),
       { style: f.style, colour: fenceColour(f.style), height_mm: height, closed: f.closed },
+    );
+  });
+  // The railing the core draws round a floor void (its `rail` sides or edges, card RM9.134): the
+  // balcony's railing on the hole's side of each railed edge, as the plan draws it, its foot on the
+  // floor finish's level, so its height is over the finished floor.
+  (lv.voidRails ?? []).forEach((v, i) => {
+    const pieces = voidRailPieces(v.ring, v.edges);
+    if (pieces.length === 0) return;
+    if (!defaulted.has("void:rail")) {
+      defaulted.add("void:rail");
+      ledger.push(
+        {
+          kind: "void",
+          field: "rail_height_mm",
+          value: BALCONY_RAIL_HEIGHT_MM,
+          provenance: "default",
+          rule: "void-rail-height-default",
+        },
+        {
+          kind: "void",
+          field: "rail_profile",
+          value: {
+            post_mm: BALCONY_RAIL_PROFILE.post,
+            post_pitch_mm: CORE_RAIL_PITCH_MM,
+            rails_mm: BALCONY_RAIL_PROFILE.rails.map((r) => [...r]),
+            ...(BALCONY_RAIL_PROFILE.pickets ? { pickets_mm: [...BALCONY_RAIL_PROFILE.pickets] } : {}),
+          },
+          provenance: "default",
+          rule: "void-rail-profile-default",
+        },
+        {
+          kind: "void",
+          field: "rail_colour",
+          value: BALCONY_RAIL_PALETTE.srgb,
+          provenance: "default",
+          rule: "void-rail-colour-default",
+        },
+      );
+    }
+    const foot = e + FLOOR_FINISH_MM * MM;
+    // A fence-kind node (edgeless, raised with the walls, as a balcony's railing is), keyed to its void.
+    node(
+      "fence",
+      v.id,
+      i,
+      pieces.map((p) => prism(p.poly, foot + p.z[0] * MM, foot + p.z[1] * MM)),
+      {
+        style: "void",
+        colour: BALCONY_RAIL_PALETTE.srgb,
+        height_mm: BALCONY_RAIL_HEIGHT_MM,
+        edges: v.edges.join(" "),
+      },
+      "rail",
     );
   });
   return out;

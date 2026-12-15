@@ -85,6 +85,7 @@ export {
   MAX_FENCE_REPEAT,
   OUTDOOR_MM,
   outdoorColour,
+  voidRailPieces,
 } from "./mesh/outdoor.js";
 export type { FenceProfile } from "./mesh/outdoor.js";
 export { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./scene3d/overlap.js";

@@ -245,6 +245,13 @@
             "$ref": "#/$defs/box"
           }
         },
+        "voidRails": {
+          "type": "array",
+          "description": "The railings the plan draws round its floor voids (void ... rail): one per void with a railed edge. Absent when none.",
+          "items": {
+            "$ref": "#/$defs/voidRail"
+          }
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -602,6 +609,31 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "voidRail": {
+      "type": "object",
+      "required": ["id", "source", "ring", "edges"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "edges": {
+          "type": "array",
+          "description": "The railed edges, ascending: edge n runs from point n to point n + 1 of ring (a rectangle's top, right, bottom, left are 0 to 3).",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
         }
       }
     },

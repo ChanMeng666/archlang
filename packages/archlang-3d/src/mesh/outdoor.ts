@@ -221,28 +221,33 @@ function railEdge(poly: Polygon, side: string): { a: Pt; b: Pt; n: Pt } | undefi
   }
 }
 
+/** One railed slab edge as {@link railPieces} reads it: its ends, its outward unit normal, and how far the
+ *  run's start and end move in along it (negative: out past the corner). */
+interface RailEdge3 {
+  a: Pt;
+  b: Pt;
+  n: Pt;
+  from: number;
+  to: number;
+}
+
 /**
- * A balcony's railing as plan pieces, each with its [bottom, top] in mm above the slab's top: per
- * railed side (`rail`, a balcony is rectangle-only) a run half a post inside the slab edge and half a
- * post short of each corner, so two railed sides meet on one corner post; a post on each tick the
- * core draws (`railRun`: the whole side's length over 1200 mm, 2 to 24 divisions), spread over the
- * shortened run, so each stands within half a post of its tick, one post per point where two sides
- * share it; the profile's rails along the run and its balusters between. A side word this package
- * does not know builds nothing.
+ * A railing as plan pieces, each with its [bottom, top] in mm above its foot: per edge a run half a
+ * post inside the slab edge (against its outward normal `n`), its ends moved by `from` and `to`; a
+ * post on each tick the core draws (`railRun`: the whole edge's length over 1200 mm, 2 to 24
+ * divisions), spread over the run, so each stands within half a post of its tick, one post per
+ * point two runs share; the profile's rails along the run and its balusters between. An edge no
+ * longer than a post builds nothing.
  */
-export function balconyRailPieces(
-  poly: Polygon,
-  sides: readonly string[],
-  profile: FenceProfile = BALCONY_RAIL_PROFILE,
-  height: number = BALCONY_RAIL_HEIGHT_MM,
+function railPieces(
+  edges: readonly RailEdge3[],
+  profile: FenceProfile,
+  height: number,
 ): Array<{ poly: Polygon; z: readonly [number, number] }> {
   const out: Array<{ poly: Polygon; z: readonly [number, number] }> = [];
   const c = (profile.post * MM) / 2;
   const posts = new Map<string, { at: Pt; run: [Pt, Pt] }>();
-  for (const side of sides) {
-    const edge = railEdge(poly, side);
-    if (!edge) continue;
-    const { a, b, n } = edge;
+  for (const { a, b, n, from, to } of edges) {
     const len0 = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len0 <= 2 * c) continue;
     const u: Pt = [(b[0] - a[0]) / len0, (b[1] - a[1]) / len0];
@@ -250,10 +255,10 @@ export function balconyRailPieces(
       Math.round(q[0] - n[0] * c + u[0] * s),
       Math.round(q[1] - n[1] * c + u[1] * s),
     ];
-    const run: [Pt, Pt] = [p(a, c), p(b, -c)];
-    const len = len0 - 2 * c;
+    const run: [Pt, Pt] = [p(a, from), p(b, -to)];
+    const len = len0 - (from + to);
     const [lo, hi] = CORE_RAIL_POSTS;
-    // The core counts its divisions on the whole edge (`railRun`'s `len`), not on the shortened run.
+    // The core counts its divisions on the whole edge (`railRun`'s `len`), not on the moved run.
     const div = Math.max(lo, Math.min(hi, Math.round(len0 / MM / CORE_RAIL_PITCH_MM)));
     for (let k = 0; k <= div; k++) {
       const q = at(run[0], run[1], k / div);
@@ -288,4 +293,80 @@ export function balconyRailPieces(
     out.unshift({ poly: slab2d(e(-post / 2), e(post / 2), post), z: [0, height] });
   }
   return out;
+}
+
+/**
+ * A balcony's railing as plan pieces, each with its [bottom, top] in mm above the slab's top: per
+ * railed side (`rail`, a balcony is rectangle-only) a run half a post inside the slab edge and half a
+ * post short of each corner, so two railed sides meet on one corner post; a post on each tick the
+ * core draws (`railRun`: the whole side's length over 1200 mm, 2 to 24 divisions), spread over the
+ * shortened run, so each stands within half a post of its tick, one post per point where two sides
+ * share it; the profile's rails along the run and its balusters between. A side word this package
+ * does not know builds nothing.
+ */
+export function balconyRailPieces(
+  poly: Polygon,
+  sides: readonly string[],
+  profile: FenceProfile = BALCONY_RAIL_PROFILE,
+  height: number = BALCONY_RAIL_HEIGHT_MM,
+): Array<{ poly: Polygon; z: readonly [number, number] }> {
+  const c = (profile.post * MM) / 2;
+  const edges = sides.flatMap((side) => {
+    const e = railEdge(poly, side);
+    return e ? [{ ...e, from: c, to: c }] : [];
+  });
+  return railPieces(edges, profile, height);
+}
+
+/**
+ * A floor void's railing (`void … rail`, card RM9.134) as plan pieces, each with its [bottom, top] in
+ * mm above the floor level: the balcony's railing on each railed edge of the void's outline, on the
+ * side the core draws it, the hole's (`railRun` against the edge's outward normal, which the ring's
+ * own winding gives, as `edgesOf` in `src/elements/void.ts` takes it). A run ends half a post short
+ * of a corner, except where the next edge is railed too: there it ends where that edge's run does
+ * (`cornerShift`: short of a convex corner, past a reflex one; straight on through a straight one),
+ * so the two share one corner post. A zero-length edge is stepped over.
+ */
+export function voidRailPieces(
+  ring: readonly Pt[],
+  railed: readonly number[],
+  profile: FenceProfile = BALCONY_RAIL_PROFILE,
+  height: number = BALCONY_RAIL_HEIGHT_MM,
+): Array<{ poly: Polygon; z: readonly [number, number] }> {
+  const k = ring.length;
+  const c = (profile.post * MM) / 2;
+  // The shoelace sign: positive is clockwise on the page (y down), as the core's
+  // `polygonSignedArea2` reads it.
+  let area2 = 0;
+  for (let i = 0; i < k; i++) {
+    const p = ring[i] as Pt;
+    const q = ring[(i + 1) % k] as Pt;
+    area2 += p[0] * q[1] - q[0] * p[1];
+  }
+  const clockwise = area2 > 0;
+  const on = new Set(railed);
+  const sides = ring.map((a, i) => {
+    const b = ring[(i + 1) % k] as Pt;
+    const ux = Math.sign(b[0] - a[0]);
+    const uy = Math.sign(b[1] - a[1]);
+    const n: Pt = clockwise ? [uy, -ux] : [-uy, ux];
+    return { a, b, n, railed: on.has(i) };
+  });
+  // How far edge `i`'s run moves in at one end (`step` -1 its start, +1 its end).
+  const shift = (i: number, step: 1 | -1): number => {
+    const e = sides[i] as (typeof sides)[number];
+    for (let j = 1; j < k; j++) {
+      const f = sides[(i + step * j + k * k) % k] as (typeof sides)[number];
+      if (f.a[0] === f.b[0] && f.a[1] === f.b[1]) continue;
+      if (!f.railed) return c;
+      const away: Pt = step === 1 ? [f.b[0] - f.a[0], f.b[1] - f.a[1]] : [f.a[0] - f.b[0], f.a[1] - f.b[1]];
+      const into = -(away[0] * e.n[0] + away[1] * e.n[1]);
+      return into > 0 ? c : into < 0 ? -c : 0;
+    }
+    return c;
+  };
+  const edges = sides.flatMap((e, i) =>
+    e.railed ? [{ a: e.a, b: e.b, n: e.n, from: shift(i, -1), to: shift(i, 1) }] : [],
+  );
+  return railPieces(edges, profile, height);
 }
