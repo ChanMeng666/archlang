@@ -41,7 +41,20 @@
  *    clears are read over the whole run.
  *  - A wall of another thickness carrying the line on is no part of the run, and an opening
  *    running into it is reported by no rule (`W_OPENING_PAST_WALL_END` finds it standing past
- *    the end).
+ *    the end). The run stops at such a joint even when the wall carried on is THINNER, so a wall
+ *    meeting the line past that joint is no junction of the opening's: a 2000 mm window on a 100 mm
+ *    wall ending at x 3000, a 50 mm wall carrying the line on, and a tee at x 3500 inside the
+ *    window's span raise no opening warning, where with a 100 mm wall carrying the line on they raise
+ *    `W_OPENING_AT_JUNCTION`. And an opening that crosses the joint into a thinner wall is measured
+ *    against the host's run alone, so it is `W_OPENING_LONGER_THAN_WALL` (a 4000 mm window on a
+ *    3000 mm run, a 50 mm wall carrying it on: "longer than its 3000 mm host wall run"), a case
+ *    RM9.95's first round had cleared (RM9.126 (6): left as it is).
+ *  - `W_OPENING_PAST_WALL_END`'s probe ({@link standsPastEnd}) is a point half the run's thickness
+ *    and 2 mm past the end, so a wall whose body holds that point counts as standing past the end
+ *    even across a real gap: on a 300 mm wall, a 100 mm partition carrying the line on from 2 mm up
+ *    to 200 mm past its free end silences the warning for a window 200 mm past that end, and no
+ *    other rule reports it (from a 210 mm gap the warning is back). Same thickness, a 2 mm gap
+ *    (no joint: the run ends) silences it too (RM9.126 (6): left as it is).
  */
 
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
@@ -793,7 +806,9 @@ export const openingAtJunction: LintRule = {
  * end, inside a segment's body (its centreline plus half its thickness): a wall of another
  * thickness carrying on along the line, or one meeting at a slant `junctionSpans` reads as
  * parallel. That far out, a wall folding back on itself at the end (its own body stops there) is
- * not read as one standing past it. The caller charges one test per wall segment before it runs.
+ * not read as one standing past it. Known limit: nor is a gap seen, so a wall that does not meet
+ * the end but reaches the probe across a gap reads as standing past it (the header's list). The
+ * caller charges one test per wall segment before it runs.
  */
 function standsPastEnd(
   run: WallSegment,

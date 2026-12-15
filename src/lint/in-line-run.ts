@@ -18,7 +18,10 @@
  *
  * A wall of another thickness carrying the line on is not part of the run: an opening's cut is a
  * rectangle of its host's thickness, so it takes a thinner wall's body through only on the thicker
- * side, and it would take only a groove out of a thicker one. Neither is one wall.
+ * side, and it would take only a groove out of a thicker one. Neither is one wall. Known limit: the
+ * rules then read the run as ending at that joint, so a wall meeting the line past it is not seen
+ * from the host, and an opening crossing into a thinner wall is measured against the host's run
+ * alone (`src/lint/rules/openings.ts`' header lists both, measured).
  *
  * ## Bounded
  *
