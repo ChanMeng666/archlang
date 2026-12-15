@@ -277,7 +277,7 @@ suite("the drawing law with the option on, over the woflv law's rows", () => {
 });
 
 suite("withheld cells: a marker each, and a footnote for each marker", () => {
-  it("an L stair on the hall's floor: (d) in the hall's counted cell, the bedroom in its notch counted, the totals' (t)", () => {
+  it("an L stair on the hall's floor: (d) in the hall's counted cell, the bedroom in its notch counted; the band totals printed, the counted total (t)", () => {
     const L = woflvLawRows(ROOT).find((r) => r.name === "inline:woflv-l-stair")!.src;
     const texts = svgTexts(compile(L, ON).svg);
     const hall = texts.indexOf("Hall");
@@ -295,9 +295,9 @@ suite("withheld cells: a marker each, and a footnote for each marker", () => {
     ]);
     expect(texts.slice(texts.indexOf("TOTAL"), texts.indexOf("TOTAL") + 5)).toEqual([
       "TOTAL",
-      "(t)",
-      "(t)",
-      "(t)",
+      "11.65",
+      "7.90",
+      "3.95",
       "(t)",
     ]);
     expect(texts.slice(-2)).toEqual([WOFLV_MARKS.deduction[1], WOFLV_MARKS.rooms[1]]);
