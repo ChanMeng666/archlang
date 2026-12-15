@@ -119,7 +119,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | AF23 | 付费的规格书消融（RM-D63） | `parked` |  | RM-D63 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / E 波 · 测量 | [↗](cards.md#af23) |
 | AF26 | 语法规则的不规则处审计（2026-11-18 补档时加） | `todo` | 依赖 AF21 | RM-D61 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / E 波 · 测量 | [↗](cards.md#af26) |
 | AF24 | 剩下的字符串字面量诊断迁到 `diag()` | `todo` | 依赖无（线下） | RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / F 波 · 卫生与 MCP 对齐（2026-11-18 补档时加） | [↗](cards.md#af24) |
-| AF25 | MCP 补上 `fmt`、`impact`、`ast`、`reroll` | `todo` | 依赖无 | RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / F 波 · 卫生与 MCP 对齐（2026-11-18 补档时加） | [↗](cards.md#af25) |
+| AF25 | MCP 补上 `fmt`、`impact`、`ast`、`reroll` | `doing` | 依赖无 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / F 波 · 卫生与 MCP 对齐（2026-11-18 补档时加） | [↗](cards.md#af25) |
 | RM9.6 | 检查覆盖率冲刺（N1、N3） | `doing` | 依赖 RM9.0 | RM-D73 RM-D80 RM-D101 RM-D102 RM-D104 RM-D110 RM-D150 RM-D151 | 第 11 轨 · v3：说对数字、查得出、改得动、交得出去（2026-11-1… | [↗](cards.md#rm9-6) |
 | RM9.7 | 整图缩放或变换写成一句（N2） | `todo` | 依赖 AF14 | RM-D64 RM-D65 | 第 11 轨 · v3：说对数字、查得出、改得动、交得出去（2026-11-1… | [↗](cards.md#rm9-7) |
 | RM9.8 | 英尺英寸作为真正的单位（N9；并入 RM3.4；下游请求 5） | `todo` | 依赖 PS7.9 已做、spec 余量 | RM-D64 RM-D65 RM-D149 RM-D160 | 第 11 轨 · v3：说对数字、查得出、改得动、交得出去（2026-11-1… | [↗](cards.md#rm9-8) |
