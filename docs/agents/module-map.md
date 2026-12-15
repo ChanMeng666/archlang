@@ -394,6 +394,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `takeoff.ts` | Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables. The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure. | none |
 | `unassigned-pieces.ts` | **The pieces of a walled face's unassigned floor**, and whether a person could stand in one (`W_FLOOR_UNASSIGNED`, `src/lint/rules/enclosure.ts`). | none |
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
+| `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
 
 ## `src/backends/`
 

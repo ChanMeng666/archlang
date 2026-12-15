@@ -27,6 +27,7 @@ import type { ClearanceFacts } from "../lint/clearance-facts.js";
 import type { QuantityFacts } from "../analyze/quantities.js";
 import type { StairStepFact } from "../lint/stair-step-facts.js";
 import type { HeadroomFacts } from "../analyze/headroom.js";
+import type { WoflvFacts } from "../analyze/woflv.js";
 
 export interface RoomSummary {
   id: string;
@@ -1056,6 +1057,14 @@ export interface SceneSummary {
    * requested** (`facts: ["headroom"]`). See {@link HeadroomFacts}.
    */
   headroom?: HeadroomFacts;
+  /**
+   * This storey's rooms with the floor under each clear-height band (as {@link headroom}) and the area
+   * the German Wohnflächenverordnung counts of it (WoFlV §4: from 2 m in full, 1–2 m half), with the
+   * column totals; where a room's use, a deduction or its coverage is not known, the counted area (and
+   * any total that needs it) is withheld with the reason. Present **only when requested**
+   * (`facts: ["woflv"]`). See {@link WoflvFacts}.
+   */
+  woflv?: WoflvFacts;
   /** All problems from parse/link/resolve, with byte spans and codes. */
   diagnostics: Diagnostic[];
   /**
