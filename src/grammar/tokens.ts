@@ -25,6 +25,12 @@ export const TITLE_FIELDS = ["project", "drawn_by", "date", "number", "revision"
 export type TitleField = (typeof TITLE_FIELDS)[number];
 
 /**
+ * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
+ * outline, so the parser offers one as a did-you-mean only on such a line.
+ */
+export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+
+/**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
  * ({@link KEYWORDS}`.attribute`). Their own constant because the parser's did-you-mean reads them
  * on their own, as the clause words a misspelt word on a statement's line is one slip from (AF2).
@@ -175,13 +181,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "tri",
   // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
   // planes (sloped-ceilings design), clauses read only after a roof's outline.
-  "ridge",
-  "rise",
-  "pitch",
-  "eaves",
-  "ceiling",
-  "slope",
-  "flat",
+  ...ROOF_CLAUSE_WORDS,
 ] as const;
 
 /** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
@@ -712,13 +712,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "ground",
   "sheet",
   "status",
-  "ridge",
-  "rise",
-  "pitch",
-  "eaves",
-  "ceiling",
-  "slope",
-  "flat",
+  ...ROOF_CLAUSE_WORDS,
 ];
 
 /**

@@ -324,13 +324,16 @@ function planesOf(
     for (let [f, d, lo, hi] of runs) {
       const more: Partial<RRoofSurface> = { datum: { z: z0, line: [at(f, g0), at(f, g1)] } };
       if (fl === undefined && gable) more.ridge = [at(m, b0), at(m, b1)];
+      let c = Number.NaN;
       if (fl !== undefined) {
         // Where this slope reaches the collar: it keeps the side toward its face, the collar the rest.
-        const c = f + (d * (fl - z0)) / k;
+        c = f + (d * (fl - z0)) / k;
         if (d > 0) hi = q0 = c;
         else lo = q1 = c;
       }
-      patch(lo, hi, (x) => z0 + k * d * (x - f), more);
+      // The meeting edge is the collar's height exactly, on both halves of a gable: `z0 + k·d·(c − f)`
+      // need not give `fl` back once `c` is rounded.
+      patch(lo, hi, (x) => (x === c ? fl! : z0 + k * d * (x - f)), more);
     }
     if (fl !== undefined) patch(q0, q1, () => fl, { source: "flat", datum: { z: fl } });
   };
@@ -385,6 +388,13 @@ function planesOf(
           sl.slopeSpan,
         );
       const d = flat === undefined ? run : (flat - h0) / lin;
+      // A lining so steep it reaches the collar within a millimetre of the kneewall has no slope to speak of.
+      if (d < 1)
+        return diag(
+          "E_ROOF_CEILING",
+          "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",
+          sl.slopeSpan,
+        );
       if (top > eaves + s * (t + d))
         return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
     }

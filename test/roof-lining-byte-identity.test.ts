@@ -12,7 +12,8 @@
  * Each digest is {@link liningDigest} (every storey's SVG, `describe()`, `lint()`, `compile().diagnostics`,
  * then every storey's resolved roofs), **measured against `src/` at `d836db32e`** (`main` before the
  * clause), that tree's compiler handed this suite's own digest body and these very rows
- * (`test/helpers/roof-lining-law.ts`).
+ * (`test/helpers/roof-lining-law.ts`), with `examples/` at `4f4e1b59c` (whose `src/` is `d836db32e`'s;
+ * it rewrote `garden-house.arch`, re-measured the same way, and no other row's file).
  *
  * One row moved, and on purpose: `inline:malformed-after-ceiling` (`… ceiling 800 foo`). Its parse error's
  * `expected` list (card AF4: what the grammar would have read there) now names `slope`, which is legal
@@ -39,7 +40,7 @@ import { type LiningApi, liningDigest, roofLiningLawRows } from "./helpers/roof-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API: LiningApi = { compile, describe: describePlan, lint, resolvePlan };
 
-/** Measured at `d836db32e` (see the header): `[digest, row]`. */
+/** Measured with `src/` at `d836db32e` and `examples/` at `4f4e1b59c` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["b8a82cbd0301b1ca519eb0dd79dd587c1bc180e44ae7d75e88f3542568ff620b", "examples/accessible.arch"],
   ["254623ea349f5bf9524a9a0344cacdd93eae136851823a21e7a35237039c53e6", "examples/aquarium.arch"],
@@ -52,7 +53,7 @@ const BASELINE: [string, string][] = [
   ["158c2c9e1f33f5f9a4377dcb6be27e5c87b422a18ddc662288c91d6e9c3725c4", "examples/courtyard-house.arch"],
   ["5156cf3a002c44cea0e03c0dd45db2c5b6c74901b91b95332d2fa3c7ed83e372", "examples/furnished-flat.arch"],
   ["0fbfb78a68df4a10427fab80739a8088fb0b2a601a3460912db79d599c9ec400", "examples/gallery-l.arch"],
-  ["6ae53047c08aaf1206f3a82f8da00c0d77385afada20870131dd61545660ad5a", "examples/garden-house.arch"],
+  ["a8fffe660204360bac3abaaa869dc53d08f5e149d1805b6683472090fa76570b", "examples/garden-house.arch"],
   ["a9d0f332361deb58c9f2cb6f0d9707a06176b908d67733ca6cca10ef0dca7e79", "examples/garden-loft.arch"],
   ["5ae99dd9268388cf77661d29ff7578453378c8044508d248ad1b540144ee7a09", "examples/hexagon-pavilion.arch"],
   ["7852702a2034352764644efc8eef74212e9ec059a3146c09fdd80c0a67104f7a", "examples/hillside-villa.arch"],

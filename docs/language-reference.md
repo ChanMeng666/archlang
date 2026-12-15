@@ -2869,7 +2869,8 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
 - `slope` gives the lining its own rise over run instead, used exactly as written: a section
   measured at 3 in 4 is `slope 3/4` (0.75, about 36.87°) with no round-off through degrees. The
   lining must stay under the roof plane, which is checked at the kneewall and at its highest
-  point (the ridge, a mono-pitch's high inner face, or where it meets `flat`). `flat` adds a
+  point (the ridge, a mono-pitch's high inner face, or where it meets `flat`), and it must
+  reach `flat` at least 1 mm in from the kneewall. `flat` adds a
   level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
   `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
   covers no room.

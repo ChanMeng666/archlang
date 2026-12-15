@@ -150,6 +150,37 @@ describe("the lining stays under the roof, inside 100 m, and its collar inside i
     expect(errors(src.replace("flat 3000", "flat 2100"))).toEqual([]);
   });
 
+  it("the meeting edge is the collar's height exactly on both halves, with the inner faces off the origin", () => {
+    // Inner faces at y = 100 and 3900: `800 + 0.75 × (3633.33… − 3900)` alone rounds to 999.9999999999999.
+    const src = `plan "Off" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000
+  roof overhang 500 ridge x pitch 30 ceiling 800 slope 3/4 flat 1000
+}
+`;
+    const s = lining(src);
+    expect(s.map((p) => p.source)).toEqual(["inner-face", "inner-face", "flat"]);
+    const [lo, hi, collar] = s.map((p) => p.ring.map((q, i) => [q.y, p.z[i]!] as const));
+    const edge = (corners: (readonly [number, number])[], y: number) => corners.filter(([cy]) => cy === y);
+    expect(edge(lo!, collar![0]![0]).map(([, z]) => z)).toEqual([1000, 1000]);
+    expect(edge(hi!, collar![2]![0]).map(([, z]) => z)).toEqual([1000, 1000]);
+    expect(lo!.map(([, z]) => z).sort()).toEqual(hi!.map(([, z]) => z).sort());
+    expect(collar!.every(([, z]) => z === 1000)).toBe(true);
+  });
+
+  it("a lining that reaches the collar within 1 mm of the kneewall is refused at its `slope`", () => {
+    const src = roofPlan("roof overhang 500 ridge y pitch 80 ceiling 800 slope 10000 flat 1500");
+    expect(errors(src).map((d) => [d.code, text(src, d), d.message])).toEqual([
+      [
+        "E_ROOF_CEILING",
+        "slope 10000",
+        'Roof "roof_1" has a `slope` that reaches the `flat` collar less than 1 mm from the wall\'s inner face',
+      ],
+    ]);
+    expect(errors(src.replace("slope 10000", "slope 700"))).toEqual([]);
+  });
+
   it("a collar is placed against the lining's own slope, not the roof's", () => {
     // Peak 500 + 0.1 × 3000 = 800 under a 45-degree roof whose parallel lining would peak at 3500.
     const src = roofPlan("roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500 slope 1/10 flat 2000");
