@@ -374,6 +374,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `grid.ts` | The 4-neighbourhood of a row-major cell grid, shared by the nav grid (`circulation.ts`) and the occupancy grid (`occupancy.ts`). | none |
 | `gross-area.ts` | **Gross internal area** (GIA) — the floor enclosed by the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`, plan-soundness PS4.4). | none |
+| `headroom.ts` | `describe --facts headroom` (card RM9.73): per room, the floor under each clear-height band of a declared roof lining and the lines between the bands, the measurement the sloped-ceilings design… | charges the step meter |
 | `keep-facts.ts` | `describe --facts depends` for keeps (ADR 0033; plan-soundness PS4.3b, design §5, R5, R16): `depends.keeps[]`, one row per accepted keep, read from the declarations alone. | none |
 | `nav-grid.ts` | The whole-plan navigation grid circulation walks on, and the walking primitives its two readers (the facts in `circulation.ts`, the overlay in `circulation-overlay.ts`) share, moved verbatim from `src/analyze/circulation.ts`: the cell… | none |
 | `net-area-memo.ts` | Net internal area, computed once per storey and once per room (ADR 0027's figures, unchanged), and held to a total per storey read (U.22). | none |
@@ -522,6 +523,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `polygon.ts` | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
+| `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 
 ## `src/grammar/`

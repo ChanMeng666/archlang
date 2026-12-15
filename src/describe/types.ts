@@ -26,6 +26,7 @@ import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
 import type { QuantityFacts } from "../analyze/quantities.js";
 import type { StairStepFact } from "../lint/stair-step-facts.js";
+import type { HeadroomFacts } from "../analyze/headroom.js";
 
 export interface RoomSummary {
   id: string;
@@ -1048,6 +1049,13 @@ export interface SceneSummary {
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];
+  /**
+   * This storey's rooms under a declared roof lining (`roof … ceiling`), each with its floor between
+   * finished faces by clear-height band (from 2 m, 1–2 m, under 1 m), the lines between the bands and
+   * any floor no lining covers; a room that cannot be measured names why. Present **only when
+   * requested** (`facts: ["headroom"]`). See {@link HeadroomFacts}.
+   */
+  headroom?: HeadroomFacts;
   /** All problems from parse/link/resolve, with byte spans and codes. */
   diagnostics: Diagnostic[];
   /**

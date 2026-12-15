@@ -142,6 +142,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/describe-clearances.test.ts` — Plan-soundness PS2.72: `describe --facts clearances`, what each clearance rule measured. Imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/describe-depends.test.ts` — `describe --facts depends` (plan-soundness card PS4.1, `src/analyze/depends.ts`). Imports `src/algebra/d4.ts`, `src/index.ts`, `src/manifest.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/d4-oracle.ts`, `test/setup/fast-check.ts`.
 - `test/describe-facts.test.ts` — The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-headroom.test.ts` — `describe --facts headroom` (card RM9.73): each room's floor between finished faces by clear-height band under a declared roof lining, the lines between the bands and the floor no lining covers (`src/analyze/headroom.... Imports `src/analyze/headroom.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`.
 - `test/describe-level.test.ts` — `describeLevel(summary, n)` — the core narrowing that reads ONE storey of a multi-storey summary. Imports `src/index.ts`.
 - `test/describe-overlay-blind.test.ts` — **`describe()` never reads the circulation overlay.** The overlay is the opt-in render of the walking model (`--overlay circulation`): polylines for a picture, never a measured fact.
 - `test/describe-quantities.test.ts` — `describe --facts quantities` and `arch takeoff` (preview-and-remodel B4, D9): geometric quantities, held to figures computed BY HAND from the source coordinates, not copied from a run. Imports `src/analyze.ts`, `src/analyze/net-area.ts`, `src/analyze/quantities.ts`, `src/geometry/band.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/d4-oracle.ts`.
@@ -299,6 +300,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/grid-overlap-hint.test.ts` — `W_ROOM_OVERLAP` names the grid when the grid can be the cause (issue #405). Imports `src/index.ts`.
 - `test/gridsnap.test.ts` — grid-snap rounding. Imports `src/ir.ts`, `src/parser.ts`.
 - `test/ground-walkability.test.ts` — a door onto water is no way in or out; a deck or paving drawn over the water keeps it one (backlog 4.5). Imports `src/ast.ts`, `src/elements/outdoor.ts`, `src/index.ts`.
+- `test/headroom-byte-identity.test.ts` — `describe --facts headroom` (card RM9.73): the byte-identity law with the fact OFF. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/headroom-law.ts`.
+- `test/headroom-meter.test.ts` — The step meter of `describe --facts headroom` (card RM9.73, `src/analyze/headroom.ts`): every clip, edge list, slab cut, slab sweep and line read of `src/geometry/slab-area.ts` is charged its count BEFORE it runs. Imports `src/analyze/headroom.ts`, `src/expr.ts`, `src/geometry/polygon.ts`, `src/geometry/slab-area.ts`, `src/index.ts`, `src/ir.ts`.
 - `test/heavy-lock.test.ts` — scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it.
 - `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/corpus.ts`, `test/helpers/height-free-source.ts`, `test/helpers/world.ts`.
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
@@ -699,6 +702,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/floor-boards-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/floor-boards-plans.ts`.
 - `test/helpers/glyph-extent.ts` — imports `src/ast.ts`, `src/scene.ts`.
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
+- `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
