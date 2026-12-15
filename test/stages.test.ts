@@ -154,6 +154,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_DIM_NO_WALL: "drafting",
       // RM9.103: a route's zero-length segment, a line on the sheet like a dimension's.
       W_ROUTE_ZERO_LENGTH: "drafting",
+      // RM9.74 (RM-D242): a room the opt-in headroom lines leave out; about the drawing.
+      W_HEADROOM_NOT_DRAWN: "drafting",
       W_SCALE_OVERFLOW: "drafting",
       W_DRAWING_OVERFLOW: "drafting",
     });

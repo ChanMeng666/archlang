@@ -568,6 +568,36 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     for (const d of w) expect(d.hints![0]).toContain('`omitted: "curved-wall"`');
   });
 
+  it("a room placed from an imported file: its span is that file's, and the warning names the file", () => {
+    const part = plan(
+      SHELL +
+        "  wall id=p partition thickness 100 { (-50,2000) (2000,2000) arc (4000,2000) radius 1500 (6050,2000) }\n" +
+        '  room id=r at (-100,-100) size 6200x4200 label "Imported"\n' +
+        ROOF,
+    );
+    const world = makeVirtualWorld({ "m.arch": part });
+    const src = 'plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700) rotate 90\n}\n';
+    const w = compile(src, { ...ON, world, noCache: true }).diagnostics.filter(
+      (d) => d.code === "W_HEADROOM_NOT_DRAWN",
+    );
+    expect(w).toHaveLength(1);
+    expect(w[0]!.file).toBe("m.arch");
+    expect(part.slice(w[0]!.span!.start, w[0]!.span!.end)).toBe(
+      'room id=r at (-100,-100) size 6200x4200 label "Imported"',
+    );
+    expect(w[0]!.message).toContain('room "Imported"');
+    // A room of the compiled file itself carries no `file`.
+    const own = warned(plan(SHELL + "  room id=tub circle at (3000,2000) radius 1000\n" + ROOF));
+    expect(own[0]!.file).toBeUndefined();
+  });
+
+  it('`label ""` draws no name, so the warning names the room as an unlabelled one', () => {
+    const w = warned(plan(SHELL + '  room id=tub circle at (3000,2000) radius 1000 label ""\n' + ROOF));
+    expect(w).toHaveLength(1);
+    expect(w[0]!.message).toMatch(/^The headroom is not drawn in the room\b.*: it is round/);
+    expect(w[0]!.message).not.toContain('""');
+  });
+
   it("quiet where nothing is left out: a room with no lining over it, a round room with no roof, the gable", () => {
     expect(warned(plan(SHELL + "  room id=hall at (-100,-100) size 6200x4200\n"))).toEqual([]);
     expect(warned(plan("  room id=tub circle at (3000,2000) radius 1000\n"))).toEqual([]);

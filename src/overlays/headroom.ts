@@ -108,7 +108,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     const usesOf = (r: RRoom): readonly string[] =>
       r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses;
     const nameOf = (r: RRoom): string => {
-      if (r.label !== undefined) return `room "${r.label}"${level !== undefined ? ` on level ${level}` : ""}`;
+      // `label ""` draws no name, so it names nothing here either (as `lint()` reads it).
+      if (r.label) return `room "${r.label}"${level !== undefined ? ` on level ${level}` : ""}`;
       naming ??= makeNaming(
         elements.map((x) => nameableOf(x, usesOf(x))),
         level,
@@ -130,7 +131,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         message: `The headroom is not drawn in ${nameOf(room)}: ${WHY[m.omitted]}`,
         code: "W_HEADROOM_NOT_DRAWN",
         hints: [`The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`],
+        // A room placed from an imported file: its span is in that file's bytes, so the file is named.
         ...(room.span ? { span: room.span } : {}),
+        ...(room._file !== undefined ? { file: room._file } : {}),
         ...(level !== undefined ? { level } : {}),
       });
     });
