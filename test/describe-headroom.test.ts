@@ -200,6 +200,13 @@ suite("coverage, partitions and holes", () => {
     expect(r.floor_m2! + r.uncovered_m2!).toBeCloseTo(d.rooms[0]!.net_area_m2!, 6);
   });
 
+  it("an uncovered sliver that rounds to 0.00 m² is not reported (no `uncovered_m2: 0` with a reason)", () => {
+    const r = room(ATTIC("  room id=a at (-150,-150) size 5300x4950.5", BEFORE), "a");
+    expect(r.floor_m2).toBe(22.5);
+    expect("uncovered_m2" in r).toBe(false);
+    expect("uncovered_reason" in r).toBe(false);
+  });
+
   it("a room with no lining over it is omitted with a reason and carries no figure", () => {
     const r = room(ATTIC(`${WHOLE}\n  room id=porch at (-150,4650) size 5300x2000`, BEFORE), "porch");
     expect(r).toEqual({ id: "porch", omitted: "no-lining" });
@@ -328,6 +335,55 @@ ${extra}}
       from_1_to_2_m2: 12,
       under_1_m2: 2.4,
     });
+  });
+
+  /** An upper floor of `height` under a low loft with a 200 mm slab: its clear height is `height − 200`. */
+  const UNDER = (height: number) => `plan "Under" {
+  units mm
+  level 1 "Upper" height ${height} {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=upper at (-150,-150) size 5300x4800
+    roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4
+  }
+  level 2 "Loft" height 1500 slab 200 {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=loft at (-150,-150) size 5300x4800
+  }
+}
+`;
+  const upper = (height: number) => {
+    const d = describe(UNDER(height), { facts: ["headroom"] });
+    expect(d.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+    return { r: d.levels![0]!.headroom!.rooms[0]!, clear: d.levels![0]!.heights?.clear_height };
+  };
+
+  it("a storey above caps the lining at the clear height describe reports (C5): 1.70 m reads no 2 m band", () => {
+    const { r, clear } = upper(1900);
+    expect(clear).toBe(1700);
+    // The lining runs on to 2.675 m at the ridge, but the loft's slab stands at 1.70 m.
+    expect(r.bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 20.1, under_1_m2: 2.4 });
+    expect(linesOf(r)).toEqual(["1000@266.67,0-266.67,4500", "1000@4733.33,0-4733.33,4500"]);
+  });
+
+  it("a cap at exactly 2 m is a flat at the threshold: in the upper band, the 2 m lines where the slope reaches it", () => {
+    const { r, clear } = upper(2200);
+    expect(clear).toBe(2000);
+    // 2 m is reached at x 1.60 and 3.40 m; the capped middle reads exactly 2 m, the upper band.
+    expect(r.bands).toEqual({ from_2_m2: 8.1, from_1_to_2_m2: 12, under_1_m2: 2.4 });
+    expect(linesOf(r)).toEqual([
+      "1000@266.67,0-266.67,4500",
+      "1000@4733.33,0-4733.33,4500",
+      "2000@1600,0-1600,4500",
+      "2000@3400,0-3400,4500",
+    ]);
+  });
+
+  it("a cap above the lining (a 2.40 m clear upper floor) changes nothing", () => {
+    const { r, clear } = upper(2600);
+    expect(clear).toBe(2400);
+    const alone = room(ATTIC(WHOLE, "roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4"), "attic");
+    expect(r.bands).toEqual(alone.bands);
+    expect(r.lines).toEqual(alone.lines);
   });
 
   it("a nondefault datum moves no clear height: heights are above the storey's own floor (C1)", () => {

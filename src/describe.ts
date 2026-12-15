@@ -1276,10 +1276,11 @@ function summarizeResolved(
     for (const l of perLevel ?? []) l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir);
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
-  // top (the lowest storey's, measured once with the storeys under one step meter).
+  // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
   if (opts.facts?.includes("headroom")) {
     const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
-    const h = headroomFacts(storeys);
+    const caps = storeys.map((s, i) => (i + 1 < storeys.length ? ceilingOf(s)?.clearHeight : undefined));
+    const h = headroomFacts(storeys, caps);
     top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
     perLevel?.forEach((l, i) => {
       l.headroom = h[i]!;

@@ -5,8 +5,9 @@
  * The geometry module is wrapped to read the meter (`currentSteps`) as each call starts: the steps charged
  * since the previous call must cover what this call costs (its reads over `RING_READS_PER_STEP`, from its own
  * arguments). An adversarial room (a sawtooth ring of 12,000 vertices under the 6 m × 4 m gable) is refused
- * as `budget` before its slab sweep (cuts × edges) runs, and the rooms after it in source order read `budget` too;
- * an honest-sized sawtooth (1,500 vertices) is measured exactly.
+ * as `budget` before its slab sweep (cuts × edges) runs, and the rooms after it in source order on that storey
+ * read `budget` too, while another storey, under its own meter, is measured as if alone; an honest-sized
+ * sawtooth (1,500 vertices) is measured exactly.
  */
 
 import { readFileSync } from "node:fs";
@@ -107,11 +108,11 @@ suite("headroom — charged before it works", () => {
     chargedBefore();
   });
 
-  it("a later storey reads `budget` once the meter is spent, in source order", () => {
+  it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {
     const big = withRooms([{ ...ROOM, poly: sawtooth(12000) }]);
     const out = measureHeadroom([big, IR]);
-    expect(out.map((rooms) => rooms.map((r) => r.omitted))).toEqual([["budget"], ["budget"]]);
-    // On its own, the same storey is measured: the refusal is the budget, not the plan.
-    expect(measureHeadroom([IR])[0]![0]!.omitted).toBeUndefined();
+    expect(out[0]!.map((r) => r.omitted)).toEqual(["budget"]);
+    expect(out[1]).toEqual(measureHeadroom([IR])[0]);
+    expect(out[1]![0]!.bandsMm2).toEqual([4e6, 8e6, 12e6]);
   });
 });
