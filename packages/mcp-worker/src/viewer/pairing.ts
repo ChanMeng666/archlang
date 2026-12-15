@@ -1,7 +1,7 @@
 /**
  * Which call a `compile` result belongs to, and whether the viewer may offer that call's source.
  *
- * MCP Apps (2026-01-26) sends the call's arguments (`ui/notifications/tool-input`) and its result
+ * MCP Apps sends the call's arguments (`ui/notifications/tool-input`) and its result
  * (`ui/notifications/tool-result`) as two notifications that carry no call id, so the viewer pairs
  * them itself. The input it keeps is the LATEST complete one (an "operation"); a new input, a
  * cancellation or a new call id replaces or drops it, and nothing of the previous operation stays
