@@ -1,10 +1,12 @@
 /**
  * The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own
- * input to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it.
+ * source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it.
  *
- * A result is paired with the call's input by `pairing.ts`. Only a paired result shows the input
- * ("Copy as code" for `source`, "Copy as Plan JSON" for `plan_json`) and has its lint findings
- * fetched from that source. Every event that starts or ends a call (a complete or partial input, a
+ * A result is paired with the call's input by `pairing.ts`. Only a paired result shows the call's
+ * `source` ("Copy as code") and has its lint findings fetched from that source; a `plan_json`
+ * call never pairs, so its results are shown with compile diagnostics only and nothing to copy.
+ * A result that does not pair is shown with the reason, unless the current call already shows its
+ * own result, which it never replaces. Every event that starts or ends a call (a complete or partial input, a
  * cancellation, a new call id from the host) first takes away everything the previous call left:
  * the drawing, the text, the findings and the input. An async step is dropped by a counter, never a
  * timer: a result whose hash was still being computed when a call started or ended, and a `lint`
@@ -69,14 +71,16 @@ const TEXT_HINT = "Text mode: select a label to copy it. Press Text again to pan
 /** Why the input is not offered, in the reader's words. */
 const NOT_OFFERED: Record<Unpaired, string> = {
   "no-input": "This result arrived without its call's input, so there is no source to copy here.",
+  "plan-json":
+    "Plan JSON input: its result carries no hash, so the input cannot be confirmed and is not offered for copy.",
   "two-inputs": "The call passed both source and plan_json, so which one was drawn cannot be confirmed here.",
   "no-hash": "This result does not carry its source's hash, so its source cannot be confirmed or copied here.",
   "wrong-hash": "This result's source_hash does not match the call's source, so the source is not offered.",
   "no-digest": "This page cannot compute SHA-256 here, so the call's source cannot be confirmed or copied.",
   "wrong-level": "This result is for another storey than the call asked for, so the call's input is not offered.",
   "wrong-format": "This result is in another format than the call asked for, so the call's input is not offered.",
-  repeat:
-    "A second result arrived for one Plan JSON input; without a hash it cannot be matched, so the input is not offered.",
+  answered:
+    "This call already has its result; a later one for the same source (a call with other options) is not this call's.",
 };
 
 export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): Page {
@@ -91,7 +95,6 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   const findingsList = $("findings-list");
   const fallback = $("fallback");
   const source = $("source");
-  const sourceTitle = $("source-title");
   const sourceMore = $<HTMLDetailsElement>("source-more");
   const sourceText = $("source-text");
   const copy = $<HTMLButtonElement>("copy");
@@ -155,11 +158,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       sourceMore.open = false;
       return;
     }
-    const json = input.kind === "plan-json";
-    sourceTitle.textContent = json ? "This call's input, as Plan JSON (not .arch source)" : "This call's .arch source";
-    copy.textContent = json ? "Copy as Plan JSON" : "Copy as code";
     sourceText.textContent = input.text;
-    sourceText.dataset.format = json ? "plan-json" : "arch";
     sourceMore.open = false;
     source.hidden = false;
   }
@@ -178,7 +177,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   }
 
   async function showLint(input: CallInput | undefined, compileDiagnostics: DiagnosticJson[], at: number) {
-    if (input?.kind !== "arch" || !host.canCallTools()) {
+    if (!input || !host.canCallTools()) {
       listDiagnostics("Compile diagnostics", compileDiagnostics);
       return;
     }
@@ -256,16 +255,15 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     const input = shown;
     if (!input) return;
     const at = display;
-    const label = input.kind === "plan-json" ? "Plan JSON" : "source";
     try {
       if (!env.clipboard) throw new Error("no clipboard");
       await env.clipboard.writeText(input.text);
       if (at !== display) return;
-      note.textContent = `Copied the call's ${label}.`;
+      note.textContent = "Copied the call's source.";
     } catch {
       if (at !== display) return;
       selectInput();
-      note.textContent = `This host did not allow copying; the ${label} is selected below: press Ctrl+C (⌘C on a Mac).`;
+      note.textContent = "This host did not allow copying; the source is selected below: press Ctrl+C (⌘C on a Mac).";
     }
     note.hidden = false;
   });
