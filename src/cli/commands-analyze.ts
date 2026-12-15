@@ -33,6 +33,7 @@ import type {
   LockSpan,
   DescribeFact,
   LayerSymmetry,
+  WoflvFacts,
   Diagnostic,
   World,
   Intent,
@@ -525,7 +526,35 @@ function factLines(s: SceneSummary): string[] {
       `headroom: ${measured} of ${s.headroom.rooms.length} room(s) measured under a lining, ${lines} line(s) at ${s.headroom.thresholds_mm.join("/")} mm (--json for the figures)`,
     );
   }
+  if (s.woflv) out.push(...woflvLines(s.woflv));
   return out;
+}
+
+/** The `woflv` fact as text: a head line, a line per room and the totals, each withheld figure with its reason. */
+function woflvLines(f: WoflvFacts): string[] {
+  const bands = (b: { from_2_m2?: number; from_1_to_2_m2?: number; under_1_m2?: number }): string =>
+    `from 2 m ${b.from_2_m2} m², 1–2 m ${b.from_1_to_2_m2} m², under 1 m ${b.under_1_m2} m²`;
+  const counted = f.rooms.filter((r) => r.counted_m2 !== undefined).length;
+  const t = f.totals;
+  const left = f.overlapping_rooms
+    ? `overlapping rooms: ${f.overlapping_rooms.join(", ")}`
+    : f.withheld_rooms
+      ? `rooms: ${f.withheld_rooms.join(", ")}`
+      : "budget";
+  return [
+    `woflv (${f.profile}): ${counted} of ${f.rooms.length} room(s) counted`,
+    ...f.rooms.map(
+      (r) =>
+        `  ${r.id}: ${r.bands ? bands(r.bands) : "not measured"}; ${
+          r.counted_m2 !== undefined
+            ? `counted ${r.counted_m2} m²`
+            : `counted withheld (${r.withheld}${r.withheld_by?.length ? `: ${r.withheld_by.join(", ")}` : ""})`
+        }`,
+    ),
+    `  totals: ${t.from_2_m2 !== undefined ? bands(t) : `bands withheld (${left})`}; ${
+      t.counted_m2 !== undefined ? `counted ${t.counted_m2} m²` : `counted withheld (${left})`
+    }`,
+  ];
 }
 
 // ---------------------------------------------------------------------------

@@ -4,15 +4,17 @@
  *
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
- * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and one plan per
- * withheld reason (64 rows).
+ * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and every plan of
+ * `test/describe-woflv.test.ts` (76 rows).
  *
- * The digests were **measured against `src/` at `774d0512a`** (`main` with RM9.75's byte-freeing move,
- * before the fact): that tree's compiler handed this suite's own digest body and these very rows; the head
- * gives the same 64.
+ * The digests were **measured against `src/` at `b3c0f3950`** (`main` before the fact; its `src/` is
+ * `774d0512a`'s, against which the first 64 rows were measured and read the same): that tree's compiler
+ * handed this suite's own digest body and these very rows; the head gives the same 76.
  *
  * Proved able to fail: with the fact computed whenever `headroom` was asked for too (a gate that leaks into
- * another fact's request), 60 of the 64 rows went red (the four that stayed are plans that do not resolve).
+ * another fact's request), 72 of the 76 rows went red. The four that stayed green are the four plans that
+ * do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
+ * whose summary carries no facts.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -28,7 +30,7 @@ import { OTHER_FACTS, woflvLawDigest, woflvLawRows } from "./helpers/woflv-law.j
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
-/** Measured with `src/` at `774d0512a` (see the header): `[digest, row]`. */
+/** Measured with `src/` at `b3c0f3950` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["3ef8cc94a404d0c94148de8bf87c15607feb1b0ed7191b8702423449777a53b3", "examples/accessible.arch"],
   ["1c18dd013a66927e39ffe1e6ea7df9e53fe3d326a15871b8e6a316f0d2183e5f", "examples/aquarium.arch"],
@@ -94,6 +96,18 @@ const BASELINE: [string, string][] = [
   ["65c636a9a80332c8b598520677a346146c16cc405b06a7cf4373cbb8bf73a47e", "inline:woflv-stair"],
   ["ae1e87a77195db1c1c71d4e8be23b515f71672910e4e64d19dda3dcdfee3f155", "inline:woflv-column"],
   ["4362377d86a985208e9108a3833278ee2b6862edfd9f67bd289a66646cac7bfc", "inline:woflv-fireplace"],
+  ["35a875eb5213ccaf191a42a1d5a0110899b96d65f34cf3c29708eac19185ddc5", "inline:woflv-raised"],
+  ["0b0bf8f793901196cd243f2c61811d6c8e909745f954b58fa63e02e367553ea5", "inline:woflv-attic-before"],
+  ["90ccad8b6f8cc595eb3248f875fd0a0bc9c9fbf694fa865317724fa25289a34e", "inline:woflv-attic-after"],
+  ["08a9d5d04d7724d6a14437bbebfb8ef4ce9f6a7c2d120d21ba407d2447676a13", "inline:woflv-partition"],
+  ["400dc8d3c8164afcb1c80949f9ca20e215cc08613f6a5d0e266eb34dbd90e353", "inline:woflv-partly-covered"],
+  ["718e92032c611796a6ea08ae59c187a3174828be05c1f321ef9d962ff5026c3a", "inline:woflv-round-room"],
+  ["cda1c483c76334a58bd5cd7d8ea129d8eeb765eb197f82c164452b7f544f9f85", "inline:woflv-overlap"],
+  ["b66b55a58e2f9e53dc4b8b3a10bc7ef4e00f2b7c7279e636ffb1f3a56e8ce13e", "inline:woflv-lift"],
+  ["3750fca5284b560cecaf8a35a17717f8b749f52af7f931a8862767bcc34ee38b", "inline:woflv-escalator"],
+  ["d68129e9bf7770234330305512cc1a245e44bcd945056893ce37e9fc41aa9414", "inline:woflv-sliver"],
+  ["3fd8e793bfebea82d9c1cd80405e4272af8060d73fb559a2e431cb885f4a2a16", "inline:woflv-l-stair"],
+  ["a8437d281f9bcfc14a7d25cff32edca65105518f9f240b69bfff959dd0ec89df", "inline:woflv-turning-stair-roof"],
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));

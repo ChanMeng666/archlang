@@ -131,7 +131,7 @@ Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `WoflvFacts` | type | `test` |
+| `WoflvFacts` | type | `src/cli`, `test` |
 | `WoflvRoom` | type | none |
 | `WoflvWithheld` | type | none |
 
