@@ -1401,6 +1401,32 @@
   text-decoration: underline;
 }
 
+/* Image to share (social-png.ts, card EMB.4): the preview, the credit switch, the note. */
+.image-preview {
+  display: block;
+  max-width: calc(100% - 36px);
+  max-height: 50dvh;
+  margin: 14px 18px 0;
+  border: 1px solid var(--hairline);
+  object-fit: contain;
+}
+.embed-box .image-credit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.image-note {
+  margin: 8px 18px 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
 /* saved-snapshots popover — paper-panel card */
 .snap-pop {
   position: fixed;
