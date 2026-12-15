@@ -803,6 +803,37 @@ export interface RRoof extends RBase {
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
    *  Read only by `describe --facts depends`. Internal. */
   _follows?: string;
+  /**
+   * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
+   * declares them: the exterior planes first, then the interior ceiling's patches. Data for
+   * downstream readers (clear height, the 3D preview); nothing draws them.
+   */
+  surfaces?: RRoofSurface[];
+}
+
+/**
+ * One planar patch of a declared roof: a bounded polygon in plan with an affine height on it.
+ * Every `z` is mm above the finished floor of the roof's own storey (the datum).
+ */
+export interface RRoofSurface {
+  /** `roof`: an exterior plane. `ceiling`: a patch of the interior finished lining. */
+  kind: "roof" | "ceiling";
+  /** The patch's rectangle in plan, mm, implicitly closed: its least-x, least-y corner first, then
+   *  clockwise on the page, under any `place … rotate|mirror` too (each corner keeps its {@link z}). */
+  ring: Point[];
+  /** The height at each {@link ring} vertex, mm above the storey's finished floor. */
+  z: number[];
+  /** The stated height and the line it stands on (absent on a flat patch, level everywhere). */
+  datum: { z: number; line?: [Point, Point] };
+  /**
+   * Where {@link datum} was taken: `wall-face` the outer face of a bearing wall, `edge` the
+   * `polygon` outline's own edge, `inner-face` the bearing wall's inner face (the kneewall),
+   * `flat` a flat collar ceiling's height, `storey` the eaves left unwritten (the storey height,
+   * at the outer wall face or the outline's edge).
+   */
+  source: "wall-face" | "edge" | "inner-face" | "flat" | "storey";
+  /** A gable's ridge, the line this patch shares with its twin (absent when a flat collar cuts it). */
+  ridge?: [Point, Point];
 }
 
 /** A resolved floor void. `at` is the TOP-LEFT of the opening (the `room`/`column`
