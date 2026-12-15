@@ -2311,7 +2311,7 @@ This entry changes none of those files; step (a) is its own card.
 
 - HX.5 · The spec both MCP servers serve tells the reader to run the CLI or npx from a shell — done by #1406 → archived (lab)
 
-### HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — `todo`
+### HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — `todo` (local core lane: the owner handed it over on 2026-12-15, because it changes `src/error-catalog-fixes.ts` and `test/llm-spec-drift.test.ts`)
 
 **Observed.** #1406 (HX.5) removed every shell and npx direction from the spec both MCP servers serve, and
 recorded the rest of `llms-full.txt` as out of scope: the workflow section's "Install the CLI globally
