@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的 blocked 已由 RM-D65 解除；`impact` 已做，见本卡 PR；其余 `fmt`、`ast`、`reroll` 各一张 PR） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的 blocked 已由 RM-D65 解除；`impact` 已做 #1612；`reroll` 草稿 #1615，等本地核心车道给核心 `reroll()` 加步数预算（每个候选整图编译一次，8 KB 约 5.5 s、64 KB 约 381 s，托管 `cpu_ms` 5000；所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio）；`fmt`、`ast` 等本地核心车道从 `src/index.ts` 导出 `parse`、`formatChecked`（所有者 2026-12-15 定）） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
@@ -2361,7 +2361,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-2"></a>
 
-### EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 — `todo` · 2 日 · opus · 依赖 EMB.1
+### EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 — `doing` · 2 日 · opus · 依赖 EMB.1
 
 **现象：** 文档站（`docs-site/.vitepress/config.ts`）已把普通的 `arch` 代码块改写成实时组件，`arch static` 保持静态；这套做法只在本站可用，别的 VitePress、Docusaurus、Astro 站拿不到。
 

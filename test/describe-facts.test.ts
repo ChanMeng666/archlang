@@ -1,7 +1,7 @@
 /**
  * The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts.
  *
- * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs` and `headroom` are computed ONLY when named in `DescribeOptions.facts`. So, over
+ * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom` and `woflv` are computed ONLY when named in `DescribeOptions.facts`. So, over
  * every example (multi-storey ones included, where each storey carries its own copy):
  *
  *  - the default summary never contains any of their keys, anywhere;
@@ -31,7 +31,7 @@ function strip(s: SceneSummary): unknown {
 const hasFactKey = (json: string): boolean => FACT_KEYS.some((k) => json.includes(`"${k}":`));
 
 suite("describe facts gate — the default is byte-identical", () => {
-  it("DESCRIBE_FACTS names exactly the seven opt-in facts", () => {
+  it("DESCRIBE_FACTS names exactly the eight opt-in facts", () => {
     expect([...DESCRIBE_FACTS]).toEqual([
       "symmetry",
       "syntax",
@@ -40,6 +40,7 @@ suite("describe facts gate — the default is byte-identical", () => {
       "quantities",
       "stairs",
       "headroom",
+      "woflv",
     ]);
   });
 
@@ -59,6 +60,7 @@ suite("describe facts gate — the default is byte-identical", () => {
       expect(withFacts.quantities, "requested → present").toBeDefined();
       expect(withFacts.stairs, "requested → present").toBeDefined();
       expect(withFacts.headroom, "requested → present").toBeDefined();
+      expect(withFacts.woflv, "requested → present").toBeDefined();
       for (const l of withFacts.levels ?? []) {
         expect(l.symmetry, `level ${l.level} carries its own symmetry`).toBeDefined();
         expect(l.syntax, `level ${l.level} carries its own syntax`).toBeDefined();
@@ -67,6 +69,7 @@ suite("describe facts gate — the default is byte-identical", () => {
         expect(l.quantities, `level ${l.level} carries its own quantities`).toBeDefined();
         expect(l.stairs, `level ${l.level} carries its own stairs`).toBeDefined();
         expect(l.headroom, `level ${l.level} carries its own headroom`).toBeDefined();
+        expect(l.woflv, `level ${l.level} carries its own woflv`).toBeDefined();
       }
     }
     // Deterministic: a second request reports the same bytes.

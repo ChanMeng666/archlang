@@ -459,12 +459,9 @@ const at = (p: Point): Point => ({
   y: Number(fmt2(p.y)),
 });
 
-/** {@link measureHeadroom}, rounded once for print: one {@link HeadroomFacts} per storey. */
-export function headroomFacts(
-  plans: readonly ResolvedPlan[],
-  caps: readonly (number | undefined)[] = [],
-): HeadroomFacts[] {
-  return measureHeadroom(plans, caps).map((rooms) => ({
+/** {@link measureHeadroom}'s result, rounded once for print: one {@link HeadroomFacts} per storey. */
+export function headroomFacts(measured: readonly HeadroomMeasure[][]): HeadroomFacts[] {
+  return measured.map((rooms) => ({
     thresholds_mm: [...HEADROOM_THRESHOLDS_MM],
     rooms: rooms.map((r): HeadroomRoom => {
       if (r.omitted) return { id: r.id, omitted: r.omitted };

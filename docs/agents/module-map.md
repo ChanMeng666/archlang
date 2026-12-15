@@ -112,6 +112,15 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `ownership.ts` | Per-wall ownership (H1): the region of the joined wall solid each wall owns, from the core's one joinery. `joinWallSet(walls, groups, { faceOf, faces })` partitions every group's fill by face; with one face per wall the partition IS the… | none |
 
+## `packages/markdown/src/`
+
+| Module | Summary | Budget |
+| --- | --- | --- |
+| `index.ts` | The package entry: both plugins and the renderer they share, for a caller that wants them all. | none |
+| `markdown-it.ts` | markdown-it plugin (VitePress and any markdown-it site): each ```arch fence becomes a drawing. | none |
+| `remark.ts` | remark plugin (Astro, Docusaurus, any unified pipeline): each ```arch code node becomes a drawing. | none |
+| `render.ts` | The one renderer both plugins share: an ```arch fence's source in, an HTML string out. | none |
+
 ## `packages/mcp-worker/src/`
 
 | Module | Summary | Budget |
@@ -125,6 +134,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `download.ts` | What the viewer saves, what the files are called, and the routes a file can take out of the page (`page.ts` wires them to the buttons). | none |
 | `page.ts` | The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it. | none |
 | `pairing.ts` | Which call a `compile` result belongs to, and whether the viewer may offer that call's source. | none |
 | `svg-element.ts` | Builds the hosted MCP viewer's SVG element from the compiler's output: sanitised, then sized by its `viewBox`. | none |
@@ -394,6 +404,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `takeoff.ts` | Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables. The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure. | none |
 | `unassigned-pieces.ts` | **The pieces of a walled face's unassigned floor**, and whether a person could stand in one (`W_FLOOR_UNASSIGNED`, `src/lint/rules/enclosure.ts`). | none |
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
+| `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
 
 ## `src/backends/`
 
@@ -624,6 +635,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `circulation.ts` | The opt-in circulation render overlay (ADR 0008): draws, on the `annotations` layer, the entrance→room walk for each reachable room, a marker + clear-width label at each room's bottleneck pinch, and the key functional routes in a muted… | none |
 | `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | none |
+| `woflv-table.ts` | The opt-in WoFlV area table (card RM9.75; RM-D189, and RM-D250, a ruling the owner delegated to the coordinator): `compile(src, { overlays: ["woflv"] })` prints, on each storey's page, a separate table "WoFlV AREAS" at the end of the… | none |
 
 ## `src/plan-json/`
 

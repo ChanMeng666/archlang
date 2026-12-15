@@ -734,18 +734,18 @@ export interface RoomCellNames {
 }
 
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
-const ROW_H = 0.034;
+export const ROW_H = 0.034;
 /** Body font — the title block's, so the two blocks read as one sheet. */
-const FONT = 0.019;
+export const FONT = 0.019;
 const COL_NO = 0.055;
-const COL_NAME = 0.2;
+export const COL_NAME = 0.2;
 /**
  * The two value columns are sized to their headings (0.8× the font): `AREA (CENTRELINE, m²)`
  * is 21 characters, `NET AREA (m²)` 13. The labels are the owner's (agent-reach decision 2):
  * one column says it runs to wall centrelines, the other that it is the floor inside them.
  */
 const COL_AREA = 0.22;
-const COL_NET = 0.14;
+export const COL_NET = 0.14;
 /**
  * The AREA column's width when the table's cell padding was fixed (it was 0.105 before the
  * centreline heading widened it). The padding stays 2% of NO. + NAME + this width, so
@@ -780,7 +780,7 @@ const NOTES_TEXT = 0.7;
  * the same at every paper, scale and theme: it is a fact of the text, which is what lets the
  * resolver's sheet fit and the drawing budget count wrapped NOTES lines with no drawing.
  */
-const charsIn = (colFrac: number): number => Math.max(1, Math.floor((colFrac - FONT) / textWidth("x", FONT)));
+export const charsIn = (colFrac: number): number => Math.max(1, Math.floor((colFrac - FONT) / textWidth("x", FONT)));
 
 /**
  * The DOOR & WINDOW SCHEDULE's TYPE column. Fixed, as every column of that table is, unless a
@@ -861,7 +861,7 @@ const cutAt = (s: string, i: number, from = 0): number => {
 };
 
 /** `s` cut to `max` characters, the cut marked with `...` (ASCII, like every table cell). */
-const clip = (s: string, max: number): string =>
+export const clip = (s: string, max: number): string =>
   s.length <= max ? s : `${s.slice(0, cutAt(s, Math.max(0, max - 3)))}...`;
 
 /**
@@ -939,7 +939,7 @@ export function wrapNote(note: string, width = NOTE_LINE_CHARS): string[] {
   return out;
 }
 /** Gap between the two tables when both are drawn. */
-const TABLE_GAP = 0.03;
+export const TABLE_GAP = 0.03;
 
 /**
  * How many ROWS each table draws — the schedule's caption, its column headings, one per
@@ -1440,14 +1440,14 @@ export function translateSheetTables(t: SheetTables, dx: number, dy: number): Sh
 // ---- lowering to Scene nodes -------------------------------------------------
 
 /** A table cell's text anchor x within `[x0, x0+w]` for the given alignment. */
-function anchorX(x0: number, w: number, pad: number, align: TableColumn["align"]): number {
+export function anchorX(x0: number, w: number, pad: number, align: TableColumn["align"]): number {
   if (align === "start") return x0 + pad;
   if (align === "end") return x0 + w - pad;
   return x0 + w / 2;
 }
 
 /** Scene-node helpers bound to one table's paint, so both tables draw identically. */
-function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
+export function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
   const ink = theme.annotation;
   const muted = theme.annotationMuted;
   return {
@@ -1496,7 +1496,7 @@ function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
 }
 
 /** Weight for a caption / heading / total row (matching the room-name label weight). */
-const BOLD = 600;
+export const BOLD = 600;
 
 /**
  * An area cell: always two decimal places, so the column reads as a column
@@ -1506,7 +1506,7 @@ const BOLD = 600;
  * omitted net area (see `analyze/net-area.ts`) draws `-`, the table's ASCII "no value"
  * (the DOOR & WINDOW SCHEDULE's HAND column uses the same mark).
  */
-const cellOf =
+export const cellOf =
   (text: SheetText) =>
   (m2: number | undefined): string =>
     m2 === undefined ? "-" : text.num(m2.toFixed(2));
