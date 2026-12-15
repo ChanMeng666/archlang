@@ -408,20 +408,35 @@ decisions above.
    before anything is drawn, over every storey.
 2. **Two counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
    - the wall joinery's classification, at most 24,585,000 units per storey. A unit is one read of an
-     edge near a probe; each edge a containment test walks is an eighth of one, and each edge put in
-     the joinery's index and each group of coincident edges read is forty. The weights were measured so
-     that a unit takes about the same time (70 to 100 ns on the measuring machine) whatever the plan's
-     shape: a long wall wound edge by edge, walls piled over one another, or an ordinary building;
+     edge near a probe; each edge a containment test walks is an eighth of one, each group of
+     coincident edges read is forty, and each edge put in the joinery's index is the larger of forty
+     and the index cells it fills, charged before it is put there. The weights were measured so that a
+     unit takes about the same time (70 to 100 ns on the measuring machine) whatever the plan's shape:
+     a long wall wound edge by edge, walls piled over one another, or an ordinary building; an index
+     cell takes about twice a unit;
+   - the wall joinery's split phase, which cuts each wall edge where others cross it, at most 3,374,000
+     units per storey: a unit per index cell an edge fills, an eighth of one, rounded up, per edge's
+     candidate list, an eighth of one, rounded up per query, for each index cell, key or entry a query
+     reads past its own cells, and a unit per pair intersected, each before its work;
    - the opening tags' placement, at most 2,960,000 obstacle cells and tests per storey, with or
      without a sheet.
 
-   Each storey counts afresh, in the plan view and in the `--view` drawing. A storey past either cap
-   is reported with the existing `E_DRAWING_LIMIT` at the plan header, naming the storey, and nothing
-   is drawn. `describe()` and `lint()` are not held by them, as by item 4.
+   Each storey counts afresh, in the plan view and in the `--view` drawing. Each count is also summed
+   over every storey a compile draws and held to a whole-compile cap, at most 34,913,000 units of
+   joinery classification, 3,374,000 of the split phase and 2,960,000 tag tests per plan, charged
+   before the work like the storey's. A storey or plan past any cap is reported with the existing
+   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
+   whole-compile cap, what the storeys before it counted), and nothing is drawn. Which cap a storey
+   meets first can depend on the storeys before it; the storey named never does. `describe()` is not
+   held by them, as by item 4; `lint()` holds the storeys it draws for its annotation rules to the
+   same caps and skips those rules past one.
 3. **Each cap is calibrated against the corpus, not derived from memory as item 4 is**: at least ten
    times the largest storey over the examples, the showcase, the fixtures and the plans the tests
    build, rounded up to thousands. That largest storey counts 2,458,404 units of joinery and 295,996
-   tag tests. The one input left out of the joinery maximum is a hostile plan a test builds to stop
+   tag tests, and 337,396 units of the split phase. The whole-compile caps follow the same rule over
+   the whole plan: the largest counts 3,491,280 units of joinery (a 24-storey tower of 200 flats a
+   floor); no plan's storeys sum past the corpus's largest single storey of tag tests or of the split
+   phase, so those caps equal the storey caps, which a whole-compile cap never undercuts. The one input left out of the joinery maximum is a hostile plan a test builds to stop
    another budget (2,000 overlapping walls, 10,128,967 units); it stays under the cap too. Only
    constructed inputs reach either cap, such as walls stacked a millimetre apart by the hundred, one
    wall traced through about 5,000 or more points (the work grows with the points, whatever the
@@ -430,13 +445,11 @@ decisions above.
 4. **Raising either cap is the owner's call; lowering one follows the standing rule for budgets.** The
    decision is reversed if a real user plan reaches either cap.
 5. **Known gaps.**
-   - The joinery's split phase, which cuts each wall edge where others cross it before the
-     classification runs, is counted (`joinerySplitTests`) but not yet charged to these caps, so an
-     input the joinery cap refuses can still spend seconds splitting first.
-   - The caps are per storey, so a whole compile is bounded by the number of storeys times each cap,
-     and the number of storeys only by the drawing budget: 24 to 40 storeys each just under the
-     joinery cap took about 65 to 75 s on the measuring machine, and about 120 would take about 220 s
-     by extrapolation. A cap over the whole compile is a follow-up.
-   - Putting an edge in the joinery's index is charged a flat forty units whatever its length, so
-     one long edge among many short ones takes more time per unit than item 2 states. Charging it by
-     the index cells it covers is a follow-up.
+   - Before the whole-compile caps, a compile was bounded only by storeys × cap (24 storeys just
+     under the joinery cap took about 100 s); constructed plans of two or more such storeys, which
+     compiled before, are now refused (owner ruling, 2026-12-15).
+   - The classification's cut index (openings) is not charged, and in the split phase a query that
+     shares several index cells with an entry visits it once per cell but is charged once: 600
+     identical walls stay under the split cap and take about 3.6 s.
+   - Memory at the caps is above the 512 MB item 4 states: about 0.6 to 0.8 GB at the split cap,
+     and about 3.3 GB at the classification cap.

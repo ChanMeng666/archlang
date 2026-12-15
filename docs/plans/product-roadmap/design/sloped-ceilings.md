@@ -82,11 +82,11 @@ An attic room with a symmetric ceiling, before and after a renovation that raise
 | Room length `L`, along the ridge | 4.50 m | 4.50 m |
 | Kneewall height `h0` (C3) | 0.80 m | 1.10 m |
 | Lining slope `s` (C7) | 0.75 (36.87°) | 0.75 (36.87°) |
-| Slope as two points `(d, z)` | (0, 0.80) and (2.00, 2.30) | (0, 1.10) and (1.8333, 2.50) |
+| Slope as two points `(d, z)` | (0, 0.80) and (2.00, 2.30) | (0, 1.10) and (1.8667, 2.50) |
 | Flat collar ceiling `hc` (C4) | 2.30 m | 2.50 m |
 | Floor above | none | none |
 
-The collar is flat between the two meeting lines (C6): before, `d = (2.30 − 0.80)/0.75 = 2.00 m`, so the flat part is 5.00 − 4.00 = 1.00 m wide; after, `d = (2.50 − 1.10)/0.75 = 1.8333 m` and the flat part is 5.00 − 3.6667 = 1.3333 m wide. Positions below are measured across the width from the west inner face, `x` in 0 to 5.00 m (east face at 5.00 m); every line runs the 4.50 m length and is mirrored about `x` = 2.50 m.
+The collar is flat between the two meeting lines (C6): before, `d = (2.30 − 0.80)/0.75 = 2.00 m`, so the flat part is 5.00 − 4.00 = 1.00 m wide; after, `d = (2.50 − 1.10)/0.75 = 1.8667 m` and the flat part is 5.00 − 3.7333 = 1.2667 m wide. Positions below are measured across the width from the west inner face, `x` in 0 to 5.00 m (east face at 5.00 m); every line runs the 4.50 m length and is mirrored about `x` = 2.50 m.
 
 **Line positions.** `d = (t − h0)/s`.
 
@@ -94,7 +94,7 @@ The collar is flat between the two meeting lines (C6): before, `d = (2.30 − 0.
 |---|---|---|
 | 1 m | `d` = 0.2/0.75 = 0.2667 m; `x` = 0.2667 and 4.7333 | none: `h0` = 1.10 m is above 1 m everywhere |
 | 2 m | `d` = 1.2/0.75 = 1.60 m; `x` = 1.60 and 3.40 | `d` = 0.9/0.75 = 1.20 m; `x` = 1.20 and 3.80 |
-| Slope meets flat ceiling | `x` = 2.00 and 3.00 | `x` = 1.8333 and 3.1667 |
+| Slope meets flat ceiling | `x` = 2.00 and 3.00 | `x` = 1.8667 and 3.1333 |
 
 Neither collar height is exactly 2 m, so no flat patch sits on a threshold.
 
