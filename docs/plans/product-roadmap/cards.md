@@ -2658,3 +2658,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 ### RM9.132 · 屋面的评审余项（#1588 第二轮） — `todo` · 0.5 日 · sonnet · 依赖无
 
 (m1) `eaves (expr)`、`ceiling (…)`、`flat (…)` 被读成组件调用：没有这个组件时报泛泛的 `E_UNKNOWN_COMPONENT`；作用域内恰有同名组件时被悄悄放置，屋面改用楼层高。补一条屋面子句的提示，余量够再补 spec 一句。(m2) 推导出的高度没有下界（`overhang 20000 pitch 89` 得 z = −1.1 km）；与地形一样下界取 −100 m。(m3) `E_HEIGHT_RANGE` 的目录条目已过时（没列出屋面子句）；各子句的 span 不一致（`eaves`/`ceiling`/`flat` 取整条屋面语句）。(m4) 子句分两行写（`ridge` 换行 `x pitch 30`）时给出误导的"`ridge` 只接 `x` 或 `y`"。
+
+<a id="rm9-133"></a>
+### RM9.133 · 阳台栏杆画在了有门的那一边（gerontec #1586 评审中发现） — `todo` · 0.5 日 · opus · 依赖无
+
+核心沿阳台的四边都画了栏杆（`describe --json` 的 `rail` 是 `[top,bottom,left,right]`），连阳台门所在的那一边也画了。受影响的有 kit-of-parts 和 garden-house，而 `examples/garden-house.arch:227` 写的是"三条自由边"。#1586 之后，3D 预览也在 `d_balcony` 前立起一道 1.1 m 的栏杆，已发布的海报和 GLB 里都能看到。先查清楚：是示例写错了（应写 `rail` 三边），还是默认规则应把贴墙或有门的边排除掉。若改核心的默认规则，绘图会变，`describe()` 也会变，那就要按 iron laws 走，问所有者。只改示例的话，按 3D 资产规则重新生成受影响的资产。
+
+<a id="rm9-134"></a>
+### RM9.134 · 3D 预览补上洞口栏杆，`prism` 的常见路径提速（gerontec #1586、#1580 评审余项） — `todo` · 0.5–1 日 · opus · 依赖无
+
+(1) 核心在楼板洞口四周画栏杆（riverside-house 的 `v_stair`、`v_living`），3D 预览既不建，也不记进 ledger。`docs-site/3d.md` 已经写明"洞口栏杆尚未建"。补上它，或至少在 ledger 里记一行。限制说明那一句要不要提到这个缺口，措辞由所有者定。(2) #1580 让每个 `prism` 的盖面都逐个三角形扫一遍顶点，全语料 3D 构建慢了约 30%（1.2 s → 1.6 s）。可选的优化：earcut 用到了每个顶点时跳过这次分割，因为在没有重叠的三角剖分里，被三角形用到的顶点不会落在别的三角形的边内。改完要证明 Mesh3D 和 GLB 的字节不变。
