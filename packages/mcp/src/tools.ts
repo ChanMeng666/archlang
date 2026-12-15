@@ -521,7 +521,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
       ),
     accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
-    overlay: z.enum(["circulation"]).optional().describe("Draw an opt-in circulation overlay (SVG only)."),
+    overlay: z
+      .enum(["circulation", "headroom"])
+      .optional()
+      .describe(
+        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks) or `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on every storey; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`). The SVG shows it; `txt` and `json` do not.",
+      ),
     level: z
       .number()
       .int()
@@ -585,7 +590,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
         ...(a.accessible ? { accessible: true } : {}),
-        ...(a.overlay === "circulation" ? { overlays: ["circulation"] as const } : {}),
+        ...(a.overlay === "circulation" || a.overlay === "headroom" ? { overlays: [a.overlay] } : {}),
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);

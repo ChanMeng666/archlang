@@ -861,6 +861,36 @@ describe("compile tool", () => {
     expect(overlaid).toContain("<svg");
   });
 
+  it("overlay:'headroom' draws the clear-height lines under a roof lining, as the CLI's --overlay headroom (RM9.143)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const plain = await call(client, "compile", { source: LOFT });
+    const lines = await call(client, "compile", { source: LOFT, overlay: "headroom" });
+    expect(lines.ok).toBe(true);
+    expect(lines.output).not.toBe(plain.output);
+    expect(lines.output as string).toContain("1.00 m");
+    expect(plain.output as string).not.toContain("1.00 m");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-headroom-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "headroom", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(lines.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it("a multi-storey plan renders every storey in `pages[]` in the chosen format", async () => {
     // The `pages[]`/`level` contract is pinned in server.test.ts for SVG; this covers
     // the interaction the shim adds — `format` applies to every page, not just `output`.

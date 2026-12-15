@@ -2786,7 +2786,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 `main` 上：一行 `window … width 1200`，下一行 `wall id=stub …`，报 `E_PARSE Expected a statement but found "="`。看来窗语句跨行读了可选的 `wall` 子句，违反 `.claude/rules/core-compiler.md`（子句不跨行）。修好并补测试；查其他带可选 `wall` 子句的开洞语句是否同病。
 
 <a id="rm9-143"></a>
-### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `todo` · 0.5 日 · sonnet · 依赖 RM9.74
+### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `done`（见本卡 PR） · 0.5 日 · sonnet · 依赖 RM9.74
 
 `packages/mcp/src/tools.ts` 的 `compile` 工具 `overlay` 只列 `circulation`；补 `headroom`，与 CLI `--overlay headroom` 一致，更新生成的 MCP 能力清单（`gen:mcp-capabilities`）。另记：净高线画在每一层，`--level` 只选输出页；阈值固定 1.00/2.00 m（RM-D188 写"所选分段"，要可选阈值时另开卡）。
 

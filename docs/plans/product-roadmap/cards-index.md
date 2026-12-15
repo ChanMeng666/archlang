@@ -262,7 +262,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.140 | `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） | `todo` | 依赖 RM9.72、RM-D240；实现依赖设计稿与 spec 余量（所有者） | RM-D188 RM-D240 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-140) |
 | RM9.141 | `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-141) |
 | RM9.142 | `window … width 1200` 换行后接 `wall id=…` 报 `E_PARSE`（RM9.74 执行中发现） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-142) |
-| RM9.143 | MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） | `todo` | 依赖 RM9.74 | RM-D188 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-143) |
+| RM9.143 | MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） | `done` | 依赖 RM9.74 | RM-D188 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-143) |
 | RM9.144 | 双扇对开推拉门：`slide both` 或新门类（#1605 第 1 部分，gerontec） | `todo` | 依赖 RM-D243；实现依赖设计稿与 spec 余量（所有者） | RM-D243 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-144) |
 | RM9.145 | 3D `--doors plan` 按 `open` 停开推拉门（#1605 第 2 部分，gerontec 的 PR） | `todo` | 依赖无 | RM-D243 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-145) |
 | RM9.146 | 斜屋面窗：`roof_window`（#1608 第 1 部分，gerontec；从 RM9.78 拆出） | `todo` | 依赖 RM9.72、RM-D244；实现依赖设计稿与 spec 余量（所有者） | RM-D244 RM-D245 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-146) |
