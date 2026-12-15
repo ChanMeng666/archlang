@@ -12,7 +12,9 @@
  *   it overlaps by more than 1 cm² (`build.ts`): over the slab it is lifted one step (0.5 mm,
  *   `FLOOR_LIFT_UM`, V-GEO-05's) above the slab's top, over an earlier surface one step above that
  *   one, and a step more while its top would meet a floor's bottom or top; ledgered
- *   `outdoor-overlap-lift`. A balcony's railing is not built (ledgered `outdoor-rail-omitted`);
+ *   `outdoor-overlap-lift`. A balcony's railing stands on its slab along each side the core rails
+ *   (`rail`, derived or authored): posts where the core draws its post ticks, a handrail and a
+ *   bottom rail, and balusters between, [top, top + 1100 mm] (`balconyRailPieces`);
  * - a fence stands on the floor level, [e, e + its style's height], a post on every tick the core
  *   draws (`fencePosts`); a fence with no run of positive length is not built (`fence-no-run`).
  *
@@ -177,6 +179,111 @@ export function fencePieces(
       const pw = Math.min(w * MM, len / m);
       for (let j = 0; j < m; j++) out.push({ poly: box(at(a, b, (j + 0.5) / m), [a, b], pw, d * MM), z: [0, height] });
     }
+  }
+  return out;
+}
+
+/**
+ * A balcony's railing, mm: drafting defaults, ledgered (`outdoor-rail-height-default`,
+ * `outdoor-rail-profile-default`). 1100 mm is the guard height Approved Document K (2013) table 3.1
+ * asks on an external balcony; balusters 110 apart leave 90 mm, under its 100 mm sphere (3.2).
+ */
+export const BALCONY_RAIL_HEIGHT_MM = 1100;
+export const BALCONY_RAIL_PROFILE: FenceProfile = {
+  post: 60,
+  rails: [
+    [60, 1040, 1100],
+    [40, 100, 140],
+  ],
+  pickets: [20, 20, 110],
+};
+
+/** The core's railing pitch (`railRun`, `src/elements/glyph-lib.ts`): nominal 1200 mm, 2 to 24 divisions. */
+export const CORE_RAIL_PITCH_MM = 1200;
+export const CORE_RAIL_POSTS = [2, 24] as const;
+
+/** A railed side's slab edge, in the core's page order (`edgeEndpoints`), and its outward normal. */
+function railEdge(poly: Polygon, side: string): { a: Pt; b: Pt; n: Pt } | undefined {
+  const xs = poly.outer.map((p) => p[0]);
+  const ys = poly.outer.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  switch (side) {
+    case "top":
+      return { a: [x0, y0], b: [x1, y0], n: [0, -1] };
+    case "bottom":
+      return { a: [x0, y1], b: [x1, y1], n: [0, 1] };
+    case "left":
+      return { a: [x0, y0], b: [x0, y1], n: [-1, 0] };
+    case "right":
+      return { a: [x1, y0], b: [x1, y1], n: [1, 0] };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A balcony's railing as plan pieces, each with its [bottom, top] in mm above the slab's top: per
+ * railed side (`rail`, a balcony is rectangle-only) a run half a post inside the slab edge and half a
+ * post short of each corner, so two railed sides meet on one corner post; posts where the core draws
+ * its ticks (`railRun`: the side's length over 1200 mm, 2 to 24 divisions), one post per point where
+ * two sides share it; the profile's rails along the run and its balusters between. A side word this
+ * package does not know builds nothing.
+ */
+export function balconyRailPieces(
+  poly: Polygon,
+  sides: readonly string[],
+  profile: FenceProfile = BALCONY_RAIL_PROFILE,
+  height: number = BALCONY_RAIL_HEIGHT_MM,
+): Array<{ poly: Polygon; z: readonly [number, number] }> {
+  const out: Array<{ poly: Polygon; z: readonly [number, number] }> = [];
+  const c = (profile.post * MM) / 2;
+  const posts = new Map<string, { at: Pt; run: [Pt, Pt] }>();
+  for (const side of sides) {
+    const edge = railEdge(poly, side);
+    if (!edge) continue;
+    const { a, b, n } = edge;
+    const len0 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len0 <= 2 * c) continue;
+    const u: Pt = [(b[0] - a[0]) / len0, (b[1] - a[1]) / len0];
+    const p = (q: Pt, s: number): Pt => [
+      Math.round(q[0] - n[0] * c + u[0] * s),
+      Math.round(q[1] - n[1] * c + u[1] * s),
+    ];
+    const run: [Pt, Pt] = [p(a, c), p(b, -c)];
+    const len = len0 - 2 * c;
+    const [lo, hi] = CORE_RAIL_POSTS;
+    const div = Math.max(lo, Math.min(hi, Math.round(len / MM / CORE_RAIL_PITCH_MM)));
+    for (let k = 0; k <= div; k++) {
+      const q = at(run[0], run[1], k / div);
+      const key = `${q[0]},${q[1]}`;
+      if (!posts.has(key)) posts.set(key, { at: q, run });
+    }
+    for (const [depth, z0, z1] of profile.rails)
+      out.push({ poly: slab2d(run[0], run[1], depth * MM), z: [Math.min(z0, height), Math.min(z1, height)] });
+    if (profile.pickets) {
+      const [w, d, pitch] = profile.pickets;
+      // balusters from the bottom rail's top to the handrail's bottom (the profile's first two rails)
+      const bottomTop = Math.min(profile.rails[1]?.[2] ?? 0, height);
+      const topBottom = Math.min(profile.rails[0]?.[1] ?? height, height);
+      const m = Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(len / (pitch * MM))));
+      for (let j = 1; j < m; j++) {
+        const q = at(run[0], run[1], j / m);
+        const box = slab2d(
+          [Math.round(q[0] - (u[0] * w * MM) / 2), Math.round(q[1] - (u[1] * w * MM) / 2)],
+          [Math.round(q[0] + (u[0] * w * MM) / 2), Math.round(q[1] + (u[1] * w * MM) / 2)],
+          d * MM,
+        );
+        out.push({ poly: box, z: [bottomTop, topBottom] });
+      }
+    }
+  }
+  const post = profile.post * MM;
+  for (const { at: q, run } of posts.values()) {
+    const len = Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]);
+    const ux = (run[1][0] - run[0][0]) / len;
+    const uy = (run[1][1] - run[0][1]) / len;
+    const e = (s: number): Pt => [Math.round(q[0] + ux * s), Math.round(q[1] + uy * s)];
+    out.unshift({ poly: slab2d(e(-post / 2), e(post / 2), post), z: [0, height] });
   }
   return out;
 }

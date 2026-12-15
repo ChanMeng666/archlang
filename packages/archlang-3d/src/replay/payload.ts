@@ -86,7 +86,7 @@ export const PREVIEW_LABEL =
  * (`3d.md` §3): change it when the package changes.
  */
 export const PREVIEW_LIMITS =
-  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM.";
+  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs yet, and no sections, elevations or BIM.";
 /** The page that says what the 3D preview shows and does not (the docs site's `/3d`). */
 export const PREVIEW_ABOUT_URL = "https://archlang.uk/3d";
 

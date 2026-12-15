@@ -85,9 +85,10 @@ describe("the root README's plan and 3D pairs", () => {
       expect(source, `${name}'s 3D link opens another plan; run \`npm run gen:doors\``).toBe(read(`${path}.arch`));
     }
   });
-  it("states the limits: no pitched roofs or balcony railings yet, no BIM", () => {
-    // The limits line names the balcony railings since card RM8.3 built the rest of the site.
-    expect(text).toContain("no pitched roofs or balcony railings yet");
+  it("states the limits: no pitched roofs yet, no BIM", () => {
+    // The limits line named the balcony railings from card RM8.3 until backlog VA.2 built them.
+    expect(text).toContain("no pitched roofs yet");
+    expect(text).not.toContain("balcony railings yet");
     expect(text).toContain("no BIM or IFC");
     expect(text).not.toContain("no 3D in the core");
   });

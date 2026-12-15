@@ -13,6 +13,9 @@ import { compile } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import {
   adaptPlan,
+  BALCONY_RAIL_HEIGHT_MM,
+  BALCONY_RAIL_PROFILE,
+  balconyRailPieces,
   buildMesh,
   type Fence,
   FENCE_HEIGHT_MM,
@@ -27,6 +30,7 @@ import {
   type Mesh3D,
   type MeshNode,
   OUTDOOR_MM,
+  type Polygon,
   PHASE,
   stateAt,
   timeline,
@@ -380,9 +384,39 @@ describe("overlaps, edges and the ledger", () => {
     expect(mesh.assumptions.some((a) => a.rule === "shell-degenerate-or-touching-hole")).toBe(false);
   });
 
-  it("says a balcony's railing is not built", () => {
-    const { mesh } = built(fixture("ground-balcony"));
-    expect(mesh.assumptions.filter((a) => a.rule === "outdoor-rail-omitted").map((a) => a.id)).toEqual(["g"]);
+  it("builds a balcony's railing on its railed sides, 1100 mm over the slab, one post per shared corner", () => {
+    const { scene, mesh } = built(fixture("ground-balcony"));
+    const slab = mesh.nodes.find((n) => n.key === "L1/outdoor:g") as MeshNode;
+    const rail = mesh.nodes.find((n) => n.key === "L1/fence:g:rail") as MeshNode;
+    expect(rail).toBeDefined();
+    expect(rail.stage).toBe("walls");
+    // the slab's top is the railing's foot
+    expect([Math.min(...ys(rail)), Math.max(...ys(rail))]).toEqual([
+      Math.max(...ys(slab)),
+      Math.max(...ys(slab)) + 1_100_000,
+    ]);
+    // left is against the wall, so top, right and bottom are railed (the core's derivation)
+    const o = scene.levels[0]?.outdoor.find((x) => x.id === "g");
+    expect([...(o?.rail ?? [])].sort()).toEqual(["bottom", "right", "top"]);
+    expect(String(rail.extras.sides).split(" ").sort()).toEqual(["bottom", "right", "top"]);
+    // posts: 1440 and 1940 mm runs take 2 divisions each (the core's 1200 mm pitch, at least 2),
+    // 3 + 3 + 3 posts less the two corners the sides share
+    const pieces = balconyRailPieces(o?.polygon as Polygon, o?.rail ?? []);
+    expect(pieces.filter((p) => p.z[0] === 0 && p.z[1] === BALCONY_RAIL_HEIGHT_MM)).toHaveLength(7);
+    // balusters leave less than 100 mm between them
+    const [w, , pitch] = BALCONY_RAIL_PROFILE.pickets as readonly [number, number, number];
+    expect(pitch - w).toBeLessThan(100);
+    const rules = mesh.assumptions.map((a) => a.rule);
+    expect(rules).toContain("outdoor-rail-height-default");
+    expect(rules).toContain("outdoor-rail-profile-default");
+    expect(rules).not.toContain("outdoor-rail-omitted");
+  });
+
+  it("builds no railing where the balcony says `rail none`", () => {
+    const src = fixture("ground-balcony").replace("size 1500x2000", "size 1500x2000 rail none");
+    const { mesh } = built(src);
+    expect(mesh.nodes.some((n) => n.key === "L1/fence:g:rail")).toBe(false);
+    expect(mesh.assumptions.some((a) => a.rule === "outdoor-rail-height-default")).toBe(false);
   });
 
   it("a plan with no outdoor surface or fence: no site node, no site row, and the ground row", () => {
