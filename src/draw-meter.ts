@@ -6,9 +6,10 @@
  * verdict is the same on every machine.
  *
  *  - {@link MAX_JOINERY_WORK}: the wall joinery's classification (`src/geometry/joinery-classify.ts`),
- *    in units of one read: each edge a winding test walks an eighth of one, each edge indexed and each
- *    edge group read forty. Weighted so a unit takes about the same time (70 to 100 ns measured) on a
- *    long wall wound edge by edge, on walls piled over one another and on an ordinary building alike.
+ *    in units of one read: each edge a winding test walks an eighth of one, each edge group read forty,
+ *    and each edge indexed forty, or one per index cell its box fills where that is more (card RM9.128).
+ *    Weighted so a unit takes about the same time (70 to 100 ns measured) on a long wall wound edge by
+ *    edge, on walls piled over one another and on an ordinary building alike.
  *    `CompileWork` keeps the unweighted `joineryClassifyReads` and `joineryWindingReads`.
  *  - {@link MAX_TAG_TESTS}: the opening tags the drawing places (`openingTagFrames`,
  *    `src/opening-schedule.ts`), each obstacle cell filled and each obstacle a tag's place is tested

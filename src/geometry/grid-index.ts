@@ -40,6 +40,27 @@ function unsafeCells(x0: number, x1: number, y0: number, y1: number): boolean {
   );
 }
 
+/**
+ * The cells {@link GridIndex.insert} buckets `box` into at cell size `cellSize` (an index's own
+ * `cellSize`), capped at {@link MAX_CELLS_PER_BOX}: the work an insert does, known before it is done.
+ * It asks what `insert` asks, in the same order: a box with a NaN or infinite cell index counts as the
+ * cap; then a finite inverted box, which is dropped, counts 0; then a box whose cell indices are past
+ * stepping (2^52) or that spans more than the cap counts as the cap. A box counted as the cap goes to
+ * the overflow list, which every later query reads.
+ */
+export function cellsSpanned(box: GridBox, cellSize: number): number {
+  const x0 = Math.floor(box.minX / cellSize);
+  const x1 = Math.floor(box.maxX / cellSize);
+  const y0 = Math.floor(box.minY / cellSize);
+  const y1 = Math.floor(box.maxY / cellSize);
+  if (!(Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y0) && Number.isFinite(y1))) {
+    return MAX_CELLS_PER_BOX;
+  }
+  if (x1 < x0 || y1 < y0) return 0;
+  const n = (x1 - x0 + 1) * (y1 - y0 + 1);
+  return unsafeCells(x0, x1, y0, y1) || !(n <= MAX_CELLS_PER_BOX) ? MAX_CELLS_PER_BOX : n;
+}
+
 export class GridIndex<T> {
   readonly cellSize: number;
   /**

@@ -13,9 +13,10 @@
 
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { genPlan, OPENING_HEAVY } from "../bench/gen.js";
 import { chargeDraw, MAX_JOINERY_WORK, MAX_TAG_TESTS, meterDraw } from "../src/draw-meter.js";
+import { GridIndex } from "../src/geometry/grid-index.js";
 import { compile, describe, lint } from "../src/index.js";
 import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -66,6 +67,22 @@ const stacked = (n: number): string =>
     ...Array.from({ length: n }, () => "  window on w at 10000 width 900"),
     "}",
   ].join("\n");
+
+/**
+ * `n` parallel 1 mm walls on the diagonal, a metre apart, each a 1 mm step and then a 700 mm run (card
+ * RM9.128): the step's and the ends' tiny boxes are most of the wall index's boxes, so their median sets
+ * its cell at about 6.5 mm, and each run's two faces fill some 12,000 cells apiece. Before RM9.128 an
+ * edge was charged a flat forty units whatever it filled: 1,000 of these walls took 5.6 s and 3.9 GB,
+ * 2,000 ran out of a 4 GB heap.
+ */
+const kink = (n: number): string => {
+  const lines = ['plan "Kink" {', "  units mm"];
+  for (let k = 0; k < n; k++) {
+    lines.push(`  wall partition thickness 1 { (${k * 1000},0) (${k * 1000 + 1},1) (${k * 1000 + 700},700) }`);
+  }
+  lines.push("}");
+  return lines.join("\n");
+};
 
 /** As `test/opening-host-on-edge.test.ts` builds it: a living room `bays` × 6 m long, a bedroom hung under each bay. */
 const comb = (bays: number): string =>
@@ -238,6 +255,35 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(refusals(comb(200))).toEqual([]);
     expect(refusals(crowded900())).toEqual([]);
   }, 120_000);
+
+  // Card RM9.128: an edge's place in the wall index is charged by the cells its box fills where that is
+  // more than the forty an ordinary edge's place costs, before the index fills any. One `kink` wall has
+  // six band edges (240 units at forty) and counts 24,634 units, where the flat forty counted 514.
+  it("an edge's place in the wall index is charged by the cells it fills, before any is filled", () => {
+    expect(most(kink(1), 0)).toBe(24_634);
+    expect(most(kink(20), 0)).toBe(492_020);
+    // The wall index's inserts (made from `classify`, `src/geometry/joinery-classify.ts`) in one storey.
+    const indexed = (start: number) => {
+      let inserts = 0;
+      const insert = GridIndex.prototype.insert;
+      const spy = vi.spyOn(GridIndex.prototype, "insert").mockImplementation(function (this: GridIndex<unknown>, b, i) {
+        if (new Error().stack?.includes("joinery-classify")) inserts++;
+        insert.call(this, b, i);
+      });
+      try {
+        return { signal: storeys(kink(1), [start, 0])[0]!.signal?.count, inserts };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(indexed(0)).toEqual({ signal: undefined, inserts: 6 });
+    // Started 300 short of the cap, the edges' forties (240) pass and the cells cross it: nothing is indexed.
+    expect(indexed(MAX_JOINERY_WORK - 300)).toEqual({ signal: 0, inserts: 0 });
+    // 1,100 of them are refused, at the plan header, before the index is built.
+    expect(refusals(kink(1100)).map((d) => d.message)).toEqual([
+      `Joining the walls takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another, or draw a long curved wall as an \`arc\` or with fewer points`,
+    ]);
+  }, 60_000);
 
   // A `compile()` inside a drawing (a plugin's) counts under a meter of its own, and the drawing's meter
   // goes on where it stood: three counts short of the cap, five more cross it.
