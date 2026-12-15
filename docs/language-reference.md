@@ -861,9 +861,11 @@ while i < COUNT {
   of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
   coincident edges read forty, and each edge indexed the larger of forty and the index cells it
   fills, charged before it is inserted), and placing the opening tags, at
-  most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
-  shipped examples and the tests' plans; past either, the storey is `E_DRAWING_LIMIT` at the plan
-  header, naming the storey, and nothing is drawn. Only constructed inputs reach them: walls stacked
+  most 2,960,000 tests a storey. Each count is also summed over every storey, at most
+  34,913,000 units and 2,960,000 tests a plan. Each cap is at least ten times the largest storey, or
+  the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
+  `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
+  plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
   a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
   grows with the points, whatever the shape; draw a long curved wall as an `arc`), or hundreds of
   windows at one spot.

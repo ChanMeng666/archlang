@@ -15,7 +15,15 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it, vi } from "vitest";
 import { genPlan, OPENING_HEAVY } from "../bench/gen.js";
-import { chargeDraw, MAX_JOINERY_WORK, MAX_TAG_TESTS, meterDraw } from "../src/draw-meter.js";
+import {
+  chargeDraw,
+  drawStorey,
+  MAX_JOINERY_WORK,
+  MAX_JOINERY_WORK_TOTAL,
+  MAX_TAG_TESTS,
+  MAX_TAG_TESTS_TOTAL,
+  meterDraw,
+} from "../src/draw-meter.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { compile, describe, lint } from "../src/index.js";
 import { resolveAll } from "../src/ir.js";
@@ -125,6 +133,45 @@ const crowded900 = (): string =>
     "}",
   ].join("\n");
 
+/** As `test/drawing-budget.test.ts` builds it: the red team's 24-storey tower, 200 flats a floor, the corpus's most joinery over a whole plan. */
+const tower24 = (): string => {
+  const unit = `  component flat(x, y, n) {
+    room at (x, y) size 4000x5000 label "Flat {n}"
+    wall interior thickness 100 { (x, y) (x + 4000, y) }
+    door at (x + 2000, y) width 900
+  }\n`;
+  const floor =
+    "    for i in 0..20 {\n      for j in 0..10 {\n        flat(i * 4000, j * 5000, i * 10 + j)\n      }\n    }\n" +
+    "    for i in 0..21 { column at (i * 4000 - 150, -2000) size 300x300 }";
+  return `plan "P" {\n  units mm\n${unit}${Array.from({ length: 24 }, (_, k) => `  level ${k} {\n${floor}\n  }`).join("\n")}\n}\n`;
+};
+
+/** `n` storeys of `windows` windows at one place on one wall, on a sheet that tags them. */
+const tagLevels = (n: number, windows: number): string =>
+  [
+    'plan "Tags" {',
+    "  units mm",
+    "  paper A0 landscape",
+    "  schedule openings",
+    ...Array.from({ length: n }, (_, k) => `  level ${k} {\n${body(stacked(windows))}\n  }`),
+    "}",
+  ].join("\n");
+
+/** Every storey of `src` drawn under ONE meter, as `compile()` draws them, whose whole-compile counts start at `total`. */
+const whole = (src: string, total: readonly number[] = [0, 0]) => {
+  const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD);
+  return meterDraw(
+    () => {
+      for (const l of res.levels) {
+        drawStorey(l.level);
+        drawScene(l.ir, {}, BUILTIN_RUNTIME, undefined);
+      }
+    },
+    [0, 0],
+    total,
+  );
+};
+
 /** Each storey of `src` drawn as `compile()` draws it, under a meter started at `start`: what each counted. */
 const storeys = (src: string, start: readonly number[] = [0, 0], world: World = NULL_WORLD) => {
   const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, world);
@@ -146,24 +193,40 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // reissued at A4 1:5; 207,590 on the A3 sheet this builds). This re-reads every corpus `.arch` file,
   // the work-count table's plans and both of those plans, so a charge that grows past a tenth of a cap
   // shows here.
+  //
+  // The whole-compile caps (card RM9.129) hold the same rule over every storey's counts summed: the
+  // largest is `tower24` above, 24 storeys of 145,470 units, 3,491,280. Each is at least its storey's
+  // cap too, so a one-storey plan is never refused by the whole compile's cap before its own.
   it("each cap is at least ten times the largest count of the corpus", () => {
     let joinery = 0;
     let tags = 0;
-    for (const f of corpusFiles({ absolute: true })) {
-      for (const m of storeys(readFileSync(f, "utf8"), [0, 0], worldFor(dirname(f)))) {
-        joinery = Math.max(joinery, m.used[0]!);
-        tags = Math.max(tags, m.used[1]!);
-      }
-    }
-    for (const p of workCountPlans()) joinery = Math.max(joinery, most(p.src, 0, p.world));
+    let joineryTotal = 0;
+    let tagsTotal = 0;
+    const take = (ms: { used: number[] }[]): void => {
+      joinery = Math.max(joinery, ...ms.map((m) => m.used[0]!));
+      tags = Math.max(tags, ...ms.map((m) => m.used[1]!));
+      joineryTotal = Math.max(
+        joineryTotal,
+        ms.reduce((n, m) => n + m.used[0]!, 0),
+      );
+      tagsTotal = Math.max(
+        tagsTotal,
+        ms.reduce((n, m) => n + m.used[1]!, 0),
+      );
+    };
+    for (const f of corpusFiles({ absolute: true }))
+      take(storeys(readFileSync(f, "utf8"), [0, 0], worldFor(dirname(f))));
+    for (const p of workCountPlans()) take(storeys(p.src, [0, 0], p.world));
     expect(joinery, "no corpus plan joins walls").toBeGreaterThan(0);
     expect(tags, "no corpus plan tags an opening").toBeGreaterThan(0);
-    joinery = Math.max(joinery, most(comb(200), 0), most(offWall300(), 0));
-    tags = Math.max(tags, most(crowded900(), 1));
+    for (const src of [comb(200), offWall300(), crowded900(), tower24()]) take(storeys(src));
     expect(joinery).toBeGreaterThanOrEqual(2_458_404);
     expect(tags).toBeGreaterThan(200_000);
+    expect(joineryTotal).toBeGreaterThanOrEqual(3_491_280);
     expect(MAX_JOINERY_WORK).toBeGreaterThanOrEqual(10 * joinery);
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
+    expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
+    expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
   }, 120_000);
 
   // The pile counts 210,666 units (105,106 reads, 279,732 wound edges); 150 stacked windows 450,900 tag tests. Each charge comes before its
@@ -219,6 +282,103 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     );
     expect(over[0]!.span).toEqual(parse(src, BUILTIN_REGISTRY).plan!.headerSpan);
   }, 120_000);
+
+  // Card RM9.129: the storeys' counts are also summed against the whole compile's caps, so storeys × cap
+  // no longer bounds a compile. Two piles count 421,332 units and two storeys of 150 stacked windows
+  // 901,800 tag tests; a whole-compile offset brings each to its cap, as `start` does a storey's.
+  it("the storeys' counts summed are held to the whole compile's caps, before the work", () => {
+    for (const [src, k, cap] of [
+      [levels(body(pile(16, 16)), body(pile(16, 16))), 0, MAX_JOINERY_WORK_TOTAL],
+      [tagLevels(2, 150), 1, MAX_TAG_TESTS_TOTAL],
+    ] as const) {
+      const all = whole(src);
+      expect(all.signal).toBeUndefined();
+      expect(all.used[k]).toBe(storeys(src).reduce((n, m) => n + m.used[k]!, 0));
+      const at = [0, 0];
+      at[k] = cap - all.used[k]!;
+      expect(whole(src, at).signal).toBeUndefined();
+      at[k]! += 1;
+      expect(whole(src, at).signal).toMatchObject({
+        count: k,
+        level: 1,
+        whole: true,
+        prior: at[k]! + storeys(src)[0]!.used[k]!,
+      });
+    }
+  }, 60_000);
+
+  // Two storeys of 240 stacked windows test 2,016,857 tags each, under a storey's cap and past the whole
+  // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise. The refusal
+  // names the storey being drawn when the plan ran out, and what the storeys before it took.
+  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", () => {
+    const tags = tagLevels(2, 240);
+    const tagged = storeys(tags).map((m) => m.used[1]!);
+    expect(Math.max(...tagged)).toBeLessThan(MAX_TAG_TESTS);
+    const t = refusals(tags);
+    expect(t.map((d) => d.message)).toEqual([
+      `Placing the opening tags of level 1 takes the plan past ${MAX_TAG_TESTS_TOTAL} tests, the most one plan may take (the storeys before it took ${tagged[0]}); draw fewer storeys, or split this one or draw fewer tagged openings over one another in it`,
+    ]);
+    expect(t[0]!.level).toBe(1);
+    expect(t[0]!.span).toEqual(parse(tags, BUILTIN_REGISTRY).plan!.headerSpan);
+    const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
+    const joined = storeys(walls).map((m) => m.used[0]!);
+    for (const opts of [{}, { view: "iso" }]) {
+      const w = refusals(walls, opts);
+      expect(w.map((d) => d.level)).toEqual([2]);
+      expect(w[0]!.message).toBe(
+        `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
+      );
+    }
+  }, 120_000);
+
+  // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with
+  // nothing tagged below, 300 stacked windows on level 1 meet the storey's cap; with two windows tagged
+  // on level 0, the plan's total is met first, a little earlier. Which cap is met can depend on the
+  // storeys before; the storey named and the code never do.
+  it("a storey past its own cap is named, whatever the storeys before it count", () => {
+    const plan = (below: number): string =>
+      [
+        'plan "Tags" {',
+        "  units mm",
+        "  paper A0 landscape",
+        "  schedule openings",
+        ...[below, 300].map(
+          (n, k) =>
+            `  level ${k} {\n  wall id=w${k} exterior thickness 200 { (0,0) (20000,0) }\n${Array.from({ length: n }, () => `  window on w${k} at 10000 width 900`).join("\n")}\n  }`,
+        ),
+        "}",
+      ].join("\n");
+    const bare = refusals(plan(0));
+    expect(bare.map((d) => [d.code, d.level])).toEqual([["E_DRAWING_LIMIT", 1]]);
+    expect(bare[0]!.message).toContain("the most one storey may take");
+    const tagged = refusals(plan(2));
+    expect(tagged.map((d) => [d.code, d.level])).toEqual([["E_DRAWING_LIMIT", 1]]);
+    expect(tagged[0]!.message).toContain("the most one plan may take");
+  }, 60_000);
+
+  // A charge that crosses the storey's cap and the plan's at once is the storey's: here the plan has 3
+  // left and the storey 5, so 4 more cross only the plan's, and 10 more both.
+  it("a charge past both caps at once is the storey's", () => {
+    const charge = (n: number) =>
+      meterDraw(() => chargeDraw(0, n), [MAX_JOINERY_WORK - 5, 0], [MAX_JOINERY_WORK_TOTAL - 3, 0]).signal;
+    expect(charge(2)).toBeUndefined();
+    expect(charge(4)).toMatchObject({ count: 0, whole: true, prior: MAX_JOINERY_WORK_TOTAL - 3 });
+    expect(charge(10)).toMatchObject({ count: 0, whole: false });
+  });
+
+  // The caps are pinned here, so a change to any of them turns this red, and the prose quotes them.
+  it("the four caps are the ones the language reference states", () => {
+    expect([MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL]).toEqual([
+      24_585_000, 2_960_000, 34_913_000, 2_960_000,
+    ]);
+    const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const prose = readFileSync("docs/language-reference.md", "utf8").split(/\s+/).join(" ");
+    expect(prose).toContain(`at most ${grouped(MAX_JOINERY_WORK)} units a storey`);
+    expect(prose).toContain(`most ${grouped(MAX_TAG_TESTS)} tests a storey`);
+    expect(prose).toContain(
+      `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units and ${grouped(MAX_TAG_TESTS_TOTAL)} tests a plan`,
+    );
+  });
 
   it("compile() refuses a storey past a cap at the plan header, in the plan and in the view, and draws and counts nothing", () => {
     const tags = stacked(300);
@@ -293,6 +453,16 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
       chargeDraw(0, 5);
     }, [MAX_JOINERY_WORK - 3, 0]);
     expect(r.signal?.count).toBe(0);
+    // The whole compile's count too: three short of its cap, five more cross it.
+    const w = meterDraw(
+      () => {
+        compile(pile(4, 4), { noCache: true });
+        chargeDraw(0, 5);
+      },
+      [0, 0],
+      [MAX_JOINERY_WORK_TOTAL - 3, 0],
+    );
+    expect(w.signal).toMatchObject({ count: 0, whole: true });
   });
 
   it("describe() and lint() are not held by it", () => {
