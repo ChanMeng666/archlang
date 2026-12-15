@@ -17,9 +17,11 @@
  *    charged to the step meter instead (`chargeOpeningTagSetup`).
  *  - {@link MAX_JOINERY_SPLIT_WORK}: the wall joinery's split phase (`splitAll`, `src/geometry/joinery.ts`;
  *    card RM9.130), each charged before it is done: one unit for each index cell an edge's box fills (an
- *    edge too large to bucket is one entry, read by every later query), an eighth of one for each
- *    candidate pair the index hands the crossing scan (`CompileWork.joinerySplitTests`), whose boxes are
- *    tested, and one for each pair whose boxes meet, which is intersected and cut in. A filled cell and a
+ *    edge too large to bucket is one entry on the overflow list); an eighth of one, rounded up, for each
+ *    edge's list of candidate pairs the index hands the crossing scan (`CompileWork.joinerySplitTests`),
+ *    whose boxes are tested; one for each pair whose boxes meet, which is intersected and cut in; and an
+ *    eighth a cell, key or entry for what a query walks past its own cells: the index's fallback over
+ *    every bucket, an overflow edge's range, and the overflow list every query visits. A filled cell and a
  *    pair cut in each hold some 130 to 150 bytes; a cell takes about 200 ns, eight box tests 0.6 to
  *    1.2 µs, a pair cut in about 1 µs. A count of its own, not the classification's: the corpus's largest
  *    storey is the same plan for both, at a tenth of the classification's cap already, so any charge
@@ -70,7 +72,8 @@ export const MAX_TAG_TESTS_TOTAL = 2_960_000;
 
 /**
  * The work the wall joinery's split phase may take in one storey (card RM9.130): each index cell an
- * edge's box fills, an eighth for each candidate pair's box test, and each pair intersected.
+ * edge's box fills, an eighth (rounded up) for each edge's candidate pairs' box tests, each pair
+ * intersected, and an eighth a cell or entry for a query's walk past its own cells.
  */
 export const MAX_JOINERY_SPLIT_WORK = 3_374_000;
 

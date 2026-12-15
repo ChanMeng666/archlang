@@ -1,4 +1,4 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned` and `cellsFilled`; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows` and `walk`; overlapIndex ≡ a full scan. */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -9,6 +9,7 @@ import {
   cellsSpanned,
   GridIndex,
   MAX_CELLS_PER_BOX,
+  overflows,
   overlapIndex,
 } from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
@@ -267,6 +268,37 @@ describe("GridIndex extreme extents", () => {
       expect(cellsFilled(box, 100), JSON.stringify(box)).toBe(1);
     }
     expect(cellsFilled({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
+  });
+
+  // Card RM9.130 fix round 1: what a query walks, known before it walks, and which boxes overflow.
+  it("walk is the cells a query's range walks, or on the fallback every bucket and entry; overflows is insert's verdict", () => {
+    const g = new GridIndex<number>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 0); // 3 cells
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 50 }, 1); // 1 cell, shared
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 2); // overflow
+    expect(g.overflowSize).toBe(1);
+    const near = { minX: 0, minY: 0, maxX: 150, maxY: 150 };
+    expect(g.takesFallback(near)).toBe(false);
+    expect(g.walk(near)).toBe(4);
+    // A range past the buckets (3) plus 64 cells takes the fallback: 3 bucket keys and 4 entries.
+    const far = { minX: -10_000, minY: -10_000, maxX: 10_000, maxY: 10_000 };
+    expect(g.takesFallback(far)).toBe(true);
+    expect(g.walk(far)).toBe(3 + 4);
+    expect(g.walk({ minX: 500, minY: 0, maxX: 10, maxY: 10 })).toBe(0);
+    for (const [box, over] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 }, true],
+      [{ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, true],
+      [{ minX: 0, minY: 0, maxX: -Infinity, maxY: 10 }, true],
+      [{ minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 }, true],
+      [{ minX: 500, minY: 0, maxX: 10, maxY: 10 }, false],
+    ] as const) {
+      expect(overflows(box, 100), JSON.stringify(box)).toBe(over);
+      const h = new GridIndex<number>(100);
+      h.insert(box, 0);
+      expect(h.overflowSize, JSON.stringify(box)).toBe(over ? 1 : 0);
+    }
   });
 });
 

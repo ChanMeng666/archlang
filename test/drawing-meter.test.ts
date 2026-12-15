@@ -28,7 +28,9 @@ import {
   MAX_TAG_TESTS,
   MAX_TAG_TESTS_TOTAL,
   meterDraw,
+  storeyDrawn,
 } from "../src/draw-meter.js";
+import { PointInterner } from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import { resolveAll } from "../src/ir.js";
@@ -109,6 +111,27 @@ const kinkRun = (n: number): string => {
   for (let k = 0; k < n; k++) {
     lines.push(`  wall partition thickness 1 { (${k * 1000},0) (${k * 1000 + 1},1) (${k * 1000 + 100},100) }`);
   }
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/**
+ * The #1598 review's shape (card RM9.130, fix round 1): `h` horizontal walls whose faces fill some
+ * 15,000 cells of the split index apiece, 20 tiny walls that set its cell, and `m` long diagonal walls,
+ * each face too large to bucket. A diagonal face's query spans more cells than the index has buckets, so
+ * the index answers it from every populated bucket, reading and sorting their keys and visiting every
+ * bucketed entry: before the walk was charged, 20 and 200 counted 523,170 units and took 15 s.
+ */
+const sparse = (h: number, m: number): string => {
+  const lines = ['plan "Sparse" {', "  units mm"];
+  for (let k = 0; k < h; k++) {
+    const y = 15300 + 20 * k;
+    lines.push(`  wall partition thickness 1 { (0,${y}) (${y - 300},${y}) }`);
+  }
+  for (let k = 0; k < 20; k++) {
+    lines.push(`  wall partition thickness 1 { (${-5000 - k * 10},-5000) (${-4999 - k * 10},-5000) }`);
+  }
+  for (let k = 0; k < m; k++) lines.push(`  wall partition thickness 1 { (${3 * k},0) (${20000 + 3 * k},20000) }`);
   lines.push("}");
   return lines.join("\n");
 };
@@ -498,9 +521,11 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(indexed(0)).toEqual({ signal: undefined, inserts: 6 });
     // Started 300 short of the cap, the edges' forties (240) pass and the cells cross it: nothing is indexed.
     expect(indexed(MAX_JOINERY_WORK - 300)).toEqual({ signal: 0, inserts: 0 });
-    // 1,100 of them are refused, at the plan header, before the index is built.
+    // 1,100 of them are refused at the plan header, before the index is built. Since card RM9.130 (fix
+    // round 1) the split phase, which runs first, charges every query's visits to the walls' long faces,
+    // which are too large to bucket there, and meets its own cap first (from about 716 walls).
     expect(refusals(kink(1100)).map((d) => d.message)).toEqual([
-      `Joining the walls takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another, or draw a long curved wall as an \`arc\` or with fewer points`,
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
     ]);
   }, 60_000);
 
@@ -577,6 +602,58 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
       `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
     ]);
   }, 60_000);
+
+  // Fix round 1 (the #1598 review): a query's walk past its own cells is charged before it walks. Each
+  // diagonal face's query here walks 608,120 buckets and entries, 76,015 units; 4 diagonals count 913,457.
+  it("a query's walk over the whole index, and an overflow edge's, is charged before it is made", () => {
+    expect(most(sparse(20, 4), 2)).toBe(913_457);
+    // Each fallback walk the split makes, with what was charged since the query before it.
+    const walks: { charged: number; walk: number }[] = [];
+    let last = 0;
+    const forEach = GridIndex.prototype.forEach;
+    const spy = vi.spyOn(GridIndex.prototype, "forEach").mockImplementation(function (this: GridIndex<unknown>, b, v) {
+      if (new Error().stack?.includes("splitAll")) {
+        const now = storeyDrawn()![2]!;
+        if (this.takesFallback(b)) walks.push({ charged: now - last, walk: this.walk(b) + this.overflowSize });
+        last = now;
+      }
+      forEach.call(this, b, v);
+    });
+    try {
+      storeys(sparse(20, 4));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(walks).toHaveLength(8);
+    for (const w of walks) expect(w.charged).toBeGreaterThanOrEqual(Math.ceil(w.walk / 8));
+    expect(refusals(sparse(20, 200)).map((d) => d.message)).toEqual([
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
+    ]);
+  }, 60_000);
+
+  // A pair whose boxes meet is charged before it is intersected: one wall's band, four edges, counts 15
+  // units, the last a pair of adjacent faces whose corner the interner then registers. Started one unit
+  // later, that last charge crosses the cap, and the corner is never interned.
+  it("a pair is charged before it is intersected", () => {
+    const one = 'plan "One" {\n  units mm\n  wall partition thickness 100 { (0,0) (1000,0) }\n}';
+    const total = most(one, 2);
+    expect(total).toBe(15);
+    const interned = (start: number) => {
+      let n = 0;
+      const get = PointInterner.prototype.get;
+      const spy = vi.spyOn(PointInterner.prototype, "get").mockImplementation(function (this: PointInterner, p) {
+        if (new Error().stack?.includes("splitAll")) n++;
+        return get.call(this, p);
+      });
+      try {
+        return { signal: storeys(one, [0, 0, start])[0]!.signal?.count, n };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(interned(MAX_JOINERY_SPLIT_WORK - total)).toEqual({ signal: undefined, n: 4 });
+    expect(interned(MAX_JOINERY_SPLIT_WORK - total + 1)).toEqual({ signal: 2, n: 3 });
+  });
 
   // `lint()` draws a storey for its annotation rules. 300 stacked windows are past the tags' cap: lint does
   // not draw them, files the rules' `annotation-budget` skip, and reports no error; 150 are drawn.

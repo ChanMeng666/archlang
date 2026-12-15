@@ -62,27 +62,29 @@ export function cellsSpanned(box: GridBox, cellSize: number): number {
 }
 
 /**
- * The cells {@link GridIndex.insert} fills with `box` at cell size `cellSize`: {@link cellsSpanned}'s
- * count where the box is bucketed, and 1 where it goes to the overflow list (one entry, which every
- * later query reads, so a caller charges those reads where it reads them). Asks what `insert` asks, in
- * the same order.
+ * Whether {@link GridIndex.insert} puts `box` on the overflow list at cell size `cellSize`, rather than
+ * bucketing it or dropping it: a NaN or infinite cell index, or (for a box that is not inverted) cell
+ * indices past stepping or more than {@link MAX_CELLS_PER_BOX} cells. Asks what `insert` asks, in the
+ * same order.
  */
-export function cellsFilled(box: GridBox, cellSize: number): number {
-  const n = cellsSpanned(box, cellSize);
-  if (n < MAX_CELLS_PER_BOX) return n;
-  // The cap is either a bucketed box of exactly that many cells or an overflowed one.
+export function overflows(box: GridBox, cellSize: number): boolean {
   const x0 = Math.floor(box.minX / cellSize);
   const x1 = Math.floor(box.maxX / cellSize);
   const y0 = Math.floor(box.minY / cellSize);
   const y1 = Math.floor(box.maxY / cellSize);
-  return Number.isFinite(x0) &&
-    Number.isFinite(x1) &&
-    Number.isFinite(y0) &&
-    Number.isFinite(y1) &&
-    !unsafeCells(x0, x1, y0, y1) &&
-    (x1 - x0 + 1) * (y1 - y0 + 1) === MAX_CELLS_PER_BOX
-    ? MAX_CELLS_PER_BOX
-    : 1;
+  if (!(Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y0) && Number.isFinite(y1))) return true;
+  if (x1 < x0 || y1 < y0) return false;
+  return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS_PER_BOX);
+}
+
+/**
+ * The cells {@link GridIndex.insert} fills with `box` at cell size `cellSize`: {@link cellsSpanned}'s
+ * count where the box is bucketed, and 1 where it goes to the overflow list (one entry). Every later
+ * query visits that entry, and its own query can walk the whole index ({@link GridIndex.walk}), so a
+ * caller charges those where they are made.
+ */
+export function cellsFilled(box: GridBox, cellSize: number): number {
+  return overflows(box, cellSize) ? 1 : cellsSpanned(box, cellSize);
 }
 
 export class GridIndex<T> {
@@ -99,6 +101,8 @@ export class GridIndex<T> {
   private readonly buckets = new Map<number, Map<number, T[]>>();
   /** Populated buckets (rows across all columns) — what a huge query range is compared to. */
   private bucketCount = 0;
+  /** Bucketed entries: an item counted once per cell it fills. */
+  private entryCount = 0;
   /**
    * Items whose box spans more than {@link MAX_CELLS_PER_BOX} cells, or has a NaN or
    * infinite extent. Every query returns
@@ -154,6 +158,35 @@ export class GridIndex<T> {
         }
       }
     }
+    this.entryCount += (x1 - x0 + 1) * (y1 - y0 + 1);
+  }
+
+  /** The overflow list's length: what every query visits after its range. */
+  get overflowSize(): number {
+    return this.overflow.length;
+  }
+
+  /**
+   * Whether {@link forEach} answers `box` from {@link populated} (every populated bucket's key read and
+   * sorted) rather than walking its cell range: a range of more cells than the index has buckets, give
+   * or take 64, or past stepping.
+   */
+  takesFallback(box: GridBox): boolean {
+    return this.sparse(this.idx(box.minX), this.idx(box.maxX), this.idx(box.minY), this.idx(box.maxY));
+  }
+
+  /**
+   * The most {@link forEach} walks for `box` before its overflow list, known before it walks: on the
+   * fallback ({@link takesFallback}), every populated bucket's key and every bucketed entry; otherwise
+   * each cell of the range, whose entries it then visits (not counted here).
+   */
+  walk(box: GridBox): number {
+    const x0 = this.idx(box.minX);
+    const x1 = this.idx(box.maxX);
+    const y0 = this.idx(box.minY);
+    const y1 = this.idx(box.maxY);
+    if (this.sparse(x0, x1, y0, y1)) return this.bucketCount + this.entryCount;
+    return x1 < x0 || y1 < y0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
   }
 
   /**

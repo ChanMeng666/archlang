@@ -862,8 +862,9 @@ while i < COUNT {
   coincident edges read forty, and each edge indexed the larger of forty and the index cells it
   fills, charged before it is inserted), placing the opening tags, at
   most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
-  a storey (one per index cell an edge fills, an eighth of one per pair of edges whose boxes are
-  tested, and one per pair whose boxes meet, each charged before it is done). Each count is also summed over every storey, at most
+  a storey (one per index cell an edge fills, an eighth of one, rounded up, per edge's list of
+  pairs whose boxes are tested, one per pair whose boxes meet, and an eighth per cell or entry of
+  any index walk a query makes past its own cells, each charged before it is done). Each count is also summed over every storey, at most
   34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the

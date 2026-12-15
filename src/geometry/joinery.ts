@@ -62,7 +62,7 @@ import type { Arc } from "./arc.js";
 import { arcPieces, arcPointAt } from "./arc.js";
 import type { PathEdge, PathLoop, ScenePrim } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
-import { cellsFilled, GridIndex } from "./grid-index.js";
+import { cellsFilled, GridIndex, overflows } from "./grid-index.js";
 import {
   type Edge,
   type EdgeLoop,
@@ -346,11 +346,13 @@ const SCAN_SPLITS = 16;
  *
  * The work is charged to the drawing's meter as the joinery's split count (`src/draw-meter.ts`, card
  * RM9.130), each before it is done: one unit for each index cell an edge's box fills, before any is
- * filled (one for an edge the index keeps in its overflow list instead); an eighth of one for each
- * candidate pair's box test, once an edge's candidates are collected; and one for each pair whose
- * boxes meet, before it is intersected (the crossings it finds are what the split allocates). A cell
- * and a pair intersected each hold some 130 to 150 bytes; eight box tests take about as long as one
- * pair intersected.
+ * filled (one for an edge the index keeps in its overflow list instead); an eighth a cell, key or
+ * entry for what a query will walk past its own cells, before it walks (see below); an eighth of one,
+ * rounded up, for an edge's candidate pairs' box tests, once its candidates are collected; and one for
+ * each pair whose boxes meet, before it is intersected (the crossings it finds are what the split
+ * allocates). A cell and a pair intersected each hold some 130 to 150 bytes; eight box tests take
+ * about as long as one pair intersected. Not charged: the entries a query visits inside its own range
+ * once per cell it shares with them, beyond the candidates they yield.
  */
 function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork | undefined): Tagged[] {
   const index = new GridIndex<number>(spanCell(universe.map((t) => t.bbox)));
@@ -376,6 +378,14 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     grown.minY = a.bbox.minY - SNAP_MM;
     grown.maxX = a.bbox.maxX + SNAP_MM;
     grown.maxY = a.bbox.maxY + SNAP_MM;
+    // The walk, an eighth a cell, key or entry, before it is made. An edge's own cells were charged as
+    // it was inserted, and its grown box walks at most a ring of cells more; past that a query can walk
+    // the fallback (every populated bucket's key read and sorted, every bucketed entry visited, when its
+    // range has more cells than the index has buckets) or, for an edge on the overflow list, a range
+    // its insert did not pay for; and every query visits the whole overflow list.
+    const walked =
+      (index.takesFallback(grown) || overflows(a.bbox, index.cellSize) ? index.walk(grown) : 0) + index.overflowSize;
+    if (walked > 0) chargeDraw(2, (walked + 7) >> 3);
     index.forEach(grown, (j) => {
       if (j <= i || stamp[j] === i) return;
       stamp[j] = i;
