@@ -36,8 +36,7 @@ describe("archMarkdownIt", () => {
   it("shows a broken plan's errors, escaped, with line:col and code", () => {
     const html = md().render(fence("arch", BROKEN));
     expect(html).toMatch(/^<div class="arch-plan arch-plan--error" role="alert"><pre>/);
-    expect(html).toContain("2:");
-    expect(html).toContain("error E_");
+    expect(html).toContain("3:1 error E_PARSE Expected a value but found &quot;}&quot;");
     expect(html).not.toContain("<svg");
   });
 
