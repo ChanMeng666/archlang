@@ -39,7 +39,15 @@ const fallback = $("fallback");
 
 let lastSource: string | undefined;
 
-const view = createView({ stage, canvas });
+const HINT = "Drag to pan, scroll or +/− to zoom, Fit to reset.";
+const TEXT_HINT = "Text mode: select a label to copy it. Press Text again to pan.";
+const view = createView({
+  stage,
+  canvas,
+  onText: (on) => {
+    status.textContent = on ? TEXT_HINT : HINT;
+  },
+});
 
 // ---------------------------------------------------------------------------
 // rendering
@@ -112,7 +120,7 @@ async function render(app: App, result: { content?: Array<{ type: string; text?:
   }
   fallback.hidden = true;
   view.show(el);
-  status.textContent = "Drag to pan, scroll or +/− to zoom, Fit to reset.";
+  status.textContent = view.text ? TEXT_HINT : HINT;
   await showLint(app, payload.diagnostics ?? []);
 }
 

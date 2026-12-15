@@ -5,11 +5,19 @@
  * result and again whenever the stage changes size (a ResizeObserver, never a timer: a result can
  * arrive before the card has a size, and the card can shrink afterwards). A pan or a zoom hands the
  * view to the user (MANUAL) and it is kept until Fit is pressed, which is AUTO again.
+ *
+ * What Fit frames: a drawing on a paper sheet (its `width` in millimetres) is framed by the PLAN,
+ * the union of its layers' boxes except `A-ANNO`, the sheet's own furniture (tables, legend,
+ * north arrow, title block), so a plan on an A3 sheet fills the card instead of sitting small on
+ * the whole page. A drawing with no paper, or a browser that cannot measure a layer, is framed
+ * whole, exactly as before.
  */
 
 export interface ViewParts {
   stage: HTMLElement;
   canvas: HTMLElement;
+  /** Called when the Text button turns text mode on or off (the page words its status line). */
+  onText?: (on: boolean) => void;
 }
 
 export interface View {
@@ -18,13 +26,55 @@ export interface View {
   /** The Fit button: frame the drawing now and keep framing it as the stage changes size. */
   fit(): void;
   readonly auto: boolean;
+  /** Text mode is on: labels select, a drag does not pan. */
+  readonly text: boolean;
   readonly state: { scale: number; x: number; y: number };
 }
 
 // Drawings are in millimetres (a 10 m plan is 10,000 units), so the floor is far below 1.
 const clamp = (v: number) => Math.min(40, Math.max(0.0005, v));
 
-export function createView({ stage, canvas }: ViewParts): View {
+/** CSS pixels per unit of an SVG length. */
+const UNIT_PX: Record<string, number> = { "": 1, px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72, pc: 16 };
+/** The unit a length attribute names ("420mm" is "mm", "420" is ""). */
+const unitOf = (v: string): string => {
+  const t = v.trim().toLowerCase();
+  let i = t.length;
+  while (i > 0 && t.charCodeAt(i - 1) >= 97 && t.charCodeAt(i - 1) <= 122) i--;
+  return t.slice(i);
+};
+/** An SVG length attribute in CSS pixels; NaN when absent or in a unit this does not know. */
+const lengthPx = (v: string | null): number => {
+  const k = UNIT_PX[unitOf(v ?? "")];
+  return k === undefined ? Number.NaN : Number.parseFloat(v ?? "") * k;
+};
+
+/** The plan's box in the drawing's own units, when it is on a paper sheet and the browser measures it. */
+function planBox(svg: SVGSVGElement): { x: number; y: number; w: number; h: number } | undefined {
+  const unit = unitOf(svg.getAttribute("width") ?? "");
+  if (unit === "" || unit === "px") return undefined;
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = x0;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = x1;
+  for (const g of Array.from(svg.children)) {
+    if (g.tagName !== "g" || !g.id.startsWith("A-") || g.id === "A-ANNO") continue;
+    let b: { x: number; y: number; width: number; height: number };
+    try {
+      b = (g as SVGGraphicsElement).getBBox();
+    } catch {
+      continue;
+    }
+    if (!(b.width > 0 || b.height > 0)) continue;
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.width);
+    y1 = Math.max(y1, b.y + b.height);
+  }
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : undefined;
+}
+
+export function createView({ stage, canvas, onText }: ViewParts): View {
   const win = stage.ownerDocument.defaultView as Window & typeof globalThis;
   const state = { scale: 1, x: 0, y: 0 };
   let auto = true;
@@ -44,15 +94,31 @@ export function createView({ stage, canvas }: ViewParts): View {
     const sh = stage.clientHeight;
     if (!svg || !(sw > 0) || !(sh > 0)) return false;
     const dim = (a: "width" | "height") =>
-      svg[a]?.baseVal?.value ||
-      Number.parseFloat(svg.getAttribute(a) ?? "") ||
-      svg.getBoundingClientRect()[a] / state.scale ||
-      1;
+      svg[a]?.baseVal?.value || lengthPx(svg.getAttribute(a)) || svg.getBoundingClientRect()[a] / state.scale || 1;
     const w = dim("width");
     const h = dim("height");
-    state.scale = clamp(Math.min(sw / w, sh / h) * 0.95);
-    state.x = (sw - w * state.scale) / 2;
-    state.y = (sh - h * state.scale) / 2;
+    // The region to fit, in the element's own pixels: all of it, or the plan on a paper sheet.
+    let rx = 0;
+    let ry = 0;
+    let rw = w;
+    let rh = h;
+    const plan = planBox(svg);
+    const vb = svg
+      .getAttribute("viewBox")
+      ?.trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (plan && vb && vb.length === 4 && vb[2]! > 0 && vb[3]! > 0 && vb.every(Number.isFinite)) {
+      const kx = w / vb[2]!;
+      const ky = h / vb[3]!;
+      rx = (plan.x - vb[0]!) * kx;
+      ry = (plan.y - vb[1]!) * ky;
+      rw = plan.w * kx;
+      rh = plan.h * ky;
+    }
+    state.scale = clamp(Math.min(sw / rw, sh / rh) * 0.95);
+    state.x = (sw - rw * state.scale) / 2 - rx * state.scale;
+    state.y = (sh - rh * state.scale) / 2 - ry * state.scale;
     apply();
     return true;
   }
@@ -69,6 +135,7 @@ export function createView({ stage, canvas }: ViewParts): View {
 
   const fit = () => {
     auto = true;
+    win.getSelection()?.removeAllRanges();
     frame();
   };
 
@@ -130,7 +197,8 @@ export function createView({ stage, canvas }: ViewParts): View {
     const on = !textMode();
     stage.dataset.text = on ? "on" : "off";
     text.setAttribute("aria-pressed", String(on));
-    if (on) win.getSelection()?.removeAllRanges();
+    win.getSelection()?.removeAllRanges();
+    onText?.(on);
   });
   stage.tabIndex = 0;
   stage.addEventListener("keydown", (e) => {
@@ -143,12 +211,14 @@ export function createView({ stage, canvas }: ViewParts): View {
     show(svg) {
       canvas.replaceChildren(svg);
       stage.hidden = false;
-      win.getSelection()?.removeAllRanges();
       fit();
     },
     fit,
     get auto() {
       return auto;
+    },
+    get text() {
+      return textMode();
     },
     state,
   };

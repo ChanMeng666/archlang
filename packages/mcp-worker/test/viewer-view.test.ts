@@ -17,14 +17,14 @@ const between = (s: string, from: string, to: string) => {
   return s.slice(a, s.indexOf(to, a));
 };
 const BODY = between(PAGE, "<body>", "<script");
-// A4 landscape in millimetres: the compiler sizes a drawing by its viewBox alone.
+// A drawing with no `paper`: sized by its viewBox alone (the viewer gives the element that size).
 const SHEET = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297"><text x="10" y="20">Kitchen</text></svg>`;
 
 interface Rig {
   win: DOMWindow;
   stage: HTMLElement;
   canvas: HTMLElement;
-  svg: () => SVGSVGElement;
+  svg: (text?: string) => SVGSVGElement;
   view: ReturnType<typeof createView>;
   /** The card's size changes; the observer reports it, as a browser does after layout. */
   resize: (w: number, h: number) => void;
@@ -37,7 +37,7 @@ afterEach(() => {
   for (const d of doms.splice(0)) d.window.close();
 });
 
-function rig(size: [number, number], observer = true): Rig {
+function rig(size: [number, number], observer = true, onText?: (on: boolean) => void): Rig {
   const dom = new JSDOM(`<!doctype html><body>${BODY}</body>`);
   doms.push(dom);
   const win = dom.window;
@@ -56,13 +56,13 @@ function rig(size: [number, number], observer = true): Rig {
   const dims = { w: size[0], h: size[1] };
   Object.defineProperty(stage, "clientWidth", { get: () => dims.w });
   Object.defineProperty(stage, "clientHeight", { get: () => dims.h });
-  const view = createView({ stage, canvas });
+  const view = createView({ stage, canvas, onText });
   return {
     win,
     stage,
     canvas,
     view,
-    svg: () => svgElement(SHEET, { parser: new win.DOMParser(), doc: win.document })!,
+    svg: (text = SHEET) => svgElement(text, { parser: new win.DOMParser(), doc: win.document })!,
     resize(w, h) {
       dims.w = w;
       dims.h = h;
@@ -192,6 +192,93 @@ describe("viewer framing", () => {
   });
 });
 
+/**
+ * A `paper A3` drawing as the compiler writes it: millimetre `width`/`height`, a viewBox for the whole
+ * page, and the plan on AIA layers beside the sheet's own furniture on `A-ANNO`.
+ */
+const PAPER = `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="-13500 -6910 42000 29700">
+<rect x="-13500" y="-6910" width="42000" height="29700" fill="#ffffff"/>
+<g id="A-WALL"><path d="M 0 0 L 15000 0"/></g>
+<g id="A-ANNO-TEXT"><text x="1000" y="500">Dining</text></g>
+<g id="A-ANNO"><text x="-13000" y="-6000">TITLE BLOCK</text></g></svg>`;
+const NO_PAPER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297"><g id="A-WALL"><path d="M 0 0 L 100 0"/></g></svg>`;
+/** The boxes a browser's getBBox would give the layers: the plan, its labels, and a sheet-wide furniture layer. */
+const BOXES: Record<string, { x: number; y: number; width: number; height: number }> = {
+  "A-WALL": { x: 0, y: 0, width: 15000, height: 10000 },
+  "A-ANNO-TEXT": { x: 1000, y: 500, width: 2000, height: 300 },
+  "A-ANNO": { x: -13500, y: -6910, width: 42000, height: 29700 },
+};
+const measuring = (r: Rig, how: "boxes" | "throws" = "boxes") =>
+  Object.defineProperty(r.win.Element.prototype, "getBBox", {
+    configurable: true,
+    value(this: Element) {
+      if (how === "throws") throw new Error("not rendered");
+      return BOXES[this.id] ?? { x: 0, y: 0, width: 0, height: 0 };
+    },
+  });
+const MM = 96 / 25.4;
+const nums = (t: string) => (t.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) ?? []).map(Number);
+
+describe("viewer framing of a paper sheet", () => {
+  // The page in the element's CSS pixels, and the plan (0,0)-(15000,10000) inside it.
+  const pageW = 420 * MM;
+  const pageH = 297 * MM;
+  const plan = {
+    x: (13500 / 42000) * pageW,
+    y: (6910 / 29700) * pageH,
+    w: (15000 / 42000) * pageW,
+    h: (10000 / 29700) * pageH,
+  };
+
+  it("frames the plan, not the A3 sheet around it, and ignores the sheet's own furniture", () => {
+    const r = rig([760, 420]);
+    measuring(r);
+    r.view.show(r.svg(PAPER));
+    const [tx, ty, scale] = nums(r.transform()) as [number, number, number];
+    expect(scale).toBeCloseTo(Math.min(760 / plan.w, 420 / plan.h) * 0.95, 9);
+    // The whole sheet would have fitted at about a third of that.
+    expect(scale).toBeGreaterThan(2.5 * Math.min(760 / pageW, 420 / pageH));
+    // The plan sits in the middle of the card.
+    expect(tx + (plan.x + plan.w / 2) * scale).toBeCloseTo(380, 6);
+    expect(ty + (plan.y + plan.h / 2) * scale).toBeCloseTo(210, 6);
+  });
+
+  it("auto framing equals the Fit button on a sheet, and follows the card when it shrinks", () => {
+    const r = rig([760, 420]);
+    measuring(r);
+    r.view.show(r.svg(PAPER));
+    const auto = r.transform();
+    click(r, "fit");
+    expect(r.transform()).toBe(auto);
+    r.resize(420, 420);
+    const shrunk = r.transform();
+    expect(shrunk).not.toBe(auto);
+    click(r, "fit");
+    expect(r.transform()).toBe(shrunk);
+    expect(nums(shrunk)[2]).toBeCloseTo(Math.min(420 / plan.w, 420 / plan.h) * 0.95, 9);
+  });
+
+  it("frames a drawing with no paper whole, as before, even where layers can be measured", () => {
+    const r = rig([760, 420]);
+    measuring(r);
+    r.view.show(r.svg(NO_PAPER));
+    expect(r.transform()).toBe(fitted(760, 420));
+  });
+
+  it("frames the sheet whole, in pixels, where a layer cannot be measured (no getBBox, or it throws)", () => {
+    for (const how of ["none", "throws"] as const) {
+      const r = rig([760, 420]);
+      if (how === "throws") measuring(r, "throws");
+      r.view.show(r.svg(PAPER));
+      // 420mm is 1587 px, not 420: a length's unit is read, not dropped.
+      const [tx, ty, scale] = nums(r.transform()) as [number, number, number];
+      expect(scale).toBeCloseTo(Math.min(760 / pageW, 420 / pageH) * 0.95, 9);
+      expect(tx).toBeCloseTo((760 - pageW * scale) / 2, 6);
+      expect(ty).toBeCloseTo((420 - pageH * scale) / 2, 6);
+    }
+  });
+});
+
 describe("viewer selection", () => {
   const label = (r: Rig) => r.canvas.querySelector("text")!;
   const select = (r: Rig) => r.win.getSelection()!.selectAllChildren(label(r));
@@ -244,11 +331,38 @@ describe("viewer selection", () => {
     expect(r.view.auto).toBe(false);
   });
 
+  it("clears a selection when Fit is pressed or Text is turned off", () => {
+    const r = rig([760, 420]);
+    r.view.show(r.svg());
+    click(r, "text");
+    select(r);
+    click(r, "fit");
+    expect(r.win.getSelection()!.rangeCount).toBe(0);
+    select(r);
+    expect(r.win.getSelection()!.rangeCount).toBe(1);
+    click(r, "text");
+    expect(r.win.getSelection()!.rangeCount).toBe(0);
+  });
+
+  it("tells the page when text mode turns on and off", () => {
+    const seen: boolean[] = [];
+    const r = rig([760, 420], true, (on) => seen.push(on));
+    r.view.show(r.svg());
+    expect(r.view.text).toBe(false);
+    click(r, "text");
+    expect(r.view.text).toBe(true);
+    click(r, "text");
+    expect(seen).toEqual([true, false]);
+    expect(r.view.text).toBe(false);
+  });
+
   it("is declared in the stylesheet: the stage selects nothing, and Text mode selects", () => {
     const css = between(PAGE, "<style>", "</style>");
     const rule = (sel: string) => between(css, `${sel} {`, "}");
     expect(rule("#stage")).toMatch(/(?<!-)user-select:\s*none/);
     expect(rule("#stage")).toMatch(/-webkit-user-select:\s*none/);
     expect(rule('#stage[data-text="on"]')).toMatch(/(?<!-)user-select:\s*text/);
+    // The pressed Text button reads as pressed.
+    expect(rule('.tools button[aria-pressed="true"]')).toMatch(/background:/);
   });
 });
