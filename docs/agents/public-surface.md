@@ -412,7 +412,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test` |
 | `formatDiagnostic` | value | `src/cli`, `test` |
-| `offsetToLineCol` | value | `playground`, `src/cli`, `test` |
+| `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
 ## `src/diff.ts`
