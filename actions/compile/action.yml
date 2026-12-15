@@ -1,0 +1,134 @@
+name: archlang-compile
+description: >-
+  Compile .arch floor-plan sources to same-named SVG files with a pinned ArchLang CLI, upload them
+  as a workflow artifact, and optionally commit them back to the branch.
+author: ChanMeng666
+
+branding:
+  icon: layout
+  color: purple
+
+inputs:
+  files:
+    description: >-
+      The .arch files to compile: a glob ("**/*.arch", the default) or space-separated paths and
+      globs ("plans/a.arch docs/*.arch"). node_modules is skipped.
+    required: false
+    default: "**/*.arch"
+  out-dir:
+    description: >-
+      Empty (the default) writes each SVG beside its source (plans/a.arch -> plans/a.svg). A
+      directory writes it there under the source's own path (out/plans/a.svg).
+    required: false
+    default: ""
+  version:
+    description: >-
+      The exact @chanmeng666/archlang version to compile with (x.y.z). Empty (the default) uses the
+      version of the ref you pinned this action to, so @v1.74.1 compiles with 1.74.1.
+    required: false
+    default: ""
+  upload:
+    description: When "true" (the default), upload the SVGs as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded artifact.
+    required: false
+    default: archlang-svg
+  commit:
+    description: >-
+      When "true", commit the SVGs and push them to the checked-out branch. Off by default. Needs
+      `permissions: contents: write` and a checkout of a branch, not a detached HEAD (on
+      pull_request, check out github.head_ref). Pushes with the checkout's GITHUB_TOKEN only.
+    required: false
+    default: "false"
+  commit-message:
+    description: Message of that commit.
+    required: false
+    default: "docs: compile ArchLang floor plans"
+  use-local:
+    description: >-
+      For the ArchLang repository's own self-test: run the checked-out src/cli.ts instead of the
+      npm package. Needs `npm ci` first.
+    required: false
+    default: "false"
+
+outputs:
+  compiled:
+    description: Number of .arch files that compiled.
+    value: ${{ steps.compile.outputs.compiled }}
+  failed:
+    description: Number of .arch files that did not compile.
+    value: ${{ steps.compile.outputs.failed }}
+  svgs:
+    description: The SVG files written, one path per line (a multi-storey plan writes one per storey).
+    value: ${{ steps.compile.outputs.svgs }}
+  version:
+    description: The ArchLang version that compiled them.
+    value: ${{ steps.compile.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: compile
+      shell: bash
+      env:
+        ARCH_FILES: ${{ inputs.files }}
+        ARCH_OUT_DIR: ${{ inputs.out-dir }}
+        ARCH_VERSION: ${{ inputs.version }}
+        ARCH_USE_LOCAL: ${{ inputs.use-local }}
+        ARCH_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        shopt -s globstar nullglob
+        declare -a files=()
+        # Split on spaces and newlines (a YAML block list works too), without globbing yet.
+        set -f
+        patterns=( ${ARCH_FILES} )
+        set +f
+        for pat in "${patterns[@]}"; do
+          for f in $pat; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              node_modules/*|*/node_modules/*) continue ;;
+            esac
+            files+=("$f")
+          done
+        done
+        if [ ${#files[@]} -eq 0 ]; then
+          echo "::warning title=archlang compile::no .arch file matched the files input"
+          { echo "compiled=0"; echo "failed=0"; echo "svgs="; echo "version="; } >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        node "${ARCH_ACTION_PATH}/run.mjs" "${files[@]}"
+
+    - name: Upload the SVGs
+      if: inputs.upload == 'true' && steps.compile.outputs.svgs != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.compile.outputs.svgs }}
+        if-no-files-found: error
+
+    - name: Commit the SVGs
+      if: inputs.commit == 'true' && steps.compile.outputs.svgs != ''
+      shell: bash
+      env:
+        ARCH_SVGS: ${{ steps.compile.outputs.svgs }}
+        ARCH_MESSAGE: ${{ inputs.commit-message }}
+      run: |
+        set -euo pipefail
+        if ! branch=$(git symbolic-ref -q --short HEAD); then
+          echo "::error title=archlang compile::commit: true needs a branch checkout, not a detached HEAD (on pull_request, check out github.head_ref)"
+          exit 1
+        fi
+        mapfile -t svgs <<< "${ARCH_SVGS}"
+        git add -- "${svgs[@]}"
+        if git diff --cached --quiet; then
+          echo "archlang compile: the SVGs are already up to date on ${branch}."
+          exit 0
+        fi
+        git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "${ARCH_MESSAGE}"
+        git push origin "HEAD:refs/heads/${branch}"
