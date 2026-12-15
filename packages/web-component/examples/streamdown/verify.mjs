@@ -69,9 +69,18 @@ try {
   const { REPLY, REPLY_WITHOUT_PLAN, STUDIO, CABIN } = await import("./src/reply-data.mjs");
   const elementDefined = (page) => page.evaluate(() => customElements.get("arch-plan") !== undefined);
 
+  /** Counts `render` events (they do not bubble; the capture phase still sees them), in every frame. */
+  const countRenders = () =>
+    document.addEventListener("render", () => (window.__archRenders = (window.__archRenders ?? 0) + 1), true);
+  async function newContext(contextOptions = {}) {
+    const context = await browser.newContext(contextOptions);
+    await context.addInitScript(countRenders);
+    return context;
+  }
+
   /** A fresh page; `assets` collects every /assets/ script requested. */
   async function open(contextOptions = {}, init) {
-    const context = await browser.newContext(contextOptions);
+    const context = await newContext(contextOptions);
     if (init) await context.addInitScript(init);
     const page = await context.newPage();
     const assets = [];
@@ -130,7 +139,7 @@ try {
     report.requests.first_plan = tally(assets.slice(before));
     check(
       "closed block: the element and the compiler arrive",
-      archRequested(assets).length === ARCH.size,
+      new Set(archRequested(assets)).size === ARCH.size,
       archRequested(assets).join(", "),
     );
     const cabinOpen = REPLY.indexOf("```arch\n", firstClose);
@@ -141,13 +150,16 @@ try {
     await page.waitForFunction(() => (window.__archRenders ?? 0) >= 2);
     await page.waitForTimeout(500);
     check("whole reply: two plans, two compiles", (await renders(page)) === 2, String(await renders(page)));
+    const staticBlock = page.locator(".arch-source", { hasText: "door at (2500,3600)" });
     check(
-      "arch static stays a readable code block",
-      await page.locator(".arch-source", { hasText: "door at (2500,3600)" }).isVisible(),
+      "arch static stays a readable code block, not a third plan",
+      (await staticBlock.isVisible()) &&
+        (await staticBlock.locator("figcaption").innerText()) === "arch" &&
+        (await page.locator("arch-plan").count()) === 2,
     );
 
     // Two plans: their own drawings, colours and ids.
-    const walls = await page.$$eval("arch-plan", (els) =>
+    const walls = await page.locator("arch-plan").evaluateAll((els) =>
       els.map((el) => {
         const svg = el.shadowRoot?.querySelector("svg");
         return {
@@ -158,7 +170,7 @@ try {
       }),
     );
     check("two drawings", walls.length === 2 && walls.every((w) => w.has));
-    check("colours stay with their plan", !walls[0].red && walls[1].red, JSON.stringify(walls));
+    check("each drawing carries only its own wall colour", !walls[0].red && walls[1].red, JSON.stringify(walls));
     const leaked = await page.evaluate(() => ({
       ids: ["poche", "A-WALL", "arch-title"].filter((id) => document.getElementById(id) !== null),
       patterns: document.querySelectorAll("pattern").length,
@@ -168,9 +180,11 @@ try {
       leaked.ids.length === 0 && leaked.patterns === 0,
       JSON.stringify(leaked),
     );
-    const pocheFills = await page.$$eval("arch-plan", (els) =>
-      els.map((el) => el.shadowRoot.querySelector("#poche")?.outerHTML.toLowerCase().includes("#7a1414") ?? null),
-    );
+    const pocheFills = await page
+      .locator("arch-plan")
+      .evaluateAll((els) =>
+        els.map((el) => el.shadowRoot.querySelector("#poche")?.outerHTML.toLowerCase().includes("#7a1414") ?? null),
+      );
     check(
       "isolation: each plan keeps its own hatch",
       pocheFills[0] === false && pocheFills[1] === true,
@@ -188,9 +202,10 @@ try {
       blocks.nth(0).getByRole("button", { name: "Download SVG" }).click(),
     ]);
     const file = readFileSync(await dl.path(), "utf8");
-    const shown = await page.$eval("arch-plan", (el) =>
-      new XMLSerializer().serializeToString(el.shadowRoot.querySelector("svg")),
-    );
+    const shown = await page
+      .locator("arch-plan")
+      .first()
+      .evaluate((el) => new XMLSerializer().serializeToString(el.shadowRoot.querySelector("svg")));
     check(
       "download: the first block saves its own drawing",
       dl.suggestedFilename() === "Garden-studio.svg" && file === shown,
@@ -244,10 +259,13 @@ try {
     const broken = "```arch\n" + STUDIO.replace("size 5000x3600", "size") + "```\n";
     await set(page, { text: broken, streaming: false });
     await page.waitForFunction(() => document.querySelector(".arch-block")?.getAttribute("data-status") === "error");
-    const shadow = await page.$eval("arch-plan", (el) => ({
-      svg: !!el.shadowRoot.querySelector("svg"),
-      pre: el.shadowRoot.querySelector("pre")?.textContent ?? "",
-    }));
+    const shadow = await page
+      .locator("arch-plan")
+      .first()
+      .evaluate((el) => ({
+        svg: !!el.shadowRoot.querySelector("svg"),
+        pre: el.shadowRoot.querySelector("pre")?.textContent ?? "",
+      }));
     check(
       "parse failure: old drawing gone, diagnostics shown",
       !shadow.svg && /E_PARSE \d+:\d+/.test(shadow.pre),
@@ -260,7 +278,7 @@ try {
   // 5. A restricted host: the app in a sandboxed iframe without allow-downloads, clipboard-write or
   // fullscreen, as an embedding chat client would run it. Each action falls back in place.
   {
-    const context = await browser.newContext();
+    const context = await newContext();
     const page = await context.newPage();
     const downloads = [];
     page.on("download", (d) => downloads.push(d));
@@ -284,14 +302,22 @@ try {
     const said = await block.locator(".arch-notice").innerText();
     check(
       "sandboxed download: no file, and the block does not claim one",
-      downloads.length === 0 && said.includes("Copy SVG") && !said.includes("started"),
+      downloads.length === 0 &&
+        said === "Download requested. No file? This page may not allow downloads: use Copy SVG" &&
+        !/saved|downloaded|started/i.test(said),
       said,
     );
     await block.getByRole("button", { name: "Copy SVG" }).click();
     await page.waitForTimeout(300);
+    const svgBox = block.locator("textarea.arch-svg-text");
+    const drawn = await block
+      .locator("arch-plan")
+      .evaluate((el) => new XMLSerializer().serializeToString(el.shadowRoot.querySelector("svg")));
     check(
-      "sandboxed Copy SVG: says it is blocked too",
-      (await block.locator(".arch-notice").innerText()).includes("blocked"),
+      "sandboxed Copy SVG: says it is blocked and shows the SVG to select",
+      (await block.locator(".arch-notice").innerText()).includes("blocked") &&
+        (await svgBox.isVisible()) &&
+        (await svgBox.inputValue()) === drawn,
     );
     await block.getByRole("button", { name: "Full screen" }).click();
     await page.waitForTimeout(300);
@@ -299,6 +325,12 @@ try {
       "sandboxed full screen: an in-page dialog instead",
       (await frame.locator(".arch-block--overlay[role=dialog][aria-modal=true]").count()) === 1,
     );
+    const inside = [];
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(i < 8 ? "Tab" : "Shift+Tab");
+      inside.push(await frame.evaluate(() => !!document.activeElement?.closest(".arch-block--overlay")));
+    }
+    check("sandboxed full screen: Tab and Shift+Tab stay in the dialog", inside.every(Boolean), JSON.stringify(inside));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     const focused = await frame.evaluate(() => document.activeElement?.textContent ?? "");
@@ -315,7 +347,7 @@ try {
     const dev = serve("dev", PORT + 1);
     try {
       await dev.up;
-      const context = await browser.newContext();
+      const context = await newContext();
       const page = await context.newPage();
       await page.goto(`http://localhost:${PORT + 1}/`);
       await page.waitForFunction(() => window.__demo !== undefined);

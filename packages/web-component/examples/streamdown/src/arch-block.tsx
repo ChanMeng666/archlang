@@ -79,10 +79,12 @@ function LivePlan({ code }: { code: string }) {
   const host = useRef<HTMLElement | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const wentFull = useRef(false);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "drawing" });
   const [overlay, setOverlay] = useState(false);
   const [showSource, setShowSource] = useState(false);
+  const [svgToSelect, setSvgToSelect] = useState<string | null>(null);
   const [notice, notify] = useNotice();
 
   useEffect(() => {
@@ -103,9 +105,7 @@ function LivePlan({ code }: { code: string }) {
     if (!el) return;
     const onRender = (e: Event) => {
       const detail = (e as CustomEvent<{ ok: boolean; problems: string[] }>).detail;
-      // Counted for the example's own checks (verify.mjs): one render per completed source.
-      const w = window as unknown as { __archRenders?: number };
-      w.__archRenders = (w.__archRenders ?? 0) + 1;
+      setSvgToSelect(null);
       setStatus(detail.ok ? { kind: "ok" } : { kind: "error", problems: detail.problems });
     };
     el.addEventListener("render", onRender);
@@ -126,9 +126,11 @@ function LivePlan({ code }: { code: string }) {
 
   const copySvg = async () => {
     const svg = svgText();
-    if (svg && (await copyText(svg))) return notify("SVG copied: paste it into a file named .svg");
-    notify("Copying is blocked here too: show the source and save it as a .arch file", 8000);
-    setShowSource(true);
+    if (!svg) return notify("Nothing to copy: the plan has no drawing");
+    if (await copyText(svg)) return notify("SVG copied: paste it into a file named .svg");
+    // Selecting and copying by hand still works where the clipboard API is refused.
+    notify("Copying is blocked here too: select the SVG below and copy it", 8000);
+    setSvgToSelect(svg);
   };
 
   const download = () => {
@@ -148,12 +150,14 @@ function LivePlan({ code }: { code: string }) {
     }
   };
 
-  const fullScreen = async () => {
-    opener.current = document.activeElement as HTMLElement | null;
+  const fullScreen = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    // The button itself: Safari does not focus a button on click, so activeElement would be <body>.
+    opener.current = e.currentTarget;
     const target = frame.current;
     if (target?.requestFullscreen && document.fullscreenEnabled) {
       try {
         await target.requestFullscreen();
+        wentFull.current = true;
         return;
       } catch {
         // fall through to the in-page view
@@ -162,12 +166,14 @@ function LivePlan({ code }: { code: string }) {
     setOverlay(true);
   };
 
-  // Leaving the browser's full screen returns focus to the button that opened it.
+  // Leaving the browser's full screen returns focus to the button that opened it: only for this
+  // block's own full screen, so another plan (or a video) leaving full screen moves nothing here.
   useEffect(() => {
     const onChange = () => {
-      if (!document.fullscreenElement && opener.current && frame.current?.contains(opener.current) === false) {
-        opener.current.focus();
-      }
+      if (document.fullscreenElement || !wentFull.current) return;
+      wentFull.current = false;
+      opener.current?.focus();
+      opener.current = null;
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
@@ -180,13 +186,15 @@ function LivePlan({ code }: { code: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOverlay(false);
       if (e.key === "Tab" && box) {
-        const items = [...box.querySelectorAll<HTMLElement>("button:not([disabled]), [tabindex='-1']")];
+        const items = [...box.querySelectorAll<HTMLElement>("button:not([disabled]), textarea")];
         const first = items[0];
         const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        const at = document.activeElement;
+        const outside = !at || !box.contains(at) || at === frame.current;
+        if (e.shiftKey && (at === first || outside)) {
           e.preventDefault();
           last?.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (at === last || outside)) {
           e.preventDefault();
           first?.focus();
         }
@@ -197,6 +205,7 @@ function LivePlan({ code }: { code: string }) {
     return () => {
       document.removeEventListener("keydown", onKey);
       opener.current?.focus();
+      opener.current = null;
     };
   }, [overlay]);
 
@@ -241,6 +250,9 @@ function LivePlan({ code }: { code: string }) {
         {!ready && status.kind !== "load-failed" && <p className="arch-wait">Loading the drawing…</p>}
         {status.kind === "load-failed" && <p className="arch-error">Could not load the drawing ({status.why}).</p>}
       </div>
+      {svgToSelect !== null && (
+        <textarea className="arch-svg-text" readOnly aria-label="The drawing as SVG" value={svgToSelect} />
+      )}
       {(showSource || status.kind === "error" || status.kind === "load-failed") && (
         <SourceBlock code={code} label="arch" />
       )}
@@ -248,11 +260,11 @@ function LivePlan({ code }: { code: string }) {
   );
 }
 
-/** A file name from the plan's own name, any script kept: `plan "花园 工作室"` → `花园-工作室`. */
+/** A file name from the plan's own name, any script kept (marks too): `plan "花园 工作室"` → `花园-工作室`. */
 function planName(source: string): string | undefined {
   const name = /^\s*plan\s+"([^"]+)"/m
     .exec(source)?.[1]
-    ?.replace(/[^\p{L}\p{N}._-]+/gu, "-")
+    ?.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
   return name || undefined;
 }

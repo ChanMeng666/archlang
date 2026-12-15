@@ -99,3 +99,13 @@ h1 {
   margin: 8px;
   color: #555;
 }
+.arch-svg-text {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  height: 8em;
+  margin: 8px;
+  font:
+    12px ui-monospace,
+    monospace;
+}
