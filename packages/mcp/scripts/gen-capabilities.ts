@@ -135,8 +135,9 @@ const APPLIES: Record<Applicability, (unsafe: string) => string> = {
   unspecified: () => "never applied",
 };
 
-/** The stages whose fixes the `fix` tool reads (it compiles, and lints nothing). */
-const TOOL_STAGES: readonly FixStage[] = ["compile"];
+/** The stages whose fixes the `fix` tool reads: it compiles and lints, as `archlang fix` does, but
+ *  proves no `while` rewrite (the `fix` stage, `proveWhileFixes`, which only the CLI runs). */
+const TOOL_STAGES: readonly FixStage[] = ["compile", "lint"];
 
 /** The "What `fix` resolves" lines: every code a fix producer declares, by applicability. */
 function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: readonly string[]): string[] {
@@ -151,7 +152,7 @@ function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: rea
     return parts.length > 0 ? ` (${parts.join("; ")})` : "";
   };
   return [
-    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s diagnostics; \`${invoke} fix\` also reads \`lint\`'s and proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
+    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s and \`lint\`'s diagnostics, as \`${invoke} fix\` does; only \`${invoke} fix\` proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
     "",
     ...groups.map(
       (g) =>

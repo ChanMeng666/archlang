@@ -10,7 +10,8 @@ or a relative path to `src/index`. Consumer buckets: `src/cli`, `src`, `packages
 A flagged export (consumers `none`) is NOT dead: the public surface is a contract and the
 release-compat gate pins it. It only has no in-repo exerciser, so a change to it is proven by
 nothing here but that gate. The consumer scan is a set of regexes over source text: static imports
-(named, re-export, `import * as ns`) and the dynamic and type-level forms (`import("pkg").name`,
+(named, re-export, `import * as ns` with `ns.name` or a read through a cast: `(ns as T).name`,
+`Pick<typeof ns, "a">`, `typeof ns extends { name: … }`) and the dynamic and type-level forms (`import("pkg").name`,
 `await import`, destructuring, `x.name` on a variable bound to the import, `typeof import("pkg")["name"]`,
 `Pick<typeof import("pkg"), "a" | "b">`). Not read: `require`, markdown, a module object handed to a
 function and read there; a variable read counts file-wide.
@@ -287,7 +288,7 @@ Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `PngOptions` | type | none |
-| `isOptionalDepError` | value | `src/cli` |
+| `isOptionalDepError` | value | `packages/mcp`, `src/cli` |
 | `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
 | `renderPngFromSvg` | value | `scripts`, `src/cli` |
 
@@ -403,7 +404,7 @@ Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 | `Span` | type | `editors`, `test` |
 | `formatDiagnostic` | value | `src/cli`, `test` |
 | `offsetToLineCol` | value | `playground`, `src/cli`, `test` |
-| `strictDiagnostics` | value | `src/cli` |
+| `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
 ## `src/diff.ts`
 
@@ -483,7 +484,7 @@ Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `UnfixedWarning` | type | none |
-| `explainUnfixed` | value | `src/cli` |
+| `explainUnfixed` | value | `packages/mcp`, `src/cli` |
 
 ## `src/fixture-orientation.ts`
 
@@ -776,13 +777,13 @@ Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `diagnosticOverprint` | value | `test` |
+| `diagnosticOverprint` | value | `packages/mcp`, `test` |
 
 ## `src/lint/provenance.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `diagnosticRule` | value | `src/cli`, `test` |
+| `diagnosticRule` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/lint/report.ts`
 
@@ -924,7 +925,7 @@ Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 | `PlanJsonDropped` | type | `src/cli`, `test` |
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
-| `planToJson` | value | `packages/mcp`, `src/cli`, `test` |
+| `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
 | `resolvedToJson` | value | none |
 
 ## `src/plan-json/types.ts`
