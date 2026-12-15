@@ -278,6 +278,7 @@ describe("Mesh3D on the shipped corpus", () => {
       "outdoor-colour-3d",
       "outdoor-rail-height-default",
       "outdoor-rail-profile-default",
+      "outdoor-rail-colour-default",
       "fence-height-default",
       "fence-profile-default",
       "fence-colour-default",

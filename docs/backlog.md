@@ -2353,10 +2353,7 @@ line can name the `suggest` tool), or the one spec says "the CLI" without tellin
 
 - VA.1 · The bean bag reads stepped in 3D — done by #729 (RM8.6, lofted parts) → archived (lab)
 
-### VA.2 · A balcony's railing is not built in 3D — `todo`
-
-Product-roadmap RM8.3 (PR #701) builds the rest of this item: each of the nine `outdoor` kinds is a thin slab in a ledgered colour from the core's theme, each `fence` style has its posts (on the core's ticks), rails and pickets at a ledgered height, and the replay stands the building on a ground plane the viewer draws (a backdrop, not in the file). What is not built: the railing the core draws round a `balcony` (its `rail` sides); the 3D preview ledgers it as `outdoor-rail-omitted`.
-**Gate:** a ledgered default height and profile, on the sides the core rails; pins move only with the reason recorded.
+- VA.2 · A balcony's railing is not built in 3D — done by #1586 → archived (lab)
 
 ### VA.3 · A room with no `uses` keeps the neutral floor (decision: read the label?) — `decision`
 

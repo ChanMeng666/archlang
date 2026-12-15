@@ -9,11 +9,13 @@
   1200 mm, 2 to 24 divisions, one post where two railed sides meet), a handrail and a bottom rail,
   and balusters 110 mm apart (90 mm clear), 1100 mm high, the guard height Approved Document K
   (2013) table 3.1 asks on an external balcony. It is a `fence`-kind node keyed to its balcony,
-  `L<n>/fence:<id>:rail`, with `extras.sides`; `rail none` builds none. Height and profile are
-  ledgered `outdoor-rail-height-default` and `outdoor-rail-profile-default`, and the ledger's
+  `L<n>/fence:<id>:rail`, with `extras.sides`; `rail none` builds none. It takes the post-and-rail
+  fence's material whole, colour and roughness (`BALCONY_RAIL_PALETTE`, the GLB's `fence:balcony`).
+  Height, profile and colour are ledgered `outdoor-rail-height-default`,
+  `outdoor-rail-profile-default` and `outdoor-rail-colour-default`, and the ledger's
   `outdoor-rail-omitted` row is gone. New exports: `balconyRailPieces`, `BALCONY_RAIL_HEIGHT_MM`,
-  `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The limits line under every 3D
-  preview no longer says "balcony railings yet".
+  `BALCONY_RAIL_PALETTE`, `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The
+  limits line under every 3D preview no longer says "balcony railings yet".
 
 ## [0.12.0] - 2026-12-13
 

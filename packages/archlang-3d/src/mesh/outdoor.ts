@@ -224,10 +224,11 @@ function railEdge(poly: Polygon, side: string): { a: Pt; b: Pt; n: Pt } | undefi
 /**
  * A balcony's railing as plan pieces, each with its [bottom, top] in mm above the slab's top: per
  * railed side (`rail`, a balcony is rectangle-only) a run half a post inside the slab edge and half a
- * post short of each corner, so two railed sides meet on one corner post; posts where the core draws
- * its ticks (`railRun`: the side's length over 1200 mm, 2 to 24 divisions), one post per point where
- * two sides share it; the profile's rails along the run and its balusters between. A side word this
- * package does not know builds nothing.
+ * post short of each corner, so two railed sides meet on one corner post; a post on each tick the
+ * core draws (`railRun`: the whole side's length over 1200 mm, 2 to 24 divisions), spread over the
+ * shortened run, so each stands within half a post of its tick, one post per point where two sides
+ * share it; the profile's rails along the run and its balusters between. A side word this package
+ * does not know builds nothing.
  */
 export function balconyRailPieces(
   poly: Polygon,
@@ -252,7 +253,8 @@ export function balconyRailPieces(
     const run: [Pt, Pt] = [p(a, c), p(b, -c)];
     const len = len0 - 2 * c;
     const [lo, hi] = CORE_RAIL_POSTS;
-    const div = Math.max(lo, Math.min(hi, Math.round(len / MM / CORE_RAIL_PITCH_MM)));
+    // The core counts its divisions on the whole edge (`railRun`'s `len`), not on the shortened run.
+    const div = Math.max(lo, Math.min(hi, Math.round(len0 / MM / CORE_RAIL_PITCH_MM)));
     for (let k = 0; k <= div; k++) {
       const q = at(run[0], run[1], k / div);
       const key = `${q[0]},${q[1]}`;

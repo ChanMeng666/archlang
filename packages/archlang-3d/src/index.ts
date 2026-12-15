@@ -38,6 +38,7 @@ export {
 } from "./mesh/t0.js";
 export type { Part, SectionShape } from "./mesh/t0.js";
 export {
+  BALCONY_RAIL_PALETTE,
   FENCE_PALETTE,
   FINISH_PALETTE,
   FLOOR_FINISH_RULES,

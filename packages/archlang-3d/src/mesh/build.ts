@@ -60,6 +60,7 @@
  * ledger says so.
  */
 import {
+  BALCONY_RAIL_PALETTE,
   floorFinish,
   GROUND_PLANE,
   GROUND_WASH,
@@ -1241,6 +1242,13 @@ function levelNodes(
             provenance: "default",
             rule: "outdoor-rail-profile-default",
           },
+          {
+            kind: "outdoor",
+            field: "rail_colour",
+            value: BALCONY_RAIL_PALETTE.srgb,
+            provenance: "default",
+            rule: "outdoor-rail-colour-default",
+          },
         );
       }
       // A fence-kind node (edgeless, raised with the walls, as a fence is), keyed to its balcony.
@@ -1251,7 +1259,7 @@ function levelNodes(
         rail.map((p) => prism(p.poly, e + lift + p.z[0] * MM, e + lift + p.z[1] * MM)),
         {
           style: "balcony",
-          colour: fenceColour("post"),
+          colour: BALCONY_RAIL_PALETTE.srgb,
           height_mm: BALCONY_RAIL_HEIGHT_MM,
           sides: (o.rail ?? []).join(" "),
         },
