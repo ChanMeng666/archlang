@@ -4,7 +4,7 @@
  * height where the plan authors heights.
  *
  * - **One source.** Every count is the function the drawing and `W_STAIR_RISER_TOO_HIGH` count
- *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/rules/stairs.ts`). The evidence
+ *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/stair-facts.ts`). The evidence
  *   is the expected numbers below, derived by hand from each flight's run (one tread per 280 mm,
  *   rounded, at least two), and the rule's own message on a stair it flags; comparing the fact
  *   with those functions only guards the wiring, since the fact calls them. No test holds these

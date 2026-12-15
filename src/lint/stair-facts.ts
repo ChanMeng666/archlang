@@ -5,9 +5,10 @@
  *
  * Kept apart from the rules (`./rules/stairs.ts`): `describe()` reaches these through
  * `./clearance-facts.ts` and `./stair-step-facts.ts`, so they are on the compile path, and a bundle
- * that takes this file takes none of the rules' messages and hints (the playground's compiler chunk
- * is built from whole modules). What each fact measures, and the standards it reads, is stated at
- * the rules' file head.
+ * that takes this file takes none of the stair rules' messages and hints (the playground's compiler
+ * chunk is built from whole modules). It still takes `./rules/vertical.ts`, whose `sameBlock` is the
+ * shaft rule's own test (`blockDiffers`, which words that rule's hint), so the two cannot disagree.
+ * What each fact measures, and the standards it reads, is stated at the rules' file head.
  */
 
 import type { Point } from "../ast.js";
