@@ -7,12 +7,14 @@
   "scripts": {
     "sync": "node sync-docs.mjs",
     "standalone": "tsx ../packages/web-component/scripts/build.ts --standalone-to public/arch-plan.standalone.js",
-    "dev": "npm run sync && npm run standalone && vitepress dev",
-    "build": "npm run sync && npm run standalone && vitepress build",
+    "plugin": "npm -w @chanmeng666/archlang-markdown run build",
+    "dev": "npm run sync && npm run standalone && npm run plugin && vitepress dev",
+    "build": "npm run sync && npm run standalone && npm run plugin && vitepress build",
     "preview": "vitepress preview",
     "typecheck": "npm run sync && vue-tsc --noEmit -p . && tsc -p tsconfig.e2e.json --noEmit"
   },
   "devDependencies": {
+    "@chanmeng666/archlang-markdown": "0.1.0",
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/public-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
