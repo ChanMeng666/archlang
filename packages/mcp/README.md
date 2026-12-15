@@ -97,6 +97,7 @@ returns, what an empty answer means, and gives an example call.
 | `complete` | LSP completion items in scope at a source byte offset. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |
 | `link` | Two URLs that show the plan in a browser with nothing to install: `playground` (the hosted editor, rendered) and `embed` (the plan alone, for an iframe), plus `bytes`, the compressed plan's size, and `ok` (with an `errors` count when the plan does not compile; it still links and the page shows the diagnostics). The plan rides in the URL fragment. Needs a core that exports `./link`; an older one gets `ok:false` and the version it needs. |
+| `impact` | What an edit changes, before it is kept: `against` (the plan before) or `set` (`NAME=value`, one top-level `let` changed) against `source`; returns the CLI's `impact --json` report: changed `let`s, what moved and why, what held, diagnostics broken or healed, each room's `area_m2`/`net_area_m2` { before, after, delta } and the lowest storey's totals; `lock` (ids) adds a `lock` verdict naming each locked element that changed. |
 
 ### What `compile`'s `accessible` does here — and what it does not
 

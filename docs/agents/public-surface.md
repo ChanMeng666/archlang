@@ -613,8 +613,8 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `KeepImpact` | type | `test` |
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
-| `applyLetOverride` | value | `playground`, `src/cli`, `test` |
-| `impact` | value | `playground`, `src/cli`, `test` |
+| `applyLetOverride` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
+| `impact` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 
 ## `src/import/openplan3d-model.ts`
 
@@ -831,7 +831,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `LockSpan` | type | `src/cli` |
 | `LockViolation` | type | none |
 | `checkLocks` | value | none |
-| `parseLockList` | value | `src/cli`, `test` |
+| `parseLockList` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/lsp.ts`
 

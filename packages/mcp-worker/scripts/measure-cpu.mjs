@@ -102,6 +102,7 @@ const TOOLS = {
   suggest: (s) => call("suggest", { source: s }),
   complete: (s) => call("complete", { source: s, at: Math.floor(s.length / 2) }),
   link: (s) => call("link", { source: s }),
+  impact: (s) => call("impact", { source: s, against: s }),
 };
 
 const samples = {}; // key -> [{ms, source}]
