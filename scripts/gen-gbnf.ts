@@ -727,7 +727,7 @@ function rules(): [string, string][] {
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
     [
       "roof-slope",
-      `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "flat" ws expr )? )?`,
+      `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
     ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with

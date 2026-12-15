@@ -2850,7 +2850,7 @@ under them. They are data for downstream readers (clear height, the 3D preview),
 same with or without them:
 
 ```
-roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]
+roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
 ```
 
@@ -2865,9 +2865,11 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
   `overhang` form, the outline's own edge on `polygon`. Without it the height is the storey
   height. Every height is in mm above the storey's finished floor.
 - `ceiling` is the finished lining's height at the bearing walls' inner face (the kneewall). The
-  lining runs parallel to the roof, so a longer overhang leaves it where it was. A lining with a
-  slope of its own cannot be declared yet, and a pitch is given in degrees only: a section drawn
-  at a rise over run, such as 3 in 4, is written as its angle, `pitch 36.86989764584402`. `flat` adds a
+  lining runs parallel to the roof, so a longer overhang leaves it where it was.
+- `slope` gives the lining its own rise over run instead, used exactly as written: a section
+  measured at 3 in 4 is `slope 3/4` (0.75, about 36.87°) with no round-off through degrees. The
+  lining must stay under the roof plane, which is checked at the kneewall and at its highest
+  point (the ridge, a mono-pitch's high inner face, or where it meets `flat`). `flat` adds a
   level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
   `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
   covers no room.
@@ -2877,11 +2879,12 @@ height and the line it stands on), a source (`wall-face`, `edge`, `inner-face`, 
 `storey` when `eaves` was left out) and, on a gable, the ridge its two patches share. A
 plane declared on an outline that is not an axis-aligned rectangle, or with a pitch outside
 0–90°, is [`E_ROOF_PITCH`](error-codes.md#e_roof_pitch). A `ceiling` on a `polygon` roof, a
-kneewall above the roof plane, or a `flat` outside the lining is
+kneewall or a `slope` that lifts the lining above the roof plane, a `slope` of 0 or less, or a
+`flat` outside the lining is
 [`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). An `eaves`, `ceiling` or `flat` of 0 or less or
 over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range) at its own clause, and so is a
 derived plane height outside ±100 m (above it under a steep pitch over a wide span, below it at the
-edge of a long overhang), at the `pitch`. A plane may still run below the floor within that bound.
+edge of a long overhang), at the `pitch`; a lining that its `slope` lifts past 100 m is refused at the `slope`. A plane may still run below the floor within that bound.
 
 ```arch
 plan "Gable room" {

@@ -900,6 +900,10 @@ export interface RoofSlope {
   ceiling?: Expr;
   /** The `ceiling` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
   ceilingSpan?: Span;
+  /** The lining's own rise over run (`slope 3/4`), only after `ceiling`. Absent = parallel to the roof. */
+  slope?: Expr;
+  /** The `slope` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  slopeSpan?: Span;
   /** A flat collar ceiling cutting the lining at this height, mm. Only after `ceiling`. */
   flat?: Expr;
   /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
