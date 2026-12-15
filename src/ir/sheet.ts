@@ -31,7 +31,12 @@ import {
 import { sheetText } from "../sheet-text.js";
 import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { routeLabelPrim } from "../elements/route.js";
-import { chargeOpeningTagSetup, openingTagFrames, type PaperOpeningTags } from "../opening-schedule.js";
+import {
+  chargeOpeningTagSetup,
+  exteriorDoorCells,
+  openingTagFrames,
+  type PaperOpeningTags,
+} from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
@@ -306,7 +311,11 @@ export function resolveSheet(
   };
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
-  const at = withTableRows([drawn], [planTableWidth(tables, SHEET_MM.ref)]);
+  // The exterior doors' ROOM(S) cells under the allowance of a building of one storey.
+  const at = withTableRows(
+    [drawn],
+    [planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, 1) }, SHEET_MM.ref)],
+  );
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.

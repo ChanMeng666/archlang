@@ -15,6 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { compile } from "../src/index.js";
 import { compileWork } from "../src/pipeline.js";
 import {
   rowProblems,
@@ -44,6 +45,7 @@ const COUNTS: readonly (keyof WorkCounts)[] = [
   "joinerySplitTests",
   "joineryClassifyReads",
   "joineryWindingReads",
+  "openingTagTests",
   "labelRelocations",
   "labelChainReads",
 ];
@@ -178,12 +180,16 @@ suite("the joinery's classification reads stay local (card RM9.123)", () => {
 
   // Every band covers every other (the shape that took 150 s at 200 walls of 50 points): every group's
   // midpoint sits in a cell holding all 16 walls' band edges. The full scan read every one of them for
-  // every group, 507,904 reads; the classification measured 103,058 (each crowded cell's entries once,
-  // then, for each group, its fine query, the edges the query hands over and again the ones it
-  // measures), so the bound 120,000 turns red on a slip back to the full scan. Its probes walked 279,732
-  // walls and edges (393,492 when every near wall was wound, before the box test that skips a band which
-  // cannot hold the probe); the bound 320,000 holds that test. Counts, never time.
+  // every group, 507,904 reads; the classification measured 105,106 (the first group's scan of a crowded
+  // cell, one read per entry to build the cell's reader, then for each later group its fine query, the
+  // edges the query hands over and again the ones it measures), so the bound 120,000 turns red on a slip
+  // back to the full scan, on a reader rebuilt for every group (610,962) and on a fine query that
+  // measures every edge it is handed (177,268). Its probes walked 279,732 walls and edges (393,492 when
+  // every near wall was wound, before the box test that skips a band which cannot hold the probe); the
+  // bound 320,000 holds that test. Counts, never time.
   it("N overlapping zig-zags: joineryClassifyReads <= 120,000 and joineryWindingReads <= 320,000 at N = 16", () => {
+    // Drawn whole, so the bounds read real counts: a refused drawing counts nothing (`src/draw-meter.ts`).
+    expect(compile(pile(0), { noCache: true }).diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
     const work = compileWork(pile(0));
     expect(work.joineryClassifyReads, "the classification read nothing").toBeGreaterThan(0);
     expect(work.joineryWindingReads, "no probe was wound").toBeGreaterThan(0);
@@ -193,7 +199,7 @@ suite("the joinery's classification reads stay local (card RM9.123)", () => {
 
   // The same pile 10 km and 32.9 km off the origin, inside `MODEL_RANGE_MM`. A prune is proven with a
   // rounding allowance of a few ulps of the coordinates, never a fixed fraction of them, so the reads do
-  // not grow with the distance: measured 101,755 and 103,011 reads (279,252 winds each) against 103,058
+  // not grow with the distance: measured 102,267 and 105,059 reads (279,252 winds each) against 105,106
   // and 279,732 at the origin. Each stays within 5% of the origin's: the cells fall differently against
   // a translated plan, but a fraction-of-the-coordinate allowance (a millionth is 33 mm out there) made
   // every query walk hundreds of cells and read the pile hundreds of times over.
@@ -210,9 +216,9 @@ suite("the joinery's classification reads stay local (card RM9.123)", () => {
 
   // 24 thin zig-zags 5 mm apart along one diagonal: each band's box holds the other walls' probes, while
   // its edges stay far out of reach, so a probe's winding first asks whether the wall is near at all.
-  // Measured 67,302 reads. Each of the box tests that keeps that question cheap is pinned by the bound
-  // 72,000: measuring every edge of the wall in the cell read 81,416, skipping the test on the union of
-  // the wall's edges in the cell 75,136, and measuring every edge a fine query hands over 76,930.
+  // Measured 69,696 reads. Each of the box tests that keeps that question cheap is pinned by the bound
+  // 72,000: measuring every edge of the wall in the cell read 83,810, skipping the test on the union of
+  // the wall's edges in the cell 77,530, and measuring every edge a fine query hands over 79,324.
   it("thin diagonals: joineryClassifyReads <= 72,000 (the near-wall box tests)", () => {
     const lines = ['plan "Diagonals" {', "  units mm"];
     for (let k = 0; k < 24; k++) {

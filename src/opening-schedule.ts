@@ -55,6 +55,7 @@
  * out; numbers print through {@link fmt2}.
  */
 
+import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } from "./ir.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
@@ -79,7 +80,8 @@ import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
 import { fmt2, fmtWidthCm } from "./num-format.js";
-import { chargeSteps } from "./expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
+import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
@@ -152,9 +154,8 @@ function floorIndex(p: Point, boxes: readonly RoomBox[]): number {
   return -1;
 }
 
-/** Derive the schedule rows for one storey: doors first, then windows, each in element order. */
-export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
-  const { doors, windows } = taggable(elements);
+/** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
+function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, r.label ?? r.id]));
@@ -162,6 +163,13 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
     ids.length === 0
       ? "-"
       : ids.map((id) => nameOf.get(id) ?? (id === EXTERIOR_NODE ? text.word("exterior") : id)).join(" / ");
+  return { roomRects, named };
+}
+
+/** Derive the schedule rows for one storey: doors first, then windows, each in element order. */
+export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
+  const { doors, windows } = taggable(elements);
+  const { roomRects, named } = cellNamer(elements, text);
   const rows: OpeningRow[] = doors.map((d, i) => ({
     tag: tagOf("D", i, doors.length),
     kind: "door",
@@ -212,6 +220,68 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
     type: openingType(e),
     hand: "-",
   }));
+}
+
+/**
+ * The steps {@link exteriorDoorCells} charges before it probes: an upper bound on the ring reads
+ * `connectorConnection` makes for each door on an exterior wall, at {@link RING_READS_PER_STEP}, plus
+ * one scan of the storey. Per room of `e` ring points and per door: the edge-touch tests, twice
+ * (`roomsAtPoint`, and `doorConnections` when the faces decide nothing), `2e`; on each of the two
+ * faces a containment test (`2e`), the ring (`e`) and, on each leg of the face path, `e` crossing
+ * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
+ * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.
+ * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face. Quadratic
+ * in a room's points, so a comb-shaped room makes the charge large, as the work is. It is loose: on
+ * the plans measured it charged 47 to 6,437 times the reads made, the price of a bound for any ring.
+ */
+export function exteriorDoorCellSteps(elements: readonly ResolvedElement[]): number {
+  let reads = 0;
+  let rooms = 0;
+  let doors = 0;
+  for (const e of elements) {
+    if (e.kind === "room") {
+      const n = e.poly?.length ?? 4;
+      reads += 32 * n * n + 52 * n + 20;
+      rooms++;
+    } else if (e.kind === "door" && e.host?.category === "exterior") doors++;
+  }
+  return elements.length + doors * (1 + Math.ceil((reads + 2 * rooms * rooms) / RING_READS_PER_STEP));
+}
+
+/** The steps a building may spend on {@link exteriorDoorCells}, shared by its storeys. */
+export const EXTERIOR_CELL_STEPS = MAX_EVAL_STEPS / 10;
+
+/**
+ * The ROOM(S) cell of each door on an exterior wall, the only doors whose cell can name the outside
+ * (`connectorConnection` reads the outside only behind an exterior host), by {@link openingRows}' own
+ * derivation, so the cells are the ones drawn. Only for a storey with `schedule openings` under the
+ * plan's own word for the outside, where they can widen the column (`planTableWidth`,
+ * `src/sheet-tables.ts`); `undefined` otherwise.
+ *
+ * Optional work, metered on its own: run under a fresh meter holding `allowance` steps (by default
+ * this storey's share of {@link EXTERIOR_CELL_STEPS} among `storeys`), the
+ * {@link exteriorDoorCellSteps} charge taken before any probe. When it cannot pay, `undefined`, and the
+ * column falls back to its bound from the room names. It never charges the resolution's meter, so
+ * no plan's step count moves and none is refused for it.
+ */
+export function exteriorDoorCells(
+  {
+    openingSchedule,
+    elements = [],
+    text,
+  }: { openingSchedule?: unknown; elements?: readonly ResolvedElement[]; text?: SheetText },
+  storeys: number,
+  allowance = Math.floor(EXTERIOR_CELL_STEPS / storeys),
+): string[] | undefined {
+  if (!openingSchedule || !text?.has("exterior")) return undefined;
+  const run = withStepMeter(MAX_EVAL_STEPS - allowance, () => {
+    if (!tryChargeSteps(exteriorDoorCellSteps(elements))) return undefined;
+    const { roomRects, named } = cellNamer(elements, text);
+    return elements
+      .filter((e): e is RDoor => e.kind === "door" && e.host?.category === "exterior")
+      .map((d) => named(connectorConnection(d, roomRects, DEFAULT_TOL).between));
+  });
+  return "value" in run ? run.value : undefined;
 }
 
 /** Primitives one tag draws: its frame (a door's circle, a window's box) and its text. */
@@ -696,7 +766,7 @@ export function openingTagFrames(
     // A nominal position depends on earlier tags. Rebuild the storey's reservations
     // once if the drawing's opening order differs from the geometry probe's.
     if (sheet && nominalFrames?.[out.length]?.id !== o.id)
-      nominalFrames = openingTagFrames(elements, sizes, derivedWallsOf, widthText);
+      nominalFrames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work });
     const nominal = nominalFrames?.[out.length];
     const frame =
       nominal ??
@@ -726,11 +796,16 @@ export function openingTagNodes(
   widthText?: SheetText,
   paper?: { bounds: Bounds; frames?: readonly TagFrame[] },
 ): SceneNode[] {
+  // The drawing's placements are charged to its meter (`src/draw-meter.ts`) before each test.
+  const work = { charge: (n: number) => chargeDraw(1, n) };
   const sheet =
     widthText && paper
-      ? { bounds: paper.bounds, frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText) }
+      ? {
+          bounds: paper.bounds,
+          frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work }),
+        }
       : undefined;
-  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet });
+  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet, work });
   const out: SceneNode[] = [];
   for (const { at, hw, hh, value, circle } of frames) {
     out.push({

@@ -4,7 +4,7 @@
  * height where the plan authors heights.
  *
  * - **One source.** Every count is the function the drawing and `W_STAIR_RISER_TOO_HIGH` count
- *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/rules/stairs.ts`). The evidence
+ *   with (`drawnTreads`, `landingRisers`, `drawnRisers`, `src/lint/stair-facts.ts`). The evidence
  *   is the expected numbers below, derived by hand from each flight's run (one tread per 280 mm,
  *   rounded, at least two), and the rule's own message on a stair it flags; comparing the fact
  *   with those functions only guards the wiring, since the fact calls them. No test holds these
@@ -24,7 +24,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, type SceneSummary } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { RStair } from "../src/ir.js";
-import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/rules/stairs.js";
+import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/stair-facts.js";
 import { allStoreysDigestWith, type CompilerApi } from "./helpers/byte-identity-digest.js";
 import { winderLawRows } from "./helpers/block-stair-winders-law.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
