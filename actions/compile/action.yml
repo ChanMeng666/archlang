@@ -82,7 +82,10 @@ runs:
         set -euo pipefail
         shopt -s globstar nullglob
         declare -a files=()
-        read -r -a patterns <<< "${ARCH_FILES}"
+        # Split on spaces and newlines (a YAML block list works too), without globbing yet.
+        set -f
+        patterns=( ${ARCH_FILES} )
+        set +f
         for pat in "${patterns[@]}"; do
           for f in $pat; do
             [ -f "$f" ] || continue
@@ -93,7 +96,7 @@ runs:
           done
         done
         if [ ${#files[@]} -eq 0 ]; then
-          echo "::warning title=archlang compile::no .arch file matched '${ARCH_FILES}'"
+          echo "::warning title=archlang compile::no .arch file matched the files input"
           { echo "compiled=0"; echo "failed=0"; echo "svgs="; echo "version="; } >> "$GITHUB_OUTPUT"
           exit 0
         fi

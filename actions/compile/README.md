@@ -32,7 +32,7 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ChanMeng666/archlang/actions/compile@vX.Y.Z
         with:
           files: "plans/*.arch"
@@ -56,7 +56,7 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ChanMeng666/archlang/actions/compile@vX.Y.Z
         with:
           files: "plans/*.arch"
@@ -66,7 +66,11 @@ jobs:
 The commit adds only the SVGs it wrote, and the push uses the `GITHUB_TOKEN` your checkout holds;
 the action reads no other secret. Pushes made with `GITHUB_TOKEN` do not start another workflow
 run. On `pull_request`, check out the head branch (`ref: ${{ github.head_ref }}`) first: a
-detached HEAD is refused rather than pushed. A pull request from a fork cannot be pushed to.
+detached HEAD is refused rather than pushed. A pull request from a fork cannot be pushed to, and
+since a push made with `GITHUB_TOKEN` starts no workflow, a pull request whose last commit is the
+action's has no checks on it: commit back on pushes to a branch such as `main`, or re-run checks
+yourself. The SVGs must not be ignored by `.gitignore`, `out-dir` must be inside the repository,
+and the checkout must be the workspace root (no `path:`).
 
 ## Put the plan in your README
 
@@ -114,6 +118,6 @@ the pull request's changed files. A broken plan writes no SVG.
 
 ## Requirements
 
-A runner with Node.js 18 or newer and `npm` (GitHub's hosted runners have both) and network access
-to the npm registry. It is tested on `ubuntu-latest` by
+A runner with Node.js 18 or newer, `npm`, bash 4 or newer and network access to the npm registry.
+GitHub's Linux runners have all of them; it is tested only on `ubuntu-latest`, by
 [`action-compile-selftest.yml`](../../.github/workflows/action-compile-selftest.yml).

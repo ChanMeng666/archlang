@@ -123,14 +123,15 @@ jobs:
   plans:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: ChanMeng666/archlang/actions/compile@v%ARCHLANG_VERSION%
+      - uses: actions/checkout@v7
+      - uses: ChanMeng666/archlang/actions/compile@vX.Y.Z
         with:
           files: "plans/*.arch"
           commit: "true"
 ```
 
-Without `commit: "true"` it only uploads the SVGs as a workflow artifact. A plan that does not
+Pin it to a release tag that carries it, any release after 1.74.1: the tag also pins the
+compiler, so `@vX.Y.Z` compiles with `@chanmeng666/archlang` X.Y.Z. Without `commit: "true"` it only uploads the SVGs as a workflow artifact. A plan that does not
 compile fails the job, with each diagnostic on its file and line. In the README, link the image to
 the plan in the playground, where a reader can edit it, and name the source:
 

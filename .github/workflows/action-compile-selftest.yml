@@ -12,10 +12,18 @@ on:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
+      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      - "src/cli.ts"
+      - "src/cli/**"
+      - "src/diagnostic-json.ts"
   pull_request:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
+      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      - "src/cli.ts"
+      - "src/cli/**"
+      - "src/diagnostic-json.ts"
 
 permissions:
   contents: read
@@ -160,6 +168,8 @@ jobs:
           want=$(node -p "require('./package.json').version")
           [ "${VERSION}" = "${want}" ] || { echo "compiled with ${VERSION}, package.json says ${want}"; exit 1; }
           [ "${SVGS}" = "selftest-out/selftest-tmp/studio.svg" ] || { echo "svgs=${SVGS}"; exit 1; }
-          npx -y "@chanmeng666/archlang@${want}" compile selftest-tmp/studio.arch -o selftest-ref.svg
+          # A separate install: npx in this repo's root would resolve the root package itself.
+          npm install --prefix "${RUNNER_TEMP}/ref" --no-save --no-audit --no-fund "@chanmeng666/archlang@${want}"
+          node "${RUNNER_TEMP}/ref/node_modules/@chanmeng666/archlang/dist/cli.js" compile selftest-tmp/studio.arch -o selftest-ref.svg
           cmp selftest-out/selftest-tmp/studio.svg selftest-ref.svg
           echo "byte-identical to archlang ${want}."

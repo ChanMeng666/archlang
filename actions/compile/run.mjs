@@ -80,6 +80,24 @@ function outputFor(file) {
   return join(outDir, safe.replace(/\.arch$/i, "") + ".svg");
 }
 
+/** One diagnostic as an annotation. One measured in an imported module (`d.file`) has no line
+ *  in `file`, so it names that module in the message rather than pointing at line 1. */
+function annotate(kind, file, d) {
+  const where = d.file ? "" : `,line=${d.line ?? 1},col=${d.col ?? 1}`;
+  const message = d.file ? `in ${d.file}: ${d.message}` : d.message;
+  console.log(
+    `::${kind} file=${escapeProperty(file)}${where},title=${escapeProperty(d.code ?? "archlang")}::${escapeData(message)}`,
+  );
+}
+
+/** Print text that must not be read as workflow commands (a file name, a message, stderr). */
+function raw(text) {
+  const token = `archlang-${randomUUID()}`;
+  console.log(`::stop-commands::${token}`);
+  console.log(text);
+  console.log(`::${token}::`);
+}
+
 const cli = resolveCli();
 const run = (args) => spawnSync(cli.cmd, [...cli.pre, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
@@ -101,15 +119,12 @@ for (const file of files) {
     json = null;
   }
   if (res.status === 0 && json?.ok) {
-    const written = (json.outputs ?? [json.output]).map((p) => relative(workspace, p).split(sep).join("/"));
+    const paths = json.outputs ?? (json.output ? [json.output] : [out]);
+    const written = paths.map((p) => relative(workspace, p).split(sep).join("/"));
     svgs.push(...written);
     compiled++;
-    for (const d of json.diagnostics ?? []) {
-      console.log(
-        `::warning file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`,
-      );
-    }
-    console.log(`ok  ${file} -> ${written.join(", ")}`);
+    for (const d of json.diagnostics ?? []) annotate("warning", file, d);
+    raw(`ok  ${file} -> ${written.join(", ")}`);
     const link = run(["link", file, "--json"]);
     let playground = "";
     try {
@@ -121,21 +136,23 @@ for (const file of files) {
     continue;
   }
   failed++;
-  console.log(`::group::${file} failed (exit ${res.status})`);
+  console.log(`::group::${escapeData(file)} failed (exit ${res.status})`);
+  const log = [];
   if (json?.diagnostics?.length) {
     for (const d of json.diagnostics) {
-      const kind = d.severity === "error" ? "error" : "warning";
-      console.log(`${file}:${d.line ?? "?"}:${d.col ?? "?"} ${d.severity}[${d.code}] ${d.message}`);
-      if (d.fix) console.log(`  fix: ${d.fix}`);
-      console.log(
-        `::${kind} file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`,
-      );
+      const at = d.file ? d.file : `${file}:${d.line ?? "?"}:${d.col ?? "?"}`;
+      log.push(`${at} ${d.severity}[${d.code}] ${d.message}`);
+      if (d.fix) log.push(`  fix: ${d.fix}`);
     }
+  }
+  if (res.stderr) log.push(res.stderr.trimEnd());
+  if (log.length) raw(log.join("\n"));
+  if (json?.diagnostics?.length) {
+    for (const d of json.diagnostics) annotate(d.severity === "error" ? "error" : "warning", file, d);
   } else {
     const why = json?.error ?? (res.stderr || res.error?.message || "no output");
     console.log(`::error file=${escapeProperty(file)},title=archlang compile::${escapeData(why)}`);
   }
-  if (res.stderr) process.stdout.write(res.stderr);
   console.log("::endgroup::");
 }
 
