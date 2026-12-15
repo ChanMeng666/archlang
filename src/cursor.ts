@@ -167,7 +167,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.overhang) out.push(s.overhang);
     for (const p of s.polygon ?? []) pt(out, p);
     const sl = s.slope;
-    if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.flat]) if (e) out.push(e);
+    if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
   },
   void: (s, out) => {
     // Exactly one of the two spellings is present; the `rail` edges are words and literal

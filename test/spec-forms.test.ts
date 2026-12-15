@@ -668,6 +668,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…the lining at its own rise over run (`slope`, after `ceiling`), exact as written",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 45 eaves 2400 ceiling 900 slope 3/4 flat 2200`),
+  },
+  {
+    keyword: "roof",
     note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
   },

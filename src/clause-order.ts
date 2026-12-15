@@ -263,6 +263,7 @@ export const EXPRESSION_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
 export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   eaves: "eaves 2400",
   ceiling: "ceiling 2100",
+  slope: "slope 3/4",
   flat: "flat 2400",
 };
 
