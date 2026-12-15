@@ -35,6 +35,7 @@
 
 import { headroomCaps, measureHeadroom } from "../analyze/headroom.js";
 import { type WoflvFacts, woflvFacts } from "../analyze/woflv.js";
+import { liningReaches } from "./headroom.js";
 import { chromeBandBottom, GAP_F } from "../chrome-layout.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
@@ -117,15 +118,25 @@ interface Cells {
 }
 
 /**
- * Does a lining reach a room of the storey? One measured under it, or one the measurement left out for a
- * reason of its own (a round room, a spent budget); not a room that is simply under no lining.
+ * Does a lining reach a room of the storey? One measured under it (it has bands), or one the measurement
+ * left out (a round room, a spent budget) that a roof's ceiling lining on the storey reaches: decided from
+ * the storey's own linings, as `W_HEADROOM_NOT_DRAWN` names such a room, since the measurement reads a round
+ * room before it reads any lining. A storey with no lining over any room prints no table.
  */
-const lined = (f: WoflvFacts): boolean =>
-  f.rooms.some((r) => r.bands || (r.withheld === "coverage" && r.withheld_by?.some((w) => w !== "no-lining")));
+function lined(f: WoflvFacts, ir: ResolvedPlan): boolean {
+  const rooms = new Map(ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r] as const));
+  const reaches = liningReaches(ir);
+  return f.rooms.some((r) => {
+    if (r.bands) return true;
+    if (r.withheld !== "coverage" || r.withheld_by?.includes("no-lining")) return false;
+    const room = rooms.get(r.id);
+    return room !== undefined && reaches(room);
+  });
+}
 
 /** The rows `facts` prints, or undefined for a storey where no lining reaches a room. */
 function cellsOf(facts: WoflvFacts, ir: ResolvedPlan, text: SheetText): Cells | undefined {
-  if (!lined(facts)) return undefined;
+  if (!lined(facts, ir)) return undefined;
   const num = cellOf(text);
   const names = new Map(
     ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id] as const),

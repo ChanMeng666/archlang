@@ -51,7 +51,8 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { chromeBandBottom } from "../src/chrome-layout.js";
 import { toDxf } from "../src/export/dxf.js";
-import type { RRoom } from "../src/ir.js";
+import type { ResolvedPlan, RRoof, RRoom } from "../src/ir.js";
+import { roomRing } from "../src/geometry/room-ring.js";
 import { HEADROOM_LAYER } from "../src/overlays/headroom.js";
 import {
   WOFLV_CAPTION,
@@ -171,13 +172,40 @@ function inkBox(p: SceneNode["prim"]): Box | undefined {
 }
 
 /**
- * What the table must print for one storey's fact, read from `describe()` and the plan's `sheet text` alone:
- * every text, in order. A storey prints one when a lining reaches a room: one has bands, or one was left out
- * for a reason other than `no-lining`.
+ * Does a roof's ceiling lining on the storey reach the room? Read from the resolved storey itself: the box of
+ * each roof's `ceiling` surface against the room's ring's box (sharing an interior point).
  */
-function expectedTexts(f: WoflvFacts, names: Map<string, string>, words: SheetText): string[] | undefined {
+function reachedByLining(ir: ResolvedPlan, id: string): boolean {
+  const room = ir.elements.find((e): e is RRoom => e.kind === "room" && e.id === id)!;
+  const box = (pts: readonly { x: number; y: number }[]): Box => ({
+    x0: Math.min(...pts.map((p) => p.x)),
+    y0: Math.min(...pts.map((p) => p.y)),
+    x1: Math.max(...pts.map((p) => p.x)),
+    y1: Math.max(...pts.map((p) => p.y)),
+  });
+  const r = box(roomRing(room));
+  return ir.elements.some(
+    (e) =>
+      e.kind === "roof" && ((e as RRoof).surfaces ?? []).some((s) => s.kind === "ceiling" && meets(r, box(s.ring))),
+  );
+}
+
+/**
+ * What the table must print for one storey's fact, read from `describe()`, the storey's roofs and the plan's
+ * `sheet text` alone: every text, in order. A storey prints one when a lining reaches a room: one has bands,
+ * or one left out of the measurement (withheld for coverage, but not for `no-lining`) under a roof's
+ * ceiling lining.
+ */
+function expectedTexts(
+  f: WoflvFacts,
+  names: Map<string, string>,
+  words: SheetText,
+  ir: ResolvedPlan,
+): string[] | undefined {
   const lined = f.rooms.some(
-    (r) => r.bands || (r.withheld === "coverage" && r.withheld_by!.some((w) => w !== "no-lining")),
+    (r) =>
+      r.bands !== undefined ||
+      (r.withheld === "coverage" && !r.withheld_by!.includes("no-lining") && reachedByLining(ir, r.id)),
   );
   if (!lined) return undefined;
   const n = (x: number) => words.num(x.toFixed(2));
@@ -292,7 +320,7 @@ suite("the drawing law with the option on, over the woflv law's rows", () => {
         const names = new Map(
           ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id]),
         );
-        const want = expectedTexts(fact, names, sheetText(ir.sheetText?.entries));
+        const want = expectedTexts(fact, names, sheetText(ir.sheetText?.entries), ir);
         if (!want) {
           expect(table).toEqual([]);
           expect(a[i]!.svg).toBe(p.svg);
@@ -433,6 +461,31 @@ suite("placement, rooms left out, and the plan's own words", () => {
     ]);
     expect(on.diagnostics).toEqual(compile(src).diagnostics);
   });
+
+  it("a round room with no roof over it, and plans with round rooms and no lining: no table, every output as without the option", async () => {
+    const ROUND = `plan "Round" {\n  units mm\n  room id=hall circle at (3000,2000) radius 1800 label "Hall"\n}\n`;
+    expect(describe(ROUND, { facts: ["woflv"] }).woflv!.rooms).toEqual([
+      { id: "hall", withheld: "coverage", withheld_by: ["curved-room"] },
+    ]);
+    const plans = [
+      ROUND,
+      ...["aquarium", "hexagon-pavilion", "library"].map((n) => readFileSync(join(ROOT, `examples/${n}.arch`), "utf8")),
+    ];
+    const { toPdf } = HAS_PDFKIT ? await import("../src/export/pdf.js") : { toPdf: undefined };
+    for (const src of plans) {
+      const off = compile(src, { noCache: true });
+      const on = compile(src, { ...ON, noCache: true });
+      expect(on.diagnostics).toEqual(off.diagnostics);
+      const a = pagesOf(on);
+      const b = pagesOf(off);
+      expect(a.map((p) => p.svg)).toEqual(b.map((p) => p.svg));
+      expect(a.map((p) => toDxf(p.scene))).toEqual(b.map((p) => toDxf(p.scene)));
+      if (toPdf) {
+        for (const [i, p] of a.entries())
+          expect(Buffer.from(await toPdf(p.scene)).equals(Buffer.from(await toPdf(b[i]!.scene)))).toBe(true);
+      }
+    }
+  }, 30_000);
 
   it("the plan's `sheet text`: its NAME and TOTAL words and its decimal comma", () => {
     const src = GABLE.replace(

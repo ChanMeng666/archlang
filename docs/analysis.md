@@ -1381,7 +1381,8 @@ The table stands a table gap after the last table of the row (after the ROOM SCH
 NOTES…) at the row's top, or, on a page with no table, where the row would stand, and moves down clear
 of anything already there (a label pinned below the building). With it on, only the table, the page's
 size, its background and the area-basis footer at the page's foot change (owner ruling RM-D251); the
-ROOM SCHEDULE, every other table and everything else is byte-identical. In DXF it sits on the layer `A-AREA-WOFL`, its
+ROOM SCHEDULE, every other table and everything else is byte-identical. A table that would reach past
+the model range (±33,554,432 mm, the bound of `E_OUT_OF_RANGE`) is not drawn. In DXF it sits on the layer `A-AREA-WOFL`, its
 entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
