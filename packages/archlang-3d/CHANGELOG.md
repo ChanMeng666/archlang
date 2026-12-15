@@ -12,10 +12,13 @@
   finish: a post on each post tick the core draws, one post where two railed edges meet (short of a
   convex corner, past a reflex one; an edge no longer than a post builds nothing and its neighbours
   end clear of it). Where a stair climbing through the void already stands in the railing's room
-  (its balustrade, newels, stringers or treads rising past the floor along a railed edge), that
-  stretch is left to the stair: the railing ends with a post clear of it, and each stretch is
-  ledgered `void-rail-trimmed-at-stair` (`rail_trimmed(<edge>)`: the stair, and from/to in mm along
-  the edge). It is a `fence`-kind node keyed to its void,
+  (its balustrade, newels, stringers or treads rising past the floor along a railed edge), the
+  railing leaves out its posts, balusters and lower rail over that stretch, each post run ending with
+  a post clear of the stair, and keeps its top rail, broken only where a stair solid stands in the
+  top rail's own room (none does in the shipped plans). Each stretch is ledgered
+  `void-rail-trimmed-at-stair` (`rail_trimmed(<edge>)`: the stair, from/to in mm along the edge,
+  `omitted`, and `top_rail` `kept`, or `broken` with `top_rail_broken`). It is a `fence`-kind node
+  keyed to its void,
   `L<n>/fence:<id>:rail`, with `extras.style` `void` and `extras.edges`, in the balcony railing's
   material (the GLB's `fence:void`). Height, profile and colour are ledgered
   `void-rail-height-default`, `void-rail-profile-default` and `void-rail-colour-default`. New

@@ -58,7 +58,9 @@
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
  * - void railing (card RM9.134): on each edge of a floor void the core rails (`Level.voidRails`),
  *   the balcony's railing on the hole's side, as the plan draws it, its foot on the floor finish's
- *   level [e + 5 mm, e + 5 mm + 1100 mm] (`voidRailPieces`, every default ledgered).
+ *   level [e + 5 mm, e + 5 mm + 1100 mm] (`voidRailPieces`, every default ledgered); over a stretch
+ *   where a stair built below stands in its room, only its top rail, unless a stair solid stands in
+ *   that too (`void-rail-trimmed-at-stair`).
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
@@ -376,6 +378,27 @@ export function leafThroughWall(leaf: Polygon, walls: ReadonlyArray<{ body: Poly
   return false;
 }
 
+/** A stair's solids a void's railing must stand clear of, and the box they fill (mesh axes). */
+interface Guard {
+  id: string;
+  shells: Shell[];
+  lo: [number, number, number];
+  hi: [number, number, number];
+}
+
+function guardOf(id: string, shells: Shell[]): Guard {
+  const lo: [number, number, number] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const hi: [number, number, number] = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const sh of shells)
+    for (let i = 0; i < sh.positions.length; i++) {
+      const k = i % 3;
+      const x = sh.positions[i] as number;
+      if (x < lo[k]!) lo[k] = x;
+      if (x > hi[k]!) hi[k] = x;
+    }
+  return { id, shells, lo, hi };
+}
+
 function levelNodes(
   lv: Level,
   ledger: Assumption[],
@@ -384,7 +407,7 @@ function levelNodes(
   doors: DoorPose,
   below?: Level,
   above?: Level,
-  guards: Array<{ id: string; shells: Shell[] }> = [],
+  guards: Guard[] = [],
 ): MeshNode[] {
   const e = lv.elevation;
   const out: MeshNode[] = [];
@@ -722,7 +745,7 @@ function levelNodes(
     });
     node("stair", s.id, order, solid.stringers, {}, "stringer");
     if (solid.rails.length) node("stair", s.id, order, solid.rails, {}, "rail");
-    guards.push({ id: s.id, shells: [...solid.treads, ...solid.stringers, ...solid.rails] });
+    guards.push(guardOf(s.id, [...solid.treads, ...solid.stringers, ...solid.rails]));
   }
 
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));
@@ -1362,8 +1385,18 @@ function levelNodes(
     const foot = e + FLOOR_FINISH_MM * MM;
     // Where a stair's own solids (its balustrade, newels, stringers or treads, climbing through the
     // void from the storey below) stand in the room an edge's railing would take, that stretch is
-    // left to the stair: the railing ends with a post clear of it (ledgered per stretch).
+    // left to the stair: the railing leaves out its posts, balusters and lower rail there, its post
+    // runs ending clear of the stair, and keeps its top rail unless a solid stands in the top rail's
+    // own room (ledgered per stretch).
     const trimmed: Assumption[] = [];
+    // This edge's stretch rows, by stair, so the top rail's query can say whether it was kept.
+    let rows: Array<{
+      stair: string;
+      from: number;
+      to: number;
+      value: Record<string, unknown>;
+      broken: Array<{ from_mm: number; to_mm: number }>;
+    }> = [];
     const gapsOf = (band: VoidRailBand): Array<[number, number]> => {
       const len = Math.hypot(band.b[0] - band.a[0], band.b[1] - band.a[1]);
       const u: Pt = [(band.b[0] - band.a[0]) / len, (band.b[1] - band.a[1]) / len];
@@ -1376,12 +1409,12 @@ function levelNodes(
       const cs = [corner(band.along[0], band.inward[0]), corner(band.along[1], band.inward[1])];
       const lo: [number, number, number] = [
         Math.min(cs[0]![0], cs[1]![0]) + RAIL_CLEAR_UM,
-        foot + RAIL_CLEAR_UM,
+        foot + band.height[0] * MM + RAIL_CLEAR_UM,
         Math.min(cs[0]![1], cs[1]![1]) + RAIL_CLEAR_UM,
       ];
       const hi: [number, number, number] = [
         Math.max(cs[0]![0], cs[1]![0]) - RAIL_CLEAR_UM,
-        foot + BALCONY_RAIL_HEIGHT_MM * MM - RAIL_CLEAR_UM,
+        foot + band.height[1] * MM - RAIL_CLEAR_UM,
         Math.max(cs[0]![1], cs[1]![1]) - RAIL_CLEAR_UM,
       ];
       // Along the edge: plan x (mesh axis 0) or plan y (mesh axis 2).
@@ -1389,7 +1422,10 @@ function levelNodes(
       const dir = axis === 0 ? u[0] : u[1];
       const origin = axis === 0 ? band.a[0] : band.a[1];
       const gaps: Array<[number, number]> = [];
+      if (!band.top) rows = [];
       for (const g of guards) {
+        // A stair whose box misses the band's misses it; the exact clip decides the rest.
+        if ([0, 1, 2].some((k) => g.hi[k]! < lo[k]! || g.lo[k]! > hi[k]!)) continue;
         const hits = g.shells.flatMap((sh) => {
           const x = extentInBox(sh, lo, hi, axis);
           return x ? [[(x[0] - origin) * dir, (x[1] - origin) * dir].sort((p, q) => p - q) as [number, number]] : [];
@@ -1404,16 +1440,31 @@ function levelNodes(
         }
         for (const [from, to] of stretches) {
           gaps.push([from, to]);
+          // Along the edge from its first point; past a corner it runs below 0 or beyond the edge.
+          const span = { from_mm: Math.round(from) / MM, to_mm: Math.round(to) / MM };
+          if (band.top) {
+            // The top rail is broken over this stretch: say so on each of the stair's stretch rows
+            // it falls in.
+            for (const r of rows)
+              if (r.stair === g.id && from < r.to && to > r.from) {
+                r.value.top_rail = "broken";
+                r.broken.push(span);
+                r.value.top_rail_broken = r.broken;
+              }
+            continue;
+          }
+          const value: Record<string, unknown> = {
+            stair: g.id,
+            ...span,
+            omitted: "posts, balusters and lower rail",
+            top_rail: "kept",
+          };
+          rows.push({ stair: g.id, from, to, value, broken: [] });
           trimmed.push({
             kind: "void",
             id: v.id,
             field: `rail_trimmed(${band.edge})`,
-            value: {
-              stair: g.id,
-              // Along the edge from its first point; past a corner it runs below 0 or beyond the edge.
-              from_mm: Math.round(from) / MM,
-              to_mm: Math.round(to) / MM,
-            },
+            value,
             provenance: "derived",
             rule: "void-rail-trimmed-at-stair",
           });
@@ -1522,7 +1573,7 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   const defaulted = new Set<string>();
   // Every stair built so far (the storeys are built lowest first), its solids: what a void's railing
   // on this storey or one above must stand clear of (card RM9.134).
-  const guards: Array<{ id: string; shells: Shell[] }> = [];
+  const guards: Guard[] = [];
   const top = scene.levels.length - 1;
   const nodes = scene.levels.flatMap((lv, i) =>
     levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1], guards),

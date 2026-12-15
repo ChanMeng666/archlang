@@ -229,15 +229,21 @@ interface RailEdge3 {
   n: Pt;
   from: number;
   to: number;
-  /** Stretches left out, µm along the edge from `a` (ascending, apart); absent or empty: none. */
+  /**
+   * Stretches whose posts, balusters and lower rails are left out, µm along the edge from `a`
+   * (ascending, apart); absent or empty: none.
+   */
   gaps?: ReadonlyArray<readonly [number, number]>;
+  /** Stretches the top rail (the profile's first rail) is broken over, likewise; within `gaps`. */
+  topGaps?: ReadonlyArray<readonly [number, number]>;
 }
 
 /**
  * One edge's run [`from`, `to`] (µm along the edge from `a`) less its `gaps`, for {@link railPieces}:
  * the pieces left, each a post clear of every gap; the tick posts inside a piece (the same points as
  * an edge without gaps, so a neighbour shares its corner post), a post at each end a gap made, and
- * the profile's rails and balusters per piece.
+ * the profile's lower rails and balusters per piece. The top rail (the profile's first rail) spans
+ * the whole run less its `topGaps`, ending exactly at each.
  */
 function gappedRun(o: {
   a: Pt;
@@ -249,13 +255,34 @@ function gappedRun(o: {
   div: number;
   c: number;
   gaps: ReadonlyArray<readonly [number, number]>;
+  topGaps: ReadonlyArray<readonly [number, number]>;
   posts: Map<string, { at: Pt; run: [Pt, Pt] }>;
   out: Array<{ poly: Polygon; z: readonly [number, number] }>;
   profile: FenceProfile;
   height: number;
   u: Pt;
 }): void {
-  const { a, p, run, from, to, len, div, c, gaps, posts, out, profile, height, u } = o;
+  const { a, p, run, from, to, len, div, c, gaps, topGaps, posts, out, profile, height, u } = o;
+  // The top rail: the run less its top gaps, each piece ending where a gap begins or ends.
+  const top = profile.rails[0];
+  if (top) {
+    let s0 = from;
+    let cut0 = false;
+    const piece = (s1: number, e1: number, cs: boolean, ce: boolean): void => {
+      if (e1 <= s1) return;
+      const r0 = cs ? p(a, s1) : at(run[0], run[1], 0);
+      const r1 = ce ? p(a, e1) : at(run[0], run[1], 1);
+      out.push({ poly: slab2d(r0, r1, top[0] * MM), z: [Math.min(top[1], height), Math.min(top[2], height)] });
+    };
+    for (const [g0, g1] of topGaps) {
+      if (g1 <= s0) continue;
+      if (g0 >= to) break;
+      piece(s0, g0, cut0, true);
+      s0 = Math.max(s0, g1);
+      cut0 = true;
+    }
+    piece(s0, to, cut0, false);
+  }
   // The pieces: [start, end] along the edge, and whether each end is a gap's (a post of its own).
   const pieces: Array<{ s: number; e: number; sCut: boolean; eCut: boolean }> = [];
   let s = from;
@@ -287,7 +314,7 @@ function gappedRun(o: {
     if (q.sCut) add(r0);
     if (q.eCut) add(r1);
     const lenq = q.e - q.s;
-    for (const [depth, z0, z1] of profile.rails)
+    for (const [depth, z0, z1] of profile.rails.slice(1))
       out.push({ poly: slab2d(r0, r1, depth * MM), z: [Math.min(z0, height), Math.min(z1, height)] });
     if (profile.pickets) {
       const [w, d, pitch] = profile.pickets;
@@ -313,10 +340,11 @@ function gappedRun(o: {
  * post on each tick the core draws (`railRun`: the whole edge's length over 1200 mm, 2 to 24
  * divisions), spread over the run, so each stands within half a post of its tick, one post per
  * point two runs share; the profile's rails along the run and its balusters between. An edge no
- * longer than a post builds nothing. An edge with `gaps` is built in the pieces of its run the gaps
- * leave, each a post clear of a gap: a piece ends with a post whose face is the gap's end, keeps the
- * tick posts that stand inside it, and takes its own rails and balusters; a piece too short for two
- * posts apart is left out.
+ * longer than a post builds nothing. On an edge with `gaps` the posts, balusters and lower rails
+ * stand in the pieces of its run the gaps leave, each a post clear of a gap: a piece ends with a post
+ * whose face is the gap's end, keeps the tick posts that stand inside it, and takes its own lower
+ * rails and balusters; a piece too short for two posts apart is left out. The top rail runs on over
+ * the gaps, the whole run, broken only over `topGaps`.
  */
 function railPieces(
   edges: readonly RailEdge3[],
@@ -326,7 +354,7 @@ function railPieces(
   const out: Array<{ poly: Polygon; z: readonly [number, number] }> = [];
   const c = (profile.post * MM) / 2;
   const posts = new Map<string, { at: Pt; run: [Pt, Pt] }>();
-  for (const { a, b, n, from, to, gaps } of edges) {
+  for (const { a, b, n, from, to, gaps, topGaps } of edges) {
     const len0 = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len0 <= 2 * c) continue;
     const u: Pt = [(b[0] - a[0]) / len0, (b[1] - a[1]) / len0];
@@ -339,8 +367,24 @@ function railPieces(
     const [lo, hi] = CORE_RAIL_POSTS;
     // The core counts its divisions on the whole edge (`railRun`'s `len`), not on the moved run.
     const div = Math.max(lo, Math.min(hi, Math.round(len0 / MM / CORE_RAIL_PITCH_MM)));
-    if (gaps?.length) {
-      gappedRun({ a, p, run, from, to: len0 - to, len, div, c, gaps, posts, out, profile, height, u });
+    if (gaps?.length || topGaps?.length) {
+      gappedRun({
+        a,
+        p,
+        run,
+        from,
+        to: len0 - to,
+        len,
+        div,
+        c,
+        gaps: gaps ?? [],
+        topGaps: topGaps ?? [],
+        posts,
+        out,
+        profile,
+        height,
+        u,
+      });
       continue;
     }
     for (let k = 0; k <= div; k++) {
@@ -411,10 +455,12 @@ export function balconyRailPieces(
  * so the two share one corner post. A zero-length edge is stepped over; an edge no longer than a
  * post builds nothing, so its neighbours end as at an edge with no railing.
  *
- * `gapsOf`, when given, is asked once per railed edge for the stretches to leave out (µm along the
- * edge from its first point) within its {@link VoidRailBand}, the room the railing may take; the
- * edge is built in the pieces they leave (`railPieces`). A neighbour whose run cannot reach the
- * shared corner (a gap within two posts of it) counts as unrailed there too.
+ * `gapsOf`, when given, is asked per railed edge for the stretches (µm along the edge from its first
+ * point) where something else stands in a {@link VoidRailBand}: the room the whole railing may take,
+ * whose stretches lose their posts, balusters and lower rails, and, where it found any, the room of
+ * the top rail, whose stretches break the top rail (`railPieces`). Runs still meet at their corners
+ * as on an edge without gaps, so the top rails join; a corner post stands where neither edge's gap
+ * reaches it.
  */
 export function voidRailPieces(
   ring: readonly Pt[],
@@ -443,22 +489,34 @@ export function voidRailPieces(
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // An edge no longer than a post builds nothing (`railPieces`): unrailed for its neighbours too.
     const built = on.has(i) && len > 2 * c;
+    const along = [-2 * c, len + 2 * c] as const;
+    const top = profile.rails[0];
     const gaps =
-      built && gapsOf ? mergeGaps(gapsOf({ edge: i, a, b, n, along: [-2 * c, len + 2 * c], inward: [0, 2 * c] })) : [];
-    return { a, b, n, len, railed: built, gaps };
+      built && gapsOf ? mergeGaps(gapsOf({ edge: i, a, b, n, along, inward: [0, 2 * c], height: [0, height] })) : [];
+    const topGaps =
+      built && gapsOf && top && gaps.length > 0
+        ? mergeGaps(
+            gapsOf({
+              edge: i,
+              a,
+              b,
+              n,
+              along,
+              inward: [c - (top[0] * MM) / 2, c + (top[0] * MM) / 2],
+              height: [Math.min(top[1], height), Math.min(top[2], height)],
+              top: true,
+            }),
+          )
+        : [];
+    return { a, b, n, len, railed: built, gaps, topGaps };
   });
-  // Whether edge `f`'s run reaches its corner at its start (`atEnd` false) or its end: no gap
-  // within two posts of it.
-  const reaches = (f: (typeof sides)[number], atEnd: boolean): boolean =>
-    !f.gaps.some(([g0, g1]) => (atEnd ? g1 > f.len - 2 * c : g0 < 2 * c));
   // How far edge `i`'s run moves in at one end (`step` -1 its start, +1 its end).
   const shift = (i: number, step: 1 | -1): number => {
     const e = sides[i] as (typeof sides)[number];
     for (let j = 1; j < k; j++) {
       const f = sides[(i + step * j + k * k) % k] as (typeof sides)[number];
       if (f.a[0] === f.b[0] && f.a[1] === f.b[1]) continue;
-      // The neighbour after (step 1) meets this edge at its start; the one before, at its end.
-      if (!f.railed || !reaches(f, step === -1)) return c;
+      if (!f.railed) return c;
       const away: Pt = step === 1 ? [f.b[0] - f.a[0], f.b[1] - f.a[1]] : [f.a[0] - f.b[0], f.a[1] - f.b[1]];
       const into = -(away[0] * e.n[0] + away[1] * e.n[1]);
       return into > 0 ? c : into < 0 ? -c : 0;
@@ -467,7 +525,17 @@ export function voidRailPieces(
   };
   const edges = sides.flatMap((e, i) =>
     e.railed
-      ? [{ a: e.a, b: e.b, n: e.n, from: shift(i, -1), to: shift(i, 1), ...(e.gaps.length ? { gaps: e.gaps } : {}) }]
+      ? [
+          {
+            a: e.a,
+            b: e.b,
+            n: e.n,
+            from: shift(i, -1),
+            to: shift(i, 1),
+            ...(e.gaps.length ? { gaps: e.gaps } : {}),
+            ...(e.topGaps.length ? { topGaps: e.topGaps } : {}),
+          },
+        ]
       : [],
   );
   return railPieces(edges, profile, height);
@@ -486,6 +554,10 @@ export interface VoidRailBand {
   n: Pt;
   along: readonly [number, number];
   inward: readonly [number, number];
+  /** Mm above the railing's foot: the whole railing's [0, height], or its top rail's. */
+  height: readonly [number, number];
+  /** The top rail's room (asked only where the whole railing's room has a gap). */
+  top?: true;
 }
 
 /** Stretches sorted and joined where they meet or overlap. */
