@@ -1,7 +1,7 @@
 // Drives the built example in Chromium and checks the behaviour the README promises. Run after
-// `npm run build`: `npm run verify`. Needs Playwright with Chromium (`npx playwright install
-// chromium` once, or PLAYWRIGHT_MODULE pointing at an installed copy). Writes
-// verify-output/report.json and screenshots; exits 1 on the first failed check.
+// `npm run build`: `npm run verify`. Needs Playwright's Chromium once
+// (`npx playwright install chromium`); PLAYWRIGHT_MODULE may point at another installed Playwright.
+// Writes verify-output/report.json and screenshots; exits 1 on the first failed check.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -32,21 +32,38 @@ const gz = Object.fromEntries(
 );
 const raw = Object.fromEntries(readdirSync("dist/assets").map((f) => [f, readFileSync(join("dist/assets", f)).length]));
 
-const server = spawn(
-  process.execPath,
-  ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"],
-  {
+/** The built files of the element and the compiler (and what they import), from Vite's manifest. */
+const manifest = JSON.parse(readFileSync("dist/.vite/manifest.json", "utf8"));
+const ARCH = new Set();
+const addChunk = (key) => {
+  const c = manifest[key];
+  if (!c || ARCH.has(c.file.slice(7))) return;
+  ARCH.add(c.file.slice(7));
+  for (const k of [...(c.imports ?? []), ...(c.dynamicImports ?? [])]) if (k !== "index.html") addChunk(k);
+};
+for (const key of Object.keys(manifest)) {
+  if (key.includes("@chanmeng666/arch-plan") || key.includes("slim-core")) addChunk(key);
+}
+if (ARCH.size < 2) throw new Error(`manifest: expected the element and compiler chunks, found ${[...ARCH]}`);
+const archRequested = (assets) => assets.filter((f) => ARCH.has(f));
+
+function serve(mode, port) {
+  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", mode, "--port", String(port), "--strictPort"], {
     stdio: "pipe",
-  },
-);
-await new Promise((resolve, reject) => {
-  server.stdout.on("data", (d) => String(d).includes(String(PORT)) && resolve());
-  server.on("exit", (c) => reject(new Error(`vite preview exited ${c}`)));
-});
+  });
+  const up = new Promise((resolve, reject) => {
+    child.stdout.on("data", (d) => String(d).includes(String(port)) && resolve());
+    child.on("exit", (c) => reject(new Error(`vite ${mode} exited ${c}`)));
+  });
+  return { child, up };
+}
+const { child: server, up } = serve("preview", PORT);
+await up;
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 try {
-  const { REPLY, REPLY_WITHOUT_PLAN, STUDIO } = await import("./src/reply-data.mjs");
+  const { REPLY, REPLY_WITHOUT_PLAN, STUDIO, CABIN } = await import("./src/reply-data.mjs");
+  const elementDefined = (page) => page.evaluate(() => customElements.get("arch-plan") !== undefined);
 
   /** A fresh page; `assets` collects every /assets/ script requested. */
   async function open(contextOptions = {}, init) {
@@ -69,8 +86,6 @@ try {
     raw_bytes: assets.reduce((n, f) => n + (raw[f] ?? 0), 0),
     gzip_bytes: assets.reduce((n, f) => n + (gz[f] ?? 0), 0),
   });
-  const isCompilerChunk = (f) =>
-    !f.startsWith("index-") && !f.startsWith("highlighted-body") && !f.startsWith("mermaid");
 
   // 1. A reply with no plan pulls neither the element nor the compiler.
   {
@@ -79,8 +94,8 @@ try {
     await page.waitForTimeout(800);
     report.requests.no_plan = tally(assets);
     check(
-      "plain reply: no ArchLang module requested",
-      !assets.some((f) => f.startsWith("arch-plan") || f.startsWith("dist-")),
+      "plain reply: no ArchLang module requested, element undefined",
+      archRequested(assets).length === 0 && !(await elementDefined(page)),
       assets.join(", "),
     );
     check("plain reply: nothing compiled", (await renders(page)) === 0);
@@ -99,8 +114,8 @@ try {
       await page.locator(".arch-source", { hasText: "drawing when the block is complete" }).isVisible(),
     );
     check(
-      "half block: no compile, no ArchLang module",
-      (await renders(page)) === 0 && !assets.some((f) => f.startsWith("arch-plan")),
+      "half block: no compile, no ArchLang module, element undefined",
+      (await renders(page)) === 0 && archRequested(assets).length === 0 && !(await elementDefined(page)),
       assets.join(", "),
     );
     const before = assets.length;
@@ -109,7 +124,11 @@ try {
     await page.waitForTimeout(500);
     check("closed block: compiled once", (await renders(page)) === 1, String(await renders(page)));
     report.requests.first_plan = tally(assets.slice(before));
-    report.requests.first_plan_compiler_files = assets.slice(before).filter(isCompilerChunk);
+    check(
+      "closed block: the element and the compiler arrive",
+      archRequested(assets).length === ARCH.size,
+      archRequested(assets).join(", "),
+    );
     const cabinOpen = REPLY.indexOf("```arch\n", firstClose);
     for (let i = firstClose + 1; i < cabinOpen; i += 7) await set(page, { text: REPLY.slice(0, i), streaming: true });
     await page.waitForTimeout(500);
@@ -136,22 +155,34 @@ try {
     );
     check("two drawings", walls.length === 2 && walls.every((w) => w.has));
     check("colours stay with their plan", !walls[0].red && walls[1].red, JSON.stringify(walls));
+    const leaked = await page.evaluate(() => ({
+      ids: ["poche", "A-WALL", "arch-title"].filter((id) => document.getElementById(id) !== null),
+      patterns: document.querySelectorAll("pattern").length,
+    }));
+    check(
+      "isolation: no plan id or pattern in the page's own DOM",
+      leaked.ids.length === 0 && leaked.patterns === 0,
+      JSON.stringify(leaked),
+    );
+    const pocheFills = await page.$$eval("arch-plan", (els) =>
+      els.map((el) => el.shadowRoot.querySelector("#poche")?.outerHTML.toLowerCase().includes("#7a1414") ?? null),
+    );
+    check("isolation: each plan keeps its own hatch", pocheFills[0] === false && pocheFills[1] === true, JSON.stringify(pocheFills));
 
     // Each block's actions act on its own plan.
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const blocks = page.locator(".arch-block");
     await blocks.nth(1).getByRole("button", { name: "Copy source" }).click();
     const clip = await page.evaluate(() => navigator.clipboard.readText());
-    check(
-      "copy: the second block copies its own source, unchanged",
-      clip.includes('plan "Cabin"') && !clip.includes("Garden studio"),
-    );
+    check("copy: the second block copies its own source, unchanged", clip === CABIN);
     const [dl] = await Promise.all([
       page.waitForEvent("download"),
       blocks.nth(0).getByRole("button", { name: "Download SVG" }).click(),
     ]);
     const file = readFileSync(await dl.path(), "utf8");
-    const shown = await page.$eval("arch-plan", (el) => el.shadowRoot.querySelector("svg").outerHTML);
+    const shown = await page.$eval("arch-plan", (el) =>
+      new XMLSerializer().serializeToString(el.shadowRoot.querySelector("svg")),
+    );
     check(
       "download: the first block saves its own drawing",
       dl.suggestedFilename() === "Garden-studio.svg" && file === shown,
@@ -218,43 +249,73 @@ try {
     await context.close();
   }
 
-  // 5. Restricted host: clipboard, downloads and full screen refused; each falls back in place.
+  // 5. A restricted host: the app in a sandboxed iframe without allow-downloads, clipboard-write or
+  // fullscreen, as an embedding chat client would run it. Each action falls back in place.
   {
-    const { context, page } = await open({}, () => {
-      Object.defineProperty(navigator, "clipboard", {
-        value: { writeText: () => Promise.reject(new Error("denied")) },
-      });
-      URL.createObjectURL = () => {
-        throw new Error("blocked");
-      };
-      Object.defineProperty(document, "fullscreenEnabled", { value: false });
-    });
-    await set(page, { text: REPLY, streaming: false });
-    await page.waitForFunction(() => (window.__archRenders ?? 0) >= 2);
-    const block = page.locator(".arch-block").nth(0);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const downloads = [];
+    page.on("download", (d) => downloads.push(d));
+    await page.setContent(
+      `<iframe sandbox="allow-scripts allow-same-origin" src="${BASE}" style="width:740px;height:1400px;border:0"></iframe>`,
+    );
+    const frame = await (await page.waitForSelector("iframe")).contentFrame();
+    await frame.waitForFunction(() => window.__demo !== undefined);
+    await frame.evaluate((t) => window.__demo.set({ text: t, streaming: false }), REPLY);
+    await frame.waitForFunction(() => (window.__archRenders ?? 0) >= 2);
+    const block = frame.locator(".arch-block").nth(0);
     await block.getByRole("button", { name: "Copy source" }).click();
+    await page.waitForTimeout(300);
     check(
-      "restricted copy: says so and shows the source to select",
-      (await block.locator(".arch-notice").innerText()).includes("blocked") &&
-        (await block.locator(".arch-source").isVisible()),
+      "sandboxed copy: says so and shows the source to select",
+      (await block.locator(".arch-notice").innerText()).includes("blocked") && (await block.locator(".arch-source").isVisible()),
     );
     await block.getByRole("button", { name: "Download SVG" }).click();
+    await page.waitForTimeout(1500);
+    const said = await block.locator(".arch-notice").innerText();
     check(
-      "restricted download: says how to save instead",
-      (await block.locator(".arch-notice").innerText()).includes("right-click"),
+      "sandboxed download: no file, and the block does not claim one",
+      downloads.length === 0 && said.includes("Copy SVG") && !said.includes("started"),
+      said,
     );
-    const opener = block.getByRole("button", { name: "Full screen" });
-    await opener.click();
-    check("restricted full screen: in-page view instead", (await page.locator(".arch-block--overlay").count()) === 1);
+    await block.getByRole("button", { name: "Copy SVG" }).click();
+    await page.waitForTimeout(300);
+    check("sandboxed Copy SVG: says it is blocked too", (await block.locator(".arch-notice").innerText()).includes("blocked"));
+    await block.getByRole("button", { name: "Full screen" }).click();
+    await page.waitForTimeout(300);
+    check(
+      "sandboxed full screen: an in-page dialog instead",
+      (await frame.locator(".arch-block--overlay[role=dialog][aria-modal=true]").count()) === 1,
+    );
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
-    const focused = await page.evaluate(() => document.activeElement?.textContent ?? "");
+    const focused = await frame.evaluate(() => document.activeElement?.textContent ?? "");
     check(
-      "restricted full screen: Escape closes and returns focus",
-      (await page.locator(".arch-block--overlay").count()) === 0 && focused === "Full screen",
+      "sandboxed full screen: Escape closes it and returns focus",
+      (await frame.locator(".arch-block--overlay").count()) === 0 && focused === "Full screen",
       focused,
     );
     await context.close();
+  }
+
+  // 6. The dev server draws too (the core's optional clipper2-wasm import is aliased away).
+  {
+    const dev = serve("dev", PORT + 1);
+    try {
+      await dev.up;
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(`http://localhost:${PORT + 1}/`);
+      await page.waitForFunction(() => window.__demo !== undefined);
+      await page.evaluate((t) => window.__demo.set({ text: t, streaming: false }), REPLY);
+      await page.waitForFunction(() => document.querySelectorAll('.arch-block[data-status="ok"]').length === 2, null, {
+        timeout: 60_000,
+      });
+      check("npm run dev: both plans draw", true);
+      await context.close();
+    } finally {
+      dev.child.kill();
+    }
   }
 } finally {
   await browser.close();

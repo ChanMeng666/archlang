@@ -15,8 +15,11 @@ From an empty checkout of this folder:
 npm ci
 npm run build
 npm run preview          # http://localhost:4173, then "Stream a reply with plans"
-npm run verify           # the checks below, in Chromium (needs Playwright: npx playwright install chromium)
+npx playwright install chromium   # once: Playwright is a dev dependency, its browser is not
+npm run verify           # the checks below, in Chromium
 ```
+
+`npm run dev` works too (`verify` checks that it draws both plans).
 
 ## The wiring
 
@@ -31,18 +34,37 @@ const renderers = [{ language: "arch", component: ArchBlock }];
 <Streamdown isAnimating={streaming} plugins={{ renderers }}>{text}</Streamdown>;
 ```
 
+`isAnimating` is required while the reply streams: Streamdown sets a block's `isIncomplete` only
+when it is on. Without it a half-written block counts as complete and is compiled (and fails to
+parse) on every token.
+
+Two lines of [`vite.config.ts`](vite.config.ts) keep the first plan's download small:
+
+- `@chanmeng666/archlang` is aliased to [`src/slim-core.ts`](src/slim-core.ts), which re-exports
+  only the three names the element uses (`compile`, `diagnosticToJson`, `THEMES`). The element
+  imports the whole core by name; without the alias the bundler keeps all of it, about 1.98 MB
+  raw instead of 1.16 MB.
+- `clipper2-wasm` is aliased to [`src/no-clipper.ts`](src/no-clipper.ts). The core has a guarded
+  optional import of it that only the core's own tests reach; Vite's dev server resolves it up
+  front and would otherwise refuse the compiler chunk.
+
+Any bundler can do the same; nothing here is Vite-specific beyond the config syntax.
+
 [`src/arch-block.tsx`](src/arch-block.tsx) does the rest:
 
 - **A block that is still streaming** (`isIncomplete`) shows its source as text and loads
   nothing. A reply with no `arch` block never requests the element or the compiler.
 - **A complete block** imports `@chanmeng666/arch-plan` once per page. The element imports the
-  compiler on its first render and draws into its own shadow root through its SVG sanitiser:
-  that is the isolation the playground and the docs site already use, so two plans on one page
-  share no ids, hatches or colours. The model's text is never injected as HTML.
+  compiler on its first render and draws into its own shadow root through its SVG sanitiser (the
+  same sanitiser the playground uses). The shadow root is what keeps two plans on one page apart:
+  no ids, hatches or colours leak between them or into the page. The model's text is never
+  injected as HTML.
 - **Text streamed after the block** re-renders the reply but not the plan: React keeps the
   element, and the element redraws only when its own text changes.
 - **` ```arch static `** (Streamdown passes the words after the language as `meta`) stays a
-  readable code block, the convention the docs site uses.
+  readable code block. This is the convention of the docs site and of `@chanmeng666/archlang-markdown`
+  (the Markdown plugins next to this folder, not yet merged when this example was written): a
+  host that uses both draws the same blocks.
 - **A plan that does not parse** replaces its drawing with the diagnostics, one
   `CODE line:col message` per line, and shows the source under them.
 - **The block owns its actions**: copy the source, download the SVG, full screen. Where the host
@@ -52,12 +74,31 @@ const renderers = [{ language: "arch", component: ArchBlock }];
 - **Without the renderer registered**, Streamdown shows each `arch` block as an ordinary code
   block, so the plan stays readable in any client.
 
-### Hosts that render natively
+### Hosts with a restricted page
 
-A host that does not render Markdown into a browser DOM (a native app, a terminal) should not
-draw the SVG itself. Show the source, or display the drawing in an isolated web view or as an
-image produced by `archlang compile`, and keep the same rule: never put the model's text into a
-document as markup.
+The block's actions need the page's permission. Where the reply renders in an iframe or a web
+view, the host decides what works:
+
+- **Downloads**: a sandboxed iframe needs `allow-downloads` in its `sandbox` list. Without it the
+  browser drops the file silently, so the block says only that a download was requested and
+  points to **Copy SVG**.
+- **Clipboard**: the iframe needs `allow="clipboard-write"`. Without it Copy and Copy SVG say they
+  were blocked and show the text to select.
+- **Full screen**: the iframe needs `allow="fullscreen"` (or `allowfullscreen`). Without it the
+  block opens an in-page dialog instead (Escape or Close returns focus to the button).
+- **Content Security Policy**: `script-src` must allow the two chunks the first plan loads (the
+  element and the compiler); both are same-origin files in this build. The element writes no
+  inline script, but it adds a `<style>` element to its shadow root, so `style-src` must allow
+  inline styles (`'unsafe-inline'` or a nonce the host injects).
+- **Native web views** (WKWebView, Android WebView): enable JavaScript; downloads and the
+  clipboard go through the app's own handlers, so wire those or expect the fallbacks above.
+
+`verify` runs the restricted case in a real `sandbox="allow-scripts allow-same-origin"` iframe.
+
+A host that does not render Markdown into a browser DOM at all (a native text view, a terminal)
+should not draw the SVG itself. Show the source, or display the drawing in an isolated web view
+or as an image produced by `archlang compile`, and keep the same rule: never put the model's text
+into a document as markup.
 
 ## What `npm run verify` checks
 
@@ -69,13 +110,16 @@ and a screenshot per width.
   More prose after it: still one. The whole reply: two plans, two compiles.
 - ` ```arch static ` stays a readable code block; with the renderer unregistered, both plans
   read as source.
-- Two plans keep their own colours (the second has dark walls), and each block's copy and
-  download act on its own plan (the clipboard and the saved file are compared with the source
-  and the drawn SVG).
+- Two plans keep their own colours (the second has dark walls); no plan id or hatch pattern
+  reaches the page's own DOM, and each shadow root keeps its own hatch fill.
+- Each block's copy and download act on its own plan (the clipboard must equal the source
+  exactly; the saved file must equal the drawn SVG, serialised).
 - A block that stops parsing loses its old drawing and shows `E_PARSE line:col …` and its source.
 - At 320, 390 and 740 px wide: no sideways scroll, every action on screen.
-- Clipboard, download and full screen refused: each falls back in place; Escape closes the
-  in-page view and returns focus.
+- In a sandboxed iframe (clipboard, downloads and full screen refused): Copy and Copy SVG say
+  they were blocked and show the text; Download saves nothing and claims nothing; full screen
+  opens the in-page dialog, and Escape closes it and returns focus.
+- `npm run dev` draws both plans.
 
 ## Measured on this example (not a product budget)
 
@@ -85,7 +129,7 @@ budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown), Streamdown's code highlighter | 840,871 B | 253,602 B |
-| Added by the first plan | `arch-plan` (the element), the ArchLang compiler | 1,986,306 B | 671,104 B |
+| A reply with no plan | the app (React, Streamdown), Streamdown's code highlighter | 842,173 B | 254,009 B |
+| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
 
 The compiler arrives once per page, with the first complete plan; later plans add no request.
