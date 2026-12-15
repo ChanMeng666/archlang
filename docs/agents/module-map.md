@@ -526,7 +526,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
+| `swing-overlap.ts` | What a door leaf's swept quarter-disc meets: a rectangle ({@link sectorIntersectsRect}) or another leaf ({@link swingsCollide}, {@link swingsCollideAsIndependent}, {@link isDoubleDoorPair}). `sectorsObstruct` is the exact two-sector test… | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
+| `wall-intrusion.ts` | How far an axis-aligned rectangle (a furniture piece's footprint) intrudes into a wall segment's solid band, straight or curved: {@link wallIntrusionDepth} (openings subtracted, for lint) and {@link wallIntrusion} (openings ignored, for… | none |
 
 ## `src/grammar/`
 
@@ -560,6 +562,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `block-stair-match.ts` | Whether two stops of a shaft draw one block stair ({@link sameBlock}), and what differs when they do not ({@link blockDiffers}). `W_SHAFT_FOOTPRINT_MISMATCH` (`./rules/vertical.ts`) reports the difference; the stair facts… | none |
 | `clearance-facts.ts` | `describe --facts clearances` (plan-soundness PS2.72): what each clearance rule measured, per storey, so a reviewer can check a warning, or its absence, from the CLI instead of re-measuring the resolved geometry in a script. | none |
 | `clearance-measure.ts` | Shared clearance measures for WC side strips, window spans and doorway approaches. The clearance rules and placementClear use the same WC and window geometry to check a proposed fixture position. blockedApproach measures a doorway's clear… | none |
 | `context.ts` | The shared, precomputed context every lint rule checks against — element subsets, room rectangles and the hoisted wall-segment list are built exactly once per `lint()` run, so no rule re-derives them. | none |
@@ -576,6 +579,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `provenance.ts` | Where each lint ruleset number comes from, as data: a table parallel to {@link DEFAULT_RULESET} and {@link LINT_PROFILES}, keyed by profile and ruleset key, with the document, clause, edition and verification grade of every number.… | none |
 | `report.ts` | The `arch lint --json` document as a pure function (card CR10): what the CLI's `lint` reports for one source, built here once so the hosted `POST /check` (`packages/mcp-worker`) returns the same document for the same input. `cmdLint`… | none |
 | `rule-ref.ts` | Which ruleset number a lint diagnostic was raised against (card RM1.6b), kept BESIDE the diagnostic in a `WeakMap`, never on it: `lint()` returns the same objects, with the same keys, and `JSON.stringify(lint(src))` is unchanged. A rule… | none |
+| `ruleset-values.ts` | Whether a resolved lint ruleset holds only values the rules can measure with ({@link validateRuleset}, `E_RULESET_VALUE`). `lint()` runs it before any rule (`../lint.ts`). | none |
 | `ruleset.ts` | The lint ruleset: tunable thresholds, named advisory profiles, and the options type. Split from `lint.ts` so individual rule modules (`./rules/*.ts`) can import the types without a cycle through the `lint()` entry point; `lint.ts`… | none |
 | `stair-facts.ts` | The stair facts `describe()` and the stair rules share: each stair's landings and what cuts them short ({@link storeyStairs}), the run a climb needs ({@link minimumRun}, {@link leastRun}) and the treads and risers a stair draws ({@link… | none |
 | `stair-step-facts.ts` | `describe --facts stairs` (borrow plan BW13, issue #1106): the treads and risers each stair on a storey draws, and the riser they climb the storey on, so a downstream reader (a section tool, a stair check) reads them instead of recounting… | none |
