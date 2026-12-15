@@ -1,0 +1,18 @@
+body { margin: 0; font: 15px/1.55 system-ui, sans-serif; color: #1d1d1f; background: #fff; color-scheme: only light; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.2rem; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.arch-block { border: 1px solid #d8d8de; border-radius: 6px; margin: 12px 0; background: #fff; }
+.arch-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1px solid #ececf0; align-items: center; }
+.arch-actions button { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid #c9c9d1; border-radius: 4px; background: #f7f7f9; cursor: pointer; }
+.arch-actions button:disabled { opacity: 0.5; cursor: default; }
+.arch-notice { font-size: 13px; color: #555; }
+.arch-frame { padding: 8px; overflow: auto; max-width: 100%; }
+.arch-frame:fullscreen { background: #fff; display: flex; align-items: center; justify-content: center; }
+.arch-frame arch-plan { display: block; max-width: 100%; }
+.arch-block--overlay { position: fixed; inset: 0; z-index: 10; margin: 0; border-radius: 0; display: flex; flex-direction: column; }
+.arch-block--overlay .arch-frame { flex: 1; }
+.arch-source { margin: 8px; }
+.arch-source figcaption { font-size: 12px; color: #666; }
+.arch-source pre { margin: 4px 0 0; padding: 10px; background: #f6f6f8; border-radius: 4px; overflow: auto; white-space: pre; }
+.arch-wait, .arch-error { margin: 8px; color: #555; }
