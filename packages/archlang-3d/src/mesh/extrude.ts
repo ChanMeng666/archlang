@@ -1,9 +1,9 @@
 /**
  * Prisms: a plan polygon (with holes) between two heights → one closed triangle shell, in the
- * exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are triangulated with
- * earcut (ISC), which adds no vertex, so the caps and the sides share every edge and the shell is
- * watertight whenever every hole lies strictly inside the outer ring and apart from the others
- * (checked; anything else returns null). Winding is decided numerically per face, never assumed: each face's
+ * exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are earcut's (ISC)
+ * triangles after `splitTJunctions`; neither adds a vertex, so the caps and the sides share every
+ * edge and the shell is watertight whenever every hole lies strictly inside the outer ring and apart
+ * from the others (checked; anything else returns null). Winding is decided numerically per face, never assumed: each face's
  * normal is turned to point out of the solid.
  */
 import earcut from "earcut";
@@ -81,21 +81,22 @@ function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
  * lies ON it: holes in a row whose sides line up (three flue voids side by side) get a cap edge
  * from the first hole to the third over the middle hole's side. That side then has no cap edge of
  * its own, the side faces meet the cap in a T-junction and the shell has open edges (V-GEO-02).
- * Split every such triangle at the vertex on its edge until none is left: exact, since plan
- * coordinates are integers (micrometres) and the test is a zero cross product, and it adds no
- * vertex, so the caps and the sides still share every edge.
+ * Split every such triangle at the vertex on its edge until none is left. Plan coordinates are
+ * integer micrometres and the test is a zero cross product: exact while the products stay below
+ * 2^53 (spans under about 95 m); beyond that a truly collinear vertex still tests zero, so no split
+ * is missed. It adds no vertex, so the caps and the sides still share every edge.
  */
 export function splitTJunctions(tris: readonly number[], flat: readonly number[]): number[] {
   const n = flat.length / 2;
   const x = (i: number): number => flat[2 * i] as number;
   const y = (i: number): number => flat[2 * i + 1] as number;
-  /** A vertex other than `a` and `b` strictly inside segment `ab`, or -1. */
-  const onEdge = (a: number, b: number): number => {
+  /** A vertex other than `a`, `b` and the triangle's third `skip` strictly inside segment `ab`, or -1. */
+  const onEdge = (a: number, b: number, skip: number): number => {
     const dx = x(b) - x(a);
     const dy = y(b) - y(a);
     const len = dx * dx + dy * dy;
     for (let p = 0; p < n; p++) {
-      if (p === a || p === b) continue;
+      if (p === a || p === b || p === skip) continue;
       if (dx * (y(p) - y(a)) - dy * (x(p) - x(a)) !== 0) continue;
       const t = (x(p) - x(a)) * dx + (y(p) - y(a)) * dy;
       if (t > 0 && t < len) return p;
@@ -114,7 +115,7 @@ export function splitTJunctions(tris: readonly number[], flat: readonly number[]
       [b, c, a],
       [c, a, b],
     ] as const) {
-      const p = onEdge(u, v);
+      const p = onEdge(u, v, w);
       if (p >= 0) {
         work.push([p, v, w], [u, p, w]);
         split = true;

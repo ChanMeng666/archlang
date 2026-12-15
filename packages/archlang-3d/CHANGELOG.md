@@ -4,12 +4,13 @@
 
 ### Fixed
 
-- A slab with voids in a row on a non-rectangular outline is closed again. earcut may run one cap
+- A slab with voids in a row on a non-rectangular outline is now closed. earcut may run one cap
   edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
   edge from the first to the third over the middle one's side, so `build` refused the plan with
   `E3D_VERIFY_FAILED V-GEO-02: … 12 open edges` once the house got an annex (a rectangular outline
   is cut exactly and never reaches earcut). `prism` now splits every triangle at a vertex on its
-  edge; no vertex is added and no digest moves. A test builds the case.
+  edge, which fixes any shell whose cap earcut cut across a vertex on its outline or a hole the
+  same way; no vertex is added and no digest moves. A test builds the case.
 
 ## [0.12.0] - 2026-12-13
 
