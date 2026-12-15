@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
+Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -126,6 +126,14 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `takeoffCsv` | value | `playground`, `test` |
+
+## `src/analyze/woflv.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `WoflvFacts` | type | `test` |
+| `WoflvRoom` | type | none |
+| `WoflvWithheld` | type | none |
 
 ## `src/ast.ts`
 

@@ -208,6 +208,7 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "quantities",
   "stairs",
   "headroom",
+  "woflv",
 ];
 
 /** Why a `--waste` value is refused, or `null` when it is a percentage `describe()` takes. */

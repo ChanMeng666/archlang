@@ -95,7 +95,8 @@ import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
-import { headroomCaps, headroomFacts } from "./analyze/headroom.js";
+import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
+import { woflvFacts } from "./analyze/woflv.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -179,6 +180,7 @@ export type {
 } from "./analyze/quantities.js";
 export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
 export type { HeadroomFacts, HeadroomLine, HeadroomOmitted, HeadroomRoom } from "./analyze/headroom.js";
+export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -247,7 +249,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -273,6 +275,7 @@ export const DESCRIBE_FACTS = [
   "quantities",
   "stairs",
   "headroom",
+  "woflv",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -1277,13 +1280,26 @@ function summarizeResolved(
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
-  if (opts.facts?.includes("headroom")) {
+  // RM9.75 (RM-D189): the WoFlV counted area of the same measurement, after the headroom.
+  const wantHeadroom = opts.facts?.includes("headroom");
+  const wantWoflv = opts.facts?.includes("woflv");
+  if (wantHeadroom || wantWoflv) {
     const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
-    const h = headroomFacts(storeys, headroomCaps(storeys));
-    top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
-    perLevel?.forEach((l, i) => {
-      l.headroom = h[i]!;
-    });
+    const measured = measureHeadroom(storeys, headroomCaps(storeys));
+    if (wantHeadroom) {
+      const h = headroomFacts(measured);
+      top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
+      perLevel?.forEach((l, i) => {
+        l.headroom = h[i]!;
+      });
+    }
+    if (wantWoflv) {
+      const w = woflvFacts(storeys, measured);
+      top.woflv = perLevel ? structuredClone(w[0]!) : w[0]!;
+      perLevel?.forEach((l, i) => {
+        l.woflv = w[i]!;
+      });
+    }
   }
   return {
     ok: true,

@@ -1318,6 +1318,45 @@ that storey read `budget`, in source order.
 archlang describe attic.arch --facts headroom --json --select headroom
 ```
 
+## WoFlV — the counted floor area under a sloped ceiling
+
+`describe(src, { facts: ["woflv"] })` — `archlang describe attic.arch --facts woflv --json` — adds
+`woflv`: per storey (the top level is the lowest storey's, each `levels[]` entry its own), every room
+in source order with the floor under each clear-height band, as `headroom` measures it, and the area
+the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2): the floor from 2 m in full, from
+1 m to under 2 m half, under 1 m none. Opt-in like `headroom`, and the same measurement, so the two
+never disagree; without it every other byte of the summary is unchanged.
+
+A counted area is given only for an ordinary room whose floor is fully measured and has nothing on it
+that WoFlV §3(3) deducts first. Otherwise the room keeps its bands and its counted area is withheld,
+never guessed, with the reason in `withheld` and what it rests on in `withheld_by`:
+
+| `withheld` | When | `withheld_by` |
+|-----|-------|-------|
+| `coverage` | the room is not measured, or some of its floor has no lining over it | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
+| `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
+| `deduction` | a stair, lift or escalator, a `column` or a `fireplace` stands on its floor | their ids |
+
+`totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
+total a missing room would change is absent (the band totals when a room has no bands, the counted
+total when a room's counted area is withheld), and `withheld_rooms` then names those rooms. On the
+6 m × 4 m test room of the sloped-ceiling design (45° from a 0.50 m kneewall) the bands are 12, 8 and
+4 m² and the counted area 16 m²; raising the lining 0.50 m gives 16, 8, 0 and 20 m².
+
+| Key | Holds |
+|-----|-------|
+| `profile` | `"WoFlV §4"` |
+| `rooms[]` | `id`; `bands` (`from_2_m2`, `from_1_to_2_m2`, `under_1_m2`) unless the room is not measured; `counted_m2`, or `withheld` and `withheld_by` |
+| `totals` | `from_2_m2`, `from_1_to_2_m2`, `under_1_m2` and `counted_m2`, each present only when every room it sums has its figure |
+| `withheld_rooms` | the rooms a total leaves out, present only when a total is absent |
+
+The deduction scan is counted on the step meter before it runs, one meter per storey; past the budget
+every later room of the storey is withheld as `coverage` with `budget`.
+
+```bash
+archlang describe attic.arch --facts woflv --json --select woflv
+```
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
