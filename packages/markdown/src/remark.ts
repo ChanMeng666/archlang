@@ -37,11 +37,25 @@ export interface RemarkArchOptions extends ArchRenderOptions {
   render?(fence: ArchFence): MdastNode | undefined;
 }
 
-function convert(node: MdastNode, options: RemarkArchOptions, file: string | undefined): MdastNode | undefined {
+interface Walk {
+  options: RemarkArchOptions;
+  file: string | undefined;
+  /** Plans drawn so far on this page. */
+  count: number;
+}
+
+/** The plan's own name (`plan "Studio" {`), for the image's alt text. */
+function planName(source: string): string | undefined {
+  return /^\s*plan\s+"([^"]*)"/m.exec(source)?.[1];
+}
+
+function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
+  const { options, file } = walk;
   if (node.type !== "code") return undefined;
   const flags = (node.meta ?? "").split(/\s+/).filter((w) => w !== "");
   if (!takesFence(node.lang ?? "", flags, options.languages)) return undefined;
-  const fence: ArchFence = { source: node.value ?? "", flags, file };
+  walk.count++;
+  const fence: ArchFence = { source: node.value ?? "", flags, file, index: walk.count };
   const own = options.render?.(fence);
   if (own !== undefined) return own;
   if (options.as !== "image" || options.output === "element") {
@@ -55,11 +69,11 @@ function convert(node: MdastNode, options: RemarkArchOptions, file: string | und
   const result = options.compile(fence.source);
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   if (result.svg !== "" && errors.length === 0) {
-    const title = /<title>([^<]*)<\/title>/.exec(result.svg)?.[1];
+    // An image is its own document, so its ids need no scoping.
     return {
       type: "image",
       url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`,
-      alt: title ?? "Floor plan",
+      alt: planName(fence.source) ?? "Floor plan",
       title: null,
     };
   }
@@ -71,21 +85,21 @@ function convert(node: MdastNode, options: RemarkArchOptions, file: string | und
   return { type: "code", lang: "text", meta: null, value: lines.join("\n") };
 }
 
-function walk(node: MdastNode, options: RemarkArchOptions, file: string | undefined): void {
+function visit(node: MdastNode, walk: Walk): void {
   const children = node.children;
   if (!children) return;
   for (let i = 0; i < children.length; i++) {
     const child = children[i] as MdastNode;
-    const replaced = convert(child, options, file);
+    const replaced = convert(child, walk);
     if (replaced) children[i] = replaced;
-    else walk(child, options, file);
+    else visit(child, walk);
   }
 }
 
 /** A unified attacher: `.use(remarkArch, { compile })`. */
 export function remarkArch(options: RemarkArchOptions = {}) {
   return (tree: MdastNode, file?: { path?: string }): void => {
-    walk(tree, options, typeof file?.path === "string" ? file.path : undefined);
+    visit(tree, { options, file: typeof file?.path === "string" ? file.path : undefined, count: 0 });
   };
 }
 

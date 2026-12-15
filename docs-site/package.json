@@ -11,7 +11,7 @@
     "dev": "npm run sync && npm run standalone && npm run plugin && vitepress dev",
     "build": "npm run sync && npm run standalone && npm run plugin && vitepress build",
     "preview": "vitepress preview",
-    "typecheck": "npm run sync && vue-tsc --noEmit -p . && tsc -p tsconfig.e2e.json --noEmit"
+    "typecheck": "npm run sync && npm run plugin && vue-tsc --noEmit -p . && tsc -p tsconfig.e2e.json --noEmit"
   },
   "devDependencies": {
     "@chanmeng666/archlang-markdown": "0.1.0",

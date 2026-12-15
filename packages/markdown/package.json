@@ -26,24 +26,23 @@
   },
   "type": "module",
   "main": "./dist/index.js",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./markdown-it": {
-      "types": "./src/markdown-it.ts",
+      "types": "./dist/markdown-it.d.ts",
       "import": "./dist/markdown-it.js"
     },
     "./remark": {
-      "types": "./src/remark.ts",
+      "types": "./dist/remark.d.ts",
       "import": "./dist/remark.js"
     }
   },
   "files": [
     "dist",
-    "src",
     "README.md",
     "LICENSE"
   ],
@@ -52,6 +51,14 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@chanmeng666/archlang": ">=1.42.1"
+  },
+  "peerDependenciesMeta": {
+    "@chanmeng666/archlang": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",

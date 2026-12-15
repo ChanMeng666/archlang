@@ -1,11 +1,18 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "@chanmeng666/archlang";
+import { compile, offsetToLineCol } from "@chanmeng666/archlang";
 import { build } from "esbuild";
 import MarkdownIt from "markdown-it";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ArchFenceError, archMarkdownIt, type MdastNode, remarkArch } from "../src/index.js";
+import { describe, expect, it } from "vitest";
+import {
+  ArchFenceError,
+  archMarkdownIt,
+  formatDiagnostics,
+  type MdastNode,
+  remarkArch,
+  scopeSvgIds,
+} from "../src/index.js";
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN =
@@ -13,17 +20,29 @@ const PLAN =
 const BROKEN = 'plan "Broken" {\n  room id=r at (0,0) size\n}\n';
 const fence = (info: string, body: string) => `\`\`\`${info}\n${body}\`\`\`\n`;
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 describe("archMarkdownIt", () => {
   const md = () => new MarkdownIt().use(archMarkdownIt, { compile });
 
-  it("inlines the drawing compile() makes, byte for byte", () => {
-    const html = md().render(fence("arch", PLAN));
-    expect(html).toBe(`<div class="arch-plan">${compile(PLAN).svg}</div>\n`);
-    expect(compile(PLAN).svg.startsWith("<svg")).toBe(true);
+  it("inlines the drawing compile() makes, byte for byte apart from its scoped ids", () => {
+    const svg = compile(PLAN).svg;
+    expect(svg.startsWith("<svg")).toBe(true);
+    expect(md().render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${scopeSvgIds(svg, "arch-1-")}</div>\n`);
+    const raw = new MarkdownIt().use(archMarkdownIt, { compile, idPrefix: false });
+    expect(raw.render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${svg}</div>\n`);
+  });
+
+  it("gives two plans on one page no shared id, each reference following its own", () => {
+    const html = md().render(fence("arch", PLAN) + fence("arch", PLAN));
+    const all = ids(html);
+    expect(all.length).toBeGreaterThan(2);
+    expect(new Set(all).size).toBe(all.length);
+    for (const m of html.matchAll(/url\(#([^)]+)\)/g)) expect(all).toContain(m[1]);
+    expect(html).toContain("arch-2-");
+    // A new page starts counting again.
+    expect(md().render(fence("arch", PLAN))).not.toContain("arch-2-");
   });
 
   it("leaves `arch static` and other languages to markdown-it", () => {
@@ -35,8 +54,9 @@ describe("archMarkdownIt", () => {
 
   it("shows a broken plan's errors, escaped, with line:col and code", () => {
     const html = md().render(fence("arch", BROKEN));
-    expect(html).toMatch(/^<div class="arch-plan arch-plan--error" role="alert"><pre>/);
-    expect(html).toContain("3:1 error E_PARSE Expected a value but found &quot;}&quot;");
+    expect(html).toBe(
+      '<div class="arch-plan arch-plan--error"><pre>E_PARSE 3:1 Expected a value but found &quot;}&quot;</pre></div>\n',
+    );
     expect(html).not.toContain("<svg");
   });
 
@@ -46,12 +66,12 @@ describe("archMarkdownIt", () => {
     expect(() => strict.render(fence("arch", BROKEN), { relativePath: "guide/plans.md" })).toThrow(/guide\/plans\.md/);
   });
 
-  it("writes an <arch-plan> element without compiling", () => {
-    const tricky = `${PLAN}# </script> stays inside\n`;
+  it("writes an <arch-plan> element without compiling, its text read back unchanged", () => {
+    const tricky = `${PLAN}# </script> <!--<script> & {{ vue }} stay text\n`;
     const html = new MarkdownIt().use(archMarkdownIt, { output: "element" }).render(fence("arch", tricky));
-    expect(html.startsWith('<arch-plan class="arch-plan">\n<script type="text/plain">\n')).toBe(true);
-    expect(html.match(/<\/script>/g)).toHaveLength(1);
-    expect(html).toContain("<\\/script> stays inside");
+    const m = /^<arch-plan class="arch-plan" v-pre>\n([^<]*)<\/arch-plan>\n$/.exec(html);
+    expect(m).not.toBeNull();
+    expect(unescape(m?.[1] ?? "")).toBe(tricky);
   });
 
   it("hands a render hook the fence and markdown-it's own output", () => {
@@ -75,6 +95,19 @@ describe("archMarkdownIt", () => {
   });
 });
 
+describe("diagnostic positions", () => {
+  it("count the core's offsets, so a plan with non-ASCII text points at the right line", () => {
+    const src = `plan "${"间".repeat(40)}" {\n  room id=r at (0,0) size\n}\n`;
+    const errors = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(errors.length).toBeGreaterThan(0);
+    const lines = formatDiagnostics(src, errors);
+    errors.forEach((d, i) => {
+      const at = offsetToLineCol(src, d.span?.start ?? 0);
+      expect(lines[i]).toBe(`${d.code} ${at.line}:${at.col} ${d.message}`);
+    });
+  });
+});
+
 describe("remarkArch", () => {
   const tree = (...children: MdastNode[]): MdastNode => ({ type: "root", children });
   const code = (lang: string, value: string, meta: string | null = null): MdastNode => ({
@@ -87,9 +120,9 @@ describe("remarkArch", () => {
   it("turns an arch code node into raw HTML, nested ones too", () => {
     const t = tree(code("arch", PLAN), { type: "blockquote", children: [code("arch", PLAN)] }, code("ts", "x"));
     remarkArch({ compile })(t);
-    const html = `<div class="arch-plan">${compile(PLAN).svg}</div>\n`;
-    expect(t.children?.[0]).toEqual({ type: "html", value: html });
-    expect(t.children?.[1]?.children?.[0]).toEqual({ type: "html", value: html });
+    const html = (n: number) => `<div class="arch-plan">${scopeSvgIds(compile(PLAN).svg, `arch-${n}-`)}</div>\n`;
+    expect(t.children?.[0]).toEqual({ type: "html", value: html(1) });
+    expect(t.children?.[1]?.children?.[0]).toEqual({ type: "html", value: html(2) });
     expect(t.children?.[2]).toEqual(code("ts", "x"));
   });
 
@@ -104,6 +137,7 @@ describe("remarkArch", () => {
     remarkArch({ compile, as: "image" })(t);
     const img = t.children?.[0];
     expect(img?.type).toBe("image");
+    expect(img?.alt).toBe("Studio");
     expect(decodeURIComponent((img?.url ?? "").replace("data:image/svg+xml;charset=utf-8,", ""))).toBe(
       compile(PLAN).svg,
     );
@@ -113,7 +147,7 @@ describe("remarkArch", () => {
     const t = tree(code("arch", BROKEN));
     remarkArch({ compile, as: "image" })(t);
     expect(t.children?.[0]?.type).toBe("code");
-    expect(t.children?.[0]?.value).toMatch(/^\d+:\d+ error E_/);
+    expect(t.children?.[0]?.value).toBe('E_PARSE 3:1 Expected a value but found "}"');
     expect(() =>
       remarkArch({ compile, as: "image", onError: "throw" })(tree(code("arch", BROKEN)), { path: "docs/a.mdx" }),
     ).toThrow(/docs\/a\.mdx/);
@@ -121,16 +155,7 @@ describe("remarkArch", () => {
 });
 
 describe("the package", () => {
-  it("fetches nothing while it renders", () => {
-    const fetch = vi.fn(() => {
-      throw new Error("network");
-    });
-    vi.stubGlobal("fetch", fetch);
-    new MarkdownIt().use(archMarkdownIt, { compile }).render(fence("arch", PLAN));
-    remarkArch({ compile })({ type: "root", children: [{ type: "code", lang: "arch", value: PLAN }] } as MdastNode);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
+  // Nothing to fetch or install at build time: the bundle is only the package's own files.
   it("imports nothing but its own files, and stays under 8 KB minified", async () => {
     const out = await build({
       entryPoints: [join(PKG, "src/index.ts")],

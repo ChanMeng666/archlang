@@ -58,7 +58,8 @@ export default {
 
 ## Docusaurus (remark, MDX)
 
-MDX drops raw HTML, so ask for an image: the SVG becomes a `data:` URL.
+MDX drops raw HTML, so ask for an image: the SVG becomes a `data:` URL, and the plan's name its
+alt text.
 
 ```js
 // docusaurus.config.js, inside the docs preset options
@@ -73,10 +74,11 @@ docs: { remarkPlugins: [[remarkArch, { compile, as: "image" }]] },
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `compile` | none | `compile` from `@chanmeng666/archlang`. Needed unless `output` is `"element"`. |
-| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan>` element with the source in it, for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. |
-| `onError` | `"show"` | A plan with errors: `"show"` puts its diagnostics (`line:col severity CODE message`) where the drawing would be; `"throw"` fails the build with them and names the page. |
+| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as its text, for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
+| `onError` | `"show"` | A plan with errors: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
+| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
 | `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX). |
 | `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered })`, remark gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
 

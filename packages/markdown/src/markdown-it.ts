@@ -46,6 +46,15 @@ function pageOf(env: unknown): string | undefined {
   return typeof p === "string" ? p : undefined;
 }
 
+/** How many plans each page (its markdown-it `env`) has drawn so far: the next plan's place. */
+const planCount = new WeakMap<object, number>();
+function nextIndex(env: unknown): number {
+  if (typeof env !== "object" || env === null) return 1;
+  const n = (planCount.get(env) ?? 0) + 1;
+  planCount.set(env, n);
+  return n;
+}
+
 export function archMarkdownIt(md: MarkdownItLike, options: ArchMarkdownItOptions = {}): void {
   const fallback = md.renderer.rules.fence;
   if (!fallback) throw new Error("archlang-markdown: this markdown-it has no fence rule to wrap");
@@ -55,7 +64,7 @@ export function archMarkdownIt(md: MarkdownItLike, options: ArchMarkdownItOption
     if (!token) return previous(tokens, idx, opts, env, self);
     const { lang, flags } = splitInfo(token.info);
     if (!takesFence(lang, flags, options.languages)) return previous(tokens, idx, opts, env, self);
-    const fence: ArchFence = { source: token.content, flags, file: pageOf(env) };
+    const fence: ArchFence = { source: token.content, flags, file: pageOf(env), index: nextIndex(env) };
     const rendered = () => renderArchFence(fence, options);
     if (options.render) {
       const own = options.render(fence, { highlighted: () => previous(tokens, idx, opts, env, self), rendered });
