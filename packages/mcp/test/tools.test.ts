@@ -1515,6 +1515,7 @@ describe("impact tool (AF25)", () => {
       });
     const refused = await call(client, "impact", { source: WIDE, set: "X=4500" });
     expect(codes(refused)).toEqual(["E_SET_OVERRIDE"]);
+    expect(typeof refused.error).toBe("string");
     const broken = 'plan "B" {\n  room at (0,0) size 4000x\n}\n';
     const before = await call(client, "impact", { source: WIDE, against: broken });
     expect(before).toMatchObject({ ok: false, error_kind: "source", argument: "against" });
@@ -1532,7 +1533,34 @@ describe("impact tool (AF25)", () => {
     expect(out).toMatchObject({ ok: false, error_kind: "source", changed: [] });
     const broke = (out.diagnostics as { broke: Array<{ code: string }> }).broke.map((d) => d.code);
     expect(broke).toContain("E_ROOM_SIZE");
-    expect(asCli(out)).toEqual(cliImpact(bad, [], TINY).out);
+    const { unresolved, ...report } = out;
+    expect(asCli(report)).toEqual(cliImpact(bad, [], TINY).out);
+    expect(unresolved).toEqual([
+      { argument: "source", diagnostics: [expect.objectContaining({ code: "E_ROOM_SIZE" })] },
+    ]);
+  }, 30000);
+
+  it("an error both sides share, which the report counts but does not list, is named in `unresolved`", async () => {
+    const client = await connect();
+    const failing = 'plan "A" {\n  let W = 4000\n  room at (0,0) size W x 0\n}\n';
+    const out = await call(client, "impact", { source: failing, set: "W=4500" });
+    expect(out).toMatchObject({ ok: false, error_kind: "source", diagnostics: { broke: [], unchanged_count: 1 } });
+    const sides = (out.unresolved as Array<{ argument: string; diagnostics: Array<{ code: string }> }>).map((u) => [
+      u.argument,
+      u.diagnostics.map((d) => d.code),
+    ]);
+    expect(sides).toEqual([
+      ["source", ["E_ROOM_SIZE"]],
+      ["set", ["E_ROOM_SIZE"]],
+    ]);
+    // Nothing reads files here: a plan that imports does not resolve, and says why.
+    const imports = readFileSync(join(REPO, "examples", "imports.arch"), "utf8");
+    const imp = await call(client, "impact", { source: imports, against: imports });
+    expect(imp).toMatchObject({ ok: false, error_kind: "source" });
+    const codesOf = (imp.unresolved as Array<{ diagnostics: Array<{ code: string }> }>).flatMap((u) =>
+      u.diagnostics.map((d) => d.code),
+    );
+    expect(codesOf).toContain("E_IMPORT_NOT_FOUND");
   }, 30000);
 
   it("the example in its description runs: the room resized, so its lock fails", async () => {

@@ -831,7 +831,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `LockSpan` | type | `src/cli` |
 | `LockViolation` | type | none |
 | `checkLocks` | value | none |
-| `parseLockList` | value | `packages/mcp`, `src/cli`, `test` |
+| `parseLockList` | value | `src/cli`, `test` |
 
 ## `src/lsp.ts`
 
