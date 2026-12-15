@@ -85,23 +85,42 @@ describe("roof overhang — the derived ring", () => {
     expect(ringOf(plan(`${BOX}\n  roof overhang 600 wall w1`))).toEqual(ringOf(plan(`${BOX}\n  roof overhang 600`)));
   });
 
-  it("leaves a `wall` statement on the next line a wall, and reads `wall <id>` on its own line or wrapped (RM9.142)", () => {
+  it("leaves a `wall` statement after it a wall, and reads `wall <id>` on its own line or wrapped (RM9.142)", () => {
     const STUB = "wall id=stub partition thickness 100 { (4000,0) (4000,5000) }";
     const kinds = (src: string): string[] => parse(src).plan!.body.map((s) => s.kind);
     // The parse node, not `RRoof.wall`: the resolved roof names `w1` when it infers it too.
     const wallClauseOf = (src: string): string | undefined =>
       (parse(src).plan!.body.find((s) => s.kind === "roof") as { wall?: string }).wall;
-    for (const wall of [STUB, "wall partition thickness 100 { (4000,0) (4000,5000) }"]) {
-      const src = plan(`${BOX}\n  roof overhang 600\n  ${wall}`);
-      expect(kinds(src).slice(-2), wall).toEqual(["roof", "wall"]);
-      expect(codesOf(src), wall).toEqual([]);
-      expect(wallClauseOf(src), wall).toBeUndefined();
+    const walls = [
+      STUB,
+      "wall partition thickness 100 { (4000,0) (4000,5000) }",
+      "wall partition id=stub thickness 100 { (4000,0) (4000,5000) }",
+    ];
+    for (const wall of walls) {
+      for (const sep of ["\n  ", " "]) {
+        const src = plan(`${BOX}\n  roof overhang 600${sep}${wall}`);
+        const what = JSON.stringify(sep) + wall;
+        expect(kinds(src).slice(-2), what).toEqual(["roof", "wall"]);
+        expect(codesOf(src), what).toEqual([]);
+        expect(wallClauseOf(src), what).toBeUndefined();
+      }
     }
     for (const sep of [" ", "\n    "]) {
       const src = plan(`${BOX}\n  roof overhang 600${sep}wall w1\n  ${STUB}`);
       expect(kinds(src).slice(-2), JSON.stringify(sep)).toEqual(["roof", "wall"]);
       expect(codesOf(src), JSON.stringify(sep)).toEqual([]);
       expect(wallClauseOf(src), JSON.stringify(sep)).toBe("w1");
+    }
+    // The one reading that changed for a source that parsed before: `wall w1` then a call of a
+    // component named `thickness` is a `wall` statement's shape, so a wall statement (here with no body).
+    for (const sep of [" ", "\n    "]) {
+      const src = plan(`  component thickness(n) { }\n${BOX}\n  roof overhang 600${sep}wall w1 thickness(2)`);
+      expect(kinds(src).slice(-2), JSON.stringify(sep)).toEqual(["roof", "error"]);
+      expect(
+        parse(src).diagnostics.map((d) => d.message),
+        JSON.stringify(sep),
+      ).toEqual(['Expected lcurly but found "}"']);
+      expect(wallClauseOf(src), JSON.stringify(sep)).toBeUndefined();
     }
   });
 
