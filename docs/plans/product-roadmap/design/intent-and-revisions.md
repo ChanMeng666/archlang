@@ -19,6 +19,12 @@ If the move itself is mandatory and violates the clear width, report the shortfa
 - **Check the agreement too.** Run strict validation on the candidate and [compare it to the selected source](https://archlang.uk/edit-one-room). Inspect removed, weakened and broken conditions, plus refused locks and new diagnostics. A candidate may pass after a requirement disappears. A lock protects a named element within the comparison's scope. It cannot infer why the person cares about it.
 - **Hand over what the next editor needs.** Preserve editable source and the confirmed brief. [Plan JSON](https://archlang.uk/reference) reports omitted keeps on export. Do not infer the original requirements from a drawing or a successful reimport. Report what was checked and what the next person still needs to verify.
 
+## Choosing a revision in a reply
+
+Use the [conversation acceptance cases](chat-replies.md) when a person compares options,
+takes away a file or asks for one more change. The visible plan, copied input, download
+and next edit must refer to the same choice. Check that choice again after a delayed result.
+
 ## Evidence that would matter
 
 For a homeowner, count repeated explanations and manual corrections. For an integrator, count special checks the host must maintain. For a designer, measure how much geometry or reasoning the next editor has to reconstruct. Compare the time each person spends reaching an accepted revision against their normal tools, including existing CAD templates. Record missed requirements and valid alternatives rejected as well as time saved.

@@ -10,6 +10,7 @@
 
 1. 先读 `handoff.md`，确认当前位置。按 RM-D15，全部开发排期的恢复点都在这里，其他计划的 handoff 只留一行指向它（RM0.1 落地这些指针）。
    涉及 SVG 组合或改图反馈时，从 [RM-D195](rulings.md#rm-d195) 分清宿主隔离、跨版本配对与读者理解，再查 [v3 排期](v3.md#svg-work) 和 [面积读数验收](cards.md#rm9-49)。
+   对话里展示和继续改图时，看[方案选择与回退](design/chat-replies.md)和[分工](v3.md#chat-replies)。
 2. 读 §2、§4（§0、§1 已移走，见下）；约十分钟。动某张卡前，读它在 `archlang-lab/plans/product-roadmap/evidence.md` 里引用的出处。
 3. 选 `cards.md` 里依赖已完成、所在阶段已开放的第一张 `todo` 卡；同一阶段先做"线"以上的卡。卡的状态与依赖先查生成的 [`cards-index.md`](cards-index.md)，裁定查 [`rulings-index.md`](rulings-index.md)（`npm run gen:roadmap-index`）。
 4. 本计划的卡大多是**对已有卡的排序和打包**。打包卡落地时，被打包的原卡（backlog 的 `U.*`、`PS*`、`CRF*` 等）同时裁掉，不要留两份记录。
