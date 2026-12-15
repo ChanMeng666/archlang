@@ -525,7 +525,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .enum(["circulation", "headroom"])
       .optional()
       .describe(
-        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks) or `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`). SVG and png draw it; `txt` and `json` do not.",
+        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks) or `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`). The drawing shows it; `txt` and `json` do not.",
       ),
     level: z
       .number()
