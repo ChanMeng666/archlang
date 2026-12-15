@@ -51,7 +51,16 @@ function resolveCli() {
   console.log(`Installing @chanmeng666/archlang@${version}`);
   const install = spawnSync(
     "npm",
-    ["install", "--prefix", prefix, "--no-save", "--no-audit", "--no-fund", "--omit=optional", `@chanmeng666/archlang@${version}`],
+    [
+      "install",
+      "--prefix",
+      prefix,
+      "--no-save",
+      "--no-audit",
+      "--no-fund",
+      "--omit=optional",
+      `@chanmeng666/archlang@${version}`,
+    ],
     { stdio: "inherit", shell: process.platform === "win32" },
   );
   if (install.status !== 0) {
@@ -96,7 +105,9 @@ for (const file of files) {
     svgs.push(...written);
     compiled++;
     for (const d of json.diagnostics ?? []) {
-      console.log(`::warning file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`);
+      console.log(
+        `::warning file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`,
+      );
     }
     console.log(`ok  ${file} -> ${written.join(", ")}`);
     const link = run(["link", file, "--json"]);
@@ -116,7 +127,9 @@ for (const file of files) {
       const kind = d.severity === "error" ? "error" : "warning";
       console.log(`${file}:${d.line ?? "?"}:${d.col ?? "?"} ${d.severity}[${d.code}] ${d.message}`);
       if (d.fix) console.log(`  fix: ${d.fix}`);
-      console.log(`::${kind} file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`);
+      console.log(
+        `::${kind} file=${escapeProperty(file)},line=${d.line ?? 1},col=${d.col ?? 1},title=${escapeProperty(d.code)}::${escapeData(d.message)}`,
+      );
     }
   } else {
     const why = json?.error ?? (res.stderr || res.error?.message || "no output");
@@ -142,7 +155,10 @@ if (env.GITHUB_STEP_SUMMARY && summary.length > 0) {
   for (const { file, written, playground } of summary) {
     lines.push(`**${file}**`, "", "```markdown");
     for (const svg of written) {
-      const name = svg.split("/").pop().replace(/\.svg$/, "");
+      const name = svg
+        .split("/")
+        .pop()
+        .replace(/\.svg$/, "");
       lines.push(playground ? `[![${name}](${svg})](${playground})` : `![${name}](${svg})`);
     }
     lines.push("```", "");
