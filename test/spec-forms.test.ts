@@ -664,7 +664,7 @@ const POSITIVE: Snippet[] = [
   {
     keyword: "roof",
     note: "declared planes: a gable `ridge x|y` with every optional clause (`eaves`, `ceiling`, `flat`)",
-    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2600`),
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200`),
   },
   {
     keyword: "roof",

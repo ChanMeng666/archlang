@@ -5,12 +5,11 @@
  * ## What it is, and what it deliberately is not
  *
  * A roof here is ONE dashed outline on the annotation layer: the line a plan draws to say
- * "this much oversails the walls". It is drawing-only, by decision and not by omission —
- * there is no `describe()` key, no lint rule, no Plan JSON projection and no schedule row,
- * because none of those could be honest about a shape the language does not model. A plan
- * view of an overhang carries no pitch, no ridge, no fall and no gutter line, so a `roof`
- * that appeared in `describe()` would invite a reader to compute a roof area from a
- * horizontal projection. The one thing it DOES join is {@link ElementDef.bounds}, which is
+ * "this much oversails the walls". The outline is drawing-only, by decision and not by
+ * omission — there is no `describe()` key, no lint rule, no Plan JSON projection and no
+ * schedule row, because a plan view of an overhang carries no pitch, no ridge, no fall and
+ * no gutter line, so a `roof` that appeared in `describe()` would invite a reader to compute
+ * a roof area from a horizontal projection. The one thing it DOES join is {@link ElementDef.bounds}, which is
  * correct and load-bearing: an overhang is part of the drawing's extent, so the page has to
  * contain it. On a `paper` plan the auto-fit scale is still chosen on the building's outer
  * wall faces (`chooseScaleDenominator`, `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports
@@ -40,6 +39,17 @@
  * a 900 mm overhang on a 600 mm-wide light well eats the well, and the honest answer is
  * that the shape is not a simple polygon rather than a self-overlapping outline drawn
  * anyway. Both follow the `room polygon` precedent.
+ *
+ * ## Declared planes (data only)
+ *
+ * A trailing `ridge x|y` (symmetric gable) or `rise up|down|left|right` (mono-pitch), then
+ * `pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`, records `RRoof.surfaces`: each plane's
+ * rectangle, its corner heights, its datum (height and the line it is measured on) and that
+ * datum's source. It draws nothing, joins no `describe()` height and no lint rule, and moves
+ * no byte of the outline. Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
+ * otherwise, and for a pitch outside (0, 90)); `ceiling` needs the wall of the `overhang`
+ * form (`E_ROOF_CEILING`). Step meter: one step per roof that declares planes, charged after
+ * its checks; the work is the outline's own vertex pass plus at most five four-corner patches.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
@@ -233,7 +243,7 @@ function planesOf(
   overhang = 0,
 ): RRoofSurface[] | undefined {
   const sl = n.slope as RoofSlope;
-  const err = (code: string, why: string): undefined => {
+  const diag = (code: string, why: string): undefined => {
     ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span: n.span });
     return undefined;
   };
@@ -243,9 +253,9 @@ function planesOf(
   const flat = sl.flat && evaluateIn(ctx, sl.flat);
   const v = effectiveVertices(ring);
   if (!(pitch > 0 && pitch < 90))
-    return err("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
+    return diag("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
   if (v.length !== 4 || v.some((p, i) => p.x !== v[(i + 1) % 4]!.x && p.y !== v[(i + 1) % 4]!.y))
-    return err("E_ROOF_PITCH", "declares planes on an outline that is not an axis-aligned rectangle");
+    return diag("E_ROOF_PITCH", "declares planes on an outline that is not an axis-aligned rectangle");
   for (const [w, x] of [
     ["eaves", eaves],
     ["ceiling", h0],
@@ -257,7 +267,7 @@ function planesOf(
     }
   }
   if (h0 !== undefined && !wall)
-    return err("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
+    return diag("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
   chargeSteps(1);
   // Rise over run, its float noise dropped as a message drops it (15 significant digits, `fmtMessage`):
   // 45° is exactly 1, so a 45° plane's heights stay whole millimetres.
@@ -319,9 +329,9 @@ function planesOf(
     const I = inset(overhang + t);
     const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     if (h0 > eaves + s * t)
-      return err("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
+      return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
     if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
-      return err(
+      return diag(
         "E_ROOF_CEILING",
         "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
       );

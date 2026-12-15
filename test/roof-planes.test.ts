@@ -12,7 +12,7 @@
  * fmt` and Plan JSON's `dropped`; and each refusal. The corpus law is `roof-planes-byte-identity.test.ts`.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -30,6 +30,7 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { makeFrame, tp } from "../src/frame.js";
 import type { Point } from "../src/ast.js";
 import { allStoreysDiagnosticsPayload, type CompilerApi } from "./helpers/byte-identity-payload.js";
+import { exampleNames } from "./helpers/corpus.js";
 
 const API: CompilerApi = { compile, describe: describePlan, lint };
 const FIX = "test/fixtures/roof-planes";
@@ -62,9 +63,7 @@ describe("roof planes draw nothing and move neither describe() nor lint()", () =
 
   it("every shipped example's roof, given planes (a ceiling where it has walls), draws and reads as before", () => {
     let exercised = 0;
-    for (const f of readdirSync("examples")
-      .filter((n) => n.endsWith(".arch"))
-      .sort()) {
+    for (const f of exampleNames()) {
       const raw = readFileSync(join("examples", f), "utf8");
       if (!/^\s*roof\b/m.test(raw)) continue;
       const world = makeNodeWorld("examples");
