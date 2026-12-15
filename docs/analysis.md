@@ -1267,6 +1267,54 @@ and the 2h + a rule, which needs a code's figures, stay with downstream checks s
 archlang describe house.arch --facts stairs --json --select stairs
 ```
 
+## Headroom — floor by clear height under a sloped ceiling
+
+`describe(src, { facts: ["headroom"] })` — `archlang describe attic.arch --facts headroom --json` —
+adds `headroom`: per storey (the top-level object is the lowest storey's, and each `levels[]` entry
+carries its own), every room in source order measured under the declared roof lining of that storey
+(`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
+[language reference](language-reference.md)). Opt-in like `stairs`; without `--facts` the key is
+absent and every other byte of the summary is unchanged. It draws nothing. Like every storey fact it
+is absent from a plan that does not resolve (any error).
+
+The clear height at a point is the lining's height there, vertical and above the storey's own
+finished floor, so a `datum` moves none of it. Where a storey stands above, it is never more than
+the storey's `clear_height` under that slab, the figure `heights` reports: the lining is read
+capped flat there, and a cap at exactly a threshold is in the upper band like any flat ceiling. The thresholds are 1.00 m and 2.00 m
+(`thresholds_mm: [1000, 2000]`), and a point at exactly a threshold is in the upper band. The floor
+is measured between finished faces: the room's shape clipped to the lining (which stops at the
+bearing walls' inner faces), less every wall's band and every `void` of the storey, overlaps taken
+once. So two rooms either side of a 100 mm partition each lose 50 mm along it, and a room's
+`floor_m2` plus its `uncovered_m2` is its `net_area_m2` less any void in it. Areas are horizontal and
+exact (no sampling), summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
+own, so the three printed bands can miss the printed `floor_m2` by 0.01 m²; a reader that totals or
+weights them (a schedule, a counted area) works from the unrounded figures, not from these.
+
+| Key | Holds |
+|-----|-------|
+| `id` | the room's id |
+| `floor_m2` | the covered floor between finished faces |
+| `bands` | `from_2_m2`, `from_1_to_2_m2` and `under_1_m2`, which sum to `floor_m2` before rounding |
+| `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why (`no-lining`); present only when it rounds to at least 0.01 m² |
+| `lines[]` | each boundary between two different bands: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
+| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+
+A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
+whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
+own edge, a wall, a void and a seam between patches of one band carry none, so a ridge at exactly
+2.00 m draws no line and a room wholly under a collar at 2.00 m has none. A room with no lining is
+never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling design (45° from a
+0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
+raising the lining 0.50 m gives 16, 8 and 0 m².
+
+The work is counted on the evaluator's step meter before it runs, one meter per storey, so no
+storey's figures depend on another's; past the budget the room in progress and every later room of
+that storey read `budget`, in source order.
+
+```bash
+archlang describe attic.arch --facts headroom --json --select headroom
+```
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
