@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
+  storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
+  digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now
+  accepts the minus sign, and a test builds a plan with `level -1`.
+
 ## [0.12.0] - 2026-12-13
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
