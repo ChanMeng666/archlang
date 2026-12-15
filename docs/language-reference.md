@@ -2876,9 +2876,9 @@ plane declared on an outline that is not an axis-aligned rectangle, or with a pi
 0–90°, is [`E_ROOF_PITCH`](error-codes.md#e_roof_pitch). A `ceiling` on a `polygon` roof, a
 kneewall above the roof plane, or a `flat` outside the lining is
 [`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). An `eaves`, `ceiling` or `flat` of 0 or less or
-over 100 m, or a pitch that carries the roof above 100 m, is
-[`E_HEIGHT_RANGE`](error-codes.md#e_height_range). A plane may run below the floor at the edge
-of a long overhang under a steep pitch: that height stands as derived, and is not refused.
+over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range) at its own clause, and so is a
+derived plane height outside ±100 m (above it under a steep pitch over a wide span, below it at the
+edge of a long overhang), at the `pitch`. A plane may still run below the floor within that bound.
 
 ```arch
 plan "Gable room" {

@@ -256,8 +256,20 @@ export const EXPRESSION_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   sill: "sill 900",
 };
 
-/** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES}. */
+/**
+ * `roof`'s plane clauses, each with an example of its own. `isClause` (`src/elements/roof.ts`) leaves a
+ * word followed by `(` to be a statement, so `eaves (2400)` reads as a call of a component of that name.
+ */
+export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
+  eaves: "eaves 2400",
+  ceiling: "ceiling 2100",
+  flat: "flat 2400",
+};
+
+/** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES} or {@link ROOF_CLAUSE_EXAMPLES}. */
 export function clauseWordCallHint(name: string): string | undefined {
+  if (Object.hasOwn(ROOF_CLAUSE_EXAMPLES, name))
+    return `\`${name}\` is also a roof clause: written with its value in parentheses it reads as a call. Write the value without them (\`${ROOF_CLAUSE_EXAMPLES[name]}\`), on the roof's line`;
   if (!Object.hasOwn(EXPRESSION_CLAUSE_EXAMPLES, name)) return undefined;
   return `\`${name}\` is also a clause word: written out of a statement's old clause order with its value in parentheses, it reads as a call. Write the value without them (\`${EXPRESSION_CLAUSE_EXAMPLES[name]}\`)`;
 }
