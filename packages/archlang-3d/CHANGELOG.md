@@ -4,6 +4,26 @@
 
 ### Added
 
+- A floor void's railing is built (card RM9.134). The Scene3D carries, per storey, each railed
+  void's own outline and railed edges as the core resolves them (`Level.voidRails`: the snapped
+  ring, or the rectangle's corners with `top`, `right`, `bottom`, `left` as edges 0 to 3; absent
+  when no void is railed, so no other plan's Scene3D, Mesh3D or GLB moves). On each railed edge the
+  balcony's railing stands on the hole's side, where the core draws it, 1100 mm over the floor
+  finish: a post on each post tick the core draws, one post where two railed edges meet (short of a
+  convex corner, past a reflex one; an edge no longer than a post builds nothing and its neighbours
+  end clear of it). Where a stair climbing through the void already stands in the railing's room
+  (its balustrade, newels, stringers or treads rising past the floor along a railed edge), the
+  railing leaves out its posts, balusters and lower rail over that stretch, each post run ending with
+  a post clear of the stair, and keeps its top rail, broken only where a stair solid stands in the
+  top rail's own room (none does in the shipped plans). Each stretch is ledgered
+  `void-rail-trimmed-at-stair` (`rail_trimmed(<edge>)`: the stair, from/to in mm along the edge,
+  `omitted`, and `top_rail` `kept`, or `broken` with `top_rail_broken`). It is a `fence`-kind node
+  keyed to its void,
+  `L<n>/fence:<id>:rail`, with `extras.style` `void` and `extras.edges`, in the balcony railing's
+  material (the GLB's `fence:void`). Height, profile and colour are ledgered
+  `void-rail-height-default`, `void-rail-profile-default` and `void-rail-colour-default`. New
+  exports: `voidRailPieces`, `extentInBox`; new types `VoidRail`, `VoidRailBand`. The docs site no longer says the void's railing is
+  not built.
 - A balcony's railing is built (backlog VA.2). Along each side the core rails (`rail`, derived or
   authored) it stands on the slab's top: posts where the core draws its post ticks (a nominal
   1200 mm, 2 to 24 divisions, one post where two railed sides meet), a handrail and a bottom rail,

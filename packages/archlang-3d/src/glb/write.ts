@@ -82,7 +82,7 @@ function bodyMaterial(name: string, n: MeshNode): SlotMaterial {
   if (n.kind === "outdoor" || n.kind === "fence") {
     const own =
       n.kind === "fence"
-        ? n.extras.style === "balcony"
+        ? n.extras.style === "balcony" || n.extras.style === "void"
           ? BALCONY_RAIL_PALETTE
           : FENCE_PALETTE[String(n.extras.style) as keyof typeof FENCE_PALETTE]
         : GROUND_SPLITS[String(n.extras.surface) as keyof typeof GROUND_SPLITS];

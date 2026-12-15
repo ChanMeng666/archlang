@@ -186,6 +186,20 @@ export interface Stair {
   landings?: StairLanding[];
 }
 
+/**
+ * A floor void's railing as the core resolves it: the void's outline in the core's edge order and
+ * the edges it rails. The rectangle's outline is its top-left, top-right, bottom-right and
+ * bottom-left corners, so its `top`, `right`, `bottom` and `left` are edges 0 to 3; the ring is the
+ * one written (snapped), edge `n` from point `n` to point `n + 1`.
+ */
+export interface VoidRail {
+  id: string;
+  source: Source;
+  ring: Ring3;
+  /** The railed edges, ascending, none repeated. */
+  edges: number[];
+}
+
 export interface Outdoor {
   id: string;
   source: Source;
@@ -231,6 +245,11 @@ export interface Level {
   furniture: Furniture[];
   stairs: Stair[];
   voids: Box[];
+  /**
+   * The railings the plan draws round its floor voids (`void … rail`, card RM9.134): one per void
+   * with a railed edge, in the core's order. Absent when no void of the storey is railed.
+   */
+  voidRails?: VoidRail[];
   columns: Box[];
   outdoor: Outdoor[];
   fences: Fence[];
