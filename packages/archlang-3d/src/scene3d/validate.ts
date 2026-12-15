@@ -161,7 +161,11 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
 
 const level = object(
   { level: integer, elevation: integer, storeyHeight: integer, footprint: array(ring), ...LEVEL_COLLECTIONS },
-  { name: string, demolished: array(wall) },
+  {
+    name: string,
+    demolished: array(wall),
+    voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
+  },
 );
 
 const scene = object({
@@ -186,7 +190,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>
       (Array.isArray(lv[k]) ? (lv[k] as unknown[]) : []).map((e) => (isObj(e) ? String(e.id) : ""));
-    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished"]) {
+    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished", "voidRails"]) {
       const seen = new Set<string>();
       ids(k).forEach((x, i) => {
         if (seen.has(x)) fail(out, `/levels/${li}/${k}/${i}/id`, `duplicates id "${x}" in ${k}`);
@@ -206,6 +210,19 @@ function references(v: Obj, out: ValidationIssue[]): void {
     (Array.isArray(lv.demolished) ? lv.demolished : []).forEach((w, i) => {
       if (isObj(w) && Array.isArray(w.cuts) && w.cuts.length > 0)
         fail(out, `/levels/${li}/demolished/${i}/cuts`, "a demolished wall hosts nothing");
+    });
+    // A railed edge is one of its ring's, named once, in ascending order (card RM9.134).
+    (Array.isArray(lv.voidRails) ? lv.voidRails : []).forEach((r, i) => {
+      if (!isObj(r) || !Array.isArray(r.ring) || !Array.isArray(r.edges)) return;
+      const n = r.ring.length;
+      const edges: unknown[] = r.edges;
+      edges.forEach((k, j) => {
+        const prev = j > 0 ? edges[j - 1] : undefined;
+        if (typeof k === "number" && (k < 0 || k >= n))
+          fail(out, `/levels/${li}/voidRails/${i}/edges/${j}`, `names no edge of a ${n}-point ring (${k})`);
+        else if (typeof k === "number" && typeof prev === "number" && k <= prev)
+          fail(out, `/levels/${li}/voidRails/${i}/edges/${j}`, "edges are ascending, each named once");
+      });
     });
     (Array.isArray(lv.walls) ? lv.walls : []).forEach((w, i) => {
       if (!isObj(w) || !Array.isArray(w.cuts)) return;
