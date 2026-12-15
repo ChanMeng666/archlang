@@ -149,6 +149,8 @@ function rig(
     digest?: boolean;
     holdLint?: boolean;
     tools?: boolean;
+    /** Lint fails: the call is rejected (a timeout, a 429), or answers `isError`. */
+    lint?: "reject" | "isError";
   } = {},
 ): Rig {
   const dom = new JSDOM(`<!doctype html><body>${BODY}</body>`);
@@ -166,6 +168,8 @@ function rig(
     {
       canCallTools: () => o.tools !== false,
       async callServerTool(p) {
+        if (o.lint === "reject") throw new Error("429");
+        if (o.lint === "isError") return { isError: true, content: [{ type: "text", text: "rate limited" }] };
         const result = call(p.name, p.arguments);
         if (o.holdLint) await new Promise<void>((r) => lintGates.push(r));
         return result;
@@ -343,10 +347,10 @@ describe("a request is not a save", () => {
     expect((r.el("save-svg") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("a refusal and a rejected request say nothing was saved, and leave the text to save by hand", async () => {
+  it("a refusal and a rejected request say nothing false, and leave the text to save by hand", async () => {
     for (const [answer, words] of [
       ["refuse", /did not download .* \(refused or cancelled\)\. Nothing was saved by this viewer\./],
-      ["reject", /could not take the download request for .*\. Nothing was saved\./],
+      ["reject", /No answer from the host for .*; it may or may not have been saved\./],
     ] as const) {
       const r = rig({ answer });
       const p = await show(r, { source: CLEAN });
@@ -555,7 +559,7 @@ describe("draft state and the findings", () => {
     const done = r.page.result(res);
     await settle();
     expect(r.names().svg).toMatch(/-draft\.svg$/);
-    expect(r.el("save-help").textContent).toMatch(/findings are not final/);
+    expect(r.el("save-help").textContent).toMatch(/has not confirmed the findings are empty/);
     await r.click("save-svg");
     const sent = r.file(0).name;
     expect(sent).toMatch(/-draft\.svg$/);
@@ -567,15 +571,45 @@ describe("draft state and the findings", () => {
     expect(r.file(0).name).toBe(sent);
   });
 
-  it("a host that cannot call tools lists the compile diagnostics, and the draft mark follows those", async () => {
+  it("a host that cannot call tools lists the compile diagnostics, and every file is a draft, lint having not answered", async () => {
     const clean = rig({ tools: false });
     await show(clean, { source: CLEAN });
     expect(clean.el("findings-title").textContent).toBe("Compile diagnostics");
-    expect(clean.names().svg).not.toMatch(/draft/);
+    // Lint could not run, so even a clean compile is not proven clean: a draft.
+    expect(clean.names().svg).toMatch(/-draft\.svg$/);
     const warned = rig({ tools: false });
     await show(warned, { source: OVERLAP });
     expect(warned.el("findings-list").textContent).toContain("W_ROOM_OVERLAP");
     expect(warned.names().svg).toMatch(/-draft\.svg$/);
+  });
+});
+
+describe("a file is final only when lint answered and found nothing", () => {
+  it("a rejected lint call and an isError lint answer name the files draft, the findings stay compile-only", async () => {
+    for (const lint of ["reject", "isError"] as const) {
+      const r = rig({ lint });
+      await show(r, { source: CLEAN });
+      expect(r.el("findings-title").textContent, lint).toBe("Compile diagnostics (lint unavailable)");
+      expect(r.names().svg, lint).toMatch(/-draft\.svg$/);
+      expect(r.names().arch, lint).toMatch(/-draft\.arch$/);
+    }
+  });
+
+  it("a lint that answers with nothing keeps the files final", async () => {
+    const r = rig();
+    await show(r, { source: CLEAN });
+    expect(r.names().svg).not.toMatch(/draft/);
+    expect(r.names().arch).not.toMatch(/draft/);
+  });
+
+  it("a result that does not pair offers no original", async () => {
+    const r = rig();
+    const res = await compileCall({ source: CLEAN });
+    r.page.input({ source: CLEAN_B });
+    await r.page.result(res);
+    await settle();
+    expect(r.el("arch-row").hidden).toBe(true);
+    expect(r.names().arch).toBeUndefined();
   });
 });
 
@@ -620,9 +654,9 @@ describe("failures leave no drawing to take", () => {
   it("without Web Crypto the drawing is offered with no hash in its name, and no original is", async () => {
     const r = rig({ digest: false });
     const p = await show(r, { source: CLEAN });
-    expect(r.names()).toEqual({ svg: "archlang-plan.svg", arch: undefined });
+    expect(r.names()).toEqual({ svg: "archlang-plan-draft.svg", arch: undefined });
     await r.click("save-svg");
-    expect(r.file(0)).toEqual({ name: "archlang-plan.svg", mime: "image/svg+xml", text: p.output });
+    expect(r.file(0)).toEqual({ name: "archlang-plan-draft.svg", mime: "image/svg+xml", text: p.output });
   });
 });
 
@@ -656,7 +690,8 @@ describe("the compiler's drawings, as the file check reads them", () => {
     expect(check(`${base}<script>1</script><rect/></svg>`)).toBe(false);
     expect(check(`${base}<rect onclick="1" width="5"/></svg>`)).toBe(false);
     expect(check(`${base}<a href="javascript:1"><rect/></a></svg>`)).toBe(false);
-    expect(check(` ${base}<rect/></svg>`)).toBe(false);
+    // Leading whitespace is trimmed before the page draws it, so the check does the same.
+    expect(check(` ${base}<rect/></svg>`)).toBe(true);
     expect(check(`${base}<rect/>`)).toBe(false);
   });
 });

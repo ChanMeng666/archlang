@@ -90,18 +90,18 @@
       <section id="save" hidden>
         <h2>Save</h2>
         <div class="save-row" id="svg-row" hidden>
-          <button type="button" id="save-svg">Download SVG</button>
+          <button type="button" id="save-svg" aria-describedby="svg-name">Download SVG</button>
           <span class="code" id="svg-name"></span>
         </div>
         <div class="save-row" id="arch-row" hidden>
-          <button type="button" id="save-arch">Download .arch original</button>
+          <button type="button" id="save-arch" aria-describedby="arch-name">Download .arch original</button>
           <span class="code" id="arch-name"></span>
         </div>
         <p id="save-help" hidden></p>
-        <ul id="save-log" role="status"></ul>
+        <div role="status"><ul id="save-log"></ul></div>
         <details id="manual" hidden>
           <summary id="manual-title"></summary>
-          <pre id="manual-text"></pre>
+          <pre id="manual-text" tabindex="0"></pre>
         </details>
       </section>
       <pre id="fallback" hidden></pre>

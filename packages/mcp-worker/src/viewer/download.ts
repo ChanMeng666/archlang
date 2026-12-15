@@ -54,8 +54,9 @@ export function fileName(kind: FileKind, o: { hash?: string; level?: number; dra
  * on show. `svgElement` adds a `width` and a `height` to a sizeless root; those are not counted.
  */
 export function keepsEverything(text: string, shown: Element, parser: DOMParser): boolean {
-  if (!text.startsWith("<svg")) return false;
-  const doc = parser.parseFromString(text, "image/svg+xml");
+  const body = text.trimStart(); // as the page does before it draws
+  if (!body.startsWith("<svg")) return false;
+  const doc = parser.parseFromString(body, "image/svg+xml");
   const root = doc.documentElement;
   if (root.nodeName !== "svg" || doc.getElementsByTagName("parsererror").length > 0) return false;
   const tally = (r: Element) => {

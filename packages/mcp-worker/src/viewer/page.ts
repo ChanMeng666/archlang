@@ -45,6 +45,7 @@ interface CompilePayload {
 /** A tool result as the host sends it (MCP `CallToolResult`, the parts read here). */
 export interface ToolResultLike {
   content?: Array<{ type: string; text?: string }>;
+  isError?: boolean;
 }
 
 /** What the page needs from the MCP App host. */
@@ -157,10 +158,10 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // rendering
   // -------------------------------------------------------------------------
 
-  function listDiagnostics(title: string, ds: DiagnosticJson[]): void {
+  function listDiagnostics(title: string, ds: DiagnosticJson[], final = false): void {
     findingsTitle.textContent = title;
     findingsList.replaceChildren();
-    findingsKnown = true;
+    findingsKnown = final;
     unresolved = ds.length;
     refreshSave();
     if (ds.length === 0) {
@@ -220,6 +221,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   }
 
   async function showLint(input: CallInput | undefined, compileDiagnostics: DiagnosticJson[], at: number) {
+    // `final` only when lint itself answered without `isError`: anything else leaves the findings unproven.
     if (!input || !host.canCallTools()) {
       listDiagnostics("Compile diagnostics", compileDiagnostics);
       return;
@@ -227,9 +229,13 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     try {
       const r = await host.callServerTool({ name: "lint", arguments: { source: input.text } });
       if (at !== display) return; // the page shows something else now
+      if (r.isError) {
+        listDiagnostics("Compile diagnostics (lint unavailable)", compileDiagnostics);
+        return;
+      }
       const text = (r.content ?? []).find((c) => c.type === "text") as { text?: string } | undefined;
       const lint = JSON.parse(text?.text ?? "{}") as { diagnostics?: DiagnosticJson[] };
-      listDiagnostics("Lint findings", [...compileDiagnostics, ...(lint.diagnostics ?? [])]);
+      listDiagnostics("Lint findings", [...compileDiagnostics, ...(lint.diagnostics ?? [])], true);
     } catch {
       if (at !== display) return;
       listDiagnostics("Compile diagnostics (lint unavailable)", compileDiagnostics);
@@ -383,7 +389,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
         "This host gives the viewer no file save. The button shows the file's text, selected: paste it into a file with the name shown.",
       );
     if (offered) {
-      if (!findingsKnown) help.push("The findings are not final, so the files are named draft.");
+      if (!findingsKnown) help.push("Lint has not confirmed the findings are empty, so the files are named draft.");
       else if (unresolved > 0)
         help.push(
           `${unresolved} finding${unresolved === 1 ? " is" : "s are"} listed above, so the files are named draft.`,
@@ -448,7 +454,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       }
     } catch {
       failed = true;
-      base = `The host could not take the download request for ${f.name}. Nothing was saved.`;
+      base = `No answer from the host for ${f.name}; it may or may not have been saved. The file's text is shown below to save by hand.`;
     }
     inflight.delete(key);
     line.pending = false;
