@@ -74,7 +74,7 @@ docs: { remarkPlugins: [[remarkArch, { compile, as: "image" }]] },
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `compile` | none | `compile` from `@chanmeng666/archlang`. Needed unless `output` is `"element"`. |
-| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as its text, for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
+| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as the text of a `<pre>` in it (whitespace kept, also through Vue), for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
 | `onError` | `"show"` | A plan with errors: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |

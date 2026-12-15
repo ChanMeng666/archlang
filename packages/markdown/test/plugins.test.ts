@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile, offsetToLineCol } from "@chanmeng666/archlang";
+import { compile as compileSsr } from "@vue/compiler-ssr";
 import { build } from "esbuild";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
@@ -66,12 +67,16 @@ describe("archMarkdownIt", () => {
     expect(() => strict.render(fence("arch", BROKEN), { relativePath: "guide/plans.md" })).toThrow(/guide\/plans\.md/);
   });
 
-  it("writes an <arch-plan> element without compiling, its text read back unchanged", () => {
-    const tricky = `${PLAN}# </script> <!--<script> & {{ vue }} stay text\n`;
+  it("writes an <arch-plan> element without compiling, its text read back unchanged, through Vue too", () => {
+    const tricky = `${PLAN}# </script> <!--<script> & {{ vue }}  stay   text\nplan "x" # a comment\n`;
     const html = new MarkdownIt().use(archMarkdownIt, { output: "element" }).render(fence("arch", tricky));
-    const m = /^<arch-plan class="arch-plan" v-pre>\n([^<]*)<\/arch-plan>\n$/.exec(html);
+    const m = /^<arch-plan class="arch-plan" v-pre><pre>\n([^<]*)<\/pre><\/arch-plan>\n$/.exec(html);
     expect(m).not.toBeNull();
     expect(unescapeText(m?.[1] ?? "")).toBe(tricky);
+    // VitePress compiles each page as a Vue template: whitespace and the text must survive it.
+    const code = compileSsr(html, { isCustomElement: (tag) => tag === "arch-plan" }).code;
+    const pre = /<pre>([^<]*)<\/pre>/.exec(code)?.[1] ?? "";
+    expect(unescapeText(pre.replace(/&quot;/g, '"'))).toBe(tricky);
   });
 
   it("hands a render hook the fence and markdown-it's own output", () => {

@@ -141,9 +141,11 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
 export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {}): string {
   const cls = escapeHtml(options.className ?? "arch-plan");
   if (options.output === "element") {
-    // Escaped text, not a <script> child: Vue (VitePress) drops a <script> in a page template, and
-    // the HTML parser gives `textContent` back unescaped. `v-pre` keeps Vue off `{{ }}` in it.
-    return `<arch-plan class="${cls}" v-pre>\n${escapeText(fence.source)}</arch-plan>\n`;
+    // Escaped text in a <pre>, not a <script> child: Vue (VitePress) drops a <script> in a page
+    // template, condenses whitespace everywhere but in <pre> (a `#` comment runs to the end of its
+    // line), and `v-pre` keeps it off `{{ }}`. The element reads the text back as `textContent`;
+    // the newline after <pre> is dropped by both the HTML parser and Vue.
+    return `<arch-plan class="${cls}" v-pre><pre>\n${escapeText(fence.source)}</pre></arch-plan>\n`;
   }
   if (!options.compile) {
     throw new TypeError(
