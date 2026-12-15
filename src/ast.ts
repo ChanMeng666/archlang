@@ -894,10 +894,16 @@ export interface RoofSlope {
   /** Height of the plane at its support line (an outer wall face, or a `polygon`'s own edge),
    *  mm above this storey's finished floor. Absent = the storey height. */
   eaves?: Expr;
+  /** The `eaves` clause, word to value, for its `E_HEIGHT_RANGE`. */
+  eavesSpan?: Span;
   /** The finished ceiling: its height at the inner face of the bearing wall (the kneewall), mm. */
   ceiling?: Expr;
+  /** The `ceiling` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  ceilingSpan?: Span;
   /** A flat collar ceiling cutting the lining at this height, mm. Only after `ceiling`. */
   flat?: Expr;
+  /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  flatSpan?: Span;
 }
 
 /**
