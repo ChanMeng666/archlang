@@ -10,6 +10,7 @@
  */
 import { App } from "@modelcontextprotocol/ext-apps";
 import { svgElement } from "./svg-element.js";
+import { createView } from "./view.js";
 
 interface DiagnosticJson {
   code?: string;
@@ -38,75 +39,7 @@ const fallback = $("fallback");
 
 let lastSource: string | undefined;
 
-// ---------------------------------------------------------------------------
-// pan and zoom
-// ---------------------------------------------------------------------------
-
-const view = { scale: 1, x: 0, y: 0 };
-const apply = () => {
-  canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
-};
-// Drawings are in millimetres (a 10 m plan is 10,000 units), so the floor is far below 1.
-const clamp = (v: number) => Math.min(40, Math.max(0.0005, v));
-
-function zoomAt(px: number, py: number, factor: number): void {
-  const next = clamp(view.scale * factor);
-  view.x = px - (px - view.x) * (next / view.scale);
-  view.y = py - (py - view.y) * (next / view.scale);
-  view.scale = next;
-  apply();
-}
-
-function fit(): void {
-  const svg = canvas.querySelector("svg");
-  if (!svg) return;
-  const w = svg.width.baseVal.value || svg.getBoundingClientRect().width / view.scale || 1;
-  const h = svg.height.baseVal.value || svg.getBoundingClientRect().height / view.scale || 1;
-  const sw = stage.clientWidth;
-  const sh = stage.clientHeight;
-  view.scale = clamp(Math.min(sw / w, sh / h) * 0.95);
-  view.x = (sw - w * view.scale) / 2;
-  view.y = (sh - h * view.scale) / 2;
-  apply();
-}
-
-stage.addEventListener(
-  "wheel",
-  (e) => {
-    e.preventDefault();
-    const r = stage.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
-  },
-  { passive: false },
-);
-let drag: { id: number; x: number; y: number } | undefined;
-stage.addEventListener("pointerdown", (e) => {
-  if ((e.target as HTMLElement).closest("button")) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  stage.setPointerCapture(e.pointerId);
-});
-stage.addEventListener("pointermove", (e) => {
-  if (!drag || drag.id !== e.pointerId) return;
-  view.x += e.clientX - drag.x;
-  view.y += e.clientY - drag.y;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  apply();
-});
-const endDrag = () => {
-  drag = undefined;
-};
-stage.addEventListener("pointerup", endDrag);
-stage.addEventListener("pointercancel", endDrag);
-const centre = () => [stage.clientWidth / 2, stage.clientHeight / 2] as const;
-$("zoom-in").addEventListener("click", () => zoomAt(...centre(), 1.25));
-$("zoom-out").addEventListener("click", () => zoomAt(...centre(), 0.8));
-$("fit").addEventListener("click", fit);
-stage.tabIndex = 0;
-stage.addEventListener("keydown", (e) => {
-  if (e.key === "+" || e.key === "=") zoomAt(...centre(), 1.25);
-  else if (e.key === "-") zoomAt(...centre(), 0.8);
-  else if (e.key === "0") fit();
-});
+const view = createView({ stage, canvas });
 
 // ---------------------------------------------------------------------------
 // rendering
@@ -178,10 +111,8 @@ async function render(app: App, result: { content?: Array<{ type: string; text?:
     return;
   }
   fallback.hidden = true;
-  canvas.replaceChildren(el);
-  stage.hidden = false;
+  view.show(el);
   status.textContent = "Drag to pan, scroll or +/− to zoom, Fit to reset.";
-  fit();
   await showLint(app, payload.diagnostics ?? []);
 }
 

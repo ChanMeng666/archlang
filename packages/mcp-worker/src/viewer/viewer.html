@@ -30,8 +30,11 @@
         background: #fff;
         touch-action: none;
         cursor: grab;
+        -webkit-user-select: none;
+        user-select: none;
       }
       #stage:active { cursor: grabbing; }
+      #stage[data-text="on"] { cursor: text; -webkit-user-select: text; user-select: text; touch-action: auto; }
       #canvas { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
       #canvas svg { display: block; }
       .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
@@ -57,6 +60,7 @@
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
           <button type="button" id="fit" aria-label="Fit to view">Fit</button>
+          <button type="button" id="text" aria-label="Select text on the drawing" aria-pressed="false">Text</button>
         </div>
       </div>
       <section id="findings" hidden>
