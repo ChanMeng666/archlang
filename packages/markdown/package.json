@@ -1,0 +1,70 @@
+{
+  "name": "@chanmeng666/archlang-markdown",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Render ```arch fenced code blocks to inline SVG floor plans at build time: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus).",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "markdown-it",
+    "remark",
+    "vitepress",
+    "astro",
+    "docusaurus",
+    "svg"
+  ],
+  "license": "MIT",
+  "author": "Chan Meng <chanmeng.dev@gmail.com>",
+  "homepage": "https://archlang.uk/embed",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChanMeng666/archlang.git",
+    "directory": "packages/markdown"
+  },
+  "bugs": {
+    "url": "https://github.com/ChanMeng666/archlang/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./markdown-it": {
+      "types": "./dist/markdown-it.d.ts",
+      "import": "./dist/markdown-it.js"
+    },
+    "./remark": {
+      "types": "./dist/remark.d.ts",
+      "import": "./dist/remark.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@chanmeng666/archlang": ">=1.42.1"
+  },
+  "peerDependenciesMeta": {
+    "@chanmeng666/archlang": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@vue/compiler-ssr": "^3.5.44",
+    "esbuild": "^0.28.2",
+    "markdown-it": "^14.1.0",
+    "typescript": "^5.7.2"
+  }
+}

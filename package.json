@@ -87,7 +87,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "typecheck:dev": "tsc -p tsconfig.dev.json --noEmit",
-    "typecheck:all": "npm run typecheck:dev && npm -w playground run typecheck && npm -w docs-site run typecheck && npm -w packages/mcp run typecheck && npm -w packages/mcp-worker run typecheck && npm -w packages/web-component run typecheck && npm -w packages/archlang-3d run typecheck && npm -w editors/vscode run typecheck",
+    "typecheck:all": "npm run typecheck:dev && npm -w playground run typecheck && npm -w docs-site run typecheck && npm -w packages/mcp run typecheck && npm -w packages/mcp-worker run typecheck && npm -w packages/web-component run typecheck && npm -w packages/markdown run typecheck && npm -w packages/archlang-3d run typecheck && npm -w editors/vscode run typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
