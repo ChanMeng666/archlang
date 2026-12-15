@@ -779,6 +779,43 @@ suite("clause order: a word that begins a statement stays one", () => {
     }
   });
 
+  // RM9.142: an opening whose last clause is `width` has `wall` next in the old order, and the old
+  // reading took a `wall` statement on the next line as that clause (`E_PARSE … found "="`).
+  const LAST_WIDTH: [string, string][] = [
+    ["door", "door at (2000,0) width 900"],
+    ["window", "window at (2000,0) width 1200"],
+    ["opening", "opening at (2000,0) width 900"],
+  ];
+  const WALL_STATEMENTS = [
+    "wall id=stub partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition id=stub thickness 100 { (2000,0) (2000,4000) }",
+  ];
+
+  it("a `wall` statement after an opening ending in `width` stays a wall (RM9.142)", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      for (const wall of WALL_STATEMENTS) {
+        const src = plan(`${opening}\n  ${wall}`);
+        expect(kinds(src).slice(-2), `${opening} / ${wall}`).toEqual([kind, "wall"]);
+        expect(parseErrors(src), `${opening} / ${wall}`).toEqual([]);
+        const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+        expect(node.wall, `${opening} / ${wall}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("the `wall` clause on the opening's own line, or wrapped onto a line of its own, is still the clause", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      for (const sep of [" ", "\n    "]) {
+        const src = plan(`${opening}${sep}wall exterior\n  ${WALL_STATEMENTS[0]}`);
+        expect(kinds(src).slice(-2), JSON.stringify(sep) + opening).toEqual([kind, "wall"]);
+        expect(parseErrors(src), JSON.stringify(sep) + opening).toEqual([]);
+        const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+        expect(node.wall, JSON.stringify(sep) + opening).toBe("exterior");
+      }
+    }
+  });
+
   it("a clause word called as a component gets a hint saying why, with its own example", () => {
     const hintOf = (body: string) =>
       compile(plan(body)).diagnostics.find((x) => x.code === "E_UNKNOWN_COMPONENT")?.hints;

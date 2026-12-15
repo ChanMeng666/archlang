@@ -230,25 +230,40 @@ export function parseAttachTarget(
  * then (past any `id=<name>`) a `thickness` that no `=` follows. Anything else is the clause, and
  * the words after it stay what they were (`wall w1` then `id = 2` or `thickness = 3` on the next
  * line: an assignment, which a `wall` statement could never have read). No name after the word
- * reads as a statement too, since the clause would need one.
+ * reads as a statement too, since the clause would need one. On a line of its own the word is
+ * the clause only where it cannot begin that statement, in the old order too (RM9.142): a
+ * `window … width 1200` then `wall id=stub …` on the next line is a window and a wall.
  */
 export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => void): TailClause {
-  const idAt = (o: number): boolean =>
-    ctx.isKeyword("id", o) && ctx.peek(o + 1).type === "equals" && ctx.peek(o + 2).type === "ident";
   return {
     word: "wall",
     rank,
-    startsStatement: () => {
-      if (ctx.peek(1).type !== "ident" || idAt(1)) return true;
-      const t = idAt(2) ? 5 : 2;
-      return ctx.isKeyword("thickness", t) && ctx.peek(t + 1).type !== "equals";
-    },
+    at: () => wallClauseAt(ctx),
+    startsStatement: () => wallStatementAt(ctx),
     read(keep) {
       ctx.next();
       const ref = ctx.eatIdent().value;
       if (keep) set(ref);
     },
   };
+}
+
+/** The word `wall` at the cursor begins a `wall` statement's shape (see {@link wallClause}). */
+function wallStatementAt(ctx: ParseCtx): boolean {
+  const idAt = (o: number): boolean =>
+    ctx.isKeyword("id", o) && ctx.peek(o + 1).type === "equals" && ctx.peek(o + 2).type === "ident";
+  if (ctx.peek(1).type !== "ident" || idAt(1)) return true;
+  const t = idAt(2) ? 5 : 2;
+  return ctx.isKeyword("thickness", t) && ctx.peek(t + 1).type !== "equals";
+}
+
+/**
+ * An optional `wall <name>` clause starts at the cursor (an opening's, a `roof`'s): the word, on
+ * the line of the token before it or, on a line of its own, where no `wall` statement can begin
+ * (RM9.142). The word is looked for first, as it always was, so a parse error's `expected` keeps it.
+ */
+export function wallClauseAt(ctx: ParseCtx): boolean {
+  return ctx.isKeyword("wall") && (ctx.peek().line === ctx.peek(-1).line || !wallStatementAt(ctx));
 }
 
 /**

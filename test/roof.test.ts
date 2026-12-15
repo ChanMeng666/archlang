@@ -85,6 +85,26 @@ describe("roof overhang — the derived ring", () => {
     expect(ringOf(plan(`${BOX}\n  roof overhang 600 wall w1`))).toEqual(ringOf(plan(`${BOX}\n  roof overhang 600`)));
   });
 
+  it("leaves a `wall` statement on the next line a wall, and reads `wall <id>` on its own line or wrapped (RM9.142)", () => {
+    const STUB = "wall id=stub partition thickness 100 { (4000,0) (4000,5000) }";
+    const kinds = (src: string): string[] => parse(src).plan!.body.map((s) => s.kind);
+    // The parse node, not `RRoof.wall`: the resolved roof names `w1` when it infers it too.
+    const wallClauseOf = (src: string): string | undefined =>
+      (parse(src).plan!.body.find((s) => s.kind === "roof") as { wall?: string }).wall;
+    for (const wall of [STUB, "wall partition thickness 100 { (4000,0) (4000,5000) }"]) {
+      const src = plan(`${BOX}\n  roof overhang 600\n  ${wall}`);
+      expect(kinds(src).slice(-2), wall).toEqual(["roof", "wall"]);
+      expect(codesOf(src), wall).toEqual([]);
+      expect(wallClauseOf(src), wall).toBeUndefined();
+    }
+    for (const sep of [" ", "\n    "]) {
+      const src = plan(`${BOX}\n  roof overhang 600${sep}wall w1\n  ${STUB}`);
+      expect(kinds(src).slice(-2), JSON.stringify(sep)).toEqual(["roof", "wall"]);
+      expect(codesOf(src), JSON.stringify(sep)).toEqual([]);
+      expect(wallClauseOf(src), JSON.stringify(sep)).toBe("w1");
+    }
+  });
+
   it("takes a counter-clockwise ring outward too — orientation is the shoelace sign", () => {
     // The same rectangle traced the other way round. A rule that assumed one winding
     // would push this one INTO the building.
