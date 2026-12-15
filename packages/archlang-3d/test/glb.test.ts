@@ -94,7 +94,9 @@ describe("GLB from Mesh3D", () => {
     const { levels, nodes } = await readGlbNodes(await writeGlb(mesh));
     expect(levels).toContain("level:L-1");
     expect(checkNaming(nodes, levels, mesh).failures).toEqual([]);
-    expect(checkNaming(nodes, ["level:Lx"], mesh).failures).toContain('group "level:Lx" is not level:L<n>');
+    for (const lv of ["level:Lx", "level:L--1", "level:L-", "level:L-0", "level:L-01", "level:L01"])
+      expect(checkNaming(nodes, [lv], mesh).failures).toContain(`group "${lv}" is not level:L<n>`);
+    expect(checkNaming(nodes, ["level:L0", "level:L12", "level:L-2"], mesh).failures).toEqual([]);
   });
 
   it("carries each node's facts in extras.archlang and a fixed generator, no time", async () => {

@@ -111,8 +111,9 @@ export function glbLeaks(json: string): string[] {
 /** V-GLTF-02 over nodes read back from a GLB; given `mesh`, its node set must equal the Mesh3D's. */
 export function checkNaming(nodes: readonly GlbNode[], levels: readonly string[], mesh?: Mesh3D): CheckResult {
   const bad: string[] = [];
-  // A level may be below ground (`level -1 "Keller"`): the writer names it `level:L-1`.
-  for (const lv of levels) if (!/^level:L-?\d+$/.test(lv)) bad.push(`group "${lv}" is not level:L<n>`);
+  // A level may be below ground (`level -1 "Keller"`): the writer names it `level:L-1`. Only the
+  // writer's own spellings pass: no `L-0`, no leading zero.
+  for (const lv of levels) if (!/^level:L(?:0|-?[1-9]\d*)$/.test(lv)) bad.push(`group "${lv}" is not level:L<n>`);
   const seen = new Set<string>();
   for (const n of nodes) {
     if (!NAME.test(n.name)) bad.push(`node "${n.name}" is not <kind>:<id>[:<part>]`);
