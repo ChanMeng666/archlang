@@ -2857,7 +2857,9 @@ under them. They are data for downstream readers (clear height, the 3D preview),
 same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
-which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)). The
+which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
+opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
+([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). The
 clauses:
 
 ```
