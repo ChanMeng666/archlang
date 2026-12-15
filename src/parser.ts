@@ -79,6 +79,7 @@ import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/r
 import { missingClause, readClauses, type TailClause } from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
+  ROOF_CLAUSE_WORDS,
   KEEP_GRADES,
   KEEP_WORDS,
   KEYWORDS,
@@ -646,9 +647,14 @@ class Parser {
   private wordsAt(t: Token, scope: BodyScope): readonly string[] {
     if (!this.reportable() || this.isLanguageWord(t.value)) return [];
     if (this.toks[this.pos - 1]?.line !== t.line) return this.statementWords(scope);
+    // A roof's plane clauses are read only on a `roof` line: elsewhere `sloped` is not rewritten to `slope`.
+    let k = this.pos - 1;
+    while (k > 0 && this.toks[k - 1]!.line === t.line) k--;
+    const roofLine = this.toks[k]!.value === "roof";
+    const roofWords: readonly string[] = ROOF_CLAUSE_WORDS;
     return [
       ...(this.afterUses(t, true) ? USE_KINDS : []),
-      ...ATTRIBUTE_KEYWORDS,
+      ...(roofLine ? ATTRIBUTE_KEYWORDS : ATTRIBUTE_KEYWORDS.filter((w) => !roofWords.includes(w))),
       ...KEYWORDS.enum,
       ...this.statementWords(scope),
     ];

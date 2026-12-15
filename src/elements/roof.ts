@@ -43,7 +43,7 @@
  * ## Declared planes (data only)
  *
  * A trailing `ridge x|y` (symmetric gable) or `rise up|down|left|right` (mono-pitch), then
- * `pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`, records `RRoof.surfaces`: each plane's
+ * `pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`, records `RRoof.surfaces`: each plane's
  * rectangle, its corner heights, its datum (height and the line it is measured on) and that
  * datum's source. It draws nothing, joins no `describe()` height and no lint rule, and moves
  * no byte of the outline. Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
@@ -51,7 +51,7 @@
  * form (`E_ROOF_CEILING`). The clauses are read only on the roof's line and never before `=` or `(`.
  * Step meter: one step per roof that declares planes, charged before its work (a pass over the
  * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
- * lower bound) is `E_HEIGHT_RANGE` at the `pitch`; a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
+ * lower bound) is `E_HEIGHT_RANGE` at the `pitch` (a lining's own rise, at its `slope`); a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
@@ -223,7 +223,7 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
 }
 
 /**
- * The declared planes of `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`
+ * The declared planes of `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`
  * (sloped-ceilings design and its conventions C1–C10), or undefined after reporting why not.
  *
  * Only an axis-aligned rectangle: a symmetric gable's two support lines are the faces parallel to
@@ -232,9 +232,11 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
  * overhang) and the ceiling's are their inner faces (one wall thickness further in), so a longer
  * overhang moves no interior height; on `polygon` they are the outline's own edges, and a
  * `ceiling` is refused there, having no wall to stand on (an entrance canopy is exterior only).
- * The lining is parallel to the roof (vertical build-up); a `flat` collar splits it into slopes
- * and a level patch at the meeting lines `d = (flat − ceiling)/s` (C6). Every `z` is mm above
- * this storey's finished floor (C1); `s = tan(pitch)` (C7).
+ * The lining is parallel to the roof (vertical build-up) unless `slope` gives its own rise over run,
+ * used exactly as written (C7: `slope 3/4` is 36.87° with no degree round-off), and then it must stay
+ * under the roof plane; a `flat` collar splits it into slopes and a level patch at the meeting lines
+ * `d = (flat − ceiling)/s` (C6). Every `z` is mm above this storey's finished floor (C1); the roof's
+ * `s = tan(pitch)` (C7).
  */
 function planesOf(
   n: RoofNode,
@@ -253,6 +255,7 @@ function planesOf(
   const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
   const h0 = sl.ceiling && evaluateIn(ctx, sl.ceiling);
   const flat = sl.flat && evaluateIn(ctx, sl.flat);
+  const lin = sl.slope && evaluateIn(ctx, sl.slope);
   const clauseSpan = { eaves: sl.eavesSpan, ceiling: sl.ceilingSpan, flat: sl.flatSpan };
   // One step per roof that declares planes, charged before its own pass over the outline.
   chargeSteps(1);
@@ -296,6 +299,7 @@ function planesOf(
     P: number[],
     B: number[],
     z0: number,
+    k: number,
     source: RRoofSurface["source"],
     fl?: number,
   ) => {
@@ -320,18 +324,21 @@ function planesOf(
     for (let [f, d, lo, hi] of runs) {
       const more: Partial<RRoofSurface> = { datum: { z: z0, line: [at(f, g0), at(f, g1)] } };
       if (fl === undefined && gable) more.ridge = [at(m, b0), at(m, b1)];
+      let c = Number.NaN;
       if (fl !== undefined) {
         // Where this slope reaches the collar: it keeps the side toward its face, the collar the rest.
-        const c = f + (d * (fl - z0)) / s;
+        c = f + (d * (fl - z0)) / k;
         if (d > 0) hi = q0 = c;
         else lo = q1 = c;
       }
-      patch(lo, hi, (x) => z0 + s * d * (x - f), more);
+      // The meeting edge is the collar's height exactly, on both halves of a gable: `z0 + k·d·(c − f)`
+      // need not give `fl` back once `c` is rounded.
+      patch(lo, hi, (x) => (x === c ? fl! : z0 + k * d * (x - f)), more);
     }
     if (fl !== undefined) patch(q0, q1, () => fl, { source: "flat", datum: { z: fl } });
   };
   const face = wall ? inset(overhang) : R;
-  sheet("roof", R, face, eaves, sl.eaves ? (wall ? "wall-face" : "edge") : "storey");
+  sheet("roof", R, face, eaves, s, sl.eaves ? (wall ? "wall-face" : "edge") : "storey");
   // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
   const top = Math.max(...out.flatMap((p) => p.z));
   if (top > MAX_HEIGHT)
@@ -353,15 +360,46 @@ function planesOf(
     const t = wall!.thickness;
     const I = inset(overhang + t);
     const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
+    // The lining's rise over run: its own `slope` (C7, exact as written), else the roof's.
+    const k = lin ?? s;
+    if (lin !== undefined && !(lin > 0 && Number.isFinite(lin)))
+      return diag(
+        "E_ROOF_CEILING",
+        `has a \`slope\` of ${fmtMessage(lin)}: a lining's rise over run must be more than 0`,
+        sl.slopeSpan,
+      );
     if (h0 > eaves + s * t)
       return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face", sl.ceilingSpan);
-    if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
+    if (flat !== undefined && !(flat > h0 && flat < h0 + k * run))
       return diag(
         "E_ROOF_CEILING",
         "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
         sl.flatSpan,
       );
-    sheet("ceiling", I, I, h0, "inner-face", flat);
+    if (lin !== undefined) {
+      // Its highest point: the collar's meeting line, else the end of its run (the ridge, or a mono-pitch's
+      // high inner face). Both planes are straight from the kneewall to there and the roof keeps rising
+      // past it, so a lining under the roof at both ends is under it everywhere.
+      const top = flat ?? h0 + lin * run;
+      if (!(top <= MAX_HEIGHT))
+        return diag(
+          "E_HEIGHT_RANGE",
+          `has a lining that rises past ${MAX_HEIGHT} mm (100 m) at this \`slope\``,
+          sl.slopeSpan,
+        );
+      const d = flat === undefined ? run : (flat - h0) / lin;
+      // A lining so steep it reaches the collar within a millimetre of the kneewall has no slope to speak of
+      // (a collar's rule only: without one, a run under 1 mm is the room's own width).
+      if (flat !== undefined && d < 1)
+        return diag(
+          "E_ROOF_CEILING",
+          "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",
+          sl.slopeSpan,
+        );
+      if (top > eaves + s * (t + d))
+        return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
+    }
+    sheet("ceiling", I, I, h0, k, "inner-face", flat);
   }
   return out;
 }
@@ -378,7 +416,7 @@ function isClause(ctx: ParseCtx, word: string): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
-/** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `flat`. */
+/** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `slope`, `flat`. */
 function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   const gable = isClause(ctx, "ridge");
   if (!gable && !isClause(ctx, "rise")) return node;
@@ -403,8 +441,8 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   ctx.eatKeyword("pitch");
   const at = ctx.peek().start;
   const slope: RoofSlope = { dir, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
-  for (const w of ["eaves", "ceiling", "flat"] as const) {
-    if (w === "flat" && !slope.ceiling) break;
+  for (const w of ["eaves", "ceiling", "slope", "flat"] as const) {
+    if (w !== "eaves" && w !== "ceiling" && !slope.ceiling) break;
     if (isClause(ctx, w)) {
       const start = ctx.next().start;
       slope[w] = ctx.parseExpr();
@@ -461,6 +499,13 @@ export const roof: ElementDef = {
       type: "number",
       optional: true,
       doc: "The lining's kneewall height at the inner wall face, mm.",
+    },
+    {
+      name: "slope",
+      type: "number",
+      optional: true,
+      default: "the roof's",
+      doc: "The lining's own rise over run (`3/4`), after `ceiling`.",
     },
     { name: "flat", type: "number", optional: true, doc: "A flat collar ceiling's height, mm." },
   ],

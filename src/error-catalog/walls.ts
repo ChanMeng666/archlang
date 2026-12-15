@@ -37,9 +37,9 @@ export const WALLS_ENTRIES = defineEntries({
     'plan "H" {\n  units mm\n  room id=r1 at (0,0) size 4000x3000\n  roof polygon (0,0) (4000,0) (4000,3000) (0,3000)   # fixed: the outline stated\n}',
   ),
   E_ROOF_CEILING: e(
-    "A roof's `ceiling` or `flat` collar cannot be placed.",
-    "`ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak.",
-    "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), or give `flat` a height between `ceiling` and the peak.",
+    "A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed.",
+    "`ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak.",
+    "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak.",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 1200   # error: the kneewall is above the roof",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 500   # fixed: under the roof at the inner face",
   ),
