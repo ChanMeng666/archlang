@@ -6,11 +6,16 @@
  * arrive before the card has a size, and the card can shrink afterwards). A pan or a zoom hands the
  * view to the user (MANUAL) and it is kept until Fit is pressed, which is AUTO again.
  *
- * What Fit frames: a drawing on a paper sheet (its `width` in millimetres) is framed by the PLAN,
- * the union of its layers' boxes except `A-ANNO`, the sheet's own furniture (tables, legend,
- * north arrow, title block), so a plan on an A3 sheet fills the card instead of sitting small on
- * the whole page. A drawing with no paper, or a browser that cannot measure a layer, is framed
- * whole, exactly as before.
+ * What Fit frames: a drawing on a paper sheet (its `width` in millimetres) is framed by the PLAN, not
+ * by the whole page, so a plan on an A3 sheet fills the card. The compiler's facts (`aiaLayer()`,
+ * `src/scene.ts`): every drawn layer is a top-level `<g id>` (`A-FLOR`, `A-WALL`, `A-ANNO-TEXT`,
+ * `A-ANNO-DIMS`, `A-ROOF`, the site layers `C-PROP`, `L-SITE`, `L-PLNT`, ...); the sheet's north
+ * arrow, scale bar and title block are top-level `<g>` with no id, and its note a bare `<text>`;
+ * `A-ANNO` holds the schedules and legend but also the plan's opening tags, section marks and
+ * routes. So the plan is the union of the id'd groups except `A-ANNO`, extended by the children of
+ * `A-ANNO` that touch it (one pass). A layer that cannot be measured (no `getBBox`, a throw, an
+ * empty box) is skipped; the drawing is framed whole, as a drawing with no paper always is, only
+ * when nothing can be measured.
  */
 
 export interface ViewParts {
@@ -49,29 +54,49 @@ const lengthPx = (v: string | null): number => {
   return k === undefined ? Number.NaN : Number.parseFloat(v ?? "") * k;
 };
 
-/** The plan's box in the drawing's own units, when it is on a paper sheet and the browser measures it. */
-function planBox(svg: SVGSVGElement): { x: number; y: number; w: number; h: number } | undefined {
+type Box = { x: number; y: number; w: number; h: number };
+
+/** An element's `getBBox()` as a box; undefined when the browser cannot measure it or it is empty. */
+function measure(e: Element): Box | undefined {
+  try {
+    const b = (e as SVGGraphicsElement).getBBox();
+    return b.width > 0 || b.height > 0 ? { x: b.x, y: b.y, w: b.width, h: b.height } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const union = (a: Box | undefined, b: Box): Box =>
+  a
+    ? {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x),
+        h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y),
+      }
+    : b;
+const touches = (a: Box, b: Box) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+
+/** The plan's box in the drawing's own units, when it is on a paper sheet and its layers can be measured. */
+function planBox(svg: SVGSVGElement): Box | undefined {
   const unit = unitOf(svg.getAttribute("width") ?? "");
   if (unit === "" || unit === "px") return undefined;
-  let x0 = Number.POSITIVE_INFINITY;
-  let y0 = x0;
-  let x1 = Number.NEGATIVE_INFINITY;
-  let y1 = x1;
+  let plan: Box | undefined;
+  let anno: Element | undefined;
   for (const g of Array.from(svg.children)) {
-    if (g.tagName !== "g" || !g.id.startsWith("A-") || g.id === "A-ANNO") continue;
-    let b: { x: number; y: number; width: number; height: number };
-    try {
-      b = (g as SVGGraphicsElement).getBBox();
-    } catch {
-      continue;
+    if (g.tagName !== "g" || !g.id) continue;
+    if (g.id === "A-ANNO") anno = g;
+    else {
+      const b = measure(g);
+      if (b) plan = union(plan, b);
     }
-    if (!(b.width > 0 || b.height > 0)) continue;
-    x0 = Math.min(x0, b.x);
-    y0 = Math.min(y0, b.y);
-    x1 = Math.max(x1, b.x + b.width);
-    y1 = Math.max(y1, b.y + b.height);
   }
-  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : undefined;
+  if (!plan) return undefined;
+  const layers = plan;
+  for (const e of Array.from(anno?.children ?? [])) {
+    const b = measure(e);
+    if (b && touches(layers, b)) plan = union(plan, b);
+  }
+  return plan;
 }
 
 export function createView({ stage, canvas, onText }: ViewParts): View {
