@@ -36,6 +36,7 @@ import {
   renderAscii,
   renderPng,
   repair,
+  reroll,
   resolvePlan,
   type Scene,
   suggestTopology,
@@ -1208,6 +1209,25 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // returned, so its errors carry no span or fix that would point into a text the caller lacks.
       const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
       return failed("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
+    }),
+  );
+  server.registerTool(
+    "reroll",
+    {
+      title: "Offer loops for repeated statements",
+      annotations: { ...TOOL_ANNOTATIONS, title: "Offer loops for repeated statements" },
+      description:
+        "Find runs of three or more consecutive statements that differ by a constant step (three windows 3000 mm apart, a row of equal rooms) and offer, for each, a `for` loop proven to draw the same plan, as `archlang reroll --json` does; nothing is applied. Each suggestion is { span: { start, end }, replacement, count, loopVar, tokensBefore, tokensAfter }: replace `source` bytes `span.start` to `span.end` with `replacement`. Each suggestion is proven on its own; after applying more than one, `compile` the result. " +
+        "Use it to shorten a plan once it compiles; `fix` applies diagnostic fixes, and `compile` confirms the edited plan. " +
+        'Example: { "source": "plan \\"Row\\" {\\n  room at (0,0) size 3000x3000\\n  room at (3000,0) size 3000x3000\\n  room at (6000,0) size 3000x3000\\n}" }. ' +
+        'Returns { ok, suggestions }; `ok:true` with an empty list means no run can be rolled into a loop. A plan with error diagnostics is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear: nothing is offered against a broken plan. Nothing here reads files, so a plan that uses `import` does not compile (`E_IMPORT_NOT_FOUND`). The same call returns the same result.',
+      inputSchema: { source: z.string().describe("ArchLang source.") },
+    },
+    hashingGuarded(async ({ source }) => {
+      // `reroll()` offers nothing on a plan with any error diagnostic: say why, as data.
+      const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
+      return json({ ok: true, suggestions: reroll(source) });
     }),
   );
 }

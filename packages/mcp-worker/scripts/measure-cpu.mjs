@@ -103,6 +103,7 @@ const TOOLS = {
   complete: (s) => call("complete", { source: s, at: Math.floor(s.length / 2) }),
   link: (s) => call("link", { source: s }),
   impact: (s) => call("impact", { source: s, against: s }),
+  reroll: (s) => call("reroll", { source: s }),
 };
 
 const samples = {}; // key -> [{ms, source}]

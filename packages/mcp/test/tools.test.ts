@@ -1285,6 +1285,7 @@ describe("source_hash", () => {
       ["link", { source: CLEAN }],
       ["impact", { source: CLEAN, against: CLEAN }],
       ["impact", { source: CLEAN }], // refused: neither `against` nor `set`
+      ["reroll", { source: CLEAN }],
     ];
     for (const [name, args] of calls) {
       const out = await call(client, name, args);
@@ -1579,5 +1580,60 @@ describe("impact tool (AF25)", () => {
     expect(example, "impact's description carries an example call").toBeDefined();
     const out = await call(client, "impact", JSON.parse(example as string));
     expect(out).toMatchObject({ ok: true, lock: { ok: false } });
+  });
+});
+
+describe("reroll tool (AF25)", () => {
+  /** Three windows 3000 mm apart: one run `reroll` rolls into a `for` loop. */
+  const ROW = `plan "Row" {
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  room id=r1 at (0,0) size 9000x4000 label "Hall"
+  window at (1500,0) width 1200 wall exterior
+  window at (4500,0) width 1200 wall exterior
+  window at (7500,0) width 1200 wall exterior
+}
+`;
+
+  it("returns the CLI's suggestions, and the loop compiles to the same drawing", async () => {
+    const client = await connect();
+    const out = await call(client, "reroll", { source: ROW });
+    const dir = mkdtempSync(join(tmpdir(), "mcp-reroll-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, ROW, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "reroll", file, "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(out).toEqual(JSON.parse(cli.stdout));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const [s] = out.suggestions as Array<{ span: { start: number; end: number }; replacement: string; count: number }>;
+    expect(s).toMatchObject({ count: 3, loopVar: "i" });
+    const rolled = ROW.slice(0, s!.span.start) + s!.replacement + ROW.slice(s!.span.end);
+    const before = await call(client, "compile", { source: ROW });
+    const after = await call(client, "compile", { source: rolled });
+    expect(after.output).toBe(before.output);
+  }, 30000);
+
+  it("an empty list on a plan with no run; a broken plan is a source failure, never an all-clear", async () => {
+    const client = await connect();
+    expect(await call(client, "reroll", { source: CLEAN })).toMatchObject({ ok: true, suggestions: [] });
+    const bad = await call(client, "reroll", { source: 'plan "B" { room at (0,0) size 0x0 }' });
+    expect(bad).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
+    expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
+  });
+
+  it("the example in its description rolls three rooms into one loop", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "reroll")?.description ?? "",
+    )?.[1];
+    expect(example, "reroll's description carries an example call").toBeDefined();
+    const out = await call(client, "reroll", JSON.parse(example as string));
+    expect(out).toMatchObject({ ok: true, suggestions: [{ count: 3 }] });
   });
 });
