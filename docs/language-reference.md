@@ -4250,13 +4250,19 @@ as derived), in mm relative to ±0:
   [`retaining`](#wall) always keeps its figures.
 
 A wall is `interior` when, on each of its faces, the line one wall thickness off that face lies,
-along every edge, on rooms' floors or inside the body of another wall of the storey that is not
-`status demolish` and does not run parallel to that edge: a wall that meets or crosses it (a room
-drawn to a wall's inner face stops there, so the line of a partition crosses the wall it meets).
-A parallel body never counts: a lining in front of the shell, a new wall on a demolished wall's
-line, or a wall drawn along the outline keeps its figures, since beyond it is the building's edge,
-not a room. A curved edge has no one direction, so a curved wall's body is never parallel to an
-edge, nor a body to a curved edge. An edge on the building's outline, or one that runs out past
+along every edge, on rooms' floors or inside the body of a wall edge of the storey that is not
+`status demolish`, is not that edge itself and does not run alongside it: a wall that meets or
+crosses it (a room drawn to a wall's inner face stops there, so the line of a partition crosses
+the wall it meets). The wall's own other edges count too, so a wall bent round a corner reads as
+the same route drawn as two walls. A body alongside never counts: a lining in front of the shell,
+a new wall on a demolished wall's line, or a wall drawn along the outline keeps its figures, since
+beyond it is the building's edge, not a room. Two straight edges run alongside when they turn by
+less than 5° and, over the longer of them, one's line moves less than the probed wall's thickness
+(at least 1 mm) sideways from the other's, so a lining drawn on whole millimetres a hair off the
+shell's line still runs alongside it, while a short nib square to a short wall still crosses it.
+Two curved edges do when their centres lie less than half the probed wall's thickness apart, and
+less than about a twelfth of the smaller radius (a curved lining on a curved shell); a straight
+edge and a curved one never do. An edge on the building's outline, or one that runs out past
 the rooms and walls, leaves its wall with its figures, and so does every wall of a storey with no
 room. The test reads the walls' and rooms' shapes, never a bounding box, and is charged to the
 step budget.

@@ -911,7 +911,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply the machine-applicable fixes attached to a plan's compile diagnostics and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
+        "Apply the machine-applicable fixes attached to a plan's compile and lint diagnostics, as `archlang fix` does, and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, a room use read from an alias is written as `uses`, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
         "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or applying one would have added an error and the pass was rolled back; `unfixedWarnings` then lists each warning left with its `reason`, as `archlang fix --json` does. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
@@ -934,8 +934,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       let stopReason: string | undefined;
       // The last pass's diagnostics: `declined` is keyed by their fix objects.
       let last: Diagnostic[] = [];
+      // Every fix-bearing diagnostic, as `archlang fix` reads them: the compile diagnostics, then the
+      // lint warnings (some carry a machine-applicable fix, e.g. `W_ALIAS_MATCH`). `lint()` is silent
+      // on a plan that does not resolve, so that is the compile diagnostics alone.
+      const diagsOf = (src: string): Diagnostic[] => [...compile(src, { noCache: true }).diagnostics, ...lint(src)];
       for (let pass = 0; pass < 4; pass++) {
-        const { diagnostics } = compile(current, { noCache: true });
+        const diagnostics = diagsOf(current);
         last = diagnostics;
         const fixes: FixSuggestion[] = [];
         const codeOf = new Map<FixSuggestion, string | undefined>();
@@ -952,6 +956,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         for (const s of report.skipped) declined.set(s.suggestion, s.reason);
         if (report.applied.length === 0) break;
         const errBefore = errorCount(diagnostics);
+        // The re-check compiles alone, as `archlang fix`'s does: lint raises no error.
         const errAfter = errorCount(compile(report.output, { noCache: true }).diagnostics);
         if (errAfter > errBefore) {
           stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back`;
@@ -965,10 +970,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       }
       // Nothing applied: `current` is what the last pass compiled, so its diagnostics stand, as the
       // CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
-      const final = applied.length ? compile(current, { noCache: true }).diagnostics : last;
+      const final = applied.length ? diagsOf(current) : last;
       const remaining = final.filter((d) => d.severity === "error");
-      // As `archlang fix --json`: only when nothing applied, and only when a warning remains. The
-      // warnings are this tool's own, the compile diagnostics; lint's are `archlang fix`'s alone.
+      // As `archlang fix --json`: only when nothing applied, and only when a warning remains, compile's
+      // and lint's alike.
       const unfixed = applied.length || !explainUnfixed ? [] : explainUnfixed(final, { declined, unsafe, stopReason });
       const fields = {
         passes,
