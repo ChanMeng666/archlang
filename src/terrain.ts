@@ -404,22 +404,39 @@ interface Cover {
   arc?: Arc;
 }
 
+/** sin 5°: the turn within which the compiler reads one wall as carrying straight on along
+ *  another's line (`PARALLEL_SIN` in `src/opening-junctions.ts`, the angle `isCorner` and
+ *  `W_DOOR_NEAR_CORNER` read a carried-on wall by). A body turned further than this from a probed
+ *  edge crosses it, however short either is. */
+export const ALONGSIDE_SIN = Math.sin((5 * Math.PI) / 180);
+
 /**
  * Does a wall edge's body run ALONGSIDE a probed edge, rather than cross it or meet it (RM9.126)?
- * Two straight edges do when, over the longer of the two, one's line moves less than the probe's
- * distance `dist` sideways from the other's: sin θ × the longer length, `|d × e| / min(|d|, |e|)`,
- * below `dist`. So a lining drawn on whole millimetres a hair off its shell's line (sin θ near 10⁻⁴)
- * runs alongside it, as one drawn exactly on it does. Two curved edges do when their centres lie
- * less than `dist / 2` apart: the gap between two such circles changes by less than `dist` all the
- * way round, so a curved lining on a curved shell runs alongside it. A straight edge and a curved
- * one never do.
+ * The probe's distance `dist` is the probed wall's thickness, at least 1 mm. Two straight edges do
+ * when they turn by less than {@link ALONGSIDE_SIN} AND, over the longer of the two, one's line
+ * moves less than `dist` sideways from the other's: sin θ × the longer length,
+ * `|d × e| / min(|d|, |e|)`, below `dist`. So a lining drawn on whole millimetres a hair off its
+ * shell's line (sin θ near 10⁻⁴) runs alongside it, as one drawn exactly on it does; a long edge
+ * needs the drift bound (a 6 m partition crossed at 1° drifts 105 mm), a short one the angle bound
+ * (two edges shorter than `dist` drift less than it at any angle, so a perpendicular nib would pass
+ * the drift bound alone). Two curved edges do when their centres lie less than `dist / 2` apart, so
+ * the gap between the two circles changes by less than `dist` all the way round, AND less than
+ * {@link ALONGSIDE_SIN} × the smaller radius apart, so along any ray from either centre the two
+ * circles' normals differ by less than about 5°: a curved lining on a curved shell runs alongside
+ * it, while two small circles whose centres differ by a sizeable part of their radii cross. A
+ * straight edge and a curved one never do.
  */
-function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?: Arc }, dist: number): boolean {
+export function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?: Arc }, dist: number): boolean {
   if (c.dir && e.dir) {
-    const shorter = Math.min(Math.hypot(c.dir.x, c.dir.y), Math.hypot(e.dir.x, e.dir.y));
-    return Math.abs(c.dir.x * e.dir.y - c.dir.y * e.dir.x) / shorter < dist;
+    const lc = Math.hypot(c.dir.x, c.dir.y);
+    const le = Math.hypot(e.dir.x, e.dir.y);
+    const cross = Math.abs(c.dir.x * e.dir.y - c.dir.y * e.dir.x);
+    return cross < ALONGSIDE_SIN * lc * le && cross / Math.min(lc, le) < dist;
   }
-  if (c.arc && e.arc) return 2 * Math.hypot(c.arc.center.x - e.arc.center.x, c.arc.center.y - e.arc.center.y) < dist;
+  if (c.arc && e.arc) {
+    const apart = Math.hypot(c.arc.center.x - e.arc.center.x, c.arc.center.y - e.arc.center.y);
+    return 2 * apart < dist && apart < ALONGSIDE_SIN * Math.min(c.arc.r, e.arc.r);
+  }
   return false;
 }
 

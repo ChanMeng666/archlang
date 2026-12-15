@@ -23,7 +23,7 @@ import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { siteBlock } from "../src/site-block.js";
-import { GROUND_TEST_STEPS, interiorWalls, wallGrounds } from "../src/terrain.js";
+import { ALONGSIDE_SIN, alongside, GROUND_TEST_STEPS, interiorWalls, wallGrounds } from "../src/terrain.js";
 import { runArch } from "./helpers/cli.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
@@ -592,6 +592,60 @@ suite('interior walls report `ground_omitted: "interior"` (RM9.125, #1106)', () 
       ]);
   });
 
+  it("a body turned more than 5° from a probed edge crosses it, however short both are (RM9.126 review round 1)", () => {
+    // A 200 mm stub P, 300 mm thick, a room on its north side; a 300 mm nib Q drawn square to it from
+    // its south face covers P's south probe line (y = 300, x 0–200). Both are shorter than the probe
+    // distance, so the drift bound alone (250 × sin 90° < 300) read Q as alongside P and P lost its
+    // `interior`; the angle bound counts Q. Drawn 350 mm long it passed the drift bound too.
+    const P = {
+      points: [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+      ],
+      closed: false,
+      thickness: 300,
+    };
+    const nib = (end: number) => ({
+      points: [
+        { x: 100, y: 150 },
+        { x: 100, y: end },
+      ],
+      closed: false,
+      thickness: 300,
+    });
+    const north = [{ at: { x: -1000, y: -2000 }, size: { w: 3000, h: 1850 } }];
+    for (const end of [400, 500]) expect([...interiorWalls([P, nib(end)], north)]).toEqual([P]);
+    // The rule's cases, read directly: straight edges need both bounds, curved ones both of theirs.
+    const arc = (x: number, r: number) => ({
+      center: { x, y: 0 },
+      r,
+      a: { x: x + r, y: 0 },
+      b: { x, y: r },
+      sweep: Math.PI / 2,
+      start: 0,
+    });
+    const sin1 = Math.sin(Math.PI / 180);
+    const cases: [string, Parameters<typeof alongside>[0], Parameters<typeof alongside>[1], number, boolean][] = [
+      ["a whole-mm lining on a slanted shell", { dir: { x: 7000, y: 2000 } }, { dir: { x: 5000, y: 1428 } }, 100, true],
+      ["a 1 mm rise over 8 m", { dir: { x: 8000, y: 0 } }, { dir: { x: 8000, y: 1 } }, 100, true],
+      ["a short square nib", { dir: { x: 0, y: 250 } }, { dir: { x: 200, y: 0 } }, 300, false],
+      [
+        "two short edges 6° apart",
+        { dir: { x: 200, y: 200 * Math.tan(Math.PI / 30) } },
+        { dir: { x: 200, y: 0 } },
+        300,
+        false,
+      ],
+      ["a 6 m partition crossed at 1°", { dir: { x: 6000, y: 6000 * sin1 } }, { dir: { x: 6000, y: 0 } }, 100, false],
+      ["a curved lining round its shell's centre", { arc: arc(0, 4000) }, { arc: arc(0, 3800) }, 100, true],
+      ["two 200 mm circles 40 mm apart, which cross", { arc: arc(40, 200) }, { arc: arc(0, 200) }, 100, false],
+      ["two 200 mm circles on one centre", { arc: arc(0, 200) }, { arc: arc(0, 200) }, 100, true],
+      ["a straight edge and a curved one", { dir: { x: 1, y: 0 } }, { arc: arc(0, 4000) }, 100, false],
+    ];
+    for (const [name, c, e, dist, want] of cases) expect(alongside(c, e, dist), name).toBe(want);
+    expect(ALONGSIDE_SIN).toBe(Math.sin((5 * Math.PI) / 180));
+  });
+
   it("a wall bent round a corner covers its own probe lines as the same route drawn as two walls does (RM9.126 (3))", () => {
     // Rooms drawn to the faces: `p` runs north to south between a and c, then turns east between c
     // and b; `w` closes a off from b. Near the turn, the east face's line of p's first edge runs
@@ -787,6 +841,37 @@ suite('interior walls report `ground_omitted: "interior"` (RM9.125, #1106)', () 
     expect(withStepMeter(0, () => interiorWalls([{ ...P, retaining: "left" }], ROOM))).toEqual(none);
     const dot = { ...P, points: [P.points[0]!, P.points[0]!] };
     expect(withStepMeter(0, () => interiorWalls([dot], ROOM))).toEqual(none);
+  });
+
+  it("a scatter of small rooms takes the grid walk: the documented count, reached exactly (RM9.126 review round 1)", () => {
+    // 3 × 3 rooms of 1 × 1 m on a 2 m pitch, each with a 500 mm wall across its middle (x 250–750,
+    // y 500 in the room's frame, 100 mm thick). v = 9 × 4 + 9 × 4 = 72 points: ⌈2·72 / 14⌉ = 11 to
+    // build. C = 18 covers; the covers' boxes span x and y 0–5000, so G = ⌈√18⌉ = 5 cells of 1000 mm a
+    // side. A room at 0, 2000 or 4000 meets cells 0–1, 2–3 or 4 along each axis (its far edge, 1000 or
+    // 3000, is a cell's near edge; 5000 is clamped into cell 4): (2 + 2 + 1)² = 25 listings. A body
+    // (x 200–800 and y 450–550 in its room's frame, square-capped) meets one cell: 9. With the table's
+    // 6 × 6 entries: ⌈(2·18 + 34 + 25 + 36) / 14⌉ = 10. Each probe line (y 400 or 600 in its room's
+    // frame, x 250–750) meets one cell holding 2 entries, the room and the wall's own body: W = 3 ≤ 18,
+    // so it walks the grid (⌈3 / 14⌉ = 1); its one cover is the room, 4 points (1); it crosses no edge,
+    // one piece (⌈2·4 / 14⌉ = 1): 3 a line, 18 lines. 11 + 10 + 18 × 3 = 75.
+    const rooms: { at: { x: number; y: number }; size: { w: number; h: number } }[] = [];
+    const walls: (typeof P)[] = [];
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        rooms.push({ at: { x: i * 2000, y: j * 2000 }, size: { w: 1000, h: 1000 } });
+        walls.push({
+          points: [
+            { x: i * 2000 + 250, y: j * 2000 + 500 },
+            { x: i * 2000 + 750, y: j * 2000 + 500 },
+          ],
+          closed: false,
+          thickness: 100,
+        });
+      }
+    const fits = withStepMeter(MAX_EVAL_STEPS - 75, () => interiorWalls(walls, rooms));
+    expect("value" in fits && fits.value.size).toBe(9);
+    expect(fits.used).toBe(MAX_EVAL_STEPS);
+    expect("signal" in withStepMeter(MAX_EVAL_STEPS - 74, () => interiorWalls(walls, rooms))).toBe(true);
   });
 
   it("a line whose box meets crowded cells reads every cover once instead: long parallel diagonals stay linear (RM9.126 (4))", () => {

@@ -406,6 +406,18 @@ describe("the surface map's consumer scan reads a namespace through a cast (RM9.
     ]);
   });
 
+  it("reads a cast whose type holds brackets, and every key of `typeof ns extends { … }` (RM9.126 review round 1)", () => {
+    const text = [
+      "const fn = (ns as unknown as { f?: (src: string, opts?: { a: number }) => [number] }).f;",
+      "const g = (ns as Partial<Record<string, (x: number) => void>>).g;",
+      "type Both = typeof ns extends {",
+      "  first: (s: string) => { nested: number };",
+      "  readonly second?: infer S;",
+      "  third: [number, string] } ? S : never;",
+    ].join("\n");
+    expect(namespaceNames(text, "ns").sort()).toEqual(["f", "first", "g", "second", "third"]);
+  });
+
   it("finds `packages/mcp`'s reads of `explainUnfixed` and `strictDiagnostics`, which the map lists", () => {
     const tools = readFileSync(resolve(REPO, "packages/mcp/src/tools.ts"), "utf8");
     const names = new Set(namespaceNames(tools, "coreNamespace"));

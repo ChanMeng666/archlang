@@ -146,19 +146,62 @@ function dynamicNames(text: string): string[] {
   return names;
 }
 
+/** The index of the bracket closing the one opened at `open` (`(`/`{`/`[`), counting only those
+ *  three kinds, or -1 when the text ends first. A linear scan, not a regex. */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === "(" || c === "{" || c === "[") depth++;
+    else if (c === ")" || c === "}" || c === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** The keys written at the top level of the object type `{ … }` spanning `[open, close]`. */
+function topLevelKeys(text: string, open: number, close: number): string[] {
+  const keys: string[] = [];
+  let depth = 0;
+  let start = true;
+  for (let i = open + 1; i < close; i++) {
+    const c = text[i]!;
+    if (c === "(" || c === "{" || c === "[") depth++;
+    else if (c === ")" || c === "}" || c === "]") depth--;
+    else if (depth === 0 && (c === ";" || c === "," || c === "\n")) start = true;
+    else if (depth === 0 && start && /\w/.test(c)) {
+      const m = /^(?:readonly\s+)?(\w+)\s*(?:\?\s*)?:/.exec(text.slice(i, Math.min(close, i + 200)));
+      if (m) keys.push(m[1]!);
+      start = false;
+    } else if (!/\s/.test(c)) start = false;
+  }
+  return keys;
+}
+
 /**
  * The export names a file reads through a namespace import bound to `ns`: `ns.name`, and the reads
  * through a cast that keep a module loading on a core without the export (`packages/mcp`'s
- * `explainUnfixed` and `strictDiagnostics`): `(ns as T).name`, the quoted names of
- * `Pick<typeof ns, "a" | "b">`, and `typeof ns extends { name: … }`.
+ * `explainUnfixed` and `strictDiagnostics`): `(ns as T).name`, whatever brackets `T` holds, the
+ * quoted names of `Pick<typeof ns, "a" | "b">`, and every key at the top of
+ * `typeof ns extends { a: …; b: … }`.
  */
 export function namespaceNames(text: string, ns: string): string[] {
   const names: string[] = [];
   const all = (re: string): RegExpMatchArray[] => [...text.matchAll(new RegExp(re, "g"))];
   for (const m of all(String.raw`\b${ns}\.(\w+)`)) names.push(m[1]!);
-  for (const m of all(String.raw`\(\s*${ns}\s+as\b[^()]*\)\.(\w+)`)) names.push(m[1]!);
+  for (const m of all(String.raw`\(\s*${ns}\s+as\b`)) {
+    const end = closing(text, m.index!);
+    const read = end < 0 ? null : /^\.(\w+)/.exec(text.slice(end + 1, end + 200));
+    if (read) names.push(read[1]!);
+  }
   for (const m of all(String.raw`Pick\s*<\s*typeof\s+${ns}\s*,([^>]*)>`)) names.push(...quoted(m[1]!));
-  for (const m of all(String.raw`typeof\s+${ns}\s+extends\s*\{\s*(\w+)\s*\??:`)) names.push(m[1]!);
+  for (const m of all(String.raw`typeof\s+${ns}\s+extends\s*\{`)) {
+    const open = m.index! + m[0].length - 1;
+    const end = closing(text, open);
+    if (end >= 0) names.push(...topLevelKeys(text, open, end));
+  }
   return names;
 }
 
