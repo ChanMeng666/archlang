@@ -88,7 +88,8 @@ suite("woflv — charged before it works", () => {
     // comes to fewer, so a clip run uncharged would fail `chargedBefore`.
     const [f] = woflvFacts([storey([{ ...ROOM, poly: sawtooth(2000) }], columns(1))], [[BANDS]]);
     expect(f!.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["c0"] });
-    expect(new Set(spy.calls.map((c) => c.name))).toEqual(new Set(["clipToBox"]));
+    // The shell's band (a ring with a hole) reaches the column's box, so the slab test runs too.
+    expect(new Set(spy.calls.map((c) => c.name))).toEqual(new Set(["clipToBox", "edgesOf", "slabBreaks", "slabAreas"]));
     chargedBefore();
   });
 
