@@ -32,9 +32,13 @@ const gz = Object.fromEntries(
 );
 const raw = Object.fromEntries(readdirSync("dist/assets").map((f) => [f, readFileSync(join("dist/assets", f)).length]));
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"], {
-  stdio: "pipe",
-});
+const server = spawn(
+  process.execPath,
+  ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"],
+  {
+    stdio: "pipe",
+  },
+);
 await new Promise((resolve, reject) => {
   server.stdout.on("data", (d) => String(d).includes(String(PORT)) && resolve());
   server.on("exit", (c) => reject(new Error(`vite preview exited ${c}`)));
@@ -65,7 +69,8 @@ try {
     raw_bytes: assets.reduce((n, f) => n + (raw[f] ?? 0), 0),
     gzip_bytes: assets.reduce((n, f) => n + (gz[f] ?? 0), 0),
   });
-  const isCompilerChunk = (f) => !f.startsWith("index-") && !f.startsWith("highlighted-body") && !f.startsWith("mermaid");
+  const isCompilerChunk = (f) =>
+    !f.startsWith("index-") && !f.startsWith("highlighted-body") && !f.startsWith("mermaid");
 
   // 1. A reply with no plan pulls neither the element nor the compiler.
   {
@@ -73,7 +78,11 @@ try {
     await set(page, { text: REPLY_WITHOUT_PLAN, streaming: false });
     await page.waitForTimeout(800);
     report.requests.no_plan = tally(assets);
-    check("plain reply: no ArchLang module requested", !assets.some((f) => f.startsWith("arch-plan") || f.startsWith("dist-")), assets.join(", "));
+    check(
+      "plain reply: no ArchLang module requested",
+      !assets.some((f) => f.startsWith("arch-plan") || f.startsWith("dist-")),
+      assets.join(", "),
+    );
     check("plain reply: nothing compiled", (await renders(page)) === 0);
     await context.close();
   }
@@ -85,8 +94,15 @@ try {
     const firstClose = REPLY.indexOf("```", firstOpen + 8) + 3;
     await set(page, { text: REPLY.slice(0, firstOpen + 8 + Math.floor(STUDIO.length / 2)), streaming: true });
     await page.waitForTimeout(800);
-    check("half block: source shown as text", await page.locator(".arch-source", { hasText: "drawing when the block is complete" }).isVisible());
-    check("half block: no compile, no ArchLang module", (await renders(page)) === 0 && !assets.some((f) => f.startsWith("arch-plan")), assets.join(", "));
+    check(
+      "half block: source shown as text",
+      await page.locator(".arch-source", { hasText: "drawing when the block is complete" }).isVisible(),
+    );
+    check(
+      "half block: no compile, no ArchLang module",
+      (await renders(page)) === 0 && !assets.some((f) => f.startsWith("arch-plan")),
+      assets.join(", "),
+    );
     const before = assets.length;
     await set(page, { text: `${REPLY.slice(0, firstClose)}\n`, streaming: true });
     await page.waitForFunction(() => (window.__archRenders ?? 0) >= 1);
@@ -102,13 +118,20 @@ try {
     await page.waitForFunction(() => (window.__archRenders ?? 0) >= 2);
     await page.waitForTimeout(500);
     check("whole reply: two plans, two compiles", (await renders(page)) === 2, String(await renders(page)));
-    check("arch static stays a readable code block", await page.locator(".arch-source", { hasText: "door at (2500,3600)" }).isVisible());
+    check(
+      "arch static stays a readable code block",
+      await page.locator(".arch-source", { hasText: "door at (2500,3600)" }).isVisible(),
+    );
 
     // Two plans: their own drawings, colours and ids.
     const walls = await page.$$eval("arch-plan", (els) =>
       els.map((el) => {
         const svg = el.shadowRoot?.querySelector("svg");
-        return { has: !!svg, red: (svg?.outerHTML ?? "").toLowerCase().includes("#7a1414"), title: svg?.querySelector("title")?.textContent ?? "" };
+        return {
+          has: !!svg,
+          red: (svg?.outerHTML ?? "").toLowerCase().includes("#7a1414"),
+          title: svg?.querySelector("title")?.textContent ?? "",
+        };
       }),
     );
     check("two drawings", walls.length === 2 && walls.every((w) => w.has));
@@ -119,11 +142,21 @@ try {
     const blocks = page.locator(".arch-block");
     await blocks.nth(1).getByRole("button", { name: "Copy source" }).click();
     const clip = await page.evaluate(() => navigator.clipboard.readText());
-    check("copy: the second block copies its own source, unchanged", clip.includes('plan "Cabin"') && !clip.includes("Garden studio"));
-    const [dl] = await Promise.all([page.waitForEvent("download"), blocks.nth(0).getByRole("button", { name: "Download SVG" }).click()]);
+    check(
+      "copy: the second block copies its own source, unchanged",
+      clip.includes('plan "Cabin"') && !clip.includes("Garden studio"),
+    );
+    const [dl] = await Promise.all([
+      page.waitForEvent("download"),
+      blocks.nth(0).getByRole("button", { name: "Download SVG" }).click(),
+    ]);
     const file = readFileSync(await dl.path(), "utf8");
     const shown = await page.$eval("arch-plan", (el) => el.shadowRoot.querySelector("svg").outerHTML);
-    check("download: the first block saves its own drawing", dl.suggestedFilename() === "Garden-studio.svg" && file === shown, dl.suggestedFilename());
+    check(
+      "download: the first block saves its own drawing",
+      dl.suggestedFilename() === "Garden-studio.svg" && file === shown,
+      dl.suggestedFilename(),
+    );
     await blocks.nth(0).getByRole("button", { name: "Full screen" }).click();
     await page.waitForTimeout(300);
     const fs = await page.evaluate(() => document.fullscreenElement?.className ?? "");
@@ -134,10 +167,18 @@ try {
     for (const width of [320, 390, 740]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(200);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      const buttons = await page.locator(".arch-actions button").evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().right <= innerWidth));
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      const buttons = await page
+        .locator(".arch-actions button")
+        .evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().right <= innerWidth));
       await page.screenshot({ path: join(OUT, `reply-${width}.png`), fullPage: true });
-      check(`${width} px: no sideways scroll, every action on screen`, overflow <= 0 && buttons, `overflow ${overflow}`);
+      check(
+        `${width} px: no sideways scroll, every action on screen`,
+        overflow <= 0 && buttons,
+        `overflow ${overflow}`,
+      );
     }
     await context.close();
   }
@@ -148,7 +189,10 @@ try {
     await set(page, { text: REPLY, streaming: false, registered: false });
     await page.waitForTimeout(800);
     const text = await page.locator(".reply").innerText();
-    check("renderer not registered: plans readable as source", (await page.locator("arch-plan").count()) === 0 && text.includes('plan "Cabin"'));
+    check(
+      "renderer not registered: plans readable as source",
+      (await page.locator("arch-plan").count()) === 0 && text.includes('plan "Cabin"'),
+    );
     await context.close();
   }
 
@@ -161,8 +205,15 @@ try {
     const broken = "```arch\n" + STUDIO.replace("size 5000x3600", "size") + "```\n";
     await set(page, { text: broken, streaming: false });
     await page.waitForFunction(() => document.querySelector(".arch-block")?.getAttribute("data-status") === "error");
-    const shadow = await page.$eval("arch-plan", (el) => ({ svg: !!el.shadowRoot.querySelector("svg"), pre: el.shadowRoot.querySelector("pre")?.textContent ?? "" }));
-    check("parse failure: old drawing gone, diagnostics shown", !shadow.svg && /E_PARSE \d+:\d+/.test(shadow.pre), shadow.pre.split("\n")[0]);
+    const shadow = await page.$eval("arch-plan", (el) => ({
+      svg: !!el.shadowRoot.querySelector("svg"),
+      pre: el.shadowRoot.querySelector("pre")?.textContent ?? "",
+    }));
+    check(
+      "parse failure: old drawing gone, diagnostics shown",
+      !shadow.svg && /E_PARSE \d+:\d+/.test(shadow.pre),
+      shadow.pre.split("\n")[0],
+    );
     check("parse failure: source shown", await page.locator(".arch-source", { hasText: "Garden studio" }).isVisible());
     await context.close();
   }
@@ -170,7 +221,9 @@ try {
   // 5. Restricted host: clipboard, downloads and full screen refused; each falls back in place.
   {
     const { context, page } = await open({}, () => {
-      Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("denied")) } });
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: () => Promise.reject(new Error("denied")) },
+      });
       URL.createObjectURL = () => {
         throw new Error("blocked");
       };
@@ -180,16 +233,27 @@ try {
     await page.waitForFunction(() => (window.__archRenders ?? 0) >= 2);
     const block = page.locator(".arch-block").nth(0);
     await block.getByRole("button", { name: "Copy source" }).click();
-    check("restricted copy: says so and shows the source to select", (await block.locator(".arch-notice").innerText()).includes("blocked") && (await block.locator(".arch-source").isVisible()));
+    check(
+      "restricted copy: says so and shows the source to select",
+      (await block.locator(".arch-notice").innerText()).includes("blocked") &&
+        (await block.locator(".arch-source").isVisible()),
+    );
     await block.getByRole("button", { name: "Download SVG" }).click();
-    check("restricted download: says how to save instead", (await block.locator(".arch-notice").innerText()).includes("right-click"));
+    check(
+      "restricted download: says how to save instead",
+      (await block.locator(".arch-notice").innerText()).includes("right-click"),
+    );
     const opener = block.getByRole("button", { name: "Full screen" });
     await opener.click();
     check("restricted full screen: in-page view instead", (await page.locator(".arch-block--overlay").count()) === 1);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     const focused = await page.evaluate(() => document.activeElement?.textContent ?? "");
-    check("restricted full screen: Escape closes and returns focus", (await page.locator(".arch-block--overlay").count()) === 0 && focused === "Full screen", focused);
+    check(
+      "restricted full screen: Escape closes and returns focus",
+      (await page.locator(".arch-block--overlay").count()) === 0 && focused === "Full screen",
+      focused,
+    );
     await context.close();
   }
 } finally {

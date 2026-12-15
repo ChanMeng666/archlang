@@ -12,7 +12,7 @@
  *   diagnostics in place of the drawing (the element clears the old one), with the source kept.
  * - The block owns its actions: copy source, download SVG, full screen, each with a fallback.
  */
-import { type CustomRendererProps } from "streamdown";
+import type { CustomRendererProps } from "streamdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Load the element once per page; resolves when `<arch-plan>` is defined. */
@@ -22,7 +22,11 @@ function loadElement(): Promise<unknown> {
   return elementReady;
 }
 
-type Status = { kind: "drawing" } | { kind: "ok" } | { kind: "error"; problems: string[] } | { kind: "load-failed"; why: string };
+type Status =
+  | { kind: "drawing" }
+  | { kind: "ok" }
+  | { kind: "error"; problems: string[] }
+  | { kind: "load-failed"; why: string };
 
 /** The block's own short-lived notice, e.g. "Copied" or a fallback hint. */
 function useNotice(): [string, (text: string) => void] {
@@ -77,17 +81,15 @@ function LivePlan({ code }: { code: string }) {
   // A callback ref, not an effect: the element starts rendering as soon as React connects it, and
   // with the compiler already loaded its `render` event can come before an effect would run.
   const attach = useCallback((el: HTMLElement | null) => {
-    if (host.current && host.current !== el) host.current.removeEventListener("render", onRender);
     host.current = el;
-    el?.addEventListener("render", onRender);
+    el?.addEventListener("render", (e: Event) => {
+      const detail = (e as CustomEvent<{ ok: boolean; problems: string[] }>).detail;
+      // Counted for the example's own checks (verify.mjs): one render per completed source.
+      const w = window as unknown as { __archRenders?: number };
+      w.__archRenders = (w.__archRenders ?? 0) + 1;
+      setStatus(detail.ok ? { kind: "ok" } : { kind: "error", problems: detail.problems });
+    });
   }, []);
-  function onRender(e: Event) {
-    const detail = (e as CustomEvent<{ ok: boolean; problems: string[] }>).detail;
-    // Counted for the example's own checks (verify.mjs): one render per completed source.
-    const w = window as unknown as { __archRenders?: number };
-    w.__archRenders = (w.__archRenders ?? 0) + 1;
-    setStatus(detail.ok ? { kind: "ok" } : { kind: "error", problems: detail.problems });
-  }
 
   const svgText = (): string | null => host.current?.shadowRoot?.querySelector("svg")?.outerHTML ?? null;
 
@@ -170,7 +172,9 @@ function LivePlan({ code }: { code: string }) {
         {ready ? <arch-plan ref={attach}>{code}</arch-plan> : <p className="arch-wait">Loading the drawing…</p>}
         {status.kind === "load-failed" && <p className="arch-error">Could not load the drawing ({status.why}).</p>}
       </div>
-      {(showSource || status.kind === "error" || status.kind === "load-failed") && <SourceBlock code={code} label="arch" />}
+      {(showSource || status.kind === "error" || status.kind === "load-failed") && (
+        <SourceBlock code={code} label="arch" />
+      )}
     </div>
   );
 }
