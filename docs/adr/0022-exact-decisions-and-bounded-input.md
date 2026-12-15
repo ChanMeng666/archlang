@@ -399,14 +399,14 @@ is measured in the cited tests; the backlog holds the measurements.
    bytes. Annotation primitives (a door leaf, glazing, dimension ticks) may reach slightly past the
    range on an accepted plan; they are finite, and only bounds and measures are held.
 
-## Third addendum (2026-12-15): two caps charged while drawing
+## Third addendum (2026-12-15): caps charged while drawing
 
 Delegated decision, 2026-12-14. This records what was built under that decision; it does not reopen the
 decisions above.
 
 1. **The drawing budget is unchanged.** Item 4 of the second addendum is still an estimate made
    before anything is drawn, over every storey.
-2. **Two counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
+2. **Three counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
    - the wall joinery's classification, at most 24,585,000 units per storey. A unit is one read of an
      edge near a probe; each edge a containment test walks is an eighth of one, each group of
      coincident edges read is forty, and each edge put in the joinery's index is the larger of forty
@@ -436,14 +436,15 @@ decisions above.
    tag tests, and 337,396 units of the split phase. The whole-compile caps follow the same rule over
    the whole plan: the largest counts 3,491,280 units of joinery (a 24-storey tower of 200 flats a
    floor); no plan's storeys sum past the corpus's largest single storey of tag tests or of the split
-   phase, so those caps equal the storey caps, which a whole-compile cap never undercuts. The one input left out of the joinery maximum is a hostile plan a test builds to stop
-   another budget (2,000 overlapping walls, 10,128,967 units); it stays under the cap too. Only
-   constructed inputs reach either cap, such as walls stacked a millimetre apart by the hundred, one
-   wall traced through about 5,000 or more points (the work grows with the points, whatever the
-   wall's shape), or hundreds of windows at one spot. Pinned by
+   phase, so those two whole-compile caps are set equal to the storey caps (a whole-compile cap is
+   never lower than its storey cap). The one input left out of the joinery maximum is a hostile plan
+   a test builds to stop another budget (2,000 overlapping walls, 10,128,967 units); it stays under
+   the cap too. Only constructed inputs reach any cap, such as walls stacked a millimetre apart by
+   the hundred, one wall traced through about 5,000 or more points (the work grows with the points,
+   whatever the wall's shape), or hundreds of windows at one spot. Pinned by
    `test/drawing-meter.test.ts`.
-4. **Raising either cap is the owner's call; lowering one follows the standing rule for budgets.** The
-   decision is reversed if a real user plan reaches either cap.
+4. **Raising any cap is the owner's call; lowering one follows the standing rule for budgets.** The
+   decision is reversed if a real user plan reaches any cap.
 5. **Known gaps.**
    - Before the whole-compile caps, a compile was bounded only by storeys × cap (24 storeys just
      under the joinery cap took about 100 s); constructed plans of two or more such storeys, which
