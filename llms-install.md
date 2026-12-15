@@ -2,7 +2,7 @@
 
 ArchLang is a text language for floor plans: the library and the CLI compile `.arch` source to SVG, DXF or PDF, and the MCP tools return SVG, ASCII and Plan JSON (PNG from the local server). Its MCP
 server gives an agent the tools `compile`, `describe`, `lint`, `validate`, `score`, `repair`, `fix`,
-`finish`, `suggest`, `complete`, `explain` and `link`. There are two servers with the same tools; pick one.
+`finish`, `suggest`, `complete`, `explain`, `link` and `impact`. There are two servers with the same tools; pick one.
 
 | Server | Transport | Needs |
 | --- | --- | --- |
@@ -70,8 +70,8 @@ OpenClaw: the ArchLang skill is on ClawHub (<https://clawhub.ai/chanmeng666/skil
 ## Verify
 
 Ask the host to list the server's tools, or call `tools/list` yourself. The list holds `compile`,
-`describe`, `lint`, `validate`, `score`, `repair`, `fix`, `finish`, `suggest`, `complete`, `explain` and
-`link`; the hosted server adds `read_me`.
+`describe`, `lint`, `validate`, `score`, `repair`, `fix`, `finish`, `suggest`, `complete`, `explain`,
+`link` and `impact`; the hosted server adds `read_me`.
 
 ```bash
 curl -s -X POST https://mcp.archlang.uk/mcp \
