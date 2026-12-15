@@ -1,0 +1,12 @@
+# RM9.72 acceptance: a mono-pitch canopy over the front door. It is a `roof polygon` with no walls under it,
+# an exterior plane only (no `ceiling`), so it covers no room and adds no habitable area. It rises toward the
+# house from its outer edge, where its 2400 mm eaves are measured.
+plan "Entry canopy" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front at (4000,6000) width 1000
+  window id=side at (0,3000) width 1500
+  roof overhang 400 wall shell
+  roof polygon (3000,6100) (5000,6100) (5000,7600) (3000,7600) rise up pitch 10 eaves 2400
+}

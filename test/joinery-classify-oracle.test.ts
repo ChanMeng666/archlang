@@ -512,7 +512,9 @@ const MIXED: Input[] = [];
  * inside the search (`2 · cap`) but beyond the ceiling, so the search's radius sets every offset. And
  * thin walls 0.11 mm apart, stepping across the tiny cells that sixty stubs elsewhere make, with thick
  * walls 100 mm off whose reach crowds every one of those cells: a nearer boundary outside a midpoint's
- * cell is there, and the cell's index must leave it out as the scan did.
+ * cell is there, and the cell's index must leave it out as the scan did. And the thick stack again,
+ * each wall with a 900 mm opening a few hundredths of a millimetre along from the one below, so a cut's
+ * edges are some crowded groups' nearest boundary: the reader may skip a cut only beyond the search.
  */
 const CROWDED_CELLS: Input[] = [];
 for (let k = 0; k < 6; k++) {
@@ -567,6 +569,22 @@ for (let k = 0; k < 40; k++) {
     );
   CROWDED_CELLS.push(rendered(`crowded thin stack ${k}`, specs));
 }
+{
+  const specs: WallSpec[] = [];
+  for (let i = 0; i < 34; i++)
+    specs.push(
+      spec(
+        [
+          { x: 0, y: i * 0.09 },
+          { x: 3000, y: i * 0.09 },
+        ],
+        100,
+        "brick",
+        { openings: [{ t: 0.5 + (i * 0.03) / 3000, width: 900 }] },
+      ),
+    );
+  CROWDED_CELLS.push(rendered("crowded stack with staggered openings", specs));
+}
 /** Two walls share an `index` (no caller makes this): the classification falls back to the full scan. */
 const SHARED_INDEX: Input[] = [...ARBITRARY.slice(0, 40), ...MIXED.slice(0, 20)]
   .filter((inp) => inp.walls.length >= 2)
@@ -597,6 +615,8 @@ interface Tally {
   crowded: number;
   crowdedByNeighbour: number;
   crowdedByCell: number;
+  /** Crowded groups whose offset an opening's cut edge set: their nearest boundary is a cut's. */
+  crowdedByCut: number;
 }
 
 /**
@@ -645,6 +665,15 @@ function check(inp: Input, { args, result }: Call, tally: Tally, global: boolean
     if (b.d < cap) {
       tally.byNeighbour++;
       if (crowded) tally.crowdedByNeighbour++;
+      if (crowded) {
+        let dcut = Number.POSITIVE_INFINITY;
+        for (const c of cuts)
+          for (const e of c.loop) {
+            const d = edgeDist(g.mid, e);
+            if (d >= SNAP_MM && d < dcut) dcut = d;
+          }
+        if (Object.is(Math.max(Math.min(cap, dcut / 2), 1e-9), b.d)) tally.crowdedByCut++;
+      }
     }
     if (everywhere) {
       let dmin = Number.POSITIVE_INFINITY;
@@ -668,6 +697,7 @@ const run = (inputs: readonly Input[], split: boolean, global = false): Tally =>
     crowded: 0,
     crowdedByNeighbour: 0,
     crowdedByCell: 0,
+    crowdedByCut: 0,
   };
   for (const inp of inputs) compare(inp, split ? inp.faces : undefined, tally, global);
   return tally;
@@ -721,6 +751,7 @@ describe("the pruned classification equals the full scan, bit for bit", () => {
     // Not vacuous: there, the search's radius set offsets, and the cell left a nearer boundary out.
     expect(t.crowdedByNeighbour, "no crowded offset came from a neighbour").toBeGreaterThan(100);
     expect(t.crowdedByCell, "no crowded offset was bounded by the cell").toBeGreaterThan(0);
+    expect(t.crowdedByCut, "no crowded offset came from an opening's cut").toBeGreaterThan(100);
   });
 
   it("when two walls share an index (the full-scan path)", () => {

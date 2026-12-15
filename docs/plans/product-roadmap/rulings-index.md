@@ -237,3 +237,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D226 | 下一次发版 | 发一次版，已用完。 | §6.92 |  |  | [↗](rulings.md#rm-d226) |
 | RM-D227 | 绘图阶段不计步的超线性工作（墙体接合分类读、`compile()` 内放置开口标签）要不要记进预算；记进去会让原本能编译的平面改报错 | 要记，按计数，且先提速再记。 | §6.93 |  |  | [↗](rulings.md#rm-d227) |
 | RM-D228 | `W_SCALE_WITHOUT_PAPER` 提示改措辞、`examples/parametric.arch` 的 spec 示例补… | 允许重取，只限这两处改动带动的行，且逐行说明。 | §6.93 |  |  | [↗](rulings.md#rm-d228) |
+| RM-D229 | ADR 0022 §4 要不要为绘图内的计数上限补条（所有者没有回答 12-14 约 20:00Z 的 AskUserQuestion，超… | 补，补第三条纯事实的附记，放进 #1578，让文字、代码和最终数字一起落地。 | §6.94 |  |  | [↗](rulings.md#rm-d229) |
+| RM-D230 | RM9.72 把嵌入路径推过 329,000 达 627 B（编译器分块 +1,461 B）；加上 #1578 的 +568 B，实际缺口… | 先腾字节，不抬预算。 | §6.94 |  |  | [↗](rulings.md#rm-d230) |
+| RM-D231 | 12-14 的 issue/PR 分诊 | #1381： | §6.94 |  |  | [↗](rulings.md#rm-d231) |
+| RM-D232 | 首次使用路径的预算重取 | 445,000 → 456,000 | §6.94 |  |  | [↗](rulings.md#rm-d232) |

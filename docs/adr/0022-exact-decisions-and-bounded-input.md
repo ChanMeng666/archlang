@@ -398,3 +398,45 @@ is measured in the cited tests; the backlog holds the measurements.
    losslessly (`fmtLiteral`, `src/num-format.ts`); a value with three decimals or fewer keeps its
    bytes. Annotation primitives (a door leaf, glazing, dimension ticks) may reach slightly past the
    range on an accepted plan; they are finite, and only bounds and measures are held.
+
+## Third addendum (2026-12-15): two caps charged while drawing
+
+Delegated decision, 2026-12-14. This records what was built under that decision; it does not reopen the
+decisions above.
+
+1. **The drawing budget is unchanged.** Item 4 of the second addendum is still an estimate made
+   before anything is drawn, over every storey.
+2. **Two counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
+   - the wall joinery's classification, at most 24,585,000 units per storey. A unit is one read of an
+     edge near a probe; each edge a containment test walks is an eighth of one, and each edge put in
+     the joinery's index and each group of coincident edges read is forty. The weights were measured so
+     that a unit takes about the same time (70 to 100 ns on the measuring machine) whatever the plan's
+     shape: a long wall wound edge by edge, walls piled over one another, or an ordinary building;
+   - the opening tags' placement, at most 2,960,000 obstacle cells and tests per storey, with or
+     without a sheet.
+
+   Each storey counts afresh, in the plan view and in the `--view` drawing. A storey past either cap
+   is reported with the existing `E_DRAWING_LIMIT` at the plan header, naming the storey, and nothing
+   is drawn. `describe()` and `lint()` are not held by them, as by item 4.
+3. **Each cap is calibrated against the corpus, not derived from memory as item 4 is**: at least ten
+   times the largest storey over the examples, the showcase, the fixtures and the plans the tests
+   build, rounded up to thousands. That largest storey counts 2,458,404 units of joinery and 295,996
+   tag tests. The one input left out of the joinery maximum is a hostile plan a test builds to stop
+   another budget (2,000 overlapping walls, 10,128,967 units); it stays under the cap too. Only
+   constructed inputs reach either cap, such as walls stacked a millimetre apart by the hundred, one
+   wall traced through about 5,000 or more points (the work grows with the points, whatever the
+   wall's shape), or hundreds of windows at one spot. Pinned by
+   `test/drawing-meter.test.ts`.
+4. **Raising either cap is the owner's call; lowering one follows the standing rule for budgets.** The
+   decision is reversed if a real user plan reaches either cap.
+5. **Known gaps.**
+   - The joinery's split phase, which cuts each wall edge where others cross it before the
+     classification runs, is counted (`joinerySplitTests`) but not yet charged to these caps, so an
+     input the joinery cap refuses can still spend seconds splitting first.
+   - The caps are per storey, so a whole compile is bounded by the number of storeys times each cap,
+     and the number of storeys only by the drawing budget: 24 to 40 storeys each just under the
+     joinery cap took about 65 to 75 s on the measuring machine, and about 120 would take about 220 s
+     by extrapolation. A cap over the whole compile is a follow-up.
+   - Putting an edge in the joinery's index is charged a flat forty units whatever its length, so
+     one long edge among many short ones takes more time per unit than item 2 states. Charging it by
+     the index cells it covers is a follow-up.

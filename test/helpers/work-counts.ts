@@ -12,13 +12,13 @@
  *  - `drawUnits`: the drawing budget's estimate summed over every storey, `drawUnits()` of each
  *    element plus `storeyPassUnits()` of the storey (`./drawing-budget.test.ts`'s `estimate`).
  *  - `elements`: the resolved elements over every storey (what the drawing budget is charged for).
- *  - `leafDoorPairs`, `boundaryRunTests`, `navCells`, `tableSeatTests`, `stairVoidTests`, `seatWallTests`, `hobLandingTests`: one `lint()` run's work counters
+ *  - `leafDoorPairs`, `boundaryRunTests`, `navCells`, `tableSeatTests`, `stairVoidTests`, `seatWallTests`, `hobLandingTests`, `inLineRunTests`: one `lint()` run's work counters
  *    (`lintWork()`, `src/lint/work.ts`; engineering-health EH2.10): the (leaf, door) pairs
  *    `W_LEAF_ACROSS_DOORWAY` measured, the elements `W_BOUNDARY_NO_WALL` measured against shared
  *    runs, the cells of every circulation nav grid the run built, and the (room, piece) centre
  *    tests `W_TABLE_NO_SEAT` made (RM9.6), `W_SEAT_FACING_WALL`'s (seat front, wall segment) tests, cuts and
- *    room scans (RM9.6), `W_HOB_NO_LANDING`'s side-counter tests and quoted-fix checks (RM9.6), and `W_STAIR_NO_VOID`'s void-piece and footprint reads
- *    (RM9.6). 0 on a plan that does not
+ *    room scans (RM9.6), `W_HOB_NO_LANDING`'s side-counter tests and quoted-fix checks (RM9.6), `W_STAIR_NO_VOID`'s void-piece and footprint reads
+ *    (RM9.6), and the reads of openings' whole straight runs (`src/lint/in-line-run.ts`, RM9.95). 0 on a plan that does not
  *    reach the rule, which a row may be.
  *  - `joinerySplitTests`, `labelRelocations`: one uncached compile's drawing work counters
  *    (`compileWork()`, `src/compile-work.ts`; engineering-health EH2.14): the (edge, edge)
@@ -31,6 +31,8 @@
  *    the entries, edges and cuts it read to find each edge group's near walls and nearest other
  *    boundary, and the walls it asked about a probe with the edges their winding tests walked.
  *    Every row reads some, since every row draws walls.
+ *  - `openingTagTests`: the obstacle cells and tests the drawing's opening tags made (card RM9.123 (c)),
+ *    over every storey drawn. 0 on a plan that tags no opening, as most rows are.
  *  - `labelChainReads`: the line reads the label placer made of the `dims auto` chain lines and of
  *    a ground surface's own edge lines (`compileWork()`; card SR7.74i), each span the grid hands a
  *    read counted once. Only a ground surface's label is read, so a plan with no labelled ground
@@ -76,9 +78,11 @@ export interface WorkCounts {
   stairVoidTests: number;
   seatWallTests: number;
   hobLandingTests: number;
+  inLineRunTests: number;
   joinerySplitTests: number;
   joineryClassifyReads: number;
   joineryWindingReads: number;
+  openingTagTests: number;
   labelRelocations: number;
   labelChainReads: number;
   labelLeaders: number;
@@ -139,9 +143,11 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
         stairVoidTests: 0,
         seatWallTests: 0,
         hobLandingTests: 0,
+        inLineRunTests: 0,
         joinerySplitTests: 0,
         joineryClassifyReads: 0,
         joineryWindingReads: 0,
+        openingTagTests: 0,
         labelRelocations: 0,
         labelChainReads: 0,
         labelLeaders: 0,
@@ -160,12 +166,21 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
     units += storeyPassUnits(s, BUILTIN_REGISTRY);
     elements += s.elements.length;
   }
-  const { leafDoorPairs, boundaryRunTests, navCells, tableSeatTests, stairVoidTests, seatWallTests, hobLandingTests } =
-    lintWork(src, { world });
+  const {
+    leafDoorPairs,
+    boundaryRunTests,
+    navCells,
+    tableSeatTests,
+    stairVoidTests,
+    seatWallTests,
+    hobLandingTests,
+    inLineRunTests,
+  } = lintWork(src, { world });
   const {
     joinerySplitTests,
     joineryClassifyReads,
     joineryWindingReads,
+    openingTagTests,
     labelRelocations,
     labelChainReads,
     labelLeaders,
@@ -182,9 +197,11 @@ export function workCounts(src: string, world: World = NULL_WORLD): WorkMeasure 
       stairVoidTests,
       seatWallTests,
       hobLandingTests: hobLandingTests ?? 0,
+      inLineRunTests: inLineRunTests ?? 0,
       joinerySplitTests,
       joineryClassifyReads,
       joineryWindingReads,
+      openingTagTests,
       labelRelocations,
       labelChainReads,
       labelLeaders,

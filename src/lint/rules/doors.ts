@@ -41,6 +41,7 @@ import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../mea
 import { fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
+import { inLineRunOf } from "../in-line-run.js";
 
 /**
  * A door whose swing arc is blocked by furniture or another door's swing.
@@ -451,13 +452,17 @@ export const doorNearCorner: LintRule = {
   layer: "validity",
   stage: "openings",
   codes: ["W_DOOR_NEAR_CORNER"],
-  check({ ir, doors, wallSegs, rules, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { ir, doors, wallSegs, rules, at } = ctx;
     const out: Diagnostic[] = [];
     for (const d of doors) {
       const seg = d.host;
       if (!seg) continue;
       const need = seg.thickness * rules.minCornerNibRatio;
-      const worst = tightestCorner(d, seg, wallSegs, need);
+      // The corners of the door's whole straight run: an in-line vertex is no corner, and the
+      // run's end past it may be (`src/lint/in-line-run.ts`).
+      const view = inLineRunOf(ctx, seg);
+      const worst = tightestCorner(d, view.run, wallSegs, need, view.owns);
       if (!worst) continue;
       const short = shortfall(need, worst.have);
       out.push(

@@ -20,12 +20,12 @@
 | 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.3（RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
 | 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | high 交本地列车 |
 
-**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；12-15T00Z 后取 RM9.118 部署后 `cpu_ms`（RM9.118 部署于 12-13，取 UTC 12-14 整日，与 #1529 的部署前读数对比后贴回 #1529）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。下一步 RM9.73 → RM9.75：RM9.73 先决定要不要 RM9.131，其 spec 余量归所有者（RM-D206）。
 
-**本地核心车道（下一轮，按序；有界性先做）：** RM9.123（RM-D227）→ RM9.111 (4)(5) → RM9.124（(4) 按 RM-D228）→ RM9.94 → RM9.95 → RM9.109。
+**本地核心车道（按序；有界性先做）：** RM9.128 → RM9.129 → RM9.130 → RM9.126 → RM9.132；RM9.94 (1)、RM9.109 (3) 另余。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1564 后约 336,750 B，余约 7.2 kB。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1588 后约 337,756 B，余约 6.2 kB；嵌入路径 323,598 / 329,000（RM9.127 #1584 腾出 7.4 kB，RM-D230），首次使用 443,928 / 456,000（RM-D232）。
 - 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
@@ -46,9 +46,7 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | 等报告人给同一房间改造前后的实测剖面；RM9.74、RM9.75 交付且其样例通过验收后关 |
-| #1323 实尺地板纵缝 | RM9.68（RM-D180、RM-D192） | 贡献者 [PR #1381](https://github.com/ChanMeng666/archlang/pull/1381)（fork，开放）合并（`Closes #1323`）时关；处理见 §8 |
-| #1106 坡地车库 | BW11、BW19、BW15.6（点高程停放，RM-D208）、BW16 设计稿未开工 | BW16 落地或明确不做时关 |
+| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.71、RM9.72 已合并；RM9.73–75 待做；RM9.74、RM9.75 交付且其样例通过验收后关 |
 | #681 | RM7.2 | RM7.2 合并时关 |
 | #405 德国图纸 | RM4.4（按触发），天窗见 RM9.78 | 清单余项做完或逐项说明不做时关；按 Daniel 规则不再追问 |
 | #344 图片/PDF 导入 | RM3.3（触发：第二个独立来源带样本来问；核对新 issue 时先检查是否来自同一项目，再决定是否满足该触发条件） | 触发前保持开着；在等提问者给样本 mask 与类别名，不是欠 |
@@ -89,6 +87,5 @@
 
 ## 8. 外部贡献者
 
-- **gerontec #1381（RM9.68，fork PR）：** 不轮询。独立复核第二轮后仍要求修改一处 `archlang fmt` 行为（头 `51645e39`）；他推送后只核这处与 CI，绿就合并，不做第三轮评审。落后于 `main` 时列车拒收 fork，按 `docs/agents/commands.md` 的 fork PR 流程同步；fork PR 每次推送都要 `gh api -X POST .../actions/runs/<id>/approve` 才跑 CI。
 - **gerontec 的承诺：** RM6.1 剖切符号那一半开 PR 时在 #532 留言；到达 winder 平台进核心（卡 ST.4）：他不提 PR 就排进下一批并在 #532 贴链接；`stair_check.py` 留在下游（RM-D38、RM-D39）；他以 MIT 给的 `haus_winders.arch` 还没当夹具用；跟进 backlog ST.2、ST.3。#1382、#1383 已验收关闭。
 - **bobsch-io（Daniel）：** 事实说明已发（#362），不再发第二条，不向他提问，不按他的答复排期；RM4.4 的触发只有他的下一批 issue 或所有者一句话。

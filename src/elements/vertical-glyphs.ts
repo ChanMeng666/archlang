@@ -331,7 +331,7 @@ function acrossLanding(p: Point, q: Point, before: RStair, after: RStair, landin
  * The walking line's turn over a winder landing, from the flight `before` it to the flight `after`,
  * as walked: the quarter arc of radius `width / 2` round the landing's inner corner
  * ({@link winderCorner}), which is the length lint credits the winders with (`winderGoings`,
- * `src/lint/rules/stairs.ts`). It leaves and meets each flight's walking line on its tangent. The
+ * `src/lint/stair-facts.ts`). It leaves and meets each flight's walking line on its tangent. The
  * sweep is the turn's own sense, read off the two travels, so a reflection flips it exactly and the
  * storey above (the same pieces walked the other way) draws the same curve. Null for a level landing.
  */

@@ -83,6 +83,7 @@ import {
 } from "./sheet.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
+import { exteriorDoorCells } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
@@ -353,6 +354,9 @@ interface Measured {
   /** Placing the sized opening tags at the scales tried has crossed the step budget. */
   limited: () => boolean;
   storeys: ResolvedPlan[];
+  /** Each storey's exterior doors' ROOM(S) cells, derived once under its share of the building's
+   *  allowance (`exteriorDoorCells`); undefined where it could not pay or nothing asks for them. */
+  exteriorCells: (string[] | undefined)[];
   multiStorey: boolean;
 }
 
@@ -441,7 +445,10 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
   const at = storeys.some((ir) => ir.openingScheduleSizes)
     ? meteredDrawnAt(extents)
     : { drawnAt: plain, limited: () => false };
-  return { building, ...at, storeys, multiStorey };
+  const exteriorCells = storeys.map((ir) =>
+    exteriorDoorCells({ ...ir, text: sheetText(ir.sheetText?.entries) }, storeys.length),
+  );
+  return { building, ...at, storeys, exteriorCells, multiStorey };
 }
 
 /** The deepest margin-table band any storey would draw with these two tables on or off, and each
@@ -449,7 +456,7 @@ function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry
 function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows: number; widths: number[] } {
   let rows = 0;
   const widths: number[] = [];
-  for (const ir of m.storeys) {
+  for (const [i, ir] of m.storeys.entries()) {
     const tables = {
       schedule: schedule ? ("rooms" as const) : undefined,
       legend,
@@ -467,7 +474,12 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows
       notes: ir.notes,
     };
     rows = Math.max(rows, planTableRows(tables));
-    widths.push(planTableWidth({ ...tables, text: sheetText(ir.sheetText?.entries) }, SHEET_MM.ref));
+    widths.push(
+      planTableWidth(
+        { ...tables, text: sheetText(ir.sheetText?.entries), exteriorCells: m.exteriorCells[i] },
+        SHEET_MM.ref,
+      ),
+    );
   }
   return { tableRows: rows, widths };
 }

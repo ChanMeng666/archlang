@@ -728,6 +728,9 @@ export interface SheetTablesInput {
 export interface RoomCellNames {
   names: readonly string[];
   exteriorDoor: boolean;
+  /** The cells of the doors on exterior walls, as drawn (`exteriorDoorCells`), when the storey could
+   *  pay for them; read in place of every room beside the outside. */
+  exteriorCells?: readonly string[];
 }
 
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
@@ -1094,14 +1097,19 @@ export function planLegend(input: {
  * ({@link openingTypeRows}); the OUTDOOR SCHEDULE's KIND words; the LEGEND's names. The NOTES column
  * is FIXED (each note wraps to it), so one empty note stands for them all and no note is wrapped
  * here. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
- * cells name the rooms each opening serves: no opening is probed for them (that is geometry, and
- * the drawing reads it unmetered), so the column is bounded from the room names instead
- * (`roomsColumnBound`), never narrower than drawn. Every other column is exact.
+ * cells name the rooms each opening serves. Only a door on an exterior wall can name the outside,
+ * and those doors' cells are read as drawn (`exteriorCells`, from `exteriorDoorCells`, which the
+ * caller derives once per storey under its own step allowance). The other cells are bounded from the
+ * room names (`roomsColumnBound`), which reads every cell that can hold the word, so it is never
+ * narrower than drawn: exact unless a room's name holds the word, or the word holds a slash, a dot
+ * or an end space. Without `exteriorCells` (the allowance could not pay) every room is read as one an
+ * exterior door may open from, which can only over-report. Every other column is exact.
  */
 export function planTableWidth(
   input: Omit<Parameters<typeof planTableRows>[0], "elements"> & {
     elements?: readonly ResolvedElement[];
     text?: SheetText;
+    exteriorCells?: readonly string[];
   },
   refDim: number,
 ): number {
@@ -1119,6 +1127,7 @@ export function planTableWidth(
     roomNames: {
       names: input.rooms.map((r) => r.label ?? r.id),
       exteriorDoor: (input.elements ?? []).some((e) => e.kind === "door" && e.host?.category === "exterior"),
+      exteriorCells: input.exteriorCells,
     },
   });
   return t ? t.right - t.left : 0;
@@ -1129,13 +1138,17 @@ const MAX_ROOM_PAIRS = 4096;
 
 /**
  * An upper bound on the ROOM(S) column `layoutSheetTables` draws under the plan's own word for the
- * outside, from the storey's room names alone: no opening is probed. A cell names the one or two
- * spaces an opening joins, joined by ` / `, the outside first; it holds the word only as a door's
- * outside (a door on an exterior wall), inside a room's name, or across the join (a word with a
- * slash or an end space). Each cell that can hold it is measured as `at` measures a drawn one (the
- * same clip), both orders of a pair, so the bound is the column drawn whenever the cells it reads
- * are the cells drawn. Past {@link MAX_ROOM_PAIRS} pairs it is the two widest names joined and
- * clipped instead (a clip never widens a cell by more than its `...`), still never narrower.
+ * outside, from the storey's room names and the exterior doors' own cells: no other opening is probed.
+ * A cell names the one or two spaces an opening joins, joined by ` / `, the outside first; it holds
+ * the word only as a door's outside (a door on an exterior wall), inside a room's name, across the
+ * join (a word with a slash or an end space), or across the `...` a clipped cell ends with (a word
+ * with a dot). An exterior door's cell is read as drawn when the
+ * storey paid for it (`exteriorCells`); otherwise every room is read as one such a door may open
+ * from, which over-reports by up to the widest of those cells less the widest drawn. Each cell that
+ * can hold the word is measured as `at` measures a drawn one (the same clip), both orders of a pair,
+ * so the bound is the column drawn whenever the cells it reads are the cells drawn. Past
+ * {@link MAX_ROOM_PAIRS} pairs it is the two widest names joined and clipped instead (a clip never
+ * widens a cell by more than its `...`), still never narrower.
  */
 function roomsColumnBound(
   b: RoomCellNames,
@@ -1145,11 +1158,12 @@ function roomsColumnBound(
   fs: number,
 ): number {
   let n = plain;
-  if (b.exteriorDoor) {
+  if (b.exteriorCells) for (const c of b.exteriorCells) n = at(n, c);
+  else if (b.exteriorDoor) {
     n = at(n, outside);
     for (const r of b.names) n = at(n, `${outside} / ${r}`);
   }
-  const held = /\/|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
+  const held = /[/.]|^ | $/.test(outside) ? b.names : b.names.filter((r) => r.includes(outside));
   if (held.length * b.names.length > MAX_ROOM_PAIRS) {
     const widest = b.names.reduce((m, r) => Math.max(m, inkWidth(r, fs)), inkWidth(outside, fs));
     return Math.max(n, 2 * widest + inkWidth(" / ...", fs) + fs);

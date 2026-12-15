@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
+  storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
+  digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now
+  accepts the minus sign, and a test builds a plan with `level -1`.
 - A slab with voids in a row on a non-rectangular outline is now closed. earcut may run one cap
   edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
   edge from the first to the third over the middle one's side, so `build` refused the plan with

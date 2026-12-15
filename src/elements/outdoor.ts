@@ -18,7 +18,7 @@
  *  - **Not a wall or an obstacle.** It obstructs nothing. It contributes nothing to the
  *    nav grid or to the circulation flood fill. It is floor to one clearance measure: a stair
  *    landing off every room stands on walkable ground as deep as that ground covers it
- *    (`groundDepth`, `src/lint/rules/stairs.ts`, read by `W_STAIR_NO_LANDING` and the rules and
+ *    (`groundDepth`, `src/lint/stair-facts.ts`, read by `W_STAIR_NO_LANDING` and the rules and
  *    passes that share its landing facts). What it also decides
  *    is whether a door to the outside leads anywhere (backlog 4.5): the kind says whether
  *    the ground can be walked on (`groundWalkable`, every kind but `water`), and a door whose
