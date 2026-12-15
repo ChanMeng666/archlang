@@ -1,9 +1,16 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents and `cellsSpanned`; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned` and `cellsFilled`; overlapIndex ≡ a full scan. */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { compile } from "../src/index.js";
-import { boxesMeet, cellsSpanned, GridIndex, MAX_CELLS_PER_BOX, overlapIndex } from "../src/geometry/grid-index.js";
+import {
+  boxesMeet,
+  cellsFilled,
+  cellsSpanned,
+  GridIndex,
+  MAX_CELLS_PER_BOX,
+  overlapIndex,
+} from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { MAX_OVERLAP_PAIRS_LISTED, type RRoom } from "../src/ir.js";
 import { roomOverlapNamer } from "../src/naming.js";
@@ -228,6 +235,38 @@ describe("GridIndex extreme extents", () => {
       g.insert(box, "x");
       expect(g.queryBox({ minX: 5e5, minY: 5e5, maxX: 5e5 + 1, maxY: 5e5 + 1 }), JSON.stringify(box)).toEqual(["x"]);
     }
+  });
+
+  // Card RM9.130: what the joinery's split phase charges an insert. A bucketed box fills its cells, the
+  // cap's worth included; a box past the cap or that cannot be bucketed is one overflow entry.
+  it("cellsFilled is the cells insert fills: cellsSpanned when bucketed, one for an overflow entry", () => {
+    const filled = (box: { minX: number; minY: number; maxX: number; maxY: number }, cell: number): number => {
+      const g = new GridIndex<number>(cell);
+      g.insert(box, 0);
+      let n = 0;
+      g.forEach(box, () => n++);
+      return n;
+    };
+    for (const [box, cell] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 100],
+      [{ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100],
+    ] as const) {
+      expect(cellsFilled(box, cell), JSON.stringify(box)).toBe(filled(box, cell));
+      expect(cellsFilled(box, cell)).toBe(cellsSpanned(box, cell));
+    }
+    expect(cellsFilled({ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    for (const box of [
+      { minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 },
+      { minX: 0, minY: 0, maxX: 1e12, maxY: 200 },
+      { minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 },
+      { minX: 0, minY: 0, maxX: Infinity, maxY: 10 },
+      { minX: 0, minY: 0, maxX: -Infinity, maxY: 10 },
+      { minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 },
+    ]) {
+      expect(cellsFilled(box, 100), JSON.stringify(box)).toBe(1);
+    }
+    expect(cellsFilled({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
   });
 });
 

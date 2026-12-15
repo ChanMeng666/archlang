@@ -61,6 +61,30 @@ export function cellsSpanned(box: GridBox, cellSize: number): number {
   return unsafeCells(x0, x1, y0, y1) || !(n <= MAX_CELLS_PER_BOX) ? MAX_CELLS_PER_BOX : n;
 }
 
+/**
+ * The cells {@link GridIndex.insert} fills with `box` at cell size `cellSize`: {@link cellsSpanned}'s
+ * count where the box is bucketed, and 1 where it goes to the overflow list (one entry, which every
+ * later query reads, so a caller charges those reads where it reads them). Asks what `insert` asks, in
+ * the same order.
+ */
+export function cellsFilled(box: GridBox, cellSize: number): number {
+  const n = cellsSpanned(box, cellSize);
+  if (n < MAX_CELLS_PER_BOX) return n;
+  // The cap is either a bucketed box of exactly that many cells or an overflowed one.
+  const x0 = Math.floor(box.minX / cellSize);
+  const x1 = Math.floor(box.maxX / cellSize);
+  const y0 = Math.floor(box.minY / cellSize);
+  const y1 = Math.floor(box.maxY / cellSize);
+  return Number.isFinite(x0) &&
+    Number.isFinite(x1) &&
+    Number.isFinite(y0) &&
+    Number.isFinite(y1) &&
+    !unsafeCells(x0, x1, y0, y1) &&
+    (x1 - x0 + 1) * (y1 - y0 + 1) === MAX_CELLS_PER_BOX
+    ? MAX_CELLS_PER_BOX
+    : 1;
+}
+
 export class GridIndex<T> {
   readonly cellSize: number;
   /**

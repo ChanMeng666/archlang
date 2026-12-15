@@ -97,6 +97,8 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
   const out = new Map<number, BuildingContext>();
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
+  // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
+  const drawn = [0, 0, 0];
   for (const l of levels) {
     out.set(l.level, {
       multiStorey: true,
@@ -105,6 +107,7 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
+      drawn,
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
       ...(l === levels[0] ? { lowestStorey: true as const } : {}),
