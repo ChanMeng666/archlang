@@ -326,8 +326,9 @@ export function classify(
   let reads = 0;
   let winds = 0;
   // The work is charged to the drawing's meter before it is done (`src/draw-meter.ts`), in units of one
-  // read: a wound edge is an eighth of one, and an indexed edge and a group's own reading
-  // ({@link GROUP_WORK}) forty each, so the charge tracks the time whatever the plan's shape.
+  // read: a wound edge is an eighth of one, a group's own reading ({@link GROUP_WORK}) forty, and an
+  // indexed edge forty or, where its box fills more of the index's cells, one per cell (charged below,
+  // before the index is built), so the charge tracks the time whatever the plan's shape.
   const tick = (n: number): void => {
     reads += n;
     chargeDraw(0, n);

@@ -858,8 +858,9 @@ while i < COUNT {
   `E_DRAWING_LIMIT`, which keeps the largest drawing under about 0.35 GB of memory.
   While it draws, `compile` also counts, each storey on its own and before the work, what
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
-  of an edge near a probe; each edge a containment test walks is an eighth of one, each edge
-  indexed and each group of coincident edges read forty), and placing the opening tags, at
+  of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
+  coincident edges read forty, and each edge indexed the larger of forty and the index cells it
+  fills, charged before it is inserted), and placing the opening tags, at
   most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
   shipped examples and the tests' plans; past either, the storey is `E_DRAWING_LIMIT` at the plan
   header, naming the storey, and nothing is drawn. Only constructed inputs reach them: walls stacked

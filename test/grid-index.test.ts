@@ -217,6 +217,17 @@ describe("GridIndex extreme extents", () => {
     expect(cellsSpanned({ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
     expect(cellsSpanned({ minX: 0, minY: 0, maxX: Infinity, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
     expect(cellsSpanned({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
+    // Asked in `insert`'s order: an infinite extent overflows even when the box is also inverted, and a
+    // one-cell box whose indices are past stepping (2^60) overflows however few cells it spans.
+    for (const box of [
+      { minX: 0, minY: 0, maxX: -Infinity, maxY: 10 },
+      { minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 },
+    ]) {
+      expect(cellsSpanned(box, 100), JSON.stringify(box)).toBe(MAX_CELLS_PER_BOX);
+      const g = new GridIndex<string>(100);
+      g.insert(box, "x");
+      expect(g.queryBox({ minX: 5e5, minY: 5e5, maxX: 5e5 + 1, maxY: 5e5 + 1 }), JSON.stringify(box)).toEqual(["x"]);
+    }
   });
 });
 
