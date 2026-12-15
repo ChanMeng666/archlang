@@ -206,6 +206,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared-notice.ts` | The shared-plan notice — the one piece of UI that exists because a `#z=` link is THIRD-PARTY CONTENT. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
+| `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
 | `storage.ts` | Thin, defensive localStorage helpers. Every access is wrapped: private-mode, disabled storage, or quota errors degrade to a no-op / fallback rather than breaking the editor. Keys are namespaced under `archlang.pg.*`. | none |
 | `suggest-panel.ts` | The Suggest panel (ADR 0005 — "facts, not an invisible architect"). | none |
 | `svg-sanitize.ts` | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
