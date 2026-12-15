@@ -30,9 +30,10 @@
  * Each count is also summed over every storey a compile draws and held to a whole-compile cap
  * ({@link MAX_JOINERY_WORK_TOTAL}, {@link MAX_TAG_TESTS_TOTAL}; card RM9.129), since a storey's own cap
  * bounds a compile only by storeys × cap. Each is at least ten times the corpus's largest whole plan,
- * rounded up to thousands, and at least its storey's cap: 3,491,280 units of joinery (the 24-storey
- * tower of 200 flats a floor, `test/drawing-budget.test.ts`) and, for the tags, no plan whose storeys
- * sum past the largest single storey above.
+ * rounded up to thousands, and at least its storey's cap. The largest whole plan counts 3,491,280 units
+ * of joinery (the 24-storey tower of 200 flats a floor, `test/drawing-budget.test.ts`). For the tags,
+ * no plan's storeys sum past the corpus's largest single storey (295,996), so the whole cap is the
+ * storey's own. A refusal names the storey being drawn when the plan ran out, whichever cap it met.
  *
  * The meter is live only while `compile()` draws ({@link meterDraw}), as the step meter is only while
  * the resolver runs (`src/expr.ts`): `toScene()`, the public `joinWallSet()` and `lint()`'s own drawing
@@ -61,15 +62,18 @@ const TOTALS = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL] as const;
 export type DrawCount = 0 | 1;
 
 /**
- * Thrown when a count crosses a cap, naming the count, the storey being drawn, and whether the cap
- * crossed is the whole compile's (`whole`) rather than the storey's own; caught by {@link meterDraw}.
- * When a charge crosses both, it is the storey's.
+ * Thrown when a count crosses a cap, naming the count and the storey being drawn when it did; caught by
+ * {@link meterDraw}. `whole` is set when the cap crossed is the whole compile's and not the storey's own
+ * (a charge that crosses both is the storey's), and `prior` then holds what the storeys drawn before
+ * this one had counted. Which cap a storey meets first can depend on the storeys before it; the storey
+ * named never does.
  */
 export class DrawLimitSignal {
   constructor(
     readonly count: DrawCount,
     readonly level?: number,
     readonly whole = false,
+    readonly prior = 0,
   ) {}
 }
 
@@ -91,7 +95,10 @@ const limits = (): number[] => CAPS.map((c, k) => Math.min(c, TOTALS[k]! - spent
 export function chargeDraw(k: DrawCount, n: number): void {
   if (!used) return;
   used[k] = used[k]! + n;
-  if (used[k]! > limit[k]!) throw new DrawLimitSignal(k, storey, !(used[k]! > CAPS[k]));
+  if (used[k]! > limit[k]!) {
+    const whole = !(used[k]! > CAPS[k]);
+    throw new DrawLimitSignal(k, storey, whole, whole ? spent[k]! : 0);
+  }
 }
 
 /**

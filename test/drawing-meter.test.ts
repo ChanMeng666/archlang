@@ -298,25 +298,87 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
       at[k] = cap - all.used[k]!;
       expect(whole(src, at).signal).toBeUndefined();
       at[k]! += 1;
-      expect(whole(src, at).signal).toMatchObject({ count: k, level: 1, whole: true });
+      expect(whole(src, at).signal).toMatchObject({
+        count: k,
+        level: 1,
+        whole: true,
+        prior: at[k]! + storeys(src)[0]!.used[k]!,
+      });
     }
   }, 60_000);
 
   // Two storeys of 240 stacked windows test 2,016,857 tags each, under a storey's cap and past the whole
-  // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise.
+  // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise. The refusal
+  // names the storey being drawn when the plan ran out, and what the storeys before it took.
   it("compile() refuses storeys that each fit when together they cross a whole-compile cap", () => {
     const tags = tagLevels(2, 240);
-    expect(most(tags, 1)).toBeLessThan(MAX_TAG_TESTS);
+    const tagged = storeys(tags).map((m) => m.used[1]!);
+    expect(Math.max(...tagged)).toBeLessThan(MAX_TAG_TESTS);
     const t = refusals(tags);
     expect(t.map((d) => d.message)).toEqual([
-      `Placing the opening tags of every storey takes more than ${MAX_TAG_TESTS_TOTAL} tests, the most one plan may take; draw fewer storeys, or fewer tagged openings over one another`,
+      `Placing the opening tags of level 1 takes the plan past ${MAX_TAG_TESTS_TOTAL} tests, the most one plan may take (the storeys before it took ${tagged[0]}); draw fewer storeys, or split this one or draw fewer tagged openings over one another in it`,
     ]);
-    expect(t[0]!.level).toBeUndefined();
+    expect(t[0]!.level).toBe(1);
     expect(t[0]!.span).toEqual(parse(tags, BUILTIN_REGISTRY).plan!.headerSpan);
-    expect(refusals(levels(zigzag(3500), zigzag(3500), zigzag(3500))).map((d) => d.message)).toEqual([
-      `Joining the walls of every storey takes more than ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take; draw fewer storeys, or fewer walls over one another`,
-    ]);
+    const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
+    const joined = storeys(walls).map((m) => m.used[0]!);
+    for (const opts of [{}, { view: "iso" }]) {
+      const w = refusals(walls, opts);
+      expect(w.map((d) => d.level)).toEqual([2]);
+      expect(w[0]!.message).toBe(
+        `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
+      );
+    }
   }, 120_000);
+
+  // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with
+  // nothing tagged below, 300 stacked windows on level 1 meet the storey's cap; with two windows tagged
+  // on level 0, the plan's total is met first, a little earlier. Which cap is met can depend on the
+  // storeys before; the storey named and the code never do.
+  it("a storey past its own cap is named, whatever the storeys before it count", () => {
+    const plan = (below: number): string =>
+      [
+        'plan "Tags" {',
+        "  units mm",
+        "  paper A0 landscape",
+        "  schedule openings",
+        ...[below, 300].map(
+          (n, k) =>
+            `  level ${k} {\n  wall id=w${k} exterior thickness 200 { (0,0) (20000,0) }\n${Array.from({ length: n }, () => `  window on w${k} at 10000 width 900`).join("\n")}\n  }`,
+        ),
+        "}",
+      ].join("\n");
+    const bare = refusals(plan(0));
+    expect(bare.map((d) => [d.code, d.level])).toEqual([["E_DRAWING_LIMIT", 1]]);
+    expect(bare[0]!.message).toContain("the most one storey may take");
+    const tagged = refusals(plan(2));
+    expect(tagged.map((d) => [d.code, d.level])).toEqual([["E_DRAWING_LIMIT", 1]]);
+    expect(tagged[0]!.message).toContain("the most one plan may take");
+  }, 60_000);
+
+  // A charge that crosses the storey's cap and the plan's at once is the storey's: here the plan has 3
+  // left and the storey 5, so 4 more cross only the plan's, and 10 more both.
+  it("a charge past both caps at once is the storey's", () => {
+    const charge = (n: number) =>
+      meterDraw(() => chargeDraw(0, n), [MAX_JOINERY_WORK - 5, 0], [MAX_JOINERY_WORK_TOTAL - 3, 0]).signal;
+    expect(charge(2)).toBeUndefined();
+    expect(charge(4)).toMatchObject({ count: 0, whole: true, prior: MAX_JOINERY_WORK_TOTAL - 3 });
+    expect(charge(10)).toMatchObject({ count: 0, whole: false });
+  });
+
+  // The caps are pinned here, so a change to any of them turns this red, and the prose quotes them.
+  it("the four caps are the ones the language reference states", () => {
+    expect([MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL]).toEqual([
+      24_585_000, 2_960_000, 34_913_000, 2_960_000,
+    ]);
+    const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const prose = readFileSync("docs/language-reference.md", "utf8").split(/\s+/).join(" ");
+    expect(prose).toContain(`at most ${grouped(MAX_JOINERY_WORK)} units a storey`);
+    expect(prose).toContain(`most ${grouped(MAX_TAG_TESTS)} tests a storey`);
+    expect(prose).toContain(
+      `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units and ${grouped(MAX_TAG_TESTS_TOTAL)} tests a plan`,
+    );
+  });
 
   it("compile() refuses a storey past a cap at the plan header, in the plan and in the view, and draws and counts nothing", () => {
     const tags = stacked(300);

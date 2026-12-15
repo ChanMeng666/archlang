@@ -233,17 +233,19 @@ export function compileUncachedWithoutErrorCard(
   if (work) work.openingTagTests += metered.used[1]!;
   if (metered.signal) {
     // Work the estimate cannot see crossed a storey's cap, or the whole compile's (card RM9.129), while
-    // drawing: nothing is drawn or counted.
-    const { count, level, whole } = metered.signal;
-    const what = count ? "Placing the opening tags" : "Joining the walls";
+    // drawing: nothing is drawn or counted. Either way the storey being drawn is named; past the whole
+    // compile's cap the message also says what the storeys before it counted.
+    const { count, level, whole, prior } = metered.signal;
+    const what = `${count ? "Placing the opening tags" : "Joining the walls"}${level === undefined ? "" : ` of level ${level}`}`;
+    const unit = count ? "tests" : "units of work";
     all.push({
       severity: "error",
       message: whole
-        ? `${what} of every storey takes more than ${count ? `${MAX_TAG_TESTS_TOTAL} tests` : `${MAX_JOINERY_WORK_TOTAL} units of work`}, the most one plan may take; draw fewer storeys, or ${count ? "fewer tagged openings over one another" : "fewer walls over one another"}`
-        : `${what}${level === undefined ? "" : ` of level ${level}`} takes more than ${count ? `${MAX_TAG_TESTS} tests` : `${MAX_JOINERY_WORK} units of work`}, the most one storey may take; split the storey, ${count ? "or draw fewer tagged openings over one another" : "draw fewer walls over one another, or draw a long curved wall as an `arc` or with fewer points"}`,
+        ? `${what} takes the plan past ${count ? MAX_TAG_TESTS_TOTAL : MAX_JOINERY_WORK_TOTAL} ${unit}, the most one plan may take (the storeys before it took ${prior}); draw fewer storeys, or split this one or draw fewer ${count ? "tagged openings" : "walls"} over one another in it`
+        : `${what} takes more than ${count ? MAX_TAG_TESTS : MAX_JOINERY_WORK} ${unit}, the most one storey may take; split the storey, ${count ? "or draw fewer tagged openings over one another" : "draw fewer walls over one another, or draw a long curved wall as an `arc` or with fewer points"}`,
       code: "E_DRAWING_LIMIT",
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
-      ...(level === undefined || whole ? {} : { level }),
+      ...(level === undefined ? {} : { level }),
     });
     diagnostics = capDiagnostics(all, source.length);
     errs = diagnostics.filter((d) => d.severity === "error");
