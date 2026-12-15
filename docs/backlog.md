@@ -503,7 +503,7 @@ stay out of the core, drawn by packages outside it through the public extension 
 package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
 not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148).
 The [Community packages](../docs-site/extend.md#community-packages) list opens with `archlang-mep` from #1263 (RM-D179).
-Structural framing is still the owner's call.
+**Structural framing ruled (RM-D245, #1608):** rafters, ridge beams, trimmers and their lints stay out of the core and out of `packages/archlang-3d`; like MEP, a community package may build them on the public surface and be linked once it is on npm, under the same marking.
 **Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 

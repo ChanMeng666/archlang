@@ -252,3 +252,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D241 | RM9.74 净高线开启时，DXF 句柄编号与图层表计数、PDF 字体子集与字形编号会变（画出的内容一致）；RM-D188 写"其余逐字节… | 读法：开启时画出的内容逐一致；容器内部编号（DXF 句柄、`$HANDSEED`、表计数；PDF 字体子集、字形编号、`/W`、ToUni… | §6.95 |  |  | [↗](rulings.md#rm-d241) |
 | RM-D242 | RM9.74 净高线开启时，测不了的房间（弧墙、超预算等）既不画线也不报 | 只在选项开启时报一条带房间与原因的 `W_` 警告 | §6.95 |  |  | [↗](rulings.md#rm-d242) |
 | RM-D243 | #1605（gerontec）：双扇对开推拉门（`slide both`）与 3D 里推拉门按 `open` 停开，问欢不欢迎 PR | 第 2 部分（只动 3D 包）现在请他开 PR，评审后合并（RM9.145）；第 1 部分开 RM9.144 先出设计稿，先删重复腾 sp… | §6.95 |  |  | [↗](rulings.md#rm-d243) |
+| RM-D244 | #1608（gerontec）第 1 部分：斜屋面窗，归停放的 RM9.78，其触发条件（单屋面验收、交接处实测剖面）未满足 | 从 RM9.78 拆出 RM9.146，先出设计稿 | §6.96 |  |  | [↗](rulings.md#rm-d244) |
+| RM-D245 | #1608 第 2、3 部分：椽子、脊檩、遇烟囱与屋面窗自动生成的 `Wechsel`、窗宽过椽距的 lint；backlog UF.7… | 屋架不进核心，也不进 `packages/archlang-3d` | §6.96 |  |  | [↗](rulings.md#rm-d245) |
