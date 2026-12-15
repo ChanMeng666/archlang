@@ -275,7 +275,7 @@ describe("every rise direction, the kneewall's boundary and the clause's line", 
       ["ridge x pitch 30 eaves 2400", "ceiling = 4"],
       ["ridge x pitch 30 ceiling 500", "flat = 2300"],
       ["rise up pitch 30", "pitch = 3"],
-    ]) {
+    ] as const) {
       const src = MONO(`${roof}\n  ${next}`).replace("  units mm\n", lets);
       expect(
         compile(src).diagnostics.map((x) => x.code),
