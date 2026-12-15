@@ -7,7 +7,10 @@
  * including the ones `export type * from "./ast.js"` pulls in (which is why the count is higher
  * than a count of the names written in `index.ts`' export statements). Consumers are found by
  * regexes over the source text: static imports (`import { a, b as c, type D } from "<spec>"`,
- * `export { a } from "<spec>"`, `import * as ns from "<spec>"` then `ns.name`) and the dynamic and
+ * `export { a } from "<spec>"`, `import * as ns from "<spec>"` then `ns.name`, or a read through a
+ * cast of the namespace: `(ns as T).name`, `Pick<typeof ns, "a" | "b">` and
+ * `typeof ns extends { name: … }`, as `packages/mcp` reads an export an older core may lack; see
+ * {@link namespaceNames}) and the dynamic and
  * type-level forms (`import("<spec>").name`, `(await import("<spec>")).name`,
  * `const { a } = await import("<spec>")`, a variable bound to the import and read as `x.name`,
  * `typeof import("<spec>")["name"]`, and `Pick<typeof import("<spec>"), "a" | "b">`, also through a
@@ -143,6 +146,22 @@ function dynamicNames(text: string): string[] {
   return names;
 }
 
+/**
+ * The export names a file reads through a namespace import bound to `ns`: `ns.name`, and the reads
+ * through a cast that keep a module loading on a core without the export (`packages/mcp`'s
+ * `explainUnfixed` and `strictDiagnostics`): `(ns as T).name`, the quoted names of
+ * `Pick<typeof ns, "a" | "b">`, and `typeof ns extends { name: … }`.
+ */
+export function namespaceNames(text: string, ns: string): string[] {
+  const names: string[] = [];
+  const all = (re: string): RegExpMatchArray[] => [...text.matchAll(new RegExp(re, "g"))];
+  for (const m of all(String.raw`\b${ns}\.(\w+)`)) names.push(m[1]!);
+  for (const m of all(String.raw`\(\s*${ns}\s+as\b[^()]*\)\.(\w+)`)) names.push(m[1]!);
+  for (const m of all(String.raw`Pick\s*<\s*typeof\s+${ns}\s*,([^>]*)>`)) names.push(...quoted(m[1]!));
+  for (const m of all(String.raw`typeof\s+${ns}\s+extends\s*\{\s*(\w+)\s*\??:`)) names.push(m[1]!);
+  return names;
+}
+
 function collectConsumers(names: ReadonlySet<string>): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   const add = (name: string, b: string): void => {
@@ -172,7 +191,7 @@ function collectConsumers(names: ReadonlySet<string>): Map<string, Set<string>> 
     for (const n of dynamicNames(text)) add(n, b);
     for (const m of text.matchAll(NS_RE)) {
       if (!isPackageSpec(m[2]!, file)) continue;
-      for (const u of text.matchAll(new RegExp(`\\b${m[1]}\\.(\\w+)`, "g"))) add(u[1]!, b);
+      for (const n of namespaceNames(text, m[1]!)) add(n, b);
     }
   }
   return out;
@@ -199,7 +218,8 @@ function render(): string {
     "A flagged export (consumers `none`) is NOT dead: the public surface is a contract and the",
     "release-compat gate pins it. It only has no in-repo exerciser, so a change to it is proven by",
     "nothing here but that gate. The consumer scan is a set of regexes over source text: static imports",
-    '(named, re-export, `import * as ns`) and the dynamic and type-level forms (`import("pkg").name`,',
+    "(named, re-export, `import * as ns` with `ns.name` or a read through a cast: `(ns as T).name`,",
+    '`Pick<typeof ns, "a">`, `typeof ns extends { name: … }`) and the dynamic and type-level forms (`import("pkg").name`,',
     '`await import`, destructuring, `x.name` on a variable bound to the import, `typeof import("pkg")["name"]`,',
     '`Pick<typeof import("pkg"), "a" | "b">`). Not read: `require`, markdown, a module object handed to a',
     "function and read there; a variable read counts file-wide.",
