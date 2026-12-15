@@ -145,7 +145,8 @@ repository, in `archlang-lab/agents/local-machine.md`.
   `gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), again after every push. `npm run train` refuses
   a fork, so it merges directly once up to date and green. An owner's `CHANGES_REQUESTED` review
   blocks the merge until dismissed (`.../pulls/<n>/reviews/<id>/dismissals`) once its points are met. With
-  "allow edits from maintainers" on, rework is pushed to the contributor's branch, which keeps their commits.
+  "allow edits from maintainers" on, rework is pushed to the contributor's branch (`sync:main` without
+  `--push`, then push `HEAD:<branch>` to the fork's URL), which keeps their commits.
 - **`gh pr update-branch` stales the generated artifacts**: GitHub's textual merge of one carrying a
   whole-file number (`public-surface.md`'s totals, `src/context-size.ts`) is not the generator's output; the
   per-row indexes (`module-map.md`, `test/INDEX.md`, `backlog-index.md`) usually are, not always (adjacent rows

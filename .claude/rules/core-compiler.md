@@ -15,3 +15,10 @@ AGENTS.md § Hard rules apply; this says where they live.
 - A byte-identity test takes its baseline with the test's own digest. An SVG+`describe()`+`lint()`
   corpus sweep cannot see parse/resolve diagnostics; add `compile().diagnostics` when a change
   reaches the resolver. Module map: `docs/agents/module-map.md` (pipeline: `architecture.md`).
+- An optional clause word after a statement (a new keyword read mid-line) reads only on that
+  statement's own line and never before `=` or `(` (as the parser's `isTrailingWord` and the roof
+  clauses in `src/elements/roof.ts` check); otherwise a program that names a binding or component
+  with that word stops parsing.
+- A new `.arch` file under `test/fixtures/` or `examples/` joins every corpus-enumerating law
+  (site-datum, retaining, terrain: add its rows with the law's own digest) and moves the
+  tiling probe's storey counts; plan for both before CI.

@@ -59,3 +59,5 @@ the replay (HTML, video), the GLB and their checks. The plan and its cards:
   predates it needs `npm ci`, or every junctioned worktree fails to resolve it.
 - **`tsx` honours a workspace `tsconfig` `paths` entry that points at a `.d.ts`** and then loads a
   file with no runtime exports; `packages/archlang-3d` resolves the core through the workspace link.
+- **A geometry change needs `gen:3d-assets -- --videos`**: CI checks only the MP4's source hash.
+  Check a new element's counts against the core's ticks across the corpus, not one fixture.
