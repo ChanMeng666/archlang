@@ -42,7 +42,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `treadCount`; built once per climb, on the storey it climbs from), a hidden flat roof, and the site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
-  rails, `balconyRailPieces`, its posts on the core's post ticks; every default ledgered); `earcut`
+  rails, `balconyRailPieces`, its posts on the core's post ticks; the same railing on each edge a
+  `void … rail` rails, on the hole's side as the core draws it, from the Scene3D's `voidRails`,
+  `voidRailPieces`; every default ledgered); `earcut`
   (ISC) for caps.
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default

@@ -52,6 +52,7 @@ import type {
   Source,
   Stair,
   StairFlight,
+  VoidRail,
   Wall,
 } from "./types.js";
 
@@ -173,6 +174,27 @@ function outdoorOf(o: ROutdoor): Outdoor {
     surface: o.surface,
     polygon: polygon(o.poly ?? rectRing(o.at, o.size)),
     ...(o.rail?.length ? { rail: [...o.rail] } : {}),
+  };
+}
+
+/** The rectangle's sides in the core's edge order (`edgesOf`, `src/elements/void.ts`): edges 0 to 3. */
+const VOID_SIDES = ["top", "right", "bottom", "left"] as const;
+
+/**
+ * A railed void's railing (card RM9.134), read from the core: the rectangle's railed sides
+ * (`RVoid.rail`) or the ring's railed edges (`RVoid.railEdges`) on its own outline, never its box.
+ * `undefined` when it rails nothing.
+ */
+function voidRailOf(v: RVoid): VoidRail | undefined {
+  const edges = v.poly
+    ? [...new Set(v.railEdges ?? [])].filter((k) => Number.isInteger(k) && k >= 0 && k < (v.poly?.length ?? 0))
+    : VOID_SIDES.flatMap((side, k) => (((v.rail ?? []) as readonly string[]).includes(side) ? [k] : []));
+  if (edges.length === 0) return undefined;
+  return {
+    id: v.id,
+    source: source(v),
+    ring: ring(v.poly ?? rectRing(v.at, v.size)),
+    edges: edges.sort((a, b) => a - b),
   };
 }
 
@@ -528,6 +550,7 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
       });
     }
   }
+  const voidRails = of("void").flatMap((v) => voidRailOf(v) ?? []);
   return {
     level: s.level,
     ...(s.name ? { name: s.name } : {}),
@@ -545,6 +568,7 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
     voids: of("void").flatMap((v) =>
       v.parts ? v.parts.map((p, k) => ({ ...box({ ...v, at: p.at, size: p.size }), id: `${v.id}#${k}` })) : [box(v)],
     ),
+    ...(voidRails.length > 0 ? { voidRails } : {}),
     columns: of("column").map(box),
     outdoor: of("outdoor").map(outdoorOf),
     fences: of("fence").map(fenceOf),
