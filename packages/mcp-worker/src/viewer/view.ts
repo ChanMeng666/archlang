@@ -28,6 +28,8 @@ export interface ViewParts {
 export interface View {
   /** Show a drawing and frame it (auto), as the first connect and every later result do. */
   show(svg: SVGSVGElement): void;
+  /** Take the drawing away and hide the stage (a new call's input: nothing of the old one stays). */
+  clear(): void;
   /** The Fit button: frame the drawing now and keep framing it as the stage changes size. */
   fit(): void;
   readonly auto: boolean;
@@ -237,6 +239,11 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
       canvas.replaceChildren(svg);
       stage.hidden = false;
       fit();
+    },
+    clear() {
+      win.getSelection()?.removeAllRanges();
+      canvas.replaceChildren();
+      stage.hidden = true;
     },
     fit,
     get auto() {
