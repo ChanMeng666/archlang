@@ -99,16 +99,10 @@ import {
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
-import {
-  DOORWAY_WIDTH_MM,
-  doorLandingRect,
-  openingBlock,
-  rectOverlapAmounts,
-  rectsOverlap,
-  wallIntrusion,
-  wallIntrusionDepth,
-} from "./geometry/rect.js";
-import { segmentsOfWall, doorLeaves, sectorIntersectsRect, type DoorSwing } from "./geometry.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
+import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
+import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";

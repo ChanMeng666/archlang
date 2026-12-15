@@ -3,13 +3,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import {
-  doorSwing,
-  swingsCollide,
-  swingsCollideAsIndependent,
-  type DoorLike,
-  type DoorSwing,
-} from "../src/geometry.js";
+import { doorSwing, type DoorLike, type DoorSwing } from "../src/geometry.js";
+import { swingsCollide, swingsCollideAsIndependent } from "../src/geometry/swing-overlap.js";
 import { lint } from "../src/index.js";
 import { widestClearingWidth } from "../src/lint/rules/doors.js";
 import { swingsCollideV1 } from "./helpers/swing-predicate-v1.js";

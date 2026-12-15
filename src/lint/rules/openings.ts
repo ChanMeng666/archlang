@@ -75,13 +75,13 @@ import { fmt3 } from "../../num-format.js";
 import {
   distPointToWallSegment,
   doorSwing,
-  isDoubleDoorPair,
   segmentDirAt,
   segmentLength,
   segmentPointAlong,
   type WallSegment,
 } from "../../geometry.js";
 import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";

@@ -50,11 +50,21 @@
       .error .code { color: var(--err); }
       .warning .code { color: var(--warn); }
       pre { white-space: pre-wrap; background: var(--panel); padding: 8px; border-radius: 6px; margin: 0; }
+      #note { color: var(--muted); }
+      .source-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .source-head h2 { margin: 0; }
+      #copy {
+        font: inherit; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+        border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
+      }
+      summary { cursor: pointer; color: var(--muted); }
+      #source-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <div id="status" role="status">Waiting for a compile result.</div>
+      <div id="note" role="status" hidden></div>
       <div id="stage" hidden>
         <div id="canvas"></div>
         <div class="tools">
@@ -69,6 +79,16 @@
         <ul id="findings-list"></ul>
       </section>
       <pre id="fallback" hidden></pre>
+      <section id="source" hidden>
+        <div class="source-head">
+          <h2 id="source-title">This call's .arch source</h2>
+          <button type="button" id="copy">Copy as code</button>
+        </div>
+        <details id="source-more">
+          <summary>Show the text</summary>
+          <pre id="source-text"></pre>
+        </details>
+      </section>
     </main>
     <noscript>This viewer needs JavaScript. The compile result's text carries the same drawing and diagnostics.</noscript>
     <script type="module">/*VIEWER_SCRIPT*/</script>

@@ -158,7 +158,12 @@ describe("hosted MCP over Streamable HTTP", () => {
     // Exact, not a subset: dropping the MIME type or the `_meta` a host reads must fail here.
     const contents = (await rpc("resources/read", { uri: VIEWER_URI })).contents;
     expect(contents).toStrictEqual([
-      { uri: VIEWER_URI, mimeType: "text/html;profile=mcp-app", text: VIEWER, _meta: { ui: { prefersBorder: true } } },
+      {
+        uri: VIEWER_URI,
+        mimeType: "text/html;profile=mcp-app",
+        text: VIEWER,
+        _meta: { ui: { prefersBorder: true, permissions: { clipboardWrite: {} } } },
+      },
     ]);
   });
 
