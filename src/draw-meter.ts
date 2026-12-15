@@ -15,6 +15,18 @@
  *    `src/opening-schedule.ts`), each obstacle cell filled and each obstacle a tag's place is tested
  *    against (`CompileWork.openingTagTests`). The resolver's own placement, for the sheet fit, is
  *    charged to the step meter instead (`chargeOpeningTagSetup`).
+ *  - {@link MAX_JOINERY_SPLIT_WORK}: the wall joinery's split phase (`splitAll`, `src/geometry/joinery.ts`;
+ *    card RM9.130), each charged before it is done: one unit for each index cell an edge's box fills (an
+ *    edge too large to bucket is one entry on the overflow list); an eighth of one, rounded up, for each
+ *    edge's list of candidate pairs the index hands the crossing scan (`CompileWork.joinerySplitTests`),
+ *    whose boxes are tested; one for each pair whose boxes meet, which is intersected and cut in; and an
+ *    eighth of one, rounded up per query, for each cell, key or entry a query reads past its own cells,
+ *    each before its read: on the index's fallback the keys and buckets it reads, an overflow edge's
+ *    range, and the overflow list every query visits. A filled cell and a
+ *    pair cut in each hold some 130 to 150 bytes; a cell takes about 200 ns, eight box tests 0.6 to
+ *    1.2 µs, a pair cut in about 1 µs. A count of its own, not the classification's: the corpus's largest
+ *    storey is the same plan for both, at a tenth of the classification's cap already, so any charge
+ *    added to that count would take the cap below ten times the corpus.
  *
  * Each cap is at least ten times the largest storey of the corpus, rounded up to thousands (RM-D227):
  * every `.arch` file, the docs' `arch` fences, the test tables' plans, the bench plans, and the plans
@@ -22,7 +34,8 @@
  * largest storey counts 2,458,404 units of joinery (300 looped off-wall openings in
  * `test/window-opening-fix-charge.test.ts`; left out, as a hostile plan built to stop another budget,
  * the 2,000 overlapping walls of `test/rectilinear-sides.test.ts` at 10,128,967, under the cap too) and
- * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`). What
+ * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`) and 337,396 units of the
+ * split (the same 300 off-wall openings; the static plans written in the test files are read too). What
  * `test/drawing-meter.test.ts` re-reads to pin the margins is narrower: the corpus `.arch` files, the
  * work-count table's plans and its own copies of the heaviest test plans. Raising a cap is the owner's
  * call; lowering one by the rules is the coordinator's (RM-D83).
@@ -31,13 +44,16 @@
  * ({@link MAX_JOINERY_WORK_TOTAL}, {@link MAX_TAG_TESTS_TOTAL}; card RM9.129), since a storey's own cap
  * bounds a compile only by storeys × cap. Each is at least ten times the corpus's largest whole plan,
  * rounded up to thousands, and at least its storey's cap. The largest whole plan counts 3,491,280 units
- * of joinery (the 24-storey tower of 200 flats a floor, `test/drawing-budget.test.ts`). For the tags,
- * no plan's storeys sum past the corpus's largest single storey (295,996), so the whole cap is the
- * storey's own. A refusal names the storey being drawn when the plan ran out, whichever cap it met.
+ * of joinery (the 24-storey tower of 200 flats a floor, `test/drawing-budget.test.ts`). For the tags and
+ * the split, no plan's storeys sum past the corpus's largest single storey (295,996 and 337,396), so each
+ * whole cap is the storey's own. A refusal names the storey being drawn when the plan ran out, whichever
+ * cap it met.
  *
- * The meter is live only while `compile()` draws ({@link meterDraw}), as the step meter is only while
- * the resolver runs (`src/expr.ts`): `toScene()`, the public `joinWallSet()` and `lint()`'s own drawing
- * are not held by it, just as `toScene()` skips the estimate.
+ * The meter is live only while `compile()` draws ({@link meterDraw}) and while `lint()` draws a storey
+ * for itself (`meteredScene`, `src/scene-memo.ts`; card RM9.130), as the step meter is only while the
+ * resolver runs (`src/expr.ts`): `toScene()` and the public `joinWallSet()` are not held by it, just as
+ * `toScene()` skips the estimate. A `lint()` storey past a cap is not drawn, and the rules that read the
+ * drawing file the `annotation-budget` skip, as past the estimate; nothing is thrown.
  */
 
 /** The joinery classification work one storey may take, in the units `classify()` charges. */
@@ -55,11 +71,25 @@ export const MAX_JOINERY_WORK_TOTAL = 34_913_000;
 /** The obstacle cells and tests one compile's opening tags may make over every storey it draws. */
 export const MAX_TAG_TESTS_TOTAL = 2_960_000;
 
-const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS] as const;
-const TOTALS = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL] as const;
+/**
+ * The work the wall joinery's split phase may take in one storey (card RM9.130): each index cell an
+ * edge's box fills, an eighth (rounded up) for each edge's candidate pairs' box tests, each pair
+ * intersected, and an eighth (rounded up per query) for each cell, key or entry a query reads past its
+ * own cells.
+ */
+export const MAX_JOINERY_SPLIT_WORK = 3_374_000;
 
-/** Which count: the joinery's (0) or the opening tags' (1). */
-export type DrawCount = 0 | 1;
+/** The split phase's work over every storey one compile draws. */
+export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
+
+const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK] as const;
+const TOTALS = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL, MAX_JOINERY_SPLIT_WORK_TOTAL] as const;
+
+/** No count yet: where a storey or a compile starts. */
+const ZERO: readonly number[] = [0, 0, 0];
+
+/** Which count: the joinery classification's (0), the opening tags' (1) or the joinery split's (2). */
+export type DrawCount = 0 | 1 | 2;
 
 /**
  * Thrown when a count crosses a cap, naming the count and the storey being drawn when it did; caught by
@@ -80,8 +110,8 @@ export class DrawLimitSignal {
 /** The counts of the storey being drawn, or null outside a drawing (then nothing is counted). */
 let used: number[] | null = null;
 /** Where each storey's counts start (0, or a test's offset), the storeys already drawn, and this storey. */
-let from: readonly number[] = [0, 0];
-let spent = [0, 0];
+let from: readonly number[] = ZERO;
+let spent = [...ZERO];
 let storey: number | undefined;
 /**
  * The most each count of this storey (`used`) may reach: its own cap, or what the whole compile has
@@ -122,10 +152,13 @@ export function drawStorey(level?: number): void {
  */
 export function meterDraw(
   fn: () => void,
-  start: readonly number[] = [0, 0],
-  total: readonly number[] = [0, 0],
+  start: readonly number[] = ZERO,
+  total: readonly number[] = ZERO,
 ): { used: number[]; signal?: DrawLimitSignal } {
   const outer = [used, from, spent, storey, limit] as const;
+  // A caller's offsets name the counts it knows; the rest start at 0.
+  start = ZERO.map((z, k) => start[k] ?? z);
+  total = ZERO.map((z, k) => total[k] ?? z);
   used = [...start];
   from = start;
   spent = [...total];
@@ -144,4 +177,22 @@ export function meterDraw(
   } finally {
     [used, from, spent, storey, limit] = outer;
   }
+}
+
+/**
+ * What the storey being drawn has counted so far, or `undefined` outside a drawing: the counts the Scene
+ * memo keeps beside a Scene `compile()` offers it (`src/scene-memo.ts`), so a `lint()` that reads that
+ * Scene holds it to the caps as if it had drawn it (card RM9.130).
+ */
+export function storeyDrawn(): number[] | undefined {
+  return used ? used.map((v, k) => v - from[k]!) : undefined;
+}
+
+/**
+ * Whether a storey that counted `counts` stays within a storey's caps and within what the whole caps
+ * leave after `spent`: the verdict {@link meterDraw} reaches drawing it with `total` = `spent`, since
+ * every charge is a count of zero or more.
+ */
+export function drawFits(counts: readonly number[], spent: readonly number[]): boolean {
+  return CAPS.every((c, k) => !(counts[k]! > Math.min(c, TOTALS[k]! - spent[k]!)));
 }

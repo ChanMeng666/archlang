@@ -180,7 +180,7 @@ import {
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
-import { memoScene } from "../../scene-memo.js";
+import { meteredScene, type SharedScene } from "../../scene-memo.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
@@ -329,7 +329,7 @@ export function readChainLines<N>(
 
 /** What both rules here read off one storey's drawing: its annotated Scene and the `dims auto` layout it was drawn with. */
 interface DrawnStorey {
-  scene: ReturnType<typeof memoScene>;
+  scene: SharedScene;
   layout: DrawnAutoDims;
   /** The labels the drawing led off their floors (card AL3b). */
   leaders: readonly DrawnLeader[];
@@ -344,8 +344,9 @@ const drawnByRun = new WeakMap<LintContext, DrawnStorey | null>();
  * `dims auto` numbers are the ones the Scene was drawn with ({@link drawnAutoDims}: every
  * wall-thickness figure where card AL5's re-station left it, and the ones it left out), never laid
  * out again here, so the lint reads the drawing's own decision, on the drawing's own view of the
- * storey. `null` when the storey is past the drawing budget (each rule then files its own
- * `annotation-budget` skip).
+ * storey. `null` when the storey is past the drawing budget, or its drawing past the caps of the
+ * drawing's meter that `compile()` holds a storey and a plan to (`meteredScene`, card RM9.130); each
+ * rule then files its own `annotation-budget` skip.
  */
 function drawnStorey(ctx: LintContext): DrawnStorey | null {
   const known = drawnByRun.get(ctx);
@@ -355,11 +356,13 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   let out: DrawnStorey | null = null;
   if (drawBudgetDiagnostic([{ ir }], registry, undefined) === undefined) {
     // The compile's own Scene when it drew this storey annotated (the playground's render).
-    const scene = memoScene(ir, { annotate: true });
+    const scene = meteredScene(ir, { annotate: true }, BUILTIN_RUNTIME, ctx.building.drawn ?? [0, 0, 0]);
     // Every Scene `toScene` draws carries its layout, and the memo's copy carries it over; the
     // fallback (the layout before the labels) is for a Scene from elsewhere, which none is.
-    const layout = drawnAutoDims(scene) ?? { dims: autoDimensions(ir, scene.sizes, registry), unplaced: [] };
-    out = { scene, layout, leaders: drawnLeaders(scene) ?? [] };
+    if (scene) {
+      const layout = drawnAutoDims(scene) ?? { dims: autoDimensions(ir, scene.sizes, registry), unplaced: [] };
+      out = { scene, layout, leaders: drawnLeaders(scene) ?? [] };
+    }
   }
   drawnByRun.set(ctx, out);
   return out;
