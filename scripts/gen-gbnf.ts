@@ -722,9 +722,13 @@ function rules(): [string, string][] {
      * file exists to make impossible. The ring is `point point point ( ws point )*`
      * rather than `( ws point ){3,}`, because three is a MINIMUM the parser enforces.
      */
-    ["roof-stmt", `"roof" rws ( roof-overhang | roof-polygon )`],
+    ["roof-stmt", `"roof" rws ( roof-overhang | roof-polygon ) ( rws roof-slope )?`],
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
+    [
+      "roof-slope",
+      `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "flat" ws expr )? )?`,
+    ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with
      * its own `rail` words — side words on the rectangle, `all|none` or 0-based edge numbers

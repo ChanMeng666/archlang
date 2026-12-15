@@ -2832,7 +2832,7 @@ either.
 | [`E_ROOF_POLY_DEGENERATE`](error-codes.md#e_roof_poly_degenerate) | fewer than 3 effective vertices after duplicates and collinear points are dropped |
 | [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement) | written inside a `component` body |
 
-**It is drawing-only, by decision.** There is no `describe()` key, no lint rule, no Plan JSON
+**The outline is drawing-only, by decision.** There is no `describe()` key, no lint rule, no Plan JSON
 projection and no schedule row — a plan view of an overhang carries no pitch, no ridge and no
 fall, so none of those could be honest about it, and a `roof` in `describe()` would invite a
 reader to compute a roof area from a horizontal projection. The one thing it *does* join is
@@ -2840,6 +2840,56 @@ the drawing **bounds**: the page has to contain the eaves. On a `paper` plan the
 scale is still chosen on the building's outer wall faces, and eaves that then do not fit the
 sheet raise [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow). In a multi-storey plan
 it draws on the storey it is declared in.
+
+**Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
+under them. They are data for downstream readers (clear height, the 3D preview), exported as
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
+same with or without them:
+
+```
+roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]
+roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
+```
+
+- The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
+  instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
+  `eaves (2000 + 400)`.
+- `ridge x|y` is a symmetric gable whose ridge runs along that axis, midway between the two faces
+  parallel to it. `rise <side>` is a mono-pitch rising toward that side of the page.
+- `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
+  float noise dropped at 15 significant digits, so 45° rises exactly 1 mm per mm.
+- `eaves` is the plane's height at its support line: the bearing walls' outer face on the
+  `overhang` form, the outline's own edge on `polygon`. Without it the height is the storey
+  height. Every height is in mm above the storey's finished floor.
+- `ceiling` is the finished lining's height at the bearing walls' inner face (the kneewall). The
+  lining runs parallel to the roof, so a longer overhang leaves it where it was. A lining with a
+  slope of its own cannot be declared yet, and a pitch is given in degrees only: a section drawn
+  at a rise over run, such as 3 in 4, is written as its angle, `pitch 36.86989764584402`. `flat` adds a
+  level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
+  `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
+  covers no room.
+
+Each surface is a rectangle in plan with its height at every corner, a datum (the stated
+height and the line it stands on), a source (`wall-face`, `edge`, `inner-face`, `flat`, or
+`storey` when `eaves` was left out) and, on a gable, the ridge its two patches share. A
+plane declared on an outline that is not an axis-aligned rectangle, or with a pitch outside
+0–90°, is [`E_ROOF_PITCH`](error-codes.md#e_roof_pitch). A `ceiling` on a `polygon` roof, a
+kneewall above the roof plane, or a `flat` outside the lining is
+[`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). An `eaves`, `ceiling` or `flat` of 0 or less or
+over 100 m, or a pitch that carries the roof above 100 m, is
+[`E_HEIGHT_RANGE`](error-codes.md#e_height_range). A plane may run below the floor at the edge
+of a long overhang under a steep pitch: that height stands as derived, and is not refused.
+
+```arch
+plan "Gable room" {
+  units mm
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom
+  door at (3000,4100) width 900
+  window at (-100,2000) width 1200
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+```
 
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a

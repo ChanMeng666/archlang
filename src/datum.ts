@@ -532,6 +532,9 @@ function statementAuthorsHeights(s: Statement): boolean {
     case "stair":
     case "elevator":
     case "escalator":
+    // A roof's declared planes (`eaves`, `ceiling`, `flat`) are not counted either, like `slab` and
+    // `clear`: they describe the roof, reported through `resolvePlan`'s `RRoof.surfaces`, and leave
+    // the walls' and openings' heights the defaults every other reader judges against.
     case "roof":
     case "void":
     case "outdoor":

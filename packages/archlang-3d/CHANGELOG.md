@@ -17,6 +17,20 @@
   `BALCONY_RAIL_PALETTE`, `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The
   limits line under every 3D preview no longer says "balcony railings yet".
 
+### Fixed
+
+- A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
+  storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
+  digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now
+  accepts the minus sign, and a test builds a plan with `level -1`.
+- A slab with voids in a row on a non-rectangular outline is now closed. earcut may run one cap
+  edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
+  edge from the first to the third over the middle one's side, so `build` refused the plan with
+  `E3D_VERIFY_FAILED V-GEO-02: … 12 open edges` once the house got an annex (a rectangular outline
+  is cut exactly and never reaches earcut). `prism` now splits every triangle at a vertex on its
+  edge, which fixes any shell whose cap earcut cut across a vertex on its outline or a hole the
+  same way; no vertex is added and no digest moves. A test builds the case.
+
 ## [0.12.0] - 2026-12-13
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

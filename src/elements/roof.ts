@@ -5,12 +5,11 @@
  * ## What it is, and what it deliberately is not
  *
  * A roof here is ONE dashed outline on the annotation layer: the line a plan draws to say
- * "this much oversails the walls". It is drawing-only, by decision and not by omission —
- * there is no `describe()` key, no lint rule, no Plan JSON projection and no schedule row,
- * because none of those could be honest about a shape the language does not model. A plan
- * view of an overhang carries no pitch, no ridge, no fall and no gutter line, so a `roof`
- * that appeared in `describe()` would invite a reader to compute a roof area from a
- * horizontal projection. The one thing it DOES join is {@link ElementDef.bounds}, which is
+ * "this much oversails the walls". The outline is drawing-only, by decision and not by
+ * omission — there is no `describe()` key, no lint rule, no Plan JSON projection and no
+ * schedule row, because a plan view of an overhang carries no pitch, no ridge, no fall and
+ * no gutter line, so a `roof` that appeared in `describe()` would invite a reader to compute
+ * a roof area from a horizontal projection. The one thing it DOES join is {@link ElementDef.bounds}, which is
  * correct and load-bearing: an overhang is part of the drawing's extent, so the page has to
  * contain it. On a `paper` plan the auto-fit scale is still chosen on the building's outer
  * wall faces (`chooseScaleDenominator`, `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports
@@ -40,18 +39,33 @@
  * a 900 mm overhang on a 600 mm-wide light well eats the well, and the honest answer is
  * that the shape is not a simple polygon rather than a self-overlapping outline drawn
  * anyway. Both follow the `room polygon` precedent.
+ *
+ * ## Declared planes (data only)
+ *
+ * A trailing `ridge x|y` (symmetric gable) or `rise up|down|left|right` (mono-pitch), then
+ * `pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`, records `RRoof.surfaces`: each plane's
+ * rectangle, its corner heights, its datum (height and the line it is measured on) and that
+ * datum's source. It draws nothing, joins no `describe()` height and no lint rule, and moves
+ * no byte of the outline. Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
+ * otherwise, and for a pitch outside (0, 90)); `ceiling` needs the wall of the `overhang`
+ * form (`E_ROOF_CEILING`). The clauses are read only on the roof's line and never before `=` or `(`.
+ * Step meter: one step per roof that declares planes, charged before its work (a pass over the
+ * outline's vertices, then at most five four-corner patches). A derived height over 100 m is
+ * `E_HEIGHT_RANGE` at the `pitch`; a ring stays in its corner order under a `place` frame.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
-import type { ExprPoint, Point, RoofNode } from "../ast.js";
+import type { ExprPoint, Point, RoofNode, RoofSlope } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
-import type { RRoof, RWall } from "../ir.js";
+import type { RRoof, RRoofSurface, RWall } from "../ir.js";
+import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
+import { chargeSteps } from "../expr.js";
 import { wallHasArc } from "../geometry.js";
 import { effectiveVertices, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
-import { fmtMessage } from "../num-format.js";
+import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 
 /**
@@ -208,6 +222,176 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   return null;
 }
 
+/**
+ * The declared planes of `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`
+ * (sloped-ceilings design and its conventions C1–C10), or undefined after reporting why not.
+ *
+ * Only an axis-aligned rectangle: a symmetric gable's two support lines are the faces parallel to
+ * its ridge, which runs midway between them; a mono-pitch rises from the face opposite its side.
+ * On the `overhang` form those faces are the bearing walls' outer faces (the outline inset by the
+ * overhang) and the ceiling's are their inner faces (one wall thickness further in), so a longer
+ * overhang moves no interior height; on `polygon` they are the outline's own edges, and a
+ * `ceiling` is refused there, having no wall to stand on (an entrance canopy is exterior only).
+ * The lining is parallel to the roof (vertical build-up); a `flat` collar splits it into slopes
+ * and a level patch at the meeting lines `d = (flat − ceiling)/s` (C6). Every `z` is mm above
+ * this storey's finished floor (C1); `s = tan(pitch)` (C7).
+ */
+function planesOf(
+  n: RoofNode,
+  id: string,
+  ctx: ResolveCtx,
+  ring: Point[],
+  wall?: RWall,
+  overhang = 0,
+): RRoofSurface[] | undefined {
+  const sl = n.slope as RoofSlope;
+  const diag = (code: string, why: string, span = n.span): undefined => {
+    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span });
+    return undefined;
+  };
+  const pitch = evaluateIn(ctx, sl.pitch);
+  const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
+  const h0 = sl.ceiling && evaluateIn(ctx, sl.ceiling);
+  const flat = sl.flat && evaluateIn(ctx, sl.flat);
+  // One step per roof that declares planes, charged before its own pass over the outline.
+  chargeSteps(1);
+  const v = effectiveVertices(ring);
+  if (!(pitch > 0 && pitch < 90))
+    return diag("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
+  if (v.length !== 4 || v.some((p, i) => p.x !== v[(i + 1) % 4]!.x && p.y !== v[(i + 1) % 4]!.y))
+    return diag("E_ROOF_PITCH", "declares planes on an outline that is not an axis-aligned rectangle");
+  for (const [w, x] of [
+    ["eaves", eaves],
+    ["ceiling", h0],
+    ["flat", flat],
+  ] as const) {
+    if (x !== undefined && !isDrawableHeight(x)) {
+      ctx.diag({ ...heightRangeDiagnostic(`Roof "${id}"`, w, x), span: n.span });
+      return undefined;
+    }
+  }
+  if (h0 !== undefined && !wall)
+    return diag("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
+  // Rise over run, its float noise dropped (`atDblDig`): 45° is exactly 1, so a 45° plane's heights
+  // stay whole millimetres.
+  const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
+  const gable = sl.dir === "x" || sl.dir === "y";
+  // `a`: the axis the heights vary along; `sg`: +1 rising toward its larger coordinate.
+  const ay = sl.dir === "x" || sl.dir === "up" || sl.dir === "down";
+  const sg = sl.dir === "up" || sl.dir === "left" ? -1 : 1;
+  const xs = v.map((p) => p.x);
+  const ys = v.map((p) => p.y);
+  const R = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const inset = (d: number) => [R[0]! + d, R[1]! + d, R[2]! - d, R[3]! - d];
+  const at = (c: number, b: number): Point => (ay ? { x: b, y: c } : { x: c, y: b });
+  const out: RRoofSurface[] = [];
+  /** The patches over rectangle `P` (x0, y0, x1, y1) whose support faces are `B`'s, `z0` high there. */
+  const sheet = (
+    kind: RRoofSurface["kind"],
+    P: number[],
+    B: number[],
+    z0: number,
+    source: RRoofSurface["source"],
+    fl?: number,
+  ) => {
+    // Along the height axis: the patch `p0..p1` and the faces `f0..f1`; across it: `b0..b1`, `g0..g1`.
+    const [i, j] = ay ? [1, 0] : [0, 1];
+    const [p0, p1, f0, f1, b0, b1, g0, g1] = [P[i]!, P[i + 2]!, B[i]!, B[i + 2]!, P[j]!, P[j + 2]!, B[j]!, B[j + 2]!];
+    const m = (f0 + f1) / 2;
+    let [q0, q1] = [p0, p1];
+    // Clockwise on the page from the top-left corner.
+    const patch = (lo: number, hi: number, z: (c: number) => number, more: Partial<RRoofSurface>) => {
+      const ring = ay
+        ? [at(lo, b0), at(lo, b1), at(hi, b1), at(hi, b0)]
+        : [at(lo, b0), at(hi, b0), at(hi, b1), at(lo, b1)];
+      out.push({ kind, ring, z: ring.map((p) => z(ay ? p.y : p.x)), datum: { z: z0 }, source, ...more });
+    };
+    const runs: [number, number, number, number][] = gable
+      ? [
+          [f0, 1, p0, m],
+          [f1, -1, m, p1],
+        ]
+      : [[sg > 0 ? f0 : f1, sg, p0, p1]];
+    for (let [f, d, lo, hi] of runs) {
+      const more: Partial<RRoofSurface> = { datum: { z: z0, line: [at(f, g0), at(f, g1)] } };
+      if (fl === undefined && gable) more.ridge = [at(m, b0), at(m, b1)];
+      if (fl !== undefined) {
+        // Where this slope reaches the collar: it keeps the side toward its face, the collar the rest.
+        const c = f + (d * (fl - z0)) / s;
+        if (d > 0) hi = q0 = c;
+        else lo = q1 = c;
+      }
+      patch(lo, hi, (x) => z0 + s * d * (x - f), more);
+    }
+    if (fl !== undefined) patch(q0, q1, () => fl, { source: "flat", datum: { z: fl } });
+  };
+  const face = wall ? inset(overhang) : R;
+  sheet("roof", R, face, eaves, sl.eaves ? (wall ? "wall-face" : "edge") : "storey");
+  // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
+  const top = Math.max(...out.flatMap((p) => p.z));
+  if (top > MAX_HEIGHT)
+    return diag(
+      "E_HEIGHT_RANGE",
+      `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
+      sl.pitchSpan,
+    );
+  if (h0 !== undefined) {
+    const t = wall!.thickness;
+    const I = inset(overhang + t);
+    const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
+    if (h0 > eaves + s * t)
+      return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
+    if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
+      return diag(
+        "E_ROOF_CEILING",
+        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+      );
+    sheet("ceiling", I, I, h0, "inner-face", flat);
+  }
+  return out;
+}
+
+/** `r` with its declared planes, or as it was when they were refused. */
+const withPlanes = (r: RRoof, surfaces?: RRoofSurface[]): RRoof => (surfaces ? { ...r, surfaces } : r);
+
+/** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
+ *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
+ *  would be the clause (AF4, `expected`). */
+function isClause(ctx: ParseCtx, word: string): boolean {
+  if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
+  const after = ctx.peek(1).type;
+  return after !== "equals" && after !== "lparen";
+}
+
+/** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `flat`. */
+function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
+  const gable = isClause(ctx, "ridge");
+  if (!gable && !isClause(ctx, "rise")) return node;
+  ctx.next();
+  const t = ctx.peek();
+  const dir = ctx.eatIdent().value as RoofSlope["dir"];
+  if (t.line !== ctx.peek(-2).line || !(gable ? ["x", "y"] : ["up", "down", "left", "right"]).includes(dir))
+    ctx.fail(
+      gable
+        ? "`ridge` takes `x` or `y`: the axis the ridge runs along"
+        : "`rise` takes `up`, `down`, `left` or `right`",
+      t,
+    );
+  if (ctx.peek().line !== t.line) ctx.fail("`pitch <degrees>` follows on the roof's line");
+  ctx.eatKeyword("pitch");
+  const at = ctx.peek().start;
+  const slope: RoofSlope = { dir, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
+  for (const w of ["eaves", "ceiling", "flat"] as const) {
+    if (w === "flat" && !slope.ceiling) break;
+    if (isClause(ctx, w)) {
+      ctx.next();
+      slope[w] = ctx.parseExpr();
+    }
+  }
+  node.slope = slope;
+  return node;
+}
+
 export const roof: ElementDef = {
   kind: "roof",
   keyword: "roof",
@@ -234,6 +418,28 @@ export const roof: ElementDef = {
       optional: true,
       doc: "An explicit, implicitly-closed outline instead of `overhang` — at least 3 effective vertices.",
     },
+    {
+      name: "ridge",
+      type: "x|y",
+      optional: true,
+      doc: "A symmetric gable on a rectangle: the axis its ridge runs along.",
+    },
+    { name: "rise", type: "up|down|left|right", optional: true, doc: "A mono-pitch: the page side it rises toward." },
+    { name: "pitch", type: "number", optional: true, doc: "Degrees, after `ridge`/`rise`." },
+    {
+      name: "eaves",
+      type: "number",
+      optional: true,
+      default: "the storey height",
+      doc: "Height at the outer wall face (`polygon`: its edge), mm.",
+    },
+    {
+      name: "ceiling",
+      type: "number",
+      optional: true,
+      doc: "The lining's kneewall height at the inner wall face, mm.",
+    },
+    { name: "flat", type: "number", optional: true, doc: "A flat collar ceiling's height, mm." },
   ],
 
   parse(ctx: ParseCtx): RoofNode {
@@ -247,7 +453,7 @@ export const roof: ElementDef = {
       if (polygon.length < 3) {
         ctx.fail("A `roof polygon` needs at least 3 points — `roof polygon (x,y) (x,y) (x,y) …`", ctx.peek());
       }
-      return { kind: "roof", id: "", polygon, line: kw.line };
+      return slopeOf(ctx, { kind: "roof", id: "", polygon, line: kw.line });
     }
     ctx.eatKeyword("overhang");
     const overhang = ctx.parseExpr();
@@ -256,7 +462,7 @@ export const roof: ElementDef = {
       ctx.next();
       node.wall = ctx.eatIdent().value;
     }
-    return node;
+    return slopeOf(ctx, node);
   },
 
   idPrefix: () => "roof",
@@ -284,7 +490,7 @@ export const roof: ElementDef = {
           code: "E_ROOF_SELF_INTERSECT",
           span: n.span,
         });
-      }
+      } else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
       return { kind: "roof", id, ring, span: n.span };
     }
 
@@ -330,12 +536,16 @@ export const roof: ElementDef = {
       });
       return { kind: "roof", id, ring: [], span: n.span };
     }
-    return { kind: "roof", id, ring, _follows: wall.id, span: n.span };
+    const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
+    return n.slope ? withPlanes(r, planesOf(n, id, ctx, ring, wall, overhang)) : r;
   },
 
   bounds(resolved): Point[] {
     return (resolved as RRoof).ring.map((p) => ({ ...p }));
   },
+
+  /** The declared planes' heights: their coordinates lie inside the outline {@link bounds} lists. */
+  measures: (r) => (r as RRoof).surfaces?.flatMap((s) => s.z) ?? [],
 
   /** At most 1 primitive (the drawing budget, `MAX_DRAW_UNITS`): its dashed outline. */
   drawCost: () => 1,
@@ -382,6 +592,34 @@ export const roof: ElementDef = {
       id,
       ring: el.ring.map((p) => t.point(p)),
       ...(el._follows !== undefined ? { _follows: t.nsId(el._follows) } : {}),
+      // Heights are invariant; every plan point rides through the frame. A turn moves the ring's
+      // start and a mirror reverses its winding, so the ring is put back in its order (least x and y
+      // first, then clockwise on the page), each corner taking its height with it.
+      ...(el.surfaces
+        ? {
+            surfaces: el.surfaces.map((s) => {
+              const pts = (ps: Point[]) => ps.map((p) => t.point(p)) as [Point, Point];
+              const datum = s.datum.line ? { ...s.datum, line: pts(s.datum.line) } : s.datum;
+              const ring = pts(s.ring);
+              const xs = ring.map((p) => p.x);
+              const ys = ring.map((p) => p.y);
+              const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+              const order = [
+                [x0, y0],
+                [x1, y0],
+                [x1, y1],
+                [x0, y1],
+              ].map(([x, y]) => ring.findIndex((p) => p.x === x && p.y === y));
+              return {
+                ...s,
+                ring: order.map((i) => ring[i]!),
+                z: order.map((i) => s.z[i]!),
+                datum,
+                ...(s.ridge ? { ridge: pts(s.ridge) } : {}),
+              };
+            }),
+          }
+        : {}),
     };
   },
 };
