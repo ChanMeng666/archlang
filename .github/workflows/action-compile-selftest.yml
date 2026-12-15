@@ -1,0 +1,165 @@
+name: actions/compile self-test
+
+# Proves the composite action actions/compile (card EMB.1): the SVG it writes is byte-identical to
+# the CLI's own output for an edited .arch file, a broken file fails the step with its diagnostics
+# in the log, and commit: true pushes only to the branch it was given (here a throwaway local
+# bare repository, never GitHub). Job `local` runs this checkout's CLI; job `published` runs the
+# npm version this ref's package.json names, as a user pinning @vX.Y.Z gets.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "actions/compile/**"
+      - ".github/workflows/action-compile-selftest.yml"
+  pull_request:
+    paths:
+      - "actions/compile/**"
+      - ".github/workflows/action-compile-selftest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies (for the local tsx CLI)
+        run: npm ci
+
+      - name: Write edited fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p selftest-tmp/plans
+          sed 's/"Bedroom"/"Sleeping"/' examples/studio.arch > selftest-tmp/plans/studio.arch
+          grep -q '"Sleeping"' selftest-tmp/plans/studio.arch
+          cp examples/garden-house.arch selftest-tmp/plans/garden-house.arch
+
+      - name: Compile with the action
+        id: compile
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/**/*.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: The SVGs equal the CLI's, byte for byte
+        shell: bash
+        env:
+          SVGS: ${{ steps.compile.outputs.svgs }}
+          COMPILED: ${{ steps.compile.outputs.compiled }}
+        run: |
+          set -euo pipefail
+          [ "${COMPILED}" = "2" ] || { echo "expected compiled=2, got ${COMPILED}"; exit 1; }
+          [ "$(printf '%s\n' "${SVGS}" | wc -l)" = "3" ] || { echo "expected 3 SVGs (one + two storeys):"; echo "${SVGS}"; exit 1; }
+          mkdir -p selftest-ref
+          node --import tsx src/cli.ts compile selftest-tmp/plans/studio.arch -o selftest-ref/studio.svg
+          node --import tsx src/cli.ts compile selftest-tmp/plans/garden-house.arch -o selftest-ref/garden-house.svg
+          cmp selftest-tmp/plans/studio.svg selftest-ref/studio.svg
+          cmp selftest-tmp/plans/garden-house.L1.svg selftest-ref/garden-house.L1.svg
+          cmp selftest-tmp/plans/garden-house.L2.svg selftest-ref/garden-house.L2.svg
+          grep -q '>Sleeping<' selftest-tmp/plans/studio.svg
+          echo "byte-identical to the CLI."
+
+      - name: Commit to a throwaway local remote
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet --bare . "${RUNNER_TEMP}/remote.git"
+          git remote set-url origin "${RUNNER_TEMP}/remote.git"
+          git checkout -q -b selftest-commit
+
+      - name: Compile and commit with the action
+        id: commit
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/plans/studio.arch"
+          use-local: "true"
+          upload: "false"
+          commit: "true"
+          commit-message: "selftest: compile"
+
+      - name: Only the SVG was pushed, to that branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=$(git --git-dir="${RUNNER_TEMP}/remote.git" show --name-only --format= selftest-commit)
+          [ "${files}" = "selftest-tmp/plans/studio.svg" ] || { echo "pushed files: ${files}"; exit 1; }
+          git --git-dir="${RUNNER_TEMP}/remote.git" log -1 --format=%s selftest-commit | grep -qx 'selftest: compile'
+
+      - name: Write a broken fixture
+        shell: bash
+        run: printf 'room X size 4000x3000\nthis is bad @@@\n' > selftest-tmp/broken.arch
+
+      - name: Compile the broken file with the action
+        id: broken
+        continue-on-error: true
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/broken.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: The broken file failed the step
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+          FAILED: ${{ steps.broken.outputs.failed }}
+        run: |
+          set -euo pipefail
+          [ "${OUTCOME}" = "failure" ] || { echo "expected the step to fail, outcome=${OUTCOME}"; exit 1; }
+          [ "${FAILED}" = "1" ] || { echo "expected failed=1, got ${FAILED}"; exit 1; }
+          [ ! -e selftest-tmp/broken.svg ] || { echo "a broken plan wrote an SVG"; exit 1; }
+          echo "broken plan failed the step, as it should."
+
+  published:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+          check-latest: true
+
+      - name: Write an edited fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p selftest-tmp
+          sed 's/"Bedroom"/"Sleeping"/' examples/studio.arch > selftest-tmp/studio.arch
+
+      - name: Compile with the action (version from package.json)
+        id: compile
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/studio.arch"
+          out-dir: selftest-out
+          artifact-name: selftest-svg
+
+      - name: The SVG equals that npm version's CLI output, byte for byte
+        shell: bash
+        env:
+          VERSION: ${{ steps.compile.outputs.version }}
+          SVGS: ${{ steps.compile.outputs.svgs }}
+        run: |
+          set -euo pipefail
+          want=$(node -p "require('./package.json').version")
+          [ "${VERSION}" = "${want}" ] || { echo "compiled with ${VERSION}, package.json says ${want}"; exit 1; }
+          [ "${SVGS}" = "selftest-out/selftest-tmp/studio.svg" ] || { echo "svgs=${SVGS}"; exit 1; }
+          npx -y "@chanmeng666/archlang@${want}" compile selftest-tmp/studio.arch -o selftest-ref.svg
+          cmp selftest-out/selftest-tmp/studio.svg selftest-ref.svg
+          echo "byte-identical to archlang ${want}."

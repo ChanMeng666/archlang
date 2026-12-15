@@ -106,3 +106,39 @@ Install the core with `npm install @chanmeng666/archlang` and call `compile` as 
 example; your bundler resolves the import. The element's source is
 [`packages/web-component/`](https://github.com/chanmeng666/archlang/tree/main/packages/web-component)
 in the repository.
+
+## In a GitHub README
+
+GitHub shows an SVG committed to the repository, so a README can carry a floor plan as an image
+generated from its `.arch` source. The
+[`actions/compile`](https://github.com/chanmeng666/archlang/tree/main/actions/compile) action
+compiles each `.arch` file to an SVG of the same name with a pinned compiler, byte for byte what
+`archlang compile` writes locally:
+
+```yaml
+permissions:
+  contents: write
+
+jobs:
+  plans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ChanMeng666/archlang/actions/compile@v%ARCHLANG_VERSION%
+        with:
+          files: "plans/*.arch"
+          commit: "true"
+```
+
+Without `commit: "true"` it only uploads the SVGs as a workflow artifact. A plan that does not
+compile fails the job, with each diagnostic on its file and line. In the README, link the image to
+the plan in the playground, where a reader can edit it, and name the source:
+
+```markdown
+[![Studio](plans/studio.svg)](https://playground.archlang.uk/#z=…)
+
+Source: [plans/studio.arch](plans/studio.arch)
+```
+
+The job summary prints that snippet for every plan, with its `#z=` link filled in; locally,
+`archlang link plans/studio.arch` prints the link.
