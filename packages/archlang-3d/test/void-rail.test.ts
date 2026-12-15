@@ -280,10 +280,12 @@ describe("void railings (card RM9.134)", () => {
     const centre = (b: number[]) =>
       `${((b[0] as number) + (b[1] as number)) / 2000},${((b[4] as number) + (b[5] as number)) / 2000}`;
     // Edge 0 ends half a post short of the jog, edge 2 starts half a post past it, and the 50 mm edge
-    // between them stands no post of its own.
+    // between them (x 4000, y 2000…2050) stands no post of its own.
     expect(posts.map(centre)).toContain(`${4000 - c},${2000 + c}`);
     expect(posts.map(centre)).toContain(`${4000 + c},${2050 + c}`);
-    expect(posts.filter((b) => (b[0] as number) < 4_000_000 && (b[1] as number) > 4_000_000)).toEqual([]);
+    expect(
+      posts.filter((b) => (b[0] as number) < 4_000_000 && (b[1] as number) > 4_000_000 && (b[5] as number) < 2_200_000),
+    ).toEqual([]);
     // No two posts overlap.
     for (const [i, p] of posts.entries())
       for (const q of posts.slice(i + 1)) {
