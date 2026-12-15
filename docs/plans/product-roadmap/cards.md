@@ -2347,7 +2347,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-1"></a>
 
-### EMB.1 · README 里放 `.arch`，自动生成 SVG：GitHub Action 配方 — `todo` · 1.5 日 · opus · 依赖无
+### EMB.1 · README 里放 `.arch`，自动生成 SVG：GitHub Action 配方 — `doing` · 1.5 日 · opus · 依赖无
 
 **现象：** 作者在 GitHub 写文档时，想放一张户型图就得在本地跑 `archlang compile` 再提交 SVG。Mermaid 的分发优势正是作者在写文档时顺手就能放一张图。
 
