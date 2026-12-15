@@ -5257,7 +5257,7 @@ room at (0,0) size 2000x2000 label "Nook"     # fixed: 4 m²
 
 *warning* — Room cannot be reached from the entrance.
 
-**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation.
+**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall.
 
 **Fix.** Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.
 
