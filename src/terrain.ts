@@ -45,7 +45,7 @@ import { type Diagnostic, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "./expr.js";
 import { type Arc, arcAngleOffset, arcPointAt, arcSteps } from "./geometry/arc.js";
 import { segmentSolid, wallFaceProbes } from "./geometry.js";
-import { lineCircleParams, parallel } from "./geometry/intersect.js";
+import { lineCircleParams } from "./geometry/intersect.js";
 import { cross3, pointInPolygon, RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { type RoomShape, roomRing } from "./geometry/room-ring.js";
 import { fmt0, MODEL_RANGE_MM } from "./num-format.js";
@@ -366,9 +366,9 @@ export interface ProbedWall extends GroundWall {
  *  crossings), {@link RING_READS_PER_STEP} reads a step. */
 export const interiorProbeSteps = (v: number): number => Math.ceil((2 * v) / RING_READS_PER_STEP);
 
-/** Each edge of a wall with a length, in order: its ends and, when curved, its arc. `f` returning
- *  `false` stops the walk. */
-function edgesOf(w: GroundWall, f: (a: Point, b: Point, arc: Arc | undefined) => unknown): void {
+/** Each edge of a wall with a length, in order: its ends, when curved its arc, and its index among
+ *  the wall's edges. `f` returning `false` stops the walk. */
+function edgesOf(w: GroundWall, f: (a: Point, b: Point, arc: Arc | undefined, k: number) => unknown): void {
   const n = w.points.length;
   const edges = w.closed && n > 2 ? n : n - 1;
   for (let k = 0; k < edges; k++) {
@@ -376,7 +376,7 @@ function edgesOf(w: GroundWall, f: (a: Point, b: Point, arc: Arc | undefined) =>
     const b = w.points[(k + 1) % n]!;
     const arc = w.arcs?.[k];
     if (!arc && a.x === b.x && a.y === b.y) continue;
-    if (f(a, b, arc) === false) return;
+    if (f(a, b, arc, k) === false) return;
   }
 }
 
@@ -393,13 +393,34 @@ const boxOf = (pts: readonly Point[]): Box => {
   return [x0, x1, y0, y1];
 };
 
-/** What can cover a probe line: a room's ring, or one edge's body of a wall (its wall, and its
- *  direction when the edge is straight). */
+/** What can cover a probe line: a room's ring, or one edge's body of a wall (its wall, the edge's
+ *  index among the wall's edges, and its direction when straight or its arc when curved). */
 interface Cover {
   ring: readonly Point[];
   box: Box;
   wall?: ProbedWall;
+  edge?: number;
   dir?: Point;
+  arc?: Arc;
+}
+
+/**
+ * Does a wall edge's body run ALONGSIDE a probed edge, rather than cross it or meet it (RM9.126)?
+ * Two straight edges do when, over the longer of the two, one's line moves less than the probe's
+ * distance `dist` sideways from the other's: sin θ × the longer length, `|d × e| / min(|d|, |e|)`,
+ * below `dist`. So a lining drawn on whole millimetres a hair off its shell's line (sin θ near 10⁻⁴)
+ * runs alongside it, as one drawn exactly on it does. Two curved edges do when their centres lie
+ * less than `dist / 2` apart: the gap between two such circles changes by less than `dist` all the
+ * way round, so a curved lining on a curved shell runs alongside it. A straight edge and a curved
+ * one never do.
+ */
+function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?: Arc }, dist: number): boolean {
+  if (c.dir && e.dir) {
+    const shorter = Math.min(Math.hypot(c.dir.x, c.dir.y), Math.hypot(e.dir.x, e.dir.y));
+    return Math.abs(c.dir.x * e.dir.y - c.dir.y * e.dir.x) / shorter < dist;
+  }
+  if (c.arc && e.arc) return 2 * Math.hypot(c.arc.center.x - e.arc.center.x, c.arc.center.y - e.arc.center.y) < dist;
+  return false;
 }
 
 /**
@@ -408,38 +429,45 @@ interface Cover {
  * terrain is the ground outside, and a partition has no earth against it.
  *
  * The rule, read off the shape (never a box or a centroid). Each face of each edge (an edge with no
- * length is skipped) has a PROBE LINE: the edge offset one wall thickness (at least 1 mm) onto that
- * face, along the normal `wallFaceProbes` takes at the edge's middle (on an arc, the concentric arc
- * through that probe), over the edge's whole run. The wall is interior when every point of every
- * probe line is COVERED: it lies on a room's floor, or in the body (`segmentSolid`) of an edge of
- * ANOTHER wall of the storey that is not `status demolish` and is not parallel to the probed edge (a
- * room's ring and a body each include their boundary). Such a body crosses or meets the probed wall:
- * a room drawn to a wall's inner face stops at that face, so the line of a partition that meets
- * another wall, at its end or across its middle, runs through that wall's body between two rooms. A
- * parallel body never covers: a shell behind a lining, an outer leaf, a demolished wall under its
- * replacement or the outline under a wall drawn along it is the building's edge, not a room. Two
- * straight edges are parallel when their directions are (`parallel`, `src/geometry/intersect.ts`); a
- * curved edge has no one direction, so a curved body is never parallel to a probed edge, nor a body
- * to a curved one. Each line is cut wherever it crosses an edge of a ring or a body that covers it,
- * and the middle of each piece is tested (`pointInPolygon`), which decides the whole piece, as it
- * crosses no boundary. So an edge on the building's outline, or one that runs out past the rooms and
- * the walls, leaves its wall exterior, as does a wall with no edge of any length, and every wall of a
- * storey with no room. A wall marked `retaining` is never probed: the author said earth lies against
- * it, so it keeps its facts. Float geometry, like every other probe in the compiler: a piece of a
- * line shorter than float noise can be missed.
+ * length is skipped) has a PROBE LINE: the edge offset one wall thickness (at least 1 mm, the probe's
+ * distance) onto that face, along the normal `wallFaceProbes` takes at the edge's middle (on an arc,
+ * the concentric arc through that probe), over the edge's whole run. The wall is interior when every
+ * point of every probe line is COVERED: it lies on a room's floor, or in the body (`segmentSolid`) of
+ * an edge of a wall of the storey that is not `status demolish`, is not the probed edge itself and
+ * does not run {@link alongside} it (a room's ring and a body each include their boundary). The
+ * wall's own other edges count, so a wall bent round a corner reads as the same route drawn as two
+ * walls does. Such a body crosses or meets the probed edge: a room drawn to a wall's inner face stops
+ * at that face, so the line of a partition that meets another wall, at its end or across its middle,
+ * runs through that wall's body between two rooms. A body alongside never covers: a shell behind a
+ * lining (straight, or curved round the same centre), an outer leaf, a demolished wall under its
+ * replacement or the outline under a wall drawn along it is the building's edge, not a room. Each
+ * line is cut wherever it crosses an edge of a ring or a body that covers it, and the middle of each
+ * piece is tested (`pointInPolygon`), which decides the whole piece, as it crosses no boundary. So an
+ * edge on the building's outline, or one that runs out past the rooms and the walls, leaves its wall
+ * exterior, as does a wall with no edge of any length, and every wall of a storey with no room. A
+ * wall marked `retaining` is never probed: the author said earth lies against it, so it keeps its
+ * facts. Float geometry, like every other probe in the compiler: a piece of a line shorter than float
+ * noise can be missed.
  *
- * Charged to the step meter before anything is allocated, every count being of a set: once,
- * {@link interiorProbeSteps} of `v`, the points of the rooms' rings and the bodies (four per room
- * rectangle or straight edge, the polygon's points, `2·(arcSteps + 1)` per curved edge), for building
- * the rings and their boxes (nothing at all when the storey has no room, or no unmarked wall with an
- * edge of some length). Then for each probe line, before it reads a ring, a step per
- * {@link RING_READS_PER_STEP} of the `C` covers for testing their boxes against the line's (a box
- * that misses the line's cannot meet it, and no point of the line can lie in it), and ⌈c / 14⌉ for
- * reading the edges of the `c` points of the covers whose boxes meet it; once its `k` cuts are found,
- * k·⌈log₂ k⌉ for sorting them and {@link interiorProbeSteps}`(c)` for each of its `k + 1` pieces. A
- * wall's edges are read in order, the `+normal` face (`wallFaceProbes`' `plus`) then the other,
- * stopping at the first line that is not covered. The box tests are linear in probe lines × covers
- * (a fourteenth of a step each); the rest in the points near each line.
+ * Charged to the step meter before anything is allocated or walked, every count being of a set:
+ * - once, {@link interiorProbeSteps} of `v`, the points of the rooms' rings and the bodies (four per
+ *   room rectangle or straight edge, the polygon's points, `2·(arcSteps + 1)` per curved edge), for
+ *   building the rings and their boxes (nothing at all when the storey has no room, or no unmarked
+ *   wall with an edge of some length);
+ * - once, ⌈(2·C + L + G² + (G + 1)²) / 14⌉ ({@link RING_READS_PER_STEP}) for the grid over the `C`
+ *   covers' boxes: `G = ⌈√C⌉` cells a side, each cover listed in every cell its box meets (`L`
+ *   listings in all), and a summed-area table of the cells' counts;
+ * - for each probe line, before it reads a cell or a cover: ⌈min(W, C) / 14⌉, `W` the cells its box
+ *   meets plus the listings in them, read off the table. A line reads the cheaper of the two: those
+ *   cells, or every cover in turn (the linear fallback, when its box meets so many crowded cells that
+ *   the walk would read more than `C`, as for long diagonal walls whose boxes each span the grid). Then
+ *   ⌈c / 14⌉ for reading the edges of the `c` points of the covers whose boxes meet the line's (a box
+ *   that misses it cannot meet it, and no point of the line can lie in it); once its `k` cuts are
+ *   found, k·⌈log₂ k⌉ for sorting them and {@link interiorProbeSteps}`(c)` for each of its `k + 1`
+ *   pieces.
+ * A wall's edges are read in order, the `+normal` face (`wallFaceProbes`' `plus`) then the other,
+ * stopping at the first line that is not covered. The box tests are at most probe lines × covers (a
+ * fourteenth of a step each); the rest is in the points near each line.
  */
 export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: readonly RoomShape[]): Set<W> {
   const out = new Set<W>();
@@ -467,14 +495,21 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
     return { ring, box: boxOf(ring) };
   });
   for (const wall of bodies)
-    edgesOf(wall, (a, b, arc) => {
+    edgesOf(wall, (a, b, arc, edge) => {
       const ring = segmentSolid(arc ? { a, b, arc } : { a, b }, wall.thickness);
-      covers.push({ ring, box: boxOf(ring), wall, dir: arc ? undefined : { x: b.x - a.x, y: b.y - a.y } });
+      covers.push({
+        ring,
+        box: boxOf(ring),
+        wall,
+        edge,
+        ...(arc ? { arc } : { dir: { x: b.x - a.x, y: b.y - a.y } }),
+      });
     });
+  const C = covers.length;
   // A grid of ⌈√C⌉ × ⌈√C⌉ cells over the covers' boxes, each cover listed in every cell its box
   // meets, so a probe line reads only the covers in the cells its own box meets. A cell is found by
   // one monotone formula for every box, so a cover whose box meets the line's shares a cell with it.
-  const G = Math.ceil(Math.sqrt(covers.length));
+  const G = Math.ceil(Math.sqrt(C));
   const all: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const { box } of covers) for (let i = 0; i < 4; i++) all[i] = (i % 2 ? Math.max : Math.min)(all[i]!, box[i]!);
   const cellOf = (v: number, lo: number, hi: number): number =>
@@ -488,38 +523,55 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
   const area = (k: Box): number => (k[1] - k[0] + 1) * (k[3] - k[2] + 1);
   let listed = 0;
   for (const c of covers) listed += area(cells(c.box));
-  chargeSteps(Math.ceil((2 * covers.length + listed + G * G) / RING_READS_PER_STEP));
+  chargeSteps(Math.ceil((2 * C + listed + G * G + (G + 1) * (G + 1)) / RING_READS_PER_STEP));
   const grid: number[][] = Array.from({ length: G * G }, () => []);
   covers.forEach((c, i) => {
     const k = cells(c.box);
     for (let x = k[0]; x <= k[1]; x++) for (let y = k[2]; y <= k[3]; y++) grid[x * G + y]!.push(i);
   });
-  const seen = new Int32Array(covers.length).fill(-1);
+  // The summed-area table: `sum[x·(G+1) + y]` lists the covers in the cells left of column x and
+  // above row y, so the listings in any block of cells are four reads.
+  const sum = new Float64Array((G + 1) * (G + 1));
+  for (let x = 0; x < G; x++)
+    for (let y = 0; y < G; y++)
+      sum[(x + 1) * (G + 1) + y + 1] =
+        grid[x * G + y]!.length + sum[x * (G + 1) + y + 1]! + sum[(x + 1) * (G + 1) + y]! - sum[x * (G + 1) + y]!;
+  const listedIn = (k: Box): number =>
+    sum[(k[1] + 1) * (G + 1) + k[3] + 1]! -
+    sum[k[0] * (G + 1) + k[3] + 1]! -
+    sum[(k[1] + 1) * (G + 1) + k[2]]! +
+    sum[k[0] * (G + 1) + k[2]]!;
+  const seen = new Int32Array(C).fill(-1);
   let lines = 0;
-  /** Is the probe line of `w`'s edge (straight along `dir`) covered over its whole run? */
-  const covered = (line: FaceLine, w: W, dir: Point | undefined): boolean => {
+  /** Is the probe line of `w`'s edge number `edge` (straight along `dir`, or on `arc`) covered over
+   *  its whole run, by covers that are not alongside it at the probe's distance `dist`? */
+  const covered = (line: FaceLine, w: W, edge: number, probed: { dir?: Point; arc?: Arc }, dist: number): boolean => {
     const [x0, x1, y0, y1] = line.box;
     const k = cells(line.box);
-    let read = 0;
-    for (let x = k[0]; x <= k[1]; x++) for (let y = k[2]; y <= k[3]; y++) read += grid[x * G + y]!.length;
-    chargeSteps(Math.ceil((area(k) + read) / RING_READS_PER_STEP));
+    const walk = area(k) + listedIn(k);
+    chargeSteps(Math.ceil(Math.min(walk, C) / RING_READS_PER_STEP));
     const near: Cover[] = [];
     lines++;
-    for (let x = k[0]; x <= k[1]; x++)
-      for (let y = k[2]; y <= k[3]; y++)
-        for (const i of grid[x * G + y]!) {
-          const c = covers[i]!;
-          if (seen[i] === lines) continue;
-          seen[i] = lines;
-          if (
-            c.box[0] <= x1 &&
-            x0 <= c.box[1] &&
-            c.box[2] <= y1 &&
-            y0 <= c.box[3] &&
-            (!c.wall || (c.wall !== w && !(c.dir && dir && parallel(c.dir, dir))))
-          )
-            near.push(c);
-        }
+    const take = (i: number): void => {
+      const c = covers[i]!;
+      if (
+        c.box[0] <= x1 &&
+        x0 <= c.box[1] &&
+        c.box[2] <= y1 &&
+        y0 <= c.box[3] &&
+        (!c.wall || ((c.wall !== w || c.edge !== edge) && !alongside(c, probed, dist)))
+      )
+        near.push(c);
+    };
+    if (walk <= C) {
+      for (let x = k[0]; x <= k[1]; x++)
+        for (let y = k[2]; y <= k[3]; y++)
+          for (const i of grid[x * G + y]!) {
+            if (seen[i] === lines) continue;
+            seen[i] = lines;
+            take(i);
+          }
+    } else for (let i = 0; i < C; i++) take(i);
     let c = 0;
     for (const r of near) c += r.ring.length;
     chargeSteps(Math.ceil(c / RING_READS_PER_STEP));
@@ -540,12 +592,14 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
     const dist = Math.max(w.thickness, 1);
     let probed = false;
     let inside = true;
-    edgesOf(w, (a, b, arc) => {
+    edgesOf(w, (a, b, arc, edge) => {
       probed = true;
       const mid = arc ? arcPointAt(arc, 0.5) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const { plus, minus } = wallFaceProbes(arc ? { a, b, arc } : { a, b }, mid, dist);
-      const dir = arc ? undefined : { x: b.x - a.x, y: b.y - a.y };
-      inside = covered(faceLine(a, b, arc, mid, plus), w, dir) && covered(faceLine(a, b, arc, mid, minus), w, dir);
+      const e = arc ? { arc } : { dir: { x: b.x - a.x, y: b.y - a.y } };
+      inside =
+        covered(faceLine(a, b, arc, mid, plus), w, edge, e, dist) &&
+        covered(faceLine(a, b, arc, mid, minus), w, edge, e, dist);
       return inside;
     });
     if (probed && inside) out.add(w);
