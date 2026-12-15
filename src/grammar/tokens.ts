@@ -691,7 +691,8 @@ export const RULES = {
  * Nor are a roof's plane clauses (`ridge`, `rise`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
- * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before.
+ * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
+ * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",

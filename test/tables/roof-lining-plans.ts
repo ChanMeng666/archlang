@@ -74,4 +74,14 @@ export const ROOF_LINING_INLINE_ROWS: readonly LawRow[] = [
     src: `plan "W" {\n  units mm\n  import "gable-room.arch" as m\n  place m() as g at (1300, -700) rotate 90 mirror x\n}\n`,
     dir: "test/fixtures/roof-planes",
   },
+  // A parallel lining whose collar edge `z0 + k·d·(c − f)` rounds to 697.0000000000001 on its second half:
+  // the one row the collar-edge snap moves (the law's `MOVED`).
+  {
+    name: "inline:collar-edge-snap",
+    src: plan(
+      `  wall id=shell exterior thickness 200 { (0,0) (9376,0) (9376,5984) (0,5984) close }\n` +
+        `  room id=main at (0,0) size 9376x5984 label "Main" uses living\n` +
+        `  roof overhang 360 ridge x pitch 30 eaves 2072 ceiling 696 flat 697`,
+    ),
+  },
 ];

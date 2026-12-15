@@ -181,6 +181,20 @@ describe("the lining stays under the roof, inside 100 m, and its collar inside i
     expect(errors(src.replace("slope 10000", "slope 700"))).toEqual([]);
   });
 
+  it("without a collar the 1 mm rule does not apply: a lining over a 1 mm wide room stands", () => {
+    // Walls 200 round a 201 mm outline: the inner faces 1 mm apart, a run of 0.5 mm to the ridge.
+    const src = `plan "Slot" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (201,0) (201,3000) (0,3000) close }
+  roof overhang 300 ridge y pitch 30 ceiling 800 slope 1/2
+}
+`;
+    expect(errors(src)).toEqual([]);
+    const [a, b] = lining(src);
+    expect(zAt(a!)).toEqual(["100,100:800", "100,2900:800", "100.5,100:800.25", "100.5,2900:800.25"].sort());
+    expect(zAt(b!)).toEqual(["100.5,100:800.25", "100.5,2900:800.25", "101,100:800", "101,2900:800"].sort());
+  });
+
   it("a collar is placed against the lining's own slope, not the roof's", () => {
     // Peak 500 + 0.1 × 3000 = 800 under a 45-degree roof whose parallel lining would peak at 3500.
     const src = roofPlan("roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500 slope 1/10 flat 2000");
@@ -224,6 +238,37 @@ describe("the lining stays under the roof, inside 100 m, and its collar inside i
     );
     expect(call?.hints?.[0]).toContain("`slope` is also a roof clause");
     expect(call?.hints?.[0]).toContain("`slope 3/4`");
+  });
+});
+
+describe("a roof's clause words are a did-you-mean only on a roof line", () => {
+  const W = "  wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+  /** Each `E_PARSE`'s hints and fixes, a fix as its applicability and the `[replaced text, new text]` of each edit. */
+  const offered = (line: string) => {
+    const src = `plan "P" {\n  units mm\n${W}\n  ${line}\n}\n`;
+    return compile(src)
+      .diagnostics.filter((d) => d.code === "E_PARSE")
+      .map((d) => ({
+        hints: d.hints,
+        fixes: (d.fixes ?? []).map((f) => [
+          f.applicability,
+          f.edits.map((e) => [src.slice(e.span.start, e.span.end), e.newText]),
+        ]),
+      }));
+  };
+
+  it.each([["sloped"], ["flt"], ["ceilng"]])("`%s` after a room offers no roof clause word", (word) => {
+    expect(offered(`room id=a at (0,0) size 3000x3000 ${word}`)).toEqual([{ hints: undefined, fixes: [] }]);
+  });
+
+  it.each([
+    ["sloped", "ceiling 800 ", "slope", "machine-applicable"],
+    ["flt", "ceiling 800 ", "flat", "maybe-incorrect"],
+    ["ceilng", "", "ceiling", "machine-applicable"],
+  ])("`%s` on a roof line is still offered its clause word", (word, head, fixed, applicability) => {
+    expect(offered(`roof overhang 500 ridge x pitch 30 ${head}${word} 1000`)).toEqual([
+      { hints: [`did you mean \`${fixed}\`?`], fixes: [[applicability, [[word, fixed]]]] },
+    ]);
   });
 });
 

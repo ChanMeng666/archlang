@@ -388,8 +388,9 @@ function planesOf(
           sl.slopeSpan,
         );
       const d = flat === undefined ? run : (flat - h0) / lin;
-      // A lining so steep it reaches the collar within a millimetre of the kneewall has no slope to speak of.
-      if (d < 1)
+      // A lining so steep it reaches the collar within a millimetre of the kneewall has no slope to speak of
+      // (a collar's rule only: without one, a run under 1 mm is the room's own width).
+      if (flat !== undefined && d < 1)
         return diag(
           "E_ROOF_CEILING",
           "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",

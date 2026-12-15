@@ -2,12 +2,14 @@
  * A roof lining's own slope (`roof … ceiling <mm> slope <rise/run> [flat <mm>]`, card RM9.131, convention C7 of
  * `docs/plans/product-roadmap/design/sloped-ceilings.md`): the byte-identity law.
  *
- * A plan that writes no `slope` parses, resolves, draws, describes and lints exactly as before the clause
- * existed, and its roofs resolve to the same `RRoof.surfaces`: the lining stays parallel to the roof. The
- * rows are every top-level example and `test/tables/roof-lining-plans.ts`: parallel linings with and
+ * A plan that writes no `slope` parses, draws, describes and lints exactly as before the clause existed: its
+ * SVG, `describe()`, `lint()` and `compile().diagnostics` do not move, and its lining stays parallel to the
+ * roof. Its roofs resolve to the same `RRoof.surfaces` up to one correction, the collar-edge snap: where a
+ * `flat` collar meets a sloped lining patch, that edge's two corners now take the collar's height exactly,
+ * where `z0 + k·d·(c − f)` could round off it (row `inline:collar-edge-snap` below). The rows are every top-level example and `test/tables/roof-lining-plans.ts`: parallel linings with and
  * without a flat collar on both rise kinds, the constructed section by degrees, the two refusals the
  * clause shares, `slope` spelt as a name and as the next line's statement (a reassignment and a component
- * call), a placed import turned and mirrored, and two malformed roof lines.
+ * call), a placed import turned and mirrored, two malformed roof lines, and a collar whose edge rounded.
  *
  * Each digest is {@link liningDigest} (every storey's SVG, `describe()`, `lint()`, `compile().diagnostics`,
  * then every storey's resolved roofs), **measured against `src/` at `d836db32e`** (`main` before the
@@ -15,10 +17,18 @@
  * (`test/helpers/roof-lining-law.ts`), with `examples/` at `4f4e1b59c` (whose `src/` is `d836db32e`'s;
  * it rewrote `garden-house.arch`, re-measured the same way, and no other row's file).
  *
- * One row moved, and on purpose: `inline:malformed-after-ceiling` (`… ceiling 800 foo`). Its parse error's
- * `expected` list (card AF4: what the grammar would have read there) now names `slope`, which is legal
- * after `ceiling`. The swap-back below takes the word out of every `expected` list and gets `d836db32e`'s
- * digest back, so nothing else moved.
+ * Two rows moved, each on purpose, and each swap-back below gets `d836db32e`'s digest back:
+ *  - `inline:malformed-after-ceiling` (`… ceiling 800 foo`): its parse error's `expected` list (card AF4: what
+ *    the grammar would have read there) now names `slope`, which is legal after `ceiling`. The swap-back takes
+ *    the word out of every `expected` list.
+ *  - `inline:collar-edge-snap` (walls 200 round 9376 × 5984, `ridge x pitch 30 eaves 2072 ceiling 696 flat
+ *    697`, no `slope`): measured field by field with `src/` at `d836db32e` against the head, the SVG,
+ *    `describe()`, `lint()`, `compile().diagnostics`, the outline, both roof patches, the first lining patch,
+ *    the collar patch and every `ring`, `datum` and `source` are the same. One field moved: the second lining
+ *    patch (`surfaces[3]`, from the meeting edge at y = 5882.267949192431 to the inner face at y = 5884) has
+ *    `z` `[697.0000000000001, 697.0000000000001, 696, 696]` on `d836db32e` and `[697, 697, 696, 696]` now, so
+ *    it meets the collar (`z` 697) without a seam. The swap-back writes 697.0000000000001 back into those two
+ *    corners.
  *
  * Proved able to fail: with the parallel lining's slope recomputed as `Math.tan((pitch / 180) * Math.PI)`
  * instead of reusing the roof's (the slip a second slope variable invites), six rows went red (every
@@ -31,7 +41,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import { compile, describe as describePlan, lint, type RRoof, resolvePlan } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -93,13 +103,20 @@ const BASELINE: [string, string][] = [
   ["70eaaca9e25aee07ef6b201aa89f2bdc043fa5135679b0068ca9507521ea7505", "inline:slope-after-flat"],
   ["3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a", "inline:malformed-after-ceiling"],
   ["d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0", "inline:placed-gable-turned"],
+  ["ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac", "inline:collar-edge-snap"],
 ];
 
-/** The one moved row (see the header): its digest now, and `d836db32e`'s, which the swap-back recovers. */
-const MOVED: Record<string, { now: string; was: string }> = {
+/** The moved rows (see the header): each digest now, `d836db32e`'s, and the swap-back that recovers it. */
+const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }> = {
   "inline:malformed-after-ceiling": {
     now: "44ee875f49e784f24b52043f63ca773c4c15bf60c2c70b54da2903580ec2b325",
     was: "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a",
+    back: () => WITHOUT_SLOPE,
+  },
+  "inline:collar-edge-snap": {
+    now: "0167c11e0cfa6f1022ed4e933bb3dbc1be5e689810f474fb94b12a4f89ffbae3",
+    was: "ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac",
+    back: () => UNSNAPPED,
   },
 };
 
@@ -135,6 +152,24 @@ const WITHOUT_SLOPE: LiningApi = (() => {
   };
 })();
 
+/** {@link API} with the collar-edge snap undone on `inline:collar-edge-snap`: the second lining patch's two
+ *  meeting-edge corners, 697 now, back to `d836db32e`'s 697.0000000000001 (see the header). */
+const UNSNAPPED: LiningApi = {
+  ...API,
+  resolvePlan: (src, opts) => {
+    // Copies, never the resolved plan itself.
+    const out = resolvePlan(src, opts);
+    const roof = out.ir?.elements.find((e) => e.kind === "roof") as RRoof | undefined;
+    const patch = roof?.surfaces?.[3];
+    if (!out.ir || !roof || !patch || patch.source !== "inner-face" || patch.z[0] !== 697 || patch.z[1] !== 697)
+      return out;
+    const z = [697.0000000000001, 697.0000000000001, ...patch.z.slice(2)];
+    const surfaces = roof.surfaces!.map((p) => (p === patch ? { ...p, z } : p));
+    const elements = out.ir.elements.map((e) => (e === roof ? { ...roof, surfaces } : e));
+    return { ...out, ir: { ...out.ir, elements } };
+  },
+};
+
 const ROWS = new Map(roofLiningLawRows(ROOT).map((r) => [r.name, r]));
 
 suite("roof lining slope — the byte-identity law", () => {
@@ -152,7 +187,7 @@ suite("roof lining slope — the byte-identity law", () => {
       expect(liningDigest(API, row.src, world)).toBe(moved ? moved.now : digest);
       if (moved) {
         expect(digest).toBe(moved.was);
-        expect(liningDigest(WITHOUT_SLOPE, row.src, world)).toBe(moved.was);
+        expect(liningDigest(moved.back(), row.src, world)).toBe(moved.was);
       }
     },
   );
