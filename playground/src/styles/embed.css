@@ -89,6 +89,19 @@ body.embed {
   padding-left: 7px;
   border-left: 1px solid var(--hairline);
 }
+/* "Edit": shown only when the chip opens the plan on screen to edit (embed.ts, card EMB.4). */
+.embed-brand .embed-brand-edit {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--redline-ink);
+  padding-left: 7px;
+  border-left: 1px solid var(--hairline);
+}
+.embed-brand .embed-brand-edit[hidden] {
+  display: none;
+}
 .embed-brand:hover {
   border-color: var(--redline);
 }

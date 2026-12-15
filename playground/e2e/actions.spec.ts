@@ -629,6 +629,34 @@ test.describe("downloads", () => {
     expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG magic
   });
 
+  // Card EMB.4: the PNG made to post shows its credit line before it is saved, and the switch
+  // turns it off; turned off, the image is the plain raster (the plain PNG above never has one).
+  test("Image to share previews a credit line that can be turned off before saving", async ({ page }) => {
+    await openShare(page);
+    await page.locator("#imageToShare").click();
+    const dialog = page.locator("dialog.image-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".image-note")).toContainText("not the plan's source");
+    const preview = dialog.locator(".image-preview");
+    const size = () => preview.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+    await expect(preview).toHaveAttribute("data-credit", "on");
+    await expect.poll(async () => (await size())[0]).toBeGreaterThan(0);
+    const [w, withCredit] = await size();
+    const credit = dialog.getByRole("checkbox", { name: /Credit line/ });
+    await expect(credit).toBeChecked();
+    await credit.uncheck();
+    await expect(preview).toHaveAttribute("data-credit", "off");
+    await expect.poll(async () => (await size())[1]).toBeLessThan(withCredit);
+    expect((await size())[0]).toBe(w);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.locator(".image-save").click()]);
+    expect(download.suggestedFilename()).toBe("floorplan.png");
+    const bytes = await payload(download);
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG magic
+    expect(bytes.readUInt32BE(20), "saved without the credit band: the plain raster's height").toBe((await size())[1]);
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("PDF downloads non-empty document bytes (smoke)", async ({ page }) => {
     const download = await downloadAs(page, "pdf");
     expect(download.suggestedFilename()).toBe("floorplan.pdf");
@@ -743,6 +771,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       "Embed",
       "Copy SVG",
       "Copy PNG",
+      "Image to share…",
       "Download SVG",
       "Download PNG",
       "Download PDF",
