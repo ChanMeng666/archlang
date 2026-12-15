@@ -678,6 +678,41 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(codes(broken)).toContain("E_ATTACH_WALL_REF");
   });
 
+  it("(vii) applies a lint warning's machine-applicable fix, as `archlang fix` does (RM9.126 (7))", async () => {
+    // A room whose use is read from an alias ("Powder" → wc): `W_ALIAS_MATCH` is a lint warning, not a
+    // compile diagnostic, and its fix writes the use out.
+    const ALIAS = `plan "t" {
+  units mm
+  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000 label "Powder"
+  door id=d on exterior at 20% width 900
+}
+`;
+    const client = await connect();
+    const out = await call(client, "fix", { source: ALIAS });
+    expect(out).toMatchObject({ ok: true, passes: 1 });
+    expect((out.applied as Array<{ code?: string }>).map((a) => a.code)).toEqual(["W_ALIAS_MATCH"]);
+    expect(out.source as string).toContain('label "Powder" uses wc');
+    const dir = mkdtempSync(join(tmpdir(), "mcp-fix-lint-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, ALIAS, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "fix", file, "--dry-run", "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.stdout, cli.stderr).not.toBe("");
+      const arch = JSON.parse(cli.stdout) as Record<string, unknown>;
+      // The same fix, the same nothing-skipped, the same edited source.
+      expect(out.applied).toEqual(arch.applied);
+      expect(out.skipped).toEqual(arch.skipped);
+      expect(out.output_hash).toBe(arch.output_hash);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it("(vi) with nothing applied, explains each warning it left as `archlang fix --json` does (RM9.94)", async () => {
     const client = await connect();
     const out = await call(client, "fix", { source: AMBIGUOUS });
@@ -700,12 +735,11 @@ describe("fix tool (bounded fixpoint)", () => {
         { cwd: REPO, encoding: "utf8" },
       );
       expect(cli.stdout, cli.stderr).not.toBe("");
-      // The CLI also explains lint's warnings; this tool reads the compile diagnostics alone.
-      const compiled = new Set(
-        ((await call(client, "compile", { source: AMBIGUOUS })).diagnostics as Unfixed[]).map((d) => d.message),
-      );
+      // Compile's warnings and lint's alike, as the CLI lists them (RM9.126 (7); until then this tool
+      // listed the compile diagnostics alone).
       const arch = (JSON.parse(cli.stdout) as { unfixedWarnings: Unfixed[] }).unfixedWarnings;
-      expect(unfixed).toEqual(arch.filter((w) => compiled.has(w.message)));
+      expect(unfixed).toEqual(arch);
+      expect(unfixed.map((w) => w.code)).toContain("W_ROOM_DISCONNECTED");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -650,7 +650,7 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
       `  site {\n    street south\n    terrain {\n${tris.map((t) => `      tri ${t}`).join("\n")}\n    }\n  }\n${ROOM}`,
     );
 
-  it("the #1106 sample (271 faces) costs 6,154 steps, about a tenth of a percent of the budget", () => {
+  it("the #1106 sample (271 faces) costs 6,155 steps, about a tenth of a percent of the budget", () => {
     const src = readFileSync(join(ROOT, "test/terrain-fixtures/slope-1106.arch"), "utf8");
     // The check: 271 + 271 × ⌈log₂ 271⌉ = 2,710 up front; 6,578 pairs whose x-extents meet, 470
     // steps; 1,739 whose boxes meet (the design's estimate of 4,449 counted these alone after the
@@ -659,13 +659,15 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
     // reading the boxes alone). Until BW15.3 the whole was the check's 4,919. Then the interior test
     // (RM9.125, `interiorWalls`): 5 covers, the garage's ring and the walls' four straight bodies, 20
     // points, ⌈2·20 / 14⌉ = 3 to build. The grid is ⌈√5⌉ = 3 cells a side over x and y 31850–38150: the
-    // room is listed in 9 cells, each body in 3, ⌈(2·5 + 21 + 9) / 14⌉ = 3. Wall `w` is `retaining`,
-    // never probed; wall `f`'s first probe line, x = 31700 west of the garage, meets 3 cells holding 8
-    // entries (⌈11 / 14⌉ = 1), and no cover's box meets it (its own body is never one): nothing more is
-    // read, and it lies off every floor, so it stops there: 7 steps. Until RM9.125 the whole was 6,147.
+    // room is listed in 9 cells, each body in 3, and the summed-area table has 4 × 4 entries:
+    // ⌈(2·5 + 21 + 9 + 16) / 14⌉ = 4. Wall `w` is `retaining`, never probed; wall `f`'s first probe
+    // line, x = 31700 west of the garage, meets 3 cells holding 8 entries, more than the 5 covers, so
+    // it reads the covers in turn (⌈min(11, 5) / 14⌉ = 1), and no cover's box meets it (its own body is
+    // never one): nothing more is read, and it lies off every floor, so it stops there: 8 steps. Until
+    // RM9.125 the whole was 6,147; until RM9.126 (the table) the interior test's share was 7.
     expect(terrainUpfrontSteps(271)).toBe(2710);
     expect(documented(src)).toBe(2710 + 470 + 1739);
-    expect(terrainSteps(src)).toBe(4919 + 1228 + 7);
+    expect(terrainSteps(src)).toBe(4919 + 1228 + 8);
     expect(codes(src)).toEqual([]);
   });
 
