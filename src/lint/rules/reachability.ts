@@ -61,6 +61,29 @@ export const reachability: LintRule = {
     );
     // A shaft arriving from a reachable storey is this floor's entrance.
     const arrivals = building.arrivalRooms.filter((id) => roomRects.has(id));
+    // A door or opening of the room that joins it to nothing: no floor behind it, and a host that
+    // is not `exterior`, so the face behind decides nothing (`faceConnection`). Most often a wall to
+    // the outside written as a partition (a store opening onto a balcony): the room has a door, yet
+    // the generic hint would ask for one.
+    const roomIdSet = new Set(rooms.map((x) => x.id));
+    const deadEndHints = (id: string): string[] =>
+      access()
+        .edges.filter(
+          (e) =>
+            e.between.includes(id) &&
+            e.hostCategory !== undefined &&
+            e.hostCategory !== "exterior" &&
+            e.between.some((n) => n !== id && n !== EXTERIOR_NODE && !roomIdSet.has(n)),
+        )
+        .map((e) => {
+          const what = e.kind === "opening" ? "opening" : "door";
+          const wall = e.hostWallId ? ` in wall "${e.hostWallId}"` : "";
+          return (
+            `Its ${what} "${e.doorId}"${wall} opens onto no room: there is no floor behind it, and the wall is ` +
+            `\`${e.hostCategory}\`, not \`exterior\`, so it joins nothing. If it leads outside ` +
+            `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
+          );
+        });
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);
       return r ? isBedroom(r) : false;
@@ -115,6 +138,7 @@ export const reachability: LintRule = {
             ...at(r),
             message: `${capFirst(nameOf(r, "room"))} can't be reached from the entrance.`,
             hints: [
+              ...deadEndHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],
           });
