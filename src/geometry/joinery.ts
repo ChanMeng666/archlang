@@ -346,8 +346,9 @@ const SCAN_SPLITS = 16;
  *
  * The work is charged to the drawing's meter as the joinery's split count (`src/draw-meter.ts`, card
  * RM9.130), each before it is done: one unit for each index cell an edge's box fills, before any is
- * filled (one for an edge the index keeps in its overflow list instead); an eighth a cell, key or
- * entry for what a query will walk past its own cells, before it walks (see below); an eighth of one,
+ * filled (one for an edge the index keeps in its overflow list instead); an eighth of one, rounded
+ * up per query, for each cell, key or entry a query reads past its own cells, each before its read
+ * (see below); an eighth of one,
  * rounded up, for an edge's candidate pairs' box tests, once its candidates are collected; and one for
  * each pair whose boxes meet, before it is intersected (the crossings it finds are what the split
  * allocates). A cell and a pair intersected each hold some 130 to 150 bytes; eight box tests take
@@ -369,6 +370,19 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
   const seen = new Map<Tagged, Set<Point>>();
   const candidates: number[] = [];
   const grown: GridBox = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  // A query's walk is charged in eighths, rounded up: `pay` adds reads and charges whatever whole
+  // units the running total has newly reached, so a query pays ceil(reads / 8) in all, every unit of
+  // it before the read that brings it due. Integers throughout (exact below 2^53).
+  let eighths = 0;
+  let paid = 0;
+  const pay = (reads: number): void => {
+    eighths += reads;
+    const due = Math.ceil(eighths / 8) - paid;
+    if (due > 0) {
+      paid += due;
+      chargeDraw(2, due);
+    }
+  };
   for (let i = 0; i < universe.length; i++) {
     const a = universe[i]!;
     candidates.length = 0;
@@ -378,19 +392,25 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     grown.minY = a.bbox.minY - SNAP_MM;
     grown.maxX = a.bbox.maxX + SNAP_MM;
     grown.maxY = a.bbox.maxY + SNAP_MM;
-    // The walk, an eighth a cell, key or entry, before it is made. An edge's own cells were charged as
-    // it was inserted, and its grown box walks at most a ring of cells more; past that a query can walk
-    // the fallback (every populated bucket's key read and sorted, every bucketed entry visited, when its
-    // range has more cells than the index has buckets) or, for an edge on the overflow list, a range
-    // its insert did not pay for; and every query visits the whole overflow list.
-    const walked =
-      (index.takesFallback(grown) || overflows(a.bbox, index.cellSize) ? index.walk(grown) : 0) + index.overflowSize;
-    if (walked > 0) chargeDraw(2, (walked + 7) >> 3);
-    index.forEach(grown, (j) => {
-      if (j <= i || stamp[j] === i) return;
-      stamp[j] = i;
-      candidates.push(j);
-    });
+    // The walk, an eighth a read, rounded up per query, each charged before the read it pays for. An
+    // edge's own cells were charged as it was inserted, and its grown box walks at most a ring of cells
+    // more. Past that: every query visits the whole overflow list; an edge on that list walks a range
+    // its insert did not pay for; and a query whose range has more cells than the index has buckets
+    // takes the fallback, whose key reads and bucket visits `forEach` reports to `pay` as it goes.
+    eighths = 0;
+    paid = 0;
+    const fallback = index.takesFallback(grown);
+    if (!fallback && overflows(a.bbox, index.cellSize)) pay(index.rangeCells(grown));
+    pay(index.overflowSize);
+    index.forEach(
+      grown,
+      (j) => {
+        if (j <= i || stamp[j] === i) return;
+        stamp[j] = i;
+        candidates.push(j);
+      },
+      fallback ? pay : undefined,
+    );
     candidates.sort((x, y) => x - y);
     if (work) work.joinerySplitTests += candidates.length;
     // Each candidate's box test is an eighth of a unit, charged for the list before any is tested, and

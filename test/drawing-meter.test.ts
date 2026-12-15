@@ -136,6 +136,57 @@ const sparse = (h: number, m: number): string => {
   return lines.join("\n");
 };
 
+/**
+ * The #1598 round-2 review's shape: 40 identical 32 m walls, bucketed; 20 tiny walls that set the split
+ * index's cell (2 mm); and 20 collinear 40 m walls, each face too large to bucket, whose queries do not
+ * take the fallback (their range has fewer cells than the index has buckets) but walk a range their
+ * insert never paid for.
+ */
+const stackOverflow = (): string => {
+  const lines = ['plan "StackOverflow" {', "  units mm"];
+  for (let k = 0; k < 40; k++) lines.push("  wall partition thickness 1 { (0,0) (32000,0) }");
+  for (let k = 0; k < 20; k++) {
+    lines.push(`  wall partition thickness 1 { (${-5000 - k * 10},-5000) (${-4999 - k * 10},-5000) }`);
+  }
+  for (let k = 0; k < 20; k++) lines.push(`  wall partition thickness 1 { (${-k},0) (${40000 - k},0) }`);
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/**
+ * A large site, the #1598 round-2 review's: an octagonal boundary wall 120 m across its corners, a
+ * curved garden wall of 400 points, a 25 by 25 grid of 4 m bays drawn as separate walls, and 100
+ * diagonal 80 m garden walls; 1,409 walls. The diagonals' queries take the split index's fallback.
+ */
+const site = (): string => {
+  const r = (v: number) => Math.round(v);
+  const lines = ['plan "Site" {', "  units mm"];
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 + Math.PI / 8;
+    const b = ((k + 1) * Math.PI) / 4 + Math.PI / 8;
+    lines.push(
+      `  wall exterior thickness 300 { (${r(120_000 * Math.cos(a))},${r(120_000 * Math.sin(a))}) (${r(120_000 * Math.cos(b))},${r(120_000 * Math.sin(b))}) }`,
+    );
+  }
+  const pts: string[] = [];
+  for (let k = 0; k < 400; k++) {
+    const t = (k / 400) * 1.2;
+    pts.push(`(${r(-60000 + 50000 * Math.cos(t))},${r(-60000 + 50000 * Math.sin(t))})`);
+  }
+  lines.push(`  wall partition thickness 200 { ${pts.join(" ")} }`);
+  for (let i = 0; i <= 25; i++) {
+    for (let j = 0; j < 25; j++) {
+      lines.push(`  wall partition thickness 100 { (${i * 4000},${j * 4000}) (${i * 4000},${(j + 1) * 4000}) }`);
+      lines.push(`  wall partition thickness 100 { (${j * 4000},${i * 4000}) (${(j + 1) * 4000},${i * 4000}) }`);
+    }
+  }
+  for (let k = 0; k < 100; k++) {
+    lines.push(`  wall partition thickness 150 { (${-80000 + 3000 * k},-70000) (${-23000 + 3000 * k},-13000) }`);
+  }
+  lines.push("}");
+  return lines.join("\n");
+};
+
 /** {@link stacked} with a room behind the wall, so `lint()`'s annotation rules draw the storey. */
 const stackedRoom = (n: number): string =>
   stacked(n).replace("  window", "  room id=r at (0,0) size 20000x5000 uses living\n  window");
@@ -523,7 +574,8 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(indexed(MAX_JOINERY_WORK - 300)).toEqual({ signal: 0, inserts: 0 });
     // 1,100 of them are refused at the plan header, before the index is built. Since card RM9.130 (fix
     // round 1) the split phase, which runs first, charges every query's visits to the walls' long faces,
-    // which are too large to bucket there, and meets its own cap first (from about 716 walls).
+    // which are too large to bucket there, and meets its own cap first from about 1,013 walls (the
+    // classification refuses from 1,000, as before; 997 compile).
     expect(refusals(kink(1100)).map((d) => d.message)).toEqual([
       `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
     ]);
@@ -603,32 +655,66 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
     ]);
   }, 60_000);
 
-  // Fix round 1 (the #1598 review): a query's walk past its own cells is charged before it walks. Each
-  // diagonal face's query here walks 608,120 buckets and entries, 76,015 units; 4 diagonals count 913,457.
-  it("a query's walk over the whole index, and an overflow edge's, is charged before it is made", () => {
-    expect(most(sparse(20, 4), 2)).toBe(913_457);
-    // Each fallback walk the split makes, with what was charged since the query before it.
-    const walks: { charged: number; walk: number }[] = [];
-    let last = 0;
+  // Fix rounds 1 and 2 (the #1598 reviews): a query's walk past its own cells is charged, an eighth a
+  // read rounded up per query, each part before the read it pays for. On the fallback that is the
+  // index's column count, each column's row count and each bucket's length, as `forEach` reports them.
+  it("a query's walk over the index's fallback is charged as it reads, before each read", () => {
+    expect(most(sparse(20, 4), 2)).toBe(920_715);
+    // Every fallback query of the split: its reads, as `pay` reports them, and whether the meter had
+    // been charged for all reads so far (and the overflow list) whenever a bucket's item was visited.
+    const queries: { reads: number; behind: number }[] = [];
     const forEach = GridIndex.prototype.forEach;
-    const spy = vi.spyOn(GridIndex.prototype, "forEach").mockImplementation(function (this: GridIndex<unknown>, b, v) {
-      if (new Error().stack?.includes("splitAll")) {
-        const now = storeyDrawn()![2]!;
-        if (this.takesFallback(b)) walks.push({ charged: now - last, walk: this.walk(b) + this.overflowSize });
-        last = now;
-      }
-      forEach.call(this, b, v);
+    const spy = vi.spyOn(GridIndex.prototype, "forEach").mockImplementation(function (
+      this: GridIndex<number>,
+      b,
+      v,
+      pay,
+    ) {
+      if (!new Error().stack?.includes("splitAll") || !this.takesFallback(b)) return forEach.call(this, b, v, pay);
+      expect(pay).toBeTypeOf("function");
+      const q = { reads: this.overflowSize, behind: 0 };
+      queries.push(q);
+      const start = storeyDrawn()![2]! - Math.ceil(this.overflowSize / 8);
+      forEach.call(
+        this,
+        b,
+        (item) => {
+          if (storeyDrawn()![2]! - start < Math.ceil(q.reads / 8)) q.behind++;
+          v(item);
+        },
+        (n) => {
+          q.reads += n;
+          pay!(n);
+        },
+      );
     });
     try {
       storeys(sparse(20, 4));
     } finally {
       spy.mockRestore();
     }
-    expect(walks).toHaveLength(8);
-    for (const w of walks) expect(w.charged).toBeGreaterThanOrEqual(Math.ceil(w.walk / 8));
+    expect(queries).toHaveLength(8);
+    // A whole fallback walk here reads some 600,000 keys and entries, and none is read unpaid.
+    for (const q of queries) {
+      expect(q.behind).toBe(0);
+      expect(q.reads).toBeGreaterThan(600_000);
+    }
     expect(refusals(sparse(20, 200)).map((d) => d.message)).toEqual([
       `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
     ]);
+  }, 60_000);
+
+  // Fix round 2: an edge on the overflow list whose query does not take the fallback is charged its
+  // range's cells, which its insert never paid for (1,400,820; without that charge 1,300,780).
+  it("an overflow edge's walk of its own range is charged", () => {
+    expect(most(stackOverflow(), 2)).toBe(1_400_820);
+  });
+
+  // Fix round 2: the fallback is charged what it reads, not the whole index each time. Charged the whole
+  // index per query (round 1), this site was refused; it compiles in some 0.4 s on main.
+  it("a large site whose garden walls take the index's fallback compiles", () => {
+    expect(most(site(), 2)).toBe(935_602);
+    expect(refusals(site())).toEqual([]);
   }, 60_000);
 
   // A pair whose boxes meet is charged before it is intersected: one wall's band, four edges, counts 15
