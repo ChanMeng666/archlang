@@ -85,9 +85,9 @@ Acceptance tests:
 5. The mirror pairing test above. The symmetry fact's `hand` does not move.
 6. The byte-identity law. `test/spec-forms.test.ts` exercises `slide both` and its refusal. The formatter and Plan JSON round-trip it.
 
-## Questions for the owner
+## Owner decisions (RM-D246, RM-D249)
 
-1. A, B or C.
-2. Accept C1, C2 and the reworded pocket sentence.
-3. Should `bifold` take `slide both` too, for four folding panels? Recommended: not now.
-4. RM9.145: park `barn` on its face and leave `sliding` as the plan draws it.
+1. Option A, `slide both` on `barn` and `pocket`.
+2. Cuts C1 and C2 and the reworded pocket sentence are approved.
+3. `bifold` does not take `slide both` now.
+4. RM9.145 parks `barn` leaves on their face and `pocket` leaves inside the wall; `sliding` stays as the plan draws it.

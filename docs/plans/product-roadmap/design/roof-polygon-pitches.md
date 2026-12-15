@@ -99,9 +99,9 @@ Acceptance tests:
 6. Steps charged before the work; an honest 200-point outline compiles inside the budget.
 7. The byte-identity law and `test/spec-forms.test.ts` coverage of `edges`.
 
-## Questions for the owner
+## Owner decisions (RM-D247, RM-D249)
 
-1. A, B or C.
-2. H1 or H0. Under H1, confirm that one-pitch hips are not a height drawing under RM-D188.
-3. Accept C3 and C6a.
-4. Should `pitch` take rise over run (`pitch 1/8`) so the issue's 3000 is exact? Not in this card.
+1. Option A, `edges eave|verge|wall`.
+2. H1: hips are drawn dashed. One-pitch hips are outline geometry, not a height drawing under RM-D188, so they need no opt-in.
+3. Cuts C3 and C6a are approved.
+4. Rise over run for `pitch` is not in this card.

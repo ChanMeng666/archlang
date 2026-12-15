@@ -90,10 +90,10 @@ Acceptance tests:
 4. An imported file placed turned and mirrored (`test/helpers/d4-oracle.ts`).
 5. The legend row only when used. The byte-identity law. `test/spec-forms.test.ts` covers the form and its refusals.
 
-## Questions for the owner
+## Owner decisions (RM-D248, RM-D249)
 
-1. A, B or C.
-2. Does `describe()` report roof windows (recommended), or does nothing?
-3. Should a room lit by a roof window satisfy `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW`? That changes validity rules, so it would be a follow-up card with fixture evidence.
-4. A row and tag in `schedule openings`: now or later?
-5. Accept C6b and C6c.
+1. Option A, the `roof_window` element.
+2. `describe()` reports roof windows (`roof_windows[]`).
+3. Credit towards `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` is a later card, with fixture evidence.
+4. A `schedule openings` row and tag come later, as a card.
+5. Cuts C6b and C6c are approved.
