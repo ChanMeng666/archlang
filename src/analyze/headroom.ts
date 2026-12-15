@@ -44,7 +44,7 @@ import {
   slabBreaks,
   slabReads,
 } from "../geometry/slab-area.js";
-import type { ResolvedPlan, RRoof, RRoom, RVoid } from "../ir.js";
+import { ceilingOf, type ResolvedPlan, type RRoof, type RRoom, type RVoid } from "../ir.js";
 import { fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
@@ -410,6 +410,14 @@ function measureRoom(room: RRoom, st: Storey): HeadroomMeasure {
     return { id, omitted: "out-of-range" };
   return { id, bandsMm2, uncoveredMm2, lines: kept };
 }
+
+/**
+ * Each storey's cap (C5), storeys ascending: its clear height under its slab when a storey stands above
+ * it, else none. The one reading `describe --facts headroom` and the drawn headroom lines
+ * (`src/overlays/headroom.ts`) both hand {@link measureHeadroom}, so the two never disagree.
+ */
+export const headroomCaps = (storeys: readonly ResolvedPlan[]): (number | undefined)[] =>
+  storeys.map((s, i) => (i + 1 < storeys.length ? ceilingOf(s)?.clearHeight : undefined));
 
 /**
  * Every storey's rooms measured, in the order given and each storey's rooms in source order, each

@@ -54,13 +54,18 @@ export interface CompileOptions {
    */
   annotate?: boolean;
   /**
-   * Opt-in diagnostic overlays drawn on top of the plan (on the `annotations`
-   * layer, after all existing nodes). Currently only `"circulation"` — the
+   * Opt-in overlays drawn on top of the plan (on the `annotations`
+   * layer, after all existing nodes). `"circulation"` — the
    * entrance→room walks, bottleneck markers and key routes from the circulation
-   * model (ADR 0008). Unknown names are ignored. Default output is **byte-identical**
+   * model (ADR 0008). `"headroom"` — the clear-height lines under a declared roof lining
+   * (owner ruling RM-D188): on each storey's page, a thin short-dashed line where the clear
+   * height crosses 1.00 m and 2.00 m, labelled with it, on the CAD layer `A-CLNG-HGHT`; the lines
+   * `describe(src, { facts: ["headroom"] })` reports, and nothing else on the page moves.
+   * Unknown names are ignored. Default output is **byte-identical**
    * (no overlay), so shipped SVGs stay clean; folded into the compile cache key.
+   * `describe()` and `lint()` never learn either.
    */
-  overlays?: readonly "circulation"[];
+  overlays?: readonly ("circulation" | "headroom")[];
   /**
    * Draw the plan without its sheet furniture: no paper sheet (border and page), no title block,
    * no room or opening schedule, no legend, no notes table and no area-basis note. What is left is the drawing itself (walls,

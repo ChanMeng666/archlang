@@ -57,6 +57,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "route id=walk ped (0,0) (4000,0) (4000,0) (4000,3000)   # warning: (4000,0) is written twice in a row",
     "route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once",
   ),
+  W_HEADROOM_NOT_DRAWN: w(
+    "A room under a roof lining is drawn without its headroom lines.",
+    "Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box reaches it. Without it, an empty room under a roof would read as one with full headroom. A room with no lining over it is not left out: it has no headroom line to draw. `describe()` and `lint()` never raise it, and without the overlay nothing does.",
+    "Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. The rest of the plan's lines are drawn either way.",
+    "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroom id=tub circle at (3000,2000) radius 1000   # compile --overlay headroom: a round room\nroof overhang 500 ridge y pitch 45 eaves 600 ceiling 500",
+    "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroom id=tub at (2000,1000) size 2000x2000   # compile --overlay headroom: fixed, a rectangle is measured\nroof overhang 500 ridge y pitch 45 eaves 600 ceiling 500",
+  ),
   W_CJK_FONT_MISSING: w(
     "PDF/PNG text has CJK characters, but the optional CJK font package is not installed.",
     "PDF and PNG draw text with an embedded font so the output does not depend on the host. The bundled Roboto has no Chinese, Japanese or Korean glyphs; those come from the optional `@chanmeng666/archlang-font-cjk` package, which npm installs by default but which is absent here (e.g. `--omit=optional`). The file still renders; the CJK characters come out as empty boxes.",

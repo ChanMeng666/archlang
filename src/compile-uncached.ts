@@ -9,6 +9,7 @@
  * functions it calls.
  */
 import { renderCompileErrorSvg } from "./backends/error-svg.js";
+import { headroomLayer } from "./overlays/headroom.js";
 import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -16,10 +17,13 @@ import type { CompileOptions, CompileResult } from "./types.js";
 /**
  * One compile, uncached; `work`, when given, counts the drawing's work (see `compileWork`,
  * `pipeline.ts`). It is {@link compileUncachedWithoutErrorCard}'s result, with `onError: "svg"`'s
- * error card drawn into `svg` when there is an error (the card is drawn nowhere else).
+ * error card drawn into `svg` when there is an error (the card is drawn nowhere else), and with
+ * `overlays: ["headroom"]`'s lines drawn over each storey's plan (RM9.74, `src/overlays/headroom.ts`;
+ * drawn nowhere else either, and never over the deprecated `view`).
  */
 export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
-  const result = compileUncachedWithoutErrorCard(source, opts, work);
+  const layer = opts.overlays?.includes("headroom") && !opts.view ? headroomLayer : undefined;
+  const result = compileUncachedWithoutErrorCard(source, opts, work, layer);
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of
     // a blank. Default (no `onError`) leaves `svg === ""`, byte-identical to the

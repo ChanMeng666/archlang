@@ -95,7 +95,7 @@ import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
-import { headroomFacts } from "./analyze/headroom.js";
+import { headroomCaps, headroomFacts } from "./analyze/headroom.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -1279,8 +1279,7 @@ function summarizeResolved(
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
   if (opts.facts?.includes("headroom")) {
     const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
-    const caps = storeys.map((s, i) => (i + 1 < storeys.length ? ceilingOf(s)?.clearHeight : undefined));
-    const h = headroomFacts(storeys, caps);
+    const h = headroomFacts(storeys, headroomCaps(storeys));
     top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
     perLevel?.forEach((l, i) => {
       l.headroom = h[i]!;

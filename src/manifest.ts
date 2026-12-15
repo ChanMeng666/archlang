@@ -207,9 +207,9 @@ const WIDTH_FLAG: ManifestFlag = {
 };
 const OVERLAY_FLAG: ManifestFlag = {
   flag: "--overlay",
-  arg: "<circulation>",
+  arg: "<circulation|headroom>",
   description:
-    "draw an opt-in diagnostic overlay (circulation walks + bottleneck markers); default output is unchanged",
+    "draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged",
 };
 const ERROR_SVG_FLAG: ManifestFlag = {
   flag: "--error-svg",

@@ -360,8 +360,9 @@ export async function renderArtifact(
     width: args.width,
     noCache: true,
     world,
-    // `--overlay circulation` draws the opt-in diagnostic overlay; unknown names are ignored.
-    ...(args.overlay === "circulation" ? { overlays: ["circulation"] as const } : {}),
+    // `--overlay circulation|headroom` draws that opt-in overlay (the walks, or the clear-height lines
+    // of RM9.74); unknown names are ignored.
+    ...(args.overlay === "circulation" || args.overlay === "headroom" ? { overlays: [args.overlay] } : {}),
     // `--error-svg`: a broken plan yields a self-describing error card in `svg`
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),

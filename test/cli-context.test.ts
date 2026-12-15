@@ -84,7 +84,7 @@ describe("CLI — `arch context --section`", () => {
     for (const code of ["W_ROOM_UNREACHABLE", "W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW", "W_BATH_VIA_BEDROOM"]) {
       expect(recipe).toContain(`\`${code}\``);
     }
-    expect(recipe).toContain("`suggest` (`arch suggest --json`, or the MCP tool)");
+    expect(recipe).toContain("`arch suggest` (or the MCP tool)");
     expect(recipe).toContain("proposes openings, ready to paste");
     expect(recipe).toContain("`workflow` section of `archlang context` (MCP: `archlang://context`)");
 

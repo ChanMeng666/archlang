@@ -176,12 +176,15 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
  * `E_DRAWING_LIMIT` when the storeys, summed in drawing order (ascending storeys; each one's
  * elements in order, then its plan-wide passes), are estimated past {@link MAX_DRAW_UNITS}:
  * at the element whose estimate crosses it (tagged with its storey's level), or at the plan
- * header when a plan-wide pass crosses it. Undefined within the budget.
+ * header when a plan-wide pass crosses it. `overlay`, last, is what an opt-in overlay draws over
+ * every storey (`compileUncached`'s headroom lines), at the plan header too. Undefined within the
+ * budget.
  */
 export function drawBudgetDiagnostic(
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   registry: Registry,
   headerSpan: Span | undefined,
+  overlay = 0,
 ): Diagnostic | undefined {
   // The NOTES table's own bound, checked first: its width is fixed and each note wraps to it,
   // so authored text grows it only downward — and that is capped here, so a pasted essay is
@@ -199,7 +202,7 @@ export function drawBudgetDiagnostic(
     };
   }
   let total = 0;
-  let over: { el?: ResolvedElement; level?: number } | undefined;
+  let over: { el?: ResolvedElement; level?: number; overlay?: true } | undefined;
   for (const s of storeys) {
     for (const el of drawnView(s.ir).elements) {
       total += drawUnits(el, registry);
@@ -208,10 +211,16 @@ export function drawBudgetDiagnostic(
     total += storeyPassUnits(s.ir, registry);
     if (over === undefined && total > MAX_DRAW_UNITS) over = { level: s.level };
   }
+  total += overlay;
+  if (over === undefined && total > MAX_DRAW_UNITS) over = { overlay: true };
   if (over === undefined) return undefined;
   const { el, level } = over;
   const span = el ? (el as { span?: Span }).span : headerSpan;
-  const at = el ? `${el.kind} "${el.id}"` : "the plan-wide annotation (dims, axes, tables)";
+  const at = el
+    ? `${el.kind} "${el.id}"`
+    : over.overlay
+      ? "the overlay"
+      : "the plan-wide annotation (dims, axes, tables)";
   return {
     severity: "error",
     message:

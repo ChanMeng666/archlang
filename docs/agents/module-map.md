@@ -615,6 +615,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `circulation.ts` | The opt-in circulation render overlay (ADR 0008): draws, on the `annotations` layer, the entrance→room walk for each reachable room, a marker + clear-width label at each room's bottleneck pinch, and the key functional routes in a muted… | none |
+| `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | none |
 
 ## `src/plan-json/`
 
