@@ -2537,7 +2537,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-118"></a>
 
-### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `done`（RM-D217；按 RM-D220 取方案 B：playground Worker 的 `GET /api/r/<ref>`；#1529，train #1532，`e19bff661`；部署前 `cpu_ms` 读数在 #1529，部署后读数待补；余项见 RM9.121） · 1 日 · opus · 依赖无
+### RM9.118 · 文档站带 `ref` 的落点计数（R8） — `done`（RM-D217；按 RM-D220 取方案 B：playground Worker 的 `GET /api/r/<ref>`；#1529，train #1532，`e19bff661`；部署前 `cpu_ms` 读数在 #1529，部署后读数已补（#1529）；余项见 RM9.121） · 1 日 · opus · 依赖无
 
 **内容：** 给 archlang.uk 加一个 Worker 入口（或复用 playground Worker 的路由，先比较两者），只在 URL 带白名单里的 `ref` 值时按日累计一次，然后照常返回静态资源；不在白名单的 `ref` 丢弃。不写 cookie，不存 IP；疑似机器人单独计。白名单写在仓库里，加一个值走一个 PR。
 
