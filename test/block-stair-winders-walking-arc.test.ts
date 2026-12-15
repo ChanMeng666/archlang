@@ -2,7 +2,7 @@
  * The walking line over a winder landing is the arc lint credits (backlog ST.2).
  *
  * Lint credits a winder landing with the whole goings that fit on the quarter arc of radius
- * `width / 2` round its inner corner (`winderGoings`, `src/lint/rules/stairs.ts`). The glyph drew
+ * `width / 2` round its inner corner (`winderGoings`, `src/lint/stair-facts.ts`). The glyph drew
  * that stretch of the walking line as one straight chord, about 0.707 × `width` against the arc's
  * 0.785, so the drawing and the lint read two lengths. It now draws the arc. Expectations are
  * derived from the plain numbers of `test/tables/block-stair-plans.ts`, never from the resolver.
@@ -29,7 +29,7 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
-import { winderGoings } from "../src/lint/rules/stairs.js";
+import { winderGoings } from "../src/lint/stair-facts.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { SceneNode, ScenePrim } from "../src/scene.js";
 import { MAX_WINDERS, verticalsOf } from "../src/vertical.js";

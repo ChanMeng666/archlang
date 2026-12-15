@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**180 errors** · **118 warnings**
+**182 errors** · **120 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -126,8 +126,10 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_REDEF`](#e_redef) | error | Name already defined in this scope. |
 | [`E_RETAINING_SIDE`](#e_retaining_side) | error | A wall's `retaining` marker has no side, or stands on a `between`/`around` wall. |
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
+| [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling` or `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
+| [`E_ROOF_PITCH`](#e_roof_pitch) | error | A roof's declared planes have no valid `pitch` or no rectangle to stand on. |
 | [`E_ROOF_PLACEMENT`](#e_roof_placement) | error | `roof` used inside a component body. |
 | [`E_ROOF_POLY_DEGENERATE`](#e_roof_poly_degenerate) | error | `roof polygon` outline has fewer than 3 effective vertices. |
 | [`E_ROOF_SELF_INTERSECT`](#e_roof_self_intersect) | error | The roof outline crosses itself. |
@@ -204,6 +206,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
+| [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain or an absolute datum is measured from a basement's floor. |
 | [`W_DIAGNOSTIC_LIMIT`](#w_diagnostic_limit) | warning | More than 500 diagnostics, all warnings; further diagnostics were not collected. |
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
@@ -256,6 +259,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
+| [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
@@ -753,9 +757,9 @@ room id=main at (0,0) size 3000x3000   # then, in the plan: furniture bed in wes
 
 *error* — The drawing is larger than any plan may draw.
 
-**Cause.** Before anything is drawn, `compile()` estimates the drawing primitives every element will emit (an upper bound per kind: a room 3 (4 with a floor finish), plus 2 when it is named and its label is not pinned, a door 5, a run one or two lines per tread, a fixture its own symbol), plus one per point of its outline and what `dims auto`, the axes and the margin tables add, summed over every storey because a multi-storey plan holds all its pages at once. Past 300,000 the drawing would take hundreds of megabytes, so the plan is refused, at the element whose estimate crosses the budget. Usually a loop that repeats long runs or large fixtures far more often than meant. The same code refuses `notes` that wrap to more than 200 lines of 57 characters, the most the NOTES table may draw, reported at the plan header with its own message. `describe` and `lint` draw nothing and are not held by it.
+**Cause.** Before anything is drawn, `compile()` estimates the drawing primitives every element will emit (an upper bound per kind: a room 3 (4 with a floor finish), plus 2 when it is named and its label is not pinned, a door 5, a run one or two lines per tread, a fixture its own symbol), plus one per point of its outline and what `dims auto`, the axes and the margin tables add, summed over every storey because a multi-storey plan holds all its pages at once. Past 300,000 the drawing would take hundreds of megabytes, so the plan is refused, at the element whose estimate crosses the budget. Usually a loop that repeats long runs or large fixtures far more often than meant. The same code refuses `notes` that wrap to more than 200 lines of 57 characters, the most the NOTES table may draw, reported at the plan header with its own message. Drawing, it also counts each storey's wall joinery and tag placement before doing it; past either cap, nothing is drawn and the error names the storey. `describe` and `lint` draw nothing and are not held by it.
 
-**Fix.** Draw fewer or shorter runs, shrink the loop, or split the building into separate plans. When the message names the `notes`, shorten them, or keep the long text in a separate document and reference it in one note.
+**Fix.** Draw fewer or shorter runs, shrink the loop, or split the building into separate plans. When the message names the `notes`, shorten them, or keep the long text in a separate document and reference it in one note. When it names a storey, split the storey, draw fewer walls or tagged openings over one another, or draw a long curved wall as an `arc`.
 
 ```arch static
 for i in 0..200 { escalator at (0, i * 2000) size 300000x1200 dir up }   # error: 429,800 units
@@ -2346,6 +2350,26 @@ plan "H" {
 }
 ```
 
+## E_ROOF_CEILING
+
+*error* — A roof's `ceiling` or `flat` collar cannot be placed.
+
+**Cause.** `ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak.
+
+**Fix.** Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), or give `flat` a height between `ceiling` and the peak.
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 40 eaves 600 ceiling 1200   # error: the kneewall is above the roof
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 40 eaves 600 ceiling 500   # fixed: under the roof at the inner face
+```
+
 ## E_ROOF_CURVED
 
 *error* — `roof overhang` on a wall with a curved edge.
@@ -2383,6 +2407,26 @@ roof overhang 0   # error: must be positive
 ```arch static
 wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
 roof overhang 600   # fixed: a positive overhang
+```
+
+## E_ROOF_PITCH
+
+*error* — A roof's declared planes have no valid `pitch` or no rectangle to stand on.
+
+**Cause.** `ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; an L-shaped or oblique outline needs hips or valleys, which this release refuses rather than guesses. The `pitch` is in degrees and must lie strictly between 0 and 90: a flat or vertical plane has no slope to declare.
+
+**Fix.** Give a pitch between 0 and 90 degrees, or declare planes only on a rectangular outline (for an irregular plan, drop the planes and keep the outline).
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 0   # error: no slope
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 35   # fixed: a pitch between 0 and 90
 ```
 
 ## E_ROOF_PLACEMENT
@@ -3113,7 +3157,7 @@ site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,2) } }   # fixed: w
 
 *error* — One terrain position is written with two ground heights.
 
-**Cause.** Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the line of the earlier one. Corners shared by neighbouring triangles must repeat the same `z`.
+**Cause.** Two corners of a site's `terrain` stand at the same `(x,y)` with different `z`: the ground would have two heights at one point, a cliff the triangles cannot draw. The later point is reported, and the message names the `tri` of the earlier one by the line and column it starts at (two may stand on one line). Corners shared by neighbouring triangles must repeat the same `z`.
 
 **Fix.** Give the point the same `z` everywhere it is written; the survey has one height for it.
 
@@ -3867,6 +3911,29 @@ plan "Corridor outside the flat" {
 }
 ```
 
+## W_DATUM_LOWEST_STOREY
+
+*warning* — A terrain or an absolute datum is measured from a basement's floor.
+
+**Cause.** A site's `terrain` heights and its `datum <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0, one at or above it, and no `datum level`, so ±0 is that basement's floor (a plan whose every storey is below level 0 has no ground floor to name, and is not warned). Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, and what the `datum` labels. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.
+
+**Fix.** Write `datum level 0` (or the storey whose floor is ±0) beside the `level` blocks, so the heights are measured from that floor; or, if they really are measured from the basement's floor, write `datum level` naming the basement to say so.
+
+```arch static
+site { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }
+level -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }
+level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # warning: ±0 is the basement floor
+```
+
+**Fixed.**
+
+```arch static
+datum level 0
+site { street south terrain { tri (0,0,-100) (4000,0,-100) (0,3000,-100) } }
+level -1 { room id=k at (0,0) size 4000x3000 label "Store" uses storage }
+level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # fixed: ±0 is the ground floor
+```
+
 ## W_DIAGNOSTIC_LIMIT
 
 *warning* — More than 500 diagnostics, all warnings; further diagnostics were not collected.
@@ -4017,7 +4084,7 @@ door at (0,0) width 800 wall exterior   # fixed: 800 mm
 
 *warning* — A door leaves less wall between its jamb and a corner than the wall is thick.
 
-**Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured at the wall's centreline radius from the radial jambs, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
+**Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. The run is the door's whole straight run, so a redundant in-line vertex, or a joint where another wall of the same thickness carries the line on, does not hide the corner beyond it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured at the wall's centreline radius from the radial jambs, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
 
 **Fix.** Move the door further from the corner by the shortfall the warning quotes (`on <wall> at <pos>` measures along the run, so the position is the one number to change), or lengthen the wall past the door so the corner moves away from the jamb instead. There is no machine-applicable fix: every remedy rewrites a number the author chose. Narrowing the leaf would also close the gap and is deliberately NOT offered — rewriting the width you asked for to satisfy a checker is the constraint-laundering pattern this project rules out, and it heads toward `W_DOOR_CLEARANCE`.
 
@@ -4805,7 +4872,7 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # li
 
 *warning* — An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.
 
-**Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face; on a curved host only the two ends are measured. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
+**Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face; on a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall of the same thickness carries the line on (within 5 degrees and 1 mm), counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
 
 **Fix.** Move the opening along its run. The hints quote each direction that has a clear position: the span it lands on, the nib it leaves and the `on <wall> at <pos>` or `at (x,y)` clause. Every quoted position was checked: on the run, the nib kept to every meeting wall, a mullion kept to every other opening, `W_DOOR_NEAR_CORNER`'s nib kept at a corner, and the same rooms served, which the hint names. The two leaves of a double door move together, with a clause for each. When no direction has one, the hint gives the longest clear stretch of wall and says to use another wall the same rooms share, or to move the meeting wall. Accept it where the plan means it: glazing running past a junction onto a mullion, a screen stopping short of a cased opening's head, a frame fixed into the meeting wall. There is no machine-applicable fix: every remedy moves something the author placed, and there are always at least two.
 
@@ -4827,7 +4894,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 *warning* — An opening is wider than its host wall run.
 
-**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall.
+**Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The run carries on over the wall's in-line vertices and over another wall of the same thickness drawn on along the same line, either way round (within 5 degrees at the joint and 1 mm of one straight line); a wall of another thickness ends the run. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall, but an opening that fits its run and passes a free end is `W_OPENING_PAST_WALL_END`'s report.
 
 **Fix.** Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.
 
@@ -4882,7 +4949,7 @@ opening at (9999,9999) width 1000   # warning: not on a wall
 
 *warning* — Two openings on one wall run overlap, or leave a pier thinner than a mullion.
 
-**Cause.** Two openings (doors, windows or cased openings) sit on one host run (the same segment, or collinear straight segments of one wall), and their along-run spans intersect or the pier of wall between them is thinner than `minMullionMm` (100 mm by default). Two openings cannot share a length of wall: one cuts through the other's frame, and a pier thinner than a mullion has no room for the two frames that meet on it. One warning per pair, on the LATER-declared opening, naming both by the rooms they serve. The two leaves of one double door (two hinged doors closing onto one shared latch jamb) are one opening and are not reported.
+**Cause.** Two openings (doors, windows or cased openings) sit on one host run (the same segment, collinear straight segments of one wall, or one straight run that another wall of the same thickness carries on), and their along-run spans intersect or the pier of wall between them is thinner than `minMullionMm` (100 mm by default). Two openings cannot share a length of wall: one cuts through the other's frame, and a pier thinner than a mullion has no room for the two frames that meet on it. One warning per pair, on the LATER-declared opening, naming both by the rooms they serve. The two leaves of one double door (two hinged doors closing onto one shared latch jamb) are one opening and are not reported.
 
 **Fix.** Move one of the two along the run. The hints quote, for each opening and each direction, the nearest position that keeps a mullion to every other opening and the junction nib to every meeting wall and still serves the same rooms, with its source clause, or say that none exists. Where the two are deliberately one framed unit (a door with a sidelight, windows meeting on a slim mullion), accept the pier warning. There is no machine-applicable fix.
 
@@ -4898,6 +4965,26 @@ window on shell at 3800 width 1200   # lint: 250 mm of the window's span is the 
 wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 door on shell at 4600 width 900
 window on shell at 2500 width 1200   # fixed: clear of the door
+```
+
+## W_OPENING_PAST_WALL_END
+
+*warning* — An opening runs past the free end of its wall.
+
+**Cause.** A door, window or cased opening fits its straight wall run or its host arc, but sits so that its span passes an end of it where no wall meets it: the wall just stops there. Nothing is built past the end for its frame to close on, and the drawing cuts no wall there. The message gives how far it passes the end. An opening with a wall meeting its run between its centre and the end it passes (the wall it runs into) is `W_OPENING_AT_JUNCTION`'s report (for a door at a corner, `W_DOOR_NEAR_CORNER`'s), and this warning is not given; a wall meeting the other half of its span is a separate defect, reported beside this warning. An opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s. Where a wall of another thickness carries the line on past the end, nothing is reported: that wall stands past the end, so the end is not free, and no rule reports an opening running into it (a known limit). The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, as `W_OPENING_LONGER_THAN_WALL` reads it.
+
+**Fix.** Move the opening back along its wall; the hints quote each checked position, clear of every junction and opening on the run. Or use the width quoted as the widest that fits at this centre, or extend the wall to carry it. There is no machine-applicable fix: every remedy moves something the author placed.
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (5000,0) }
+door on p at 4700 width 900   # lint: 150 mm past the wall's free end
+```
+
+**Fixed.**
+
+```arch static
+wall id=p partition thickness 100 { (0,0) (5000,0) }
+door on p at 4500 width 900   # fixed: on the wall
 ```
 
 ## W_OUTDOOR_OVERLAPS_ROOM
@@ -5274,7 +5361,7 @@ scale 1:50   # warning on a 20 m building: 1:100 or `paper A2` fits, or omit `sc
 
 **Cause.** Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.
 
-**Fix.** Add `paper A3` to print at the declared scale, or use `archlang finish` to choose a sheet.
+**Fix.** Add a `paper` size to print at the declared scale: `archlang finish --only sheet` adds the smallest sheet that holds the drawing at that scale (with any other sheet statement the plan lacks), while a fixed `paper A3` can overflow at a fine scale (`W_SCALE_OVERFLOW`). Or delete the `scale` line, which removes the title block's NOT TO SCALE row (and the block itself when that is its only row).
 
 ```arch static
 scale 1:50
@@ -5804,7 +5891,7 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 *warning* — An interior wall extends outside the building shell.
 
-**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any standing exterior wall meets no wall, the rule skips the whole storey, even when another part closes. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
+**Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any exterior wall with a thickness meets no wall, the rule skips the whole storey, even when another part closes. Any height counts, a parapet-high exterior wall as well as a storey-high one; a `status demolish` wall is not read. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
 
 **Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
 

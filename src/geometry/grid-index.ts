@@ -150,8 +150,8 @@ export class GridIndex<T> {
    * same `(cx, cy)` order, so the answer is the same and only the cost is bounded.
    * (Only OVERFLOW boxes weaken this: they come back after the bucketed items and may be a
    * looser superset than a cell walk would give, so callers must filter exactly. Joinery's
-   * `dmin` in `contextAt` reads an entry before any such filter — bounded, and no corpus
-   * plan has a box near {@link MAX_CELLS_PER_BOX}.)
+   * `dmin` (`classify`) counts a cell's overflow entries among those it may read, as the scan
+   * before it did — bounded, and no corpus plan has a box near {@link MAX_CELLS_PER_BOX}.)
    */
   private sparse(x0: number, x1: number, y0: number, y1: number): boolean {
     return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= this.bucketCount + 64);

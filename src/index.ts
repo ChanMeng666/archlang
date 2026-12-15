@@ -88,6 +88,8 @@ export { inputTooLarge, rateLimited, utf8ByteLength } from "./input-limit.js";
 export type { Applicability, FixEdit, FixSuggestion } from "./diagnostics.js";
 export { applyFixes, rankFixes } from "./fix-apply.js";
 export type { ApplyReport, ApplyFixesOptions } from "./fix-apply.js";
+// Why a `fix` run that applied nothing left each warning (the CLI's and MCP's `unfixedWarnings`).
+export { explainUnfixed, type UnfixedWarning } from "./fix-explain.js";
 export type * from "./ast.js";
 // Every value export of ast.ts is public API: the declaration bundler advertises each in the d.ts
 // (`export type *` above carries types only in the JS), so each is listed here by name and the
@@ -605,6 +607,7 @@ export type {
   RElevator,
   REscalator,
   RRoof,
+  RRoofSurface,
   RVoid,
   ROutdoor,
   RFence,

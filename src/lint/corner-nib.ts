@@ -22,6 +22,7 @@ export function tightestCorner(
   seg: WallSegment,
   wallSegs: readonly WallSegment[],
   need: number,
+  ownRun?: (s: WallSegment) => boolean,
 ): { have: number; corner: Point } | null {
   const runs = jambRuns(d, seg);
   if (!runs || !(need > 0)) return null;
@@ -29,7 +30,7 @@ export function tightestCorner(
   for (const end of ["a", "b"] as const) {
     const have = Math.max(0, end === "a" ? runs.toA : runs.toB);
     if (have >= need) continue;
-    if (!isCorner(seg, end, wallSegs)) continue;
+    if (!isCorner(seg, end, wallSegs, ownRun)) continue;
     if (!worst || have < worst.have) worst = { have, corner: seg[end] };
   }
   return worst;
@@ -99,8 +100,17 @@ const angleBetween = (u: Point, v: Point): number => Math.abs(Math.atan2(u.x * v
  * Two ends count as meeting when they are within half a wall thickness of each other:
  * that is close enough that the two solids overlap and the joinery draws one corner, so
  * the test matches what a reader sees rather than demanding byte-equal coordinates.
+ *
+ * `ownRun`, when `seg` stands for a whole straight run of several segments (`inLineRunOf`,
+ * `src/lint/in-line-run.ts`), names the segments of that run: none of them leaves its end.
+ * Without it, only the segment itself is passed over.
  */
-export function isCorner(seg: WallSegment, end: "a" | "b", all: readonly WallSegment[]): boolean {
+export function isCorner(
+  seg: WallSegment,
+  end: "a" | "b",
+  all: readonly WallSegment[],
+  ownRun?: (s: WallSegment) => boolean,
+): boolean {
   const into = tangentInto(seg, end);
   if (!into) return false;
   const p = seg[end];
@@ -110,6 +120,7 @@ export function isCorner(seg: WallSegment, end: "a" | "b", all: readonly WallSeg
   let turns = false;
   for (const s of all) {
     if (s.wallId === seg.wallId && s.index === seg.index) continue;
+    if (ownRun?.(s)) continue;
     for (const oe of ["a", "b"] as const) {
       if (Math.hypot(s[oe].x - p.x, s[oe].y - p.y) > tol) continue;
       const away = tangentInto(s, oe);

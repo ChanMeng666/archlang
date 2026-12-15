@@ -66,6 +66,18 @@ export interface LintWork {
    * carries no field for it.
    */
   hobLandingTests?: number;
+  /**
+   * The reads of an opening's whole straight run (product roadmap RM9.95; `src/lint/in-line-run.ts`),
+   * as tests, each charged before its work and memoised per storey for the lint run, never charged
+   * on a cache hit: the index of segment ends (one per wall segment); each run (one per index entry
+   * read while growing it, two per member to straighten it); each run's meeting walls, once per
+   * direction and reading (one per wall segment, per junction for the sort, and one per wall
+   * segment for each corner test); each opening's reach into them (one per binary-search probe and
+   * per junction read); `W_OPENING_OVERLAP`'s pairing
+   * (one per opening, the sort, one per pair compared); and `W_OPENING_PAST_WALL_END`'s free-end
+   * probe (one per wall segment). Absent until first charged (read it as 0), as `hobLandingTests`.
+   */
+  inLineRunTests?: number;
 }
 
 /** A fresh set of counters, all 0 (`hobLandingTests` absent until charged). */

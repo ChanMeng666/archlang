@@ -117,7 +117,7 @@ import {
   stepsOf,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
-import type { PaperOpeningTags } from "./opening-schedule.js";
+import { exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
@@ -155,7 +155,14 @@ import {
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
-import { checkTerrain, terrainMissesPlan, type WallGround, wallGrounds } from "./terrain.js";
+import {
+  checkTerrain,
+  datumLowestStorey,
+  interiorWalls,
+  terrainMissesPlan,
+  type WallGround,
+  wallGrounds,
+} from "./terrain.js";
 
 export type {
   RBase,
@@ -185,6 +192,7 @@ export type {
   RElevator,
   REscalator,
   RRoof,
+  RRoofSurface,
   RVoid,
   ROutdoor,
   RFence,
@@ -225,6 +233,11 @@ const RESOLVE_CACHE_MAX = 32;
 const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
 const levelsCache = new Map<string, PlanResolution>();
+
+/** How many synthetic storey plans the memo holds: a test seam (`test/stage-cache.test.ts`), not public. */
+export function levelPlanMemoSize(): number {
+  return levelPlanCache.size;
+}
 
 /** Clear the resolve stage memo (called by `clearCache`). */
 export function clearResolveCache(): void {
@@ -453,8 +466,9 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
 
 /** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
  *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
- *  measured on the storey's own page. */
-function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
+ *  measured on the storey's own page, its exterior doors' cells under its share of the building's
+ *  allowance (`exteriorDoorCells`). */
+function tableRowOf(plan: ResolvedPlan, storeys: number): { rows: number; width: number } {
   const ir = drawnView(plan);
   const tables = {
     schedule: ir.schedule,
@@ -471,7 +485,10 @@ function tableRowOf(plan: ResolvedPlan): { rows: number; width: number } {
     notes: ir.notes,
     text: sheetText(ir.sheetText?.entries),
   };
-  return { rows: planTableRows(tables), width: planTableWidth(tables, SHEET_MM.ref) };
+  return {
+    rows: planTableRows(tables),
+    width: planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, storeys) }, SHEET_MM.ref),
+  };
 }
 
 /** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
@@ -562,7 +579,7 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      const row = tableRowOf(probe.ir);
+      const row = tableRowOf(probe.ir, blocks.length);
       tableRows = Math.max(tableRows, row.rows);
       tableWidths.push(row.width);
     }
@@ -776,6 +793,14 @@ function resolveLevelsImpl(
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
+    // RM9.125: a terrain or an absolute datum measured from a basement's floor, because no `datum
+    // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
+    const lowest = datumLowestStorey(
+      siteBlock(ast),
+      levels.map((l) => l.level),
+      ast.datum,
+    );
+    if (lowest) planWide.push(lowest);
   }
 
   return {
@@ -899,7 +924,14 @@ function rootKeepsOf(ast: PlanNode, storeys: number, out: Diagnostic[]): { stack
   return { stacked, spans };
 }
 
-/** A storey left unevaluated because a storey below it crossed the step budget. */
+/**
+ * A storey left unevaluated because a storey below it crossed the step budget.
+ *
+ * Its synthetic plan is built uncached on purpose (RM9.94): `unresolvedPlan` only reads its settings
+ * and is never resolved, so the plan keys no memo, and a cached copy would be one entry nobody reads
+ * (in a repair trial, an entry it must not make). It runs once per storey above the crossing, only on
+ * a resolution that crossed the budget (none over the examples' `repair`/`fix`).
+ */
 function unresolvedLevel(ast: PlanNode, b: LevelNode, stamp: LevelStamp, registry: Registry): ResolvedLevel {
   return {
     level: b.level,
@@ -2187,6 +2219,12 @@ function resolveBody(
     const siteBeforeGround = currentStepSite();
     stepSite(terrain.span);
     grounds = wallGrounds(terrain, walls);
+    // RM9.125: a wall with a room on both faces stands inside the building, where the terrain (the
+    // ground outside) holds no earth against it: its row keeps only that reason. Every wall is read
+    // first, so `W_TERRAIN_MISSES_PLAN` still asks whether ANY wall point lies on the terrain.
+    const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+    for (const w of interiorWalls(walls, rooms))
+      grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
     stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
   }
 

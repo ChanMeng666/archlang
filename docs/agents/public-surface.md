@@ -20,7 +20,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
+Totals: 692 exports (236 values, 456 types), 445 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -204,6 +204,7 @@ Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
 | `RelDir` | type | none |
 | `RepeatedSettingSlot` | type | none |
 | `RoofNode` | type | none |
+| `RoofSlope` | type | none |
 | `RoomNode` | type | none |
 | `RoomRel` | type | none |
 | `RouteKind` | type | none |
@@ -477,6 +478,13 @@ Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
 | `applyFixes` | value | `dataset`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `rankFixes` | value | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 
+## `src/fix-explain.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `UnfixedWarning` | type | none |
+| `explainUnfixed` | value | `src/cli` |
+
 ## `src/fixture-orientation.ts`
 
 | Export | Kind | In-repo consumers |
@@ -693,7 +701,8 @@ Totals: 688 exports (235 values, 453 types), 443 flagged (76 values).
 | `RFurniture` | type | `packages/archlang-3d` |
 | `ROpening` | type | `packages/archlang-3d` |
 | `ROutdoor` | type | `packages/archlang-3d` |
-| `RRoof` | type | `packages/archlang-3d` |
+| `RRoof` | type | `packages/archlang-3d`, `test` |
+| `RRoofSurface` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |
 | `RSection` | type | none |

@@ -856,7 +856,17 @@ while i < COUNT {
   per tread, a fixture its own symbol, plus one per point of each outline and what
   `dims auto`, the axes and the tables add): past 300,000 the plan is
   `E_DRAWING_LIMIT`, which keeps the largest drawing under about 0.35 GB of memory.
-  `describe` and `lint` draw nothing and are not held by it. The largest shipped
+  While it draws, `compile` also counts, each storey on its own and before the work, what
+  the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
+  of an edge near a probe; each edge a containment test walks is an eighth of one, each edge
+  indexed and each group of coincident edges read forty), and placing the opening tags, at
+  most 2,960,000 tests a storey. Each is at least ten times the largest storey of the
+  shipped examples and the tests' plans; past either, the storey is `E_DRAWING_LIMIT` at the plan
+  header, naming the storey, and nothing is drawn. Only constructed inputs reach them: walls stacked
+  a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
+  grows with the points, whatever the shape; draw a long curved wall as an `arc`), or hundreds of
+  windows at one spot.
+  `describe` and `lint` draw nothing and are held by none of these. The largest shipped
   example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
   tower of 200 flats a floor is estimated at about 108,000.
 
@@ -2822,7 +2832,7 @@ either.
 | [`E_ROOF_POLY_DEGENERATE`](error-codes.md#e_roof_poly_degenerate) | fewer than 3 effective vertices after duplicates and collinear points are dropped |
 | [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement) | written inside a `component` body |
 
-**It is drawing-only, by decision.** There is no `describe()` key, no lint rule, no Plan JSON
+**The outline is drawing-only, by decision.** There is no `describe()` key, no lint rule, no Plan JSON
 projection and no schedule row — a plan view of an overhang carries no pitch, no ridge and no
 fall, so none of those could be honest about it, and a `roof` in `describe()` would invite a
 reader to compute a roof area from a horizontal projection. The one thing it *does* join is
@@ -2830,6 +2840,56 @@ the drawing **bounds**: the page has to contain the eaves. On a `paper` plan the
 scale is still chosen on the building's outer wall faces, and eaves that then do not fit the
 sheet raise [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow). In a multi-storey plan
 it draws on the storey it is declared in.
+
+**Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
+under them. They are data for downstream readers (clear height, the 3D preview), exported as
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
+same with or without them:
+
+```
+roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]
+roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
+```
+
+- The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
+  instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
+  `eaves (2000 + 400)`.
+- `ridge x|y` is a symmetric gable whose ridge runs along that axis, midway between the two faces
+  parallel to it. `rise <side>` is a mono-pitch rising toward that side of the page.
+- `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
+  float noise dropped at 15 significant digits, so 45° rises exactly 1 mm per mm.
+- `eaves` is the plane's height at its support line: the bearing walls' outer face on the
+  `overhang` form, the outline's own edge on `polygon`. Without it the height is the storey
+  height. Every height is in mm above the storey's finished floor.
+- `ceiling` is the finished lining's height at the bearing walls' inner face (the kneewall). The
+  lining runs parallel to the roof, so a longer overhang leaves it where it was. A lining with a
+  slope of its own cannot be declared yet, and a pitch is given in degrees only: a section drawn
+  at a rise over run, such as 3 in 4, is written as its angle, `pitch 36.86989764584402`. `flat` adds a
+  level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
+  `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
+  covers no room.
+
+Each surface is a rectangle in plan with its height at every corner, a datum (the stated
+height and the line it stands on), a source (`wall-face`, `edge`, `inner-face`, `flat`, or
+`storey` when `eaves` was left out) and, on a gable, the ridge its two patches share. A
+plane declared on an outline that is not an axis-aligned rectangle, or with a pitch outside
+0–90°, is [`E_ROOF_PITCH`](error-codes.md#e_roof_pitch). A `ceiling` on a `polygon` roof, a
+kneewall above the roof plane, or a `flat` outside the lining is
+[`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). An `eaves`, `ceiling` or `flat` of 0 or less or
+over 100 m, or a pitch that carries the roof above 100 m, is
+[`E_HEIGHT_RANGE`](error-codes.md#e_height_range). A plane may run below the floor at the edge
+of a long overhang under a steep pitch: that height stands as derived, and is not refused.
+
+```arch
+plan "Gable room" {
+  units mm
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom
+  door at (3000,4100) width 900
+  window at (-100,2000) width 1200
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+```
 
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a
@@ -4048,6 +4108,9 @@ with no `datum`, is `0`.
 By default the lowest storey's finished floor is ±0, so a basement `level -1` puts the ground
 floor at the basement's height. `datum level <n>`, a plan setting written beside the `level`
 blocks, names the storey that is ±0 instead; the storeys below it report a negative `elevation`.
+A `terrain` or a `datum <mm>` on a plan with a storey below level 0, one at or above it, and no
+`datum level` is measured from the basement's floor, and the compile warns
+[`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey).
 A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
 millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
 
@@ -4117,6 +4180,12 @@ The `site` block takes the ground itself as a surveyor delivers it: a triangulat
 `tri` per face, each corner `(x,y,z)` in whole millimetres, with `x` and `y` in the plan's own
 coordinates and `z` relative to ±0 (up is positive).
 
+±0 is the lowest storey's floor unless `datum level` names another. On a plan with a basement,
+heights taken from the ground floor need `datum level 0`; without it, a plan with a `terrain` or a
+`site { datum … }`, a storey below level 0 and one at or above it gets
+[`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey), on the `terrain` (or `datum`)
+keyword. (When every storey is below level 0 there is no ground floor to name, and no warning.)
+
 ```arch
 plan "Garage in the slope" {
   units mm
@@ -4146,8 +4215,9 @@ them, and they are checked once, exactly:
 
 For a valid terrain, the order of the `tri` lines, and of the corners within one, changes
 nothing. With defects, what is found does not depend on it either: each overlapping pair is
-reported once, on the later `tri`, naming the other by its line and column. Which point a height
-conflict is reported on can depend on the order. The check is
+reported once, on the later `tri`, naming the other by its line and column; a height conflict
+names the `tri` of the earlier point the same way. Which point a height conflict is reported on
+can depend on the order. The check is
 charged to the step budget by the triangles and the pairs it compares, so even a very large
 survey stays bounded. A second `terrain` in one `site` is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated) and replaces the first whole.
@@ -4167,7 +4237,22 @@ as derived), in mm relative to ±0:
   `ground_at[i] − elevation`, for you to subtract.
 - `ground_omitted`: why a row says less. `outside-terrain`: part of the wall lies off the
   triangles, and the row has no ground key (nothing is guessed). `arc`: the wall has a curved
-  edge, so it has `ground_at` but no `ground_max` or `embedment`.
+  edge, so it has `ground_at` but no `ground_max` or `embedment`. `interior`: the wall stands
+  inside the building, with rooms on both faces, and the row has no ground key: the terrain is
+  the ground outside, and a partition has no earth against it. A wall marked
+  [`retaining`](#wall) always keeps its figures.
+
+A wall is `interior` when, on each of its faces, the line one wall thickness off that face lies,
+along every edge, on rooms' floors or inside the body of another wall of the storey that is not
+`status demolish` and does not run parallel to that edge: a wall that meets or crosses it (a room
+drawn to a wall's inner face stops there, so the line of a partition crosses the wall it meets).
+A parallel body never counts: a lining in front of the shell, a new wall on a demolished wall's
+line, or a wall drawn along the outline keeps its figures, since beyond it is the building's edge,
+not a room. A curved edge has no one direction, so a curved wall's body is never parallel to an
+edge, nor a body to a curved edge. An edge on the building's outline, or one that runs out past
+the rooms and walls, leaves its wall with its figures, and so does every wall of a storey with no
+room. The test reads the walls' and rooms' shapes, never a bounding box, and is charged to the
+step budget.
 
 Every height is computed exactly from the triangles and the wall's coordinates, then rounded
 to 0.001 mm (half to even), so the figures are the same on every platform and in any order of

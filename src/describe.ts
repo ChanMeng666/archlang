@@ -298,7 +298,8 @@ function wallStatusFacts(ir: ResolvedPlan): WallStatusFacts | undefined {
  * on a plan whose site writes a sound `terrain`, its ground facts (BW15.3, design § 3.3) as the
  * resolver found them: `ground_at` and `ground_max` already rounded, and `embedment`, the highest
  * ground above this storey's floor, `max(0, ground_max − elevation)` from the exact maximum, rounded
- * once. A wall whose route leaves the terrain, or that has a curved edge, says why it reports less
+ * once. A wall whose route leaves the terrain, that has a curved edge, or that stands inside the
+ * building (a room on both faces, `interiorWalls` in `src/terrain.ts`), says why it reports less
  * (`ground_omitted`).
  */
 function wallHeightRows(ir: ResolvedPlan, elevation: number): HeightFacts["walls"] {
