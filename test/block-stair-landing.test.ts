@@ -15,7 +15,8 @@ import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, type Diagnostic, lint, lintCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
-import { stairZones, storeyStairs } from "../src/lint/rules/stairs.js";
+import { stairZones } from "../src/lint/rules/stairs.js";
+import { storeyStairs } from "../src/lint/stair-facts.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import {

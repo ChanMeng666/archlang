@@ -9,7 +9,9 @@
  * counts, never time.
  *
  * Neither loop charges the evaluation step meter: it is drawing work, done after the resolution
- * that the meter bounds has finished, and the drawing budget (`src/draw-budget.ts`) bounds it.
+ * that the meter bounds has finished, and the drawing budget (`src/draw-budget.ts`) bounds it; the
+ * joinery's classification and the opening tags are also charged to the drawing's own meter as they
+ * go (`src/draw-meter.ts`).
  */
 
 /** The counters, one field per measured kind of work; every field starts at 0. */
@@ -26,12 +28,14 @@ export interface CompileWork {
   /**
    * The joinery's classification (`classify`, `src/geometry/joinery-classify.ts`; card RM9.123): what
    * it reads to find, for each edge group, the walls near its midpoint and the nearest other boundary.
-   * Each band-edge entry the wall index hands over for a cell (once per cell, not per group), each
-   * group's fine query, each band edge the fine index or a wall's near-test hands over and once more
-   * when its box does not rule it out and its distance is measured, each opening cut asked and each
-   * edge of a cut its box does not rule out; so a box test that stops pruning moves the count. Before
-   * the index pruned, every group read every entry of its cell, which is sub-edges x band-edges where
-   * walls overlap. Summed over every wall set drawn.
+   * A group whose cell is scanned counts every band-edge entry the wall index hands over for that cell,
+   * per group. In a crowded cell (one whose scan read at least `CROWDED` entries), the cell's reader
+   * counts each of the cell's entries once when it is built, then per group its fine query, each band
+   * edge the fine index or a wall's near-test hands over and once more when its box does not rule it out
+   * and its distance is measured. Each opening cut asked counts, and each edge of a cut its box does not
+   * rule out; so a box test that stops pruning moves the count. Before the readers, every group read
+   * every entry of its cell, which is sub-edges x band-edges where walls overlap. Summed over every
+   * wall set drawn.
    */
   joineryClassifyReads: number;
   /**
@@ -74,6 +78,14 @@ export interface CompileWork {
    * counts 0.
    */
   soilBandTests: number;
+  /**
+   * The opening tags the drawing places (`openingTagNodes` → `openingTagFrames`,
+   * `src/opening-schedule.ts`; card RM9.123 (c)): each obstacle-grid cell an obstacle or a tag's
+   * test spans, and each obstacle a tag's place is tested against, as the grid charges them. The
+   * resolver's own placement for the sheet fit is on the step meter, not here. A plan with no door
+   * or window tagged counts 0. Charged to the drawing's meter as it goes (`src/draw-meter.ts`).
+   */
+  openingTagTests: number;
 }
 
 /** A fresh set of counters, all 0. */
@@ -86,5 +98,6 @@ export function newCompileWork(): CompileWork {
     labelChainReads: 0,
     labelLeaders: 0,
     soilBandTests: 0,
+    openingTagTests: 0,
   };
 }

@@ -661,6 +661,16 @@ const POSITIVE: Snippet[] = [
     note: "the explicit ring — no wall needed at all",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`),
   },
+  {
+    keyword: "roof",
+    note: "declared planes: a gable `ridge x|y` with every optional clause (`eaves`, `ceiling`, `flat`)",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200`),
+  },
+  {
+    keyword: "roof",
+    note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
+    src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
+  },
   // --- void ------------------------------------------------------------------
   {
     keyword: "void",
@@ -1229,6 +1239,18 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a component has no building-scale wall ring to offset from",
     src: plan(`  component wing() { roof overhang 600 }\n  wing()`),
+  },
+  {
+    code: "E_ROOF_PITCH",
+    channel: "compile",
+    note: "declared planes need a rectangle (the spec's `Pitch (rectangle; …)`)",
+    src: plan(`  roof polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,5000) (0,5000) rise up pitch 20`),
+  },
+  {
+    code: "E_ROOF_CEILING",
+    channel: "compile",
+    note: "`ceiling` is `overhang` only: a `polygon` has no wall face to measure the kneewall from",
+    src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 ceiling 800`),
   },
   {
     code: "E_VOID_SIZE",

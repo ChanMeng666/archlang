@@ -8,7 +8,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, describe as describePlan, lint, lintCoverage } from "../src/index.js";
 import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
-import { groundWork, MAX_STAIR_WORK, minimumRun } from "../src/lint/rules/stairs.js";
+import { groundWork, MAX_STAIR_WORK, minimumRun } from "../src/lint/stair-facts.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 
 const of = (src: string, code: string, profile?: string): Diagnostic[] =>

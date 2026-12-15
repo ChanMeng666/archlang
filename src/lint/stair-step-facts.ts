@@ -25,7 +25,7 @@ import { atMicron } from "../datum.js";
 import type { VerticalDir } from "../ast.js";
 import type { ResolvedPlan, RStair } from "../ir.js";
 import { isBlockStair, verticalsOf } from "../vertical.js";
-import { drawnRisers, drawnTreads, landingRisers, walkingLineArc } from "./rules/stairs.js";
+import { drawnRisers, drawnTreads, landingRisers, walkingLineArc } from "./stair-facts.js";
 
 /** One flight of a stair, in climbing order. */
 export interface StairStepFlight {

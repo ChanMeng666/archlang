@@ -76,7 +76,7 @@ export type LintSkipReason =
   /** A stair drawn as flights and landings, which the rule reads in part: the head of the flight
    *  from below is not read where the stops of its shaft do not match (either stop, a straight flight
    *  beside a block included), or a caller's ruleset leaves `W_STAIR_TOO_STEEP` more riser counts to
-   *  try than it tries (`MAX_RISER_TRIES`, `src/lint/rules/stairs.ts`). */
+   *  try than it tries (`MAX_RISER_TRIES`, `src/lint/stair-facts.ts`). */
   | "block-stair"
   /** The door's host wall is angled or curved, which the rule does not measure. */
   | "unsupported-host-geometry"
@@ -123,7 +123,7 @@ export type LintSkipReason =
    *  `W_SWING_OVER_STAIR` do not measure (PS2.11e), nor `W_FURNITURE_ON_STAIR` (issue #364): that
    *  landing is not judged. */
   | "curved-landing-wall"
-  /** The stair rules' counted work on the storey (`MAX_STAIR_WORK`, `src/lint/rules/stairs.ts`,
+  /** The stair rules' counted work on the storey (`MAX_STAIR_WORK`, `src/lint/stair-facts.ts`,
    *  charged before the work) would pass its cap: no stair on the storey is judged. */
   | "stair-budget"
   /** A garage has no `door garage` on its perimeter, so `W_GARAGE_TOO_NARROW` has no vehicle

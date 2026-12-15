@@ -173,6 +173,14 @@ export const ATTRIBUTE_KEYWORDS = [
   // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
   "terrain",
   "tri",
+  // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`: the declared
+  // planes (sloped-ceilings design), clauses read only after a roof's outline.
+  "ridge",
+  "rise",
+  "pitch",
+  "eaves",
+  "ceiling",
+  "flat",
 ] as const;
 
 /** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
@@ -678,6 +686,11 @@ export const RULES = {
  * `status` (a wall clause). So
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
+ *
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `pitch`, `eaves`, `ceiling`, `flat`), read only on a
+ * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
+ * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
+ * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -698,6 +711,12 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "ground",
   "sheet",
   "status",
+  "ridge",
+  "rise",
+  "pitch",
+  "eaves",
+  "ceiling",
+  "flat",
 ];
 
 /**
