@@ -61,6 +61,33 @@ export function cellsSpanned(box: GridBox, cellSize: number): number {
   return unsafeCells(x0, x1, y0, y1) || !(n <= MAX_CELLS_PER_BOX) ? MAX_CELLS_PER_BOX : n;
 }
 
+/**
+ * Whether {@link GridIndex.insert} puts `box` on the overflow list at cell size `cellSize`, rather than
+ * bucketing it or dropping it: a NaN or infinite cell index, or (for a box that is not inverted) cell
+ * indices past stepping or more than {@link MAX_CELLS_PER_BOX} cells. Asks what `insert` asks, in the
+ * same order.
+ */
+export function overflows(box: GridBox, cellSize: number): boolean {
+  const x0 = Math.floor(box.minX / cellSize);
+  const x1 = Math.floor(box.maxX / cellSize);
+  const y0 = Math.floor(box.minY / cellSize);
+  const y1 = Math.floor(box.maxY / cellSize);
+  if (!(Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y0) && Number.isFinite(y1))) return true;
+  if (x1 < x0 || y1 < y0) return false;
+  return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS_PER_BOX);
+}
+
+/**
+ * The cells {@link GridIndex.insert} fills with `box` at cell size `cellSize`: {@link cellsSpanned}'s
+ * count where the box is bucketed, and 1 where it goes to the overflow list (one entry). Every later
+ * query visits that entry, and its own query walks a range its insert did not pay for
+ * ({@link GridIndex.rangeCells}, or the fallback's reads through {@link GridIndex.forEach}'s `pay`), so
+ * a caller charges those where they are made.
+ */
+export function cellsFilled(box: GridBox, cellSize: number): number {
+  return overflows(box, cellSize) ? 1 : cellsSpanned(box, cellSize);
+}
+
 export class GridIndex<T> {
   readonly cellSize: number;
   /**
@@ -132,6 +159,33 @@ export class GridIndex<T> {
     }
   }
 
+  /** The overflow list's length: what every query visits after its range. */
+  get overflowSize(): number {
+    return this.overflow.length;
+  }
+
+  /**
+   * Whether {@link forEach} answers `box` from {@link populated} (every populated bucket's key read and
+   * sorted) rather than walking its cell range: a range of more cells than the index has buckets, give
+   * or take 64, or past stepping.
+   */
+  takesFallback(box: GridBox): boolean {
+    return this.sparse(this.idx(box.minX), this.idx(box.maxX), this.idx(box.minY), this.idx(box.maxY));
+  }
+
+  /**
+   * The cells {@link forEach} walks for `box` when it does not take the fallback ({@link takesFallback}):
+   * each cell of the range, whose entries it then visits (not counted here); 0 for an inverted range.
+   * Known before it walks. On the fallback the walk is not this; `forEach`'s `pay` reports it as it goes.
+   */
+  rangeCells(box: GridBox): number {
+    const x0 = this.idx(box.minX);
+    const x1 = this.idx(box.maxX);
+    const y0 = this.idx(box.minY);
+    const y1 = this.idx(box.maxY);
+    return x1 < x0 || y1 < y0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
+  }
+
   /**
    * Every item in every cell `box` touches, in deterministic order and **without
    * allocating** - cells in `(cx, cy)` order, items in insertion order. An item in
@@ -142,14 +196,22 @@ export class GridIndex<T> {
    * once per edge and rejects almost every candidate on a bounding box, so building a
    * `Set` and an array of the candidates first costs more than the scan does - measured
    * as the dominant cost of the wall-joinery split phase.
+   *
+   * On the fallback, `pay` (when given) is told what each read will cost before it is made: the
+   * column count before the column keys are read and sorted, each column's row count before its row
+   * keys are, and each bucket's length before its items are visited. A `pay` that throws stops the
+   * walk there, so nothing is read or allocated that was not paid for. It is never called otherwise.
    */
-  forEach(box: GridBox, visit: (item: T) => void): void {
+  forEach(box: GridBox, visit: (item: T) => void, pay?: (reads: number) => void): void {
     const x0 = this.idx(box.minX);
     const x1 = this.idx(box.maxX);
     const y0 = this.idx(box.minY);
     const y1 = this.idx(box.maxY);
     if (this.sparse(x0, x1, y0, y1)) {
-      for (const b of this.populated(x0, x1, y0, y1)) for (const item of b) visit(item);
+      for (const b of this.populated(x0, x1, y0, y1, pay)) {
+        pay?.(b.length);
+        for (const item of b) visit(item);
+      }
     } else {
       for (let cx = x0; cx <= x1; cx++) {
         const col = this.buckets.get(cx);
@@ -178,12 +240,18 @@ export class GridIndex<T> {
     return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= this.bucketCount + 64);
   }
 
-  /** The populated buckets inside the cell range, in `(cx, cy)` order. */
-  private populated(x0: number, x1: number, y0: number, y1: number): T[][] {
+  /**
+   * The populated buckets inside the cell range, in `(cx, cy)` order. `pay`, when given, is told the
+   * column count before the column keys are read, and each in-range column's row count before its rows
+   * are (see {@link forEach}).
+   */
+  private populated(x0: number, x1: number, y0: number, y1: number, pay?: (reads: number) => void): T[][] {
     const out: T[][] = [];
+    pay?.(this.buckets.size);
     const cols = [...this.buckets.keys()].filter((cx) => cx >= x0 && cx <= x1).sort((a, b) => a - b);
     for (const cx of cols) {
       const col = this.buckets.get(cx)!;
+      pay?.(col.size);
       const rows = [...col.keys()].filter((cy) => cy >= y0 && cy <= y1).sort((a, b) => a - b);
       for (const cy of rows) out.push(col.get(cy)!);
     }

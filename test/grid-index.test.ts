@@ -1,9 +1,17 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents and `cellsSpanned`; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan. */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { compile } from "../src/index.js";
-import { boxesMeet, cellsSpanned, GridIndex, MAX_CELLS_PER_BOX, overlapIndex } from "../src/geometry/grid-index.js";
+import {
+  boxesMeet,
+  cellsFilled,
+  cellsSpanned,
+  GridIndex,
+  MAX_CELLS_PER_BOX,
+  overflows,
+  overlapIndex,
+} from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { MAX_OVERLAP_PAIRS_LISTED, type RRoom } from "../src/ir.js";
 import { roomOverlapNamer } from "../src/naming.js";
@@ -228,6 +236,109 @@ describe("GridIndex extreme extents", () => {
       g.insert(box, "x");
       expect(g.queryBox({ minX: 5e5, minY: 5e5, maxX: 5e5 + 1, maxY: 5e5 + 1 }), JSON.stringify(box)).toEqual(["x"]);
     }
+  });
+
+  // Card RM9.130: what the joinery's split phase charges an insert. A bucketed box fills its cells, the
+  // cap's worth included; a box past the cap or that cannot be bucketed is one overflow entry.
+  it("cellsFilled is the cells insert fills: cellsSpanned when bucketed, one for an overflow entry", () => {
+    const filled = (box: { minX: number; minY: number; maxX: number; maxY: number }, cell: number): number => {
+      const g = new GridIndex<number>(cell);
+      g.insert(box, 0);
+      let n = 0;
+      g.forEach(box, () => n++);
+      return n;
+    };
+    for (const [box, cell] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 100],
+      [{ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100],
+    ] as const) {
+      expect(cellsFilled(box, cell), JSON.stringify(box)).toBe(filled(box, cell));
+      expect(cellsFilled(box, cell)).toBe(cellsSpanned(box, cell));
+    }
+    expect(cellsFilled({ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    for (const box of [
+      { minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 },
+      { minX: 0, minY: 0, maxX: 1e12, maxY: 200 },
+      { minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 },
+      { minX: 0, minY: 0, maxX: Infinity, maxY: 10 },
+      { minX: 0, minY: 0, maxX: -Infinity, maxY: 10 },
+      { minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 },
+    ]) {
+      expect(cellsFilled(box, 100), JSON.stringify(box)).toBe(1);
+    }
+    expect(cellsFilled({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
+  });
+
+  // Card RM9.130 fix rounds 1 and 2: what a query walks, known before it walks, and which boxes overflow.
+  it("rangeCells is the cells a query's range walks off the fallback; overflows is insert's verdict", () => {
+    const g = new GridIndex<number>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 0); // 3 cells
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 50 }, 1); // 1 cell, shared
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 2); // overflow
+    expect(g.overflowSize).toBe(1);
+    const near = { minX: 0, minY: 0, maxX: 150, maxY: 150 };
+    expect(g.takesFallback(near)).toBe(false);
+    expect(g.rangeCells(near)).toBe(4);
+    // A range past the buckets (3) plus 64 cells takes the fallback.
+    expect(g.takesFallback({ minX: -10_000, minY: -10_000, maxX: 10_000, maxY: 10_000 })).toBe(true);
+    expect(g.rangeCells({ minX: 500, minY: 0, maxX: 10, maxY: 10 })).toBe(0);
+    for (const [box, over] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 }, true],
+      [{ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, true],
+      [{ minX: 0, minY: 0, maxX: -Infinity, maxY: 10 }, true],
+      [{ minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 }, true],
+      [{ minX: 500, minY: 0, maxX: 10, maxY: 10 }, false],
+    ] as const) {
+      expect(overflows(box, 100), JSON.stringify(box)).toBe(over);
+      const h = new GridIndex<number>(100);
+      h.insert(box, 0);
+      expect(h.overflowSize, JSON.stringify(box)).toBe(over ? 1 : 0);
+    }
+  });
+
+  // Card RM9.130 fix round 2: on the fallback, `pay` hears of each read before it is made: the column
+  // count before the column keys, a column's row count before its rows, a bucket's length before its
+  // items. A `pay` that throws ends the walk; off the fallback it is never called.
+  it("forEach's pay is told each fallback read before it is made, and a throw stops the walk", () => {
+    const g = new GridIndex<string>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 150 }, "a"); // column 0, rows 0 and 1
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 50 }, "b"); // column 0, row 0
+    g.insert({ minX: 900, minY: 0, maxX: 950, maxY: 50 }, "c"); // column 9, row 0
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, "o"); // overflow
+    const far = { minX: -10_000, minY: -10_000, maxX: 10_000, maxY: 10_000 };
+    expect(g.takesFallback(far)).toBe(true);
+    const log: string[] = [];
+    g.forEach(
+      far,
+      (item) => log.push(item),
+      (n) => log.push(`pay ${n}`),
+    );
+    // The columns (2), column 0 (2 rows), column 9 (1 row); then each bucket before its items.
+    expect(log).toEqual(["pay 2", "pay 2", "pay 1", "pay 2", "a", "b", "pay 1", "a", "pay 1", "c", "o"]);
+    // A throw at the third report, column 9's row count: its rows are not read, nothing is visited.
+    const seen: string[] = [];
+    let calls = 0;
+    expect(() =>
+      g.forEach(
+        far,
+        (item) => seen.push(item),
+        () => {
+          if (++calls === 3) throw new Error("over");
+        },
+      ),
+    ).toThrow("over");
+    expect(seen).toEqual([]);
+    // Off the fallback, never called.
+    const near: string[] = [];
+    g.forEach(
+      { minX: 0, minY: 0, maxX: 150, maxY: 150 },
+      (item) => near.push(item),
+      () => near.push("pay"),
+    );
+    expect(near).toEqual(["a", "b", "a", "o"]);
   });
 });
 

@@ -860,16 +860,23 @@ while i < COUNT {
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
   of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
   coincident edges read forty, and each edge indexed the larger of forty and the index cells it
-  fills, charged before it is inserted), and placing the opening tags, at
-  most 2,960,000 tests a storey. Each count is also summed over every storey, at most
-  34,913,000 units and 2,960,000 tests a plan. Each cap is at least ten times the largest storey, or
+  fills, charged before it is inserted), placing the opening tags, at
+  most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
+  a storey (one per index cell an edge fills, an eighth of one, rounded up, per edge's list of
+  pairs whose boxes are tested, one per pair whose boxes meet, and an eighth of one, rounded up, per
+  query for each index cell, key or entry it reads past its own cells, each charged before it is done). Each count is also summed over every storey, at most
+  34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
   plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
   a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
-  grows with the points, whatever the shape; draw a long curved wall as an `arc`), or hundreds of
-  windows at one spot.
-  `describe` and `lint` draw nothing and are held by none of these. The largest shipped
+  grows with the points, whatever the shape; draw a long curved wall as an `arc`), hundreds of
+  windows at one spot, or tens of long walls crossing walls a millimetre thick and long. A site of
+  1,409 walls (a 120 m boundary, a 400-point curved wall, a 25 by 25 grid of 4 m bays and 100
+  diagonal 80 m walls) counts under a third of the splitting cap.
+  `describe` draws nothing and is held by none of these. `lint` draws a storey only for its
+  annotation rules, and that drawing is held to the same caps, the storeys of one run summed: past
+  one, those rules skip the storey (`annotation-budget` in its coverage) and nothing is drawn. The largest shipped
   example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
   tower of 200 flats a floor is estimated at about 108,000.
 

@@ -55,6 +55,13 @@ export interface BuildingContext {
    * single-storey plan, whose one context counts its own. A count, never a time.
    */
   attributionMeasures?: { left: number; storeys: number };
+  /**
+   * What `lint()`'s own drawing has counted on the drawing's meter over the storeys it has drawn so far
+   * in this run (`meteredScene`, `src/scene-memo.ts`; card RM9.130), shared by every storey's context
+   * as {@link attributionMeasures} is, so the run is held to the whole plan's caps as `compile()` is.
+   * Absent on a single-storey plan, whose one drawing counts afresh. A count, never a time.
+   */
+  drawn?: number[];
   /** How many storeys the building has (`level` blocks). A message names the storey only when
    *  this is more than one: a plan of a single `level` block has nothing to tell apart. */
   storeyCount?: number;
