@@ -25,6 +25,7 @@ import {
   resolvePlan,
   type RRoof,
   type RRoofSurface,
+  ERROR_CATALOG,
 } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { makeFrame, tp } from "../src/frame.js";
@@ -423,5 +424,70 @@ describe("fmt, Plan JSON and the refusals", () => {
     ["`flat` without `ceiling`", BOX, "roof overhang 300 rise up pitch 20 flat 30", "E_PARSE"],
   ])("refuses %s", (_what, shape, line, code) => {
     expect(errorCodes(shape.replace("ROOF", line))).toEqual([code]);
+  });
+});
+
+describe("review residue (RM9.132): clause hints, the lower bound, clause spans", () => {
+  const roofPlan = (line: string) =>
+    `plan "T" {\n  units mm\n  wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  room id=r at (0,0) size 4000x3000\n  ${line}\n}\n`;
+  const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
+  const text = (src: string, d: { span?: { start: number; end: number } }) => src.slice(d.span!.start, d.span!.end);
+
+  it("a roof clause written with its value in parentheses reads as a call and says why", () => {
+    for (const [word, example, head] of [
+      ["eaves", "eaves 2400", ""],
+      ["ceiling", "ceiling 2100", ""],
+      ["flat", "flat 2400", " ceiling 800"],
+    ] as const) {
+      const src = roofPlan(`roof overhang 300 ridge x pitch 30${head}\n  ${word} (2400)`);
+      const d = errors(src).find((x) => x.code === "E_UNKNOWN_COMPONENT");
+      expect(d?.hints?.[0], word).toContain(`\`${word}\` is also a roof clause`);
+      expect(d?.hints?.[0], word).toContain(`\`${example}\``);
+    }
+    const same = errors(roofPlan("roof overhang 300 ridge x pitch 30 eaves (2400)")).find(
+      (x) => x.code === "E_UNKNOWN_COMPONENT",
+    );
+    expect(same?.hints?.[0]).toContain("`eaves` is also a roof clause");
+  });
+
+  it("a derived height below -100 m is E_HEIGHT_RANGE at the pitch, as terrain's lower bound", () => {
+    const src = roofPlan("roof overhang 20000 ridge x pitch 80");
+    const [d, ...rest] = errors(src);
+    expect(rest).toEqual([]);
+    expect(d!.code).toBe("E_HEIGHT_RANGE");
+    expect(text(src, d!)).toBe("80");
+    expect(d!.message).toMatch(
+      /^Roof "roof_1" descends to -\d+(\.\d+)? mm at this `pitch`: a height must be no less than -100000 mm/,
+    );
+    expect(errors(roofPlan("roof overhang 20000 ridge x pitch 45"))).toEqual([]);
+  });
+
+  it("each height clause refuses at its own span, not the whole roof statement's", () => {
+    for (const [line, clause] of [
+      ["roof overhang 300 ridge x pitch 30 eaves 99999999", "eaves 99999999"],
+      ["roof overhang 300 ridge x pitch 30 ceiling 99999999", "ceiling 99999999"],
+      ["roof overhang 300 ridge x pitch 30 ceiling 800 flat 99999999", "flat 99999999"],
+      ["roof overhang 300 ridge x pitch 30 eaves 1000 ceiling 1300", "ceiling 1300"],
+      ["roof overhang 300 ridge x pitch 30 ceiling 800 flat 700", "flat 700"],
+    ] as const) {
+      const src = roofPlan(line);
+      const [d] = errors(src);
+      expect(text(src, d!), line).toBe(clause);
+    }
+  });
+
+  it("the catalogue entry names the roof clauses", () => {
+    const entry = ERROR_CATALOG.E_HEIGHT_RANGE;
+    expect(JSON.stringify(entry)).toMatch(/eaves/);
+    expect(JSON.stringify(entry)).toMatch(/-100 m|−100 m|below/);
+  });
+
+  it("`ridge` and its axis split over two lines say so, not that the axis is not x or y", () => {
+    const [d] = errors(roofPlan("roof overhang 300 ridge\n  x pitch 30"));
+    expect(d!.code).toBe("E_PARSE");
+    expect(d!.message).not.toContain("takes `x` or `y`");
+    expect(d!.message).toContain("same line");
+    const [z] = errors(roofPlan("roof overhang 300 ridge z pitch 30"));
+    expect(z!.message).toContain("takes `x` or `y`");
   });
 });
