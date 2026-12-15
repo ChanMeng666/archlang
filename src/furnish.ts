@@ -60,7 +60,8 @@ import {
 } from "./fixture-orientation.js";
 import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
-import { doorLeaves, normal, sectorIntersectsRect, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "./geometry/rect.js";
