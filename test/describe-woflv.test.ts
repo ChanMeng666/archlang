@@ -131,6 +131,7 @@ suite("totals are summed unrounded and rounded once", () => {
       { id: "b", bands: { from_2_m2: 8.02, from_1_to_2_m2: 6, under_1_m2: 1.2 }, counted_m2: 11.02 },
     ]);
     expect(f.totals).toEqual({ from_2_m2: 8.02, from_1_to_2_m2: 11.63, under_1_m2: 2.4, counted_m2: 13.84 });
+    expect("totals_withheld" in f).toBe(false);
     // Summing the printed cells would give a cent less: the total is not that sum.
     expect(Math.round((2.81 + 11.02) * 100) / 100).toBe(13.83);
   });
@@ -145,7 +146,27 @@ suite("totals are summed unrounded and rounded once", () => {
     ]);
     expect(f.totals).toEqual({});
     expect(f.overlapping_rooms).toEqual(["attic", "nook"]);
+    expect(f.totals_withheld).toBe("overlap");
     expect("withheld_rooms" in f).toBe(false);
+  });
+
+  it("overlaps the step budget cannot name: every total absent, `budget`, and no partial list of rooms", () => {
+    const pile = (n: number) => `plan "many" {
+  units mm
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+${Array.from({ length: n }, (_, i) => `  room id=r${i} at (0,0) size ${3000 + i}x3000 label "Bed" uses bedroom`).join("\n")}
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    // 400 rooms piled up are named, every one; 720 run the overlap test past its budget.
+    const named = woflv(pile(400));
+    expect(named.totals_withheld).toBe("overlap");
+    expect(named.overlapping_rooms).toHaveLength(400);
+    const f = woflv(pile(720));
+    expect(f.totals).toEqual({});
+    expect(f.totals_withheld).toBe("budget");
+    expect("overlapping_rooms" in f).toBe(false);
+    expect(f.rooms.every((r) => r.counted_m2 !== undefined)).toBe(true);
   });
 });
 
@@ -160,6 +181,7 @@ suite("withheld: the known bands stay, the legal figure and the totals it needs 
     });
     expect(f.totals).toEqual({ from_2_m2: 12, from_1_to_2_m2: 8, under_1_m2: 4 });
     expect(f.withheld_rooms).toEqual(["attic"]);
+    expect(f.totals_withheld).toBe("rooms");
   });
 
   it("a use outside the ordinary rooms (storage behind a kneewall is not settled by its label)", () => {
@@ -197,6 +219,36 @@ suite("withheld: the known bands stay, the legal figure and the totals it needs 
     const fire = woflv(withIn("  furniture id=fp fireplace against attic.top offset 2500"));
     expect(fire.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["fp"] });
     expect(fire.rooms[0]!.bands).toEqual({ from_2_m2: 12, from_1_to_2_m2: 8, under_1_m2: 4 });
+  });
+
+  it("floor a wall band takes out deducts nothing: a column or a thin stair inside a wall withholds no room", () => {
+    const two = (line: string) => `plan "p" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Living" uses living
+  room id=b at (4000,0) size 4000x5000 label "Bedroom" uses bedroom
+  roof overhang 300 ridge y pitch 45 eaves 1500 ceiling 1500
+${line}
+}
+`;
+    const counted = { a: 17.28, b: 17.28 };
+    for (const line of [
+      "  column id=c at (-100,2000) size 200x200", // inside the exterior wall
+      "  column id=c at (3950,2000) size 100x300", // inside the partition
+      "  stair id=s at (3960,1000) size 80x3000 dir up", // an 80 mm stair inside the partition
+    ]) {
+      const f = woflv(two(line));
+      expect(Object.fromEntries(f.rooms.map((r) => [r.id, r.counted_m2]))).toEqual(counted);
+      expect(f.totals.counted_m2).toBe(34.56);
+      expect("totals_withheld" in f).toBe(false);
+    }
+    // The control: a column on the living room's floor withholds that room alone.
+    const f = woflv(two("  column id=c at (1000,1000) size 300x300"));
+    expect(f.rooms[0]).toMatchObject({ id: "a", withheld: "deduction", withheld_by: ["c"] });
+    expect(f.rooms[1]!.counted_m2).toBe(17.28);
+    expect(f.totals_withheld).toBe("rooms");
+    expect(f.withheld_rooms).toEqual(["a"]);
   });
 
   it("an L stair is its pieces: the room in its box's notch is not withheld", () => {

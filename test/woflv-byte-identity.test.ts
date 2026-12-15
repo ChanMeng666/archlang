@@ -5,14 +5,14 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and every plan of
- * `test/describe-woflv.test.ts` (76 rows).
+ * `test/describe-woflv.test.ts` (82 rows).
  *
  * The digests were **measured against `src/` at `b3c0f3950`** (`main` before the fact; its `src/` is
  * `774d0512a`'s, against which the first 64 rows were measured and read the same): that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 76.
+ * handed this suite's own digest body and these very rows; the head gives the same 82.
  *
  * Proved able to fail: with the fact computed whenever `headroom` was asked for too (a gate that leaks into
- * another fact's request), 72 of the 76 rows went red. The four that stayed green are the four plans that
+ * another fact's request), 78 of the 82 rows went red. The four that stayed green are the four plans that
  * do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
  * whose summary carries no facts.
  *
@@ -107,6 +107,12 @@ const BASELINE: [string, string][] = [
   ["3750fca5284b560cecaf8a35a17717f8b749f52af7f931a8862767bcc34ee38b", "inline:woflv-escalator"],
   ["d68129e9bf7770234330305512cc1a245e44bcd945056893ce37e9fc41aa9414", "inline:woflv-sliver"],
   ["3fd8e793bfebea82d9c1cd80405e4272af8060d73fb559a2e431cb885f4a2a16", "inline:woflv-l-stair"],
+  ["aea26a2d99286251696c6143240ce53f26a0cf66c3dc90b250e3a15293ba1632", "inline:woflv-column-in-wall"],
+  ["0496ebacaa92ae85fa3a4181b2ab0aa14d1b881fc4f4393569103d53514841e0", "inline:woflv-column-in-partition"],
+  ["4be1d68c2ff7abd247fbfff10040ac1165571ff2d4983e57fb05912e13f342a1", "inline:woflv-stair-in-partition"],
+  ["7b76ee9b45708bcf466647d4c96ab628a336a9bfc2e344b6635f125f3633dc6f", "inline:woflv-column-on-floor"],
+  ["5789068856d319cc8f6f07122a23546ef2233de1a554bca98ea389289668d2f3", "inline:woflv-pile-400"],
+  ["8f3b32487f5372ec6ee27814f256358fa6b3b3e1effecaffd5da65b2758baddd", "inline:woflv-pile-720"],
   ["a8437d281f9bcfc14a7d25cff32edca65105518f9f240b69bfff959dd0ec89df", "inline:woflv-turning-stair-roof"],
 ];
 

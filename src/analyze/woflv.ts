@@ -29,12 +29,16 @@
  * needs is missing: the band totals when a room has no bands, the counted total when a room's counted
  * area is withheld; `withheld_rooms` then names those rooms, never a sum over a subset. When rooms of the
  * storey overlap (as `W_ROOM_OVERLAP` finds them), their floors would be counted twice, so every total
- * is absent and `overlapping_rooms` names them; each room keeps its own figures.
+ * is absent and `overlapping_rooms` names them; each room keeps its own figures. Whenever a total is
+ * absent, `totals_withheld` says why: `overlap`, `rooms`, or `budget` when the step budget stopped the
+ * overlap test before it named every overlapping room (no partial list is given).
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): each storey runs under its own meter, the overlap test
  * first, then each room's ring, element scan and clip charged before it runs; past the budget every
- * later room of that storey is withheld as `coverage` with `withheld_by` `["budget"]`, and a total the
- * overlap test did not finish is absent.
+ * later room of that storey is withheld as `coverage` with `withheld_by` `["budget"]`, and every total
+ * the overlap test did not finish for is absent. The deduction test cuts each piece by the storey's
+ * wall bands and voids, the floor the headroom bands leave out, so a column inside a wall withholds
+ * nothing.
  */
 
 import type { Point, UseKind } from "../ast.js";
@@ -44,11 +48,12 @@ import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabReads } from "../geometry/slab-area.js";
-import { checkRoomOverlaps } from "../ir/checks.js";
+import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
 import { isVertical, piecesOf } from "../vertical.js";
 import type { HeadroomMeasure } from "./headroom.js";
+import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 
 /** The uses WoFlV counts as an ordinary room of the dwelling (§2(1), §4 Nr. 1–2). */
@@ -92,6 +97,13 @@ export interface WoflvFacts {
   withheld_rooms?: string[];
   /** The rooms whose floors overlap another room's, in source order; with it every total is absent. */
   overlapping_rooms?: string[];
+  /**
+   * Why a total is absent; present exactly when one is: `overlap` (rooms overlap, named in
+   * {@link overlapping_rooms}), `budget` (the step budget stopped the overlap test before it could say
+   * whether, or which, rooms overlap) or `rooms` (a room a total needs is withheld, named in
+   * {@link withheld_rooms}).
+   */
+  totals_withheld?: "overlap" | "budget" | "rooms";
 }
 
 const m2 = (mm2: number): number => r2(mm2 / 1e6);
@@ -103,10 +115,15 @@ const box = (r: BBox): Point[] => [
   { x: r.x, y: r.y + r.h },
 ];
 
-/** What the deduction test reads of a storey: each candidate's footprint pieces and the voids. */
+/** What the deduction test reads of a storey: each candidate's footprint pieces and what the bands leave out. */
 interface Storey {
   candidates: { id: string; pieces: BBox[] }[];
-  voids: BBox[];
+  /**
+   * The floor the headroom bands leave out, as the headroom measurement cuts it (`src/analyze/headroom.ts`):
+   * each straight wall's band (its rings and box) and each void's rectangles. A curved wall's band is not
+   * here: a room it reaches is not measured, so never tested.
+   */
+  cutters: { rings: Point[][]; box: BBox }[];
 }
 
 function storeyOf(ir: ResolvedPlan): Storey {
@@ -121,25 +138,50 @@ function storeyOf(ir: ResolvedPlan): Storey {
       for (const p of (e as RVoid).parts ?? [e as RVoid])
         voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
   }
-  return { candidates, voids };
+  const cutters: Storey["cutters"] = [];
+  if (candidates.length === 0) return { candidates, cutters };
+  // The bands describe's net area and the headroom measurement read, memoised there. Charged their
+  // build's count whether or not the memo holds them, as the headroom measurement charges them.
+  charge(ir.walls.reduce((n, w) => n + 2 * w.points.length + 2, 0));
+  const bands = storeyNetAreaBands(ir.walls);
+  charge(bands.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0));
+  for (const b of bands)
+    if (!b.loops.some((l) => l.some((e) => e.t === "arc")))
+      cutters.push({
+        rings: b.loops.map((l) => l.map((e) => (e.t === "line" ? e.a : e.arc.a))),
+        box: { x: b.box.minX, y: b.box.minY, w: b.box.maxX - b.box.minX, h: b.box.maxY - b.box.minY },
+      });
+  for (const v of voids) cutters.push({ rings: [box(v)], box: v });
+  return { candidates, cutters };
 }
 
-/** Does `piece` hold floor of `ring` that no void takes out? Exact (slab areas), charged before each step. */
-function standsOnFloor(ring: readonly Point[], piece: BBox, voids: readonly BBox[]): boolean {
+const meets = (a: BBox, b: BBox): boolean =>
+  a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+
+/**
+ * Does `piece` hold floor of `ring` that the headroom bands hold, that is, floor no wall band and no void
+ * takes out? Exact (slab areas), charged before each step.
+ */
+function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): boolean {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
   charge(4 * (ring.length + 4));
   const floor = clipToBox(ring, x0, y0, x1, y1);
   const whole = Math.abs(ringArea2(floor)) / 2;
   if (floor.length < 3 || whole === 0) return false;
-  charge(voids.length);
+  charge(cutters.length);
   const cut: Point[][][] = [];
-  for (const v of voids) {
-    charge(4 * 8);
-    const k = clipToBox(box(v), x0, y0, x1, y1);
-    if (k.length >= 3 && ringArea2(k) !== 0) cut.push([k]);
+  for (const c of cutters) {
+    if (!meets(c.box, piece)) continue;
+    const rings: Point[][] = [];
+    for (const r of c.rings) {
+      charge(4 * (r.length + 4));
+      const k = clipToBox(r, x0, y0, x1, y1);
+      if (k.length >= 3 && ringArea2(k) !== 0) rings.push(k);
+    }
+    if (rings.length > 0) cut.push(rings);
   }
   if (cut.length === 0) return true;
-  charge(floor.length + cut.reduce((n, [k]) => n + k!.length, 0));
+  charge(floor.length + cut.reduce((n, c) => n + c.reduce((m, k) => m + k.length, 0), 0));
   const edges = edgesOf(floor, cut, false);
   charge(pairReads(edges.length));
   const xs = slabBreaks(edges, x0, x1, []);
@@ -162,19 +204,21 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   charge(3 * (room.poly?.length ?? 4));
   const ring = roomRing(room);
   charge(st.candidates.length);
-  const by = st.candidates.filter((c) => c.pieces.some((p) => standsOnFloor(ring, p, st.voids))).map((c) => c.id);
+  const by = st.candidates.filter((c) => c.pieces.some((p) => standsOnFloor(ring, p, st.cutters))).map((c) => c.id);
   return by.length > 0 ? { withheld: "deduction", withheld_by: by } : {};
 }
 
 /**
- * The rooms of `rooms` whose floors overlap another's (`W_ROOM_OVERLAP`'s test), in source order;
- * undefined when some overlap but the budget ran out before they were named.
+ * The rooms of `rooms` whose floors overlap another's (`W_ROOM_OVERLAP`'s test), in source order, or
+ * `budget` when some overlap but the step budget stopped the test before it named every one of them.
  */
-function overlapping(rooms: readonly RRoom[]): string[] | undefined {
+function overlapping(rooms: readonly RRoom[]): string[] | "budget" {
   const clusters = checkRoomOverlaps(rooms, []);
   if (!clusters) return [];
-  const ids = new Set(clusters(rooms).flatMap((c) => c.map((r) => r.id)));
-  return ids.size > 0 ? rooms.filter((r) => ids.has(r.id)).map((r) => r.id) : undefined;
+  const found = clusters(rooms);
+  if (CUT_SHORT.has(found)) return "budget";
+  const ids = new Set(found.flatMap((c) => c.map((r) => r.id)));
+  return ids.size > 0 ? rooms.filter((r) => ids.has(r.id)).map((r) => r.id) : "budget";
 }
 
 /**
@@ -187,8 +231,8 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
     const ms = measured[i]!;
     const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
     const why: Pick<WoflvRoom, "withheld" | "withheld_by">[] = [];
-    // Undefined until the overlap test finishes (and when it cannot name the rooms).
-    let overlaps: string[] | undefined;
+    // `budget` until the overlap test finishes, and when it cannot name the rooms.
+    let overlaps = "budget" as string[] | "budget";
     // One meter per storey; past it, `why` stops short and every later room reads `budget`.
     withStepMeter(0, () => {
       overlaps = overlapping(rooms);
@@ -197,7 +241,7 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
     });
     const sums = [0, 0, 0, 0];
     // A total over overlapping floors, or over floors not known to be apart, would count some twice.
-    let bandsWhole = overlaps !== undefined && overlaps.length === 0;
+    let bandsWhole = overlaps !== "budget" && overlaps.length === 0;
     let countedWhole = bandsWhole;
     const left: string[] = [];
     const out = rooms.map((room, k): WoflvRoom => {
@@ -221,7 +265,8 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
         ...(w.withheld ? w : { counted_m2: m2(counted) }),
       };
     });
-    const overlapped = overlaps !== undefined && overlaps.length > 0;
+    const overlapped = overlaps !== "budget" && overlaps.length > 0;
+    const whole = bandsWhole && countedWhole;
     return {
       profile: "WoFlV §4",
       rooms: out,
@@ -230,7 +275,8 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
         ...(countedWhole ? { counted_m2: m2(sums[3]!) } : {}),
       },
       ...(left.length > 0 ? { withheld_rooms: left } : {}),
-      ...(overlapped ? { overlapping_rooms: overlaps! } : {}),
-    };
+      ...(overlapped ? { overlapping_rooms: overlaps as string[] } : {}),
+      ...(whole ? {} : { totals_withheld: overlapped ? "overlap" : overlaps === "budget" ? "budget" : "rooms" }),
+    } satisfies WoflvFacts;
   });
 }

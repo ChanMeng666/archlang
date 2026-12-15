@@ -47,6 +47,26 @@ const L_STAIR = `plan "L stair" {
 }
 `;
 
+/** Two rooms either side of a partition under one gable, with `line` added (the wall-band plans). */
+const twoRooms = (line: string) => `plan "p" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Living" uses living
+  room id=b at (4000,0) size 4000x5000 label "Bedroom" uses bedroom
+  roof overhang 300 ridge y pitch 45 eaves 1500 ceiling 1500
+${line}
+}
+`;
+/** `n` rooms piled over one another (the overlap test's budget). */
+const pile = (n: number) => `plan "many" {
+  units mm
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+${Array.from({ length: n }, (_, i) => `  room id=r${i} at (0,0) size ${3000 + i}x3000 label "Bed" uses bedroom`).join("\n")}
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+
 /** The plans of `test/describe-woflv.test.ts` the headroom rows do not hold. */
 function woflvInlineRows(root: string): LawRow[] {
   const gable = readFileSync(join(root, "test/fixtures/roof-planes/gable-room.arch"), "utf8").replace(/\r\n/g, "\n");
@@ -88,6 +108,14 @@ function woflvInlineRows(root: string): LawRow[] {
     { name: "inline:woflv-escalator", src: withIn("  escalator id=esc at (2000,500) size 1000x3000 dir up") },
     { name: "inline:woflv-sliver", src: gable.replace("size 6200x4200", "size 6200x4300.5") },
     { name: "inline:woflv-l-stair", src: L_STAIR },
+    ...[
+      ["column-in-wall", "  column id=c at (-100,2000) size 200x200"],
+      ["column-in-partition", "  column id=c at (3950,2000) size 100x300"],
+      ["stair-in-partition", "  stair id=s at (3960,1000) size 80x3000 dir up"],
+      ["column-on-floor", "  column id=c at (1000,1000) size 300x300"],
+    ].map(([name, line]) => ({ name: `inline:woflv-${name}`, src: twoRooms(line!) })),
+    { name: "inline:woflv-pile-400", src: pile(400) },
+    { name: "inline:woflv-pile-720", src: pile(720) },
     {
       name: "inline:woflv-turning-stair-roof",
       src: readFileSync(join(root, "examples/turning-stair.arch"), "utf8")

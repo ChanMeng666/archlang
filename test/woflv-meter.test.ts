@@ -82,9 +82,11 @@ function chargedBefore(): void {
 }
 
 suite("woflv — charged before it works", () => {
-  it("a column on the gable's floor: every kind of call runs, each after its own charge", () => {
+  it("a column on a 2,000-tooth room's floor: the clip runs after its own charge, which no earlier charge covers", () => {
     spy.calls = [];
-    const [f] = woflvFacts([storey([ROOM], columns(1))], [[BANDS]]);
+    // The room's clip needs 574 steps; everything charged before it (the scan, the wall bands, the ring)
+    // comes to fewer, so a clip run uncharged would fail `chargedBefore`.
+    const [f] = woflvFacts([storey([{ ...ROOM, poly: sawtooth(2000) }], columns(1))], [[BANDS]]);
     expect(f!.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["c0"] });
     expect(new Set(spy.calls.map((c) => c.name))).toEqual(new Set(["clipToBox"]));
     chargedBefore();

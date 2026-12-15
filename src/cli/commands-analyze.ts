@@ -536,11 +536,12 @@ function woflvLines(f: WoflvFacts): string[] {
     `from 2 m ${b.from_2_m2} m², 1–2 m ${b.from_1_to_2_m2} m², under 1 m ${b.under_1_m2} m²`;
   const counted = f.rooms.filter((r) => r.counted_m2 !== undefined).length;
   const t = f.totals;
-  const left = f.overlapping_rooms
-    ? `overlapping rooms: ${f.overlapping_rooms.join(", ")}`
-    : f.withheld_rooms
-      ? `rooms: ${f.withheld_rooms.join(", ")}`
-      : "budget";
+  const left =
+    f.totals_withheld === "overlap"
+      ? `overlapping rooms: ${f.overlapping_rooms!.join(", ")}`
+      : f.totals_withheld === "rooms"
+        ? `rooms: ${f.withheld_rooms!.join(", ")}`
+        : "budget: overlapping rooms not known";
   return [
     `woflv (${f.profile}): ${counted} of ${f.rooms.length} room(s) counted`,
     ...f.rooms.map(

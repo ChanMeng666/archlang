@@ -1335,13 +1335,15 @@ never guessed, with the reason in `withheld` and what it rests on in `withheld_b
 |-----|-------|-------|
 | `coverage` | the room is not measured, or some of its floor has no lining over it (where `headroom` prints `uncovered_m2`) | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
-| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor a `void` already takes out (a stairwell) deducts nothing | their ids |
+| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing | their ids |
 
 `totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
 total a missing room would change is absent (the band totals when a room has no bands, the counted
 total when a room's counted area is withheld), and `withheld_rooms` then names those rooms. Where
 rooms of the storey overlap (as `W_ROOM_OVERLAP` finds them) their floor would be counted twice, so
-every total is absent and `overlapping_rooms` names them; each room keeps its own figures. On the
+every total is absent and `overlapping_rooms` names them; each room keeps its own figures. Whenever a
+total is absent, `totals_withheld` says why: `overlap`, `rooms`, or `budget` when the step budget
+stopped the overlap test before it named every overlapping room (no partial list is given). On the
 6 m × 4 m test room of the sloped-ceiling design (45° from a 0.50 m kneewall) the bands are 12, 8 and
 4 m² and the counted area 16 m²; raising the lining 0.50 m gives 16, 8, 0 and 20 m².
 
@@ -1351,7 +1353,8 @@ every total is absent and `overlapping_rooms` names them; each room keeps its ow
 | `rooms[]` | `id`; `bands` (`from_2_m2`, `from_1_to_2_m2`, `under_1_m2`) unless the room is not measured; `counted_m2`, or `withheld` and `withheld_by` |
 | `totals` | `from_2_m2`, `from_1_to_2_m2`, `under_1_m2` and `counted_m2`, each present only when every room it sums has its figure |
 | `withheld_rooms` | the rooms a total leaves out, present only when a total is absent for them |
-| `overlapping_rooms` | the rooms whose floors overlap, present only when some do; every total is then absent |
+| `overlapping_rooms` | the rooms whose floors overlap, present only when some do and every one is named; every total is then absent |
+| `totals_withheld` | why a total is absent, present exactly when one is: `overlap`, `rooms` or `budget` |
 
 The overlap test and the deduction scan are counted on the step meter before they run, one meter per
 storey; past the budget every later room of the storey is withheld as `coverage` with `budget`. Without

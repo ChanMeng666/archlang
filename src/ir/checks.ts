@@ -437,9 +437,9 @@ export function checkRoomOverlaps(
   // lists lazily under the separate union allowance, using the same pair test.
   let classByRoom: Map<RRoom, number> | undefined;
   const components = (subset: readonly RRoom[]): RRoom[][] => {
-    if (!tryChargeSteps(4 * subset.length)) return [];
+    if (!tryChargeSteps(4 * subset.length)) return cutShort([]);
     if (!classByRoom) {
-      if (!tryChargeSteps(rooms.length)) return [];
+      if (!tryChargeSteps(rooms.length)) return cutShort([]);
       classByRoom = new Map(rooms.map((r, i) => [r, classOf[i]!]));
     }
     const active = new Map<number, RRoom[]>();
@@ -460,9 +460,9 @@ export function checkRoomOverlaps(
       while (stack.length) {
         const next = stack.pop()!;
         if (!partnerClasses[next] && !tryChargeSteps(members.length * (2 + Math.ceil(Math.log2(members.length)))))
-          return result;
+          return cutShort(result);
         const links = partnersOf(next, true);
-        if (!tryChargeSteps(links.length)) return result;
+        if (!tryChargeSteps(links.length)) return cutShort(result);
         const group = active.get(next)!;
         // Coincident members are separate rooms; only a positive self-pair
         // joins them in a component without a neighbouring class.
@@ -506,6 +506,16 @@ export function checkRoomOverlaps(
   }
   return components;
 }
+
+/**
+ * The cluster lists `checkRoomOverlaps`' components function returned cut short by the step budget, so a
+ * reader that must name every overlapping room (the `woflv` fact) can tell a partial list from a whole one.
+ */
+export const CUT_SHORT = new WeakSet<RRoom[][]>();
+const cutShort = (found: RRoom[][]): RRoom[][] => {
+  CUT_SHORT.add(found);
+  return found;
+};
 
 const BITS = new Float64Array(1);
 const BITS16 = new Uint16Array(BITS.buffer);
