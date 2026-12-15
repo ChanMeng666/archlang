@@ -8,7 +8,10 @@
  * drawn to a cap passes and one count past it is refused, for each count; a storey counts afresh, in
  * the plan view and the `--view` drawing; a crossing stops within one charge of the cap and names its
  * storey; ordinary large plans, multi-storey ones among them, stay under both caps; a nested drawing
- * leaves the outer meter as it found it; `describe()` and `lint()` are not held by it.
+ * leaves the outer meter as it found it; the joinery's split phase is charged before its cells are
+ * filled and its pairs intersected (card RM9.130); `lint()`'s own drawing is held to the same caps
+ * and skips its annotation rules past one, whether it draws the storey or the Scene memo hands it back;
+ * `describe()` is not held by it.
  */
 
 import { readFileSync } from "node:fs";
@@ -18,19 +21,24 @@ import { genPlan, OPENING_HEAVY } from "../bench/gen.js";
 import {
   chargeDraw,
   drawStorey,
+  MAX_JOINERY_SPLIT_WORK,
+  MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_JOINERY_WORK,
   MAX_JOINERY_WORK_TOTAL,
   MAX_TAG_TESTS,
   MAX_TAG_TESTS_TOTAL,
   meterDraw,
+  storeyDrawn,
 } from "../src/draw-meter.js";
+import { PointInterner } from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
-import { compile, describe, lint } from "../src/index.js";
+import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { compileWork } from "../src/pipeline.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { drawScene } from "../src/scene-build.js";
+import { sceneMemoStats } from "../src/scene-memo.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
@@ -91,6 +99,108 @@ const kink = (n: number): string => {
   lines.push("}");
   return lines.join("\n");
 };
+
+/**
+ * `kink` with a 100 mm run (card RM9.130, from the #1593 review): the split index's cell is set by the
+ * same tiny boxes, and each run's faces fill some 5,500 of its cells apiece. Before RM9.130 the split
+ * phase charged nothing: 300 of these walls bucketed 3.3 million cells (0.85 s, 611 MB), 1,000 of them
+ * 2.4 s and 1.7 GB, 3,000 ran out of a 4 GB heap.
+ */
+const kinkRun = (n: number): string => {
+  const lines = ['plan "Kink" {', "  units mm"];
+  for (let k = 0; k < n; k++) {
+    lines.push(`  wall partition thickness 1 { (${k * 1000},0) (${k * 1000 + 1},1) (${k * 1000 + 100},100) }`);
+  }
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/**
+ * The #1598 review's shape (card RM9.130, fix round 1): `h` horizontal walls whose faces fill some
+ * 15,000 cells of the split index apiece, 20 tiny walls that set its cell, and `m` long diagonal walls,
+ * each face too large to bucket. A diagonal face's query spans more cells than the index has buckets, so
+ * the index answers it from every populated bucket, reading and sorting their keys and visiting every
+ * bucketed entry: before the walk was charged, 20 and 200 counted 523,170 units and took 15 s.
+ */
+const sparse = (h: number, m: number): string => {
+  const lines = ['plan "Sparse" {', "  units mm"];
+  for (let k = 0; k < h; k++) {
+    const y = 15300 + 20 * k;
+    lines.push(`  wall partition thickness 1 { (0,${y}) (${y - 300},${y}) }`);
+  }
+  for (let k = 0; k < 20; k++) {
+    lines.push(`  wall partition thickness 1 { (${-5000 - k * 10},-5000) (${-4999 - k * 10},-5000) }`);
+  }
+  for (let k = 0; k < m; k++) lines.push(`  wall partition thickness 1 { (${3 * k},0) (${20000 + 3 * k},20000) }`);
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/**
+ * The #1598 round-2 review's shape: 40 identical 32 m walls, bucketed; 20 tiny walls that set the split
+ * index's cell (2 mm); and 20 collinear 40 m walls, each face too large to bucket, whose queries do not
+ * take the fallback (their range has fewer cells than the index has buckets) but walk a range their
+ * insert never paid for.
+ */
+const stackOverflow = (): string => {
+  const lines = ['plan "StackOverflow" {', "  units mm"];
+  for (let k = 0; k < 40; k++) lines.push("  wall partition thickness 1 { (0,0) (32000,0) }");
+  for (let k = 0; k < 20; k++) {
+    lines.push(`  wall partition thickness 1 { (${-5000 - k * 10},-5000) (${-4999 - k * 10},-5000) }`);
+  }
+  for (let k = 0; k < 20; k++) lines.push(`  wall partition thickness 1 { (${-k},0) (${40000 - k},0) }`);
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/**
+ * A large site, the #1598 round-2 review's: an octagonal boundary wall 120 m across its corners, a
+ * curved garden wall of 400 points, a 25 by 25 grid of 4 m bays drawn as separate walls, and 100
+ * diagonal 80 m garden walls; 1,409 walls. The diagonals' queries take the split index's fallback.
+ */
+const site = (): string => {
+  const r = (v: number) => Math.round(v);
+  const lines = ['plan "Site" {', "  units mm"];
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 + Math.PI / 8;
+    const b = ((k + 1) * Math.PI) / 4 + Math.PI / 8;
+    lines.push(
+      `  wall exterior thickness 300 { (${r(120_000 * Math.cos(a))},${r(120_000 * Math.sin(a))}) (${r(120_000 * Math.cos(b))},${r(120_000 * Math.sin(b))}) }`,
+    );
+  }
+  const pts: string[] = [];
+  for (let k = 0; k < 400; k++) {
+    const t = (k / 400) * 1.2;
+    pts.push(`(${r(-60000 + 50000 * Math.cos(t))},${r(-60000 + 50000 * Math.sin(t))})`);
+  }
+  lines.push(`  wall partition thickness 200 { ${pts.join(" ")} }`);
+  for (let i = 0; i <= 25; i++) {
+    for (let j = 0; j < 25; j++) {
+      lines.push(`  wall partition thickness 100 { (${i * 4000},${j * 4000}) (${i * 4000},${(j + 1) * 4000}) }`);
+      lines.push(`  wall partition thickness 100 { (${j * 4000},${i * 4000}) (${(j + 1) * 4000},${i * 4000}) }`);
+    }
+  }
+  for (let k = 0; k < 100; k++) {
+    lines.push(`  wall partition thickness 150 { (${-80000 + 3000 * k},-70000) (${-23000 + 3000 * k},-13000) }`);
+  }
+  lines.push("}");
+  return lines.join("\n");
+};
+
+/** {@link stacked} with a room behind the wall, so `lint()`'s annotation rules draw the storey. */
+const stackedRoom = (n: number): string =>
+  stacked(n).replace("  window", "  room id=r at (0,0) size 20000x5000 uses living\n  window");
+
+/** Two storeys of {@link stackedRoom}'s wall, room and `windows` stacked windows. */
+const roomLevels = (windows: number): string =>
+  [
+    'plan "Tags" {',
+    "  units mm",
+    "  paper A0 landscape",
+    "  schedule openings",
+    ...[0, 1].map((k) => `  level ${k} {\n${body(stackedRoom(windows))}\n  }`),
+    "}",
+  ].join("\n");
 
 /** As `test/opening-host-on-edge.test.ts` builds it: a living room `bays` × 6 m long, a bedroom hung under each bay. */
 const comb = (bays: number): string =>
@@ -181,7 +291,7 @@ const storeys = (src: string, start: readonly number[] = [0, 0], world: World = 
     }, start),
   );
 };
-const most = (src: string, k: 0 | 1, world?: World): number =>
+const most = (src: string, k: 0 | 1 | 2, world?: World): number =>
   Math.max(...storeys(src, [0, 0], world).map((m) => m.used[k]!));
 
 const refusals = (src: string, opts: object = {}) =>
@@ -197,14 +307,24 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // The whole-compile caps (card RM9.129) hold the same rule over every storey's counts summed: the
   // largest is `tower24` above, 24 storeys of 145,470 units, 3,491,280. Each is at least its storey's
   // cap too, so a one-storey plan is never refused by the whole compile's cap before its own.
+  //
+  // The split's caps (card RM9.130) likewise: the largest storey is `offWall300` again, 337,396 units,
+  // and no plan's storeys sum past it, so the whole cap is the storey's own.
   it("each cap is at least ten times the largest count of the corpus", () => {
     let joinery = 0;
     let tags = 0;
+    let split = 0;
     let joineryTotal = 0;
     let tagsTotal = 0;
+    let splitTotal = 0;
     const take = (ms: { used: number[] }[]): void => {
       joinery = Math.max(joinery, ...ms.map((m) => m.used[0]!));
       tags = Math.max(tags, ...ms.map((m) => m.used[1]!));
+      split = Math.max(split, ...ms.map((m) => m.used[2]!));
+      splitTotal = Math.max(
+        splitTotal,
+        ms.reduce((n, m) => n + m.used[2]!, 0),
+      );
       joineryTotal = Math.max(
         joineryTotal,
         ms.reduce((n, m) => n + m.used[0]!, 0),
@@ -223,13 +343,16 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(joinery).toBeGreaterThanOrEqual(2_458_404);
     expect(tags).toBeGreaterThan(200_000);
     expect(joineryTotal).toBeGreaterThanOrEqual(3_491_280);
+    expect(split).toBeGreaterThanOrEqual(337_396);
+    expect(MAX_JOINERY_SPLIT_WORK).toBeGreaterThanOrEqual(10 * split);
+    expect(MAX_JOINERY_SPLIT_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * splitTotal, MAX_JOINERY_SPLIT_WORK));
     expect(MAX_JOINERY_WORK).toBeGreaterThanOrEqual(10 * joinery);
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
   }, 120_000);
 
-  // The pile counts 210,666 units (105,106 reads, 279,732 wound edges); 150 stacked windows 450,900 tag tests. Each charge comes before its
+  // The pile counts 210,666 units (105,106 reads, 279,732 wound edges) and 338,776 of the split; 150 stacked windows 450,900 tag tests. Each charge comes before its
   // work, so the last one allowed is the cap itself.
   it("a storey that counts exactly to a cap passes, and one count more is refused", () => {
     const walls = pile(16, 16);
@@ -239,6 +362,10 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(x!.used[0]).toBeGreaterThanOrEqual(w.joineryClassifyReads + w.joineryWindingReads / 8);
     expect(storeys(walls, [MAX_JOINERY_WORK - x!.used[0]!, 0])[0]!.signal).toBeUndefined();
     expect(storeys(walls, [MAX_JOINERY_WORK - x!.used[0]! + 1, 0])[0]!.signal?.count).toBe(0);
+    // The split's count on the same pile (card RM9.130), held to its own cap the same way.
+    expect(x!.used[2]).toBe(338_776);
+    expect(storeys(walls, [0, 0, MAX_JOINERY_SPLIT_WORK - x!.used[2]!])[0]!.signal).toBeUndefined();
+    expect(storeys(walls, [0, 0, MAX_JOINERY_SPLIT_WORK - x!.used[2]! + 1])[0]!.signal?.count).toBe(2);
 
     const tags = stacked(150);
     const [t] = storeys(tags);
@@ -367,16 +494,22 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   });
 
   // The caps are pinned here, so a change to any of them turns this red, and the prose quotes them.
-  it("the four caps are the ones the language reference states", () => {
-    expect([MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL]).toEqual([
-      24_585_000, 2_960_000, 34_913_000, 2_960_000,
-    ]);
+  it("the six caps are the ones the language reference states", () => {
+    expect([
+      MAX_JOINERY_WORK,
+      MAX_TAG_TESTS,
+      MAX_JOINERY_WORK_TOTAL,
+      MAX_TAG_TESTS_TOTAL,
+      MAX_JOINERY_SPLIT_WORK,
+      MAX_JOINERY_SPLIT_WORK_TOTAL,
+    ]).toEqual([24_585_000, 2_960_000, 34_913_000, 2_960_000, 3_374_000, 3_374_000]);
     const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     const prose = readFileSync("docs/language-reference.md", "utf8").split(/\s+/).join(" ");
     expect(prose).toContain(`at most ${grouped(MAX_JOINERY_WORK)} units a storey`);
     expect(prose).toContain(`most ${grouped(MAX_TAG_TESTS)} tests a storey`);
+    expect(prose).toContain(`where they cross, at most ${grouped(MAX_JOINERY_SPLIT_WORK)} units a storey`);
     expect(prose).toContain(
-      `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units and ${grouped(MAX_TAG_TESTS_TOTAL)} tests a plan`,
+      `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units, ${grouped(MAX_TAG_TESTS_TOTAL)} tests and ${grouped(MAX_JOINERY_SPLIT_WORK_TOTAL)} units a plan`,
     );
   });
 
@@ -439,9 +572,12 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(indexed(0)).toEqual({ signal: undefined, inserts: 6 });
     // Started 300 short of the cap, the edges' forties (240) pass and the cells cross it: nothing is indexed.
     expect(indexed(MAX_JOINERY_WORK - 300)).toEqual({ signal: 0, inserts: 0 });
-    // 1,100 of them are refused, at the plan header, before the index is built.
+    // 1,100 of them are refused at the plan header, before the index is built. Since card RM9.130 (fix
+    // round 1) the split phase, which runs first, charges every query's visits to the walls' long faces,
+    // which are too large to bucket there, and meets its own cap first from about 1,013 walls (the
+    // classification refuses from 1,000, as before; 997 compile).
     expect(refusals(kink(1100)).map((d) => d.message)).toEqual([
-      `Joining the walls takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another, or draw a long curved wall as an \`arc\` or with fewer points`,
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
     ]);
   }, 60_000);
 
@@ -465,11 +601,171 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(w.signal).toMatchObject({ count: 0, whole: true });
   });
 
-  it("describe() and lint() are not held by it", () => {
+  it("describe() is not held by it, and lint() never reports E_DRAWING_LIMIT", () => {
     const src = stacked(300);
     const summary = describe(src);
     expect(summary.ok).toBe(true);
     expect(JSON.stringify(summary)).not.toContain("E_DRAWING_LIMIT");
     expect(lint(src).map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
   }, 60_000);
+});
+
+/** The annotation family's `annotation-budget` skips in a lint run's coverage. */
+const annotationSkips = (coverage: ReturnType<typeof lintWithCoverage>["coverage"]) =>
+  (coverage?.families ?? []).flatMap((f) => (f.skipped ?? []).filter((s) => s.reason === "annotation-budget"));
+
+suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () => {
+  // The split index buckets every band and cut edge, and the crossing scan tests each pair it hands
+  // over: one unit a cell filled, an eighth a pair's box test, one a pair intersected. One `kinkRun` wall
+  // counts 10,981 units, 20 of them 220,684, 303 of them 3,366,507 and 304 more than the cap.
+  it("is charged by the cells its index fills and the pairs it intersects, before either", () => {
+    expect(most(kinkRun(1), 2)).toBe(10_981);
+    expect(most(kinkRun(20), 2)).toBe(220_684);
+    expect(compileWork(kinkRun(20)).joinerySplitTests).toBeGreaterThan(0);
+    // The split index's inserts (made from `splitAll`, `src/geometry/joinery.ts`) in one storey.
+    const indexed = (start: number) => {
+      let inserts = 0;
+      const insert = GridIndex.prototype.insert;
+      const spy = vi.spyOn(GridIndex.prototype, "insert").mockImplementation(function (this: GridIndex<unknown>, b, i) {
+        if (new Error().stack?.includes("splitAll")) inserts++;
+        insert.call(this, b, i);
+      });
+      try {
+        return { signal: storeys(kinkRun(1), [0, 0, start])[0]!.signal?.count, inserts };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(indexed(0)).toEqual({ signal: undefined, inserts: 6 });
+    // Started 100 short of the cap, the cells cross it: nothing is indexed.
+    expect(indexed(MAX_JOINERY_SPLIT_WORK - 100)).toEqual({ signal: 2, inserts: 0 });
+    expect(refusals(kinkRun(303))).toEqual([]);
+    expect(refusals(kinkRun(304)).map((d) => d.message)).toEqual([
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
+    ]);
+  }, 60_000);
+
+  // The #1578 review's pile: 1,000 zig-zag walls of 50 points took 25 s and 1 GB in the split phase
+  // before the classification refused it. Its pairs cross the split's cap long before.
+  it("a pile of walls is refused before its crossings are cut in", () => {
+    const src = pile(1000, 50);
+    const over = refusals(src);
+    expect(over.map((d) => d.message)).toEqual([
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
+    ]);
+  }, 60_000);
+
+  // Fix rounds 1 and 2 (the #1598 reviews): a query's walk past its own cells is charged, an eighth a
+  // read rounded up per query, each part before the read it pays for. On the fallback that is the
+  // index's column count, each column's row count and each bucket's length, as `forEach` reports them.
+  it("a query's walk over the index's fallback is charged as it reads, before each read", () => {
+    expect(most(sparse(20, 4), 2)).toBe(920_715);
+    // Every fallback query of the split: its reads, as `pay` reports them, and whether the meter had
+    // been charged for all reads so far (and the overflow list) whenever a bucket's item was visited.
+    const queries: { reads: number; behind: number }[] = [];
+    const forEach = GridIndex.prototype.forEach;
+    const spy = vi.spyOn(GridIndex.prototype, "forEach").mockImplementation(function (
+      this: GridIndex<number>,
+      b,
+      v,
+      pay,
+    ) {
+      if (!new Error().stack?.includes("splitAll") || !this.takesFallback(b)) return forEach.call(this, b, v, pay);
+      expect(pay).toBeTypeOf("function");
+      const q = { reads: this.overflowSize, behind: 0 };
+      queries.push(q);
+      const start = storeyDrawn()![2]! - Math.ceil(this.overflowSize / 8);
+      forEach.call(
+        this,
+        b,
+        (item) => {
+          if (storeyDrawn()![2]! - start < Math.ceil(q.reads / 8)) q.behind++;
+          v(item);
+        },
+        (n) => {
+          q.reads += n;
+          pay!(n);
+        },
+      );
+    });
+    try {
+      storeys(sparse(20, 4));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(queries).toHaveLength(8);
+    // A whole fallback walk here reads some 600,000 keys and entries, and none is read unpaid.
+    for (const q of queries) {
+      expect(q.behind).toBe(0);
+      expect(q.reads).toBeGreaterThan(600_000);
+    }
+    expect(refusals(sparse(20, 200)).map((d) => d.message)).toEqual([
+      `Cutting the walls where they cross takes more than ${MAX_JOINERY_SPLIT_WORK} units of work, the most one storey may take; split the storey, or draw fewer walls over or across one another`,
+    ]);
+  }, 60_000);
+
+  // Fix round 2: an edge on the overflow list whose query does not take the fallback is charged its
+  // range's cells, which its insert never paid for (1,400,820; without that charge 1,300,780).
+  it("an overflow edge's walk of its own range is charged", () => {
+    expect(most(stackOverflow(), 2)).toBe(1_400_820);
+  });
+
+  // Fix round 2: the fallback is charged what it reads, not the whole index each time. Charged the whole
+  // index per query (round 1), this site was refused; it compiles in some 0.4 s on main.
+  it("a large site whose garden walls take the index's fallback compiles", () => {
+    expect(most(site(), 2)).toBe(935_602);
+    expect(refusals(site())).toEqual([]);
+  }, 60_000);
+
+  // A pair whose boxes meet is charged before it is intersected: one wall's band, four edges, counts 15
+  // units, the last a pair of adjacent faces whose corner the interner then registers. Started one unit
+  // later, that last charge crosses the cap, and the corner is never interned.
+  it("a pair is charged before it is intersected", () => {
+    const one = 'plan "One" {\n  units mm\n  wall partition thickness 100 { (0,0) (1000,0) }\n}';
+    const total = most(one, 2);
+    expect(total).toBe(15);
+    const interned = (start: number) => {
+      let n = 0;
+      const get = PointInterner.prototype.get;
+      const spy = vi.spyOn(PointInterner.prototype, "get").mockImplementation(function (this: PointInterner, p) {
+        if (new Error().stack?.includes("splitAll")) n++;
+        return get.call(this, p);
+      });
+      try {
+        return { signal: storeys(one, [0, 0, start])[0]!.signal?.count, n };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(interned(MAX_JOINERY_SPLIT_WORK - total)).toEqual({ signal: undefined, n: 4 });
+    expect(interned(MAX_JOINERY_SPLIT_WORK - total + 1)).toEqual({ signal: 2, n: 3 });
+  });
+
+  // `lint()` draws a storey for its annotation rules. 300 stacked windows are past the tags' cap: lint does
+  // not draw them, files the rules' `annotation-budget` skip, and reports no error; 150 are drawn.
+  it("lint() holds its own drawing to the caps, and skips its annotation rules past one", () => {
+    clearCache();
+    const over = lintWithCoverage(stackedRoom(300));
+    expect(annotationSkips(over.coverage)).toHaveLength(1);
+    expect(over.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+    expect(annotationSkips(lintWithCoverage(stackedRoom(150)).coverage)).toEqual([]);
+  }, 120_000);
+
+  // Two storeys of 240 stacked windows: each under a storey's cap, the second past the plan's. A run
+  // that draws both itself, and a run handed the first by the Scene memo (from `compile()`, which keeps
+  // the counts it drew it with), skip the second storey alike.
+  it("lint() sums its storeys against the plan's caps, whether it draws a storey or the memo hands it back", () => {
+    const src = roomLevels(240);
+    clearCache();
+    const drawn = lintWithCoverage(src);
+    expect(annotationSkips(drawn.coverage).map((s) => s.levels)).toEqual([[1]]);
+    clearCache();
+    // Any annotated lint asks the memo for annotated Scenes, so the compile below offers what it draws.
+    lint(stackedRoom(1));
+    expect(refusals(src, { annotate: true, noCache: false }).map((d) => d.level)).toEqual([1]);
+    const before = sceneMemoStats().hits;
+    const handed = lintWithCoverage(src);
+    expect(sceneMemoStats().hits).toBeGreaterThan(before);
+    expect(handed).toEqual(drawn);
+  }, 120_000);
 });

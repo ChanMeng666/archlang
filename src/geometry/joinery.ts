@@ -57,11 +57,12 @@
 
 import type { Point } from "../ast.js";
 import type { CompileWork } from "../compile-work.js";
+import { chargeDraw } from "../draw-meter.js";
 import type { Arc } from "./arc.js";
 import { arcPieces, arcPointAt } from "./arc.js";
 import type { PathEdge, PathLoop, ScenePrim } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
-import { GridIndex } from "./grid-index.js";
+import { cellsFilled, GridIndex, overflows } from "./grid-index.js";
 import {
   type Edge,
   type EdgeLoop,
@@ -309,7 +310,7 @@ function lineArcPoints(line: { a: Point; b: Point }, arc: Arc): Point[] {
  * place a positional tolerance lives, and a second epsilon here is a second opinion
  * about how many vertices a junction has.
  */
-function addSplit(t: Tagged, p: Point): void {
+function addSplit(t: Tagged, p: Point, seen: Map<Tagged, Set<Point>>): void {
   // Compared by OBJECT IDENTITY, not by key. `p` is already interned and so are the
   // edge's own endpoints, so two points at the same position ARE the same object - and
   // building a key string here instead costs three string allocations on the hottest
@@ -317,17 +318,48 @@ function addSplit(t: Tagged, p: Point): void {
   if (p === edgeStart(t.edge) || p === edgeEnd(t.edge)) return;
   const param = paramOf(t.edge, p);
   if (!(param > 0 && param < 1)) return;
-  for (const s of t.splits) if (s.p === p) return;
+  // A point already registered is not registered twice. A few splits are scanned; past
+  // {@link SCAN_SPLITS} the edge's points are kept in a set, since scanning them all for each new
+  // one costs the square of an edge's crossings (card RM9.130: an edge crossed 900 times scanned
+  // 1.45 billion entries). The same question, and the splits are pushed in the same order.
+  if (t.splits.length < SCAN_SPLITS) {
+    for (const s of t.splits) if (s.p === p) return;
+  } else {
+    let set = seen.get(t);
+    if (set === undefined) {
+      set = new Set(t.splits.map((s) => s.p));
+      seen.set(t, set);
+    }
+    if (set.has(p)) return;
+    set.add(p);
+  }
   t.splits.push({ t: param, p });
 }
+
+/** The splits an edge scans before it keeps their points in a set ({@link addSplit}). */
+const SCAN_SPLITS = 16;
 
 /**
  * The universe's sub-edges after every mutual crossing has been cut in. Each candidate pair the
  * grid index hands the scan is counted into `work.joinerySplitTests` when a counter is given
  * (`src/compile-work.ts`); nothing returned depends on it.
+ *
+ * The work is charged to the drawing's meter as the joinery's split count (`src/draw-meter.ts`, card
+ * RM9.130), each before it is done: one unit for each index cell an edge's box fills, before any is
+ * filled (one for an edge the index keeps in its overflow list instead); an eighth of one, rounded
+ * up per query, for each cell, key or entry a query reads past its own cells, each before its read
+ * (see below); an eighth of one,
+ * rounded up, for an edge's candidate pairs' box tests, once its candidates are collected; and one for
+ * each pair whose boxes meet, before it is intersected (the crossings it finds are what the split
+ * allocates). A cell and a pair intersected each hold some 130 to 150 bytes; eight box tests take
+ * about as long as one pair intersected. Not charged: the entries a query visits inside its own range
+ * once per cell it shares with them, beyond the candidates they yield.
  */
 function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork | undefined): Tagged[] {
   const index = new GridIndex<number>(spanCell(universe.map((t) => t.bbox)));
+  let cells = 0;
+  for (const t of universe) cells += cellsFilled(t.bbox, index.cellSize);
+  chargeDraw(2, cells);
   for (let i = 0; i < universe.length; i++) index.insert(universe[i]!.bbox, i);
 
   // One reused candidate buffer and a stamp array, so the pair scan allocates NOTHING per
@@ -335,8 +367,22 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
   // repeats without a `Set`, and the sort restores the canonical (index) order the
   // interner's first-registration-wins rule depends on.
   const stamp = new Int32Array(universe.length).fill(-1);
+  const seen = new Map<Tagged, Set<Point>>();
   const candidates: number[] = [];
   const grown: GridBox = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  // A query's walk is charged in eighths, rounded up: `pay` adds reads and charges whatever whole
+  // units the running total has newly reached, so a query pays ceil(reads / 8) in all, every unit of
+  // it before the read that brings it due. Integers throughout (exact below 2^53).
+  let eighths = 0;
+  let paid = 0;
+  const pay = (reads: number): void => {
+    eighths += reads;
+    const due = Math.ceil(eighths / 8) - paid;
+    if (due > 0) {
+      paid += due;
+      chargeDraw(2, due);
+    }
+  };
   for (let i = 0; i < universe.length; i++) {
     const a = universe[i]!;
     candidates.length = 0;
@@ -346,16 +392,34 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     grown.minY = a.bbox.minY - SNAP_MM;
     grown.maxX = a.bbox.maxX + SNAP_MM;
     grown.maxY = a.bbox.maxY + SNAP_MM;
-    index.forEach(grown, (j) => {
-      if (j <= i || stamp[j] === i) return;
-      stamp[j] = i;
-      candidates.push(j);
-    });
+    // The walk, an eighth a read, rounded up per query, each charged before the read it pays for. An
+    // edge's own cells were charged as it was inserted, and its grown box walks at most a ring of cells
+    // more. Past that: every query visits the whole overflow list; an edge on that list walks a range
+    // its insert did not pay for; and a query whose range has more cells than the index has buckets
+    // takes the fallback, whose key reads and bucket visits `forEach` reports to `pay` as it goes.
+    eighths = 0;
+    paid = 0;
+    const fallback = index.takesFallback(grown);
+    if (!fallback && overflows(a.bbox, index.cellSize)) pay(index.rangeCells(grown));
+    pay(index.overflowSize);
+    index.forEach(
+      grown,
+      (j) => {
+        if (j <= i || stamp[j] === i) return;
+        stamp[j] = i;
+        candidates.push(j);
+      },
+      fallback ? pay : undefined,
+    );
     candidates.sort((x, y) => x - y);
     if (work) work.joinerySplitTests += candidates.length;
+    // Each candidate's box test is an eighth of a unit, charged for the list before any is tested, and
+    // each pair whose boxes meet a whole one, before it is intersected and its crossings cut in.
+    chargeDraw(2, (candidates.length + 7) >> 3);
     for (const j of candidates) {
       const b = universe[j]!;
       if (!boxesOverlap(a.bbox, b.bbox)) continue;
+      chargeDraw(2, 1);
       for (const raw of crossPoints(a.edge, b.edge)) {
         // Reject before INTERNING. `crossPoints` answers for the infinite line and the
         // whole circle, so most candidates lie off both edges - and interning is the
@@ -364,8 +428,8 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         // fuse onto an endpoint is inside it.
         if (!inGrownBox(raw, a.bbox) || !inGrownBox(raw, b.bbox)) continue;
         const p = intern.get(raw);
-        addSplit(a, p);
-        addSplit(b, p);
+        addSplit(a, p, seen);
+        addSplit(b, p, seen);
       }
     }
   }

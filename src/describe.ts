@@ -95,6 +95,7 @@ import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
+import { headroomFacts } from "./analyze/headroom.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -177,6 +178,7 @@ export type {
   WindowQuantity,
 } from "./analyze/quantities.js";
 export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
+export type { HeadroomFacts, HeadroomLine, HeadroomOmitted, HeadroomRoom } from "./analyze/headroom.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -244,7 +246,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * Opt-in derived facts, each computed only when named here: `"symmetry"` adds
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
-   * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs}.
+   * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
+   * `"headroom"` adds {@link SceneSummary.headroom}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -262,7 +265,15 @@ export interface DescribeOptions extends AnalyzeOptions {
 export const MAX_WASTE_PCT = 100;
 
 /** Every opt-in fact {@link DescribeOptions.facts} can name — `arch describe --facts` reads this list. */
-export const DESCRIBE_FACTS = ["symmetry", "syntax", "depends", "clearances", "quantities", "stairs"] as const;
+export const DESCRIBE_FACTS = [
+  "symmetry",
+  "syntax",
+  "depends",
+  "clearances",
+  "quantities",
+  "stairs",
+  "headroom",
+] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
 export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
@@ -1263,6 +1274,17 @@ function summarizeResolved(
   if (opts.facts?.includes("stairs")) {
     top.stairs = stairStepFacts(ir);
     for (const l of perLevel ?? []) l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir);
+  }
+  // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
+  // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
+  if (opts.facts?.includes("headroom")) {
+    const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
+    const caps = storeys.map((s, i) => (i + 1 < storeys.length ? ceilingOf(s)?.clearHeight : undefined));
+    const h = headroomFacts(storeys, caps);
+    top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
+    perLevel?.forEach((l, i) => {
+      l.headroom = h[i]!;
+    });
   }
   return {
     ok: true,
