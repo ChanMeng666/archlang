@@ -1,15 +1,7 @@
 import { compile, renderErrorSvg, THEMES } from "archlang";
 import { describe, expect, it } from "vitest";
 import { compile as doorCompile } from "../src/compiler.js";
-import {
-  embedCompileOptions,
-  embedEditHref,
-  embedRenders,
-  hashParam,
-  isEditable,
-  renderDecision,
-} from "../src/embed-params.js";
-import { hasEditFlag, srcFromHash } from "../src/share.js";
+import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "../src/embed-params.js";
 
 // A representative embed hash: the share codec's token first, params after.
 const Z = "#z=q1ZQKUnNzS8qUbJSUEpKLElNUXBKzUvOz1Owys3PSy3SUUjLL1KwUgAA";
@@ -197,15 +189,5 @@ describe("embedRenders (card 3.19: the embed's card arrives after its render)", 
     await expect(r.card()).resolves.toBe("card");
     await expect(r.card()).resolves.toBe("card");
     expect(calls).toBe(2);
-  });
-});
-
-describe("embedEditHref (card EMB.4)", () => {
-  it("opens the playground on the same origin, on the plan's token, in edit mode", async () => {
-    const href = embedEditHref("https://playground.archlang.uk", Z);
-    expect(href).toBe(`https://playground.archlang.uk/${Z}&edit`);
-    const hash = new URL(href).hash;
-    expect(hasEditFlag(hash)).toBe(true);
-    expect(await srcFromHash(hash)).toBe(await srcFromHash(Z));
   });
 });

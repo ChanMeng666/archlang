@@ -12,19 +12,11 @@
  *   theme=<key>   force a named render theme (blueprint | dark | mono | presentation | rendered)
  */
 import { compile } from "./compiler.js";
-import {
-  EMBED_EDIT_TITLE,
-  embedCompileOptions,
-  embedEditHref,
-  embedRenders,
-  hashParam,
-  isEditable,
-  renderDecision,
-} from "./embed-params.js";
+import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "./embed-params.js";
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
-import { encodeSrc, LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
+import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
 // imported verbatim (`?raw`) so it can never drift from examples/one-room.arch.
@@ -43,7 +35,6 @@ const toolbar = document.querySelector<HTMLElement>(".pz-toolbar");
 const editorWrap = document.querySelector<HTMLElement>(".embed-editor")!;
 const textarea = document.getElementById("embedSrc") as HTMLTextAreaElement;
 const errEl = document.getElementById("embedErr")!;
-const brand = document.querySelector<HTMLAnchorElement>(".embed-brand");
 
 const pz = createPanZoom(viewport, stage);
 
@@ -121,25 +112,6 @@ toolbar?.addEventListener("click", (e) => {
   else if (action === "fit") pz.glideFit();
 });
 
-/**
- * Point the brand chip at the playground, opened on `source` in edit mode (card EMB.4): the one
- * "open to edit" way out of someone else's page. The latest call wins; a failed encode leaves the
- * chip as it was (the playground's front page).
- */
-let editLinkAsked = 0;
-async function setEditLink(source: string): Promise<void> {
-  if (!brand) return;
-  const mine = ++editLinkAsked;
-  const token = await encodeSrc(source).catch(() => null);
-  if (token === null || mine !== editLinkAsked) return;
-  brand.href = embedEditHref(location.origin, token);
-  brand.title = EMBED_EDIT_TITLE;
-  brand.setAttribute("aria-label", EMBED_EDIT_TITLE);
-  brand.dataset.edit = "";
-  const word = brand.querySelector<HTMLElement>(".embed-brand-edit");
-  if (word) word.hidden = false;
-}
-
 async function init() {
   const read = await readShared();
   if (read && "refused" in read) {
@@ -174,14 +146,9 @@ async function init() {
     let debounce: ReturnType<typeof setTimeout>;
     textarea.addEventListener("input", () => {
       clearTimeout(debounce);
-      debounce = setTimeout(() => {
-        renderWhenReady(textarea.value, false);
-        if (shared !== null) void setEditLink(textarea.value);
-      }, 200);
+      debounce = setTimeout(() => renderWhenReady(textarea.value, false), 200);
     });
   }
-  // A shared plan's chip opens that plan to edit; the hash-less fallback keeps the front page.
-  if (shared !== null) void setEditLink(source);
   renderWhenReady(source, true);
   requestAnimationFrame(() => pz.fit());
 }

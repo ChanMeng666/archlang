@@ -47,7 +47,12 @@ export function withCredit(plain: HTMLCanvasElement, doc: Document = document): 
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(plain, 0, 0);
   ctx.fillStyle = "#6b6b6b";
-  ctx.font = `${font}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const face = (px: number) => `${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  ctx.font = face(font);
+  // A raster too narrow for the line at this size gets a smaller one, never one cut off at the left.
+  const room = canvas.width - 2 * inset;
+  const wide = ctx.measureText(CREDIT_LINE).width;
+  if (wide > room && room > 0) ctx.font = face(Math.max(1, Math.floor((font * room) / wide)));
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   ctx.fillText(CREDIT_LINE, canvas.width - inset, plain.height + band / 2);
@@ -74,7 +79,20 @@ export interface ImageDialogCtx {
  * are made up front from one raster, so the switch only swaps the preview, and Save writes
  * exactly the image the preview shows.
  */
+let opening = false;
+
 export async function openImageDialog({ svg, level, returnTo }: ImageDialogCtx): Promise<void> {
+  // A second press while the first one's PNGs are still being made does nothing.
+  if (opening) return;
+  opening = true;
+  try {
+    await open({ svg, level, returnTo });
+  } finally {
+    opening = false;
+  }
+}
+
+async function open({ svg, level, returnTo }: ImageDialogCtx): Promise<void> {
   const plain = await svgToCanvas(svg);
   const images = { on: await toPng(withCredit(plain)), off: await toPng(plain) };
   const urls = { on: URL.createObjectURL(images.on), off: URL.createObjectURL(images.off) };
@@ -90,7 +108,11 @@ export async function openImageDialog({ svg, level, returnTo }: ImageDialogCtx):
     `<p class="image-note">${escapeHtml(IMAGE_NOTE)}</p>` +
     `<div class="embed-actions"><button class="embed-copy image-save" type="button">Save PNG</button></div>` +
     `</div>`;
-  for (const old of document.querySelectorAll("dialog.image-dialog")) old.remove();
+  for (const old of document.querySelectorAll<HTMLDialogElement>("dialog.image-dialog")) {
+    // An open one closes, and its close handler revokes its URLs.
+    if (old.open) old.close();
+    else old.remove();
+  }
   document.body.appendChild(dialog);
 
   const preview = dialog.querySelector<HTMLImageElement>(".image-preview")!;

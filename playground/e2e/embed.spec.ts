@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } from "./fixtures.js";
-import { srcFromHash } from "../src/share.js";
 
 /**
  * The chrome-less embed page — the thing third-party blogs `<iframe>` in.
@@ -46,32 +45,6 @@ test.describe("embed page", () => {
     expect(problems.consoleErrors, "console.error output").toEqual([]);
     // The brand mark and favicon are the two assets whose paths were in doubt.
     await expect(page.locator(".embed-brand img")).toBeVisible();
-  });
-
-  // Card EMB.4: the brand chip on a shared plan opens THAT plan in the playground, in edit mode.
-  test("the brand chip opens the shared plan to edit", async ({ page }) => {
-    const hash = await embedHash(SIMPLE_PLAN);
-    await page.goto(`/embed.html${hash}`);
-    await waitForPlan(page);
-    const brand = page.locator(".embed-brand");
-    await expect(brand).toHaveAttribute("data-edit", "");
-    await expect(brand.locator(".embed-brand-edit")).toBeVisible();
-    await expect(brand).toHaveAttribute("target", "_blank");
-    const href = (await brand.getAttribute("href"))!;
-    const url = new URL(href);
-    expect(url.origin).toBe(new URL(page.url()).origin);
-    expect(url.pathname).toBe("/");
-    expect(url.hash).toMatch(/^#z=[A-Za-z0-9_-]+&edit$/);
-    // The page's own compression, read back by the playground's reader: the plan on screen.
-    expect(await srcFromHash(url.hash)).toBe(SIMPLE_PLAN);
-  });
-
-  test("a hash-less embed's brand chip stays the playground's front page", async ({ page }) => {
-    await page.goto("/embed.html");
-    await waitForPlan(page);
-    const brand = page.locator(".embed-brand");
-    await expect(brand).toHaveAttribute("href", "https://playground.archlang.uk");
-    await expect(brand.locator(".embed-brand-edit")).toBeHidden();
   });
 
   // Card PG5a: the embed imports the compiler statically, and the compiler once imported the

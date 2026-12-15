@@ -120,17 +120,3 @@ export function embedRenders<T>(load: () => Promise<T>): EmbedRenders<T> {
       })),
   };
 }
-
-/** The brand chip's words when it opens the plan on screen (card EMB.4). */
-export const EMBED_EDIT_TITLE = "Open this plan in the ArchLang playground to edit it";
-
-/**
- * Where the embed's brand chip goes when the embed shows a shared plan: the playground on the same
- * origin, opened on THAT plan in edit mode (`#z=<token>&edit`, the flag `arch link` mints), so a
- * reader of someone else's page can take the drawing and change it. `token` is the share codec's
- * `#z=…` (or legacy `#src=…`) for the source on screen; the embed's own params (`editable`,
- * `theme`) are not carried, since the playground reads neither.
- */
-export function embedEditHref(origin: string, token: string): string {
-  return `${origin}/${token}&edit`;
-}

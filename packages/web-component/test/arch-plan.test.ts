@@ -221,6 +221,10 @@ describe("<arch-plan>", () => {
     const drawing = root.querySelector(".plan")!.innerHTML;
     expect(root.querySelector("[part=credit]")).toBeNull();
     expect(plain).not.toContain("Drawn with ArchLang");
+    // The style without `credit` is the element's base style alone: no credit rule rides along.
+    const style = root.querySelector("style")!.textContent!;
+    expect(style).not.toContain(".credit");
+    expect(style.startsWith(":host{display:block;color-scheme:only light}")).toBe(true);
 
     el.setAttribute("credit", "");
     await el.updateComplete;
@@ -228,6 +232,7 @@ describe("<arch-plan>", () => {
     expect(credit?.textContent).toBe("Drawn with ArchLang");
     expect(credit?.getAttribute("href")).toBe("https://archlang.uk");
     expect(credit?.getAttribute("rel")).toBe("noopener");
+    expect(root.querySelector("style")!.textContent).toContain(".credit{");
     expect(root.querySelector(".plan")!.innerHTML, "the drawing itself is untouched").toBe(drawing);
 
     el.removeAttribute("credit");

@@ -68,8 +68,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   its source (via `compile(..., { annotate: true })` → `data-span`), and **hover a room**
   for an area/size tooltip (geometric hit-test against `describe()` bboxes).
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
-  chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash. On a shared
-  plan the embed's ArchLang chip reads "Edit" and opens that plan here in edit mode (card EMB.4).
+  chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
   `localStorage`; a **compressed permalink** (`#z=` deflate-raw, still reads legacy `#src=`), and
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
