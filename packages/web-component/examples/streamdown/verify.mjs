@@ -48,9 +48,13 @@ if (ARCH.size < 2) throw new Error(`manifest: expected the element and compiler 
 const archRequested = (assets) => assets.filter((f) => ARCH.has(f));
 
 function serve(mode, port) {
-  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", mode, "--port", String(port), "--strictPort"], {
-    stdio: "pipe",
-  });
+  const child = spawn(
+    process.execPath,
+    ["node_modules/vite/bin/vite.js", mode, "--port", String(port), "--strictPort"],
+    {
+      stdio: "pipe",
+    },
+  );
   const up = new Promise((resolve, reject) => {
     child.stdout.on("data", (d) => String(d).includes(String(port)) && resolve());
     child.on("exit", (c) => reject(new Error(`vite ${mode} exited ${c}`)));
@@ -167,7 +171,11 @@ try {
     const pocheFills = await page.$$eval("arch-plan", (els) =>
       els.map((el) => el.shadowRoot.querySelector("#poche")?.outerHTML.toLowerCase().includes("#7a1414") ?? null),
     );
-    check("isolation: each plan keeps its own hatch", pocheFills[0] === false && pocheFills[1] === true, JSON.stringify(pocheFills));
+    check(
+      "isolation: each plan keeps its own hatch",
+      pocheFills[0] === false && pocheFills[1] === true,
+      JSON.stringify(pocheFills),
+    );
 
     // Each block's actions act on its own plan.
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -268,7 +276,8 @@ try {
     await page.waitForTimeout(300);
     check(
       "sandboxed copy: says so and shows the source to select",
-      (await block.locator(".arch-notice").innerText()).includes("blocked") && (await block.locator(".arch-source").isVisible()),
+      (await block.locator(".arch-notice").innerText()).includes("blocked") &&
+        (await block.locator(".arch-source").isVisible()),
     );
     await block.getByRole("button", { name: "Download SVG" }).click();
     await page.waitForTimeout(1500);
@@ -280,7 +289,10 @@ try {
     );
     await block.getByRole("button", { name: "Copy SVG" }).click();
     await page.waitForTimeout(300);
-    check("sandboxed Copy SVG: says it is blocked too", (await block.locator(".arch-notice").innerText()).includes("blocked"));
+    check(
+      "sandboxed Copy SVG: says it is blocked too",
+      (await block.locator(".arch-notice").innerText()).includes("blocked"),
+    );
     await block.getByRole("button", { name: "Full screen" }).click();
     await page.waitForTimeout(300);
     check(
