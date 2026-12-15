@@ -1,3 +1,6 @@
+/**
+ * The package entry: both plugins and the renderer they share, for a caller that wants them all.
+ */
 export { archMarkdownIt } from "./markdown-it.js";
 export type { ArchMarkdownItOptions, MarkdownItFenceContext, MarkdownItLike, MarkdownItToken } from "./markdown-it.js";
 export { remarkArch } from "./remark.js";

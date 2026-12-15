@@ -112,6 +112,15 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `ownership.ts` | Per-wall ownership (H1): the region of the joined wall solid each wall owns, from the core's one joinery. `joinWallSet(walls, groups, { faceOf, faces })` partitions every group's fill by face; with one face per wall the partition IS the… | none |
 
+## `packages/markdown/src/`
+
+| Module | Summary | Budget |
+| --- | --- | --- |
+| `index.ts` | The package entry: both plugins and the renderer they share, for a caller that wants them all. | none |
+| `markdown-it.ts` | markdown-it plugin (VitePress and any markdown-it site): each ```arch fence becomes a drawing. | none |
+| `remark.ts` | remark plugin (Astro, Docusaurus, any unified pipeline): each ```arch code node becomes a drawing. | none |
+| `render.ts` | The one renderer both plugins share: an ```arch fence's source in, an HTML string out. | none |
+
 ## `packages/mcp-worker/src/`
 
 | Module | Summary | Budget |

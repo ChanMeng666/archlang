@@ -319,7 +319,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src`, `src/cli`, `test`, `tools` |
+| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/markdown`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src`, `src/cli`, `test`, `tools` |
 
 ## `src/datum.ts`
 
