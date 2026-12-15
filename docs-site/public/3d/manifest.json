@@ -1683,7 +1683,7 @@
       "name": "kit-of-parts",
       "source": {
         "path": "examples/showcase/kit-of-parts.arch",
-        "sha256": "cc8b6ca64b7f0c53bc853f571cf199d2600b50b82a2c3190ba7239a9cde9988c",
+        "sha256": "3d6db1e60bc564fb59496987e45e259a048c3251c368bd511465b86e7fb973d9",
         "imports": [
           {
             "path": "lib/bathrooms.arch",
@@ -1708,7 +1708,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "2708ba03a29647456b4433d7cd3b3594c21a4b94288a5c562ae96b9ba9f385be",
+          "frameSha256": "78a81f8a49bc81c9dca0beb980fcb2f25f3ca1c7c87c816d42259ca9ca6b740d",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1718,8 +1718,8 @@
         }
       ],
       "glb": {
-        "sha256": "ffe064fbbba58adcfca7e76582814d9d647b2d53920a4855516b0d50960d0382",
-        "contentSha256": "bfb24221257773f9f99b2e6c1f45520af034378ddd68ad78bf3fd42f9850a774",
+        "sha256": "aa8deef3cfca1d438bab77d865cf3e66d818f001ffce798be5428c50927a2230",
+        "contentSha256": "39b73dad4c293e50f5bfbe5c1d330ce45d4668ea2f4ea80cb0619b342f195fc3",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1728,37 +1728,37 @@
       },
       "plan": {
         "width": 1600,
-        "height": 1116,
+        "height": 1120,
         "level": 3,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "0afb0c61ac83e182ae2907d5e9aacdda42aec6839b4d63c748009d181f04f761",
-        "pixelsSha256": "c43bd2f85ed670c6994b3e7a6241a5ca2c4e0961497e7d394dc173cc7225b7d6"
+        "sha256": "7da4b7274f6a841a3bee05f1bf0f7c9e0d72b4c23e2d35c804848108aeee6bd3",
+        "pixelsSha256": "6009ee3221dd62ad1c21a3f02218dc231f9d9e2dfee4ae09330556d372894398"
       },
       "files": [
         {
           "path": "kit-of-parts.poster.webp",
-          "bytes": 61368,
+          "bytes": 58948,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.poster.png",
-          "bytes": 217204,
+          "bytes": 213657,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.glb",
-          "bytes": 504724,
+          "bytes": 499724,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.plan.png",
-          "bytes": 1237956,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 1288542,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },

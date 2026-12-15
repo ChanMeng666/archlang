@@ -56,7 +56,8 @@ const BASELINE: [string, string][] = [
   ["889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4", "examples/courtyard-house.arch"],
   ["18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c", "examples/furnished-flat.arch"],
   ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
-  ["d8193e1c037103a715c35cb7aaacd975b34f90425c7a5dacad6198c0788fc411", "examples/garden-house.arch"],
+  // RM9.133: balcony moved onto the wall band; rail derives 3 sides (was d8193e1c)
+  ["33a5bb25d53b9a102c4153c3eb72e15ab2d2ac9a0a371cfa5c435aa66dcbca01", "examples/garden-house.arch"],
   ["0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507", "examples/garden-loft.arch"],
   ["5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112", "examples/hexagon-pavilion.arch"],
   ["bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc", "examples/hillside-villa.arch"],
