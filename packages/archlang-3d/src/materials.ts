@@ -318,6 +318,13 @@ export const FENCE_PALETTE: Readonly<Record<RFence["style"], SlotMaterial>> = {
 };
 
 /**
+ * A balcony's railing's material (backlog VA.2): the post-and-rail fence's entry whole, its colour
+ * and its roughness (`FENCE_PALETTE.post`; the core draws the railing in line ink only). Ledgered
+ * `outdoor-rail-colour-default`; the GLB writes it as `fence:balcony`.
+ */
+export const BALCONY_RAIL_PALETTE: SlotMaterial = FENCE_PALETTE.post;
+
+/**
  * The ground plane the replay draws round the building (card RM8.3): in the viewer only, never in
  * the Mesh3D or the GLB, which hold only what the plan's elements build. Its top is the lowest
  * storey's floor level (its slab's top), so a garden's surfaces lie flush in it; it reaches

@@ -38,6 +38,7 @@ export {
 } from "./mesh/t0.js";
 export type { Part, SectionShape } from "./mesh/t0.js";
 export {
+  BALCONY_RAIL_PALETTE,
   FENCE_PALETTE,
   FINISH_PALETTE,
   FLOOR_FINISH_RULES,
@@ -66,6 +67,11 @@ export {
 } from "./materials.js";
 export type { FloorFinish, GroundTint, KindMaterial, MaterialSlot, SlotMaterial } from "./materials.js";
 export {
+  BALCONY_RAIL_HEIGHT_MM,
+  BALCONY_RAIL_PROFILE,
+  balconyRailPieces,
+  CORE_RAIL_PITCH_MM,
+  CORE_RAIL_POSTS,
   CORE_POST_PITCH_MM,
   CORE_POSTS_PER_RUN,
   corePostCount,

@@ -60,6 +60,7 @@
  * ledger says so.
  */
 import {
+  BALCONY_RAIL_PALETTE,
   floorFinish,
   GROUND_PLANE,
   GROUND_WASH,
@@ -85,10 +86,14 @@ import { storeyTrim, type TrimInput } from "./openings.js";
 import { stairDetail } from "./stair.js";
 import {
   CORE_POST_PITCH_MM,
+  BALCONY_RAIL_HEIGHT_MM,
+  BALCONY_RAIL_PROFILE,
+  CORE_RAIL_PITCH_MM,
   FENCE_HEIGHT_MM,
   FENCE_PROFILES,
   type FenceProfile,
   fenceColour,
+  balconyRailPieces,
   fencePieces,
   OUTDOOR_MM,
   outdoorColour,
@@ -1218,22 +1223,62 @@ function levelNodes(
         rule: tintOf(o.surface) ? colour.rule : "outdoor-surface-unknown",
       });
     }
-    if (o.rail?.length) {
-      ledger.push({
-        kind: "outdoor",
-        id: o.id,
-        field: "rail",
-        value: "omitted",
-        provenance: "default",
-        rule: "outdoor-rail-omitted",
-      });
-    }
     node("outdoor", o.id, i, [prism(o.polygon, e - OUTDOOR_MM * MM + lift, e + lift)], {
       surface: o.surface,
       colour: colour.srgb,
       thickness_mm: OUTDOOR_MM,
       ...(lift > 0 ? { lift_mm: lift / MM } : {}),
     });
+    // The railing the core draws round a balcony (its `rail` sides) stands on the slab's top
+    // (backlog VA.2).
+    const rail = o.rail?.length ? balconyRailPieces(o.polygon, o.rail) : [];
+    if (rail.length > 0) {
+      if (!defaulted.has("outdoor:rail")) {
+        defaulted.add("outdoor:rail");
+        ledger.push(
+          {
+            kind: "outdoor",
+            field: "rail_height_mm",
+            value: BALCONY_RAIL_HEIGHT_MM,
+            provenance: "default",
+            rule: "outdoor-rail-height-default",
+          },
+          {
+            kind: "outdoor",
+            field: "rail_profile",
+            value: {
+              post_mm: BALCONY_RAIL_PROFILE.post,
+              post_pitch_mm: CORE_RAIL_PITCH_MM,
+              rails_mm: BALCONY_RAIL_PROFILE.rails.map((r) => [...r]),
+              ...(BALCONY_RAIL_PROFILE.pickets ? { pickets_mm: [...BALCONY_RAIL_PROFILE.pickets] } : {}),
+            },
+            provenance: "default",
+            rule: "outdoor-rail-profile-default",
+          },
+          {
+            kind: "outdoor",
+            field: "rail_colour",
+            value: BALCONY_RAIL_PALETTE.srgb,
+            provenance: "default",
+            rule: "outdoor-rail-colour-default",
+          },
+        );
+      }
+      // A fence-kind node (edgeless, raised with the walls, as a fence is), keyed to its balcony.
+      node(
+        "fence",
+        o.id,
+        i,
+        rail.map((p) => prism(p.poly, e + lift + p.z[0] * MM, e + lift + p.z[1] * MM)),
+        {
+          style: "balcony",
+          colour: BALCONY_RAIL_PALETTE.srgb,
+          height_mm: BALCONY_RAIL_HEIGHT_MM,
+          sides: (o.rail ?? []).join(" "),
+        },
+        "rail",
+      );
+    }
   });
   lv.fences.forEach((f, i) => {
     const known = f.style in FENCE_PROFILES;

@@ -9,10 +9,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "@chanmeng666/archlang";
+import { compile, makeVirtualWorld } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import {
   adaptPlan,
+  BALCONY_RAIL_HEIGHT_MM,
+  BALCONY_RAIL_PALETTE,
+  BALCONY_RAIL_PROFILE,
+  balconyRailPieces,
   buildMesh,
   type Fence,
   FENCE_HEIGHT_MM,
@@ -27,13 +31,14 @@ import {
   type Mesh3D,
   type MeshNode,
   OUTDOOR_MM,
+  type Polygon,
   PHASE,
   stateAt,
   timeline,
   viewMesh,
 } from "../src/index.js";
 import { bodyMaterialName, glbJson, openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
-import { EXAMPLES_LIST, WORLD } from "./corpus.js";
+import { EXAMPLE_FILES, EXAMPLES_LIST, WORLD } from "./corpus.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "outdoor");
 const FIXTURES = readdirSync(DIR)
@@ -380,9 +385,180 @@ describe("overlaps, edges and the ledger", () => {
     expect(mesh.assumptions.some((a) => a.rule === "shell-degenerate-or-touching-hole")).toBe(false);
   });
 
-  it("says a balcony's railing is not built", () => {
+  it("builds a balcony's railing on its railed sides, 1100 mm over the slab, one post per shared corner", () => {
+    const { scene, mesh } = built(fixture("ground-balcony"));
+    const slab = mesh.nodes.find((n) => n.key === "L1/outdoor:g") as MeshNode;
+    const rail = mesh.nodes.find((n) => n.key === "L1/fence:g:rail") as MeshNode;
+    expect(rail).toBeDefined();
+    expect(rail.stage).toBe("walls");
+    // the slab's top is the railing's foot
+    expect([Math.min(...ys(rail)), Math.max(...ys(rail))]).toEqual([
+      Math.max(...ys(slab)),
+      Math.max(...ys(slab)) + 1_100_000,
+    ]);
+    // left is against the wall, so top, right and bottom are railed (the core's derivation)
+    const o = scene.levels[0]?.outdoor.find((x) => x.id === "g");
+    expect([...(o?.rail ?? [])].sort()).toEqual(["bottom", "right", "top"]);
+    expect(String(rail.extras.sides).split(" ").sort()).toEqual(["bottom", "right", "top"]);
+    // posts: the 1500 and 2000 mm sides take 2 divisions each (the core counts round(side / 1200 mm),
+    // at least 2, on the whole side), 3 + 3 + 3 posts less the two corners the sides share
+    const pieces = balconyRailPieces(o?.polygon as Polygon, o?.rail ?? []);
+    expect(pieces.filter((p) => p.z[0] === 0 && p.z[1] === BALCONY_RAIL_HEIGHT_MM)).toHaveLength(7);
+    // Each side where it belongs: the slab spans x 4000…5500 mm, the wall on its left (x 4000). The
+    // railing reaches the open side, which takes its three posts half a post inside it; the wall side
+    // has only the two corner posts the top and bottom sides end on.
+    const half = BALCONY_RAIL_PROFILE.post / 2;
+    const postX = rail.shells
+      .filter((s) => {
+        const h = s.positions.filter((_, k) => k % 3 === 1);
+        return Math.max(...h) - Math.min(...h) === BALCONY_RAIL_HEIGHT_MM * 1000;
+      })
+      .map((s) => {
+        const x = s.positions.filter((_, k) => k % 3 === 0);
+        return (Math.min(...x) + Math.max(...x)) / 2000;
+      });
+    expect(Math.max(...rail.shells.flatMap((s) => s.positions.filter((_, k) => k % 3 === 0)))).toBe(5_500_000);
+    expect(postX.filter((x) => x === 5500 - half)).toHaveLength(3);
+    expect(postX.filter((x) => x === 4000 + half)).toHaveLength(2);
+    // balusters leave less than 100 mm between them
+    const [w, , pitch] = BALCONY_RAIL_PROFILE.pickets as readonly [number, number, number];
+    expect(pitch - w).toBeLessThan(100);
+    const rules = mesh.assumptions.map((a) => a.rule);
+    expect(rules).toContain("outdoor-rail-height-default");
+    expect(rules).toContain("outdoor-rail-profile-default");
+    expect(rules).not.toContain("outdoor-rail-omitted");
+  });
+
+  it("colours a balcony's railing in the post-and-rail fence's material, whole, and ledgers it", async () => {
     const { mesh } = built(fixture("ground-balcony"));
-    expect(mesh.assumptions.filter((a) => a.rule === "outdoor-rail-omitted").map((a) => a.id)).toEqual(["g"]);
+    const rail = mesh.nodes.find((n) => n.key === "L1/fence:g:rail") as MeshNode;
+    expect(BALCONY_RAIL_PALETTE).toEqual(FENCE_PALETTE.post);
+    expect(rail.extras.colour).toBe(FENCE_PALETTE.post.srgb);
+    expect(mesh.assumptions).toContainEqual({
+      kind: "outdoor",
+      field: "rail_colour",
+      value: FENCE_PALETTE.post.srgb,
+      provenance: "default",
+      rule: "outdoor-rail-colour-default",
+    });
+    expect(bodyMaterialName(rail)).toBe("fence:balcony");
+    const json = JSON.parse(glbJson(await writeGlb(mesh))) as {
+      materials: Array<{
+        name: string;
+        pbrMetallicRoughness?: { baseColorFactor?: number[]; roughnessFactor?: number };
+      }>;
+    };
+    const mat = json.materials.find((m) => m.name === "fence:balcony");
+    expect(mat?.pbrMetallicRoughness?.baseColorFactor).toEqual([...linearRgb(FENCE_PALETTE.post.srgb), 1]);
+    expect(mat?.pbrMetallicRoughness?.roughnessFactor).toBe(FENCE_PALETTE.post.roughness);
+  });
+
+  it("stands a balcony post within half a post of every post tick the core draws, across the corpus", () => {
+    // The showcase plans import `lib/…` from their own folder.
+    const showcase = makeVirtualWorld(
+      Object.fromEntries(
+        Object.entries(EXAMPLE_FILES)
+          .filter(([k]) => k.startsWith("showcase/"))
+          .map(([k, v]) => [k.slice("showcase/".length), v]),
+      ),
+    );
+    const plans = [
+      ...Object.entries(EXAMPLE_FILES).filter(
+        ([k, s]) => !k.includes("lib/") && /\boutdoor\b[^\n]*\bbalcony\b/.test(s),
+      ),
+      ["ground-balcony", fixture("ground-balcony")] as const,
+    ];
+    expect(plans.length).toBeGreaterThanOrEqual(5);
+    type P = readonly [number, number];
+    let sides = 0;
+    for (const [name, src] of plans) {
+      const world = name.startsWith("showcase/") ? showcase : WORLD;
+      const c = compile(src, { world });
+      const r = adaptPlan(src, { world });
+      if (!r.ok) throw new Error(`${name} refused: ${r.refusal.code}`);
+      const mesh = buildMesh(r.scene);
+      r.scene.levels.forEach((lv, i) => {
+        const drawn = c.pages?.[i]?.scene ?? c.scene;
+        for (const o of lv.outdoor) {
+          if (!o.rail?.length) continue;
+          const rail = mesh.nodes.find((n) => n.key === `L${lv.level}/fence:${o.id}:rail`) as MeshNode;
+          const slab = mesh.nodes.find((n) => n.key === `L${lv.level}/outdoor:${o.id}`) as MeshNode;
+          const foot = Math.max(...ys(slab));
+          const xs = o.polygon.outer.map((p) => p[0] / 1000);
+          const zs = o.polygon.outer.map((p) => p[1] / 1000);
+          const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+          for (const side of o.rail) {
+            sides++;
+            // The side in the core's page order (`edgeEndpoints`), its outward normal, and the
+            // length of the sides across it (whose outer lines start on it).
+            const edges: Record<string, { a: P; b: P; n: P; across: number }> = {
+              top: { a: [x0, y0], b: [x1, y0], n: [0, -1], across: y1 - y0 },
+              bottom: { a: [x0, y1], b: [x1, y1], n: [0, 1], across: y1 - y0 },
+              left: { a: [x0, y0], b: [x0, y1], n: [-1, 0], across: x1 - x0 },
+              right: { a: [x1, y0], b: [x1, y1], n: [1, 0], across: x1 - x0 },
+            };
+            const { a, b, n, across } = edges[side] as { a: P; b: P; n: P; across: number };
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const u: P = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+            const along = (p: P): number => (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1];
+            const inward = (p: P): number => -((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]);
+            // A post tick (`railRun`): a thin balcony line from a point on the side straight inward,
+            // at most an eighth of the side long (a neighbouring side's outer line is the whole side across).
+            const ticks = (drawn?.nodes ?? [])
+              .flatMap((nd) =>
+                nd.layerName === "A-FLOR-BALC" && nd.lineWeight === "extraThin" && nd.prim.t === "line"
+                  ? [[[nd.prim.a.x, nd.prim.a.y] as P, [nd.prim.b.x, nd.prim.b.y] as P] as const]
+                  : [],
+              )
+              .filter(([p, q]) => {
+                const t = along(p);
+                const d = inward(q) - inward(p);
+                return (
+                  Math.abs(inward(p)) < 1e-6 &&
+                  t > -1e-6 &&
+                  t < len + 1e-6 &&
+                  Math.abs(along(q) - t) < 1e-6 &&
+                  d > 0 &&
+                  d <= len / 8 + 1e-6 &&
+                  Math.abs(d - across) > 1e-6
+                );
+              })
+              .map(([p]) => along(p))
+              .sort((p, q) => p - q);
+            // The 3D posts on the side: the railing's full-height pieces half a post inside it.
+            const posts = rail.shells
+              .filter((s) => {
+                const h = s.positions.filter((_, k) => k % 3 === 1);
+                return Math.min(...h) === foot && Math.max(...h) === foot + BALCONY_RAIL_HEIGHT_MM * 1000;
+              })
+              .map((s) => {
+                const px = s.positions.filter((_, k) => k % 3 === 0);
+                const pz = s.positions.filter((_, k) => k % 3 === 2);
+                return [(Math.min(...px) + Math.max(...px)) / 2000, (Math.min(...pz) + Math.max(...pz)) / 2000] as P;
+              })
+              .filter((p) => Math.abs(inward(p) - BALCONY_RAIL_PROFILE.post / 2) < 0.01)
+              .map(along)
+              .filter((t) => t > -0.01 && t < len + 0.01)
+              .sort((p, q) => p - q);
+            const where = `${name} L${lv.level} ${o.id} ${side}`;
+            expect(ticks.length, where).toBeGreaterThanOrEqual(3);
+            expect(posts.length, where).toBe(ticks.length);
+            for (const [k, t] of ticks.entries())
+              expect(Math.abs((posts[k] as number) - t), `${where} tick ${k}`).toBeLessThanOrEqual(
+                BALCONY_RAIL_PROFILE.post / 2 + 1e-3,
+              );
+          }
+        }
+      });
+    }
+    expect(sides).toBeGreaterThanOrEqual(15);
+  });
+
+  it("builds no railing where the balcony says `rail none`", () => {
+    const src = fixture("ground-balcony").replace("size 1500x2000", "size 1500x2000 rail none");
+    const { mesh } = built(src);
+    expect(mesh.nodes.some((n) => n.key === "L1/fence:g:rail")).toBe(false);
+    expect(mesh.assumptions.some((a) => a.rule === "outdoor-rail-height-default")).toBe(false);
   });
 
   it("a plan with no outdoor surface or fence: no site node, no site row, and the ground row", () => {

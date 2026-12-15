@@ -32,6 +32,7 @@
 import { Document, Logger, WebIO } from "@gltf-transform/core";
 import { version } from "../../package.json";
 import {
+  BALCONY_RAIL_PALETTE,
   FENCE_PALETTE,
   FINISH_PALETTE,
   FLOOR_FINISHES,
@@ -81,7 +82,9 @@ function bodyMaterial(name: string, n: MeshNode): SlotMaterial {
   if (n.kind === "outdoor" || n.kind === "fence") {
     const own =
       n.kind === "fence"
-        ? FENCE_PALETTE[String(n.extras.style) as keyof typeof FENCE_PALETTE]
+        ? n.extras.style === "balcony"
+          ? BALCONY_RAIL_PALETTE
+          : FENCE_PALETTE[String(n.extras.style) as keyof typeof FENCE_PALETTE]
         : GROUND_SPLITS[String(n.extras.surface) as keyof typeof GROUND_SPLITS];
     const tint = GROUND_TINT[String(n.extras.surface) as keyof typeof GROUND_TINT] ?? "paving";
     const roughness = own?.roughness ?? (n.kind === "fence" ? FENCE_PALETTE.picket.roughness : GROUND_ROUGHNESS[tint]);

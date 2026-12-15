@@ -1035,10 +1035,10 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "4b8c1faf23479c11ed114a6ebcd5441da3db01716a7eabb90ac5936c5579903c",
+          "frameSha256": "39e2b7f7a42af6683fb7a9057c69f261e9df1e70b7361e5bcd7fd0c5497b43d8",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
             "chromium": "156.0.8078.4"
           }
@@ -1053,8 +1053,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "c134b2d89be355d839ce9eb8bc44a19cda176ebb80e71df395d1113e3141db68",
-        "contentSha256": "15adb74def0c5768c85cca581424cba972f4ab5967249665e7bfa2525fb5445d",
+        "sha256": "38278ab1248901c5be451220402582344a526fbbf30c219da23932c55876b4cc",
+        "contentSha256": "49f9dc20766a3cd0cc8c54ebf03ffdefa86c462ea43a2469c19b5dc08d5be59a",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1073,27 +1073,27 @@
       "files": [
         {
           "path": "city-apartment.poster.webp",
-          "bytes": 62440,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 80444,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "city-apartment.poster.png",
-          "bytes": 243498,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 282290,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "city-apartment.replay.mp4",
-          "bytes": 759066,
-          "archlang": "1.72.1",
-          "archlang3d": "0.11.1"
+          "bytes": 854204,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "city-apartment.glb",
-          "bytes": 542288,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 567172,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "city-apartment.plan.png",
@@ -1557,7 +1557,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "4ae1790d36c106c3e0151709c99356887fca98a790ac2dfe529a312d53392a53",
+          "frameSha256": "0d7bd8ca639dff47ab1081f31f1829d7307d3374c64855bb11397bde5e60b71c",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1567,8 +1567,8 @@
         }
       ],
       "glb": {
-        "sha256": "672cb0ef48d6f9396c1507f108f83db9afc3e9fa1cb8a0d8b1e97665ac790d7b",
-        "contentSha256": "7932543a64d19ef9f303bd08dcc0b091b7f3e475d49a492d7e8d943d18bb4128",
+        "sha256": "6b8c797037cbee232db6f8059e872fe952a7c67dbf36e8063cb2d87dd8556d6f",
+        "contentSha256": "2134329372df620500c68e049ffb8720ab346a50412dfd33187d6188c3ecf267",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1587,21 +1587,21 @@
       "files": [
         {
           "path": "renovation.poster.webp",
-          "bytes": 57618,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 65854,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "renovation.poster.png",
-          "bytes": 217586,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 233736,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "renovation.glb",
-          "bytes": 401384,
-          "archlang": "1.72.0",
-          "archlang3d": "0.11.1"
+          "bytes": 413368,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "renovation.plan.png",
@@ -1708,7 +1708,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "83324806c3d8894e74903b546297900204363afe9de9445739cf91143fccdc61",
+          "frameSha256": "2708ba03a29647456b4433d7cd3b3594c21a4b94288a5c562ae96b9ba9f385be",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1718,8 +1718,8 @@
         }
       ],
       "glb": {
-        "sha256": "c1cc2300690ea4aa5a65108bc9972b8fa48afa0cd6807b9d2dfb882ea3a8cd93",
-        "contentSha256": "5a43d18c76e964f2450f6b573bd04566041cc0ae4d9a2d226c0dfdafb7a646e3",
+        "sha256": "ffe064fbbba58adcfca7e76582814d9d647b2d53920a4855516b0d50960d0382",
+        "contentSha256": "bfb24221257773f9f99b2e6c1f45520af034378ddd68ad78bf3fd42f9850a774",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1738,21 +1738,21 @@
       "files": [
         {
           "path": "kit-of-parts.poster.webp",
-          "bytes": 57068,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 61368,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.poster.png",
-          "bytes": 207087,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 217204,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.glb",
-          "bytes": 487692,
-          "archlang": "1.71.1",
-          "archlang3d": "0.11.1"
+          "bytes": 504724,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "kit-of-parts.plan.png",
