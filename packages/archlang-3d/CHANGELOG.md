@@ -8,6 +8,13 @@
   storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
   digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now
   accepts the minus sign, and a test builds a plan with `level -1`.
+- A slab with voids in a row on a non-rectangular outline is now closed. earcut may run one cap
+  edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
+  edge from the first to the third over the middle one's side, so `build` refused the plan with
+  `E3D_VERIFY_FAILED V-GEO-02: … 12 open edges` once the house got an annex (a rectangular outline
+  is cut exactly and never reaches earcut). `prism` now splits every triangle at a vertex on its
+  edge, which fixes any shell whose cap earcut cut across a vertex on its outline or a hole the
+  same way; no vertex is added and no digest moves. A test builds the case.
 
 ## [0.12.0] - 2026-12-13
 
