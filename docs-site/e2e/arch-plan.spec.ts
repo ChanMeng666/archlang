@@ -36,6 +36,11 @@ async function expectDemo(page: Page): Promise<void> {
   await expect(page.locator("#inline .plan > svg title")).toHaveText("Garden studio");
   await expect(page.locator("#broken pre")).toHaveText(BROKEN_PRE);
   await expect(page.locator("#broken svg")).toHaveCount(0);
+  // Card EMB.4: `credit` is opt-in; the demo's elements carry none, so none draws a credit.
+  const credits = await page.evaluate(() =>
+    [...document.querySelectorAll("arch-plan")].map((el) => el.shadowRoot?.querySelector("[part=credit]") ?? null),
+  );
+  expect(credits, "no credit without the attribute").toEqual([null, null, null]);
 }
 
 test.describe("the <arch-plan> element", () => {

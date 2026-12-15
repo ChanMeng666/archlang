@@ -29,7 +29,8 @@ export interface CreditBand {
 
 /**
  * The band's size for a raster `width` px wide: about 3.5 % of the width, held between 24 and 64
- * px, so it stays one quiet line on a phone-sized raster and on the 4000 px largest one alike.
+ * px, so it stays one quiet line on a phone-sized raster and on the largest (MAX_RASTER_EDGE wide)
+ * alike. The credited image is therefore up to 64 px taller than the plain raster's longest edge.
  */
 export function creditBand(width: number): CreditBand {
   const band = Math.round(Math.min(64, Math.max(24, width * 0.035)));
@@ -74,13 +75,14 @@ export interface ImageDialogCtx {
   returnTo: HTMLElement | null;
 }
 
+/** A press is making its PNGs. */
+let opening = false;
+
 /**
  * Open the dialog: the preview with the credit on, a switch to turn it off, and Save. Both PNGs
  * are made up front from one raster, so the switch only swaps the preview, and Save writes
  * exactly the image the preview shows.
  */
-let opening = false;
-
 export async function openImageDialog({ svg, level, returnTo }: ImageDialogCtx): Promise<void> {
   // A second press while the first one's PNGs are still being made does nothing.
   if (opening) return;

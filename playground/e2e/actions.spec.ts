@@ -647,13 +647,14 @@ test.describe("downloads", () => {
     await credit.uncheck();
     await expect(preview).toHaveAttribute("data-credit", "off");
     await expect.poll(async () => (await size())[1]).toBeLessThan(withCredit);
-    expect((await size())[0]).toBe(w);
+    const [plainW, plainH] = await size();
+    expect(plainW).toBe(w);
 
     const [download] = await Promise.all([page.waitForEvent("download"), dialog.locator(".image-save").click()]);
     expect(download.suggestedFilename()).toBe("floorplan.png");
     const bytes = await payload(download);
     expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG magic
-    expect(bytes.readUInt32BE(20), "saved without the credit band: the plain raster's height").toBe((await size())[1]);
+    expect(bytes.readUInt32BE(20), "saved without the credit band: the plain raster's height").toBe(plainH);
     await expect(dialog).toHaveCount(0);
   });
 
