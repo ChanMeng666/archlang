@@ -18,11 +18,13 @@ import {
   FENCE_PALETTE,
   linearRgb,
   type MeshNode,
+  prism,
   type Pt,
   validateScene3D,
   voidRailPieces,
 } from "../src/index.js";
 import { FLOOR_FINISH_MM } from "../src/mesh/build.js";
+import { extentInBox } from "../src/mesh/outdoor.js";
 import { bodyMaterialName, glbJson, openEdges, signedVolume, writeGlb } from "../src/node.js";
 import { EXAMPLE_FILES, WORLD } from "./corpus.js";
 
@@ -143,7 +145,7 @@ describe("void railings (card RM9.134)", () => {
       expect(bodyMaterialName(n)).toBe("fence:void");
     }
     expect(mesh.nodes.find((n) => n.key === "L2/fence:v_stair:rail")?.extras.edges).toBe("1 2 3");
-    const rows = mesh.assumptions.filter((a) => a.kind === "void");
+    const rows = mesh.assumptions.filter((a) => a.kind === "void" && a.rule.endsWith("-default"));
     expect(rows).toEqual([
       {
         kind: "void",
@@ -172,6 +174,15 @@ describe("void railings (card RM9.134)", () => {
         rule: "void-rail-colour-default",
       },
     ]);
+    // The stair's balustrade climbs into the railing's room along edge 3 (flight 2's open side) toward
+    // its head: that stretch is left to the stair, and said so (card RM9.134, fix round 1).
+    const trimmed = mesh.assumptions.filter((a) => a.rule === "void-rail-trimmed-at-stair");
+    expect(trimmed.map((a) => [a.id, a.field, a.provenance])).toEqual([["v_stair", "rail_trimmed(3)", "derived"]]);
+    const stretch = trimmed[0]?.value as { stair: string; from_mm: number; to_mm: number };
+    expect(stretch.stair).toBe("st");
+    expect(stretch.to_mm).toBeGreaterThanOrEqual(1700);
+    expect(stretch.from_mm).toBeGreaterThan(0);
+    expect(stretch.from_mm).toBeLessThan(1700);
     const json = JSON.parse(glbJson(await writeGlb(mesh))) as {
       materials: Array<{
         name: string;
@@ -229,6 +240,104 @@ describe("void railings (card RM9.134)", () => {
           .map((p) => JSON.stringify([...p.poly.outer].sort())),
       ),
     );
+  });
+
+  it("an edge no longer than a post builds nothing, and its neighbours end clear of it (a 50 mm jog, `rail all`)", () => {
+    const src = `plan "p" {
+  units mm
+  level 1 "Ground" height 3000 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=g at (0,0) size 8000x6000 uses living
+  }
+  level 2 "Upper" height 3000 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=u at (0,0) size 8000x6000 uses living
+    void id=v polygon (2000,2000) (4000,2000) (4000,2050) (5000,2050) (5000,4000) (2000,4000) rail all
+  }
+}`;
+    const { scene, mesh } = built("p", src);
+    expect(scene.levels[1]?.voidRails?.[0]?.edges).toEqual([0, 1, 2, 3, 4, 5]);
+    const rail = mesh.nodes.find((n) => n.key === "L2/fence:v:rail") as MeshNode;
+    for (const s of rail.shells) {
+      expect(openEdges(s)).toBe(0);
+      expect(signedVolume(s)).toBeGreaterThan(0);
+    }
+    const c = BALCONY_RAIL_PROFILE.post / 2;
+    const box = (s: MeshNode["shells"][number]) => {
+      const at = (k: number) => s.positions.filter((_, i) => i % 3 === k);
+      return [
+        Math.min(...at(0)),
+        Math.max(...at(0)),
+        Math.min(...at(1)),
+        Math.max(...at(1)),
+        Math.min(...at(2)),
+        Math.max(...at(2)),
+      ];
+    };
+    const posts = rail.shells
+      .map(box)
+      .filter((b) => (b[3] as number) - (b[2] as number) === BALCONY_RAIL_HEIGHT_MM * MM);
+    const centre = (b: number[]) =>
+      `${((b[0] as number) + (b[1] as number)) / 2000},${((b[4] as number) + (b[5] as number)) / 2000}`;
+    // Edge 0 ends half a post short of the jog, edge 2 starts half a post past it, and the 50 mm edge
+    // between them stands no post of its own.
+    expect(posts.map(centre)).toContain(`${4000 - c},${2000 + c}`);
+    expect(posts.map(centre)).toContain(`${4000 + c},${2050 + c}`);
+    expect(posts.filter((b) => (b[0] as number) < 4_000_000 && (b[1] as number) > 4_000_000)).toEqual([]);
+    // No two posts overlap.
+    for (const [i, p] of posts.entries())
+      for (const q of posts.slice(i + 1)) {
+        const dx = Math.min(p[1] as number, q[1] as number) - Math.max(p[0] as number, q[0] as number);
+        const dz = Math.min(p[5] as number, q[5] as number) - Math.max(p[4] as number, q[4] as number);
+        expect(dx > 0 && dz > 0, `${centre(p)} and ${centre(q)}`).toBe(false);
+      }
+  });
+
+  it("finds where a solid meets a box from the solid's own faces", () => {
+    const cube = prism(
+      {
+        outer: [
+          [0, 0],
+          [1000, 0],
+          [1000, 1000],
+          [0, 1000],
+        ],
+      },
+      0,
+      1000,
+    ) as MeshNode["shells"][number];
+    expect(extentInBox(cube, [500, 200, -10], [3000, 800, 300], 0)).toEqual([500, 1000]);
+    expect(extentInBox(cube, [500, 200, -10], [3000, 800, 300], 2)).toEqual([0, 300]);
+    // A box inside the solid: its corners, not the solid's faces.
+    expect(extentInBox(cube, [100, 100, 100], [200, 200, 200], 0)).toEqual([100, 200]);
+    expect(extentInBox(cube, [2000, 0, 0], [3000, 10, 10], 0)).toBeNull();
+  });
+
+  it("no void railing stands in a stair's solids, across the corpus; each stretch left to a stair is ledgered", () => {
+    let trims = 0;
+    for (const [name, src] of RAILED) {
+      const { mesh } = built(name, src);
+      const stairs = mesh.nodes.filter((n) => n.kind === "stair").flatMap((n) => n.shells);
+      for (const n of mesh.nodes.filter((x) => x.kind === "fence" && x.extras.style === "void")) {
+        for (const piece of n.shells) {
+          // Every piece of the railing is an upright box (a run along a horizontal or vertical edge).
+          const at = (k: number) => piece.positions.filter((_, i) => i % 3 === k);
+          const lo: [number, number, number] = [
+            Math.min(...at(0)) + 500,
+            Math.min(...at(1)) + 500,
+            Math.min(...at(2)) + 500,
+          ];
+          const hi: [number, number, number] = [
+            Math.max(...at(0)) - 500,
+            Math.max(...at(1)) - 500,
+            Math.max(...at(2)) - 500,
+          ];
+          for (const s of stairs) expect(extentInBox(s, lo, hi, 0), `${name} ${n.key}`).toBeNull();
+        }
+      }
+      trims += mesh.assumptions.filter((a) => a.rule === "void-rail-trimmed-at-stair").length;
+    }
+    expect(trims).toBeGreaterThanOrEqual(5);
   });
 
   it("stands a post within half a post of every post tick the core draws on a railed void edge, across the corpus", () => {
@@ -305,9 +414,24 @@ describe("void railings (card RM9.134)", () => {
               .sort((p, q) => p - q);
             const where = `${name} L${lv.level} ${v.id} edge ${k}`;
             expect(ticks.length, where).toBeGreaterThanOrEqual(3);
-            expect(posts.length, where).toBe(ticks.length);
-            for (const [j, t] of ticks.entries())
-              expect(Math.abs((posts[j] as number) - t), `${where} tick ${j}`).toBeLessThanOrEqual(half + 1e-3);
+            // A stretch left to a stair's balustrade (ledgered) stands no post; a tick in it, or within
+            // the post that ends the railing beside it, has none.
+            const left = mesh.assumptions
+              .filter(
+                (a) => a.rule === "void-rail-trimmed-at-stair" && a.id === v.id && a.field === `rail_trimmed(${k})`,
+              )
+              .map((a) => a.value as { from_mm: number; to_mm: number });
+            for (const p of posts)
+              expect(
+                left.some((g) => p > g.from_mm - half + 1e-3 && p < g.to_mm + half - 1e-3),
+                `${where} post ${p}`,
+              ).toBe(false);
+            const free = ticks.filter((t) => !left.some((g) => t > g.from_mm - 3 * half && t < g.to_mm + 3 * half));
+            if (left.length === 0) expect(posts.length, where).toBe(ticks.length);
+            for (const t of free)
+              expect(Math.min(...posts.map((p) => Math.abs(p - t))), `${where} tick at ${t}`).toBeLessThanOrEqual(
+                half + 1e-3,
+              );
           }
         }
       });

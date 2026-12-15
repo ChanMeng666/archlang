@@ -940,7 +940,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "0e7a88d0b158a979531b2721342d5309c35cc4d89411940acd063c7ccda59b38",
+          "frameSha256": "063388f1e7dd56bc176286d4dba5f1d44f0236e55e05277b7f371bb34f1ab9bd",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -958,8 +958,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "d24bdaa791f6d72a77269a4a07977ff49ac4bbfc3be5b9451d0fcffddb09042f",
-        "contentSha256": "e1e0996ddcac5bf77064f7e373b6e659fd7f2ab7171312fc0b3c468a313e62a8",
+        "sha256": "7203610edca8c2f3aae1209293050431acea6f054912d895dc3366272ffa01b9",
+        "contentSha256": "25308011725af4501bf6a7a53a6162c26dab8e6a788016eba458ca8ba2207dd4",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -990,25 +990,25 @@
         },
         {
           "path": "riverside-house.poster-full.webp",
-          "bytes": 64218,
+          "bytes": 64120,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "riverside-house.poster-full.png",
-          "bytes": 232795,
+          "bytes": 232181,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "riverside-house.replay.mp4",
-          "bytes": 600111,
+          "bytes": 599718,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "riverside-house.glb",
-          "bytes": 916584,
+          "bytes": 914400,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -1476,7 +1476,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "3044dd1ed300c7386e29da0c4c59c5800e00d7cea7912ed80ce698460f68adf3",
+          "frameSha256": "56b03257426891d536a6ff43ddf72f788ea95ffbee40839aa4ba58c4a5d6d6f0",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1486,8 +1486,8 @@
         }
       ],
       "glb": {
-        "sha256": "7a6ab50d38a91f101414c5c4c34df03006cf8f5cebadb2c4aadb0c927afcd480",
-        "contentSha256": "e2c782f5fb6137e09005e4c06488b5d7d8b11aab3f26cc4cc339908c5c628a30",
+        "sha256": "869feffca1d465b91a94ac9a44da69decc7664ed4b4a8632cd069e263ec31cad",
+        "contentSha256": "b9d20c8303abb2cf5745684ae023050f7f7ad03d15fff45a835a0947c40d24ad",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1518,19 +1518,19 @@
         },
         {
           "path": "row-houses.poster-full.webp",
-          "bytes": 78248,
+          "bytes": 78192,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "row-houses.poster-full.png",
-          "bytes": 313125,
+          "bytes": 313178,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "row-houses.glb",
-          "bytes": 1703024,
+          "bytes": 1690412,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -1861,7 +1861,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "b12d50d643c9a1a49f86897f869bc3454c6ce338fbea4d6405374da524da0df2",
+          "frameSha256": "bc161507faf3ffd56edf430af779c22b2141e2467eec05db5925d3d3ce994a6d",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -1871,8 +1871,8 @@
         }
       ],
       "glb": {
-        "sha256": "23e33ff2c6f08690b6ca5f5dcc3e237a02a21be75b3f65ec5302fb2710fc21c3",
-        "contentSha256": "65349727263ad07f686ae4d44278f89db4e8ee9dc3bd55c443cd12190322fdfd",
+        "sha256": "c5f600d03f40557b765d7530462202cb4645cc0ddc49c1cfdd6aee3df76c44b4",
+        "contentSha256": "72e27e3d389d3ee5c0268ee5d89ab891542962cf764de8328627b754e00814aa",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1903,19 +1903,19 @@
         },
         {
           "path": "library-pavilion.poster-full.webp",
-          "bytes": 59536,
+          "bytes": 59158,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "library-pavilion.poster-full.png",
-          "bytes": 221358,
+          "bytes": 220315,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
         {
           "path": "library-pavilion.glb",
-          "bytes": 1454212,
+          "bytes": 1451688,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },

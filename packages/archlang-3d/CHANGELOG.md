@@ -5,16 +5,21 @@
 ### Added
 
 - A floor void's railing is built (card RM9.134). The Scene3D carries, per storey, each railed
-  void's own outline and railed edges as the core resolves them (`Level.voidRails`: the ring as
-  written, or the rectangle's corners with `top`, `right`, `bottom`, `left` as edges 0 to 3; absent
+  void's own outline and railed edges as the core resolves them (`Level.voidRails`: the snapped
+  ring, or the rectangle's corners with `top`, `right`, `bottom`, `left` as edges 0 to 3; absent
   when no void is railed, so no other plan's Scene3D, Mesh3D or GLB moves). On each railed edge the
   balcony's railing stands on the hole's side, where the core draws it, 1100 mm over the floor
   finish: a post on each post tick the core draws, one post where two railed edges meet (short of a
-  convex corner, past a reflex one). It is a `fence`-kind node keyed to its void,
+  convex corner, past a reflex one; an edge no longer than a post builds nothing and its neighbours
+  end clear of it). Where a stair climbing through the void already stands in the railing's room
+  (its balustrade, newels, stringers or treads rising past the floor along a railed edge), that
+  stretch is left to the stair: the railing ends with a post clear of it, and each stretch is
+  ledgered `void-rail-trimmed-at-stair` (`rail_trimmed(<edge>)`: the stair, and from/to in mm along
+  the edge). It is a `fence`-kind node keyed to its void,
   `L<n>/fence:<id>:rail`, with `extras.style` `void` and `extras.edges`, in the balcony railing's
   material (the GLB's `fence:void`). Height, profile and colour are ledgered
   `void-rail-height-default`, `void-rail-profile-default` and `void-rail-colour-default`. New
-  export: `voidRailPieces`; new type `VoidRail`. The docs site no longer says the void's railing is
+  exports: `voidRailPieces`, `extentInBox`; new types `VoidRail`, `VoidRailBand`. The docs site no longer says the void's railing is
   not built.
 - A balcony's railing is built (backlog VA.2). Along each side the core rails (`rail`, derived or
   authored) it stands on the slab's top: posts where the core draws its post ticks (a nominal

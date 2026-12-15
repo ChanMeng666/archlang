@@ -75,6 +75,7 @@ export {
   CORE_POST_PITCH_MM,
   CORE_POSTS_PER_RUN,
   corePostCount,
+  extentInBox,
   FENCE_HEIGHT_MM,
   FENCE_PROFILES,
   fenceColour,
@@ -87,7 +88,7 @@ export {
   outdoorColour,
   voidRailPieces,
 } from "./mesh/outdoor.js";
-export type { FenceProfile } from "./mesh/outdoor.js";
+export type { FenceProfile, VoidRailBand } from "./mesh/outdoor.js";
 export { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./scene3d/overlap.js";
 export type { FloorOverlap } from "./scene3d/overlap.js";
 export type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./mesh/types.js";

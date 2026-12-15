@@ -100,7 +100,9 @@ import {
   fencePieces,
   OUTDOOR_MM,
   outdoorColour,
+  extentInBox,
   tintOf,
+  type VoidRailBand,
   voidRailPieces,
 } from "./outdoor.js";
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
@@ -110,6 +112,13 @@ const MM = 1000;
 
 export const SLAB_MM = 200;
 export const FLOOR_FINISH_MM = 5;
+
+/**
+ * How far (µm) a void's railing band is shrunk on every side before a stair's solid is looked for in
+ * it (card RM9.134): half a millimetre, so a solid that only touches the band (the top tread's top on
+ * the floor finish, a stringer's face on the edge) leaves the railing whole.
+ */
+const RAIL_CLEAR_UM = 500;
 export const ROOF_MM = 150;
 export const LEAF_MM = 40;
 export const GLASS_MM = 16;
@@ -375,6 +384,7 @@ function levelNodes(
   doors: DoorPose,
   below?: Level,
   above?: Level,
+  guards: Array<{ id: string; shells: Shell[] }> = [],
 ): MeshNode[] {
   const e = lv.elevation;
   const out: MeshNode[] = [];
@@ -712,6 +722,7 @@ function levelNodes(
     });
     node("stair", s.id, order, solid.stringers, {}, "stringer");
     if (solid.rails.length) node("stair", s.id, order, solid.rails, {}, "rail");
+    guards.push({ id: s.id, shells: [...solid.treads, ...solid.stringers, ...solid.rails] });
   }
 
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));
@@ -1348,7 +1359,70 @@ function levelNodes(
   // balcony's railing on the hole's side of each railed edge, as the plan draws it, its foot on the
   // floor finish's level, so its height is over the finished floor.
   (lv.voidRails ?? []).forEach((v, i) => {
-    const pieces = voidRailPieces(v.ring, v.edges);
+    const foot = e + FLOOR_FINISH_MM * MM;
+    // Where a stair's own solids (its balustrade, newels, stringers or treads, climbing through the
+    // void from the storey below) stand in the room an edge's railing would take, that stretch is
+    // left to the stair: the railing ends with a post clear of it (ledgered per stretch).
+    const trimmed: Assumption[] = [];
+    const gapsOf = (band: VoidRailBand): Array<[number, number]> => {
+      const len = Math.hypot(band.b[0] - band.a[0], band.b[1] - band.a[1]);
+      const u: Pt = [(band.b[0] - band.a[0]) / len, (band.b[1] - band.a[1]) / len];
+      // The band's corners on the plan (the edge is horizontal or vertical): its box, shrunk by
+      // RAIL_CLEAR so a solid that only touches it (a top tread at the floor finish) is not in it.
+      const corner = (t: number, w: number): Pt => [
+        band.a[0] + u[0] * t - band.n[0] * w,
+        band.a[1] + u[1] * t - band.n[1] * w,
+      ];
+      const cs = [corner(band.along[0], band.inward[0]), corner(band.along[1], band.inward[1])];
+      const lo: [number, number, number] = [
+        Math.min(cs[0]![0], cs[1]![0]) + RAIL_CLEAR_UM,
+        foot + RAIL_CLEAR_UM,
+        Math.min(cs[0]![1], cs[1]![1]) + RAIL_CLEAR_UM,
+      ];
+      const hi: [number, number, number] = [
+        Math.max(cs[0]![0], cs[1]![0]) - RAIL_CLEAR_UM,
+        foot + BALCONY_RAIL_HEIGHT_MM * MM - RAIL_CLEAR_UM,
+        Math.max(cs[0]![1], cs[1]![1]) - RAIL_CLEAR_UM,
+      ];
+      // Along the edge: plan x (mesh axis 0) or plan y (mesh axis 2).
+      const axis = u[0] !== 0 ? 0 : 2;
+      const dir = axis === 0 ? u[0] : u[1];
+      const origin = axis === 0 ? band.a[0] : band.a[1];
+      const gaps: Array<[number, number]> = [];
+      for (const g of guards) {
+        const hits = g.shells.flatMap((sh) => {
+          const x = extentInBox(sh, lo, hi, axis);
+          return x ? [[(x[0] - origin) * dir, (x[1] - origin) * dir].sort((p, q) => p - q) as [number, number]] : [];
+        });
+        // One row per stretch this stair takes (its hits joined where they meet).
+        hits.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        const stretches: Array<[number, number]> = [];
+        for (const [h0, h1] of hits) {
+          const last = stretches[stretches.length - 1];
+          if (last && h0 <= last[1]) last[1] = Math.max(last[1], h1);
+          else stretches.push([h0, h1]);
+        }
+        for (const [from, to] of stretches) {
+          gaps.push([from, to]);
+          trimmed.push({
+            kind: "void",
+            id: v.id,
+            field: `rail_trimmed(${band.edge})`,
+            value: {
+              stair: g.id,
+              // Along the edge from its first point; past a corner it runs below 0 or beyond the edge.
+              from_mm: Math.round(from) / MM,
+              to_mm: Math.round(to) / MM,
+            },
+            provenance: "derived",
+            rule: "void-rail-trimmed-at-stair",
+          });
+        }
+      }
+      return gaps;
+    };
+    const pieces = voidRailPieces(v.ring, v.edges, BALCONY_RAIL_PROFILE, BALCONY_RAIL_HEIGHT_MM, gapsOf);
+    ledger.push(...trimmed);
     if (pieces.length === 0) return;
     if (!defaulted.has("void:rail")) {
       defaulted.add("void:rail");
@@ -1381,7 +1455,6 @@ function levelNodes(
         },
       );
     }
-    const foot = e + FLOOR_FINISH_MM * MM;
     // A fence-kind node (edgeless, raised with the walls, as a balcony's railing is), keyed to its void.
     node(
       "fence",
@@ -1447,9 +1520,12 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
     },
   ];
   const defaulted = new Set<string>();
+  // Every stair built so far (the storeys are built lowest first), its solids: what a void's railing
+  // on this storey or one above must stand clear of (card RM9.134).
+  const guards: Array<{ id: string; shells: Shell[] }> = [];
   const top = scene.levels.length - 1;
   const nodes = scene.levels.flatMap((lv, i) =>
-    levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1]),
+    levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1], guards),
   );
   nodes.sort(
     (a, b) => a.level - b.level || byText(a.kind, b.kind) || byText(a.id, b.id) || byText(a.part ?? "", b.part ?? ""),
