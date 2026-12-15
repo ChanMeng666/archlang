@@ -58,6 +58,15 @@
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       summary { cursor: pointer; color: var(--muted); }
+      .save-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+      .save-row button {
+        font: inherit; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+        border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
+      }
+      .save-row button:disabled { cursor: default; color: var(--muted); }
+      #save-help { color: var(--muted); margin: 4px 0; }
+      #save-log { margin-top: 4px; }
+      #manual-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       #source-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     </style>
   </head>
@@ -77,6 +86,23 @@
       <section id="findings" hidden>
         <h2 id="findings-title">Lint findings</h2>
         <ul id="findings-list"></ul>
+      </section>
+      <section id="save" hidden>
+        <h2>Save</h2>
+        <div class="save-row" id="svg-row" hidden>
+          <button type="button" id="save-svg">Download SVG</button>
+          <span class="code" id="svg-name"></span>
+        </div>
+        <div class="save-row" id="arch-row" hidden>
+          <button type="button" id="save-arch">Download .arch original</button>
+          <span class="code" id="arch-name"></span>
+        </div>
+        <p id="save-help" hidden></p>
+        <ul id="save-log" role="status"></ul>
+        <details id="manual" hidden>
+          <summary id="manual-title"></summary>
+          <pre id="manual-text"></pre>
+        </details>
       </section>
       <pre id="fallback" hidden></pre>
       <section id="source" hidden>
