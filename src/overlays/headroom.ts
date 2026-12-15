@@ -263,6 +263,20 @@ function wallPieces(ir: ResolvedPlan): number {
   return n;
 }
 
+/**
+ * Does a roof's ceiling lining on the storey reach the room's box? The test above that names a curved room
+ * or one past a spent budget, for the WoFlV table's choice of storeys (`src/overlays/woflv-table.ts`); the
+ * storey's linings are read once, on the first room asked about.
+ */
+export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
+  let linings: Box[] | undefined;
+  return (room) => {
+    linings ??= ceilingBoxes(ir);
+    const box = boxOf(roomRing(room));
+    return linings.some((l) => boxesMeet(box, l));
+  };
+}
+
 /** The boxes of every roof's ceiling lining on the storey. */
 function ceilingBoxes(ir: ResolvedPlan): Box[] {
   return ir.elements.flatMap((e) =>

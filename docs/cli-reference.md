@@ -67,7 +67,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom>` | draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -135,7 +135,7 @@ render many .arch files in one call, concurrently
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom>` | draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -168,7 +168,7 @@ render every ```arch block in a Markdown file and rewrite to image links
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
-| `--overlay <circulation\|headroom>` | draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -207,7 +207,7 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom>` | draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours; also with --ascii and --review |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--install` | auto-install @resvg/resvg-js if missing, then render |
@@ -271,7 +271,7 @@ recompile on save (interactive)
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom>` | draw an opt-in overlay: circulation walks + bottleneck markers, or headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -739,8 +739,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 195 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 195 KB of it (spec = the language, 30 KB; workflow = the agent loop, 37 KB; cli = every command, 41 KB; errors = the diagnostic catalog, 86 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 196 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 196 KB of it (spec = the language, 30 KB; workflow = the agent loop, 37 KB; cli = every command, 41 KB; errors = the diagnostic catalog, 86 KB) |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -752,7 +752,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (86 KB) — read one section instead of paying for the whole 195 KB bundle
+# just the diagnostic catalog (86 KB) — read one section instead of paying for the whole 196 KB bundle
 $ archlang context --section errors
 ```
 

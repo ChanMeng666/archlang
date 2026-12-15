@@ -2361,7 +2361,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-2"></a>
 
-### EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 — `todo` · 2 日 · opus · 依赖 EMB.1
+### EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 — `doing` · 2 日 · opus · 依赖 EMB.1
 
 **现象：** 文档站（`docs-site/.vitepress/config.ts`）已把普通的 `arch` 代码块改写成实时组件，`arch static` 保持静态；这套做法只在本站可用，别的 VitePress、Docusaurus、Astro 站拿不到。
 

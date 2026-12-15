@@ -360,9 +360,11 @@ export async function renderArtifact(
     width: args.width,
     noCache: true,
     world,
-    // `--overlay circulation|headroom` draws that opt-in overlay (the walks, or the clear-height lines
-    // of RM9.74); unknown names are ignored.
-    ...(args.overlay === "circulation" || args.overlay === "headroom" ? { overlays: [args.overlay] } : {}),
+    // `--overlay circulation|headroom|woflv` draws that opt-in overlay (the walks, the clear-height lines
+    // of RM9.74, or the WoFlV table of RM9.75); unknown names are ignored.
+    ...(args.overlay === "circulation" || args.overlay === "headroom" || args.overlay === "woflv"
+      ? { overlays: [args.overlay] }
+      : {}),
     // `--error-svg`: a broken plan yields a self-describing error card in `svg`
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
