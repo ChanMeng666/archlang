@@ -26,7 +26,7 @@ describe("W_ROOM_UNREACHABLE: a door that opens onto no room", () => {
     const ds = lint(store("partition")).filter((d) => d.code === "W_ROOM_UNREACHABLE");
     expect(ds).toHaveLength(1);
     expect(ds[0]!.hints).toEqual([
-      "Its door \"hatch\" in wall \"sw\" opens onto no room: there is no floor behind it, and the wall is `partition`, not `exterior`, so it joins nothing. If it leads outside (onto a balcony, a deck or the ground), make that wall `exterior`; otherwise draw the room it opens into.",
+      'Its door "hatch" in wall "sw" opens onto no room: there is no floor behind it, and the wall is `partition`, not `exterior`, so it joins nothing. If it leads outside (onto a balcony, a deck or the ground), make that wall `exterior`; otherwise draw the room it opens into.',
       "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
     ]);
   });
