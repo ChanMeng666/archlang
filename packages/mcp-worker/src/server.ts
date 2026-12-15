@@ -104,7 +104,9 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
           uri: VIEWER_URI,
           mimeType: RESOURCE_MIME_TYPE,
           text: assets.viewerHtml,
-          _meta: { ui: { prefersBorder: true } },
+          // Asks the host for the Permission Policy `clipboard-write` (MCP Apps `McpUiResourcePermissions`),
+          // for the viewer's "Copy as code"; a host may refuse it, and the viewer then selects the text instead.
+          _meta: { ui: { prefersBorder: true, permissions: { clipboardWrite: {} } } },
         },
       ],
     }),
