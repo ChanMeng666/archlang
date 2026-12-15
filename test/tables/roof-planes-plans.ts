@@ -17,7 +17,10 @@ const plan = (body: string) => `plan "Roof" {\n  units mm\n${body}\n}\n`;
 export const ROOF_PLANES_INLINE_ROWS: readonly LawRow[] = [
   { name: "inline:legacy-overhang", src: plan(`${BOX}\n  roof overhang 600`) },
   { name: "inline:legacy-overhang-named", src: plan(`${BOX}\n  roof overhang 450 wall shell`) },
-  { name: "inline:legacy-polygon", src: plan(`${BOX}\n  roof polygon (2500,4100) (3500,4100) (3500,5200) (2500,5200)`) },
+  {
+    name: "inline:legacy-polygon",
+    src: plan(`${BOX}\n  roof polygon (2500,4100) (3500,4100) (3500,5200) (2500,5200)`),
+  },
   {
     name: "inline:clause-words-as-names",
     src: plan(

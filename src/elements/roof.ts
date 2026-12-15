@@ -224,7 +224,14 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
  * and a level patch at the meeting lines `d = (flat − ceiling)/s` (C6). Every `z` is mm above
  * this storey's finished floor (C1); `s = tan(pitch)` (C7).
  */
-function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?: RWall, overhang = 0): RRoofSurface[] | undefined {
+function planesOf(
+  n: RoofNode,
+  id: string,
+  ctx: ResolveCtx,
+  ring: Point[],
+  wall?: RWall,
+  overhang = 0,
+): RRoofSurface[] | undefined {
   const sl = n.slope as RoofSlope;
   const err = (code: string, why: string): undefined => {
     ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span: n.span });
@@ -249,7 +256,8 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
       return undefined;
     }
   }
-  if (h0 !== undefined && !wall) return err("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
+  if (h0 !== undefined && !wall)
+    return err("E_ROOF_CEILING", "has a `ceiling` but no wall to measure it from: use `roof overhang`");
   chargeSteps(1);
   // Rise over run, its float noise dropped as a message drops it (15 significant digits, `fmtMessage`):
   // 45° is exactly 1, so a 45° plane's heights stay whole millimetres.
@@ -265,7 +273,14 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
   const at = (c: number, b: number): Point => (ay ? { x: b, y: c } : { x: c, y: b });
   const out: RRoofSurface[] = [];
   /** The patches over rectangle `P` (x0, y0, x1, y1) whose support faces are `B`'s, `z0` high there. */
-  const sheet = (kind: RRoofSurface["kind"], P: number[], B: number[], z0: number, source: RRoofSurface["source"], fl?: number) => {
+  const sheet = (
+    kind: RRoofSurface["kind"],
+    P: number[],
+    B: number[],
+    z0: number,
+    source: RRoofSurface["source"],
+    fl?: number,
+  ) => {
     // Along the height axis: the patch `p0..p1` and the faces `f0..f1`; across it: `b0..b1`, `g0..g1`.
     const [i, j] = ay ? [1, 0] : [0, 1];
     const [p0, p1, f0, f1, b0, b1, g0, g1] = [P[i]!, P[i + 2]!, B[i]!, B[i + 2]!, P[j]!, P[j + 2]!, B[j]!, B[j + 2]!];
@@ -273,10 +288,17 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
     let [q0, q1] = [p0, p1];
     // Clockwise on the page from the top-left corner.
     const patch = (lo: number, hi: number, z: (c: number) => number, more: Partial<RRoofSurface>) => {
-      const ring = ay ? [at(lo, b0), at(lo, b1), at(hi, b1), at(hi, b0)] : [at(lo, b0), at(hi, b0), at(hi, b1), at(lo, b1)];
+      const ring = ay
+        ? [at(lo, b0), at(lo, b1), at(hi, b1), at(hi, b0)]
+        : [at(lo, b0), at(hi, b0), at(hi, b1), at(lo, b1)];
       out.push({ kind, ring, z: ring.map((p) => z(ay ? p.y : p.x)), datum: { z: z0 }, source, ...more });
     };
-    const runs: [number, number, number, number][] = gable ? [[f0, 1, p0, m], [f1, -1, m, p1]] : [[sg > 0 ? f0 : f1, sg, p0, p1]];
+    const runs: [number, number, number, number][] = gable
+      ? [
+          [f0, 1, p0, m],
+          [f1, -1, m, p1],
+        ]
+      : [[sg > 0 ? f0 : f1, sg, p0, p1]];
     for (let [f, d, lo, hi] of runs) {
       const more: Partial<RRoofSurface> = { datum: { z: z0, line: [at(f, g0), at(f, g1)] } };
       if (fl === undefined && gable) more.ridge = [at(m, b0), at(m, b1)];
@@ -296,9 +318,13 @@ function planesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[], wall?
     const t = wall!.thickness;
     const I = inset(overhang + t);
     const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
-    if (h0 > eaves + s * t) return err("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
+    if (h0 > eaves + s * t)
+      return err("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face");
     if (flat !== undefined && !(flat > h0 && flat < h0 + s * run))
-      return err("E_ROOF_CEILING", "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak");
+      return err(
+        "E_ROOF_CEILING",
+        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+      );
     sheet("ceiling", I, I, h0, "inner-face", flat);
   }
   return out;
@@ -315,7 +341,12 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   const t = ctx.peek();
   const dir = ctx.eatIdent().value as RoofSlope["dir"];
   if (!(gable ? ["x", "y"] : ["up", "down", "left", "right"]).includes(dir))
-    ctx.fail(gable ? "`ridge` takes `x` or `y`: the axis the ridge runs along" : "`rise` takes `up`, `down`, `left` or `right`", t);
+    ctx.fail(
+      gable
+        ? "`ridge` takes `x` or `y`: the axis the ridge runs along"
+        : "`rise` takes `up`, `down`, `left` or `right`",
+      t,
+    );
   ctx.eatKeyword("pitch");
   const slope: RoofSlope = { dir, pitch: ctx.parseExpr() };
   for (const w of ["eaves", "ceiling", "flat"] as const) {
@@ -355,11 +386,27 @@ export const roof: ElementDef = {
       optional: true,
       doc: "An explicit, implicitly-closed outline instead of `overhang` — at least 3 effective vertices.",
     },
-    { name: "ridge", type: "x|y", optional: true, doc: "A symmetric gable on a rectangle: the axis its ridge runs along." },
+    {
+      name: "ridge",
+      type: "x|y",
+      optional: true,
+      doc: "A symmetric gable on a rectangle: the axis its ridge runs along.",
+    },
     { name: "rise", type: "up|down|left|right", optional: true, doc: "A mono-pitch: the page side it rises toward." },
     { name: "pitch", type: "number", optional: true, doc: "Degrees, after `ridge`/`rise`." },
-    { name: "eaves", type: "number", optional: true, default: "the storey height", doc: "Height at the outer wall face (`polygon`: its edge), mm." },
-    { name: "ceiling", type: "number", optional: true, doc: "The lining's kneewall height at the inner wall face, mm." },
+    {
+      name: "eaves",
+      type: "number",
+      optional: true,
+      default: "the storey height",
+      doc: "Height at the outer wall face (`polygon`: its edge), mm.",
+    },
+    {
+      name: "ceiling",
+      type: "number",
+      optional: true,
+      doc: "The lining's kneewall height at the inner wall face, mm.",
+    },
     { name: "flat", type: "number", optional: true, doc: "A flat collar ceiling's height, mm." },
   ],
 

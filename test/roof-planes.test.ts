@@ -62,13 +62,19 @@ describe("roof planes draw nothing and move neither describe() nor lint()", () =
 
   it("every shipped example's roof, given planes (a ceiling where it has walls), draws and reads as before", () => {
     let exercised = 0;
-    for (const f of readdirSync("examples").filter((n) => n.endsWith(".arch")).sort()) {
+    for (const f of readdirSync("examples")
+      .filter((n) => n.endsWith(".arch"))
+      .sort()) {
       const raw = readFileSync(join("examples", f), "utf8");
       if (!/^\s*roof\b/m.test(raw)) continue;
       const world = makeNodeWorld("examples");
       const add = (clause: (roofLine: string) => string) =>
-        raw.replace(/^(\s*roof\b[^#\n]*?)([ \t]*(?:#[^\n]*)?)$/gm, (_m, head: string, tail: string) => head + clause(head) + tail);
-      const planes = (head: string) => (/\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 1200");
+        raw.replace(
+          /^(\s*roof\b[^#\n]*?)([ \t]*(?:#[^\n]*)?)$/gm,
+          (_m, head: string, tail: string) => head + clause(head) + tail,
+        );
+      const planes = (head: string) =>
+        /\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 1200";
       const withPlanes = add(planes);
       const spaces = add((head) => " ".repeat(planes(head).length));
       if (compile(withPlanes, { world }).diagnostics.some((d) => d.severity === "error")) continue; // not a rectangle
@@ -96,14 +102,35 @@ describe("the acceptance fixtures", () => {
     ]);
     // Outer faces at x = -200 and 6200 (eaves 600), the outline 500 mm beyond; 45 degrees rises exactly 1:1.
     expect(zAt(s[0]!)).toEqual(["-700,-700:100", "-700,4700:100", "3000,-700:3800", "3000,4700:3800"].sort());
-    expect(s[0]!.datum).toEqual({ z: 600, line: [{ x: -200, y: -200 }, { x: -200, y: 4200 }] });
-    expect(s[1]!.datum).toEqual({ z: 600, line: [{ x: 6200, y: -200 }, { x: 6200, y: 4200 }] });
+    expect(s[0]!.datum).toEqual({
+      z: 600,
+      line: [
+        { x: -200, y: -200 },
+        { x: -200, y: 4200 },
+      ],
+    });
+    expect(s[1]!.datum).toEqual({
+      z: 600,
+      line: [
+        { x: 6200, y: -200 },
+        { x: 6200, y: 4200 },
+      ],
+    });
     expect(s[0]!.ridge).toEqual(s[1]!.ridge);
-    expect(s[0]!.ridge).toEqual([{ x: 3000, y: -700 }, { x: 3000, y: 4700 }]);
+    expect(s[0]!.ridge).toEqual([
+      { x: 3000, y: -700 },
+      { x: 3000, y: 4700 },
+    ]);
     // The lining between the inner faces (0..6000 by 0..4000): h(d) = 0.5 + d, peak 3.5 m on the ridge.
     expect(zAt(s[2]!)).toEqual(["0,0:500", "0,4000:500", "3000,0:3500", "3000,4000:3500"].sort());
     expect(zAt(s[3]!)).toEqual(["3000,0:3500", "3000,4000:3500", "6000,0:500", "6000,4000:500"].sort());
-    expect(s[2]!.datum).toEqual({ z: 500, line: [{ x: 0, y: 0 }, { x: 0, y: 4000 }] });
+    expect(s[2]!.datum).toEqual({
+      z: 500,
+      line: [
+        { x: 0, y: 0 },
+        { x: 0, y: 4000 },
+      ],
+    });
     // Every height is a whole millimetre (the slope drops its float noise).
     expect(s.flatMap((p) => p.z).every(Number.isInteger)).toBe(true);
   });
@@ -113,7 +140,10 @@ describe("the acceptance fixtures", () => {
     expect(roofs.map((r) => r.surfaces?.length)).toEqual([undefined, 1]);
     const [plane] = roofs[1]!.surfaces!;
     expect([plane!.kind, plane!.source]).toEqual(["roof", "edge"]);
-    expect(plane!.datum.line).toEqual([{ x: 3000, y: 7600 }, { x: 5000, y: 7600 }]);
+    expect(plane!.datum.line).toEqual([
+      { x: 3000, y: 7600 },
+      { x: 5000, y: 7600 },
+    ]);
     expect(plane!.z.filter((z) => z === 2400)).toHaveLength(2);
     expect(Math.max(...plane!.z)).toBeGreaterThan(2400);
     // The canopy is in no room: the plan's areas are those of the same plan with no canopy at all.
@@ -202,9 +232,17 @@ describe("the frame carries the planes", () => {
     expect(p0.length).toBe(1);
     for (const rotate of [0, 90, 180, 270] as const) {
       for (const mirror of [undefined, "x", "y"] as const) {
-        const f = makeFrame({ origin: { x: 1300, y: -700 }, rotate, ...(mirror ? { mirror } : {}), prefix: "g", component: "m" });
+        const f = makeFrame({
+          origin: { x: 1300, y: -700 },
+          rotate,
+          ...(mirror ? { mirror } : {}),
+          prefix: "g",
+          component: "m",
+        });
         const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
-        expect(placed("(1300, -700)", extra), `rotate ${rotate} mirror ${mirror}`).toEqual(p0.map((ss) => ss.map((s) => carry(f, s))));
+        expect(placed("(1300, -700)", extra), `rotate ${rotate} mirror ${mirror}`).toEqual(
+          p0.map((ss) => ss.map((s) => carry(f, s))),
+        );
       }
     }
   });
@@ -245,7 +283,12 @@ describe("fmt, Plan JSON and the refusals", () => {
     ["a pitch of 0", BOX, "roof overhang 300 ridge x pitch 0", "E_ROOF_PITCH"],
     ["a pitch of 90", BOX, "roof overhang 300 ridge x pitch 90", "E_ROOF_PITCH"],
     ["an L-shaped ring", L, "roof overhang 300 rise up pitch 20", "E_ROOF_PITCH"],
-    ["a ceiling on a polygon", BOX, "roof polygon (0,0) (100,0) (100,100) (0,100) rise up pitch 20 ceiling 100", "E_ROOF_CEILING"],
+    [
+      "a ceiling on a polygon",
+      BOX,
+      "roof polygon (0,0) (100,0) (100,100) (0,100) rise up pitch 20 ceiling 100",
+      "E_ROOF_CEILING",
+    ],
     ["a kneewall above the roof", BOX, "roof overhang 300 ridge x pitch 30 eaves 1000 ceiling 1300", "E_ROOF_CEILING"],
     ["a collar below the kneewall", BOX, "roof overhang 300 ridge x pitch 30 ceiling 800 flat 700", "E_ROOF_CEILING"],
     ["a collar above the peak", BOX, "roof overhang 300 ridge x pitch 30 ceiling 800 flat 9000", "E_ROOF_CEILING"],
