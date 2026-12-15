@@ -593,8 +593,8 @@ function levelNodes(
     });
     // Card RM1.2g: a winder landing is built as the tapered treads the plan's lines cut it into, one
     // riser each (counted in `risers` above): derived from the drawing, never assumed. Each tread is
-    // solid down to the floor, as a level landing is, so its risers are closed, not the flights'
-    // open ones (`risers_form` below).
+    // solid down to the floor (a level landing is a slab, `stair-landing-slab` below), so its risers
+    // are closed, not the flights' open ones (`risers_form` below).
     (s.landings ?? []).forEach((l, k) => {
       if (l.winders?.length)
         ledger.push(
@@ -637,7 +637,9 @@ function levelNodes(
         provenance: "default",
         rule: "stair-stringer-default",
       },
-      ...(s.landings?.length
+      // A level landing is a slab (`stairDetail`); a stair whose landings are all winders has none,
+      // its tapered treads still solid from the floor (`stair-winders-solid` above).
+      ...(s.landings?.some((l) => !l.winders?.length)
         ? [
             {
               kind: "stair",
@@ -648,7 +650,18 @@ function levelNodes(
               rule: "stair-landing-slab",
             },
           ]
-        : []),
+        : s.landings?.length
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: "landing",
+                value: "solid",
+                provenance: "default" as const,
+                rule: "stair-landing-solid",
+              },
+            ]
+          : []),
       {
         kind: "stair",
         id: s.id,

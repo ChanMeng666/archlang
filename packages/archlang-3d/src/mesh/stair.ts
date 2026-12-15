@@ -467,8 +467,8 @@ export function stairDetail(stair: Stair, z0: number, rise: number, solidAt: (p:
       base = top;
       const box: Box2 = [landing.at[0], landing.at[1], landing.at[0] + landing.size.w, landing.at[1] + landing.size.h];
       if (landing.winders?.length) {
-        // Card RM1.2g: each tapered tread a solid from the floor, as a level landing is, one riser
-        // above the last; the next flight starts from the last of them.
+        // Card RM1.2g: each tapered tread a solid from the floor (a level landing is a slab, below),
+        // one riser above the last; the next flight starts from the last of them.
         const steps = landing.winders.map((ring, j) => ({ ring, top: riserTop(climbed + j) }));
         for (const st of steps) keep(out.treads, prism({ outer: st.ring }, z0, st.top));
         climbed += steps.length - 1;

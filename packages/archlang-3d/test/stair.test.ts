@@ -198,11 +198,44 @@ describe("stairs on the shipped corpus", () => {
             [...topsOf].sort((a, b) => a - b),
             `${c.n} ${s.id}`,
           ).toEqual(tops);
+          // Each level landing is one slab, exactly `[max(z0, top - B), top]` under the riser top it
+          // stands at (#1582: never a box down to the floor); only a winder landing's tapered treads
+          // stand on the floor; every other shell is a board.
+          const runs = runsOf(s);
+          const box = (p: { at: { x: number; y: number }; size: { w: number; h: number } }) =>
+            [p.at.x * MM, p.at.y * MM, (p.at.x + p.size.w) * MM, (p.at.y + p.size.h) * MM] as const;
+          const level: Array<{ box: readonly number[]; top: number }> = [];
+          const winders: Array<readonly number[]> = [];
+          let climbed = 0;
+          runs.forEach((r, i) => {
+            climbed += r.n + 1;
+            const L = s.landings?.[i];
+            if (!L || i >= runs.length - 1) return;
+            if (L.winders) {
+              winders.push(box(L));
+              climbed += L.winders - 1;
+            } else level.push({ box: box(L), top: z0 + Math.round((rise * climbed) / R) });
+          });
+          const inside = (sh: MeshNode["shells"][number], b: readonly number[]) => {
+            const [x0, , y0, x1, , y1] = extent([sh]);
+            return x0 >= (b[0] as number) && y0 >= (b[1] as number) && x1 <= (b[2] as number) && y1 <= (b[3] as number);
+          };
+          for (const L of level) {
+            const on = node.shells.filter((sh) => {
+              const [x0, , y0, x1, , y1] = extent([sh]);
+              return [x0, y0, x1, y1].every((v, k) => v === L.box[k]);
+            });
+            expect(
+              on.map((sh) => [extent([sh])[1], extent([sh])[4]]),
+              `${c.n} ${s.id}: a level landing is a slab ${B / MM} mm deep, never below the floor`,
+            ).toEqual([[Math.max(z0, L.top - B), L.top]]);
+          }
           for (const sh of node.shells) {
+            if (level.some((L) => inside(sh, L.box))) continue;
             const [, lo, , , hi] = extent([sh]);
             expect(
-              hi - lo === T || hi - lo === B || lo === z0,
-              `${c.n} ${s.id}: a board ${T / MM} mm thick, a landing slab ${B / MM} mm, or a landing on the floor`,
+              hi - lo === T || (lo === z0 && winders.some((b) => inside(sh, b))),
+              `${c.n} ${s.id}: a board ${T / MM} mm thick, or a winder tread on the floor`,
             ).toBe(true);
           }
           // The riser that would come next is the floor above, exactly.
@@ -883,7 +916,17 @@ describe("a winder landing (card RM1.2g)", () => {
       ["risers_form(landing 1)", "solid", "stair-winders-solid"],
       ["risers_form", "open", "stair-open-riser"],
     ]);
-    const level = buildMesh(adapted(winderPlan("")).scene).assumptions.filter((a) => a.rule === "stair-winders-solid");
+    const levelRows = buildMesh(adapted(winderPlan("")).scene).assumptions;
+    const level = levelRows.filter((a) => a.rule === "stair-winders-solid");
     expect(level).toEqual([]);
+    // #1582: only a level landing is a slab. A stair whose landings are all winders has none, its
+    // treads solid from the floor, so its ledger keeps the solid landing row and claims no slab.
+    const landingRows = (rows: typeof levelRows) =>
+      rows.filter((a) => a.id === "s" && a.field.startsWith("landing")).map((a) => [a.field, a.value, a.rule]);
+    expect(landingRows(m8.assumptions)).toEqual([["landing", "solid", "stair-landing-solid"]]);
+    const stringer = levelRows.find((a) => a.id === "s" && a.rule === "stair-stringer-default")?.value as {
+      below: number;
+    };
+    expect(landingRows(levelRows)).toEqual([["landing_mm", stringer.below, "stair-landing-slab"]]);
   });
 });
