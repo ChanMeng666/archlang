@@ -207,7 +207,7 @@ function roofSlopeStr(sl: RoofSlope | undefined): string {
   if (!sl) return "";
   const word = sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise";
   const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
-  return ` ${word} ${sl.dir} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("flat", sl.flat)}`;
+  return ` ${word} ${sl.dir} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
 }
 
 /**

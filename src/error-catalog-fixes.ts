@@ -116,7 +116,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_REDEF: "Rename one binding, or use `NAME = …` to reassign instead of redeclaring.",
   E_RETAINING_SIDE: "Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.",
   E_ROOF_AMBIGUOUS: "Name the ring (`roof overhang 600 wall <id>`), or state the outline yourself with `roof polygon (x,y) (x,y) (x,y) …`.",
-  E_ROOF_CEILING: "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), or give `flat` a height between `ceiling` and the peak.",
+  E_ROOF_CEILING: "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak.",
   E_ROOF_CURVED: "State the outline explicitly with `roof polygon …`, or follow a straight-edged wall ring instead.",
   E_ROOF_OVERHANG: "Give a positive projection in mm, e.g. `roof overhang 600`.",
   E_ROOF_PITCH: "Give a pitch between 0 and 90 degrees, or declare planes only on a rectangular outline (for an irregular plan, drop the planes and keep the outline).",
