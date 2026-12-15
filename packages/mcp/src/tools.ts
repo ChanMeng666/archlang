@@ -11,6 +11,7 @@
  */
 import {
   applyFixes,
+  applyLetOverride,
   checkGraph,
   compile,
   completion,
@@ -21,6 +22,7 @@ import {
   feedbackForResult,
   finish,
   type FixSuggestion,
+  impact,
   intentFromJson,
   type IntentCheckResult,
   lint,
@@ -255,6 +257,18 @@ const toJson = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJ
  */
 const WITH_RULE = { rule: newerCore.diagnosticRule, overprint: diagnosticOverprint };
 const toJsonWithRule = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d, WITH_RULE));
+
+/**
+ * A source's parse errors alone, as the CLI's `impact` checks each side before it compares them. The
+ * core's public surface has no bare parse, so this asks `applyLetOverride` to override a name no plan
+ * can declare: it parses the source first (the same `parse` the CLI calls) and returns its
+ * error-severity parse diagnostics when that fails, or else refuses the name with `E_SET_OVERRIDE`,
+ * which means the source parsed.
+ */
+function parseErrors(source: string): Diagnostic[] {
+  const o = applyLetOverride(source, "", "0");
+  return o.ok ? [] : o.diagnostics.filter((d) => d.code !== "E_SET_OVERRIDE");
+}
 
 /** The agent-facing projection of one intent violation. The predicate objects are dropped
  *  on purpose — a band's `maxM2` can be `Infinity`, which `JSON.stringify` would null. */
@@ -1091,6 +1105,109 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const link = await opts.loadLinks();
       if ("error" in link) return failed("environment", { error: link.error });
       return json(link.linkResult(source, compile(source, { noCache: true }).diagnostics));
+    }),
+  );
+  server.registerTool(
+    "impact",
+    {
+      title: "What an edit changes, before you keep it",
+      annotations: { ...TOOL_ANNOTATIONS, title: "What an edit changes, before you keep it" },
+      description:
+        "Compare a plan with an edit of it and report what the edit changes, before you write it anywhere: which top-level `let`s changed, every element that moved or resized and why (`why`, the chain back to the edited value), what held although something it depends on changed, and the diagnostics the edit broke or healed. Each changed room carries `area_m2` as { before, after, delta } (`before` absent for an added room, `after` for a removed one), and `net_area_m2` likewise when its net area can be computed on every side it is on; `totals` gives the lowest storey's floor area (and net area where computable) when both sides resolve and compare. Give exactly one of `against` (the plan before the edit; `source` is the plan after it) or `set` (`NAME=value`: `source` with one top-level `let` changed). `lock` names ids that must not change; the report gains `lock`, with `ok:false` when a locked element changed (`violations`) or a locked id cannot be checked (`refused`: it names no written id on the lowest storey). Returns the same JSON as the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, diagnostics: { broke, healed, unchanged_count }, keeps?, lock?, totals?, summary }. " +
+        "Use it to check an edit before keeping it, with `lock` on what the brief says must stay; `describe` gives one plan's facts, and `validate` gates the result. " +
+        'Example: { "source": "plan \\"Room\\" {\\n  let W = 4000\\n  room id=r1 at (0,0) size W x 3000 label \\"Room\\"\\n}", "set": "W=4500", "lock": ["r1"] }. ' +
+        'An edit that changes nothing is `ok:true` with empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors on the text of that argument. A `set` value that breaks a plan which resolves without it is `error_kind` \"arguments\", with `unresolved` [{ argument: \"set\", diagnostics }] whose errors carry no span (the edited text is not returned). With `set`, every `after` span in the report (`lock.violations[].after`) indexes into that edited text, not `source`. Nothing here reads files, so a plan that uses `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result, so change the plan or the call before calling again.',
+      inputSchema: {
+        source: z.string().describe("ArchLang source: the plan after the edit, or the plan `set` edits."),
+        against: z.string().optional().describe("ArchLang source of the plan before the edit. Give this OR `set`."),
+        set: z
+          .string()
+          .optional()
+          .describe(
+            "`NAME=value`: compare `source` with itself after one top-level `let` is set to a number (e.g. `W=4500`, `W=4.5m`). Give this OR `against`.",
+          ),
+        lock: z
+          .array(z.string())
+          .optional()
+          .describe('Ids that must not change between the two sides (e.g. ["entry", "w1"]).'),
+      },
+    },
+    hashingGuarded(async ({ source, against, set, lock }) => {
+      // As the CLI's `impact`: exactly one of `--against` and `--set`, a well-formed `NAME=value`, and a
+      // lock that names at least one id.
+      if ((against === undefined) === (set === undefined))
+        return failed("arguments", { error: "impact needs exactly one of `against` and `set`", diagnostics: [] });
+      let setName = "";
+      let setValue = "";
+      if (set !== undefined) {
+        const eq = set.indexOf("=");
+        setName = eq > 0 ? set.slice(0, eq).trim() : "";
+        setValue = eq > 0 ? set.slice(eq + 1).trim() : "";
+        if (setName === "" || setValue === "")
+          return failed("arguments", {
+            error: `set takes NAME=value (e.g. W=4500), got "${echoName(set)}"`,
+            diagnostics: [],
+          });
+      }
+      // As the CLI's `--lock a,b` reads its list: trimmed, empty entries dropped, each id once.
+      const locked =
+        lock !== undefined ? [...new Set(lock.map((id) => id.trim()))].filter((id) => id !== "") : undefined;
+      if (locked && locked.length === 0)
+        return failed("arguments", { error: 'lock names no id (e.g. ["entry", "w1"])', diagnostics: [] });
+      let before = source;
+      let after = source;
+      let setField: { name: string; before: string; after: string } | undefined;
+      if (set !== undefined) {
+        const o = applyLetOverride(source, setName, setValue);
+        if (!o.ok) {
+          // A refused override is the call's fault; anything else it returns is `source`'s parse errors.
+          const refused = o.diagnostics.some((d) => d.code === "E_SET_OVERRIDE");
+          const diagnostics = toJson(source, o.diagnostics);
+          return refused
+            ? failed("arguments", { error: o.diagnostics[0]!.message, diagnostics })
+            : failed("source", { argument: "source", diagnostics });
+        }
+        after = o.source;
+        setField = { name: o.name, before: o.before, after: o.after };
+      } else before = against!;
+      // A side that does not parse cannot be compared: its parse errors, as the CLI reports them, named
+      // by the argument they index into. (Resolve errors stay in the report's `diagnostics.broke`.)
+      for (const [argument, side] of [
+        ["against", before],
+        ["source", after],
+      ] as const) {
+        if (argument === "against" && against === undefined) continue;
+        const errors = parseErrors(side);
+        if (errors.length > 0) return failed("source", { argument, diagnostics: toJson(side, errors) });
+      }
+      const report = impact(before, after, locked ? { lock: locked } : {});
+      const { ok, ...rest } = report;
+      const fields = { ...(setField ? { set: setField } : {}), ...rest };
+      if (ok) return json({ ok, ...fields });
+      // A side that does not resolve: its errors, with spans, named by the argument whose text they index
+      // into. The report alone lists only what differs between the sides, so an error both share (an
+      // `import` no side can read here, a `set` on a plan that already fails) would otherwise go unsaid.
+      const errorsOf = (side: string) => resolvePlan(side).diagnostics.filter((d) => d.severity === "error");
+      if (against !== undefined) {
+        const unresolved = (
+          [
+            ["against", before],
+            ["source", after],
+          ] as const
+        ).flatMap(([argument, side]) => {
+          const errors = errorsOf(side);
+          return errors.length > 0 ? [{ argument, diagnostics: toJson(side, errors) }] : [];
+        });
+        return failed("source", { ...fields, unresolved });
+      }
+      // With `set`: a `source` that fails already is the plan's fault, reported on `source`'s own text.
+      const own = errorsOf(source);
+      if (own.length > 0)
+        return failed("source", { ...fields, unresolved: [{ argument: "source", diagnostics: toJson(source, own) }] });
+      // A `source` that resolves and fails only with the value set is the call's: the edited text is not
+      // returned, so its errors carry no span or fix that would point into a text the caller lacks.
+      const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
+      return failed("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
     }),
   );
 }
