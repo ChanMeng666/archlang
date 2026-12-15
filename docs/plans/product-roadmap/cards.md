@@ -2333,7 +2333,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-4"></a>
 
-### EMB.4 · 分享出去的图带克制署名与"打开编辑" — `todo` · 1 日 · sonnet · 依赖无
+### EMB.4 · 分享出去的图带克制署名与"打开编辑" — `done`（#1613；分享页本已有品牌、Source 与 Make your own，未改；新增 `<arch-plan credit>`、嵌入页"Edit"、Share → Image to share） · 1 日 · sonnet · 依赖无
 
 **现象：** 别人收到一张分享的户型图时，能直接打开编辑才算多了一个入口。今天的嵌入（`playground/src/styles/embed.css` 的 `.embed-brand`）已有品牌元素；Playground 的分享页和用户另存的 PNG 都还没有。
 
