@@ -10,8 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.133: examples/garden-house.arch's balcony moved onto the shell's wall band (at (9300,13700) to (9300,13600)), so its rail derives three sides, not four; measured on 192c64018 plus the example edits. One row moved:
- * examples/garden-house.arch — RM9.133: balcony moved onto the wall band; rail derives 3 sides (was f829e4a8).
+ * Taken: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
+ * examples/garden-house.arch — RM9.133: balcony rail written out on its three free sides, none along the door (was f829e4a8).
  * Earlier: RM-D228 examples/parametric.arch gains `paper A4 landscape` (RM9.124 item 4, PR B), measured on 5216c4cb8 plus that line. One row moved, proved by parts: describe() gains only `sheet`, lint() and validate --json lose only W_SCALE_WITHOUT_PAPER (later offsets +21), impact counts one unchanged diagnostic fewer, the SVG changes only by the operative 1:100 on A4 landscape; steps unchanged. The generator records row history here:
  * examples/parametric.arch — RM-D228 PR B: the plan declares `paper A4 landscape` (was dd9030f6).
  * Earlier: RM-D228 W_SCALE_WITHOUT_PAPER hint wording (RM9.124 item 4, PR A, review round 1), measured on 343a67d52 (main e955899de merged) plus the hint edit. Only the catalogue hint in `validate --json` moved (its `fix` and `next.hint`), proved per row by substituting the hint in the old payload. The generator records row history here:
@@ -131,7 +131,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "17f88e139f3b634678e9bcb16f34f16675fc5508a8cb6429e4e187cfdd002020",
+    "dd5950d05a88b3185799d3cf2f26c03665d65d38d3721e1791f074a54d3bcc64",
     3948,
   ],
   [
