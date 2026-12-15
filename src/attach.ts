@@ -229,26 +229,43 @@ export function parseAttachTarget(
  * begins one exactly where that shape can be read: `id=<name>` right after it, or a category
  * then (past any `id=<name>`) a `thickness` that no `=` follows. Anything else is the clause, and
  * the words after it stay what they were (`wall w1` then `id = 2` or `thickness = 3` on the next
- * line: an assignment, which a `wall` statement could never have read). No name after the word
- * reads as a statement too, since the clause would need one.
+ * line: an assignment, which a `wall` statement could never have read). Out of the old order, no
+ * name after the word reads as a statement too, since the clause would need one. In the old order
+ * that shape is a statement too (RM9.142): `window … width 1200` then `wall id=stub …`, on that
+ * line or the next, is a window and a wall, while `wall <id>` wrapped onto a line of its own is
+ * still the clause, and a `wall` with no name after it reads as it did.
  */
 export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => void): TailClause {
-  const idAt = (o: number): boolean =>
-    ctx.isKeyword("id", o) && ctx.peek(o + 1).type === "equals" && ctx.peek(o + 2).type === "ident";
   return {
     word: "wall",
     rank,
-    startsStatement: () => {
-      if (ctx.peek(1).type !== "ident" || idAt(1)) return true;
-      const t = idAt(2) ? 5 : 2;
-      return ctx.isKeyword("thickness", t) && ctx.peek(t + 1).type !== "equals";
-    },
+    at: () => wallClauseAt(ctx),
+    // `at` has already left the statement's shape to the statement.
+    startsStatement: () => ctx.peek(1).type !== "ident",
     read(keep) {
       ctx.next();
       const ref = ctx.eatIdent().value;
       if (keep) set(ref);
     },
   };
+}
+
+/** A `wall` statement's shape follows the word `wall` at the cursor (see {@link wallClause}). */
+function wallShapeAt(ctx: ParseCtx): boolean {
+  const idAt = (o: number): boolean =>
+    ctx.isKeyword("id", o) && ctx.peek(o + 1).type === "equals" && ctx.peek(o + 2).type === "ident";
+  if (idAt(1)) return true;
+  const t = idAt(2) ? 5 : 2;
+  return ctx.peek(1).type === "ident" && ctx.isKeyword("thickness", t) && ctx.peek(t + 1).type !== "equals";
+}
+
+/**
+ * An optional `wall <name>` clause may start at the cursor (an opening's, a `roof`'s): the word,
+ * where no `wall` statement's shape follows it, on the statement's line or wrapped onto the next
+ * (RM9.142). The word is looked for first, as it always was, so a parse error's `expected` keeps it.
+ */
+export function wallClauseAt(ctx: ParseCtx): boolean {
+  return ctx.isKeyword("wall") && !wallShapeAt(ctx);
 }
 
 /**

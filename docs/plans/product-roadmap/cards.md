@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的 blocked 已由 RM-D65 解除；`impact` 已做，见本卡 PR；其余 `fmt`、`ast`、`reroll` 各一张 PR） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
@@ -1355,7 +1355,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-18"></a>
 
-### RM9.18 · MCP 工具描述与错误按工具设计清单过一遍（N8；RM-D95） — `todo` · 每个工具 0.5 日 · sonnet · 依赖无（与 AF25 同一处，先后都可）
+### RM9.18 · MCP 工具描述与错误按工具设计清单过一遍（N8；RM-D95） — `done`（compile #1411，其余 11 个 #1434–#1444；新工具 `impact` #1612 带上同样的描述与 `error_kind`） · 每个工具 0.5 日 · sonnet · 依赖无（与 AF25 同一处，先后都可）
 
 对 `registerTools`（`packages/mcp/src/tools.ts`）里的每个工具核对：描述是否写明用途、何时用它而不是相邻的工具（例如 `validate` 对 `lint`、`describe` 对 `compile`）、输入输出格式、一个例子；错误结果能否区分"参数错"、"源码有诊断"、"超时或内部失败"和"结果为空"，并说明可否重试。改动只是描述文字与错误结果的结构时，照 `.claude/rules/mcp.md` 的加法约定（模式只增不删）。不许：为此改工具名或删参数。
 
@@ -2333,7 +2333,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-4"></a>
 
-### EMB.4 · 分享出去的图带克制署名与"打开编辑" — `todo` · 1 日 · sonnet · 依赖无
+### EMB.4 · 分享出去的图带克制署名与"打开编辑" — `done`（#1613；分享页本已有品牌、Source 与 Make your own，未改；新增 `<arch-plan credit>` 与 Share → Image to share；嵌入页不改，嵌入路径只余约 190 B 且留给 RM9.75） · 1 日 · sonnet · 依赖无
 
 **现象：** 别人收到一张分享的户型图时，能直接打开编辑才算多了一个入口。今天的嵌入（`playground/src/styles/embed.css` 的 `.embed-brand`）已有品牌元素；Playground 的分享页和用户另存的 PNG 都还没有。
 
@@ -2786,7 +2786,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 `main` 上：一行 `window … width 1200`，下一行 `wall id=stub …`，报 `E_PARSE Expected a statement but found "="`。看来窗语句跨行读了可选的 `wall` 子句，违反 `.claude/rules/core-compiler.md`（子句不跨行）。修好并补测试；查其他带可选 `wall` 子句的开洞语句是否同病。
 
 <a id="rm9-143"></a>
-### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `todo` · 0.5 日 · sonnet · 依赖 RM9.74
+### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `done`（见本卡 PR） · 0.5 日 · sonnet · 依赖 RM9.74
 
 `packages/mcp/src/tools.ts` 的 `compile` 工具 `overlay` 只列 `circulation`；补 `headroom`，与 CLI `--overlay headroom` 一致，更新生成的 MCP 能力清单（`gen:mcp-capabilities`）。另记：净高线画在每一层，`--level` 只选输出页；阈值固定 1.00/2.00 m（RM-D188 写"所选分段"，要可选阈值时另开卡）。
 

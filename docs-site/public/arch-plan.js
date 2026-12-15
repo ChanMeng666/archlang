@@ -77,10 +77,15 @@ function loadCore() {
   });
   return corePromise;
 }
+var CREDIT_HREF = "https://archlang.uk";
+var CREDIT_TEXT = "Drawn with ArchLang";
 var STYLE = `:host{display:block;color-scheme:only light}
 :host([hidden]){display:none}
 .plan svg{display:block;max-width:100%;height:auto}
 pre{margin:0;padding:12px 14px;background:#fff5f5;color:#7a1414;border:1px solid #e6b8b8;border-radius:4px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}`;
+var CREDIT_STYLE = `
+.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:#6b6b6b;text-decoration:none}
+.credit:hover{text-decoration:underline}`;
 async function renderPlan(source, opts = {}) {
   const core = await loadCoreOrProblem();
   return "compile" in core ? compileWith(core, source, opts) : core;
@@ -134,7 +139,7 @@ var Base = typeof HTMLElement === "undefined" ? class {
 } : HTMLElement;
 var ArchPlanElement = class extends Base {
   static get observedAttributes() {
-    return ["src", "level", "theme"];
+    return ["src", "level", "theme", "credit"];
   }
   #root;
   #observer;
@@ -201,6 +206,17 @@ var ArchPlanElement = class extends Base {
       const svg = sanitizeSvg(result.svg);
       if (svg) plan.append(svg);
       this.#root.replaceChildren(style, plan);
+      if (this.hasAttribute("credit")) {
+        style.textContent += CREDIT_STYLE;
+        const credit = document.createElement("a");
+        credit.className = "credit";
+        credit.setAttribute("part", "credit");
+        credit.href = CREDIT_HREF;
+        credit.target = "_blank";
+        credit.rel = "noopener";
+        credit.textContent = CREDIT_TEXT;
+        this.#root.append(credit);
+      }
     } else {
       const pre = document.createElement("pre");
       pre.setAttribute("part", "diagnostics");
@@ -239,5 +255,7 @@ if (typeof customElements !== "undefined" && !customElements.get("arch-plan")) {
 }
 export {
   ArchPlanElement,
+  CREDIT_HREF,
+  CREDIT_TEXT,
   renderPlan
 };

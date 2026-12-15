@@ -6,7 +6,11 @@
  * the old grammar would have read at this point (its rank at or above every rank read so far,
  * not yet written, and every REQUIRED clause ranked below it already read: the old grammar
  * never got past a missing `width` to read `wall`) is read exactly as it was, with no new
- * condition. Any other clause (out
+ * condition but one: a `wall` followed by a `wall` statement's shape (`id=`, or a name then a
+ * `thickness`), on the line or a later one, is that statement (RM9.142), as it is out of the old
+ * order. The old reading failed on it, except where a component named `thickness` was called after
+ * a `wall <name>` clause (on the same line or a later one): that call now begins a wall statement.
+ * Any other clause (out
  * of the old order, or written a second time) is read only where its word cannot begin the
  * next statement: not a statement keyword, and not followed by `=` or `(` (an assignment, a
  * component call). A plan that parsed before therefore parses to the same tree: it reads the

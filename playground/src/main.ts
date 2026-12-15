@@ -1595,6 +1595,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
       savedBtn: document.getElementById("saved") as HTMLButtonElement,
       copySvgBtn: document.getElementById("copySvg"),
       copyPngBtn: document.getElementById("copyPng"),
+      imageBtn: document.getElementById("imageToShare"),
       downloadBtns: [...document.querySelectorAll<HTMLElement>("#share [data-download]")],
     },
   });

@@ -30,8 +30,11 @@
         background: #fff;
         touch-action: none;
         cursor: grab;
+        -webkit-user-select: none;
+        user-select: none;
       }
       #stage:active { cursor: grabbing; }
+      #stage[data-text="on"] { cursor: text; -webkit-user-select: text; user-select: text; touch-action: auto; }
       #canvas { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
       #canvas svg { display: block; }
       .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
@@ -39,6 +42,7 @@
         font: inherit; min-width: 32px; height: 28px; border: 1px solid var(--line);
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
+      .tools button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
       h2 { font-size: 13px; margin: 0 0 6px; }
       ul { margin: 0; padding-left: 18px; }
       li { margin: 2px 0; }
@@ -57,6 +61,7 @@
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
           <button type="button" id="fit" aria-label="Fit to view">Fit</button>
+          <button type="button" id="text" aria-label="Select text on the drawing" aria-pressed="false">Text</button>
         </div>
       </div>
       <section id="findings" hidden>

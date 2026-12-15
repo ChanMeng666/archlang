@@ -6,8 +6,9 @@ import { type SvgEnv, sanitizeSvg } from "./svg-sanitize.js";
 export function svgElement(text: string, env?: SvgEnv): SVGSVGElement | undefined {
   const root = sanitizeSvg(text, env);
   if (!root) return undefined;
-  // The compiler sizes its drawings by `viewBox` alone; give the element that size in user units
-  // so fit() scales a known box (an unsized <svg> lays out at the browser's 300×150 default).
+  // A drawing with no `paper` comes with a `viewBox` and no size, and a drawing on `paper` has its sheet's
+  // millimetre size; give a sizeless one the viewBox's size in user units so fit() scales a known box
+  // (an unsized <svg> lays out at the browser's 300×150 default).
   const vb = root
     .getAttribute("viewBox")
     ?.trim()
