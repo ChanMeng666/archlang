@@ -18,14 +18,14 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.9 → EMB.3（后者等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | O.20（high，评审后交本地列车）→ HX.5（先出两个方案给所有者选）→ AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
+| 云 C 小卡与安全 | 云端 thread | AF25（先 `impact`）→ RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
 
 **本地协调者：** 替云端跑列车（云端不能跑 `npm run train`）；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** RM9.75（#1370 最后一张；嵌入路径余约 190 B，先按 RM-D230 腾字节）→ RM9.140、RM9.144 设计稿（#1603、#1605，定语法前问所有者，RM-D240、RM-D243）→ 评审余项 RM9.135–RM9.139、RM9.141、RM9.142（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** RM9.75（#1370 最后一张；嵌入路径余约 190 B，先按 RM-D230 腾字节）→ RM9.140、RM9.144、RM9.146 设计稿（#1603、#1605、#1608，定语法前问所有者，RM-D240、RM-D243、RM-D244）→ 评审余项 RM9.135–RM9.139、RM9.141、RM9.142（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。编译器路径上限已按 RM-D165 重定为 344,000（#1544），#1604 后编译器路径 342,966 / 344,000，嵌入路径 328,806 / 329,000（RM-D230），首次使用 449,398 / 456,000（RM-D232）。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，读数用 `archlang_playground` 的 `example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。#1604 后编译器路径 342,966 / 344,000（RM-D165，#1544），嵌入路径 328,806 / 329,000（RM-D230）。首次使用 449,398 / 456,000（RM-D232）。
 - 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
@@ -49,6 +49,7 @@
 | [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.71–RM9.74、RM9.131 已合并（#1604 等）；RM9.75 交付且样例通过验收后关 |
 | [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿出来后在 issue 贴链接、请报告人开 PR；实现合并后关 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；语法部分设计稿与所有者定 spec 后请他开 PR；两部分都合并后关 |
+| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗同 #1603 的做法，合并后关；屋架不进核心（社区包） |
 
 ## 3. 日历
 
