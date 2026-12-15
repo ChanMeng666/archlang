@@ -8,6 +8,9 @@
 import { describe, expect, it } from "vitest";
 import { lint } from "../src/index.js";
 
+const GENERIC =
+  "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.";
+
 const store = (category: string): string => `plan "Store off a balcony" {
   units mm
   room id=liv at (0, 0) size 5000x4000 label "Living" uses living
@@ -50,9 +53,73 @@ describe("W_ROOM_UNREACHABLE: a door that opens onto no room", () => {
 `;
     const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
     expect(ds.length).toBeGreaterThan(0);
-    for (const d of ds)
-      expect(d.hints).toEqual([
-        "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
-      ]);
+    for (const d of ds) expect(d.hints).toEqual([GENERIC]);
+  });
+
+  it("names each dead end, in access-graph order: doors, then openings", () => {
+    const src = store("partition").replace(
+      "  door id=hatch",
+      "  opening id=zz at (6000, 4600) width 700 wall sw\n  door id=hatch",
+    );
+    const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints).toEqual([
+      'Its door "hatch" in wall "sw" opens onto no room: there is no floor behind it, and the wall is `partition`, not `exterior`, so it joins nothing. If it leads outside (onto a balcony, a deck or the ground), make that wall `exterior`; otherwise draw the room it opens into.',
+      'Its opening "zz" in wall "sw" opens onto no room: there is no floor behind it, and the wall is `partition`, not `exterior`, so it joins nothing. If it leads outside (onto a balcony, a deck or the ground), make that wall `exterior`; otherwise draw the room it opens into.',
+      GENERIC,
+    ]);
+  });
+
+  // The far face holds a room the door's point does not touch: the door at the store's face of a
+  // 500 mm partition joins nothing, yet there IS floor behind it, and making the wall `exterior`
+  // would silence the warning without connecting the hall.
+  it("a door whose far face holds a room gets no extra hint", () => {
+    const src = `plan "Thick wall, rooms to its faces" {
+  units mm
+  room id=hall at (0, 0) size 4750x4000 label "Hall" uses hall
+  room id=st at (5250, 0) size 3000x4000 label "Store" uses storage
+  wall id=ext exterior thickness 200 { (0, 0) (8250, 0) (8250, 4000) (0, 4000) close }
+  wall id=p partition thickness 500 { (5000, 0) (5000, 4000) }
+  door id=front at (2000, 0) width 900 wall ext
+  door id=d at (5250, 2000) width 900 wall p
+}
+`;
+    const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints).toEqual([GENERIC]);
+  });
+
+  it("a door with no host wall gets no extra hint", () => {
+    const src = `plan "Hostless door" {
+  units mm
+  room id=hall at (0, 0) size 4000x4000 label "Hall" uses hall
+  room id=st at (6000, 0) size 2000x2000 label "Store" uses storage
+  wall id=ext exterior thickness 200 { (0, 0) (4000, 0) (4000, 4000) (0, 4000) close }
+  door id=front at (2000, 0) width 900 wall ext
+  door id=free at (8000, 1000) width 800 wall nosuch
+}
+`;
+    const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints).toEqual([GENERIC]);
+  });
+
+  // An `exterior` door onto water joins nothing too (its outside end is no node), but the wall is
+  // already `exterior`: the dead-end hint's advice does not apply.
+  it("a door in an exterior wall onto water gets no extra hint", () => {
+    const src = `plan "Door onto a pond" {
+  units mm
+  room id=hall at (0, 0) size 4000x4000 label "Hall" uses hall
+  room id=st at (4000, 0) size 2000x4000 label "Store" uses storage
+  wall id=ext exterior thickness 200 { (0, 0) (6000, 0) (6000, 4000) (0, 4000) close }
+  wall id=p partition thickness 100 { (4000, 0) (4000, 4000) }
+  door id=front at (2000, 0) width 900 wall ext
+  outdoor id=pond water at (0, 4000) size 6000x3000
+  door id=wet at (5000, 4000) width 800 wall ext
+}
+`;
+    const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints).toEqual([GENERIC]);
   });
 });
