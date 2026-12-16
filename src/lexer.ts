@@ -111,7 +111,7 @@ function shiftDecimalLeft(raw: string, shift: number): string {
 
 /**
  * U+FEFF, the byte-order mark an editor may save at the start of a UTF-8 file. A whole source
- * that opens with it lexes as if it were absent (owner ruling 2026-12-16), so a plan saved with one
+ * that opens with it lexes as if it were absent, so a plan saved with one
  * compiles to the same drawing, `describe()` and `lint()` as without it. Every offset stays an
  * offset into the caller's own string, so each span after the mark is one more than without it, and
  * a fix spliced in by span keeps the mark in place. A U+FEFF anywhere else is still an unexpected
