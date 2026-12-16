@@ -243,7 +243,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable previous commit: deploying"; exit 0
           fi
           if git diff --name-only "$BEFORE" "$AFTER" \
-            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
+            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full(\.mcp)?\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "nothing the hosted MCP server bundles changed: skipping"
