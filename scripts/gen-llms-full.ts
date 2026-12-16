@@ -236,6 +236,9 @@ Contents:
 3. CLI reference — every command, flag, and exit code.
 4. Diagnostic catalog — every error and warning, each with a fix.`,
     `## 1. Language spec\n\n${stripLeadingComment(spec)}`,
+    // The skill's shell sections are left out (SERVED_SKILL_DROPS); its imperative CLI steps (Run
+    // `archlang spec`, `fix`, `finish`, `link`) stay, since they describe the CLI loop this context
+    // documents, and rewording the shared skill is a card of its own.
     `## 2. Agent workflow\n\n${dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS)}`,
     `## 3. CLI reference\n\n${cliReference(manifest)}`,
     `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes)}`,
