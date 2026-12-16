@@ -898,9 +898,9 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     const two = compile(levels('    room at (0,0) size 4000x3000 label "Hall"', body(card)), { noCache: true });
     expect(two.errors).toEqual([]);
     expect(two.pages).toHaveLength(2);
-    expect(two.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT").map((d) => [d.level, d.message.slice(0, 40)])).toEqual([
-      [1, "Moving the room labels of level 1 clear "],
-    ]);
+    expect(
+      two.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT").map((d) => [d.level, d.message.slice(0, 40)]),
+    ).toEqual([[1, "Moving the room labels of level 1 clear "]]);
   }, 120_000);
 
   /** `n` × `n` rooms each with a column under its label, so every label is moved off it. */
