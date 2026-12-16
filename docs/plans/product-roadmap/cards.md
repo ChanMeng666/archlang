@@ -3072,7 +3072,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地视觉。类别：查看器。观察：三点：`downloadFile` 受 SDK 60 s 超时；净化器的注释没有计入；没有 Web Crypto 的宿主里文件名怎么取。要做：逐点定做法并写明。证明：各有测试。
 
 <a id="rm9-167"></a>
-### RM9.167 · 开洞语句之后的畸形墙语句被读成该开洞的 `wall` 子句，诊断变差 — `doing`（#1685 评审中；余项归 RM9.189） · 0.5–1 日 · opus · 依赖无
+### RM9.167 · 开洞语句之后的畸形墙语句被读成该开洞的 `wall` 子句，诊断变差 — `done`（#1685；余项归 RM9.189） · 0.5–1 日 · opus · 依赖无
 
 车道：本地核心。类别：核心语言。观察：笔误 `thicknes`、重复 `id=`、`wall id stub` 这类写法落在上一个开洞的 `wall` 子句里，报错位置与措辞都偏。要做：子句不跨行（`.claude/rules/core-compiler.md`），按语句边界改判。证明：这些输入得更准的诊断；既有合法输入逐字节不变。
 
@@ -3122,7 +3122,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在计量余卡之后。
 
 <a id="rm9-177"></a>
-### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `doing`（#1683 评审中） · 0.5 日 · sonnet · 依赖无
+### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `done`（#1683） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心（`src/` 归核心车道，RM-D258 不许云 D 改 `src/index.ts`）。观察：`src/index.ts:24-26` 说 `registerElement`、`registerTheme`、`registerHatch`、`registerBackend` “改进程级状态”，而 `src/registry.ts:557-615` 只校验并返回；`src/elements/column.ts:4-5` 仍说在 `index.ts` 加 `register` 行，实际清单是 `src/elements/defs.ts` 的 `BUILTIN_DEFS`。要做：两处注释照实改写，只动注释。证明：`check:quick` 绿，`describe`/`lint`/SVG 逐字节不变。
 
