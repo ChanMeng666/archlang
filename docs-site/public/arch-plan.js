@@ -34,8 +34,9 @@ var URL_PRESENTATION = /* @__PURE__ */ new Set([
   "cursor",
   "color-profile"
 ]);
-var LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)$/;
-var LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)/g;
+var LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)$/;
+var LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)/g;
+var CSS_FETCH = /url\(|image-set\(/;
 var CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
 var CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
 var stripCssComments = (value) => {
@@ -57,16 +58,14 @@ var stripControls = (value) => {
   }
   return out;
 };
-var hasCssUrl = (value) => {
-  const normalized = stripControls(
-    stripCssComments(value).replace(CSS_ESCAPED_NEWLINE, "").replace(CSS_ESCAPE, (_whole, hex, escaped) => {
-      if (hex === void 0) return escaped ?? "";
-      const point = Number.parseInt(hex, 16);
-      return point === 0 || point > 1114111 ? "�" : String.fromCodePoint(point);
-    })
-  ).toLowerCase();
-  return normalized.includes("url(");
-};
+var normalizeCss = (value, dropComments) => stripControls(
+  (dropComments ? stripCssComments(value) : value).replace(CSS_ESCAPED_NEWLINE, "").replace(CSS_ESCAPE, (_whole, hex, escaped) => {
+    if (hex === void 0) return escaped ?? "";
+    const point = Number.parseInt(hex, 16);
+    return point === 0 || point > 1114111 ? "�" : String.fromCodePoint(point);
+  })
+).toLowerCase();
+var hasCssUrl = (value) => CSS_FETCH.test(normalizeCss(value, true)) || CSS_FETCH.test(normalizeCss(value, false));
 var hasUnsafeCssUrl = (value) => hasCssUrl(value.replace(LOCAL_FRAGMENT_URLS, ""));
 var isSafePresentation = (name, value) => {
   const attr = name.toLowerCase();

@@ -74,7 +74,7 @@ describe("T4.5 — sanitizeConfig utility", () => {
     // In CSS a `/*` inside quotes is text, so the `url(` between the two strings is real.
     expect(isDisallowedConfigValue("--a:'/*';fill:url(https://attacker.example/x);--b:'*/'")).toBe(true);
     expect(isDisallowedConfigValue("image-set('//attacker.example/x' 1x)")).toBe(true);
-    expect(isDisallowedConfigValue("-webkit-image-set(\"https://attacker.example/x\" 1x)")).toBe(true);
+    expect(isDisallowedConfigValue('-webkit-image-set("https://attacker.example/x" 1x)')).toBe(true);
   });
 });
 
