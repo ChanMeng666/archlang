@@ -224,6 +224,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/eval-live-sources.test.ts` — Live-run plan sources (EV.2, product-roadmap RM-D53), offline: fetch mocked, no network.
 - `test/eval-offline.test.ts` — eval — committed goldens still author correctly; L1 deterministic-dividend overlay. Imports `src/index.ts`.
 - `test/eval-stats.test.ts` — wilson95; live report intervals. Imports `test/helpers/digest.ts`.
+- `test/eval-workflow-security.test.ts` — Paid eval workflows run trusted main code, and only their eval step receives the API key.
 - `test/example-svgs-drift.test.ts` — Drift guard for the committed `examples/*.svg` drawings the README embeds. Imports `src/index.ts`, `test/helpers/readme-plan-cells.ts`.
 - `test/explain.test.ts` — T5.5 — error-code catalog + diagnostic enrichment. Imports `src/any-catalog-fix.ts`, `src/catalog-fix.ts`, `src/diagnostic-json.ts`, `src/error-catalog-fixes-intent.ts`, `src/error-catalog-fixes.ts`, `src/index.ts`.
 - `test/export-dxf-blocks.test.ts` — the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. Imports `src/cli/io.ts`, `src/elements/vertical-glyphs.ts`, `src/fixtures-catalog.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/dxf.ts`, `test/tables/sheet-text-plans.ts`.

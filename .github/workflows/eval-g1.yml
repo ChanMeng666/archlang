@@ -1,11 +1,13 @@
 # Gate G1 — intent generation, run on demand only.
 #
 # This is manual (workflow_dispatch): it calls a paid model API, once per brief, to have
-# a strong model write intent JSON from each NL brief. It never runs on push/PR. The
-# generated intents are the input to G1's downstream double-blind per-assertion grading.
+# a strong model write intent JSON from each NL brief. It never runs on push/PR. Only the
+# repository owner may dispatch it from main; generated intents are the input to G1's
+# downstream double-blind per-assertion grading.
 #
-# REQUIRED SECRET: OPENAI_API_KEY (Settings → Secrets and variables → Actions). Without it
-# the generation step is skipped, not failed, so the run stays green. Override the model
+# ENVIRONMENT: `eval` (deployment branches restricted to `main`; no required reviewers).
+# OPENAI_API_KEY is a repository secret while the owner is the only collaborator; the
+# owner-and-`main` `if:` on the job is the gate. Without the key the generation step is skipped, not failed, so the run stays green. Override the model
 # with the `model` input; `max` caps how many briefs run (and the API cost).
 name: Eval (G1 intent generation)
 
@@ -27,13 +29,17 @@ permissions:
 jobs:
   generate:
     name: Generate intents
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    environment: eval
     env:
-      # Mapped to a job-level env so the guards below can test presence without
-      # referencing the secret directly in an `if:` expression.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # The guards need a non-secret value because secrets cannot appear in `if:`.
+      HAS_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -46,17 +52,19 @@ jobs:
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
       - name: Warn when the API key secret is missing
-        if: ${{ env.OPENAI_API_KEY == '' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it under Settings → Secrets and variables → Actions."
+        if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it as a repository secret."
 
       - name: Generate intents
-        if: ${{ env.OPENAI_API_KEY != '' }}
+        if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ARCHLANG_EVAL_MODEL: ${{ inputs.model }}
-        run: npm run eval:g1 -- --yes --max ${{ inputs.max }}
+          EVAL_MAX: ${{ inputs.max }}
+        run: npm run eval:g1 -- --yes --max "$EVAL_MAX"
 
       - name: Upload intents
-        if: ${{ always() && env.OPENAI_API_KEY != '' }}
+        if: ${{ always() && env.HAS_OPENAI_API_KEY == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: g1-intents
