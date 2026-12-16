@@ -11,19 +11,21 @@ Two complete programs are in the repository's
 folder. Copy a file into your project and run `npm install @chanmeng666/archlang` beside it.
 
 **Room statistics.** `describe()` returns each room's uses and area, so counting them is ordinary
-JavaScript:
+JavaScript. A multi-storey plan lists each storey under `levels`; `room_stats.mjs` counts them all.
 
 ```js
-import { describe } from "@chanmeng666/archlang";
+import { describe, formatDiagnostic } from "@chanmeng666/archlang";
 
 const facts = describe(source);
-if (!facts.ok) throw new Error(facts.diagnostics[0].message);
-for (const room of facts.rooms) console.log(room.label, room.uses, room.area_m2);
+const errors = facts.diagnostics.filter((d) => d.severity === "error");
+if (errors.length > 0) for (const d of errors) console.error(formatDiagnostic(source, d));
+else for (const room of facts.rooms) console.log(room.label, room.uses, room.area_m2);
 ```
 
 **A drawing element.** An element is an `ElementDef`: it parses its statement, resolves it, gives
-its bounds and draws primitives. Pass it to `compile(source, { plugins })`, and to `describe()` or
-`lint()` the same way. `survey_marker.mjs` adds `marker (x, y) r <mm>` in about 60 lines:
+its bounds and draws primitives. Pass it to `compile(source, { plugins })`, and to `describe()` and
+`lint()` the same way: without it `lint()` returns no findings at all, because a plan it cannot
+resolve has nothing to check, so an empty list there is not a clean plan. `survey_marker.mjs` adds `marker (x, y) r <mm>` in about 60 lines:
 
 ```js
 import { compile, registerElement } from "@chanmeng666/archlang";
@@ -33,17 +35,22 @@ const { svg, diagnostics } = compile(source, { plugins: [marker] });
 ```
 
 A plan with a mistake, in ArchLang or in the plugin's own statement, comes back as diagnostics
-with a code and a byte span; nothing is thrown. Declare `measures` and `drawCost` too: the
-compiler holds every coordinate an element reports to its modelling range and charges what it
-draws to the drawing budget. The full contract is the
+with a code and a byte span, as long as the plugin reports its own through `ctx.diag`. The
+compiler holds every coordinate `bounds` and `measures` report to its modelling range, and charges
+the `drawCost` you declare (72 when omitted) to the drawing budget before anything is drawn. It
+checks none of them against what `render` draws: report every coordinate, and never declare a cost
+below what `render` emits. The full contract is the
 [`ElementDef` reference](/reference#architecture-for-contributors).
 
 What is not supported:
 
 - The ArchLang CLI, MCP servers and playground do not load third-party code, so a plan that uses a
   plugin's word compiles only in your own program.
-- A plugin lasts one call. `registerElement` checks a definition and returns it; it installs
-  nothing, and the next `compile()` without `plugins` does not know the word.
+- A plugin lasts one call. `registerElement` checks a definition and returns it (it throws on a
+  malformed one); it installs nothing, and the next `compile()` without `plugins` does not know
+  the word.
+- An exception thrown inside a plugin's own code is not turned into a diagnostic: it escapes the
+  `compile()`, `describe()` or `lint()` call.
 - Paths inside the package (`@chanmeng666/archlang/dist/…`) are not public and can move in any
   release.
 - A plugin's own diagnostic codes are not in ArchLang's [error catalogue](/errors).

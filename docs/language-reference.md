@@ -5315,8 +5315,9 @@ owns it:
   is registered). No edits to the parser, resolver, or renderer cores are
   needed; `column` is the worked example.
 - **A third-party element** needs no fork: pass its `ElementDef` to one call,
-  `compile(src, { plugins: [def] })` (and `describe()` or `lint()` the same
-  way), importing only from `@chanmeng666/archlang`. It lasts that call:
+  `compile(src, { plugins: [def] })` (and `describe()` and `lint()` the same
+  way; `lint()` without it returns nothing for a plan it cannot resolve),
+  importing only from `@chanmeng666/archlang`. It lasts that call:
   `registerElement` only checks a definition, and a call without `plugins`
   does not know its keyword. The CLI, MCP servers and playground load no
   plugin. `tools/extend-without-fork/` in the repository is a complete example,

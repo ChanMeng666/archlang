@@ -23,7 +23,7 @@ export const surveyMarker = registerElement({
   parse(ctx) {
     ctx.eatKeyword("marker");
     const at = ctx.parsePoint();
-    ctx.eatKeyword("r"); // a missing `r` is a parse diagnostic with a span, never a throw
+    ctx.eatKeyword("r"); // a missing `r` is a parse diagnostic with a span
     const r = ctx.parseExpr();
     return { kind: "survey-marker", id: "", at, r };
   },
@@ -33,6 +33,7 @@ export const surveyMarker = registerElement({
   resolve(node, ctx) {
     const at = ctx.snapPt(ctx.evalPt(node.at));
     const r = ctx.snap(ctx.evaluate(node.r));
+    // Report mistakes through `ctx.diag`: an exception thrown here escapes `compile()` itself.
     if (!(r > 0)) {
       ctx.diag({
         severity: "error",
@@ -44,13 +45,15 @@ export const surveyMarker = registerElement({
     return { kind: "survey-marker", id: ctx.id, at, r, span: node.span };
   },
 
-  // Every coordinate and length it draws: the compiler holds these to its modelling range.
+  // Every coordinate and length it draws: the compiler holds what these two report to its modelling
+  // range, and nothing else, so they must cover everything `render` draws.
   bounds: ({ at, r }) => [
     { x: at.x - r, y: at.y - r },
     { x: at.x + r, y: at.y + r },
   ],
   measures: ({ at, r }) => [at.x, at.y, r],
   // An upper bound on what `render` draws, charged to the drawing budget before anything is drawn.
+  // The compiler takes it on trust (72 when omitted): never declare less than `render` emits.
   drawCost: () => 3,
 
   render({ at, r }) {
@@ -77,18 +80,28 @@ export function compileWithMarkers(source) {
   return compile(source, { plugins: [surveyMarker] });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const file = process.argv[2];
+/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code. */
+export function main(args, out, err) {
+  const file = args[0];
   if (!file) {
-    console.error("usage: node survey_marker.mjs <plan.arch> > plan.svg");
-    process.exit(2);
+    err("usage: node survey_marker.mjs <plan.arch> > plan.svg\n");
+    return 2;
   }
   const source = readFileSync(file, "utf8");
   const { svg, diagnostics } = compileWithMarkers(source);
   const errors = diagnostics.filter((d) => d.severity === "error");
   if (errors.length > 0) {
-    for (const d of errors) console.error(formatDiagnostic(source, d));
-    process.exit(1);
+    for (const d of errors) err(`${formatDiagnostic(source, d)}\n`);
+    return 1;
   }
-  process.stdout.write(svg);
+  out(svg);
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(
+    process.argv.slice(2),
+    (t) => process.stdout.write(t),
+    (t) => process.stderr.write(t),
+  );
 }
