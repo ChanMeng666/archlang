@@ -11,7 +11,10 @@
  * leaves the outer meter as it found it; the joinery's split phase is charged before its cells are
  * filled and its pairs intersected (card RM9.130); `lint()`'s own drawing is held to the same caps
  * and skips its annotation rules past one, whether it draws the storey or the Scene memo hands it back;
- * `describe()` is not held by it.
+ * `describe()` is not held by it. The room-label relocation (card RM9.152) is a fourth count, which
+ * `compile()` counts and is never refused by and `lint()`'s own drawing is held to: the corpus spends
+ * under a tenth of its cap, a held drawing stops at it, and `lint()` skips its annotation rules past it,
+ * drawn or handed back alike.
  */
 
 import { readFileSync } from "node:fs";
@@ -21,15 +24,19 @@ import { genPlan, OPENING_HEAVY } from "../bench/gen.js";
 import {
   chargeDraw,
   drawStorey,
+  labelSteps,
   MAX_JOINERY_SPLIT_WORK,
   MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_JOINERY_WORK,
   MAX_JOINERY_WORK_TOTAL,
+  MAX_LABEL_WORK,
+  MAX_LABEL_WORK_TOTAL,
   MAX_TAG_TESTS,
   MAX_TAG_TESTS_TOTAL,
   meterDraw,
   storeyDrawn,
 } from "../src/draw-meter.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { PointInterner } from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
@@ -38,7 +45,8 @@ import { parse } from "../src/parser.js";
 import { compileWork } from "../src/pipeline.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { drawScene } from "../src/scene-build.js";
-import { sceneMemoStats } from "../src/scene-memo.js";
+import { meteredScene, sceneMemoStats } from "../src/scene-memo.js";
+import { resolvePlan } from "../src/analyze.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
@@ -317,7 +325,14 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     let joineryTotal = 0;
     let tagsTotal = 0;
     let splitTotal = 0;
+    let labels = 0;
+    let labelsTotal = 0;
     const take = (ms: { used: number[] }[]): void => {
+      labels = Math.max(labels, ...ms.map((m) => m.used[3]!));
+      labelsTotal = Math.max(
+        labelsTotal,
+        ms.reduce((n, m) => n + m.used[3]!, 0),
+      );
       joinery = Math.max(joinery, ...ms.map((m) => m.used[0]!));
       tags = Math.max(tags, ...ms.map((m) => m.used[1]!));
       split = Math.max(split, ...ms.map((m) => m.used[2]!));
@@ -350,6 +365,12 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
+    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,700,184 reads
+    // when measured (`tower24`'s 3,093,353, `test/fixtures/chain30.arch` the corpus file's 541,284), and
+    // `tower24`'s 24 storeys sum to 74,211,188, the largest whole plan.
+    expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
+    expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
+    expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
   }, 120_000);
 
   // The pile counts 210,666 units (105,106 reads, 279,732 wound edges) and 338,776 of the split; 150 stacked windows 450,900 tag tests. Each charge comes before its
@@ -510,6 +531,11 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(prose).toContain(`where they cross, at most ${grouped(MAX_JOINERY_SPLIT_WORK)} units a storey`);
     expect(prose).toContain(
       `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units, ${grouped(MAX_TAG_TESTS_TOTAL)} tests and ${grouped(MAX_JOINERY_SPLIT_WORK_TOTAL)} units a plan`,
+    );
+    // The room-label relocation's caps, which only `lint()`'s drawing is held to (card RM9.152).
+    expect([MAX_LABEL_WORK, MAX_LABEL_WORK_TOTAL]).toEqual([147_002_000, 742_112_000]);
+    expect(prose).toContain(
+      `relocation, at most ${grouped(MAX_LABEL_WORK)} reads a storey and ${grouped(MAX_LABEL_WORK_TOTAL)} a run`,
     );
   });
 
@@ -767,5 +793,127 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
     const handed = lintWithCoverage(src);
     expect(sceneMemoStats().hits).toBeGreaterThan(before);
     expect(handed).toEqual(drawn);
+  }, 120_000);
+});
+
+/**
+ * `cols` × `rows` rooms 15 mm square on a 20 mm pitch, each named "Living room with a long name": every
+ * label is buried in its neighbours, so each is searched, and each place's sums read the labels placed
+ * before it.
+ */
+const crowd = (cols: number, rows: number): string =>
+  `plan "Crowd" {\n  units mm\n  for i in 0..${cols} {\n    for j in 0..${rows} {\n      room at (i * 20, j * 20) size 15x15 label "Living room with a long name"\n    }\n  }\n}\n`;
+
+/** `src` with the card's three stores 5 m off the crowd, which widen the label grid's cells. */
+const withStores = (src: string): string =>
+  `${src.slice(0, -2)}${[0, 1200, 2400].map((x) => `  room at (${x},-5000) size 1000x1000 label "Store"\n`).join("")}}\n`;
+
+suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
+  const ir = (src: string) => resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD).ir;
+  /** The storey of `src` drawn once, its relocation count starting at `start`, held to the cap or not. */
+  const draw = (src: string, start: number, hold: boolean) =>
+    meterDraw(
+      () => {
+        drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined);
+      },
+      [0, 0, 0, start],
+      undefined,
+      hold,
+    );
+
+  it("compile() counts it and is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
+    const src = crowd(10, 10);
+    const x = draw(src, 0, true).used[3]!;
+    // 525,971 reads when measured: every one of the hundred labels searched.
+    expect(x).toBeGreaterThan(100_000);
+    expect(draw(src, MAX_LABEL_WORK - x, true).signal).toBeUndefined();
+    expect(draw(src, MAX_LABEL_WORK - x + 1, true).signal).toMatchObject({ count: 3, whole: false });
+    // Not held (`compile()`'s drawing): counted the same past the cap, never refused.
+    const free = draw(src, MAX_LABEL_WORK, false);
+    expect(free.signal).toBeUndefined();
+    expect(free.used[3]).toBe(x);
+    expect(refusals(src)).toEqual([]);
+    // What a compile counted is noted for `reroll()`, in steps.
+    expect(countAnalysisSteps(() => compile(src, { noCache: true })).steps).toBe(labelSteps(x));
+  }, 60_000);
+
+  it("a plan whose labels are clear counts only their setup", () => {
+    const src =
+      'plan "A" {\n  units mm\n  room at (0,0) size 4000x3000 label "Living"\n  room at (4000,0) size 4000x3000 label "Bed"\n}\n';
+    // 323 reads when measured: the nodes and texts read to set up, and each label's trigger.
+    const x = draw(src, 0, true).used[3]!;
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(1_000);
+  });
+
+  // The 2,000 labelled rooms the card measured, three stores 5 m off widening the grid's cells:
+  // `compile()` relocates them all (about 470,000,000 reads, 4 to 5 s on one machine); `lint()` stops
+  // at the cap (about 1.5 s of it) and skips its annotation rules, so it reports no
+  // `W_ANNOTATION_OVERLAP`, where a smaller crowd it draws whole reports some.
+  it("lint() stops at the cap and skips its annotation rules", () => {
+    const card = withStores(crowd(40, 50));
+    clearCache();
+    const over = lintWithCoverage(card);
+    expect(annotationSkips(over.coverage)).toHaveLength(1);
+    expect(over.diagnostics.map((d) => d.code)).not.toContain("W_ANNOTATION_OVERLAP");
+    expect(over.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+    // What it counted is noted, to the cap, so `reroll()` charges it: the cap's steps and no more.
+    clearCache();
+    expect(countAnalysisSteps(() => lint(card)).steps).toBeGreaterThanOrEqual(labelSteps(MAX_LABEL_WORK));
+    const under = lintWithCoverage(crowd(10, 10));
+    expect(annotationSkips(under.coverage)).toEqual([]);
+    expect(under.diagnostics.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
+  }, 120_000);
+
+  // `compile()` draws with the relocation counted, never held: 1,200 crowded rooms and the stores count
+  // 172,311,590 reads when measured, past a storey's cap, and compile through `compile()`'s own call,
+  // the steps it notes past the cap's. Were its drawing held, this storey would be refused.
+  it("compile() is never refused by it, past a storey's cap", () => {
+    const src = withStores(crowd(30, 40));
+    const { value: out, steps } = countAnalysisSteps(() => compile(src, { noCache: true }));
+    expect(steps).toBeGreaterThan(labelSteps(MAX_LABEL_WORK));
+    expect(out.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+    expect(out.errors).toEqual([]);
+    expect(out.svg.length).toBeGreaterThan(0);
+  }, 120_000);
+
+  // A held drawing whose run has counted all but `x` of the run's cap passes, and one read more stops it,
+  // naming the run's cap; whether `lint()` draws the storey or the Scene memo hands back the one
+  // `compile()` drew (which counts the relocation and is not refused by it), the verdict is the same.
+  it("a run's storeys are held to the run's cap, whether the storey is drawn or the memo hands it back", () => {
+    const src = crowd(10, 10);
+    const x = draw(src, 0, true).used[3]!;
+    const atRun = (left: number) =>
+      meterDraw(
+        () => {
+          drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined);
+        },
+        undefined,
+        [0, 0, 0, MAX_LABEL_WORK_TOTAL - left],
+        true,
+      ).signal;
+    expect(atRun(x)).toBeUndefined();
+    expect(atRun(x - 1)).toMatchObject({ count: 3, whole: true });
+    /** Whether `lint()`'s drawing of the storey, its run having counted all but `left` of the cap, is read. */
+    const fits = (left: number): boolean =>
+      meteredScene(resolvePlan(src).ir!, { annotate: true }, BUILTIN_RUNTIME, [
+        0,
+        0,
+        0,
+        MAX_LABEL_WORK_TOTAL - left,
+      ]) !== null;
+    // Drawn: the memo emptied before each, so neither is handed back.
+    const drawn = [x, x - 1].map((left) => {
+      clearCache();
+      return fits(left);
+    });
+    expect(drawn).toEqual([true, false]);
+    clearCache();
+    // Any annotated lint asks the memo for annotated Scenes, so the compile below offers what it draws.
+    lint(stackedRoom(1));
+    expect(refusals(src, { annotate: true, noCache: false })).toEqual([]);
+    const before = sceneMemoStats().hits;
+    expect([x, x - 1].map(fits)).toEqual(drawn);
+    expect(sceneMemoStats().hits).toBe(before + 1);
   }, 120_000);
 });

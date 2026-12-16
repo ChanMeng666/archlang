@@ -227,6 +227,33 @@ export class GridIndex<T> {
   }
 
   /**
+   * {@link forEach}, a bucket at a time: every populated cell `box` touches, in the same `(cx, cy)`
+   * order, then the overflow list when it holds any item, each handed whole, so a caller under a
+   * counted budget pays for a bucket's entries before it reads them without a charge per entry. The
+   * items, read bucket by bucket, are exactly `forEach`'s, in its order. `pay` is told what `forEach`
+   * tells it on the fallback, and nothing otherwise.
+   */
+  forEachBucket(box: GridBox, visit: (bucket: readonly T[]) => void, pay?: (reads: number) => void): void {
+    const x0 = this.idx(box.minX);
+    const x1 = this.idx(box.maxX);
+    const y0 = this.idx(box.minY);
+    const y1 = this.idx(box.maxY);
+    if (this.sparse(x0, x1, y0, y1)) {
+      for (const b of this.populated(x0, x1, y0, y1, pay)) visit(b);
+    } else {
+      for (let cx = x0; cx <= x1; cx++) {
+        const col = this.buckets.get(cx);
+        if (!col) continue;
+        for (let cy = y0; cy <= y1; cy++) {
+          const b = col.get(cy);
+          if (b) visit(b);
+        }
+      }
+    }
+    if (this.overflow.length > 0) visit(this.overflow);
+  }
+
+  /**
    * True when walking the range cell by cell would visit far more cells than exist —
    * a query box that is huge next to the cell size. The range is then answered from the
    * populated buckets instead ({@link populated}), which yields the same buckets in the
