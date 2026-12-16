@@ -52,6 +52,10 @@
  * `world` will read fixed on the next call — and `clearCache()` empties the
  * slot (`resetRerollCache`), as it does the compile cache.
  *
+ * BOUNDED (card AF25): detection and every proof are charged, before the work, to one budget of
+ * steps per call ({@link MAX_REROLL_PROOF_STEPS}); past it the call returns the suggestions proven
+ * so far, and {@link rerollChecked} says it stopped early.
+ *
  * It backs `arch reroll`, `reroll()` and the LSP's `refactorActions`; its twin-compile proof calls
  * `pipeline.ts`.
  */
@@ -67,6 +71,12 @@ import { statementBodies } from "./cursor.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
+import { evaluationSteps, resolveAll } from "./ir.js";
+import { link } from "./import.js";
+import { parse } from "./parser.js";
+import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { NULL_WORLD } from "./world.js";
+import { MAX_EVAL_STEPS } from "./expr.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
 export interface RerollSuggestion {
@@ -446,8 +456,36 @@ export interface RunFound {
 }
 
 /** @internal The shape of {@link findRun}, so a test can drive {@link rerollWith}
- *  with an oracle finder. */
-export type RunFinder = (stmts: Statement[], start: number) => RunFound | null;
+ *  with an oracle finder (which may ignore the meter). */
+export type RunFinder = (stmts: Statement[], start: number, meter?: RerollMeter) => RunFound | null;
+
+/**
+ * One reroll run's counter against its budget ({@link MAX_REROLL_PROOF_STEPS}), shared by
+ * detection and the proofs. Once a charge does not fit it is `exhausted` and every later charge
+ * is refused, so the run stops where it was rather than trying cheaper work further on.
+ *
+ * @internal Not part of the public surface.
+ */
+export interface RerollMeter {
+  used: number;
+  readonly limit: number;
+  exhausted: boolean;
+}
+
+/** Charge `n` steps to `meter` BEFORE the work they pay for; `false` (and exhausted) when they do
+ *  not fit. No meter charges nothing. */
+function charge(meter: RerollMeter | undefined, n: number): boolean {
+  if (!meter) return true;
+  if (meter.exhausted || n > meter.limit - meter.used) {
+    meter.exhausted = true;
+    return false;
+  }
+  meter.used += n;
+  return true;
+}
+
+/** A statement's source length, what comparing or printing it is charged (one step a code unit). */
+const spanLength = (s: Statement): number => (s.span ? s.span.end - s.span.start : 0);
 
 /**
  * The longest AP-valid, structurally-uniform run starting exactly at `start`,
@@ -483,11 +521,13 @@ export type RunFinder = (stmts: Statement[], start: number) => RunFound | null;
  * the comment guard are NOT part of this contract: they run afterwards in
  * {@link buildCandidate}, which never asks for a shorter run, exactly as
  * before. Cost: O(run length × statement size) per start, where the shrinking
- * search was cubic on long non-progression windows.
+ * search was cubic on long non-progression windows. Each pair is charged to `meter` before it is
+ * compared (the two statements' source lengths); when the charge does not fit, the meter is
+ * exhausted and the result is `null`, never a shorter run.
  *
  * @internal Exported for `test/reroll-findrun-oracle.test.ts`.
  */
-export function findRun(stmts: Statement[], start: number): RunFound | null {
+export function findRun(stmts: Statement[], start: number, meter?: RerollMeter): RunFound | null {
   const first = stmts[start]!;
   if (!isEligible(first)) return null;
   // Per slot k: the values seen so far, the step d (fixed at j = 1) and the two
@@ -500,6 +540,7 @@ export function findRun(stmts: Statement[], start: number): RunFound | null {
   for (let i = start + 1; i < stmts.length; i++) {
     const s = stmts[i]!;
     if (!isEligible(s) || s.kind !== first.kind) break;
+    if (!charge(meter, spanLength(first) + spanLength(s))) return null;
     const pair = collectSlots([first, s]);
     if (!pair) break;
     const j = i - start;
@@ -537,7 +578,10 @@ type Candidate = RerollSuggestion;
 /** Build the candidate for a matched run, or `undefined` if it fails the
  *  comment-loss guard, has no free loop variable, or fails the token-shortening
  *  gate. Does NOT prove — see {@link proves} — so this is cheap enough to run
- *  over every run in the plan regardless of what the caller ends up proving. */
+ *  over every run in the plan regardless of what the caller ends up proving.
+ *  Charged to `meter` before it reads anything: the comments it scans and twice the run's
+ *  source (lexed for the loop variable and the token count, then printed and counted again);
+ *  `undefined` with the meter exhausted when that does not fit. */
 function buildCandidate(
   source: string,
   comments: readonly { span: Span }[],
@@ -547,10 +591,12 @@ function buildCandidate(
   run: RunFound,
   depth: number,
   bound: Set<string>,
+  meter?: RerollMeter,
 ): Candidate | undefined {
+  const spanStart = stmts[start]!.span!.start;
+  const spanEnd = stmts[start + run.length - 1]!.span!.end;
+  if (!charge(meter, comments.length + 2 * (spanEnd - spanStart))) return undefined;
   const group = stmts.slice(start, start + run.length);
-  const spanStart = group[0]!.span!.start;
-  const spanEnd = group[group.length - 1]!.span!.end;
   if (commentInOrTrailingRun(comments, spanStart, spanEnd, source)) return undefined;
   const runSource = source.slice(spanStart, spanEnd);
 
@@ -580,17 +626,26 @@ function buildCandidate(
 
 /** Detect every candidate run in `plan` — the plan body, every component body,
  *  and every nested `for`/`if`/`while`/`level`/`zone` body. Pure detection,
- *  no proof (see this module's header on why the two are split). */
-function detectCandidates(plan: PlanNode, source: string, bound: Set<string>, find: RunFinder): Candidate[] {
+ *  no proof (see this module's header on why the two are split). Charged to `meter` as it goes
+ *  ({@link findRun}, {@link buildCandidate}); once it is exhausted the scan stops and returns
+ *  the candidates found before. */
+function detectCandidates(
+  plan: PlanNode,
+  source: string,
+  bound: Set<string>,
+  find: RunFinder,
+  meter?: RerollMeter,
+): Candidate[] {
   const comments = lex(source).comments;
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const out: Candidate[] = [];
   function scan(stmts: Statement[], depth: number): void {
     let i = 0;
     while (i < stmts.length) {
-      const run = find(stmts, i);
+      if (meter?.exhausted) return;
+      const run = find(stmts, i, meter);
       if (run) {
-        const candidate = buildCandidate(source, comments, eol, stmts, i, run, depth + 1, bound);
+        const candidate = buildCandidate(source, comments, eol, stmts, i, run, depth + 1, bound, meter);
         if (candidate) {
           out.push(candidate);
           i += run.length;
@@ -613,6 +668,21 @@ interface BaselineContext {
   bound: Set<string>;
   pipelineOpts: CompileOptions;
   baseline: Baseline;
+  /** What every proof is charged besides its twin's length ({@link MAX_REROLL_PROOF_STEPS}): the
+   *  baseline's evaluation steps, and its drawing (the summed length of its SVG pages) at
+   *  {@link REROLL_STEPS_PER_UNIT} steps a code unit. */
+  proofSteps: number;
+}
+
+/** The evaluation steps the baseline's resolution spent. An import-free, plugin-free plan is read
+ *  back from the parse and resolve memos the baseline's compile just filled, so it resolves
+ *  nothing again; a plan with an `import` or a plugin resolves once more here, once per baseline. */
+function baselineSteps(source: string, opts: CompileOptions): number {
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const world = opts.world ?? NULL_WORLD;
+  const { plan } = parse(source, registry);
+  if (!plan) return 0;
+  return evaluationSteps(resolveAll(link(plan, world, registry).plan, registry, world));
 }
 
 /** The one memo slot: a SUCCESSFUL baseline and the key it was computed under. */
@@ -656,9 +726,120 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
     describeDiagTriples: diagTriples(describeResult.diagnostics),
     lintPairs: lintPairs(lint(source, pipelineOpts)),
   };
-  const ctx: BaselineContext = { plan, bound: collectBoundNames(plan), pipelineOpts, baseline };
+  const drawn = baseline.pipeline.pages.reduce((n, svg) => n + svg.length, 0);
+  const proofSteps = baselineSteps(source, pipelineOpts) + drawn * REROLL_STEPS_PER_UNIT;
+  const ctx: BaselineContext = { plan, bound: collectBoundNames(plan), pipelineOpts, baseline, proofSteps };
   cached = { source, world: opts.world, plugins: opts.plugins, ctx };
   return ctx;
+}
+
+/**
+ * What {@link rerollChecked} returns: the suggestions it proved, and whether it tried every
+ * candidate.
+ */
+export interface RerollResult {
+  /** The proven suggestions, in source order: exactly what {@link reroll} returns. */
+  suggestions: RerollSuggestion[];
+  /**
+   * `false` when the work budget ran out (`MAX_REROLL_PROOF_STEPS`, `src/reroll.ts`) before every
+   * candidate was found and proven: `suggestions` then holds those proven before it ran out, the
+   * leading part, in source order, of what an unbounded search offers; the rest were never tried.
+   * `true` otherwise, also when nothing was offered and when the plan does not compile.
+   */
+  complete: boolean;
+}
+
+/**
+ * The work one {@link reroll} may spend finding and proving its candidates, in evaluation steps:
+ * eight times {@link MAX_EVAL_STEPS}, what eight resolutions at the evaluator's own limit may
+ * spend. Each candidate's proof is charged BEFORE its twin is built: the baseline's evaluation
+ * steps (the twin evaluates the same plan) plus {@link REROLL_STEPS_PER_UNIT} steps for each code
+ * unit of the twin's source and of the baseline's drawing (the summed length of its SVG pages),
+ * which is what the twin's compile, `describe()` and `lint()` read and draw. Detection is charged
+ * one step a code unit of each statement it compares and twice each run it prints. Past the
+ * budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a time.
+ *
+ * Unbounded, every candidate was proven by a whole-plan compile, so the cost grew with the
+ * number of runs times the plan: about 25 s for 16 KiB of three-room runs here, 381 s at 64 KiB
+ * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget such a 64 KiB plan
+ * is proven twice and stops, and a small plan whose loops spend 4.2 M steps a compile, eight
+ * times. Over `examples/` the costliest (`showcase/riverside-house.arch`, three proofs) spends
+ * 23,989,305 of the 40,000,000, so every example is complete and offers exactly what the
+ * unbounded search did; `test/reroll-budget.test.ts` pins both.
+ */
+export const MAX_REROLL_PROOF_STEPS = 8 * MAX_EVAL_STEPS;
+
+/**
+ * The steps one code unit of a proof's source or drawing is charged ({@link MAX_REROLL_PROOF_STEPS}).
+ * Measured so a unit costs no more time than this many evaluation steps on the costliest shape
+ * found, plans of unwalled rooms (whose `describe()` and `lint()` read every room; about 3.6 µs
+ * a unit at 4 KiB where the evaluator spends about 0.13 µs a step), so that time stays near
+ * proportional to the steps whatever the plan spends them on.
+ */
+export const REROLL_STEPS_PER_UNIT = 32;
+
+/** @internal What {@link rerollWithin} returns: the result and what it spent, for the tests. */
+export interface RerollRun extends RerollResult {
+  /** The steps charged, detection and proofs together; at most the limit it was given. */
+  steps: number;
+  /** The candidates proven (each a twin compile, `describe()` and `lint()`), held or not. */
+  proofs: number;
+}
+
+/**
+ * Prove `candidates` in order against `ctx`'s baseline, charging each proof to `meter` before its
+ * twin is built (see {@link MAX_REROLL_PROOF_STEPS}); stop at the first that does not fit.
+ */
+function proveWithin(
+  source: string,
+  ctx: BaselineContext,
+  candidates: Candidate[],
+  meter: RerollMeter,
+): { suggestions: RerollSuggestion[]; proofs: number } {
+  const suggestions: RerollSuggestion[] = [];
+  let proofs = 0;
+  for (const c of candidates) {
+    const twinLength = source.length - (c.span.end - c.span.start) + c.replacement.length;
+    if (!charge(meter, ctx.proofSteps + twinLength * REROLL_STEPS_PER_UNIT)) break;
+    proofs++;
+    if (proves(source, c.span, c.replacement, ctx.pipelineOpts, ctx.baseline)) suggestions.push(c);
+  }
+  return { suggestions, proofs };
+}
+
+/**
+ * {@link reroll} under a caller's step limit and run finder, optionally only for candidates
+ * touching `range` (filtered before any is proven).
+ *
+ * @internal Exported for `test/reroll-budget.test.ts` (a small `limit` runs out on a small plan;
+ * the steps spent are its margins). Not part of the public surface (`src/index.ts` does not
+ * re-export it).
+ */
+export function rerollWithin(
+  source: string,
+  opts: RerollOptions,
+  limit: number,
+  find: RunFinder = findRun,
+  range?: Span,
+): RerollRun {
+  const ctx = getBaseline(source, opts);
+  if (!ctx) return { suggestions: [], complete: true, steps: 0, proofs: 0 };
+  const meter: RerollMeter = { used: 0, limit, exhausted: false };
+  const found = detectCandidates(ctx.plan, source, ctx.bound, find, meter);
+  const candidates = range ? found.filter((c) => spansTouch(c.span, range)) : found;
+  const { suggestions, proofs } = proveWithin(source, ctx, candidates, meter);
+  return { suggestions, complete: !meter.exhausted, steps: meter.used, proofs };
+}
+
+/**
+ * {@link reroll}, and whether it tried every candidate: `complete` is `false` when its work budget
+ * ran out first, and `suggestions` then holds those proven before it did. Pure, synchronous and
+ * bounded. A plan that fails to parse or carries any error diagnostic gives
+ * `{ suggestions: [], complete: true }`: errors in the source are never thrown.
+ */
+export function rerollChecked(source: string, opts: RerollOptions = {}): RerollResult {
+  const { suggestions, complete } = rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS);
+  return { suggestions, complete };
 }
 
 /**
@@ -670,10 +851,11 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
  * ever offered against a broken plan. `opts.world`/`opts.plugins` are threaded
  * through detection AND the proof obligation, exactly as `compile()` takes
  * them, so a plan whose statements come from an `import`ed module can still be
- * proven equivalent through the same modules.
+ * proven equivalent through the same modules. Bounded: past its work budget it
+ * returns the suggestions proven so far, and {@link rerollChecked} says whether that happened.
  */
 export function reroll(source: string, opts: RerollOptions = {}): RerollSuggestion[] {
-  return rerollWith(source, opts, findRun);
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS).suggestions;
 }
 
 /**
@@ -685,12 +867,7 @@ export function reroll(source: string, opts: RerollOptions = {}): RerollSuggesti
  * public surface (`src/index.ts` does not re-export it).
  */
 export function rerollWith(source: string, opts: RerollOptions, find: RunFinder): RerollSuggestion[] {
-  const ctx = getBaseline(source, opts);
-  if (!ctx) return [];
-  const candidates = detectCandidates(ctx.plan, source, ctx.bound, find);
-  const out: RerollSuggestion[] = [];
-  for (const c of candidates) if (proves(source, c.span, c.replacement, ctx.pipelineOpts, ctx.baseline)) out.push(c);
-  return out;
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS, find).suggestions;
 }
 
 /**
@@ -700,15 +877,11 @@ export function rerollWith(source: string, opts: RerollOptions, find: RunFinder)
  * which an editor calls on every selection change; a candidate far from the
  * cursor costs nothing here beyond the cheap structural detection every
  * `refactorActions` call already needs to decide what touches the range.
+ * Bounded by the same budget as {@link reroll}.
  *
  * @internal Not part of the public surface (`src/index.ts` does not re-export
  * it) — `lsp.ts` is a sibling module in `src/` and imports it directly.
  */
 export function rerollInRange(source: string, range: Span, opts: RerollOptions = {}): RerollSuggestion[] {
-  const ctx = getBaseline(source, opts);
-  if (!ctx) return [];
-  const candidates = detectCandidates(ctx.plan, source, ctx.bound, findRun).filter((c) => spansTouch(c.span, range));
-  const out: RerollSuggestion[] = [];
-  for (const c of candidates) if (proves(source, c.span, c.replacement, ctx.pipelineOpts, ctx.baseline)) out.push(c);
-  return out;
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS, findRun, range).suggestions;
 }

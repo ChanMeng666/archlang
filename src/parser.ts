@@ -100,8 +100,11 @@ import { checkWhileDeprecation } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
 import { siteBlock } from "./site-block.js";
 
+/** What `parse()` returns: the syntax tree, and every lex and parse diagnostic. */
 export interface ParseOutcome {
+  /** The parsed plan; when `diagnostics` hold an error, what the parser recovered around it. */
   plan?: PlanNode;
+  /** Every lex and parse diagnostic, errors included (an error in the source is never thrown). */
   diagnostics: Diagnostic[];
 }
 

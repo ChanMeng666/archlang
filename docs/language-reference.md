@@ -943,6 +943,10 @@ target, applied, skipped }`, the same `wrote`/`target` names `archlang fix` uses
 There is no `--dry-run`/`--backup`: every suggestion is already proven
 byte-for-byte equivalent before it is offered, so a failed re-verify simply
 writes nothing.
+The search is bounded: proving costs about one compile of the plan per candidate,
+and on a large plan with many runs it stops after a fixed amount of work, offering
+the loops proven so far. In the API, `rerollChecked()` returns
+`{ suggestions, complete }`, where `complete` is `false` when it stopped early.
 See `archlang help reroll`.
 
 ## Built-in functions

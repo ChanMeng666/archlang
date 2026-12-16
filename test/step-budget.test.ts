@@ -402,6 +402,7 @@ suite("a string is charged before it is built, on every public surface", () => {
     suggestTopology: (s) => A.suggestTopology(s),
     diffPlans: (s) => A.diffPlans(s, s.replace("3000x3000", "3000x3001")),
     reroll: (s) => A.reroll(s),
+    rerollChecked: (s) => A.rerollChecked(s),
     hover: (s) => {
       for (let o = 0; o < s.length; o += 29) A.hover(s, o);
     },

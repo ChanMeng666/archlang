@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
+Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -513,7 +513,9 @@ Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `FormatResult` | type | none |
 | `format` | value | `editors`, `playground`, `test` |
+| `formatChecked` | value | `test` |
 
 ## `src/furnish-table.ts`
 
@@ -648,6 +650,7 @@ Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
+| `parse` | value | `test` |
 
 ## `src/input-limit.ts`
 
@@ -892,6 +895,12 @@ Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 | `NextTier` | type | none |
 | `nextDiagnostic` | value | `packages/mcp`, `src/cli`, `test` |
 
+## `src/parser.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ParseOutcome` | type | none |
+
 ## `src/plan-json/ast-json.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1002,8 +1011,10 @@ Totals: 699 exports (236 values, 463 types), 449 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RerollOptions` | type | none |
+| `RerollResult` | type | none |
 | `RerollSuggestion` | type | none |
 | `reroll` | value | `editors`, `src/cli`, `test` |
+| `rerollChecked` | value | `test` |
 
 ## `src/sanitize.ts`
 
