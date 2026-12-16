@@ -16,7 +16,13 @@ import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { buildManifest } from "../src/manifest.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { SERVED_FIXES, SERVED_SKILL_STEPS, SKILL_SOURCE, wordSkillSteps } from "../scripts/gen-llms-full.js";
+import {
+  HOSTED_FIXES,
+  HOSTED_SKILL_STEPS,
+  SERVED_FIXES,
+  SKILL_SOURCE,
+  wordHostedSkill,
+} from "../scripts/gen-llms-full.js";
 
 /**
  * A fenced block a reader runs in a shell, whatever follows its tag (`` ```bash title="x" ``), indented
@@ -141,47 +147,70 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // what the resource says it holds); nothing in it tells the assistant to install or run a package
     // from a shell. The generator leaves the skill's shell sections out and words the few catalogue
     // fixes that name `npx` or `npm` for this context (`SERVED_FIXES`, `scripts/gen-llms-full.ts`).
-    // The workflow's imperative CLI steps (Run `archlang spec`, `fix`, `finish`, `link`) are worded
-    // as the hosted tools and resource (`SERVED_SKILL_STEPS`, RM9.162), and E_IMPORT_OUTSIDE_ROOT's
-    // fix without the CLI flag (`SERVED_FIXES`); SKILL.md and the catalogue keep the CLI's own.
+    // This file is also what `archlang context` prints, so the workflow's CLI steps stay in it; the
+    // hosted file `llms-full.mcp.txt` words them for tool readers (next test, RM9.162).
     const context = readFileSync(resolve(__dirname, "..", "llms-full.txt"), "utf8").replace(/\r\n/g, "\n");
     expect(context).not.toMatch(/\bnpx\b/);
     expect(context).not.toMatch(/\bin a shell\b/i);
     expect(context).not.toMatch(/\brun `(?:npm|npx)\b/i);
     expect(context).not.toMatch(SHELL_FENCE);
     expect(context).not.toMatch(PACKAGE_MANAGER);
-    // RM9.162: no imperative CLI step either (a reader with no shell has none to run).
-    expect(context).not.toContain(SERVED_FIXES.E_IMPORT_OUTSIDE_ROOT!.cli);
-    expect(context).toContain(SERVED_FIXES.E_IMPORT_OUTSIDE_ROOT!.served);
-    for (const { cli } of SERVED_SKILL_STEPS) expect(context).not.toContain(cli);
-    // The CLI reference (section 3) still gives each command's own example; the workflow has no step.
-    const workflow = context.slice(context.indexOf("## 2. Agent workflow"), context.indexOf("## 3. CLI reference"));
-    expect(workflow).not.toMatch(/`archlang (?:finish|link|fix) plan\.arch/);
-    expect(workflow).not.toMatch(/\brun `archlang\b/i);
-    expect(context).not.toMatch(/\bRun `archlang`/);
-    for (const tool of ["fix", "finish", "link"]) expect(context).toContain(`call the \`${tool}\` tool`);
-    expect(context).toContain("Read the `archlang://spec` resource");
   });
 
-  it("leaves the skill's CLI wording alone: every served step is still SKILL.md's text, exactly once (RM9.162)", () => {
-    const skill = readFileSync(resolve(__dirname, "..", SKILL_SOURCE), "utf8").replace(/\r\n/g, "\n");
-    for (const { id, cli, served } of SERVED_SKILL_STEPS) {
-      expect(skill.split(cli).length, id).toBe(2);
-      expect(served, id).not.toMatch(/\brun `archlang\b/i);
-      expect(served, id).not.toMatch(/`archlang (?:spec|fix|finish|link)\b/);
+  it("serves the hosted context (llms-full.mcp.txt) with no shell step in the workflow (RM9.162)", () => {
+    // `archlang://context` on both MCP servers is `llms-full.mcp.txt`: the CLI bundle with the skill's
+    // CLI steps worded as the hosted tools and resource (`HOSTED_SKILL_STEPS`). The CLI reference
+    // (section 3) still documents each command, so the checks read the workflow section.
+    const hosted = readFileSync(resolve(__dirname, "..", "llms-full.mcp.txt"), "utf8").replace(/\r\n/g, "\n");
+    const workflow = hosted.slice(hosted.indexOf("## 2. Agent workflow"), hosted.indexOf("## 3. CLI reference"));
+    expect(workflow.length).toBeGreaterThan(1000);
+    expect(hosted).not.toMatch(/\bnpx\b/);
+    expect(hosted).not.toMatch(SHELL_FENCE);
+    expect(hosted).not.toMatch(PACKAGE_MANAGER);
+    // The numbered loop steps 1-11 are where the shell steps lived: no step's lead line names a CLI call
+    // (`**Render it:** \`archlang compile plan.arch …\``-style) or a CLI flag.
+    const stepLeads = workflow.split("\n").filter((l) => /^\d+\. \*\*/.test(l));
+    expect(stepLeads.length).toBeGreaterThanOrEqual(11);
+    for (const line of stepLeads) expect(line).not.toMatch(/`archlang [a-z]|--[a-z]/);
+    expect(workflow).not.toMatch(/`archlang (?:spec|fix|finish|link|repair) plan\.arch|\b[Rr]un `archlang/);
+    expect(workflow).not.toMatch(/--expected-hash|--ascii|--install/);
+    expect(hosted).not.toContain(HOSTED_FIXES.E_IMPORT_OUTSIDE_ROOT!.cli);
+    for (const { cli } of HOSTED_SKILL_STEPS) expect(hosted).not.toContain(cli);
+    for (const tool of ["compile", "fix", "finish", "link", "repair", "validate", "describe"]) {
+      expect(workflow, tool).toContain(`\`${tool}\` tool`);
     }
-    // The skill that the CLI surface loads still carries the imperative steps.
-    expect(skill).toContain("Run `archlang spec` and read it");
-    expect(skill).toContain("run `archlang link plan.arch`");
-    // A step reworded in the skill makes the render throw rather than serve the old text.
-    expect(() => wordSkillSteps("no such step")).toThrow(/word it for the served context again/);
+    expect(workflow).toContain("Read the `archlang://spec` resource");
+  });
+
+  it("states the hosted E_IMPORT_OUTSIDE_ROOT fix without the CLI flag, and only as the CLI-only code it is (RM9.162)", () => {
+    const { cli, hosted } = HOSTED_FIXES.E_IMPORT_OUTSIDE_ROOT!;
+    expect(ERROR_CATALOG.E_IMPORT_OUTSIDE_ROOT?.fix).toBe(cli);
+    expect(hosted).not.toContain("--import-root");
+    expect(hosted).toContain("E_IMPORT_NOT_FOUND");
+    const text = readFileSync(resolve(__dirname, "..", "llms-full.mcp.txt"), "utf8");
+    expect(text).toContain(`**Fix:** ${hosted}`);
+  });
+
+  it("keeps the CLI surface on the CLI wording: llms-full.txt and SKILL.md carry every original step (RM9.162)", () => {
+    const skill = readFileSync(resolve(__dirname, "..", SKILL_SOURCE), "utf8").replace(/\r\n/g, "\n");
+    const cliBundle = readFileSync(resolve(__dirname, "..", "llms-full.txt"), "utf8").replace(/\r\n/g, "\n");
+    for (const { id, cli, hosted } of HOSTED_SKILL_STEPS) {
+      expect(skill.split(cli).length, `${id} in SKILL.md`).toBe(2);
+      expect(cliBundle.split(cli).length, `${id} in llms-full.txt`).toBe(2);
+      expect(hosted, id).not.toMatch(
+        /\b[Rr]un `archlang|--dry-run|`archlang (?:spec|fix|finish|link|repair|preview|compile)\b/,
+      );
+    }
+    expect(cliBundle).toContain(HOSTED_FIXES.E_IMPORT_OUTSIDE_ROOT!.cli);
+    // A step reworded in the skill makes the hosted render throw rather than serve the old text.
+    expect(() => wordHostedSkill("no such step")).toThrow(/word it for the hosted context again/);
   });
 
   it("words each served catalogue fix only while the catalogue's own still names a shell", () => {
     // A variant outlives its reason when the catalogue's fix is reworded without `npx`/`npm`: drop it then.
     for (const [code, { cli, served }] of Object.entries(SERVED_FIXES)) {
       expect(ERROR_CATALOG[code]?.fix, code).toBe(cli);
-      expect(cli, code).toMatch(/\bnpx\b|`npm\b|--import-root/);
+      expect(cli, code).toMatch(/\bnpx\b|`npm\b/);
       expect(served, code).not.toMatch(/\bnpx\b/);
       expect(served, code).not.toMatch(PACKAGE_MANAGER);
     }

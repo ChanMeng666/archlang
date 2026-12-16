@@ -18,7 +18,11 @@
  * npx direction (card HX.6; the spec has the same rule, HX.5): the skill's install and command-list
  * sections ({@link SERVED_SKILL_DROPS}) stay in the skill, which an agent with a shell loads, and
  * the few catalogue fixes that name `npx` or `npm` are worded for the served context
- * ({@link SERVED_FIXES}), and the skill's imperative CLI steps become the hosted tools ({@link SERVED_SKILL_STEPS}); `archlang explain`, every diagnostic and SKILL.md keep the CLI's own.
+ * ({@link SERVED_FIXES}); `archlang explain` and every diagnostic keep the catalogue's own.
+ *
+ * `llms-full.txt` is also what `archlang context` prints, so it keeps the CLI's wording. The MCP
+ * servers serve a second file, `llms-full.mcp.txt` ({@link renderLlmsFullMcp}), with the skill's
+ * CLI steps worded as the hosted tools and resources (card RM9.162).
  * `test/llm-spec-drift.test.ts` holds it to that.
  */
 
@@ -94,50 +98,91 @@ export function dropSections(markdown: string, titles: readonly string[]): strin
 }
 
 /**
- * The skill's imperative CLI steps, worded for a reader with no shell (card RM9.162). `cli` is the
- * skill's own text, exactly; the render throws when it no longer appears once, so an edited step is
- * re-worded here too, never silently left in the served context. SKILL.md keeps the CLI wording for
- * agents with a shell. The tools and resources named are the hosted servers' (`packages/mcp`).
+ * The skill's CLI wording that a reader with no shell cannot follow, worded for the hosted
+ * `archlang://context` (card RM9.162). `cli` is the skill's own text, exactly; the hosted render
+ * throws unless it appears exactly once, so an edited step is re-worded here too, never silently
+ * left in the hosted file. `llms-full.txt` and SKILL.md keep the CLI wording. The tools and
+ * resources named are the hosted servers' (`packages/mcp/src/tools.ts`).
  */
-export const SERVED_SKILL_STEPS: readonly { id: string; cli: string; served: string }[] = [
+export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: string }[] = [
   {
     id: "learn",
     cli: "Run `archlang spec` and read it — the entire language in one page.\n   (`archlang context` prints *everything*: spec + this workflow + CLI reference + error catalog; a small model starts with `archlang context --level starter`, one screen.)",
-    served:
+    hosted:
       "Read the `archlang://spec` resource — the entire language in one page.\n   (`archlang://context` is *everything*: spec + this workflow + CLI reference + error catalog.)",
+  },
+  {
+    id: "render",
+    cli: "`archlang compile plan.arch -o plan.svg --json`. The JSON is `{ ok, diagnostics,\n   summary }`.",
+    hosted: "call the `compile` tool with the source. It returns `ok` and `diagnostics`, and the drawing in `output`.",
   },
   {
     id: "fix",
     cli: "run `archlang fix plan.arch --dry-run --json`\n   to preview the **machine-applicable** edits (off-wall opening → attachment form, out-of-range\n   position clamped, …), then re-run without `--dry-run` to apply; on the user's own existing file,\n   apply only if they agree with the preview.",
-    served:
+    hosted:
       "call the `fix` tool\n   to apply the **machine-applicable** edits (off-wall opening → attachment form, out-of-range\n   position clamped, …) and return the fixed source; on the user's own existing plan,\n   keep the result only if they agree.",
+  },
+  {
+    id: "exit-code",
+    cli: "Exit code `2` means a deterministic user error —\n   fix it, don't blindly retry (`1` = IO/internal, `3` = bad usage).",
+    hosted:
+      '`ok:false` with `error_kind` "source" means a deterministic user error —\n   fix it, don\'t blindly retry.',
+  },
+  {
+    id: "ascii",
+    cli: "`archlang compile plan.arch -f txt` (or `archlang preview plan.arch\n   --ascii`) prints a zero-dependency ASCII floor plan you can read straight from stdout.",
+    hosted:
+      'The `compile` tool with `format` "txt" returns a zero-dependency ASCII floor plan\n   you can read in `output`.',
+  },
+  {
+    id: "describe",
+    cli: "`archlang describe plan.arch --json` returns the rooms",
+    hosted: "The `describe` tool returns the rooms",
+  },
+  {
+    id: "validate",
+    cli: "`archlang validate plan.arch --strict --json`\n   (parse + resolve + lint). `--strict` makes **every advisory warning fail** (exit `2`) — the gate a\n   generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended\n   room-to-room adjacency",
+    hosted:
+      "The `validate` tool with `strict:true`\n   (parse + resolve + lint). `strict` makes **every advisory warning fail** (`ok:false`) — the gate a\n   generation pipeline runs before it ships. Add `graph` to also assert the intended\n   room-to-room adjacency",
+  },
+  {
+    id: "repair",
+    cli: "`archlang repair plan.arch -o fixed.arch` pushes furniture out of",
+    hosted: "call the `repair` tool: it pushes furniture out of",
   },
   {
     id: "finish",
     cli: "run `archlang finish plan.arch --dry-run --json` to\n   preview, then run it without `--dry-run` to apply. When the plan is the user's own existing file,\n   tell them what the preview would add and apply it only if they agree, or write the result to a\n   copy with `archlang finish plan.arch -o finished.arch`. It first",
-    served:
+    hosted:
       "call the `finish` tool. When the plan is the user's own existing plan,\n   tell them what it would add and keep the result only if they agree. It first",
   },
   {
     id: "finish-flags",
     cli: "(`--only\n   furnish`/`--only sheet` runs one step;\n   `--reissue` lets it",
-    served: "(`only`\n   runs one step, `furnish` or `sheet`;\n   `reissue:true` lets it",
+    hosted: "(`only`\n   runs one step, `furnish` or `sheet`;\n   `reissue:true` lets it",
   },
   {
-    id: "link",
-    cli: "run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.",
-    served: "call the `link` tool: it returns a playground URL that opens the plan, and an embed URL.",
+    id: "show",
+    cli: "`archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the\n   optional renderer if missing). To hand the user the plan itself, rendered and with nothing to\n   install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.",
+    hosted:
+      "To hand the user the plan itself, rendered and with nothing to\n   install, call the `link` tool: it returns a playground URL that opens the plan, and an embed URL.",
+  },
+  {
+    id: "dry-run",
+    cli: "`fix`, `repair` and `finish` rewrite the source; each takes `--dry-run` to preview first.\n- `--expected-hash <source_hash>` on those refuses a stale file (exit 4).",
+    hosted:
+      "`fix`, `repair` and `finish` return the rewritten source and write nothing; keep it only if the user agrees.",
   },
 ];
 
-/** `markdown` with each {@link SERVED_SKILL_STEPS} step reworded; throws unless each `cli` text appears exactly once. */
-export function wordSkillSteps(markdown: string): string {
+/** `markdown` with each {@link HOSTED_SKILL_STEPS} step reworded; throws unless each `cli` text appears exactly once. */
+export function wordHostedSkill(markdown: string): string {
   let out = markdown;
-  for (const { id, cli, served } of SERVED_SKILL_STEPS) {
+  for (const { id, cli, hosted } of HOSTED_SKILL_STEPS) {
     if (out.split(cli).length !== 2) {
-      throw new Error(`the skill's "${id}" step changed: word it for the served context again in SERVED_SKILL_STEPS`);
+      throw new Error(`the skill's "${id}" step changed: word it for the hosted context again in HOSTED_SKILL_STEPS`);
     }
-    out = out.replace(cli, () => served);
+    out = out.replace(cli, () => hosted);
   }
   return out;
 }
@@ -152,10 +197,6 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
   E_INPUT_TOO_LARGE: {
     cli: "Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.",
     served: "Compile it where there is no cap, with the CLI or the stdio MCP server, or send a smaller plan.",
-  },
-  E_IMPORT_OUTSIDE_ROOT: {
-    cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
-    served: "Put the plan and the library it imports under one directory, the import root.",
   },
   E_PNG_DEPENDENCY: {
     cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
@@ -173,8 +214,27 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
   },
 };
 
+/**
+ * Catalogue fixes worded for the hosted context only (`llms-full.mcp.txt`); the CLI bundle keeps the
+ * catalogue's own. `cli` is the catalogue's fix, exactly (the render throws on a mismatch). The hosted
+ * tools read no files, so an `import` never reaches the CLI-only E_IMPORT_OUTSIDE_ROOT.
+ */
+export const HOSTED_FIXES: Readonly<Record<string, { cli: string; hosted: string }>> = {
+  E_IMPORT_OUTSIDE_ROOT: {
+    cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
+    hosted:
+      "Only the command line raises this. The hosted tools read no files, so an `import` there is reported as `E_IMPORT_NOT_FOUND`.",
+  },
+};
+
 /** A catalogue entry's fix as the served bundle states it ({@link SERVED_FIXES}). */
-function servedFix(code: string, fix: string): string {
+function servedFix(code: string, fix: string, hosted: boolean): string {
+  const only = hosted ? HOSTED_FIXES[code] : undefined;
+  if (only) {
+    if (only.cli !== fix)
+      throw new Error(`${code}'s catalogue fix changed: word it for the hosted context again in HOSTED_FIXES`);
+    return only.hosted;
+  }
   const variant = SERVED_FIXES[code];
   if (!variant) return fix;
   if (variant.cli !== fix) {
@@ -238,11 +298,15 @@ function cliReference(m: Manifest): string {
 }
 
 /** The full diagnostic catalog as a compact `code — message Fix: fix` list. */
-function diagnosticCatalog(catalog: Readonly<Record<string, CatalogEntry>>, codes: readonly string[]): string {
+function diagnosticCatalog(
+  catalog: Readonly<Record<string, CatalogEntry>>,
+  codes: readonly string[],
+  hosted: boolean,
+): string {
   const entry = (c: string): string => {
     const e = catalog[c];
     if (!e) throw new Error(`error code "${c}" has no catalog entry`);
-    return `- \`${c}\` — ${e.message} **Fix:** ${servedFix(c, e.fix)}`;
+    return `- \`${c}\` — ${e.message} **Fix:** ${servedFix(c, e.fix, hosted)}`;
   };
   const errors = codes.filter((c) => catalog[c]?.severity === "error");
   const warnings = codes.filter((c) => catalog[c]?.severity === "warning");
@@ -266,6 +330,19 @@ function diagnosticCatalog(catalog: Readonly<Record<string, CatalogEntry>>, code
  * drift test.
  */
 export function renderLlmsFull(inputs: LlmsFullInputs): string {
+  return render(inputs, false);
+}
+
+/**
+ * Render `llms-full.mcp.txt`, the hosted surface's `archlang://context`: the same bundle with the
+ * skill's CLI steps and one CLI-only catalogue fix worded for a reader with no shell
+ * ({@link HOSTED_SKILL_STEPS}, {@link HOSTED_FIXES}). `llms-full.txt` stays the CLI's.
+ */
+export function renderLlmsFullMcp(inputs: LlmsFullInputs): string {
+  return render(inputs, true);
+}
+
+function render(inputs: LlmsFullInputs, hosted: boolean): string {
   const { spec, skill, manifest, errorCatalog, errorCodes } = inputs;
   const sections = [
     `<!-- GENERATED by scripts/gen-llms-full.ts (\`gen:llms\`) — do not edit by hand. -->
@@ -289,11 +366,11 @@ Contents:
 3. CLI reference — every command, flag, and exit code.
 4. Diagnostic catalog — every error and warning, each with a fix.`,
     `## 1. Language spec\n\n${stripLeadingComment(spec)}`,
-    // The skill's shell sections are left out (SERVED_SKILL_DROPS) and its imperative CLI steps
-    // (spec, fix, finish, link) are worded as the hosted tools (SERVED_SKILL_STEPS); SKILL.md keeps both.
-    `## 2. Agent workflow\n\n${wordSkillSteps(dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS))}`,
+    // The skill's shell sections are left out (SERVED_SKILL_DROPS); the hosted file also words its CLI
+    // steps as the hosted tools (HOSTED_SKILL_STEPS). SKILL.md keeps both.
+    `## 2. Agent workflow\n\n${((t) => (hosted ? wordHostedSkill(t) : t))(dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS))}`,
     `## 3. CLI reference\n\n${cliReference(manifest)}`,
-    `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes)}`,
+    `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes, hosted)}`,
   ];
   return `${sections.map((s) => s.replace(/\n+$/, "")).join("\n\n---\n\n")}\n`;
 }
@@ -360,8 +437,12 @@ export function main(): void {
     });
     return;
   }
+  const inputs = readInputs();
   writeFileSync(resolve(ROOT, "llms-full.txt"), bundle);
-  process.stdout.write(`✓ generated llms-full.txt from spec.llm.md + ${SKILL_SOURCE} + manifest + error catalog\n`);
+  writeFileSync(resolve(ROOT, "llms-full.mcp.txt"), renderLlmsFullMcp(inputs));
+  process.stdout.write(
+    `✓ generated llms-full.txt and llms-full.mcp.txt from spec.llm.md + ${SKILL_SOURCE} + manifest + error catalog\n`,
+  );
 }
 
 if (isDirectRun(import.meta.url)) main();

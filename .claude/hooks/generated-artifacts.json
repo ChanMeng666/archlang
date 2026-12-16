@@ -9,6 +9,7 @@
     "src/error-catalog-fixes-intent.ts": "gen:errors",
     "spec.llm.md": "gen:spec",
     "llms-full.txt": "gen:llms",
+    "llms-full.mcp.txt": "gen:llms",
     "src/context-size.ts": "gen:llms",
     "docs/cli-reference.md": "gen:cli",
     "grammars/archlang.gbnf": "gen:gbnf",

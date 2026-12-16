@@ -304,17 +304,17 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
 
 ## The loop (always follow this)
 
-1. **Learn the language first.** Read the `archlang://spec` resource — the entire language in one page.
-   (`archlang://context` is *everything*: spec + this workflow + CLI reference + error catalog.)
+1. **Learn the language first.** Run `archlang spec` and read it — the entire language in one page.
+   (`archlang context` prints *everything*: spec + this workflow + CLI reference + error catalog; a small model starts with `archlang context --level starter`, one screen.)
    Do this before writing any `.arch`.
 2. **Write the plan** to a `.arch` file (or pipe via stdin with `-`), preferring the **placement
    sugar** below so you never hand-compute a coordinate.
 3. **Render it:** `archlang compile plan.arch -o plan.svg --json`. The JSON is `{ ok, diagnostics,
    summary }`.
-4. **Auto-fix the mechanical faults:** if `ok` is false, call the `fix` tool
-   to apply the **machine-applicable** edits (off-wall opening → attachment form, out-of-range
-   position clamped, …) and return the fixed source; on the user's own existing plan,
-   keep the result only if they agree. Anything `fix` can't resolve stays
+4. **Auto-fix the mechanical faults:** if `ok` is false, run `archlang fix plan.arch --dry-run --json`
+   to preview the **machine-applicable** edits (off-wall opening → attachment form, out-of-range
+   position clamped, …), then re-run without `--dry-run` to apply; on the user's own existing file,
+   apply only if they agree with the preview. Anything `fix` can't resolve stays
    in `diagnostics[].fix` for you to edit by hand. Exit code `2` means a deterministic user error —
    fix it, don't blindly retry (`1` = IO/internal, `3` = bad usage).
 5. **See the plan without an image:** `archlang compile plan.arch -f txt` (or `archlang preview plan.arch
@@ -393,8 +393,10 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
    several pieces, expression coordinates, an `against wall` anchor) is reported there with the fault
    and why, never silently skipped. `changed: false` with a non-empty `unresolved` means *you* edit
    the source.
-10. **Finish the drawing:** once lint is clean, call the `finish` tool. When the plan is the user's own existing plan,
-   tell them what it would add and keep the result only if they agree. It first furnishes each rectangular or L-shaped room that holds no furniture,
+10. **Finish the drawing:** once lint is clean, run `archlang finish plan.arch --dry-run --json` to
+   preview, then run it without `--dry-run` to apply. When the plan is the user's own existing file,
+   tell them what the preview would add and apply it only if they agree, or write the result to a
+   copy with `archlang finish plan.arch -o finished.arch`. It first furnishes each rectangular or L-shaped room that holds no furniture,
    by the room's use (on every storey; a furnished room is never touched — a partly furnished one is
    named in `unresolved` with the categories it lacks, not topped up), then adds the sheet
    statements the plan lacks — `paper`, `scale`, `dims auto`, `title`, `schedule rooms`,
@@ -402,13 +404,13 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
    nothing. Read `unresolved`: a room it left empty or a statement it left out is named there
    with the reason. A room it has no pieces for (a hall, a store, a room of no known use) is named
    too, with `scope: "outside-table"`; that note asks nothing of you unless the room should hold
-   furniture, so `changed: false` with only such notes means the plan is finished (`only`
-   runs one step, `furnish` or `sheet`;
-   `reissue:true` lets it replace a `paper`/`scale` the drawing does not fit).
+   furniture, so `changed: false` with only such notes means the plan is finished (`--only
+   furnish`/`--only sheet` runs one step;
+   `--reissue` lets it replace a `paper`/`scale` the drawing does not fit).
    Without `paper`, a declared `scale` prints NOT TO SCALE on the drawing.
 11. **Show the user:** `archlang preview plan.arch -o plan.png` renders a PNG (`--install` fetches the
    optional renderer if missing). To hand the user the plan itself, rendered and with nothing to
-   install, call the `link` tool: it returns a playground URL that opens the plan, and an embed URL.
+   install, run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.
 
 ## Write it right the first time (placement sugar — the preferred path)
 
@@ -817,7 +819,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 191 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 191 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 41 KB; errors = the diagnostic catalog, 86 KB) · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 192 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 192 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 41 KB; errors = the diagnostic catalog, 86 KB) · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch
@@ -899,7 +901,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_IMPORT_NOT_ARCH` — An imported module is not a `.arch` file. **Fix:** Import the `.arch` module itself; rename the file to end in `.arch` if it is one.
 - `E_IMPORT_NOT_EXPORTED` — Imported name is not exported by the module. **Fix:** Import a name the module actually defines (check its `component`s).
 - `E_IMPORT_NOT_FOUND` — Import path could not be resolved. **Fix:** Check the path (relative to the importing file) and that the file exists.
-- `E_IMPORT_OUTSIDE_ROOT` — An imported module lies outside the import root. **Fix:** Put the plan and the library it imports under one directory, the import root.
+- `E_IMPORT_OUTSIDE_ROOT` — An imported module lies outside the import root. **Fix:** Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.
 - `E_IMPORT_PARSE` — Imported module has a parse error. **Fix:** Fix the syntax error in the imported module at the line and column given; `archlang lint <module>.arch` shows it in full.
 - `E_IMPORT_TOO_LARGE` — An imported module is larger than the CLI reads. **Fix:** Split the module into several smaller `.arch` files and import each.
 - `E_INDEX` — Array index out of range. **Fix:** Clamp or check the index against `len(arr)`.
