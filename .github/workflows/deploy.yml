@@ -22,7 +22,7 @@ name: Deploy (Cloudflare)
 #                            Create at https://dash.cloudflare.com/profile/api-tokens
 #   CLOUDFLARE_ACCOUNT_ID  — the account the Workers live in (not a secret value,
 #                            kept as one so the workflow reads the same way).
-# Then push to main (or run this workflow manually) to deploy.
+# Then push to main (or request a main redeploy with the repository dispatch documented below).
 
 # Deploys wait for CI: the trigger is the completed CI run on a push to main, and a red CI
 # deploys nothing (Node 18, Node 20 and Windows run on main code pushes and train PRs, not on an
@@ -30,19 +30,16 @@ name: Deploy (Cloudflare)
 # the train PR ran them) is a green run too, and so is a records-only push run (it runs Node 22
 # only, after the push run of its direct `before` was green at its start and again at its end; it
 # does not follow a chain of records runs back to the last full run, so a full run re-run to red
-# after a records run leaned on it does not stop a later records run from deploying). A manual run
-# still deploys the ref it is dispatched from.
+# after a records run leaned on it does not stop a later records run from deploying). An explicit
+# redeploy is a repository dispatch: GitHub loads this workflow from the default branch and supplies
+# that branch's tip, so the caller cannot select workflow code or a checkout ref.
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      sha:
-        description: "Commit to deploy (default: the ref dispatched from). release.yml's redeploy passes the main commit whose CI it checked."
-        required: false
-        default: ""
+  repository_dispatch:
+    types: [deploy-main]
 
 concurrency:
   group: cloudflare-deploy-${{ github.ref }}
@@ -52,9 +49,76 @@ permissions:
   contents: read
 
 jobs:
+  # This job has no production credentials and runs before any repository checkout. Automatic
+  # deploys consume the exact successful CI push commit. Requested redeploys consume GitHub's
+  # default-branch event SHA, then independently require successful push CI for that exact commit.
+  # Both paths also prove the commit is still on the default branch before exposing it downstream.
+  authorize:
+    name: Authorize exact green main commit
+    if: ${{ github.event_name == 'repository_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Resolve and authorize deploy commit
+        id: commit
+        env:
+          EVENT: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_run" ]; then
+            if [ "$WORKFLOW_EVENT" != "push" ] || [ "$WORKFLOW_BRANCH" != "$DEFAULT_BRANCH" ] \
+              || [ "$WORKFLOW_CONCLUSION" != "success" ]; then
+              echo "::error::automatic deploys require successful push CI on $DEFAULT_BRANCH."
+              exit 1
+            fi
+            sha="$WORKFLOW_SHA"
+          else
+            # repository_dispatch always supplies the default branch's event-time tip. Ignore all
+            # client_payload fields so a caller cannot smuggle in another ref or commit.
+            sha="$GITHUB_SHA"
+          fi
+
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::deploy commit is not a canonical 40-hex SHA."
+            exit 1
+          fi
+
+          relation=$(gh api "repos/$REPO/compare/$sha...$DEFAULT_BRANCH" --jq .status)
+          if [ "$relation" != "ahead" ] && [ "$relation" != "identical" ]; then
+            echo "::error::deploy commit $sha is not an ancestor of $DEFAULT_BRANCH."
+            exit 1
+          fi
+
+          if [ "$EVENT" = "repository_dispatch" ]; then
+            runs=$(gh run list -R "$REPO" --workflow ci.yml --branch "$DEFAULT_BRANCH" \
+              --event push --commit "$sha" --limit 1 --json headSha,status,conclusion)
+            if ! jq -e --arg sha "$sha" \
+              'length == 1 and .[0].headSha == $sha and .[0].status == "completed" and .[0].conclusion == "success"' \
+              <<< "$runs" >/dev/null; then
+              echo "::error::deploy commit $sha has no completed successful push CI run on $DEFAULT_BRANCH."
+              exit 1
+            fi
+          fi
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "authorized $sha for deployment"
+
   deploy:
     name: Deploy ${{ matrix.name }}
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -85,7 +149,7 @@ jobs:
       # silently collapse to the deploy commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.authorize.outputs.sha }}
           fetch-depth: 0
 
       # A release's version bump reaches `main` before its `v*` tag publishes it. The docs site pins
@@ -97,8 +161,8 @@ jobs:
       # answer (a 5xx, a timeout, no network) deploys, so an npm outage never freezes the site.
       # A hold is a warning; once the commit that set the version is more than 6 hours old it is
       # an error (a red run), because the tag never came or the release failed: tag it, or run
-      # `gh workflow run deploy.yml --ref main` once the version is on npm. The playground bundles
-      # its own core and never waits.
+      # `gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main` once
+      # the version is on npm. The playground bundles its own core and never waits.
       - name: Is this version on npm yet? (docs only)
         id: npm
         env:
@@ -114,7 +178,7 @@ jobs:
           echo "run=false" >> "$GITHUB_OUTPUT"
           since=$(git log -1 --format=%ct -G'"version"' -- package.json)
           age_h=$(( ($(date +%s) - ${since:-0}) / 3600 ))
-          msg="@chanmeng666/archlang@$version is not on npm: the docs deploy is held (the live site keeps the previous version). release.yml's redeploy job deploys it once the version is published; by hand: gh workflow run deploy.yml --ref main. The version was set ${age_h} h ago."
+          msg="@chanmeng666/archlang@$version is not on npm: the docs deploy is held (the live site keeps the previous version). release.yml's redeploy job deploys it once the version is published; by hand: gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main. The version was set ${age_h} h ago."
           echo "### Docs deploy held" >> "$GITHUB_STEP_SUMMARY"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           if [ "$age_h" -ge 6 ]; then echo "::error::$msg Has the v$version tag been pushed, and did its release publish?"; exit 1; fi
           echo "::warning::$msg"
@@ -187,13 +251,15 @@ jobs:
   # it was — no conditional steps, no IndexNow for an API.
   #
   # It deploys only when something it bundles changed: its own package, the MCP tool
-  # set, the core it compiles with, or the resources it serves. A manual run always
+  # set, the core it compiles with, or the resources it serves. A requested redeploy always
   # deploys. workers.dev is disabled; the owner-attached mcp.archlang.uk custom
   # domain is its only public route, and the smoke check runs against that stable URL.
   # ---------------------------------------------------------------------------
   deploy-mcp:
     name: Deploy mcp (scripted Worker)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -211,22 +277,22 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.authorize.outputs.sha }}
           fetch-depth: 0
 
       - name: Did anything the hosted MCP server bundles change?
         id: changed
         env:
           EVENT: ${{ github.event_name }}
-          AFTER: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          AFTER: ${{ needs.authorize.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_CREATED: ${{ github.event.workflow_run.created_at }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "manual run: deploying"; exit 0
+          if [ "$EVENT" = "repository_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "requested redeploy: deploying"; exit 0
           fi
           # A workflow_run event carries no push `before`. The base is the head of the previous green
           # push run of CI on main: the last commit whose push CI was green, so a change in a push

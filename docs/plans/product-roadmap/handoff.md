@@ -11,26 +11,26 @@
 
 ## 2. 下一步
 
-接手先分清问题：用最新 `main`、在审分支、发布记录分别核对实现、待合并与已发版。创始人构想（A01–A12、B01–B14）见 archcanvas-growth 的 `repo-index.json`（仅供参考）。
+接手先用最新 `main`、在审分支、发布记录分别核对实现、待合并与已发版。创始人构想（A01–A12、B01–B14）见 archcanvas-growth 的 `repo-index.json`（仅供参考）。
 
 **派工（RM-D194；按序取卡，开工前用 `gh pr list` 核对；做完就删那一行；车道之间不碰同一个文件）：**
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | AF43 合并后云 M 取 AF45 → AF44 第 1、2 步（RM-D259）。暂停：RM9.160（#1652）、AF38（#1653）已合并。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | 云 D 取 [RM9.191](cards.md#rm9-191) → AF46（所有者要本地与云端同时开发；不碰 AF43 独占的 `packages/mcp*/`）；云 M 等 AF43 合并（RM-D259），再取 AF45 → AF44 第 1、2 步。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
-**本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`reroll` 步数对齐耗时）→ 合 #1615（RM-D256）→ AF43（RM-D259）→ 余下新卡 RM9.148–RM9.177（RM9.160 已由云 M 合并）按依赖；RM9.76、RM9.77、RM9.146 的实现（spec 文字随各自实现 PR，受 spec 余量限制）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** 上一轮已收口（RM-D271）：RM9.147、152、154、156、157、161、162、167、168、177、178 与 AF25（#1615）已合并；RM9.159 余半见卡。下一阶段：AF43（RM-D259）与 RM9.176（RM-D262，单独列车）并行（协调者排序） → RM9.148–151、153、155、158、173–175 与新卡 RM9.179–190 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.164、RM9.165、RM9.166；合并即部署托管 worker。
+**本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 空闲；EMB.8、EMB.10–13 与 RM9.163–166 按依赖开；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，`example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。构建余量按当前基线复核（RM-D165、RM-D230、RM-D232）。
 - 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
-- **首次使用：** [PS-F1](cards.md#ps-f1) 有入口清单与真人记录表（[first-use.md](../public-surfaces/first-use.md)），真人样本为 0；得到观察授权后记新访客第一次误读与卡住处；只有阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 逐页复测。
+- **首次使用：** [PS-F1](cards.md#ps-f1)（[记录表](../public-surfaces/first-use.md)）真人样本为 0；获授权后记新访客的误读与卡住处，阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 复测。
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。[RM9.49](cards.md#rm9-49) 可直接复用 RM9.46 的结构化面积，不等 AF25 或 RM2.2；RM9.49a 需读者误判的证据；反例归 RM2.2。
 - **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`，等 PS4.10；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。核对所选版本与原约定，不能只看当前图是否通过检查。
@@ -42,12 +42,12 @@
 - 社区包 `archlang-mep`：夜间兼容哨兵只按最新发布版计连续不兼容，超过 30 天或作者放弃维护按 RM-D186 接管。
 - 动编译器路径的卡在 PR 里写 `npm run size:embed` 在 `main` 与分支上的数字；抬上限要所有者对那个 PR 的批准（`REVIEW.md`，例外见 `iron-laws.md`）。
 - 合并前看 `main` 最新一次 push 的运行（Windows、Node 18/20 只在 push 上跑）。
-- 简报：状态文件按卡命名（`state-rm1.3a.md`），scratchpad 文件名唯一。
 
 **开着的 issue 与卡（以 `gh issue list` 为准；请求全部合并或明确不做并说明理由后留言再关，部分交付留言并保持开着）：**
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
+| [#1682 优化引擎](https://github.com/ChanMeng666/archlang/issues/1682) | RM9.191、RM-D272/D273 | 配方合并、回复后关 |
 | [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.75 已合并（#1622、#1624、#1629）；RM9.76、RM9.77、RM9.146 开着，RM9.78 停放：全部交付或明确不做后再关 |
 | [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿 #1616 已贴回，查外部 PR 与语法裁定，实现合并后关 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；设计稿 #1616 已贴回，语法部分等所有者定 spec；两部分都合并后关 |
@@ -60,16 +60,15 @@
 | 日期 | 事 | 规则 |
 |---|---|---|
 | 约 2026-12-17 | TR25 复测 | 见 §2 |
-| 约 2026-12-22 | Claude 插件目录申诉 CASE-E4AEBBE0 期限 | 先在 Chrome 读案件页；仍无回复就撤回并用同一仓库、路径 `plugins/archlang` 重交（RM-D154，已获同意） |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（别的版本要写明）；离线部分代理可做，**付费运行归所有者**；结果记 §6 |
 | 2027-01-09 | agent-reach 读数 | 附 RM7.3 的三项自检 |
 | 2027-01-31 | RM-D2 读数；另：L4、L5 基线期限 01-28，L1–L5 与分发轨复核 03-11（growth `strategy/viability.md`） | 附三项自检；不足两项时收缩到轨 1、4、7；L 行的读法见 v3 §5 |
 
 ## 4. 只有所有者能做的事，与仍等所有者的裁定
 
-- 下一次发布的决定（每次一决）；Dependabot 20 条开发依赖告警（vitest/vite 要升大版本，归所有者）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
+- 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
-- 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）。
+- 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
 
 ## 5. 怎样合并

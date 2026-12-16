@@ -268,3 +268,23 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D257 | MCP `ast` 工具 4 MiB 的回答上限（`AST_RESPONSE_CAP_BYTES`，#1642）是否违反所有者 2026-… | 不违反，保留。 | §6.97 |  |  | [↗](rulings.md#rm-d257) |
 | RM-D258 | 本地核心车道排了约 30 张卡，云车道停着 | 重开云车道，两个 thread（RM-D194 云端至多 3 个）： | §6.97 |  |  | [↗](rulings.md#rm-d258) |
 | RM-D259 | AF43–AF46（#1667）排在哪里，AF43 是否先于 AF18 | AF43 先于 AF18 | §6.98 |  |  | [↗](rulings.md#rm-d259) |
+| RM-D260 | RM9.154 把偏低的计费调高后，riverside-house 可能超上限或少了建议，怎么办 | 若 riverside-house 会失去建议或超过上限，停下来问所有者。 | §6.99 |  |  | [↗](rulings.md#rm-d260) |
+| RM-D261 | RM9.168：`compile()` 是否接受以 BOM 开头的源码 | 接受并去掉开头的 U+FEFF | §6.99 |  |  | [↗](rulings.md#rm-d261) |
+| RM-D262 | RM9.176：vitest 大版本升级何时做 | 单独一趟列车，手工升级并守 7 天冷却。 | §6.99 |  |  | [↗](rulings.md#rm-d262) |
+| RM-D263 | RM9.76、RM9.77、RM9.146 在计量卡之后是否继续 | 计量卡之后接着做；spec 余量不够时停下来问所有者。 | §6.99 |  |  | [↗](rulings.md#rm-d263) |
+| RM-D264 | RM9.152 的两个新上限取多少 | `MAX_LABEL_WORK` 147,002,000 每层，`MAX_LABEL_WORK_TOTAL` 742,112,000 每次… | §6.99 |  |  | [↗](rulings.md#rm-d264) |
+| RM-D265 | `compile()` 的标签挪位超限后怎么办 | 超限后其余标签停在默认位置，加一条提示，不拒绝方案。 | §6.99 |  |  | [↗](rulings.md#rm-d265) |
+| RM-D266 | #1657（gerontec，RM9.140）让嵌入路径多约 533 B，超余量 | 请贡献者先削字节；仍超再带数字问所有者。 | §6.99 |  |  | [↗](rulings.md#rm-d266) |
+| RM-D267 | #1615（AF25 `reroll` 工具）何时合并，多层方案的耗时怎么处理 | RM9.154 一做完就合 #1615 | §6.99 |  |  | [↗](rulings.md#rm-d267) |
+| RM-D268 | ADR 0022 第三附录的计数与已知缺口需不需要更新 | 只改事实、不立新决定： | §6.99 |  |  | [↗](rulings.md#rm-d268) |
+| RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 守卫上限 68 改 69 | §6.99 |  |  | [↗](rulings.md#rm-d269) |
+| RM-D270 | AF25 `reroll` 工具在带错误的方案上的回答与 CLI 不同 | 批准 AF25 "新工具行为与 CLI 不同"一条的例外： | §6.99 |  |  | [↗](rulings.md#rm-d270) |
+| RM-D271 | 本轮收口：剩余卡片怎么办 | 本轮只做完在途批次（#1683、#1685），余卡留到下一阶段 | §6.99 |  |  | [↗](rulings.md#rm-d271) |
+| RM-D272 | #1682 (a)：要不要做 `facts --json` 导出 | 先核对缺口，不新增命令。 | §6.100 |  |  | [↗](rulings.md#rm-d272) |
+| RM-D273 | #1682 (b)：要不要加 `suggestion` 块（新语法） | 暂不加语法。 | §6.100 |  |  | [↗](rulings.md#rm-d273) |
+| RM-D274 | 申诉 CASE-E4AEBBE0 在插件页上没有任何记录，9 天无回复；是否不等到约 12-22 | 现在撤回并重交。 | §6.101 |  |  | [↗](rulings.md#rm-d274) |
+| RM-D275 | 从 `main` 重交时校验报 "Repository too large to download"（上限压缩 50 MiB；`main`… | 从 archlang 仓库的孤儿分支 `claude-plugin` 提交 | §6.101 |  |  | [↗](rulings.md#rm-d275) |
+| RM-D276 | 提交表"数据处理"一步的保留期 | 保留期答 Longer | §6.101 |  |  | [↗](rulings.md#rm-d276) |
+| RM-D277 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 四项都勾，代理提交。 | §6.101 |  |  | [↗](rulings.md#rm-d277) |
+| RM-D278 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 申请发布 | §6.101 |  |  | [↗](rulings.md#rm-d278) |
+| RM-D279 | `claude-plugin` 分支以后怎样跟上 `main` | #1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在… | §6.101 |  |  | [↗](rulings.md#rm-d279) |

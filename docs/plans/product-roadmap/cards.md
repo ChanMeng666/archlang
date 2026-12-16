@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`describe` 邻接计量 #1638；`lint` 围合计量 #1643；`fmt`、`ast` #1642；`reroll` #1615 停放，见 RM-D255，待 RM9.152、RM9.154。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio；`ast` 的 4 MiB 回答上限见 RM-D257） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `done`（四个工具都已上线：`impact` #1612；核心步数预算与导出 #1636；`describe` 邻接计量 #1638；`lint` 围合计量 #1643；`fmt`、`ast` #1642；`reroll` #1615，RM-D267。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio；`ast` 的 4 MiB 回答上限见 RM-D257；`reroll` 对错误方案答 `ok:false` 是批准的例外，RM-D270，CLI 对齐归 RM9.179） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
@@ -2939,7 +2939,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-140"></a>
 ### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D247 取选项 A 加 H1，余实现） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
 
-#1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。
+#1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。外部 PR #1657（gerontec，实现）的评审余项记在这里，不另开卡：mn1 单条檐线的费用是平方级；mn2 `tidy()` 未计步；嵌入路径多约 533 B 先请贡献者削字节（RM-D266）；spec 的 `edges` 文字另由维护者 PR 补。
 
 <a id="rm9-141"></a>
 ### RM9.141 · `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） — `todo` · 0.5 日 · opus · 依赖无
@@ -2972,14 +2972,14 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 #1608：屋面上的窗（宽、长、所在屋面），平面上在屋面下一层画虚线，3D 里在屋面开洞、装窗框和玻璃。先出设计稿，不写代码：语法（报告人提议 `roof_window at (x, y) width <mm> length <mm> [roof <id>]`）、平面画法与图例、对净高事实（RM9.73）和净高线（RM9.74）有无影响、3D 的洞与框、`describe()` 报什么、spec 字节从哪里腾。#405 的屋顶窗也归此卡。椽子、脊檩、`Wechsel` 不在此卡（RM-D245）。RM9.78 余下的组合屋面与其他穿透件仍按其触发条件停放。设计稿出来后在 #1608 贴链接；定语法与 spec 字节时问所有者，之后请报告人开 PR。
 
 <a id="rm9-147"></a>
-### RM9.147 · `costedOverlapIndex` 的格子遍历少计约 20 倍 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.147 · `costedOverlapIndex` 的格子遍历少计约 20 倍 — `done`（#1655；格子遍历按 `rangeCells × 18` 计，`CELL_WALK_READS`） · 0.5 日 · opus · 依赖无
 
 车道：本地核心（第 1 位）。类别：核心计量。观察：遍历每个格子只计 1 次读取，约少计 20 倍；319 字节的方案每层要 8.5 s。要做：按 `rangeCells × 约 16` 计，与建索引一致。证明：该方案在步数上限内返回；语料 `describe()`/`lint()`/SVG 摘要不动。
 
 <a id="rm9-148"></a>
 ### RM9.148 · 回退路径的列、行键排序未计步 — `todo` · 0.5 日 · opus · 依赖RM9.147
 
-车道：本地核心。类别：核心计量。观察：回退路径对列键、行键排序（c·log c）不付步数。要做：排序前按 c·log c 计步。证明：构造输入在步数上限内返回。
+车道：本地核心。类别：核心计量。观察：回退路径对列键、行键排序（c·log c）不付步数。要做：排序前按 c·log c 计步；另（RM9.147 评审）回退路径 `populated` 对每列的键复制加排序约少计 10 倍，一并按实测计。证明：构造输入在步数上限内返回。
 
 <a id="rm9-149"></a>
 ### RM9.149 · `room-pairs` 的跳过措辞把预算耗在墙索引上算成房间的错 — `todo` · 0.5 日 · sonnet · 依赖无
@@ -2997,7 +2997,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心；若要改预算则归所有者。类别：核心计量。观察：10 层、每层两排 300 间，合计 5000 万步、9.7 s、35.8 万条诊断。要做：定每方案总预算或 `lint` 诊断条数上限；抬预算归所有者，往下重取按常设规则。证明：上述构造输入在界内返回。
 
 <a id="rm9-152"></a>
-### RM9.152 · 标签挪位在 `lint` 与 `reroll` 里不计步 — `todo` · 1 日 · opus · 依赖RM9.147
+### RM9.152 · 标签挪位在 `lint` 与 `reroll` 里不计步 — `done`（#1663；上限 RM-D264；`compile()` 的标签挪位上限归 RM9.178） · 1 日 · opus · 依赖RM9.147
 
 车道：本地核心（第 2 位）。类别：核心计量。观察：`lint`（重跑标注规则）与 `reroll` 的标签挪位不计步：2,000 个带标签房间，编译 8.3 s、`lint` 8.2 s、`reroll` 32 s。要做：先计后分配，按挪位工作量计。证明：同一输入在界内返回；语料摘要不动。
 
@@ -3007,7 +3007,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心计量。观察：annotation-overlap 2.2 s、wall-end-short 0.8 s、floor-unassigned 0.55–1.6 s，房间命名约 n^1.5。要做：逐条量、计步、必要时降复杂度。证明：构造输入时间与步数读数前后对照，语料摘要不动。
 
 <a id="rm9-154"></a>
-### RM9.154 · `reroll` 的步数对齐耗时，核心预算本身就够托管用 — `todo` · 1 日 · opus · 依赖RM9.152
+### RM9.154 · `reroll` 的步数对齐耗时，核心预算本身就够托管用 — `done`（#1669；RM-D260 的停止条件未触发，riverside-house 25,847,019 步、3 条建议、`complete`；#1615 随后合并） · 1 日 · opus · 依赖RM9.152
 
 车道：本地核心（第 3 位）。类别：核心计量。裁定：RM-D256（作废 RM-D255 的只降选项）。观察（#1615 接手时走 MCP 工具路径实测，同一台机器）：riverside-house 用约 2,400 万步、0.94 s（约 40 ns/步）；300 个重叠圆 12.5 s、3,000 个矩形 7.5 s、2,000 个带标签小房间 4.4 s，都在 4,000 万步内跑完（圆约 300 ns/步）；#1643 在 Node 里直接调 `reroll()` 量得 3,000 个矩形 9.6 s。托管 `cpu_ms` 5000。所有者 2026-12-15 定 AF25：不加 MCP 上限、不做仅 stdio，所以界限只能来自核心。要做：把圆、弧与其余偏低的计费按实测调高，使 `MAX_REROLL_PROOF_STEPS` 用满时各形状都在约 4 s 内；不给 MCP 另设上限。核心上限的步数预算不在 RM-D83（只管三项体积预算）之内：降到约 2,400 万步以下会删掉 riverside-house 的建议、动 68 行 reroll 律，须所有者另定，不许重签金样。证明：走工具路径实测上述四种形状、RM9.147 的格子遍历形状（319 字节，每层 8.5 s）与语料最大值，都在约 4 s 内；riverside-house 仍 `complete`、建议不变；语料摘要不动。此项与 RM9.152 完成后合 #1615。
 
@@ -3017,12 +3017,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心计量。观察：可访问图注运行房间邻接而不计步。要做：计入步数预算，与 `describe` 的邻接计量（#1638）一致。证明：构造输入在界内返回，语料摘要不动。
 
 <a id="rm9-156"></a>
-### RM9.156 · CLI 文本版 `describe` 与演练场忽略 `adjacent_omitted` — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.156 · CLI 文本版 `describe` 与演练场忽略 `adjacent_omitted` — `done`（#1676；余项归 RM9.188） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心。类别：CLI 与演练场。观察：邻接被略去时，文本输出与演练场不告诉读者。要做：两处都读 `adjacent_omitted`。证明：构造输入的文本输出含该事实。
 
 <a id="rm9-157"></a>
-### RM9.157 · CLI `archlang reroll` 应报告 `complete` — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.157 · CLI `archlang reroll` 应报告 `complete` — `done`（#1659） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心。类别：CLI。观察：核心 `reroll` 已带预算（#1636），CLI 没报是否跑完。要做：输出 `complete`，与核心 `reroll` 的返回一致。证明：触顶的输入得 `complete: false`。
 
@@ -3032,7 +3032,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心计量。观察：(N1) `storeyOf` 为 `piecesOf` 与洞部分的分配不计步；(N3) 同一处有两个不同的阈值。要做：先计后分配；统一阈值并写明取哪个。证明：语料摘要不动。
 
 <a id="rm9-159"></a>
-### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `todo`（#1664 已合并，只做了一半：stdio 的 `ast` 遍历时计数，超 4 MiB 即停；余下 11 MB 输入的解析阶段仍要约 5.7 s、1.5 GB，界限要么核心 parser 的节点或步数预算，要么 stdio 源码上限，后者是新上限，归所有者） · 0.5 日 · opus · 依赖无
 
 车道：本地核心（`packages/mcp`，可能要动 `src/plan-json/`；RM-D258）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
 
@@ -3042,12 +3042,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：云 M（RM-D258）。类别：MCP。观察：CLI 有 `--overlay woflv`（RM9.75），MCP 的枚举只到 `headroom`。要做：补上并重生成能力清单（`gen:mcp-capabilities`）。证明：生成后无漂移，工具带 `woflv` 出表。
 
 <a id="rm9-161"></a>
-### RM9.161 · 托管服务器的 `E_RATE_LIMITED`、`E_INPUT_TOO_LARGE` 修复文本与 `explain` 仍写 npx — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
+### RM9.161 · 托管服务器的 `E_RATE_LIMITED`、`E_INPUT_TOO_LARGE` 修复文本与 `explain` 仍写 npx — `done`（#1674；表在 `packages/mcp/src/hosted-fixes.ts`；其余托管措辞余项归 RM9.185） · 0.5 日 · sonnet · 依赖 HX.6（已合并）
 
 车道：本地核心。类别：MCP。观察：HX.6 只处理了 `archlang://context`，这两条修复文本与 `explain` 在托管面仍指向 npx。要做：按面分别措辞，不动 CLI 诊断字节。证明：托管面无 npx，CLI 输出逐字节不变。
 
 <a id="rm9-162"></a>
-### RM9.162 · 共享 skill 的命令式 CLI 步骤在托管上下文里要改写 — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
+### RM9.162 · 共享 skill 的命令式 CLI 步骤在托管上下文里要改写 — `done`（#1654；共享 skill 的 CLI 步骤在托管上下文里改写为 MCP 工具，生成 `llms-full.mcp.txt`） · 0.5 日 · sonnet · 依赖 HX.6（已合并）
 
 车道：本地核心（动 `scripts/gen-llms-full.ts`、`test/llm-spec-drift.test.ts`；RM-D258）。类别：MCP。观察："运行 `archlang spec`/fix/finish/link"和 `E_IMPORT_OUTSIDE_ROOT` 的修复仍在托管服务的上下文里。要做：为 MCP 读者改写，CLI 读者保留。证明：托管上下文不含这些命令式步骤，skill 原文在 CLI 面不变。
 
@@ -3072,12 +3072,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地视觉。类别：查看器。观察：三点：`downloadFile` 受 SDK 60 s 超时；净化器的注释没有计入；没有 Web Crypto 的宿主里文件名怎么取。要做：逐点定做法并写明。证明：各有测试。
 
 <a id="rm9-167"></a>
-### RM9.167 · 开洞语句之后的畸形墙语句被读成该开洞的 `wall` 子句，诊断变差 — `todo` · 0.5–1 日 · opus · 依赖无
+### RM9.167 · 开洞语句之后的畸形墙语句被读成该开洞的 `wall` 子句，诊断变差 — `done`（#1685；余项归 RM9.189） · 0.5–1 日 · opus · 依赖无
 
 车道：本地核心。类别：核心语言。观察：笔误 `thicknes`、重复 `id=`、`wall id stub` 这类写法落在上一个开洞的 `wall` 子句里，报错位置与措辞都偏。要做：子句不跨行（`.claude/rules/core-compiler.md`），按语句边界改判。证明：这些输入得更准的诊断；既有合法输入逐字节不变。
 
 <a id="rm9-168"></a>
-### RM9.168 · `compile()` 拒绝以 BOM 开头的源码，而 CLI 的 `source_hash` 相符 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.168 · `compile()` 拒绝以 BOM 开头的源码，而 CLI 的 `source_hash` 相符 — `done`（#1656，RM-D261；词法器跳过开头的 U+FEFF，所有入口一致） · 0.5 日 · opus · 依赖无
 
 车道：本地核心。类别：核心语言。观察：开头的 BOM 让 `compile()` 报 `E_PARSE`，CLI 读文件时已能算出同一哈希。要做：定是否接受并统一。证明：带 BOM 与不带的源码结果相同或明确拒绝，哈希一致。
 
@@ -3119,9 +3119,89 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-176"></a>
 ### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `todo` · M · opus · 依赖无
 
-车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。
+车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
 
 <a id="rm9-177"></a>
-### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `done`（#1683） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心（`src/` 归核心车道，RM-D258 不许云 D 改 `src/index.ts`）。观察：`src/index.ts:24-26` 说 `registerElement`、`registerTheme`、`registerHatch`、`registerBackend` “改进程级状态”，而 `src/registry.ts:557-615` 只校验并返回；`src/elements/column.ts:4-5` 仍说在 `index.ts` 加 `register` 行，实际清单是 `src/elements/defs.ts` 的 `BUILTIN_DEFS`。要做：两处注释照实改写，只动注释。证明：`check:quick` 绿，`describe`/`lint`/SVG 逐字节不变。
+
+<a id="rm9-178"></a>
+### RM9.178 · `compile()` 的标签挪位超限后停止挪位，不拒绝方案 — `done`（#1666，RM-D265；新目录码 `W_LABEL_LIMIT`；`NOT_REPRODUCED` 守卫 68 改 69，RM-D269） · 1 日 · opus · 依赖RM9.152
+
+车道：本地核心。类别：核心计量。观察（#1663 评审）：RM9.152 只给 `lint` 与 `reroll` 的标签挪位设了上限，`compile()` 仍无界：2,000 个带标签房间要约 5 s，让 `reroll` 的基线也要 7.6 s。要做：`compile()` 与 `lint()` 用同一个上限（RM-D264），`compile()` 超限后其余标签留在默认位置并给 `W_LABEL_LIMIT` 提示，不拒绝。证明：该输入约 2 s 内返回、恰一条提示；未超限的语料 SVG、`describe()`、`lint()` 摘要逐字节不变。已知：六层各塞满的方案 `compile` 仍约 8 s，其中约 6 s 是上限（RM-D264）之内的标签挪位（#1666 实测：运行总量 742,112,000 时 8.2 s，147,002,000 时 2.1 s）；只有 `lint` 13 s、`reroll` 25 s 的余量归 RM9.151。
+
+<a id="rm9-179"></a>
+### RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CLI。观察：MCP `reroll` 对带错误的方案答 `ok:false`、`error_kind` "source"（RM-D270 批准的例外），CLI 同一输入答 `ok:true` 与 `[]`，像"没有可压缩的重复"。要做：CLI 对齐，改 JSON 信封的约定，先查有没有依赖旧形状的调用方，`docs/cli-reference.md` 与清单随之重生成。证明：带错误的方案在 CLI 与 MCP 得同一结论；无错误的方案逐字节不变。
+
+<a id="rm9-180"></a>
+### RM9.180 · 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心（部署之后）。类别：MCP。观察：RM9.154 的 4 s 目标是本地实测，托管 `cpu_ms` 5000 没在 Cloudflare 上量过；`packages/mcp/README.md` 的 `reroll` 行没写 `complete`。要做：部署后用 `measure-cpu.mjs` 量单层各形状与最大语料；补 README 一行。证明：读数记在卡里；超出则回到 RM9.151。
+
+<a id="rm9-181"></a>
+### RM9.181 · `reroll` 的基线 `lint()` 没有自己的"画得下"检查，方案自身的分析不计步，CHANGELOG 耗时互相矛盾 — `todo` · 0.5–1 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察（#1669 评审）：基线的 `lint()` 不先做 fit 检查；方案自身的 `describe()`、`lint()` 分析未计步；CHANGELOG Unreleased 里 `reroll` 的两条耗时不一致（旧 7–30 s，新 1–3.5 s）。要做：基线补 fit 检查并计步；CHANGELOG 两条合成一条实测。证明：构造输入在步数上限内返回；摘要不动。
+
+<a id="rm9-182"></a>
+### RM9.182 · 300 道重叠弧墙：`compile()` 约 5.8 s 才报错 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察（#1669 评审）：300 道互相重叠的弧墙，`compile()` 约 5.8 s 后以错误返回；未查原因。要做：先定位哪一段不计步，再按先计后做补。证明：同一输入快速返回；语料摘要不动。
+
+<a id="rm9-183"></a>
+### RM9.183 · 格子索引与榫接的计量余项（RM9.147 评审） — `todo` · 0.5 日 · opus · 依赖RM9.147
+
+车道：本地核心。类别：核心计量。观察：单轴反向的查询会走未付费的列（现不可达）；`joinery.ts:403` 的 `rangeCells` 每格只计一次；建索引对长而一行的盒子少计（每桶 261–880 ns，假定 160）。要做：三处按实测计，先计后做。证明：构造输入在界内返回；索引相关摘要不动。
+
+<a id="rm9-184"></a>
+### RM9.184 · 未付费的前置工作与偏慢的标签锚点（RM9.152 评审） — `todo` · 1 日 · opus · 依赖RM9.152
+
+车道：本地核心。类别：核心计量。观察：`strokeLines`、`wallBands`、`meanExtent`、`BoxSums` 的建立不计步；`outdoorLabelAnchor`/`polygonLabelPoint` 在 65,000 顶点的室外多边形上，每次 `lint` 图要 2.3–4.5 s；`test/drawing-meter.test.ts` 单文件约 154 s。要做：逐项计步，必要时降复杂度；测试按需拆开。证明：前后读数对照；摘要不动。
+
+<a id="rm9-185"></a>
+### RM9.185 · 托管面仍留着只有 CLI 才有的步骤与 shell 修复（RM9.161、RM9.162 余项） — `todo` · 0.5–1 日 · sonnet · 依赖无
+
+车道：本地核心。类别：MCP。观察：托管工作流仍写 CLI 才有的步骤（`validate --stage/--intent`、`score`、`preview --review`、`impact`、`describe --select/--room`、`context --section`、`compile plan.json`、`manifest --json`）；托管 `explain` 对 `E_PNG_DEPENDENCY`、`W_CJK_FONT_MISSING`、`E_IMPORT_OUTSIDE_ROOT` 仍回只有 shell 才能用的修复；`playground/worker/app.ts` 仍发 npx 修复；托管措辞可以点名包。要做：逐处改成托管能用的说法，CLI 字节不动。证明：托管面无只有 CLI 的步骤与 npx；CLI 输出逐字节不变。
+
+<a id="rm9-186"></a>
+### RM9.186 · 文档把 span 叫"字节偏移"，实际是 UTF-16 单位（RM9.168 余项） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：文档。观察：`docs/language-reference.md` 约 5036、5058 行与 `src/diagnostics.ts` 约 322、436、444 行说"byte offsets"，span 实为 UTF-16 单位，`offsetToLineCol` 的第 1 行规则也要写明；`diagnostics-volume` 生成器从不产出 U+FEFF；CHANGELOG 里 RM9.168 一句"同一幅图"与 `annotate` 的 `data-span` 平移不符。要做：三处按事实改；生成器加一条带 BOM 的输入。证明：文档与代码的单位一致；漂移绿。backlog NR.8（#946）的正文已记 #1656 完成；标题仍是 `todo`，因为 `gen:backlog-index` 不收 `done` 标题，要先跑 `backlog:archive`（需要相邻库）再搬走。
+
+<a id="rm9-187"></a>
+### RM9.187 · `W_LABEL_LIMIT` 的整方案提示没有 `compile()` 层测试 — `todo` · 0.5 日 · opus · 依赖RM9.178
+
+车道：本地核心。类别：测试。观察：整方案（运行总量）停下的那条提示只有 meter 层测试；`compile()` 层要约 5 层塞满的楼层、约 8 s。要做：量出最小输入，放进只在 CI 跑的慢测试，或用注入的小上限。证明：测试对"整方案不提示"的错实现红。
+
+<a id="rm9-188"></a>
+### RM9.188 · `describe` 的 `adjacent_omitted` 余项（RM9.156 评审） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CLI 与演练场。观察：上层楼层的略去，不带 `--level` 就看不到（CLI 与演练场都是）；措辞没说下一步怎么做；CLI 与演练场的两条字符串之间没有同步测试。要做：给出下一步（`--level`），两处同一来源或加同步测试。证明：多层构造输入的文本输出含该事实与下一步；两串不同步时测试红。
+
+<a id="rm9-189"></a>
+### RM9.189 · RM9.167 的余项：语料里没有换行的 `wall <id>` 子句，插件关键字 `thickness` 的边界 — `todo` · 0.5 日 · opus · 依赖RM9.167
+
+车道：本地核心。类别：核心语言。观察（#1685 评审）：语料里没有一个换行后的 `wall <id>` 子句，逐字节的扫描走不到这条路径；插件把关键字注册成 `thickness` 本身时的边界没有测试。要做：加一个夹具；补边界测试。证明：夹具使旧实现红。
+
+<a id="rm9-190"></a>
+### RM9.190 · 给本轮新增的测试文件补 `test/.durations.json` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CI。观察：新测试文件（如 `test/cli-reroll-complete.test.ts`、`test/cli-describe-adjacent-omitted.test.ts`）没有时长，分片只能猜。要做：按 `docs/agents/commands.md` 取三次运行的中位数，用 `gen-test-durations.mjs` 重生成。证明：新文件都有时长；分片仍平衡。
+
+<a id="rm9-191"></a>
+### RM9.191 · #1682 优化引擎所需事实的缺口核对与读数配方 — `todo` · 1 日 · sonnet · 依赖无
+
+车道：云 D（改文档、`tools/extend-without-fork/` 与其测试 `test/tools-extend-without-fork.test.ts`，重生成 `test/INDEX.md`；不改 `src/`、`packages/mcp*/`）。类别：扩展面。观察：#1682 想要各层房间多边形、墙（厚度、类别）、门的开向、窗台高、家具占地与间距区、管井与烟囱等事实，供社区引擎读取（RM-D272）。要做：逐项对照 `describe --json`（含 `--facts clearances` 等）与 `resolvePlan`，写一份只从包根导入的读数配方（AF38 的 `tools/extend-without-fork/` 同类样例），列出每项"已有（字段路径）/ 缺口"；缺口另开本地核心卡，只加字段。回复草稿交协调者核对，措辞守 RM-D272、RM-D273，再贴到 #1682。不许：新命令、新语法、深导入。证明：配方在干净消费者里可运行；缺口表每行有字段路径或"缺"。
+
+<a id="rm9-192"></a>
+### RM9.192 · `describe()` 给每个房间的净地面边界（RM9.191 缺口） — `todo` · 1 日 · opus · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面边界没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。净面积不建环：`src/analyze/net-area.ts` 按格林公式对 `room ∩ ⋃ bands` 的边界分段求和，唯一走边界的是 `regionBoundary`（`perimeter_net_mm` 用它，`src/analyze/quantities.ts`）；一道穿过房间的墙会把净区域分成几个环，弧墙带来真弧。要做：只加字段，给出净区域边界的环列表（每环可含弧边，取自 `regionBoundary`，不另写一套求法）；`net_area_m2` 省略时（`MAX_NET_PLAN_WORK` 等预算）它也省略；新工作先记到同一个计量器再分配。放默认输出还是 `--facts quantities` 之下由执行者按字节账定（倾向后者，默认负载不动）。不许：新命令、新语法；动已有字段的字节。证明：各环有向面积之和（不取整）与净面积取整前的同一个量（`gross − covered`，`src/analyze/net-area.ts`）相差在 ε 内，不拿 2 位小数的 `net_area_m2` 比；穿墙房间给出多环；语料 `describe()` 默认字节不变，或按 RM-D56 逐项列出。
+
+<a id="rm9-193"></a>
+### RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：目录里每种器具的前方活动净空（`FixtureSpec.clearanceMm`，`src/fixtures-catalog.ts`）只以文字出现：编辑器悬停（`src/lsp.ts`）与 `W_FURN_CLEARANCE` 的消息（`src/lint/rules/furniture.ts`，经 `frontClearanceMm`）；没有结构化字段，引擎排家具要它。要做：只加字段，放在 `describe --facts clearances` 之下（如每件家具一行 `catalogue_front_mm`，目录没有时不写），默认 `describe()` 字节不动；值取 lint 所读的同一个 `frontClearanceMm`。不许：新命令、新语法；改目录数值。证明：字段值等于 lint 规则所用的值；没有该值的家具不多出字段；默认 `describe()` 语料字节不变（RM-D56）。

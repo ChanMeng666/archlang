@@ -37,7 +37,6 @@ is to be started until its question is answered; the entry named holds the evide
 
 | Item | The question |
 |---|---|
-| 3.1 (b) | Take the `vitest` 2 → 5 major now, or keep waiting on the entry's triggers? |
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
@@ -118,6 +117,8 @@ across 281 test files (re-measured 2026-10-03; 203 when written) and four worksp
 that treats a moved golden as a finding to explain rather than a diff to bless. It does **not** clear
 `esbuild` (tsup's node, see above), and it **splits** the `vite` tree that `vitepress@1.6.4` currently
 shares, so (c) gets no better either. Five of seven advisories clear, all of them dev-only.
+
+**Answered 2026-12-16 (RM-D262): take (b) now, as card RM9.176, on its own train.** The triggers below no longer gate it.
 
 **Take (b) when one of these fires — not before:**
 1. `npm audit --omit=dev` stops reporting 0, i.e. an advisory reaches a shipped dependency.
@@ -2005,21 +2006,22 @@ own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
 
 ### O.3 · Whether the Claude plugin directory publishes later versions after approval is unobserved — `todo`
 
-The plugin was submitted from `plugins/archlang/` on 2026-10-10. The directory offered a "push
-updates" webhook, which was dismissed and is not set up. Observed in the portal on 2026-11-17, for
-the review stage: the directory follows `main` without it and needs no resubmission. Every version
-in its list is labelled "via scheduled check", new `main` commits appeared roughly every 7 hours,
-and whether each commit between two checks gets its own version was not checked; "Check for
-new commits" pressed right after the #921 merge did not surface `573b7fe`, the next scheduled check did. The
-directory refused 1.63.0 at `2c9a8d7` that day for its local `npx` server and the Cursor rule (both
-accepted only from Verified organizations); #921 moved the plugin to the hosted server and the
-Cursor plugin to its own folder, and `573b7fe` passed the security scan with notes only and waits
-for a reviewer (`docs/seo.md` section 8). Still unobserved: whether, once the listing is approved,
-later versions are published without a new review or a resubmission; settle it at the first
-release after approval. The listing reads `privacyPolicyUrl`; its manifest check calls the field
-unrecognized, a note, not a finding. The OpenAI plugin directory
-needs a privacy-policy page and a terms page too; both now exist, at https://archlang.uk/privacy and
-https://archlang.uk/terms. The OpenAI submission's state is O.7 and `docs/seo.md` section 8.
+The directory reads `plugins/archlang/` from the orphan branch `claude-plugin`, not `main`: it
+downloads the whole repository archive and refuses one over 50 MiB compressed, and `main`'s is
+larger. `.github/workflows/plugin-branch-mirror.yml` copies `plugins/archlang/` from `main` to that
+branch and pushes only when the folder's tree changes. The directory checks the tracked branch about
+every 6 hours (labelled "via scheduled check"); the Claude GitHub App, which picks pushes up in
+minutes, can be connected only once the plugin is published. A push to the branch becomes a new
+version at the next check, and a new version can replace one still in review, so changes to the
+folder's sources (`docs/integrations.md` lists them) wait while a version is in review. The plugin has passed the scan and waits
+for a reviewer (state: `docs/seo.md` section 8, which points to the listings record). Still
+unobserved: whether, once the listing is approved, later versions are published without a new review
+or a resubmission ("Auto-publish passing versions" is on; it does not apply to the first version);
+settle it at the first change to `plugins/archlang/` after approval. The listing reads
+`privacyPolicyUrl`; its manifest check calls the field unrecognized, a note, not a finding. The
+OpenAI plugin directory needs a privacy-policy page and a terms page too; both exist, at
+https://archlang.uk/privacy and https://archlang.uk/terms. The OpenAI submission's state is O.7 and
+`docs/seo.md` section 8.
 
 - O.7 · The next shim release carries the MCP tool annotations and the OpenAI/Codex listing — done → archived (lab)
 
@@ -2587,7 +2589,8 @@ refused. **Gate:** each item fixed with a test, or stated as a limit at its site
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
 lexer skips a leading U+FEFF (spans stay byte offsets of the original). **Gate:** a BOM plan compiles to the
-same SVG as the plan without it.
+same SVG as the plan without it. Done by #1656 (RM9.168): the lexer skips a U+FEFF at the start of a whole
+source; the next `backlog:archive` run moves this entry.
 
 ### NR.9 · Budget-record leftovers (#947) — `todo`
 
