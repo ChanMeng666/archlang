@@ -2006,21 +2006,22 @@ own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
 
 ### O.3 · Whether the Claude plugin directory publishes later versions after approval is unobserved — `todo`
 
-The plugin was submitted from `plugins/archlang/` on 2026-10-10. The directory offered a "push
-updates" webhook, which was dismissed and is not set up. Observed in the portal on 2026-11-17, for
-the review stage: the directory follows `main` without it and needs no resubmission. Every version
-in its list is labelled "via scheduled check", new `main` commits appeared roughly every 7 hours,
-and whether each commit between two checks gets its own version was not checked; "Check for
-new commits" pressed right after the #921 merge did not surface `573b7fe`, the next scheduled check did. The
-directory refused 1.63.0 at `2c9a8d7` that day for its local `npx` server and the Cursor rule (both
-accepted only from Verified organizations); #921 moved the plugin to the hosted server and the
-Cursor plugin to its own folder, and `573b7fe` passed the security scan with notes only and waits
-for a reviewer (`docs/seo.md` section 8). Still unobserved: whether, once the listing is approved,
-later versions are published without a new review or a resubmission; settle it at the first
-release after approval. The listing reads `privacyPolicyUrl`; its manifest check calls the field
-unrecognized, a note, not a finding. The OpenAI plugin directory
-needs a privacy-policy page and a terms page too; both now exist, at https://archlang.uk/privacy and
-https://archlang.uk/terms. The OpenAI submission's state is O.7 and `docs/seo.md` section 8.
+The directory reads `plugins/archlang/` from the orphan branch `claude-plugin`, not `main`: it
+downloads the whole repository archive and refuses one over 50 MiB compressed, and `main`'s is
+larger. `.github/workflows/plugin-branch-mirror.yml` copies `plugins/archlang/` from `main` to that
+branch and pushes only when the folder's tree changes. The directory checks the tracked branch about
+every 6 hours (labelled "via scheduled check"); the Claude GitHub App, which picks pushes up in
+minutes, can be connected only once the plugin is published. A push to the branch becomes a new
+version at the next check, and a new version can replace one still in review, so changes to the
+folder's sources (`docs/integrations.md` lists them) wait while a version is in review. The plugin has passed the scan and waits
+for a reviewer (state: `docs/seo.md` section 8, which points to the listings record). Still
+unobserved: whether, once the listing is approved, later versions are published without a new review
+or a resubmission ("Auto-publish passing versions" is on; it does not apply to the first version);
+settle it at the first change to `plugins/archlang/` after approval. The listing reads
+`privacyPolicyUrl`; its manifest check calls the field unrecognized, a note, not a finding. The
+OpenAI plugin directory needs a privacy-policy page and a terms page too; both exist, at
+https://archlang.uk/privacy and https://archlang.uk/terms. The OpenAI submission's state is O.7 and
+`docs/seo.md` section 8.
 
 - O.7 · The next shim release carries the MCP tool annotations and the OpenAI/Codex listing — done → archived (lab)
 

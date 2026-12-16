@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | 云 M、云 D（RM-D258） | 云端 thread | 云 D 取 [RM9.191](cards.md#rm9-191) → AF46（所有者要本地与云端同时开发；不碰 AF43 独占的 `packages/mcp*/`）；云 M 等 AF43 合并（RM-D259），再取 AF45 → AF44 第 1、2 步。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
-**本地协调者：** 读 TR25 的运行出报告；约 12-22 查插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
 **本地核心车道（按序）：** 上一轮已收口（RM-D271）：RM9.147、152、154、156、157、161、162、167、168、177、178 与 AF25（#1615）已合并；RM9.159 余半见卡。下一阶段：AF43（RM-D259）与 RM9.176（RM-D262，单独列车）并行（协调者排序） → RM9.148–151、153、155、158、173–175 与新卡 RM9.179–190 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
@@ -60,7 +60,6 @@
 | 日期 | 事 | 规则 |
 |---|---|---|
 | 约 2026-12-17 | TR25 复测 | 见 §2 |
-| 约 2026-12-22 | Claude 插件目录申诉 CASE-E4AEBBE0 期限 | 先在 Chrome 读案件页；仍无回复就撤回并用同一仓库、路径 `plugins/archlang` 重交（RM-D154，已获同意） |
 | 2027-01-06 → 01-08 | RM1.1b 首次接触复测（第二次） | 版本照 `cards.md` RM1.1b（别的版本要写明）；离线部分代理可做，**付费运行归所有者**；结果记 §6 |
 | 2027-01-09 | agent-reach 读数 | 附 RM7.3 的三项自检 |
 | 2027-01-31 | RM-D2 读数；另：L4、L5 基线期限 01-28，L1–L5 与分发轨复核 03-11（growth `strategy/viability.md`） | 附三项自检；不足两项时收缩到轨 1、4、7；L 行的读法见 v3 §5 |
@@ -69,7 +68,7 @@
 
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
-- 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）。
+- 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
 
 ## 5. 怎样合并

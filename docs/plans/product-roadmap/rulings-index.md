@@ -282,3 +282,9 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D271 | 本轮收口：剩余卡片怎么办 | 本轮只做完在途批次（#1683、#1685），余卡留到下一阶段 | §6.99 |  |  | [↗](rulings.md#rm-d271) |
 | RM-D272 | #1682 (a)：要不要做 `facts --json` 导出 | 先核对缺口，不新增命令。 | §6.100 |  |  | [↗](rulings.md#rm-d272) |
 | RM-D273 | #1682 (b)：要不要加 `suggestion` 块（新语法） | 暂不加语法。 | §6.100 |  |  | [↗](rulings.md#rm-d273) |
+| RM-D274 | 申诉 CASE-E4AEBBE0 在插件页上没有任何记录，9 天无回复；是否不等到约 12-22 | 现在撤回并重交。 | §6.101 |  |  | [↗](rulings.md#rm-d274) |
+| RM-D275 | 从 `main` 重交时校验报 "Repository too large to download"（上限压缩 50 MiB；`main`… | 从 archlang 仓库的孤儿分支 `claude-plugin` 提交 | §6.101 |  |  | [↗](rulings.md#rm-d275) |
+| RM-D276 | 提交表"数据处理"一步的保留期 | 保留期答 Longer | §6.101 |  |  | [↗](rulings.md#rm-d276) |
+| RM-D277 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 四项都勾，代理提交。 | §6.101 |  |  | [↗](rulings.md#rm-d277) |
+| RM-D278 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 申请发布 | §6.101 |  |  | [↗](rulings.md#rm-d278) |
+| RM-D279 | `claude-plugin` 分支以后怎样跟上 `main` | #1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在… | §6.101 |  |  | [↗](rulings.md#rm-d279) |
