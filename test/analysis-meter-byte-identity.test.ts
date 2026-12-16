@@ -308,10 +308,10 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
     // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,667 on `W_BOUNDARY_NO_WALL` (RM9.147).
     // With the room-label relocation its drawing notes too (card RM9.152), `test/fixtures/star30.arch`
-    // spends the most, 39,620.
+    // spends the most, 42,134.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged
-    // (2,752,256 with its drawing's relocation, card RM9.152).
+    // (2,760,097 with its drawing's relocation, card RM9.152).
     expect(lintCostliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
@@ -453,7 +453,7 @@ describe("reroll() charges each proof the adjacency its describe() spends", () =
     const src = `plan "A" {\n  units mm\n${[crowd, ...run].join("\n")}\n}\n`;
     const relocated = countAnalysisSteps(() => compileForProof(src, {})).steps;
     const linted = countAnalysisSteps(() => lint(src)).steps;
-    // Each draws every label searched: about 2,000,000 reads, over 30,000 steps (140,807 measured).
+    // Each draws every label searched: about 2,000,000 reads, over 30,000 steps (143,427 measured).
     expect(relocated).toBeGreaterThan(30_000);
     expect(linted).toBeGreaterThan(30_000);
     resetRerollCache();

@@ -92,7 +92,7 @@ import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geome
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
-import { CELL_FILL_READS, cellsFilled, GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { CELL_FILL_READS, CELL_WALK_READS, cellsFilled, GridIndex, type GridBox } from "./geometry/grid-index.js";
 import { chargeDraw } from "./draw-meter.js";
 import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
@@ -408,9 +408,9 @@ export function primBBox(prim: ScenePrim): BBox | null {
  *
  * `pay`, when given, is told the reads each step costs before it is taken (card RM9.152): a box pushed,
  * each grid cell a box fills ({@link CELL_FILL_READS}), each cell a query walks
- * ({@link SUMS_CELL_READS}), each bucket's entries before they are visited, and each term summed and
- * the sort of the hits ({@link SUM_TERM_READS}). A `pay` that throws stops the work there, before anything unpaid
- * is read or allocated. Without it nothing is counted.
+ * ({@link CELL_WALK_READS}, as `costedOverlapIndex` pays one), each bucket's entries before they are
+ * visited, and each term summed and the sort of the hits ({@link SUM_TERM_READS}). A `pay` that throws
+ * stops the work there, before anything unpaid is read or allocated. Without it nothing is counted.
  *
  * Exported for that oracle only; not part of the public surface.
  */
@@ -454,7 +454,7 @@ export class BoxSums {
   private payWalk(q: GridBox): ((reads: number) => void) | undefined {
     const pay = this.pay;
     if (!pay) return undefined;
-    if (!this.grid!.takesFallback(q)) pay(this.grid!.rangeCells(q) * SUMS_CELL_READS);
+    if (!this.grid!.takesFallback(q)) pay(this.grid!.rangeCells(q) * CELL_WALK_READS);
     pay(this.loose.length);
     return pay;
   }
@@ -569,13 +569,11 @@ const DIRECT_TAIL = 32;
  * 8 to 9.5 ns a read), 400 overlapping round rooms and 225 overlapping rooms of 160 vertices (the floor
  * and fit tests, 10.9 and 7.5 ns), 240 labelled grounds under a facade's chains (8.1 ns), and a
  * 1,200-room generated building (7.6 ns). A small plan reads at 12 to 20 ns, its fixed costs
- * (closures, strings, the walls' bands) charged less finely, and counts under 510,000 reads a storey
- * in the corpus, a 138th of the cap. Counts.
+ * (closures, strings, the walls' bands) charged less finely, and counts under 550,000 reads a storey
+ * in the corpus, a 129th of the cap. Counts.
  */
 /** A term summed (`overlapArea`) or a box filtered by it, outside the grid. */
 const SUM_TERM_READS = 1;
-/** A grid cell a query walks: two map lookups, the bucket's entries read apart. */
-const SUMS_CELL_READS = 16;
 /** The reads a bucket of `n` entries a query visits is charged, before they are visited: half a read
  *  an entry (a stamp test and, for a new one, a store). */
 const entryReads = (n: number): number => Math.ceil(n / 2);

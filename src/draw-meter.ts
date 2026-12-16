@@ -104,12 +104,12 @@ export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
 export const MAX_LABEL_WORK = MAX_EVAL_STEPS * RING_READS_PER_STEP;
 
 /**
- * The room-label relocation work one `lint()` run's drawing may take over every storey it draws: ten
- * storeys' caps. By the rule the other whole caps keep, at least ten times the largest whole plan of
- * the corpus, the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 69,185,568
- * reads when measured, and at least a storey's cap.
+ * The room-label relocation work one `lint()` run's drawing may take over every storey it draws. By
+ * the rule the other whole caps keep, at least ten times the largest whole plan of the corpus, the
+ * 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188 reads when measured,
+ * and at least a storey's cap.
  */
-export const MAX_LABEL_WORK_TOTAL = 10 * MAX_LABEL_WORK;
+export const MAX_LABEL_WORK_TOTAL = 750_000_000;
 
 const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
 const TOTALS = [

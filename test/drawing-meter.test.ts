@@ -365,9 +365,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
-    // The room-label relocation (card RM9.152): the largest storey is `tower24`'s, 2,883,875 reads when
-    // measured (`test/fixtures/chain30.arch` the corpus file's, 506,728), and its 24 storeys sum to
-    // 69,185,568, the largest whole plan.
+    // The room-label relocation (card RM9.152): the largest storey is `tower24`'s, 3,093,353 reads when
+    // measured (`test/fixtures/chain30.arch` the corpus file's, 541,284), and its 24 storeys sum to
+    // 74,211,188, the largest whole plan.
     expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
     expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
     expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
@@ -533,7 +533,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
       `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units, ${grouped(MAX_TAG_TESTS_TOTAL)} tests and ${grouped(MAX_JOINERY_SPLIT_WORK_TOTAL)} units a plan`,
     );
     // The room-label relocation's caps, which only `lint()`'s drawing is held to (card RM9.152).
-    expect([MAX_LABEL_WORK, MAX_LABEL_WORK_TOTAL]).toEqual([70_000_000, 700_000_000]);
+    expect([MAX_LABEL_WORK, MAX_LABEL_WORK_TOTAL]).toEqual([70_000_000, 750_000_000]);
     expect(prose).toContain(
       `relocation, at most ${grouped(MAX_LABEL_WORK)} reads a storey and ${grouped(MAX_LABEL_WORK_TOTAL)} a run`,
     );
@@ -820,7 +820,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   it("compile() counts it and is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
     const src = crowd(10, 10);
     const x = draw(src, 0, true).used[3]!;
-    // 514,451 reads when measured: every one of the hundred labels searched.
+    // 525,971 reads when measured: every one of the hundred labels searched.
     expect(x).toBeGreaterThan(100_000);
     expect(draw(src, MAX_LABEL_WORK - x, true).signal).toBeUndefined();
     expect(draw(src, MAX_LABEL_WORK - x + 1, true).signal).toMatchObject({ count: 3, whole: false });

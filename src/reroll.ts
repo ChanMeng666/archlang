@@ -796,7 +796,7 @@ export interface RerollResult {
  * `src/label-placement.ts`), which `compile()` draws with and `lint()`'s annotation rules draw
  * again, is charged each proof as both counted it on the drawing's meter, at
  * `RING_READS_PER_STEP` reads a step (card RM9.152): 2,000 small rooms whose long names bury one
- * another took `reroll()` 21 s (one proof); their relocation is now charged about 33,500,000
+ * another took `reroll()` 21 s (one proof); their relocation is now charged about 33,600,000
  * steps a compile and the 5,000,000 `lint()` stops at, so that proof is not tried and the call
  * returns `complete: false` after the baseline (about 6 s, nearly all of it the baseline compile,
  * whose relocation is counted, not capped). Not metered: `lint()`'s other rules, whose own caps are
@@ -808,7 +808,7 @@ export interface RerollResult {
  * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget a 64 KiB plan of
  * three-room, -wall or -window runs is proven at most six times and stops (0.5–6 s), and a small
  * plan whose loops spend 4.2 M steps a compile, eight times (about 5 s). Over `examples/` the
- * costliest (`showcase/riverside-house.arch`, three proofs) spends 24,097,536 of the 40,000,000,
+ * costliest (`showcase/riverside-house.arch`, three proofs) spends 24,101,004 of the 40,000,000,
  * so every example is complete and offers exactly what the unbounded search did;
  * `test/reroll-budget.test.ts` pins both.
  */
