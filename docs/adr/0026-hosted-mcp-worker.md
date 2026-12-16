@@ -48,8 +48,8 @@ keep no `main`.**
     new spend bound.
 - **How it is deployed:** `deploy.yml` job `deploy-mcp`, separate from the site matrix so the site
   job is byte-identical. It runs on a push to `main` only when something the Worker bundles changed
-  (its package, the MCP tool set, the core, the served resources), or on a manual run, and
-  smoke-checks `https://mcp.archlang.uk` (`scripts/smoke.mjs --site mcp`).
+  (its package, the MCP tool set, the core, the served resources), or on a requested redeploy
+  (the `deploy-main` repository dispatch), and smoke-checks `https://mcp.archlang.uk` (`scripts/smoke.mjs --site mcp`).
 
 ### The transport: the SDK's own Web-standard transport
 
