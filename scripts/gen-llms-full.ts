@@ -18,7 +18,7 @@
  * npx direction (card HX.6; the spec has the same rule, HX.5): the skill's install and command-list
  * sections ({@link SERVED_SKILL_DROPS}) stay in the skill, which an agent with a shell loads, and
  * the few catalogue fixes that name `npx` or `npm` are worded for the served context
- * ({@link SERVED_FIXES}); `archlang explain` and every diagnostic keep the catalogue's own.
+ * ({@link SERVED_FIXES}), and the skill's imperative CLI steps become the hosted tools ({@link SERVED_SKILL_STEPS}); `archlang explain`, every diagnostic and SKILL.md keep the CLI's own.
  * `test/llm-spec-drift.test.ts` holds it to that.
  */
 
@@ -94,6 +94,55 @@ export function dropSections(markdown: string, titles: readonly string[]): strin
 }
 
 /**
+ * The skill's imperative CLI steps, worded for a reader with no shell (card RM9.162). `cli` is the
+ * skill's own text, exactly; the render throws when it no longer appears once, so an edited step is
+ * re-worded here too, never silently left in the served context. SKILL.md keeps the CLI wording for
+ * agents with a shell. The tools and resources named are the hosted servers' (`packages/mcp`).
+ */
+export const SERVED_SKILL_STEPS: readonly { id: string; cli: string; served: string }[] = [
+  {
+    id: "learn",
+    cli: "Run `archlang spec` and read it — the entire language in one page.\n   (`archlang context` prints *everything*: spec + this workflow + CLI reference + error catalog; a small model starts with `archlang context --level starter`, one screen.)",
+    served:
+      "Read the `archlang://spec` resource — the entire language in one page.\n   (`archlang://context` is *everything*: spec + this workflow + CLI reference + error catalog.)",
+  },
+  {
+    id: "fix",
+    cli: "run `archlang fix plan.arch --dry-run --json`\n   to preview the **machine-applicable** edits (off-wall opening → attachment form, out-of-range\n   position clamped, …), then re-run without `--dry-run` to apply; on the user's own existing file,\n   apply only if they agree with the preview.",
+    served:
+      "call the `fix` tool\n   to apply the **machine-applicable** edits (off-wall opening → attachment form, out-of-range\n   position clamped, …) and return the fixed source; on the user's own existing plan,\n   keep the result only if they agree.",
+  },
+  {
+    id: "finish",
+    cli: "run `archlang finish plan.arch --dry-run --json` to\n   preview, then run it without `--dry-run` to apply. When the plan is the user's own existing file,\n   tell them what the preview would add and apply it only if they agree, or write the result to a\n   copy with `archlang finish plan.arch -o finished.arch`. It first",
+    served:
+      "call the `finish` tool. When the plan is the user's own existing plan,\n   tell them what it would add and keep the result only if they agree. It first",
+  },
+  {
+    id: "finish-flags",
+    cli: "(`--only\n   furnish`/`--only sheet` runs one step;\n   `--reissue` lets it",
+    served: "(`only`\n   runs one step, `furnish` or `sheet`;\n   `reissue:true` lets it",
+  },
+  {
+    id: "link",
+    cli: "run `archlang link plan.arch`: it prints a playground URL that opens the plan; `--json` adds the embed URL.",
+    served: "call the `link` tool: it returns a playground URL that opens the plan, and an embed URL.",
+  },
+];
+
+/** `markdown` with each {@link SERVED_SKILL_STEPS} step reworded; throws unless each `cli` text appears exactly once. */
+export function wordSkillSteps(markdown: string): string {
+  let out = markdown;
+  for (const { id, cli, served } of SERVED_SKILL_STEPS) {
+    if (out.split(cli).length !== 2) {
+      throw new Error(`the skill's "${id}" step changed: word it for the served context again in SERVED_SKILL_STEPS`);
+    }
+    out = out.replace(cli, () => served);
+  }
+  return out;
+}
+
+/**
  * The catalogue fixes that direct a shell (`npx`, `npm install`), worded for the served context.
  * `cli` is the catalogue's own fix, exactly: the render throws when it no longer matches, so a fix
  * edited in the catalogue is re-worded here too, never silently replaced. The catalogue's wording
@@ -103,6 +152,10 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
   E_INPUT_TOO_LARGE: {
     cli: "Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.",
     served: "Compile it where there is no cap, with the CLI or the stdio MCP server, or send a smaller plan.",
+  },
+  E_IMPORT_OUTSIDE_ROOT: {
+    cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
+    served: "Put the plan and the library it imports under one directory, the import root.",
   },
   E_PNG_DEPENDENCY: {
     cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
@@ -236,10 +289,9 @@ Contents:
 3. CLI reference — every command, flag, and exit code.
 4. Diagnostic catalog — every error and warning, each with a fix.`,
     `## 1. Language spec\n\n${stripLeadingComment(spec)}`,
-    // The skill's shell sections are left out (SERVED_SKILL_DROPS); its imperative CLI steps (Run
-    // `archlang spec`, `fix`, `finish`, `link`) stay, since they describe the CLI loop this context
-    // documents, and rewording the shared skill is a card of its own.
-    `## 2. Agent workflow\n\n${dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS)}`,
+    // The skill's shell sections are left out (SERVED_SKILL_DROPS) and its imperative CLI steps
+    // (spec, fix, finish, link) are worded as the hosted tools (SERVED_SKILL_STEPS); SKILL.md keeps both.
+    `## 2. Agent workflow\n\n${wordSkillSteps(dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS))}`,
     `## 3. CLI reference\n\n${cliReference(manifest)}`,
     `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes)}`,
   ];
