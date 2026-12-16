@@ -209,14 +209,25 @@ describe("outputs never write through a symbolic link at the output path", () =>
     async () => {
       const input = join(mkdtempSync(join(tmpdir(), "arch-output-stream-")), "small.arch");
       writeFileSync(input, PLAN);
-      // The bytes reach this process's real streams, not the captured ones: the status says they were written.
+      // The bytes reach this process's real streams, not the captured ones. Whether those can be
+      // opened by path depends on what they are: a test worker's stdio may be a socket, which
+      // /proc refuses (ENXIO) for any writer. So the baseline is a plain open of the same path,
+      // what the CLI did before links were refused: the CLI must do exactly as well, never the refusal.
       for (const stream of ["/dev/stdout", "/dev/stderr"]) {
+        let openable = true;
+        try {
+          closeSync(openSync(stream, "w"));
+        } catch {
+          openable = false;
+        }
         const r = await run(["compile", input, "-o", stream, "--quiet"]);
-        expect(r.status, stream).toBe(0);
+        expect(r.stderr, stream).not.toContain("symbolic link");
+        expect(r.status, stream).toBe(openable ? 0 : 1);
       }
     },
     60000,
   );
+
   it("names a stream only by its exact path as typed", () => {
     for (const p of ["/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/12"]) expect(isNamedStream(p), p).toBe(true);
     for (const p of [
