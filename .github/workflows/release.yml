@@ -46,6 +46,11 @@
 #   minted before that wait, which took 6m27s and allows up to 10 min, and outlived the registry
 #   JWT (< ~6.5 min); all six attempts got 401).
 #
+# RELEASE AUTHORIZATION
+#   Repository policy makes tags and production publication owner-only. Every job below that can
+#   mint an OIDC token or write a GitHub Release enforces that policy before a runner starts. Keep
+#   those permissions job-local so a new, ungated job cannot inherit production authority.
+#
 # House style mirrors ci.yml / deploy.yml (actions/checkout@v7.0.1, actions/setup-node@v7.0.0).
 
 name: Release (npm + MCP registry via OIDC)
@@ -55,13 +60,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
-  contents: write # create the GitHub Release for the pushed v* tag (read is not enough)
-
 jobs:
   publish:
     name: Publish (npm + MCP registry)
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
@@ -335,6 +337,7 @@ jobs:
   publish-arch-plan:
     name: Publish arch-plan (npm)
     needs: publish
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing
@@ -392,6 +395,7 @@ jobs:
   publish-archlang-3d:
     name: Publish archlang-3d (npm)
     needs: publish
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing
@@ -521,7 +525,9 @@ jobs:
   redeploy:
     name: Deploy the sites at the published version
     needs: publish
-    if: ${{ always() && needs.publish.result != 'cancelled' }}
+    # `always()` keeps the redeploy after a failed later package; the owner check keeps it from
+    # running when `publish` was skipped because someone else started the release.
+    if: ${{ always() && needs.publish.result != 'cancelled' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       actions: read # confirm main's current tip has successful push CI before requesting a deploy
