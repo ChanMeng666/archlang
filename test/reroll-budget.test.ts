@@ -119,8 +119,8 @@ describe("reroll() byte-identity law over examples/ (AF25)", () => {
     ]);
     expect(rows).toEqual(PINNED);
     expect(files.filter((f) => !runs.get(f)!.complete)).toEqual([]);
-    // The margin: the costliest example spent 24,101,004 of the 40,000,000 when measured (23,998,896
-    // before the room-label relocation was charged, card RM9.152).
+    // The margin: the costliest example spent 25,847,019 of the 40,000,000 when measured (24,101,004
+    // before its evaluation and analysis steps were charged 5 and 14 a step).
     const costliest = Math.max(...[...runs.values()].map((r) => r.steps));
     expect(costliest).toBeLessThan(MAX_REROLL_PROOF_STEPS);
   }, 120_000);
@@ -198,7 +198,7 @@ describe("reroll()'s budget is charged before the work", () => {
     expect(src.length).toBeGreaterThanOrEqual(64 * 1024);
     expect(compile(src, { noCache: true }).errors).toEqual([]);
     const run = rerollWithin(src, {}, MAX_REROLL_PROOF_STEPS);
-    // Measured: one proof, 27,054,816 steps; unbounded it proves every run (88 at 16 KiB).
+    // Measured: one proof, 27,207,976 steps; unbounded it proves every run (88 at 16 KiB).
     expect(run.complete).toBe(false);
     expect(run.proofs).toBeGreaterThanOrEqual(1);
     expect(run.proofs).toBeLessThanOrEqual(2);
