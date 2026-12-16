@@ -32,6 +32,7 @@ import {
 } from "@chanmeng666/archlang";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { decodePlanHashWeb } from "@chanmeng666/archlang/share";
+import { hostedDiagnostic } from "./hosted-fixes.js";
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
@@ -81,7 +82,7 @@ const jsonResponse = (body: unknown, status: number, extra: Record<string, strin
   });
 
 /** The `{ ok:false, diagnostics }` envelope every tool result uses, around one diagnostic. */
-const envelope = (d: Diagnostic) => ({ ok: false, diagnostics: [diagnosticToJson("", d)] });
+const envelope = (d: Diagnostic) => ({ ok: false, diagnostics: [hostedDiagnostic(diagnosticToJson("", d))] });
 
 /**
  * The caller's address, for the rate limiters only: it is never stored or logged. Many callers can
