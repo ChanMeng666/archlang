@@ -1,19 +1,27 @@
-/** Node-side 3D outputs replace hostile leaf links instead of following them. */
+/** Node-side 3D outputs refuse a symbolic link at the output path instead of following it. */
 import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stageArtifact, writeArtifact } from "../src/artifact.js";
 
-describe("3D artifact replacement", () => {
+describe("3D artifact outputs", () => {
   let dir: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "archlang3d-output-"));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("replaces existing and dangling links while normal writes remain readable", () => {
-    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
+  it("writes a new file and rewrites an existing one in place", () => {
+    const out = join(dir, "plan.glb");
+    writeArtifact(out, new Uint8Array([1, 2, 3]));
+    expect([...readFileSync(out)]).toEqual([1, 2, 3]);
+    writeArtifact(out, "scene\n");
+    expect(readFileSync(out, "utf8")).toBe("scene\n");
+  });
+
+  // Creating symlinks is privilege-dependent on Windows.
+  it.skipIf(process.platform === "win32")("refuses existing and dangling links, leaving their targets alone", () => {
     const victim = join(dir, "victim.txt");
     const direct = join(dir, "plan.glb");
     const dangling = join(dir, "plan.scene3d.json");
@@ -22,30 +30,39 @@ describe("3D artifact replacement", () => {
     symlinkSync(victim, direct);
     symlinkSync(absent, dangling);
 
-    writeArtifact(direct, new Uint8Array([1, 2, 3]));
-    writeArtifact(dangling, "scene\n");
+    expect(() => writeArtifact(direct, new Uint8Array([1, 2, 3]))).toThrow(/symbolic link/);
+    expect(() => writeArtifact(dangling, "scene\n")).toThrow(/symbolic link/);
 
     expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
     expect(existsSync(absent)).toBe(false);
-    expect(lstatSync(direct).isSymbolicLink()).toBe(false);
-    expect(lstatSync(dangling).isSymbolicLink()).toBe(false);
-    expect([...readFileSync(direct)]).toEqual([1, 2, 3]);
-    expect(readFileSync(dangling, "utf8")).toBe("scene\n");
+    expect(lstatSync(direct).isSymbolicLink()).toBe(true);
+    expect(lstatSync(dangling).isSymbolicLink()).toBe(true);
   });
 
-  it("commits an external producer through the same replacement boundary", () => {
-    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
+  it.skipIf(process.platform === "win32" || !existsSync("/dev/null"))(
+    "still writes to a device such as /dev/null",
+    () => {
+      expect(() => writeArtifact("/dev/null", "scene\n")).not.toThrow();
+    },
+  );
+
+  it("commits an external producer's file over the destination", () => {
+    const video = join(dir, "plan.mp4");
+    writeFileSync(video, "old");
+    const staged = stageArtifact(video);
+    writeFileSync(staged.path, "video bytes");
+    staged.commit();
+    expect(readFileSync(video, "utf8")).toBe("video bytes");
+  });
+
+  it.skipIf(process.platform === "win32")("refuses to stage for a destination that is a link", () => {
     const victim = join(dir, "victim.txt");
     const video = join(dir, "plan.mp4");
     writeFileSync(victim, "sentinel\n");
     symlinkSync(victim, video);
 
-    const staged = stageArtifact(video);
-    writeFileSync(staged.path, "video bytes");
-    staged.commit();
-
+    expect(() => stageArtifact(video)).toThrow(/symbolic link/);
     expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
-    expect(lstatSync(video).isSymbolicLink()).toBe(false);
-    expect(readFileSync(video, "utf8")).toBe("video bytes");
+    expect(lstatSync(video).isSymbolicLink()).toBe(true);
   });
 });

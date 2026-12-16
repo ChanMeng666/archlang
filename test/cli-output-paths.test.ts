@@ -122,49 +122,66 @@ describe("-o <file> creates its directory, as batch -o does", () => {
   }, 60000);
 });
 
-describe("artifact outputs do not follow hostile final links", () => {
-  it("replaces existing links for single-page, multi-storey, and batch outputs", async () => {
-    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
-    const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
-    const victim = join(root, "victim.txt");
-    writeFileSync(victim, "sentinel\n");
+describe("outputs never write through a symbolic link at the output path", () => {
+  // Creating symlinks is privilege-dependent on Windows.
+  it.skipIf(process.platform === "win32")(
+    "refuses a link for single-page, multi-storey, and batch outputs, leaving its target untouched",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
+      const victim = join(root, "victim.txt");
+      writeFileSync(victim, "sentinel\n");
 
-    const input = join(root, "single.arch");
-    writeFileSync(input, PLAN);
-    const single = join(root, "single.svg");
-    symlinkSync(victim, single);
-    expect((await run(["compile", input])).status).toBe(0);
-    expect(lstatSync(single).isSymbolicLink()).toBe(false);
+      const input = join(root, "single.arch");
+      writeFileSync(input, PLAN);
+      const single = join(root, "single.svg");
+      symlinkSync(victim, single);
+      const r1 = await run(["compile", input]);
+      expect(r1.status).toBe(1);
+      expect(r1.stderr).toContain("symbolic link");
+      expect(lstatSync(single).isSymbolicLink()).toBe(true);
 
-    const multi = join(root, "multi.svg");
-    const linkedPage = join(root, "multi.L1.svg");
-    symlinkSync(victim, linkedPage);
-    expect((await run(["compile", "test/fixtures/slab-clear/levels.arch", "-o", multi])).status).toBe(0);
-    expect(lstatSync(linkedPage).isSymbolicLink()).toBe(false);
+      const multi = join(root, "multi.svg");
+      const linkedPage = join(root, "multi.L1.svg");
+      symlinkSync(victim, linkedPage);
+      expect((await run(["compile", "test/fixtures/slab-clear/levels.arch", "-o", multi])).status).not.toBe(0);
+      expect(lstatSync(linkedPage).isSymbolicLink()).toBe(true);
 
-    const batchDir = join(root, "batch");
-    mkdirSync(batchDir);
-    const batchOut = join(batchDir, "studio.svg");
-    symlinkSync(victim, batchOut);
-    expect((await run(["batch", "examples/studio.arch", "-o", batchDir])).status).toBe(0);
-    expect(lstatSync(batchOut).isSymbolicLink()).toBe(false);
-    expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
-  }, 120000);
+      const batchDir = join(root, "batch");
+      mkdirSync(batchDir);
+      const batchOut = join(batchDir, "studio.svg");
+      symlinkSync(victim, batchOut);
+      expect((await run(["batch", "examples/studio.arch", "-o", batchDir])).status).not.toBe(0);
+      expect(lstatSync(batchOut).isSymbolicLink()).toBe(true);
+      expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
+    },
+    120000,
+  );
 
-  it("replaces a dangling output link without creating its external target", async () => {
-    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
-    const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
-    const input = join(root, "dangling.arch");
-    const out = join(root, "dangling.svg");
-    const absent = join(root, "outside.txt");
-    writeFileSync(input, PLAN);
-    symlinkSync(absent, out);
+  it.skipIf(process.platform === "win32")(
+    "refuses a dangling link without creating its target",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
+      const input = join(root, "dangling.arch");
+      const out = join(root, "dangling.svg");
+      const absent = join(root, "outside.txt");
+      writeFileSync(input, PLAN);
+      symlinkSync(absent, out);
 
-    expect((await run(["compile", input])).status).toBe(0);
-    expect(existsSync(absent)).toBe(false);
-    expect(lstatSync(out).isSymbolicLink()).toBe(false);
-    expect(readFileSync(out, "utf8").startsWith("<svg")).toBe(true);
-  }, 60000);
+      expect((await run(["compile", input])).status).toBe(1);
+      expect(existsSync(absent)).toBe(false);
+      expect(lstatSync(out).isSymbolicLink()).toBe(true);
+    },
+    60000,
+  );
+
+  // A device is not a link: `-o /dev/null` keeps working.
+  it.skipIf(process.platform === "win32" || !existsSync("/dev/null"))(
+    "still writes to a character device such as /dev/null",
+    async () => {
+      expect((await run(["compile", "examples/studio.arch", "-o", "/dev/null"])).status).toBe(0);
+    },
+    60000,
+  );
 });
 
 describe("-o names a file: a directory there, or a trailing separator, is one clear line", () => {

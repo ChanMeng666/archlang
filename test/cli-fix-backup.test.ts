@@ -58,19 +58,24 @@ describe("arch fix — safe retries (--backup / diff preview)", () => {
     expect(r.stderr).toContain("backup: ");
   }, 30000);
 
-  it("`--backup` replaces a hostile backup link without writing through it", async () => {
-    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
-    const victim = join(dir, "victim.txt");
-    const backup = `${file}.bak`;
-    writeFileSync(victim, "sentinel\n");
-    symlinkSync(victim, backup);
+  // Creating symlinks is privilege-dependent on Windows.
+  it.skipIf(process.platform === "win32")(
+    "`--backup` refuses a backup path that is a symbolic link and writes nothing",
+    async () => {
+      const victim = join(dir, "victim.txt");
+      const backup = `${file}.bak`;
+      writeFileSync(victim, "sentinel\n");
+      symlinkSync(victim, backup);
 
-    const r = await run(["fix", file, "--backup"]);
-    expect(r.status).toBe(0);
-    expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
-    expect(lstatSync(backup).isSymbolicLink()).toBe(false);
-    expect(readFileSync(backup, "utf8")).toBe(OFF_WALL);
-  }, 30000);
+      const r = await run(["fix", file, "--backup"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("symbolic link");
+      expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
+      expect(lstatSync(backup).isSymbolicLink()).toBe(true);
+      expect(readFileSync(file, "utf8")).toBe(OFF_WALL);
+    },
+    30000,
+  );
 
   it("without `--backup` no .bak file is created (no litter)", async () => {
     const r = await run(["fix", file]);

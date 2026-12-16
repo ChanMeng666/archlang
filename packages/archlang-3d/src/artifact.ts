@@ -1,11 +1,16 @@
 /**
- * Race-safe replacement for Node-side 3D artifacts.
+ * Node-side 3D outputs that never follow a symbolic link at the output path.
  *
- * Direct writers and external encoders both stage beside the destination, then flush and rename
- * over its directory entry. The rename replaces a hostile symlink instead of following it.
+ * Direct writes (`build`, `view`) open the final path entry with `O_NOFOLLOW` and write in place,
+ * so a link planted there is refused, never written through, while a regular file or a device such
+ * as `/dev/null` behaves as before. An external producer that needs a path (ffmpeg) writes into a
+ * private directory beside the destination, and `commit()` renames the result over the destination
+ * entry: a rename replaces an entry, it never follows one. Windows has no `O_NOFOLLOW`; there a
+ * link is refused from `lstat` just before the open.
  */
 import {
   closeSync,
+  constants,
   fchmodSync,
   fsyncSync,
   lstatSync,
@@ -17,6 +22,9 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW;
+
 export interface StagedArtifact {
   /** Private path an external producer may create. */
   path: string;
@@ -24,6 +32,20 @@ export interface StagedArtifact {
   commit(): void;
   /** Remove an uncommitted artifact, preserving any existing destination. */
   discard(): void;
+}
+
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function linkRefused(path: string): Error {
+  return new Error(
+    `${path} is a symbolic link; output is never written through a link. Remove it or choose another path.`,
+  );
 }
 
 function existingMode(path: string): number | undefined {
@@ -47,6 +69,7 @@ function removeStage(directory: string): void {
 /** Reserve private same-directory staging for a producer, such as ffmpeg, that needs a path. */
 export function stageArtifact(target: string): StagedArtifact {
   const resolved = resolve(target);
+  if (isLink(resolved)) throw linkRefused(resolved);
   const mode = existingMode(resolved);
   const directory = mkdtempSync(join(dirname(resolved), `.${basename(resolved)}-`));
   // External producers such as ffmpeg infer their output format from this extension.
@@ -87,14 +110,21 @@ export function stageArtifact(target: string): StagedArtifact {
   };
 }
 
-/** Write, flush, and atomically replace one artifact without following its final path entry. */
+/** Write `data` to `target` in place, refusing a symbolic link at `target` itself. */
 export function writeArtifact(target: string, data: string | Uint8Array): void {
-  const staged = stageArtifact(target);
+  const path = resolve(target);
+  if (NOFOLLOW === 0 && isLink(path)) throw linkRefused(path);
+  let fd: number;
   try {
-    writeFileSync(staged.path, data, { flag: "wx" });
-    staged.commit();
+    fd = openSync(path, WRITE_FLAGS, 0o666);
   } catch (e) {
-    staged.discard();
+    // `O_NOFOLLOW` on a link fails with ELOOP (Linux, macOS) or EMLINK (FreeBSD): name the cause.
+    if (isLink(path)) throw linkRefused(path);
     throw e;
+  }
+  try {
+    writeFileSync(fd, data);
+  } finally {
+    closeSync(fd);
   }
 }
