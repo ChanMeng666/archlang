@@ -365,9 +365,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
-    // The room-label relocation (card RM9.152): the largest storey is `tower24`'s, 3,093,353 reads when
-    // measured (`test/fixtures/chain30.arch` the corpus file's, 541,284), and its 24 storeys sum to
-    // 74,211,188, the largest whole plan.
+    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,700,184 reads
+    // when measured (`tower24`'s 3,093,353, `test/fixtures/chain30.arch` the corpus file's 541,284), and
+    // `tower24`'s 24 storeys sum to 74,211,188, the largest whole plan.
     expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
     expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
     expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
@@ -533,7 +533,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
       `at most ${grouped(MAX_JOINERY_WORK_TOTAL)} units, ${grouped(MAX_TAG_TESTS_TOTAL)} tests and ${grouped(MAX_JOINERY_SPLIT_WORK_TOTAL)} units a plan`,
     );
     // The room-label relocation's caps, which only `lint()`'s drawing is held to (card RM9.152).
-    expect([MAX_LABEL_WORK, MAX_LABEL_WORK_TOTAL]).toEqual([70_000_000, 750_000_000]);
+    expect([MAX_LABEL_WORK, MAX_LABEL_WORK_TOTAL]).toEqual([147_002_000, 742_112_000]);
     expect(prose).toContain(
       `relocation, at most ${grouped(MAX_LABEL_WORK)} reads a storey and ${grouped(MAX_LABEL_WORK_TOTAL)} a run`,
     );
@@ -842,18 +842,21 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     expect(x).toBeLessThan(1_000);
   });
 
-  // The 2,000 labelled rooms the card measured: `compile()` relocates them all (about 470,000,000 reads,
-  // 4 to 5 s on one machine); `lint()` stops at the cap (about 0.6 s of it) and skips its annotation
-  // rules, so it reports no `W_ANNOTATION_OVERLAP`, where a smaller crowd it draws whole reports some.
+  // The 2,000 labelled rooms the card measured, three stores 5 m off widening the grid's cells:
+  // `compile()` relocates them all (about 470,000,000 reads, 4 to 5 s on one machine); `lint()` stops
+  // at the cap (about 1.5 s of it) and skips its annotation rules, so it reports no
+  // `W_ANNOTATION_OVERLAP`, where a smaller crowd it draws whole reports some.
   it("lint() stops at the cap and skips its annotation rules", () => {
+    const stores = [0, 1200, 2400].map((x) => `  room at (${x},-5000) size 1000x1000 label "Store"\n`).join("");
+    const card = `${crowd(40, 50).slice(0, -2)}${stores}}\n`;
     clearCache();
-    const over = lintWithCoverage(crowd(40, 50));
+    const over = lintWithCoverage(card);
     expect(annotationSkips(over.coverage)).toHaveLength(1);
     expect(over.diagnostics.map((d) => d.code)).not.toContain("W_ANNOTATION_OVERLAP");
     expect(over.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
     // What it counted is noted, to the cap, so `reroll()` charges it: the cap's steps and no more.
     clearCache();
-    expect(countAnalysisSteps(() => lint(crowd(40, 50))).steps).toBeGreaterThanOrEqual(labelSteps(MAX_LABEL_WORK));
+    expect(countAnalysisSteps(() => lint(card)).steps).toBeGreaterThanOrEqual(labelSteps(MAX_LABEL_WORK));
     const under = lintWithCoverage(crowd(10, 10));
     expect(annotationSkips(under.coverage)).toEqual([]);
     expect(under.diagnostics.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");

@@ -570,7 +570,7 @@ const DIRECT_TAIL = 32;
  * and fit tests, 10.9 and 7.5 ns), 240 labelled grounds under a facade's chains (8.1 ns), and a
  * 1,200-room generated building (7.6 ns). A small plan reads at 12 to 20 ns, its fixed costs
  * (closures, strings, the walls' bands) charged less finely, and counts under 550,000 reads a storey
- * in the corpus, a 129th of the cap. Counts.
+ * in the corpus, a 271st of the cap. Counts.
  */
 /** A term summed (`overlapArea`) or a box filtered by it, outside the grid. */
 const SUM_TERM_READS = 1;

@@ -66,7 +66,6 @@
  * proof both.
  */
 
-import { MAX_EVAL_STEPS } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 
 /** The joinery classification work one storey may take, in the units `classify()` charges. */
@@ -97,19 +96,21 @@ export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
 
 /**
  * The room-label relocation work one storey of `lint()`'s own drawing may take (card RM9.152), in
- * reads: what one storey's step meter holds (`MAX_EVAL_STEPS`, `src/expr.ts`) at
- * `RING_READS_PER_STEP` reads a step, the rate its charges are calibrated to. `compile()` counts it
- * and is not held to it ({@link meterDraw}).
+ * reads at `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one
+ * machine). By the rule the other caps keep, ten times the corpus's largest storey, rounded up to
+ * thousands: a living room 1.2 km long with 200 bedrooms under it (`comb(200)`,
+ * `test/drawing-meter.test.ts`), 14,700,184 reads when measured. `compile()` counts it and is not
+ * held to it ({@link meterDraw}).
  */
-export const MAX_LABEL_WORK = MAX_EVAL_STEPS * RING_READS_PER_STEP;
+export const MAX_LABEL_WORK = 147_002_000;
 
 /**
  * The room-label relocation work one `lint()` run's drawing may take over every storey it draws. By
- * the rule the other whole caps keep, at least ten times the largest whole plan of the corpus, the
- * 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188 reads when measured,
- * and at least a storey's cap.
+ * the rule the other whole caps keep, ten times the largest whole plan of the corpus, rounded up to
+ * thousands: the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188
+ * reads when measured. At least a storey's cap.
  */
-export const MAX_LABEL_WORK_TOTAL = 750_000_000;
+export const MAX_LABEL_WORK_TOTAL = 742_112_000;
 
 const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
 const TOTALS = [
