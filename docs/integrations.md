@@ -97,17 +97,21 @@ tracks the orphan branch `claude-plugin`, which holds only `plugins/archlang/` a
 touches it, and pushes only when the folder's tree differs from the branch's. Never commit to the
 branch by hand.
 
-- Every push to `claude-plugin` is a new directory version, and a new version can replace one that
-  is still in review. While a version waits for a reviewer, hold changes to `plugins/archlang/`
-  (a release's version stamp in `.claude-plugin/plugin.json` counts).
+- A push to `claude-plugin` becomes a new directory version at the next check (pushes between two
+  checks may make one), and a new version can replace one that is still in review. While a version
+  waits for a reviewer, hold every change that reaches `plugins/archlang/`, which is generated: its
+  sources `skills/*/SKILL.md` (`gen:plugin`), the root `LICENSE` and `SECURITY.md` and
+  `src/manifest.ts` (`gen:agent-manifests`), and the release version that `gen:plugin` stamps into
+  `plugins/archlang/.claude-plugin/plugin.json`. `check:drift` puts the regenerated folder in the
+  same PR, so the mirror pushes it on merge.
 - The directory checks the branch about every 6 hours; "Submit latest version" on the plugin's page
   scans the newest commit at once.
 - What the directory refuses in the plugin's text: an `npx` or `uvx` command
-  (`scripts/check-no-npx-in-plugin.mjs`); a local (stdio) MCP server or a file outside Markdown, text,
+  (`scripts/check-no-npx-in-plugin.mjs`, which still skips dot-folders: backlog 3.23); a local (stdio) MCP server or a file outside Markdown, text,
   JSON, YAML and images (both accepted only from a Verified organization); and any text telling the
   user or Claude to add an MCP server the plugin does not declare. The plugin declares only the
-  hosted server; `test/claude-plugin.test.ts` fails if the folder names the local server package or
-  tells anyone to add a server. The local server is documented elsewhere (`docs-site/mcp.md`).
+  hosted server; `test/claude-plugin.test.ts` fails on the usual wordings (the local server's
+  package name, `mcp add`, `.mcp.json`, an undeclared server URL); a reviewer is the full check. The local server is documented elsewhere (`docs-site/mcp.md`).
 - The portal can tie a refusal to the original submission, and then a new commit may not clear it;
   its remedy for a plugin that was never live is to withdraw (Settings; this closes any open appeal)
   and submit again. Submitting the same repository and path again reopens the same submission.

@@ -1045,4 +1045,4 @@ RM-D246–RM-D249、RM-D251、RM-D252 由所有者裁定；RM-D250、RM-D253–R
 | <a id="rm-d274"></a>RM-D274 | 提交表"数据处理"一步的保留期 | Longer (Recommended) | **保留期答 Longer**（托管 `/svg/` 的边缘缓存最长保留一年）；个人数据、发往声明连接器以外的服务、面向未成年人都答 No。 |
 | <a id="rm-d275"></a>RM-D275 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 授权，勾选并提交 | **四项都勾，代理提交。** 审核员若问起本地 CLI，回答交所有者定。 |
 | <a id="rm-d276"></a>RM-D276 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 点 Request publishing (Recommended) | **申请发布**；等 Anthropic 审核员。 |
-| <a id="rm-d277"></a>RM-D277 | `claude-plugin` 分支以后怎样跟上 `main` | 开 PR 把改动带回 main + 自动同步 (Recommended) | **#1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在 `plugins/archlang/` 的树变化时推到 `claude-plugin`。** 每次推送都是目录里的一个新版本，可能顶替审核中的版本：审核结束前不动 `plugins/archlang/`。 |
+| <a id="rm-d277"></a>RM-D277 | `claude-plugin` 分支以后怎样跟上 `main` | 开 PR 把改动带回 main + 自动同步 (Recommended) | **#1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在 `plugins/archlang/` 的树变化时推到 `claude-plugin`。** 每次推送都是目录里的一个新版本，可能顶替审核中的版本：审核结束前不改任何会进 `plugins/archlang/` 的源（`skills/`、根 `LICENSE` 与 `SECURITY.md`、`src/manifest.ts`、发版的版本号）。 |

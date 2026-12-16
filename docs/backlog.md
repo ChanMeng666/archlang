@@ -2011,8 +2011,9 @@ downloads the whole repository archive and refuses one over 50 MiB compressed, a
 larger. `.github/workflows/plugin-branch-mirror.yml` copies `plugins/archlang/` from `main` to that
 branch and pushes only when the folder's tree changes. The directory checks the tracked branch about
 every 6 hours (labelled "via scheduled check"); the Claude GitHub App, which picks pushes up in
-minutes, can be connected only once the plugin is published. Every push to the branch is a new
-version, and a new version can replace one still in review. The plugin has passed the scan and waits
+minutes, can be connected only once the plugin is published. A push to the branch becomes a new
+version at the next check, and a new version can replace one still in review, so changes to the
+folder's sources (`docs/integrations.md` lists them) wait while a version is in review. The plugin has passed the scan and waits
 for a reviewer (state: `docs/seo.md` section 8, which points to the listings record). Still
 unobserved: whether, once the listing is approved, later versions are published without a new review
 or a resubmission ("Auto-publish passing versions" is on; it does not apply to the first version);

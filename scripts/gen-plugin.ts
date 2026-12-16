@@ -2,9 +2,10 @@
  * Generate the plugins' skill copies under `plugins/archlang/skills/` (the Claude Code plugin) and
  * `plugins/archlang-cursor/skills/` (the Cursor plugin, its own folder: see `gen-agent-manifests.ts`).
  *
- * The plugin lives in a slim subfolder (the repo root carries an 11 MB font). Anthropic's plugin
- * directory still downloads the whole repository, so it reads this folder from the plugin-only
- * branch `claude-plugin` (`.github/workflows/plugin-branch-mirror.yml`, `docs/integrations.md`). The sources of truth stay where `npx skills add` finds them, `skills/<name>/SKILL.md`
+ * The plugin lives in a slim subfolder (the repo root carries an 11 MB font that plugin directories
+ * can reject). Anthropic's plugin directory still downloads the whole repository, so it reads this
+ * folder from the plugin-only branch `claude-plugin` (`.github/workflows/plugin-branch-mirror.yml`,
+ * `docs/integrations.md`). The sources of truth stay where `npx skills add` finds them, `skills/<name>/SKILL.md`
  * (the umbrella `archlang` skill and the task skills beside it); the repo root holds no `SKILL.md`,
  * because a root one makes the whole repository the skill. This copies them byte-for-byte into
  * the same layout under each plugin; `check:drift` gates the result.
