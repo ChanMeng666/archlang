@@ -107,7 +107,7 @@ export function lookupReference(
       ok: false,
       reason: "too_many",
       topics_available: available,
-      hint: `${names.length} topics named, at most ${MAX_REFERENCE_TOPICS} a call: name fewer, or read the whole spec (${whole})`,
+      hint: `${names.length} topics named, at most ${MAX_REFERENCE_TOPICS} a call: name fewer of ${list}, or read the whole spec (${whole})`,
     };
   const split = splitSpecTopics(spec, table);
   if (split === null)
