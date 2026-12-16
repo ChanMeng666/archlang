@@ -71,7 +71,7 @@ export function roomSummaries(
       floor_polygon: roomCorners(r).map((p) => ({ x: p.x, y: p.y })),
       // An arc-edged ring's curves (card ARC2), beside its authored vertices: only when present.
       ...(r.edges ? { floor_arcs: floorArcs(r.edges) } : {}),
-      adjacent: adjacent ?? [],
+      adjacent: adjacent ? [...adjacent] : [],
       ...(adjacent ? {} : { adjacent_omitted: "budget" as const }),
       ...instanceOf(r),
     };

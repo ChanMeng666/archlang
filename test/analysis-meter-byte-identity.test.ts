@@ -8,8 +8,9 @@
  * `main`'s `src/` at ba2bb2242, before adjacency was metered (unpacked with `git archive`); the
  * same digest over the metered `src/` gave all 155 rows back unchanged. With the edge-pair rate
  * planted 1,000 times too costly, `circles-20` and `circles-60` moved (their later rooms lost
- * their lists), so the law sees a meter that cuts. A red row is a finding to explain, never a row
- * to re-take.
+ * their lists), so the law sees a meter that cuts. Charging the sort of each room's candidates
+ * and the rectangle pairs' overhead (review of #1638) left all 155 rows unchanged too. A red row is
+ * a finding to explain, never a row to re-take.
  */
 
 import { readFileSync } from "node:fs";
@@ -268,10 +269,10 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     for (const n of [2, 20, 60]) rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
     expect(rows).toEqual(PINNED);
     expect(omitted).toEqual([]);
-    // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 7,877 steps
+    // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 5,310 steps
     // on adjacency, every storey together, when measured; each storey's meter holds 5,000,000.
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
-    // `circles-60` spends 2,039,340: under the budget, every room listed.
+    // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
@@ -283,14 +284,13 @@ describe("a storey's adjacency past its step budget", () => {
     const { value, steps } = countAnalysisSteps(() => describePlan(src));
     expect(value.ok).toBe(true);
     const first = value.rooms.findIndex((r) => r.adjacent_omitted);
-    // Measured: 29 of the 300 rooms have their lists (each round room's scan and pairs cost about 172,250 steps).
+    // Measured: 29 of the 300 rooms have their lists (a round room's charge here is about 172,000 steps).
     expect(first).toBeGreaterThan(0);
     expect(first).toBeLessThan(300);
     for (const r of value.rooms.slice(first)) expect(r).toMatchObject({ adjacent: [], adjacent_omitted: "budget" });
     for (const r of value.rooms.slice(0, first)) expect(r.adjacent_omitted).toBeUndefined();
-    // The meter counts the charge that crossed it (one room's charge, about 172,250 steps): 5,167,380 measured.
-    expect(steps).toBeGreaterThan(MAX_EVAL_STEPS);
-    expect(steps).toBeLessThanOrEqual(MAX_EVAL_STEPS + 172_800);
+    // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
+    expect(steps).toBe(MAX_EVAL_STEPS);
     expect(JSON.stringify(describePlan(src))).toBe(JSON.stringify(value));
   }, 120_000);
 
@@ -312,6 +312,28 @@ describe("a storey's adjacency past its step budget", () => {
     // Outside a meter `roomAdjacency` counts nothing: a small storey is listed whole.
     const few = roomEls.slice(0, 5);
     expect(roomAdjacency(few, rects, DEFAULT_TOL)).toHaveLength(5);
+  }, 120_000);
+});
+
+describe("each storey's adjacency has a meter of its own", () => {
+  it("two storeys each near the budget are both measured whole, and the top level is not measured again", () => {
+    const storey = (level: number) =>
+      `  level ${level} {\n    for i in 0..91 { room circle at (i*10,0) radius 3000 }\n  }`;
+    const src = `plan "A" {\n  units mm\n${storey(0)}\n${storey(1)}\n}\n`;
+    const one = countAnalysisSteps(() => describePlan(overlappingCircles(91))).steps;
+    // 4,720,170 measured: under one storey's 5,000,000, and two of them are over it.
+    expect(one).toBeLessThan(MAX_EVAL_STEPS);
+    expect(2 * one).toBeGreaterThan(MAX_EVAL_STEPS);
+    const { value, steps } = countAnalysisSteps(() => describePlan(src));
+    expect(value.levels).toHaveLength(2);
+    for (const level of value.levels!) {
+      expect(level.rooms).toHaveLength(91);
+      expect(level.rooms.filter((r) => r.adjacent_omitted)).toEqual([]);
+    }
+    expect(value.rooms.filter((r) => r.adjacent_omitted)).toEqual([]);
+    // Each storey once: the top level repeats the lowest storey's lists without measuring them.
+    expect(steps).toBe(2 * one);
+    expect(value.rooms.map((r) => r.adjacent)).toEqual(value.levels![0]!.rooms.map((r) => r.adjacent));
   }, 120_000);
 });
 

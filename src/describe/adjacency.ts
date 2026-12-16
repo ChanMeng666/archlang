@@ -1,30 +1,46 @@
 /**
  * Each room's `adjacent` list for `describe()`: {@link roomAdjacency}, which asks
  * `roomsAdjacent` of only the pairs that can touch, and the all-pairs definition it falls back
- * to (moved verbatim from `src/describe.ts`).
+ * to (first moved from `src/describe.ts`, since rewritten to charge the step meter: the same
+ * pairs, tested in the same order).
  *
  * Invariant: the fast path returns the same strings in the same order as the definition
  * (`test/room-adjacency-oracle.test.ts`).
  *
  * Both charge the step meter room by room, BEFORE the room's work: its scan for candidates (each
- * bound or key read, {@link RING_READS_PER_STEP} to a step) and then its pair tests (a pair of
- * rectangles one read; a pair with a ring side its edge pairs, {@link ADJACENCY_EDGE_PAIRS_PER_STEP}
- * to a step). Overlapping round rooms are quadratic in rooms and in their 48 edges: 300 of them
- * took `describe()` 10 s. Outside a meter nothing is counted, as before; `describe()` runs it
- * under a meter of its own per storey ({@link meteredAdjacency}).
+ * bound or key read, {@link RING_READS_PER_STEP} reads to a step), then the sort of its
+ * candidates and their pair tests (a pair of rectangles {@link ADJACENCY_RECT_PAIR_READS} read; a
+ * pair with a ring side its edge pairs, {@link ADJACENCY_EDGE_PAIRS_PER_STEP} to a step).
+ * Overlapping round rooms are quadratic in rooms and in their 48 edges: 300 of them took
+ * `describe()` 10 s. Outside a meter nothing is counted, as before; `describe()` runs it under a
+ * meter of its own per storey ({@link meteredAdjacency}).
  */
 
 import type { RRoom } from "../ir.js";
 import { roomsAdjacent, type RoomBox } from "../analyze.js";
-import { chargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
  * Edge pairs of a ring adjacency test (`ringsAdjacent`, a `collinearOverlapLength` each) one
- * evaluation step pays for. A pair costs about 30 ns (two `hypot`s and a division), against the
- * 140 ns a step is calibrated to (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count.
+ * evaluation step pays for, against the 140 ns a step is calibrated to (`RING_READS_PER_STEP`,
+ * `src/geometry/polygon.ts`). It charges round rooms above that rate, never below: 60 and 95
+ * overlapping circles measured 49 and 92 ns a step. A count.
  */
 export const ADJACENCY_EDGE_PAIRS_PER_STEP = 4;
+
+/**
+ * Reads one rectangle pair's test (`roomsAdjacent`'s closed form, with the candidate loop around
+ * it) is charged, at {@link RING_READS_PER_STEP} reads a step. Set with the sort's charge so
+ * rows and columns of overlapping rectangles, whose every room has thousands of candidates, are
+ * charged near the calibrated 140 ns a step: 3,000 rooms in two rows measured 148 ns, in two
+ * columns 127 ns, in two rows that never touch 117 ns (median of seven, one machine). A count.
+ */
+export const ADJACENCY_RECT_PAIR_READS = 1;
+
+/** The reads sorting `c` candidates is charged: half a read for each of the `c·⌈log2 c⌉`
+ *  comparisons a merge sort's bound allows (a comparison is one subtraction). */
+const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
 
 /** The edges of the ring `roomsAdjacent` reads for a room. */
 const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
@@ -34,21 +50,22 @@ function charge(reads: number, edgePairs: number): void {
   chargeSteps(Math.ceil(reads / RING_READS_PER_STEP) + Math.ceil(edgePairs / ADJACENCY_EDGE_PAIRS_PER_STEP));
 }
 
-/** Charge room `b`'s pair tests against `cand` (indexes into `boxes`; `self` is skipped). */
+/** Charge room `b`'s pair tests against `cand` (indexes into `boxes`; `self` is skipped), and
+ *  `reads` more (the sort of `cand`, on the fast path). */
 function chargePairs(
   b: RoomBox,
   self: string,
   cand: readonly number[],
   boxes: readonly RoomBox[],
   ids: readonly string[],
+  reads: number,
 ): void {
-  let reads = 0;
   let edgePairs = 0;
   for (const j of cand) {
     if (ids[j] === self) continue;
     const o = boxes[j]!;
     if (b.poly || o.poly) edgePairs += ringLength(b) * ringLength(o);
-    else reads++;
+    else reads += ADJACENCY_RECT_PAIR_READS;
   }
   charge(reads, edgePairs);
 }
@@ -57,16 +74,27 @@ function chargePairs(
  * The step-metered `describe()` reading of {@link roomAdjacency}: run under a meter of its own
  * ({@link withStepMeter}, `MAX_EVAL_STEPS`), so a storey's lists never depend on another storey or
  * on what ran before. A room the meter has not reached when it runs out has no list: `rows` holds
- * every room before it, and `cut` is true. `steps` is what the meter counted.
+ * every room before it, and `cut` is true. `steps` is what the meter counted, at most its limit.
  */
 export function meteredAdjacency(
   roomEls: readonly RRoom[],
   roomRects: ReadonlyMap<string, RoomBox>,
   tol: number,
-): { rows: string[][]; cut: boolean; steps: number } {
+): Adjacency {
   const rows: string[][] = [];
   const run = withStepMeter(0, () => adjacencyRows(roomEls, roomRects, tol, rows));
-  return { rows, cut: "signal" in run, steps: run.used };
+  // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
+  return { rows, cut: "signal" in run, steps: Math.min(run.used, MAX_EVAL_STEPS) };
+}
+
+/** What {@link meteredAdjacency} measured of one storey. */
+export interface Adjacency {
+  /** Room `i`'s `adjacent` list, for every room the meter reached (element order). */
+  rows: string[][];
+  /** The meter ran out before the last room. */
+  cut: boolean;
+  /** The steps the meter counted, at most `MAX_EVAL_STEPS`. */
+  steps: number;
 }
 
 /**
@@ -207,9 +235,9 @@ function adjacencyRows(
       });
       for (const j of rings) if (near(i, j)) take(j);
     }
-    cand.sort((p, q) => p - q);
     const id = roomEls[i]!.id;
-    chargePairs(b, id, cand, boxes, ids);
+    chargePairs(b, id, cand, boxes, ids, sortReads(cand.length));
+    cand.sort((p, q) => p - q);
     const adjacent: string[] = [];
     for (const j of cand) {
       const other = roomEls[j]!;
@@ -228,7 +256,7 @@ function adjacencyAllPairs(roomEls: readonly RRoom[], boxes: readonly RoomBox[],
   for (let i = 0; i < roomEls.length; i++) {
     const r = roomEls[i]!;
     const rect = boxes[i]!;
-    chargePairs(rect, r.id, all, boxes, ids);
+    chargePairs(rect, r.id, all, boxes, ids, 0);
     const adjacent: string[] = [];
     for (let j = 0; j < roomEls.length; j++) {
       const other = roomEls[j]!;
