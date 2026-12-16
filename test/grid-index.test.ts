@@ -1,4 +1,4 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan; costedOverlapIndex pays each walked cell (RM9.147). */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -7,6 +7,9 @@ import {
   boxesMeet,
   cellsFilled,
   cellsSpanned,
+  CELL_FILL_READS,
+  CELL_WALK_READS,
+  costedOverlapIndex,
   GridIndex,
   MAX_CELLS_PER_BOX,
   overflows,
@@ -375,5 +378,30 @@ describe("overlapIndex ≡ a full scan (EH2.10: the lint rules' leaf and boundar
       { minX: 10.5, minY: 0, maxX: 20, maxY: 5 },
     ]);
     expect(query({ minX: 10, minY: 10, maxX: 10, maxY: 10 })).toEqual([0, 1]);
+  });
+});
+
+// Card RM9.147: a query's cell walk is paid CELL_WALK_READS a cell, as an insert's fill is paid
+// CELL_FILL_READS, before the walk; it was one read a cell, about a twentieth of what it costs.
+describe("costedOverlapIndex pays each cell a query walks", () => {
+  it("charges the build, then rangeCells × CELL_WALK_READS before the first entry is visited", () => {
+    const pays: number[] = [];
+    const query = costedOverlapIndex(
+      [
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
+      ],
+      (n) => pays.push(n),
+    );
+    // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
+    // then the 4 + 4 + 4 cells the inserts fill.
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
+    pays.length = 0;
+    // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
+    // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).
+    expect(query({ minX: 0, minY: 0, maxX: 450, maxY: 50 })).toEqual([0, 1]);
+    expect(pays).toEqual([5 * CELL_WALK_READS, 0, 16, 4]);
+    expect(CELL_WALK_READS).toBe(18);
   });
 });
