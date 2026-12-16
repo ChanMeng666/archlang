@@ -54,7 +54,20 @@
  * resolver runs (`src/expr.ts`): `toScene()` and the public `joinWallSet()` are not held by it, just as
  * `toScene()` skips the estimate. A `lint()` storey past a cap is not drawn, and the rules that read the
  * drawing file the `annotation-budget` skip, as past the estimate; nothing is thrown.
+ *
+ * A fourth count, {@link MAX_LABEL_WORK}, is the room-label relocation (`relocateLabels`,
+ * `src/label-placement.ts`; card RM9.152), in reads at the rate the step meter's ring reads are
+ * charged (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`): each place scored, each floor test, each
+ * grid cell and box its sums read, each charged before it is done. Only `lint()`'s own drawing is held
+ * to it ({@link meterDraw}'s `hold`); `compile()` counts it and is never refused by it, so a Scene it
+ * offers the memo carries what it cost and `lint()` reaches the same verdict whether it draws the
+ * storey or is handed it. `lint()` notes what it counted, in steps ({@link labelSteps}), to the
+ * analysis tally (`src/analysis-steps.ts`), and `compile()` notes its own, so `reroll()` charges each
+ * proof both.
  */
+
+import { MAX_EVAL_STEPS } from "./expr.js";
+import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 
 /** The joinery classification work one storey may take, in the units `classify()` charges. */
 export const MAX_JOINERY_WORK = 24_585_000;
@@ -82,14 +95,44 @@ export const MAX_JOINERY_SPLIT_WORK = 3_374_000;
 /** The split phase's work over every storey one compile draws. */
 export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
 
-const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK] as const;
-const TOTALS = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL, MAX_JOINERY_SPLIT_WORK_TOTAL] as const;
+/**
+ * The room-label relocation work one storey of `lint()`'s own drawing may take (card RM9.152), in
+ * reads: what one storey's step meter holds (`MAX_EVAL_STEPS`, `src/expr.ts`) at
+ * `RING_READS_PER_STEP` reads a step, the rate its charges are calibrated to. `compile()` counts it
+ * and is not held to it ({@link meterDraw}).
+ */
+export const MAX_LABEL_WORK = MAX_EVAL_STEPS * RING_READS_PER_STEP;
+
+/**
+ * The room-label relocation work one `lint()` run's drawing may take over every storey it draws: ten
+ * storeys' caps. By the rule the other whole caps keep, at least ten times the largest whole plan of
+ * the corpus, the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 69,185,568
+ * reads when measured, and at least a storey's cap.
+ */
+export const MAX_LABEL_WORK_TOTAL = 10 * MAX_LABEL_WORK;
+
+const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
+const TOTALS = [
+  MAX_JOINERY_WORK_TOTAL,
+  MAX_TAG_TESTS_TOTAL,
+  MAX_JOINERY_SPLIT_WORK_TOTAL,
+  MAX_LABEL_WORK_TOTAL,
+] as const;
+
+/** The count only a held drawing is capped by ({@link MAX_LABEL_WORK}). */
+const LABELS = 3;
 
 /** No count yet: where a storey or a compile starts. */
-const ZERO: readonly number[] = [0, 0, 0];
+const ZERO: readonly number[] = [0, 0, 0, 0];
 
-/** Which count: the joinery classification's (0), the opening tags' (1) or the joinery split's (2). */
-export type DrawCount = 0 | 1 | 2;
+/**
+ * Which count: the joinery classification's (0), the opening tags' (1), the joinery split's (2) or the
+ * room-label relocation's (3).
+ */
+export type DrawCount = 0 | 1 | 2 | 3;
+
+/** The steps `reads` of room-label relocation are noted as: `RING_READS_PER_STEP` reads a step. */
+export const labelSteps = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
 
 /**
  * Thrown when a count crosses a cap, naming the count and the storey being drawn when it did; caught by
@@ -118,8 +161,11 @@ let storey: number | undefined;
  * left, whichever is lower. Set as each storey starts, so a charge makes one comparison.
  */
 let limit: number[] = [...CAPS];
+/** Whether the drawing is capped by {@link MAX_LABEL_WORK} (`lint()`'s own) or only counts it (`compile()`). */
+let holdLabels = false;
 
-const limits = (): number[] => CAPS.map((c, k) => Math.min(c, TOTALS[k]! - spent[k]! + from[k]!));
+const limits = (): number[] =>
+  CAPS.map((c, k) => (k === LABELS && !holdLabels ? Infinity : Math.min(c, TOTALS[k]! - spent[k]! + from[k]!)));
 
 /** Charge `n` to count `k` before the work it counts; past a cap, unwind with a {@link DrawLimitSignal}. */
 export function chargeDraw(k: DrawCount, n: number): void {
@@ -148,14 +194,16 @@ export function drawStorey(level?: number): void {
  * whole-compile counts start at `total` (0 when absent; a test's offset), restoring whatever meter was
  * running before: a `compile()` nested in a drawing (a plugin's) counts under its own caps, as it does
  * under the step meter, so its result never depends on who called it. Returns what `fn` counted over
- * every storey, and the signal when a count crossed a cap.
+ * every storey, and the signal when a count crossed a cap. `hold` caps the room-label relocation by
+ * {@link MAX_LABEL_WORK} too (`lint()`'s own drawing); without it that count is counted, never capped.
  */
 export function meterDraw(
   fn: () => void,
   start: readonly number[] = ZERO,
   total: readonly number[] = ZERO,
+  hold = false,
 ): { used: number[]; signal?: DrawLimitSignal } {
-  const outer = [used, from, spent, storey, limit] as const;
+  const outer = [used, from, spent, storey, limit, holdLabels] as const;
   // A caller's offsets name the counts it knows; the rest start at 0.
   start = ZERO.map((z, k) => start[k] ?? z);
   total = ZERO.map((z, k) => total[k] ?? z);
@@ -163,6 +211,7 @@ export function meterDraw(
   from = start;
   spent = [...total];
   storey = undefined;
+  holdLabels = hold;
   limit = limits();
   const out = (signal?: DrawLimitSignal) => ({
     used: spent.map((v, k) => v + used![k]! - start[k]! - total[k]!),
@@ -175,7 +224,7 @@ export function meterDraw(
     if (e instanceof DrawLimitSignal) return out(e);
     throw e;
   } finally {
-    [used, from, spent, storey, limit] = outer;
+    [used, from, spent, storey, limit, holdLabels] = outer;
   }
 }
 
@@ -190,9 +239,10 @@ export function storeyDrawn(): number[] | undefined {
 
 /**
  * Whether a storey that counted `counts` stays within a storey's caps and within what the whole caps
- * leave after `spent`: the verdict {@link meterDraw} reaches drawing it with `total` = `spent`, since
- * every charge is a count of zero or more.
+ * leave after `spent`, {@link MAX_LABEL_WORK} among them: the verdict {@link meterDraw} reaches drawing
+ * it held (`hold`) with `total` = `spent`, since every charge is a count of zero or more. A count
+ * missing from `counts` or `spent` is 0.
  */
 export function drawFits(counts: readonly number[], spent: readonly number[]): boolean {
-  return CAPS.every((c, k) => !(counts[k]! > Math.min(c, TOTALS[k]! - spent[k]!)));
+  return CAPS.every((c, k) => !((counts[k] ?? 0) > Math.min(c, TOTALS[k]! - (spent[k] ?? 0))));
 }

@@ -129,6 +129,7 @@
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
 import { GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { chargeDraw } from "./draw-meter.js";
 import {
   clippedArea,
   distPointToSegment,
@@ -1518,6 +1519,9 @@ export function edgeLines(
   return strokeLines(spans, work);
 }
 
+/** A grid cell a chain read walks, in the room-label relocation's reads (`src/label-placement.ts`). */
+const CHAIN_CELL_READS = 16;
+
 /**
  * Line spans as the label placer reads them, or `undefined` for none. `through` counts the spans that
  * run through a text as drawn: some stroke of the span read against the text's {@link chainReadBox}
@@ -1530,7 +1534,11 @@ export function edgeLines(
  * the spans in the cells its box touches. A span whose extent stands apart from the box is not
  * read: no stroke of it can reach the text. Every span whose extent meets the box shares a cell with
  * it, so the answers are the full scan's. `work`, when given, is charged one `labelChainReads` unit for
- * each span the grid hands a read, before that span is read.
+ * each span the grid hands a read, before that span is read. Only the room-label relocation reads them
+ * (`relocateLabels`, `src/label-placement.ts`), so each read is charged to its count on the drawing's
+ * meter (`chargeDraw`, count 3; card RM9.152) before it is made: {@link CHAIN_CELL_READS} a cell the
+ * read walks (or what the walk reports on the grid's fallback), and a span's strokes and one more for
+ * each span handed to it.
  */
 function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
   if (spans.length === 0) return undefined;
@@ -1567,13 +1575,18 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     }
     const mine = ++stamp;
     const hand = (i: number): void => {
+      chargeDraw(3, 1);
       if (seen[i] === mine) return;
       seen[i] = mine;
       if (work) work.labelChainReads++;
+      chargeDraw(3, read[i]!.strokes.length);
       take(i);
     };
-    if (finite(q)) index.forEach(q, hand);
-    else for (let i = 0; i < read.length; i++) hand(i);
+    if (finite(q)) {
+      if (!index.takesFallback(q)) chargeDraw(3, index.rangeCells(q) * CHAIN_CELL_READS);
+      chargeDraw(3, index.overflowSize);
+      index.forEach(q, hand, (reads) => chargeDraw(3, reads));
+    } else for (let i = 0; i < read.length; i++) hand(i);
   };
   return {
     through(prim) {
