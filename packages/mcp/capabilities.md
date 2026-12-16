@@ -77,6 +77,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
   - `E_STEP_LIMIT`: Evaluation did more work than any plan needs.
   - `E_WHILE_LIMIT`: `while` exceeded its iteration cap.
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.
+  - `W_LABEL_LIMIT`: Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
 - The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server and the CLI have neither cap.
 
 ## CLI commands no tool serves

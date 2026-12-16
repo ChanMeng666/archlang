@@ -876,7 +876,14 @@ while i < COUNT {
   diagonal 80 m walls) counts under a third of the splitting cap.
   `describe` draws nothing and is held by none of these. `lint` draws a storey only for its
   annotation rules, and that drawing is held to the same caps, the storeys of one run summed: past
-  one, those rules skip the storey (`annotation-budget` in its coverage) and nothing is drawn. The largest shipped
+  one, those rules skip the storey (`annotation-budget` in its coverage) and nothing is drawn. It is
+  also held to the room labels' relocation, at most 147,002,000 reads a storey and 742,112,000 a run (a
+  read is one test of a box, a cell or a floor edge, charged before it is made), as `compile` is,
+  which is never refused by it: past either cap `compile` stops moving labels, leaves each label it
+  had not moved where it is drawn without the move, draws the plan and warns `W_LABEL_LIMIT` at the
+  plan header for each storey where it stopped, while `lint` skips those rules there. 2,000 small rooms
+  whose long names bury one another would spend about 470,000,000; no shipped example spends 550,000 a
+  storey. The largest shipped
   example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
   tower of 200 flats a floor is estimated at about 108,000.
 
@@ -5305,10 +5312,23 @@ live — grid-snap, id assignment, opening-hosting, and checks — and it produc
 a new immutable IR (the AST is never mutated). `render()` consumes the IR only,
 which keeps it backend-ready.
 
-**To add an element type:** write one `src/elements/<name>.ts` exporting an
-`ElementDef`, then add one `register()` line in `src/elements/index.ts`. No
-edits to the parser, resolver, or renderer cores are needed — `column` is the
-worked example.
+**Two ways to add an element type.** They take the same `ElementDef` and differ in who
+owns it:
+
+- **A built-in element** is part of ArchLang and needs a pull request to this
+  repository: write one `src/elements/<name>.ts` exporting an `ElementDef` and
+  add it to `BUILTIN_DEFS` in `src/elements/defs.ts`
+  (`.claude/commands/new-element.md` lists every other place a built-in kind
+  is registered). No edits to the parser, resolver, or renderer cores are
+  needed; `column` is the worked example.
+- **A third-party element** needs no fork: pass its `ElementDef` to one call,
+  `compile(src, { plugins: [def] })` (and `describe()` and `lint()` the same
+  way; `lint()` without it returns nothing for a plan it cannot resolve),
+  importing only from `@chanmeng666/archlang`. It lasts that call:
+  `registerElement` only checks a definition, and a call without `plugins`
+  does not know its keyword. The CLI, MCP servers and playground load no
+  plugin. `tools/extend-without-fork/` in the repository is a complete example,
+  and [Packages built on ArchLang](../docs-site/extend.md) walks through it.
 
 **`resolve` — reading a value.** `resolve(node, ctx)` is handed a `ResolveCtx`.
 `ctx.evaluate(e)` evaluates an expression against the bindings in scope (a

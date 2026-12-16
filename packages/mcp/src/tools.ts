@@ -49,6 +49,7 @@ import * as coreNamespace from "@chanmeng666/archlang";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
+import { jsonBytesOver } from "./json-bytes.js";
 import {
   compilePngSentence,
   fitPngWidth,
@@ -562,10 +563,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       ),
     accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
     overlay: z
-      .enum(["circulation", "headroom"])
+      .enum(["circulation", "headroom", "woflv"])
       .optional()
       .describe(
-        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks) or `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`). The drawing shows it; `txt` and `json` do not.",
+        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a separate WoFlV AREAS table at the end of each storey's table row: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts of it, with the totals, a figure withheld with its reason where it is not known). The drawing shows it; `txt` and `json` do not.",
       ),
     level: z
       .number()
@@ -630,7 +631,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
         ...(a.accessible ? { accessible: true } : {}),
-        ...(a.overlay === "circulation" || a.overlay === "headroom" ? { overlays: [a.overlay] } : {}),
+        ...(a.overlay === "circulation" || a.overlay === "headroom" || a.overlay === "woflv"
+          ? { overlays: [a.overlay] }
+          : {}),
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);
@@ -1328,13 +1331,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         diagnostics: toJson(source, diagnostics),
       };
       // The tree is compact JSON, and its bytes are counted here: a source at the input cap can nest deep
-      // enough that its tree is far larger than itself.
-      const tree = fields.ast === undefined ? 0 : new TextEncoder().encode(JSON.stringify(fields.ast)).length;
-      if (tree > AST_RESPONSE_CAP_BYTES)
+      // enough that its tree is far larger than itself. The count stops past the cap, never serializing
+      // an over-cap tree, so the refusal cannot say by how much.
+      if (fields.ast !== undefined && jsonBytesOver(fields.ast, AST_RESPONSE_CAP_BYTES))
         return failed(
           "source",
           {
-            error: `the syntax tree is ${tree} bytes, over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
+            error: `the syntax tree is over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
             diagnostics: fields.diagnostics,
           },
           true,

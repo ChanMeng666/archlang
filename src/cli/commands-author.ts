@@ -16,7 +16,7 @@ import {
   applyFixes,
   explainUnfixed,
   rankFixes,
-  reroll,
+  rerollChecked,
   suggestTopology,
   astToJson,
   completion,
@@ -546,10 +546,10 @@ function compiledPages(source: string, world: ReturnType<typeof makeNodeWorld>):
  * per-suggestion proof, never a substitute for it. Never rewrites silently
  * (ADR 0005): with no `--write`, this only prints what it found.
  *
- * JSON shape is `{ ok, wrote, target, applied, skipped }` for `--write` (the
+ * JSON shape is `{ ok, wrote, target, applied, skipped, complete }` for `--write` (the
  * `wrote`/`target` names match `arch fix`'s; `applied`/`skipped` are COUNTS
  * here, not arrays — a reroll suggestion has no diagnostic code to report per
- * item), and `{ ok, suggestions }` without it (see `docs/cli-reference.md`).
+ * item), and `{ ok, suggestions, complete }` without it (`complete` is `rerollChecked()`'s: `false` when the work budget ran out first) (see `docs/cli-reference.md`).
  * Unlike `arch fix`, this has no `--dry-run` or `--backup`: every suggestion
  * is already proven byte-for-byte equivalent before it is offered, so there
  * is no partial/uncertain result worth previewing, and a failed re-verify
@@ -563,7 +563,9 @@ export function cmdReroll(args: Args, io: CliIo): number {
     // be proven (the proof obligation resolves the same modules `compile`
     // would).
     const world = makeNodeWorld(baseDirOf(io, input));
-    const suggestions = reroll(source, { world });
+    const { suggestions, complete } = rerollChecked(source, { world });
+    const budgetNote = () =>
+      io.stderr.write("  ⚠ reroll stopped at its work budget: later candidates were not tried (complete: false)\n");
 
     if (args.write && input !== "-") {
       const fixes: FixSuggestion[] = suggestions.map((s) => ({
@@ -598,10 +600,12 @@ export function cmdReroll(args: Args, io: CliIo): number {
           target: resolvePath(input),
           applied: verified ? report.applied.length : 0,
           skipped: report.skipped.length,
+          complete,
           source_hash: read.hash,
           ...(wrote ? { written_hash: sha256Hex(report.output) } : {}),
         });
       } else if (!args.quiet) {
+        if (!complete) budgetNote();
         if (!verified) io.stderr.write("  ⚠ combined result failed re-verification — nothing written\n");
         else if (!wrote) io.stdout.write(`${input}: no reroll suggestions\n`);
         else
@@ -613,8 +617,9 @@ export function cmdReroll(args: Args, io: CliIo): number {
     }
 
     if (args.json) {
-      emitJson(io, { ok: true, suggestions, source_hash: read.hash });
+      emitJson(io, { ok: true, suggestions, complete, source_hash: read.hash });
     } else if (!args.quiet) {
+      if (!complete) budgetNote();
       if (suggestions.length === 0) io.stdout.write("no reroll suggestions\n");
       for (const s of suggestions) {
         io.stdout.write(

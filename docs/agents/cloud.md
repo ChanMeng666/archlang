@@ -3,8 +3,8 @@
 A Claude Code cloud session (a Claude Projects thread or claude.ai/code) works on a fresh Linux VM
 cloned from GitHub. It reads `AGENTS.md`, `.claude/rules/`, skills and agents like a local session,
 but several local guardrails do not come with it. This page lists what is missing and the rules
-that replace it. A thread on the owner's machine (Remote Control) is a local session: none of
-this applies to it.
+that replace it. A thread on the owner's machine (Remote Control, or the project's **+** → Work
+locally) is a local session: none of this applies to it.
 
 ## What a cloud thread lacks
 
@@ -33,7 +33,8 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions,
   approving a pending deployment.
 - Pushing `main`, force-pushing, rewriting history, deleting a branch the thread did not create.
-- An iron law (`iron-laws.md`), raising a size budget, regenerating the dataset canary.
+- An iron law (`iron-laws.md`), raising any budget, size or file cap or baseline (the `spec.llm.md`
+  cap included), regenerating the dataset canary.
 
 ## The local gate without the hook
 
@@ -83,12 +84,48 @@ required checks) and the proxy. Everything else below is a rule the thread keeps
   be switched off by hand for every release; and the one open window (release PR merged, tag not
   yet pushed) is closed by the cloud never merging a release PR.
 
+## The project: coordinator and threads
+
+How the coordinator runs the project (its own practice, not an owner ruling). Product behaviour is as
+the Projects docs describe it at the time of writing; the UI labels may move.
+
+- The project's chat is the coordinator: it dispatches, tracks and records, and writes no code.
+  Each piece of work is a thread, its own cloud session with its own context, branch and PR; the
+  Overview pane lists threads by state. One card = one thread = one branch = one PR; follow-ups on
+  the same card go back to that thread.
+- Project instructions (Project settings > General) are read by threads started after the edit.
+  Project memory (Project settings > Memory) holds durable facts, never PR state: the live state is
+  the product-roadmap `handoff.md`.
+- Before a delegated decision, quote the owner rulings already on the card, `rulings.md` and the
+  PR's comments; a delegated decision never contradicts one.
+- If PR auto-fix is on for a thread's PR, the thread wakes on a red CI or a review comment and
+  pushes a fix. Turn it off for that PR (the docs put it in the PR's ⋯ menu in the thread's Changes
+  card) or tell the thread to stop watching *before* posting `reviewed <sha>`, since that comment
+  itself can wake the thread. After the pin the thread pushes nothing except `sync:main` as
+  § Merging says (then a fresh pin); a red CI is reported to the coordinator, not fixed silently.
+- Resolve a thread once its PR merges or closes (thread menu → Resolve).
+
+## Working alongside a local session
+
+- The owner's machine is a second lane, not a mirror: a local session has the hooks, deny rules,
+  `.mcp.json` and the owner's personal memory, and runs the train, releases, Chrome work and the
+  private lab pushes.
+- A local session reaches the project in three ways: the owner types `/send-to-project` in it to
+  post one message to the coordinator (a Claude Code command, not in the Projects docs; it needs
+  Remote Control); the Projects docs' "Continue in project" for a connected session; or it pushes a
+  branch and names it in the project chat (always works). The
+  project reaches the local side through GitHub: PRs, their comments and `handoff.md`.
+- The lane table in `handoff.md` says which files each lane owns; a lane stays out of another
+  lane's files. A cross-lane change that happens anyway: whichever merges first stands and the other
+  syncs (owner ruling RM-D194). Only one train runs at a time across all sessions.
+
 ## Usage
 
 Cloud work counts against the plan's model usage. These limits are owner rulings (product-roadmap
 `rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
-- At most 3 threads at once unless the owner says otherwise; one thread per card.
+- At most 3 threads at once unless the owner says otherwise; one thread per card. The local machine
+  runs at most two executors besides (RM-D194).
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only this repo to the project. Every attached repo's `CLAUDE.md`, rules, skills and agents

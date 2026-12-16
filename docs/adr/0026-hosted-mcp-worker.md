@@ -66,9 +66,9 @@ protocol implementation to keep in step with the SDK.
 "ui://archlang/viewer"` (and the deprecated flat key `ui/resourceUri`, as the SDK helper
 `registerAppTool` writes it). The resource is one HTML page, `text/html;profile=mcp-app`, built
 at build time with `@modelcontextprotocol/ext-apps` against the MCP Apps specification dated
-2026-01-26: the drawing with pan and zoom, and the plan's lint findings (the viewer calls the
-server's own `lint` tool when the host lets an app call tools, and otherwise lists the compile
-diagnostics). The tool result's `content` is unchanged, so every host without MCP Apps gets the
+2026-01-26: the drawing with pan and zoom, and the plan's lint findings (the viewer fetches lint only for a
+result paired with its call's source, and only when the host lets an app call tools; a `plan_json`
+call or an unpaired result lists the compile diagnostics only). The tool result's `content` is unchanged, so every host without MCP Apps gets the
 same JSON text as before: that is the text fallback the specification requires.
 
 - **Version: ext-apps 2.x on a v1 SDK server** (first written for 1.7.5). 2.x moved to the

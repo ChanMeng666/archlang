@@ -891,6 +891,37 @@ describe("compile tool", () => {
     }
   }, 30000);
 
+  it("overlay:'woflv' draws the WoFlV AREAS table, as the CLI's --overlay woflv (RM9.160)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const plain = await call(client, "compile", { source: LOFT });
+    const table = await call(client, "compile", { source: LOFT, overlay: "woflv" });
+    expect(table.ok).toBe(true);
+    expect(table.output).not.toBe(plain.output);
+    expect(table.output as string).toContain("WoFlV AREAS");
+    expect(table.output as string).toContain("A-AREA-WOFL");
+    expect(plain.output as string).not.toContain("WoFlV AREAS");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-woflv-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "woflv", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(table.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it("a multi-storey plan renders every storey in `pages[]` in the chosen format", async () => {
     // The `pages[]`/`level` contract is pinned in server.test.ts for SVG; this covers
     // the interaction the shim adds — `format` applies to every page, not just `output`.
@@ -1402,13 +1433,11 @@ describe("source_hash", () => {
           ["--import", "tsx", join(REPO, "src", "cli.ts"), "fmt", file, "--json"],
           { cwd: REPO, encoding: "utf8" },
         );
-        // `fmt --json` reports `source_hash` for any file, a file it refuses included (EH1.18's
-        // parity contract, kept by AF6). The BOM variant does not parse (a leading U+FEFF is
-        // `E_PARSE`), so fmt refuses it: exit 2, `ok: false`, `parsed: false`, the hash still there.
+        // `fmt --json` reports `source_hash` for any file (EH1.18's parity contract, kept by AF6).
+        // The BOM variant parses too: the lexer reads past a leading U+FEFF (RM9.168).
         const j = JSON.parse(cli.stdout) as { ok: boolean; parsed: boolean; source_hash: string };
-        const refused = name === "bom";
-        expect(cli.status, `${name}: ${cli.stderr}`).toBe(refused ? 2 : 0);
-        expect([j.ok, j.parsed], name).toEqual(refused ? [false, false] : [true, true]);
+        expect(cli.status, `${name}: ${cli.stderr}`).toBe(0);
+        expect([j.ok, j.parsed], name).toEqual([true, true]);
         const cliHash = j.source_hash;
         expect(cliHash, name).toBe(createHash("sha256").update(bytes).digest("hex"));
         // What a host sends is the file's text: its bytes decoded as UTF-8, a BOM kept as U+FEFF.
@@ -1639,8 +1668,9 @@ describe("reroll tool (AF25)", () => {
         { cwd: REPO, encoding: "utf8" },
       );
       expect(cli.status, cli.stderr).toBe(0);
-      // The CLI's report does not say whether the budget ran out (card AF25); the tool does, and every other key matches.
-      expect(out).toEqual({ ...JSON.parse(cli.stdout), complete: true });
+      // Every key matches the CLI's report, `complete` included: both come from the core's `rerollChecked`.
+      expect(out).toEqual(JSON.parse(cli.stdout));
+      expect(out.complete).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

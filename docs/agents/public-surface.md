@@ -419,7 +419,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test` |
-| `formatDiagnostic` | value | `src/cli`, `test` |
+| `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
@@ -993,7 +993,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | `TransformCtx` | type | `test` |
 | `createRegistry` | value | `test` |
 | `registerBackend` | value | none |
-| `registerElement` | value | `test` |
+| `registerElement` | value | `test`, `tools` |
 | `registerHatch` | value | none |
 | `registerTheme` | value | `test` |
 
@@ -1013,8 +1013,8 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | `RerollOptions` | type | none |
 | `RerollResult` | type | none |
 | `RerollSuggestion` | type | none |
-| `reroll` | value | `editors`, `packages/mcp`, `src/cli`, `test` |
-| `rerollChecked` | value | `packages/mcp`, `test` |
+| `reroll` | value | `editors`, `packages/mcp`, `test` |
+| `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/sanitize.ts`
 

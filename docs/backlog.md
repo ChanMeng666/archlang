@@ -60,6 +60,7 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
 | Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
+| Agent authoring and extensions (`AF*` cards) | [Scenarios](plans/product-roadmap/design/agent-design.md) and [order](plans/product-roadmap/v3.md#agent-design) | Checking original requirements, preserving selected edits, reporting extension losses and helping independent authors reuse components. |
 
 ---
 
@@ -2310,24 +2311,7 @@ get a second sentence for after HX.1; the pinned manifests do not). Four surface
 This entry changes none of those files; step (a) is its own card.
 
 - HX.5 · The spec both MCP servers serve tells the reader to run the CLI or npx from a shell — done by #1406 → archived (lab)
-
-### HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — `todo`
-
-**Lane.** Local core lane: the owner handed it over on 2026-12-15, because it changes `src/error-catalog-fixes.ts` and `test/llm-spec-drift.test.ts`.
-
-**Observed.** #1406 (HX.5) removed every shell and npx direction from the spec both MCP servers serve, and
-recorded the rest of `llms-full.txt` as out of scope: the workflow section's "Install the CLI globally
-with npm" setup and its `bash` fences, the CLI reference's `npx -y` line (`llms-full.txt:750`), the
-`E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` fixes (`:964`, `:1017`), and its header's "Run `npm run gen:llms`".
-The hosted server serves this file as `archlang://context`, so the directory reviewer's rule (describe the
-MCP tools, never tell the assistant to run npx or the CLI) reaches it as it reached the spec.
-
-**To do.** Decide per passage whether the MCP-served context drops it, words it neutrally ("the CLI", "the
-stdio MCP server"), or keeps it outside what the servers serve. Change the generator templates
-(`npm run gen:llms`, the error catalogue's fix text), never the output. Widen the guard in
-`test/llm-spec-drift.test.ts` to npm code spans and console/zsh fences if the context is covered. The error
-fix text also reaches the CLI, where a shell is the right advice: keep that wording there. Gate:
-`check:quick` and the PR's CI. **Size:** S.
+- HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — done by #1646 → archived (lab)
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 

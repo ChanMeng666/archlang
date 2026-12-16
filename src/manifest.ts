@@ -1058,15 +1058,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)",
+      "suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)",
     examples: [
       {
         cmd: "archlang reroll plan.arch --json",
-        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }",
+        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }, plus `complete`",
       },
       {
         cmd: "archlang reroll plan.arch --write --json",
-        note: "splice in every proven loop; { ok, wrote, target, applied, skipped } (wrote/target as in `archlang fix`)",
+        note: "splice in every proven loop; { ok, wrote, target, applied, skipped, complete } (wrote/target as in `archlang fix`)",
       },
     ],
   },
