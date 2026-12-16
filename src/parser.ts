@@ -390,6 +390,7 @@ class Parser {
       failNear: (msg, near, t, span) => this.fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
       diag: (d) => this.report(d),
+      isLanguageWord: (word) => this.isLanguageWord(word),
       report: (code, message, span) => this.report({ severity: "error", message, code, span }),
     };
   }
