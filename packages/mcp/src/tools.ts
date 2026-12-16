@@ -151,6 +151,8 @@ export interface ToolOptions {
   pngUnavailable?: boolean;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
+  /** Rewords an `explain` entry for this host (the hosted Worker words its shell fixes without `npx`). */
+  explainEntry?: <E extends { code?: string; fix?: string }>(entry: E) => E;
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,7 +1130,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     guarded(async ({ code }) => {
       const upper = code.toUpperCase();
       const entry = Object.hasOwn(ERROR_CATALOG, upper) ? ERROR_CATALOG[upper] : undefined;
-      return entry ? json({ ok: true, code: upper, entry }) : failed("arguments", { code: echoName(upper) });
+      return entry
+        ? json({ ok: true, code: upper, entry: opts.explainEntry ? opts.explainEntry(entry) : entry })
+        : failed("arguments", { code: echoName(upper) });
     }),
   );
 

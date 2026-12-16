@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
+import { HOSTED_REFUSAL_FIXES } from "../../mcp/src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { connect } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
@@ -310,7 +311,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
         code: "E_INPUT_TOO_LARGE",
         severity: "error",
         message: `source is ${SOURCE_CAP_BYTES + 1} bytes; this host accepts at most ${SOURCE_CAP_BYTES}`,
-        fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted,
       },
     ]);
   });
@@ -450,7 +451,7 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
         code: "E_RATE_LIMITED",
         severity: "error",
         message: `too many /mcp requests from this address: this host answers at most ${MCP_PER_PERIOD} every ${RATE_PERIOD_SECONDS} s`,
-        fix: ERROR_CATALOG.E_RATE_LIMITED!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
       },
     ]);
   });
@@ -924,5 +925,59 @@ describe("configuration laws", () => {
       RATE_SVG: { limit: SVG_PER_PERIOD, period: RATE_PERIOD_SECONDS },
       RATE_CHECK: { limit: CHECK_PER_PERIOD, period: RATE_PERIOD_SECONDS },
     });
+  });
+});
+
+describe("the hosted wording of the shell fixes: no npx where there is no shell", () => {
+  const NPX = /\bnpx\b/;
+  const TOO_LARGE = HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted;
+  const RATE = HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted;
+
+  it("a refusal for size carries the hosted fix, in a tool result and in a 413", async () => {
+    const res = await rpc("tools/call", { name: "compile", arguments: { source: "x".repeat(SOURCE_CAP_BYTES + 1) } });
+    const fix = toolText(res).diagnostics[0].fix as string;
+    expect(fix).toBe(TOO_LARGE);
+    expect(fix).not.toMatch(NPX);
+    const big = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "compile", arguments: { source: "\u0001".repeat(BODY_CAP_BYTES / 5) } },
+    });
+    expect(big.status).toBe(413);
+    const msg = (await big.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(TOO_LARGE);
+  });
+
+  it("a refusal for rate carries the hosted fix on /mcp and /svg/", async () => {
+    const mcp = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, worker, {
+      RATE_MCP: exhausted,
+    });
+    const msg = (await mcp.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(RATE);
+    const svg = await worker.fetch(
+      new Request(`${ORIGIN}/svg/${encodePlanHash(TINY)}`),
+      { RATE_SVG: exhausted } as never,
+      ctx,
+    );
+    expect(svg.status).toBe(429);
+    const out = (await svg.json()) as Record<string, any>;
+    expect(out.diagnostics[0].fix).toBe(RATE);
+    expect(JSON.stringify(msg) + JSON.stringify(out)).not.toMatch(NPX);
+  });
+
+  it("explain words the two refusals for the hosted surface and returns every other entry as catalogued", async () => {
+    for (const [code, row] of Object.entries(HOSTED_REFUSAL_FIXES)) {
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry).toEqual({ ...ERROR_CATALOG[code], fix: row.hosted });
+      expect(JSON.stringify(out)).not.toMatch(NPX);
+    }
+    // Every catalogue code: no `npx` in what the hosted surface returns, and only the table's rows differ.
+    for (const code of Object.keys(ERROR_CATALOG)) {
+      if (Object.hasOwn(HOSTED_REFUSAL_FIXES, code)) continue;
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry, code).toEqual(ERROR_CATALOG[code]);
+      expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
+    }
   });
 });
