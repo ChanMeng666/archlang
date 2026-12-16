@@ -17,7 +17,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云（已停） | 云端 thread | 云 A 最后一张是 EMB.9，云 C 最后是 RM9.18，HX.6 由本地接手；AF38 → AF34（等 AF18、AF32、AF33）→ EMB.3（等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者）与 AF32 → AF33 暂无人领，要重开云车道再派 | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | 云 M：RM9.160 → RM9.159 → RM9.162；云 D：AF38；之后 AF32 → AF33（等 AF29）→ AF34，EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
@@ -69,7 +69,7 @@
 
 - 下一次发布的决定（每次一决）；Dependabot 20 条开发依赖告警（vitest/vite 要升大版本，归所有者）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
-- 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）；在本地会话输入 `/send-to-project` 建 Claude Project（云端规则以 `docs/agents/cloud.md` 为准）。
+- 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
 
 ## 5. 怎样合并
