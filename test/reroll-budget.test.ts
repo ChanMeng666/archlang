@@ -177,7 +177,12 @@ describe("reroll()'s budget is charged before the work", () => {
   });
 
   it("a plan with an error offers nothing and is complete, without throwing", () => {
-    expect(rerollChecked(`plan "x" { room at (0,0) size 1x }`)).toEqual({ suggestions: [], complete: true });
+    const bad = `plan "x" { room at (0,0) size 1x }`;
+    const errors = compile(bad, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errors.length).toBeGreaterThan(0);
+    // The errors of the one compile it made, as `compile()` reports them, so a caller need not compile again.
+    expect(rerollChecked(bad)).toEqual({ suggestions: [], complete: true, diagnostics: errors });
+    expect(rerollChecked(ROW)).not.toHaveProperty("diagnostics");
   });
 
   it("a 64 KiB plan of three-window runs stops after at most two proofs", () => {

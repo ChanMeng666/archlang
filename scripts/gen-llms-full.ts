@@ -35,6 +35,7 @@ import type { CatalogEntry } from "../src/error-catalog.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import type { Manifest, ManifestCommand, ManifestFlag } from "../src/manifest.js";
 import { buildManifest, CLI_NAME } from "../src/manifest.js";
+import { HOSTED_REFUSAL_FIXES } from "../packages/mcp-worker/src/hosted-fixes.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -267,8 +268,8 @@ export function wordHostedSkill(markdown: string): string {
  */
 export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string }>> = {
   E_INPUT_TOO_LARGE: {
-    cli: "Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.",
-    served: "Compile it where there is no cap, with the CLI or the stdio MCP server, or send a smaller plan.",
+    cli: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.cli,
+    served: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted,
   },
   E_PNG_DEPENDENCY: {
     cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
@@ -276,8 +277,8 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
       "Render to SVG or DXF (zero-dependency), or render PNG or PDF where the optional renderer `@resvg/resvg-js` is installed (the CLI's `--install` fetches it).",
   },
   E_RATE_LIMITED: {
-    cli: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
-    served: "Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.",
+    cli: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.cli,
+    served: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
   },
   W_CJK_FONT_MISSING: {
     cli: "Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.",

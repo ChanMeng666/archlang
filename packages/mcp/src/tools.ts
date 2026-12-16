@@ -37,7 +37,7 @@ import {
   renderAscii,
   renderPng,
   repair,
-  reroll,
+  type RerollSuggestion,
   resolvePlan,
   type Scene,
   suggestTopology,
@@ -75,6 +75,8 @@ export const PNG_NEEDS_NEWER_CORE =
   "png needs an @chanmeng666/archlang that exports PNG_PREVIEW_WIDTH and isOptionalDepError; the installed core predates them: upgrade it";
 export const PARSE_NEEDS_NEWER_CORE =
   "fmt and ast need an @chanmeng666/archlang that exports parse and formatChecked; the installed core predates them: upgrade it";
+export const REROLL_NEEDS_NEWER_CORE =
+  "reroll needs an @chanmeng666/archlang that exports rerollChecked; the installed core predates it: upgrade it";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
@@ -93,9 +95,13 @@ type ParseFn = typeof coreNamespace extends { parse: infer F }
 type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
   ? F
   : (source: string) => { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
+/**
+ * The core's `rerollChecked` (card AF25), `undefined` on a core older than it: `reroll` then says so
+ * as data. Its `diagnostics` carry a broken plan's errors from the one compile it makes.
+ */
 type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
   ? F
-  : (source: string) => { suggestions: ReturnType<typeof reroll>; complete: boolean };
+  : (source: string) => { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] };
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
 const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
 const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
@@ -156,6 +162,8 @@ export interface ToolOptions {
   pngUnavailable?: boolean;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
+  /** Rewords an `explain` entry for this host (the hosted Worker words its shell fixes without `npx`). */
+  explainEntry?: <E extends { code?: string; fix?: string }>(entry: E) => E;
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,7 +1132,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Explain a diagnostic code",
       annotations: { ...TOOL_ANNOTATIONS, title: "Explain a diagnostic code" },
       description:
-        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the `explain --json` of the CLI. The code is matched case-insensitively. " +
+        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the shape of the CLI's `explain --json`. The code is matched case-insensitively. " +
         "Use it for a code's cause, an example that raises it and the corrected example; a diagnostic already carries the fix sentence, and the `fix` tool applies the machine-applicable fixes. " +
         'Example: { "code": "E_ROOM_SIZE" }. ' +
         'An unknown code is `ok:false` with `error_kind` "arguments" and the code as given, upper-cased (a long one cut short). The same call returns the same result.',
@@ -1133,7 +1141,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     guarded(async ({ code }) => {
       const upper = code.toUpperCase();
       const entry = Object.hasOwn(ERROR_CATALOG, upper) ? ERROR_CATALOG[upper] : undefined;
-      return entry ? json({ ok: true, code: upper, entry }) : failed("arguments", { code: echoName(upper) });
+      return entry
+        ? json({ ok: true, code: upper, entry: opts.explainEntry ? opts.explainEntry(entry) : entry })
+        : failed("arguments", { code: echoName(upper) });
     }),
   );
 
@@ -1264,24 +1274,21 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Offer loops for repeated statements",
       annotations: { ...TOOL_ANNOTATIONS, title: "Offer loops for repeated statements" },
       description:
-        "Find runs of three or more consecutive statements that differ only by a constant step in their numbers (three windows 3000 mm apart, a row of equal rooms) and offer, for each, a `for` loop proven to draw the same plan, as `archlang reroll --json` does; nothing is applied. A run is skipped when its statements carry an `id=`, differ in a label or other text, or hold a comment, and a loop whose proof fails is not offered. Each suggestion is { span: { start, end }, replacement, count, loopVar, tokensBefore, tokensAfter }: replace `source` from `span.start` to `span.end` (string indices, UTF-16 code units, as JavaScript counts them) with `replacement`; `count` is how many statements it replaces and `tokensBefore`/`tokensAfter` the token counts before and after. Every span indexes the original `source`, so apply several from the last to the first; each is proven on its own, so `compile` the result. " +
+        "Find runs of three or more consecutive statements that differ only by a constant step in their numbers (three windows 3000 mm apart, a row of equal rooms) and offer, for each, a `for` loop proven to draw the same plan, as `archlang reroll --json` does; nothing is applied. A run is skipped when its statements carry an `id=`, differ in a label or other text, or hold a comment, and a loop whose proof fails is not offered. Each suggestion is { span: { start, end }, replacement, count, loopVar, tokensBefore, tokensAfter }: replace `source` from `span.start` to `span.end` (string indices, UTF-16 code units, as JavaScript counts them) with `replacement`; `count` is how many statements it replaces and `tokensBefore`/`tokensAfter` the token counts before and after. Every span indexes the original `source`, and the list does not follow the source (the plan body's runs come before those inside component bodies): to apply several, sort them by `span.start`, highest first, and apply them in that order; each is proven on its own, so `compile` the result. " +
         "Use it to shorten a plan once it compiles; `fix` applies diagnostic fixes, and `compile` confirms the edited plan. " +
         'Example: { "source": "plan \\"Row\\" {\\n  room at (0,0) size 3000x3000\\n  room at (3000,0) size 3000x3000\\n  room at (6000,0) size 3000x3000\\n}" }. ' +
-        'Returns { ok, complete, suggestions }. `complete:false` means the step budget (a count of evaluation steps, never a time) ran out before every candidate was tried: `suggestions` holds those proven before it did, in source order, and they stand, but the rest were never tried, so an empty list then does not mean nothing can be rolled. With `complete:true`, `ok:true` and an empty list mean no run this tool can prove equivalent. A plan with error diagnostics is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear: nothing is offered against a broken plan. Nothing here reads files, so a plan that uses `import` does not compile (`E_IMPORT_NOT_FOUND`). The same call returns the same result.',
+        'Returns { ok, complete, suggestions }. `complete:false` means the step budget (a count of evaluation steps, never a time) ran out before every candidate was tried: `suggestions` holds those proven before it did, and they stand, but the rest were never tried (the plan body is tried first, so runs inside component bodies are the first left untried), so an empty list then does not mean nothing can be rolled. With `complete:true`, `ok:true` and an empty list mean no run this tool can prove equivalent. A plan with error diagnostics is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear: nothing is offered against a broken plan. Nothing here reads files, so a plan that uses `import` does not compile (`E_IMPORT_NOT_FOUND`). A core without `rerollChecked` answers `ok:false` with `error_kind` "environment". The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
-      // `reroll()` offers nothing on a plan with any error diagnostic: say why, as data.
-      const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
-      if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
-      // `rerollChecked` says whether its budget ran out; a core older than it offers only `reroll`, whose
-      // result then carries no `complete`.
-      const checked = rerollCheckedFn?.(source);
-      return json(
-        checked
-          ? { ok: true, complete: checked.complete, suggestions: checked.suggestions }
-          : { ok: true, suggestions: reroll(source) },
-      );
+      if (!rerollCheckedFn) return failed("environment", { error: REROLL_NEEDS_NEWER_CORE, suggestions: [] });
+      // One compile, inside the core's budget: a plan with any error diagnostic comes back with them,
+      // and nothing is offered against it; say why, as data.
+      const checked: { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] } =
+        rerollCheckedFn(source);
+      if (checked.diagnostics?.length)
+        return failed("source", { suggestions: [], diagnostics: toJson(source, checked.diagnostics) });
+      return json({ ok: true, complete: checked.complete, suggestions: checked.suggestions });
     }),
   );
   server.registerTool(

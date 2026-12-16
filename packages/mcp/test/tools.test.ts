@@ -1694,6 +1694,27 @@ describe("reroll tool (AF25)", () => {
     expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
   });
 
+  it("a plan past the core's budget is complete:false, as the core says", async () => {
+    // The 64 KiB plan of three-window runs `test/reroll-budget.test.ts` runs out the budget on.
+    const lines: string[] = [];
+    let len = 0;
+    for (let k = 0; len < 64 * 1024; k++) {
+      const row = Math.floor(k / 8);
+      const x0 = (k % 8) * 4000;
+      const y = row * 2000;
+      const g: string[] = [];
+      if (k % 8 === 0) g.push(`  wall id=w${row} exterior thickness 200 { (0,${y}) (32000,${y}) }`);
+      for (let i = 0; i < 3; i++) g.push(`  window at (${x0 + 500 + i * 1000},${y}) width 600 wall w${row}`);
+      g.push(`  window id=s${k} at (${x0 + 3500},${y}) width 600 wall w${row}`);
+      for (const l of g) len += l.length + 1;
+      lines.push(...g);
+    }
+    const src = `plan "Windows" {\n  units mm\n${lines.join("\n")}\n}\n`;
+    const out = await call(await connect(), "reroll", { source: src });
+    expect(out).toMatchObject({ ok: true, complete: false });
+    expect((out.suggestions as unknown[]).length).toBeLessThanOrEqual(2);
+  }, 120000);
+
   it("the example in its description rolls three rooms into one loop", async () => {
     const client = await connect();
     const example = /Example: (\{.*?\})\. /.exec(
@@ -1704,6 +1725,9 @@ describe("reroll tool (AF25)", () => {
     expect(out).toMatchObject({ ok: true, complete: true, suggestions: [{ count: 3 }] });
     const description = (await client.listTools()).tools.find((t) => t.name === "reroll")?.description ?? "";
     expect(description, "says what complete:false means").toMatch(/complete:false.*budget.*ran out/);
+    // The list puts the plan body's runs before component bodies', so it is not in source order.
+    expect(description, "says how to order several").toMatch(/sort them by `span\.start`, highest first/);
+    expect(description).not.toMatch(/in source order/);
   }, 30000);
 });
 

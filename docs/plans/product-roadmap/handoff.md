@@ -17,11 +17,11 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | 暂停：RM9.160（#1652）、AF38（#1653）已合并。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | AF43 合并后云 M 取 AF45 → AF44 第 1、2 步（RM-D259）。暂停：RM9.160（#1652）、AF38（#1653）已合并。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`reroll` 步数对齐耗时）→ 合 #1615（RM-D256）→ 余下新卡 RM9.148–RM9.177（RM9.160 已由云 M 合并）按依赖；RM9.76、RM9.77、RM9.146 的实现（spec 文字随各自实现 PR，受 spec 余量限制）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`reroll` 步数对齐耗时）→ 合 #1615（RM-D256）→ AF43（RM-D259）→ 余下新卡 RM9.148–RM9.177（RM9.160 已由云 M 合并）按依赖；RM9.76、RM9.77、RM9.146 的实现（spec 文字随各自实现 PR，受 spec 余量限制）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.164、RM9.165、RM9.166；合并即部署托管 worker。
 
