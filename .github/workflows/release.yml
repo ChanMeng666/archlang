@@ -528,6 +528,8 @@ jobs:
       contents: write # send deploy-main repository_dispatch; deploy.yml independently authorizes main + CI
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token goes to `gh` via GH_TOKEN only, never into .git/config
 
       - name: Wait for the core on npm, then dispatch deploy.yml on main when main's CI is green
         env:
