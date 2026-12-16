@@ -1033,3 +1033,16 @@ RM-D246–RM-D249、RM-D251、RM-D252 由所有者裁定；RM-D250、RM-D253–R
 | <a id="rm-d269"></a>RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 上限 68→69 | **守卫上限 68 改 69**（所有者对 #1666 的一次批准；以后再放宽仍每个 PR 各问）。 |
 | <a id="rm-d270"></a>RM-D270 | AF25 `reroll` 工具在带错误的方案上的回答与 CLI 不同 | 批准 MCP 例外，另开卡改 CLI | **批准 AF25 "新工具行为与 CLI 不同"一条的例外：** MCP `reroll` 对有错误的方案答 `ok:false`、`error_kind` "source"；CLI `reroll --json` 仍答 `ok:true` 与 `[]`，另开卡（RM9.179）对齐。 |
 | <a id="rm-d271"></a>RM-D271 | 本轮收口：剩余卡片怎么办 | 继续实施当前正在执行的同一批次开发任务直到结束，然后将剩余任务卡片留到下一阶段开发再进行 | **本轮只做完在途批次（#1683、#1685），余卡留到下一阶段**，顺序见 `handoff.md` §2。 |
+
+### 6.100 Claude 插件目录重交（RM-D272–RM-D277，2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。RM-D272 执行了 RM-D154 的后备方案。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d272"></a>RM-D272 | 申诉 CASE-E4AEBBE0 在插件页上没有任何记录，9 天无回复；是否不等到约 12-22 | 现在撤回并重交 (Recommended) | **现在撤回并重交。** 撤回会关闭申诉；重交同一仓库与路径会重新打开同一个提交（id 不变）。 |
+| <a id="rm-d273"></a>RM-D273 | 从 `main` 重交时校验报 "Repository too large to download"（上限压缩 50 MiB；`main` 的归档约 59 MB）；插件从哪里提交 | archlang 里建孤儿分支 (Recommended) | **从 archlang 仓库的孤儿分支 `claude-plugin` 提交**，分支只含 `plugins/archlang/`，路径不变。不新建公开仓库。 |
+| <a id="rm-d274"></a>RM-D274 | 提交表"数据处理"一步的保留期 | Longer (Recommended) | **保留期答 Longer**（托管 `/svg/` 的边缘缓存最长保留一年）；个人数据、发往声明连接器以外的服务、面向未成年人都答 No。 |
+| <a id="rm-d275"></a>RM-D275 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 授权，勾选并提交 | **四项都勾，代理提交。** 审核员若问起本地 CLI，回答交所有者定。 |
+| <a id="rm-d276"></a>RM-D276 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 点 Request publishing (Recommended) | **申请发布**；等 Anthropic 审核员。 |
+| <a id="rm-d277"></a>RM-D277 | `claude-plugin` 分支以后怎样跟上 `main` | 开 PR 把改动带回 main + 自动同步 (Recommended) | **#1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在 `plugins/archlang/` 的树变化时推到 `claude-plugin`。** 每次推送都是目录里的一个新版本，可能顶替审核中的版本：审核结束前不动 `plugins/archlang/`。 |
