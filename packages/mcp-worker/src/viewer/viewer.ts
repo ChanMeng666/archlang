@@ -20,7 +20,7 @@ import { mountViewer, type ToolResultLike } from "./page.js";
 // `{ autoResize: true }`, so it is written out.
 const app = new App(
   { name: "archlang-viewer", version: __VIEWER_VERSION__ },
-  {},
+  { availableDisplayModes: ["inline", "fullscreen"] },
   { autoResize: true, webMcpBridge: false },
 );
 const subtle = globalThis.crypto?.subtle;
@@ -32,6 +32,7 @@ const page = mountViewer(
     // The SDK's downloadFile does not check the capability; the page asks for it here, and only then calls.
     canDownload: () => app.getHostCapabilities()?.downloadFile !== undefined,
     downloadFile: (p) => app.downloadFile(p),
+    requestDisplayMode: (p) => app.requestDisplayMode(p),
   },
   {
     // Web Crypto needs a secure context; without it a `source` is never confirmed, so never offered.
@@ -39,6 +40,7 @@ const page = mountViewer(
     ...(navigator.clipboard ? { clipboard: navigator.clipboard } : {}),
     // A framed page cannot tell whether its sandbox allows downloads, so only a top-level page tries one.
     ...(isTopLevel(window) ? { saveLocal: localSaver(document) } : {}),
+    topLevel: isTopLevel(window),
   },
 );
 app.ontoolinputpartial = () => page.partialInput();
