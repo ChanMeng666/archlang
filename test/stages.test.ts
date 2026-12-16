@@ -156,6 +156,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_ROUTE_ZERO_LENGTH: "drafting",
       // RM9.74 (RM-D242): a room the opt-in headroom lines leave out; about the drawing.
       W_HEADROOM_NOT_DRAWN: "drafting",
+      // RM9.178: the room labels' relocation stopped at its cap; about the drawing, as the headroom lines.
+      W_LABEL_LIMIT: "drafting",
       W_SCALE_OVERFLOW: "drafting",
       W_DRAWING_OVERFLOW: "drafting",
     });

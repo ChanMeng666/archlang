@@ -93,7 +93,7 @@ import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
 import { CELL_FILL_READS, CELL_WALK_READS, cellsFilled, GridIndex, type GridBox } from "./geometry/grid-index.js";
-import { chargeDraw } from "./draw-meter.js";
+import { chargeDraw, LabelStopSignal } from "./draw-meter.js";
 import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
@@ -1005,8 +1005,12 @@ export function placeRouteLabels(
  * `MAX_LABEL_WORK`, `src/draw-meter.ts`; card RM9.152): the nodes and texts read to set up, each place
  * scored and its fit on the floor, each floor test, each sum's grid cells, entries and terms
  * ({@link BoxSums}), each chain or edge span read (`src/label-fit.ts`) and the gaps the chains leave.
- * `compile()` counts it; `lint()`'s own drawing stops at the cap, and its annotation rules skip the
- * storey. A count, never a time.
+ * `lint()`'s own drawing stops at the cap, and its annotation rules skip the storey. `compile()`'s
+ * relocation stops there (card RM9.178): the meter throws a `LabelStopSignal` before the read that
+ * would cross it, caught here, so every label not yet moved stays where it is drawn, its default
+ * spot, and the rest of the drawing is drawn as before. Labels take their turns in {@link plotOrder},
+ * and a group's texts move only once its turn is paid for in full, so which labels moved depends on
+ * the plan alone. A count, never a time.
  *
  * `chains`, when given, counts the `dims auto` chain spans run through a text (card SR7.74b). A
  * group marked `offChains` then also moves when a chain's line or tick runs through one of its
@@ -1023,6 +1027,22 @@ export function placeRouteLabels(
  * without them.
  */
 export function relocateLabels(
+  nodes: SceneNode[],
+  groups: readonly LabelGroup[],
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  work?: CompileWork,
+  chains?: ChainLines,
+): void {
+  try {
+    relocate(nodes, groups, ir, sizes, work, chains);
+  } catch (e) {
+    if (!(e instanceof LabelStopSignal)) throw e;
+  }
+}
+
+/** {@link relocateLabels}, unwound by a `LabelStopSignal` when `compile()`'s relocation reaches its cap. */
+function relocate(
   nodes: SceneNode[],
   groups: readonly LabelGroup[],
   ir: ResolvedPlan,
@@ -1338,6 +1358,8 @@ export function relocateLabels(
 
     const dx = best.x - anchor.x;
     const dy = best.y - anchor.y;
+    // The last charge of the turn, before the texts move: past the cap they stay where they are drawn.
+    placed.push(shiftBBox(rect0, dx, dy));
     if (dx !== 0 || dy !== 0) {
       for (const i of texts) {
         const n = nodes[i]!;
@@ -1345,7 +1367,6 @@ export function relocateLabels(
         nodes[i] = { ...n, prim: { ...n.prim, at: { x: n.prim.at.x + dx, y: n.prim.at.y + dy } } };
       }
     }
-    placed.push(shiftBBox(rect0, dx, dy));
   }
 }
 

@@ -12,9 +12,12 @@
  * filled and its pairs intersected (card RM9.130); `lint()`'s own drawing is held to the same caps
  * and skips its annotation rules past one, whether it draws the storey or the Scene memo hands it back;
  * `describe()` is not held by it. The room-label relocation (card RM9.152) is a fourth count, which
- * `compile()` counts and is never refused by and `lint()`'s own drawing is held to: the corpus spends
- * under a tenth of its cap, a held drawing stops at it, and `lint()` skips its annotation rules past it,
- * drawn or handed back alike.
+ * `lint()`'s own drawing is held to and `compile()` is never refused by: the corpus spends under a
+ * tenth of its cap, a held drawing stops at it, and `lint()` skips its annotation rules past it, drawn
+ * or handed back alike. Past it `compile()` stops relocating (card RM9.178): the labels not yet moved
+ * stay at their default spot, in plot order, a label moving only once its turn is paid in full; the plan
+ * draws with one `W_LABEL_LIMIT` a storey; a compile under the cap draws as before; and a Scene whose
+ * relocation stopped is never offered to the memo.
  */
 
 import { readFileSync } from "node:fs";
@@ -25,6 +28,7 @@ import {
   chargeDraw,
   drawStorey,
   labelSteps,
+  labelsStopped,
   MAX_JOINERY_SPLIT_WORK,
   MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_JOINERY_WORK,
@@ -821,17 +825,20 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
       hold,
     );
 
-  it("compile() counts it and is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
+  it("compile() is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
     const src = crowd(10, 10);
     const x = draw(src, 0, true).used[3]!;
     // 525,971 reads when measured: every one of the hundred labels searched.
     expect(x).toBeGreaterThan(100_000);
     expect(draw(src, MAX_LABEL_WORK - x, true).signal).toBeUndefined();
     expect(draw(src, MAX_LABEL_WORK - x + 1, true).signal).toMatchObject({ count: 3, whole: false });
-    // Not held (`compile()`'s drawing): counted the same past the cap, never refused.
+    // Not held (`compile()`'s drawing): never refused; at the cap it stops before its first read, and
+    // counts nothing it did not do.
     const free = draw(src, MAX_LABEL_WORK, false);
     expect(free.signal).toBeUndefined();
-    expect(free.used[3]).toBe(x);
+    expect(free.stops).toEqual([{ whole: false }]);
+    expect(free.used[3]).toBe(0);
+    expect(draw(src, MAX_LABEL_WORK - x, false)).toMatchObject({ stops: [], used: [0, 0, 0, x] });
     expect(refusals(src)).toEqual([]);
     // What a compile counted is noted for `reroll()`, in steps.
     expect(countAnalysisSteps(() => compile(src, { noCache: true })).steps).toBe(labelSteps(x));
@@ -865,16 +872,120 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     expect(under.diagnostics.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
   }, 120_000);
 
-  // `compile()` draws with the relocation counted, never held: 1,200 crowded rooms and the stores count
-  // 172,311,590 reads when measured, past a storey's cap, and compile through `compile()`'s own call,
-  // the steps it notes past the cap's. Were its drawing held, this storey would be refused.
-  it("compile() is never refused by it, past a storey's cap", () => {
-    const src = withStores(crowd(30, 40));
-    const { value: out, steps } = countAnalysisSteps(() => compile(src, { noCache: true }));
-    expect(steps).toBeGreaterThan(labelSteps(MAX_LABEL_WORK));
-    expect(out.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+  // The card's input (RM9.178): `compile()` relocated all of it (about 470,000,000 reads, 4 to 6 s on
+  // one machine); now it stops at a storey's cap (about 2 s), draws the plan with the labels it had not
+  // moved where they are drawn, and notes it once at the plan header. The steps it notes for
+  // `reroll()` are the reads it made, at most the cap's. Its 2,000 rooms of 15 mm also raise 500
+  // `W_LENGTH_IN_METRES`, so the note is kept past the diagnostic cap, as a limit's is.
+  it("compile() stops relocating past a storey's cap, draws, and notes it", () => {
+    const card = withStores(crowd(40, 50));
+    const { value: out, steps } = countAnalysisSteps(() => compile(card, { noCache: true }));
+    expect(steps).toBeLessThanOrEqual(labelSteps(MAX_LABEL_WORK));
+    expect(steps).toBeGreaterThan(labelSteps(MAX_LABEL_WORK / 2));
     expect(out.errors).toEqual([]);
     expect(out.svg.length).toBeGreaterThan(0);
+    const notes = out.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT");
+    expect(notes).toEqual([
+      {
+        severity: "warning",
+        message: `Moving the room labels clear of what is drawn takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
+        code: "W_LABEL_LIMIT",
+        span: out.ast!.headerSpan,
+      },
+    ]);
+    expect(out.diagnostics.at(-1)!.code).toBe("W_DIAGNOSTIC_LIMIT");
+    // On a storey, the note names it, and only the storey that stopped.
+    const two = compile(levels('    room at (0,0) size 4000x3000 label "Hall"', body(card)), { noCache: true });
+    expect(two.errors).toEqual([]);
+    expect(two.pages).toHaveLength(2);
+    expect(two.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT").map((d) => [d.level, d.message.slice(0, 40)])).toEqual([
+      [1, "Moving the room labels of level 1 clear "],
+    ]);
+  }, 120_000);
+
+  /** `n` × `n` rooms each with a column under its label, so every label is moved off it. */
+  const pillars = (n: number, columns = true): string =>
+    `plan "Pillars" {\n  units mm\n  for i in 0..${n} {\n    for j in 0..${n} {\n      room at (i * 4000, j * 3000) size 4000x3000 label "Living"\n${columns ? "      column at (i * 4000 + 1500, j * 3000 + 1000) size 1000x1000\n" : ""}    }\n  }\n}\n`;
+  /** The label texts of `src`'s storey drawn by `compile()`'s rule, its count starting at `start` (or its run's at `total`). */
+  const texts = (src: string, start: number, total = 0) => {
+    let nodes: readonly { layer: string; prim: { t: string } }[] = [];
+    let stopped = false;
+    const m = meterDraw(
+      () => {
+        nodes = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined).nodes;
+        stopped = labelsStopped();
+      },
+      [0, 0, 0, start],
+      [0, 0, 0, total],
+    );
+    const out = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [JSON.stringify(n.prim)] : []));
+    return { m, stopped, texts: out };
+  };
+
+  // 36 rooms, each label over a column: every label moves (220,837 reads when measured). Past a cap
+  // injected through the count's starting offset, the labels whose turns came first, in plot order,
+  // move as they do uncapped, and every later one stands at its default spot: where it stands drawn
+  // without the column, where nothing moves it.
+  it("past the cap, the labels not yet moved stand at their default spot, in plot order", () => {
+    const src = pillars(6);
+    const full = texts(src, 0);
+    const x = full.m.used[3]!;
+    expect(full.m.stops).toEqual([]);
+    const plain = texts(pillars(6, false), 0).texts;
+    expect(plain).toHaveLength(72);
+    // Every label moves when uncapped.
+    expect(full.texts.filter((t, i) => t === plain[i])).toEqual([]);
+    // At the cap before its first read: every label at its default spot, the storey marked stopped.
+    const none = texts(src, MAX_LABEL_WORK);
+    expect(none.texts).toEqual(plain);
+    expect([none.stopped, none.m.stops]).toEqual([true, [{ whole: false }]]);
+    // Exactly at the cap: as uncapped, not stopped.
+    expect(texts(src, MAX_LABEL_WORK - x)).toMatchObject({ stopped: false, texts: full.texts, m: { stops: [] } });
+    // Groups in plot order; which of them moved.
+    const rooms = (t: string[]) => Array.from({ length: t.length / 2 }, (_, g) => t.slice(2 * g, 2 * g + 2).join());
+    for (const left of [1, Math.floor(x / 2)]) {
+      const part = texts(src, MAX_LABEL_WORK - x + left);
+      expect(part.m.stops).toEqual([{ whole: false }]);
+      const fullRooms = rooms(full.texts);
+      const plainRooms = rooms(plain);
+      const moved = rooms(part.texts).map((r, g) => (r === fullRooms[g] ? 1 : r === plainRooms[g] ? 0 : -1));
+      expect(moved).not.toContain(-1);
+      // The rooms are written column by column; their labels take turns by the anchor's y, then x.
+      const turn = (g: number): number => (g % 6) * 6 + Math.floor(g / 6);
+      const byTurn = moved.map((_, t) => moved.findIndex((__, g) => turn(g) === t)).map((g) => moved[g]!);
+      const k = byTurn.indexOf(0);
+      expect(byTurn.slice(k)).not.toContain(1);
+      // One read short of the uncapped count: only the last label's turn is unpaid, so only it stays.
+      if (left === 1) expect(k).toBe(35);
+      else expect(k).toBeGreaterThan(5);
+    }
+    // The whole compile's cap stops it the same way, named as the plan's.
+    const run = texts(src, 0, MAX_LABEL_WORK_TOTAL - Math.floor(x / 2));
+    expect(run.m.stops).toEqual([{ whole: true }]);
+    expect(run.texts).not.toEqual(full.texts);
+    expect(run.texts).not.toEqual(plain);
+  }, 60_000);
+
+  // A storey whose relocation stopped is never offered to the memo, so `lint()` draws it itself under
+  // its own rule and reaches the verdict it reaches with the memo empty.
+  it("a Scene whose relocation stopped is never handed to lint()", () => {
+    const card = withStores(crowd(40, 50));
+    clearCache();
+    const alone = lintWithCoverage(card);
+    clearCache();
+    // Any annotated lint asks the memo for annotated Scenes, so the compile below would offer what it draws.
+    lint(stackedRoom(1));
+    const before = sceneMemoStats().size;
+    expect(compile(card, { annotate: true, noCache: false }).diagnostics.map((d) => d.code)).toContain("W_LABEL_LIMIT");
+    expect(sceneMemoStats().size).toBe(before);
+    const hits = sceneMemoStats().hits;
+    expect(lintWithCoverage(card)).toEqual(alone);
+    expect(sceneMemoStats().hits).toBe(hits);
+    // Under the cap, the compile's Scene is offered as before.
+    lint(stackedRoom(1));
+    const under = sceneMemoStats().size;
+    compile(pillars(6), { annotate: true, noCache: false });
+    expect(sceneMemoStats().size).toBe(under + 1);
   }, 120_000);
 
   // A held drawing whose run has counted all but `x` of the run's cap passes, and one read more stops it,

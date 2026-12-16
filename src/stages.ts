@@ -127,6 +127,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_ROUTE_ZERO_LENGTH: "drafting",
   // The opt-in headroom lines (RM9.74, RM-D242): a room drawn without them, about the drawing.
   W_HEADROOM_NOT_DRAWN: "drafting",
+  // The room labels' relocation stopped at its cap (RM9.178): the labels, about the drawing.
+  W_LABEL_LIMIT: "drafting",
   W_SCALE_OVERFLOW: "drafting",
   W_DRAWING_OVERFLOW: "drafting",
   // A broken hard keep is the stage of what it measures ({@link keepStage}); this is the
