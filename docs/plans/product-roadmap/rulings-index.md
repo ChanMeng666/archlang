@@ -263,4 +263,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D252 | C6 注释删减让 `examples/parametric.arch` 的摘要行变了（连带四个以它为唯一变化输入的全语料摘要） | 一次性重新钉住，不是先例。 | §6.97 |  |  | [↗](rulings.md#rm-d252) |
 | RM-D253 | `--overlay woflv` 要不要写进 spec | 不写。 | §6.97 |  |  | [↗](rulings.md#rm-d253) |
 | RM-D254 | ADR 0026 查看器一段把 lint 的取用写错了 | 只改那一个事实 | §6.97 |  |  | [↗](rulings.md#rm-d254) |
-| RM-D255 | AF25 的 `reroll` 工具（#1615） | 停放，PR 保持开着。 | §6.97 |  |  | [↗](rulings.md#rm-d255) |
+| RM-D255 | AF25 的 `reroll` 工具（#1615） | 停放，PR 保持开着。 | §6.97 |  | RM-D256 | [↗](rulings.md#rm-d255) |
+| RM-D256 | RM-D255 的"只降选项"与所有者 2026-12-15 对 AF25 的定（不加 MCP 上限、不做仅 stdio）冲突 | 作废 RM-D255 的"只降选项、由托管传更低预算"。 | §6.97 | RM-D255 |  | [↗](rulings.md#rm-d256) |
