@@ -247,19 +247,19 @@ milliseconds a month, for a $5 monthly minimum; the slowest 60 KB
 case measured here (`finish`, about 2.1 s) sits more than 10× inside the default. That headroom is
 what the interim 64 KiB cap is chosen against.
 
-### The commissioning measurement, on Cloudflare
+### Measuring on Cloudflare
 
-Before public launch, a temporary `*.workers.dev` route was used to run
-`node packages/mcp-worker/scripts/measure-cpu.mjs --base <temporary-url>` after upgrading the
-account to Workers Paid. `MEASURE_CPU` was not set, so the script used client wall time while the
-dashboard supplied the CPU-time percentiles that set the byte cap and `cpu_ms`. The custom domain
-was then attached and `workers_dev` disabled.
+`wrangler.jsonc` sets `workers_dev: false`, so the Worker answers only on `mcp.archlang.uk`. A
+`*.workers.dev` hostname does not pass through the `archlang.uk` zone, so it would skip the
+zone's WAF rules; turning it off closes that bypass. A CPU measurement therefore
+runs against the custom domain, as any caller does:
+`node packages/mcp-worker/scripts/measure-cpu.mjs --base https://mcp.archlang.uk`. (`MEASURE_CPU`
+is not set in production, so the script falls back to client wall time; the number that matters
+is the dashboard's **CPU time** percentiles for the Worker over the run.) Set the byte cap from
+the measured ms-per-KB of the slowest tool, and `cpu_ms` from the measured p99.
 
-The Cache API's effect on that temporary origin was not verified (Cloudflare documents cache
-behaviour for custom domains), so the run may have seen every `/svg/` request as a miss. That only
-makes the measurement an upper bound. The one `CF-Cache-Status: HIT` observed came from the local
-`wrangler dev` cache simulation, not from Cloudflare; the unit tests exercise the version-keyed
-cache with an in-memory stand-in.
+The one `CF-Cache-Status: HIT` observed so far came from `wrangler dev`'s local cache simulation,
+not from Cloudflare; the unit tests exercise the version-keyed cache with an in-memory stand-in.
 
 ## Privacy and telemetry
 
