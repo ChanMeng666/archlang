@@ -59,6 +59,14 @@ describe("T4.5 — sanitizeConfig utility", () => {
     expect(isDisallowedConfigValue("#1b3a5c")).toBe(false);
     expect(isDisallowedConfigValue("Georgia, serif")).toBe(false);
   });
+
+  it("isDisallowedConfigValue strips comments in one pass, and still scans after an unclosed `/*`", () => {
+    expect(isDisallowedConfigValue("red /* url(https://attacker.example/x) */")).toBe(false);
+    expect(isDisallowedConfigValue("/* a */ u/* b */rl(x)")).toBe(true);
+    // Many unclosed openers: the input CodeQL's polynomial-ReDoS alert names for a lazy comment regex.
+    expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}`)).toBe(false);
+    expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}url(x)`)).toBe(true);
+  });
 });
 
 describe("T4.5 — sanitization routed through the compiler", () => {
@@ -72,7 +80,10 @@ describe("T4.5 — sanitization routed through the compiler", () => {
     for (const value of ["url(data:text/html,evil)", "url(https://attacker.example/paint)", "url(/private)"]) {
       const { svg, diagnostics } = compile(wallPlan(`theme { wall: "${value}" }`), { noCache: true });
       expect(svg, value).not.toContain(value);
-      expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG"), value).toBe(true);
+      expect(
+        diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG"),
+        value,
+      ).toBe(true);
     }
   });
 

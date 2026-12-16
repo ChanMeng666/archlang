@@ -71,22 +71,46 @@ const URL_PRESENTATION = new Set([
 ]);
 const LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)$/;
 const LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)/g;
-const CSS_COMMENTS = /\/\*[\s\S]*?\*\//g;
 const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
 const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
 
+/**
+ * Drop CSS comments in one linear pass (a lazy `/\*…*\/` regex is quadratic on many unclosed
+ * openers). An unclosed `/*` is kept as text, so what follows it is still scanned.
+ */
+const stripCssComments = (value: string): string => {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = value.indexOf("/*", at);
+    const close = open === -1 ? -1 : value.indexOf("*/", open + 2);
+    if (close === -1) return out + value.slice(at);
+    out += value.slice(at, open);
+    at = close + 2;
+  }
+};
+
+/** Drop whitespace and control characters (U+0000–U+0020, U+007F), which CSS can put inside `url (`. */
+const stripControls = (value: string): string => {
+  let out = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code > 0x20 && code !== 0x7f) out += ch;
+  }
+  return out;
+};
+
 /** CSS identifier escapes, comments and whitespace can conceal `url(` from a literal scan. */
 const hasCssUrl = (value: string): boolean => {
-  const normalized = value
-    .replace(CSS_COMMENTS, "")
-    .replace(CSS_ESCAPED_NEWLINE, "")
-    .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
-      if (hex === undefined) return escaped ?? "";
-      const point = Number.parseInt(hex, 16);
-      return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
-    })
-    .replace(/[\u0000-\u0020\u007f]/g, "")
-    .toLowerCase();
+  const normalized = stripControls(
+    stripCssComments(value)
+      .replace(CSS_ESCAPED_NEWLINE, "")
+      .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
+        if (hex === undefined) return escaped ?? "";
+        const point = Number.parseInt(hex, 16);
+        return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
+      }),
+  ).toLowerCase();
   return normalized.includes("url(");
 };
 
@@ -154,11 +178,7 @@ export function sanitizeSvg(
   }
   for (const el of Array.from(root.querySelectorAll("*")).concat(root)) {
     for (const a of Array.from(el.attributes)) {
-      if (
-        /^on/i.test(a.name) ||
-        (isHref(a.name) && !isSafeLink(a.value)) ||
-        !isSafePresentation(a.name, a.value)
-      )
+      if (/^on/i.test(a.name) || (isHref(a.name) && !isSafeLink(a.value)) || !isSafePresentation(a.name, a.value))
         el.removeAttribute(a.name);
     }
   }

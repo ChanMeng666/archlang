@@ -13,22 +13,46 @@ import type { Diagnostic } from "./diagnostics.js";
 
 const DENIED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const BAD_VALUE = /[<>]/;
-const CSS_COMMENTS = /\/\*[\s\S]*?\*\//g;
 const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
 const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
 
+/**
+ * Drop CSS comments in one linear pass (a lazy `/\*…*\/` regex is quadratic on many unclosed
+ * openers). An unclosed `/*` is kept as text, so what follows it is still scanned.
+ */
+function stripCssComments(value: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = value.indexOf("/*", at);
+    const close = open === -1 ? -1 : value.indexOf("*/", open + 2);
+    if (close === -1) return out + value.slice(at);
+    out += value.slice(at, open);
+    at = close + 2;
+  }
+}
+
+/** Drop whitespace and control characters (U+0000–U+0020, U+007F), which CSS can put inside `url (`. */
+function stripControls(value: string): string {
+  let out = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code > 0x20 && code !== 0x7f) out += ch;
+  }
+  return out;
+}
+
 /** CSS identifier escapes and comments can conceal `url(` from a literal substring check. */
 function hasCssUrl(value: string): boolean {
-  const normalized = value
-    .replace(CSS_COMMENTS, "")
-    .replace(CSS_ESCAPED_NEWLINE, "")
-    .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
-      if (hex === undefined) return escaped ?? "";
-      const point = Number.parseInt(hex, 16);
-      return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
-    })
-    .replace(/[\u0000-\u0020\u007f]/g, "")
-    .toLowerCase();
+  const normalized = stripControls(
+    stripCssComments(value)
+      .replace(CSS_ESCAPED_NEWLINE, "")
+      .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
+        if (hex === undefined) return escaped ?? "";
+        const point = Number.parseInt(hex, 16);
+        return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
+      }),
+  ).toLowerCase();
   return normalized.includes("url(");
 }
 
