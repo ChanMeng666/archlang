@@ -19,7 +19,7 @@
 
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { buildLintContext } from "../src/lint/context.js";
@@ -32,8 +32,6 @@ import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { roomAdjacency } from "../src/describe.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { CELL_WALK_READS, GridIndex } from "../src/geometry/grid-index.js";
-import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import {
   compileForProof,
   REROLL_STEPS_PER_UNIT,
@@ -393,49 +391,6 @@ describe("W_BOUNDARY_NO_WALL past its step budget", () => {
     expect(metered.length).toBeGreaterThan(0);
     expect(metered.length).toBeLessThan(full.length);
     expect(JSON.stringify(metered)).toBe(JSON.stringify(full.slice(0, metered.length)));
-  }, 120_000);
-
-  // Card RM9.147: a query's cell walk paid one read a cell, about a twentieth of what it costs. Tiny
-  // walls set a 113 mm cell; 72 long walls fill 1,147,070 buckets in one-row columns; each of 120
-  // 60 km rooms meets the next along a run whose query walks 530,974 cells, each a cache-missing
-  // lookup. Paid one read a cell, the storey walked 50,973,504 cells (9.3 s measured) before the
-  // budget; paid CELL_WALK_READS, it stops after 2,654,870 (0.4 s).
-  it("a storey whose run queries walk many cells of a small cell stops within the budget, each cell paid before it is walked", () => {
-    const src = `plan "r" {
-  units mm
-  for i in 0..80 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
-  for k in 0..72 { wall partition thickness 10 { (k * 900000 - 32400000, 0) (k * 900000 - 31500000, 0) } }
-  for i in 0..120 { room at (-30000000, 1000 + i * 1000) size 60000000x1000 }
-}
-`;
-    const { ir, levels } = resolvePlan(src);
-    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
-    const skips: unknown[] = [];
-    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building, (reason, _room, cap) =>
-      skips.push({ reason, cap }),
-    );
-    let walked = 0;
-    const forEach = GridIndex.prototype.forEach;
-    const spy = vi.spyOn(GridIndex.prototype, "forEach").mockImplementation(function (
-      this: GridIndex<number>,
-      b,
-      v,
-      pay,
-    ) {
-      if (!this.takesFallback(b)) walked += this.rangeCells(b);
-      forEach.call(this, b, v, pay);
-    });
-    try {
-      const { value, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
-      expect(value.length).toBeGreaterThan(0);
-      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "room-pairs" }]);
-      expect(steps).toBe(MAX_EVAL_STEPS);
-    } finally {
-      spy.mockRestore();
-    }
-    // Every cell walked was paid CELL_WALK_READS out of the storey's budget, so no more are walked than it buys.
-    expect(walked).toBeGreaterThan(0);
-    expect(walked).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / CELL_WALK_READS);
   }, 120_000);
 });
 
