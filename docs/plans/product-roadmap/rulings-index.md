@@ -254,7 +254,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D243 | #1605（gerontec）：双扇对开推拉门（`slide both`）与 3D 里推拉门按 `open` 停开，问欢不欢迎 PR | 第 2 部分（只动 3D 包）现在请他开 PR，评审后合并（RM9.145）；第 1 部分开 RM9.144 先出设计稿，先删重复腾 sp… | §6.95 |  |  | [↗](rulings.md#rm-d243) |
 | RM-D244 | #1608（gerontec）第 1 部分：斜屋面窗，归停放的 RM9.78，其触发条件（单屋面验收、交接处实测剖面）未满足 | 从 RM9.78 拆出 RM9.146，先出设计稿 | §6.96 |  |  | [↗](rulings.md#rm-d244) |
 | RM-D245 | #1608 第 2、3 部分：椽子、脊檩、遇烟囱与屋面窗自动生成的 `Wechsel`、窗宽过椽距的 lint；backlog UF.7… | 屋架不进核心，也不进 `packages/archlang-3d` | §6.96 |  |  | [↗](rulings.md#rm-d245) |
-| RM-D246 | RM9.144、RM9.145（#1605）设计稿的两个选项 | RM9.144 取选项 A：双扇推拉门两扇都滑动；RM9.145 的 3D 推拉门停在墙内口袋或谷仓式的墙面上，按设计稿所写。 | §6.97 |  |  | [↗](rulings.md#rm-d246) |
+| RM-D246 | RM9.144、RM9.145（#1605）设计稿的两个选项 | RM9.144 取选项 A：双扇推拉门两扇都滑动；RM9.145 的 3D 推拉门停在墙内口袋或谷仓式的墙面上。 | §6.97 |  |  | [↗](rulings.md#rm-d246) |
 | RM-D247 | RM9.140（#1603）设计稿的选项 | 取选项 A 加 H1。 | §6.97 |  |  | [↗](rulings.md#rm-d247) |
 | RM-D248 | RM9.146（#1608）设计稿的选项 | 取选项 A：`roof_window`，`describe()` 带它。 | §6.97 |  |  | [↗](rulings.md#rm-d248) |
 | RM-D249 | 为设计稿腾 spec 字节的删减 | C1–C3、C6a–C6c 全部批准 | §6.97 |  |  | [↗](rulings.md#rm-d249) |

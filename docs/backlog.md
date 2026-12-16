@@ -2311,7 +2311,6 @@ get a second sentence for after HX.1; the pinned manifests do not). Four surface
 This entry changes none of those files; step (a) is its own card.
 
 - HX.5 · The spec both MCP servers serve tells the reader to run the CLI or npx from a shell — done by #1406 → archived (lab)
-
 - HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — done by #1646 → archived (lab)
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)

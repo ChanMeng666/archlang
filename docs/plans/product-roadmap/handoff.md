@@ -21,9 +21,9 @@
 
 **本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`RerollOptions` 只降预算）→ 合 #1615（RM-D255）→ 余下新卡 RM9.148–RM9.175 按依赖；RM9.76、RM9.77、RM9.146 的实现（语法与 spec 由所有者定）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`RerollOptions` 只降预算）→ 合 #1615（RM-D255）→ 余下新卡 RM9.148–RM9.175 按依赖；RM9.76、RM9.77、RM9.146 的实现（spec 文字随各自实现 PR，受 spec 余量限制）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.165、RM9.166；合并即部署托管 worker。
+**本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.164、RM9.165、RM9.166；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，`example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。构建余量按当前基线复核（RM-D165、RM-D230、RM-D232）。
