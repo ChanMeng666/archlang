@@ -267,3 +267,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D256 | RM-D255 的"只降选项"与所有者 2026-12-15 对 AF25 的定（不加 MCP 上限、不做仅 stdio）冲突 | 作废 RM-D255 的"只降选项、由托管传更低预算"。 | §6.97 | RM-D255 |  | [↗](rulings.md#rm-d256) |
 | RM-D257 | MCP `ast` 工具 4 MiB 的回答上限（`AST_RESPONSE_CAP_BYTES`，#1642）是否违反所有者 2026-… | 不违反，保留。 | §6.97 |  |  | [↗](rulings.md#rm-d257) |
 | RM-D258 | 本地核心车道排了约 30 张卡，云车道停着 | 重开云车道，两个 thread（RM-D194 云端至多 3 个）： | §6.97 |  |  | [↗](rulings.md#rm-d258) |
+| RM-D259 | AF43–AF46（#1667）排在哪里，AF43 是否先于 AF18 | AF43 先于 AF18 | §6.98 |  |  | [↗](rulings.md#rm-d259) |

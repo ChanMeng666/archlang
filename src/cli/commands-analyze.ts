@@ -474,12 +474,21 @@ export function cmdDescribe(args: Args, io: CliIo): number {
           (r) =>
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
+        ...adjacencyOmittedLines(summary),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");
     }
     return summary.ok ? EXIT.OK : EXIT.USER;
   });
+}
+
+/** The one line saying adjacency was left out (none when every shown room has its list). */
+function adjacencyOmittedLines(s: SceneSummary): string[] {
+  const n = s.rooms.filter((r) => r.adjacent_omitted).length;
+  return n
+    ? [`adjacency left out for ${n} of ${s.rooms.length} room(s): the plan is too large to measure every pair`]
+    : [];
 }
 
 /** One compact human line per requested opt-in fact (`--facts` without `--json`). */

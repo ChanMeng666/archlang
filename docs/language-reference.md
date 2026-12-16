@@ -878,10 +878,12 @@ while i < COUNT {
   annotation rules, and that drawing is held to the same caps, the storeys of one run summed: past
   one, those rules skip the storey (`annotation-budget` in its coverage) and nothing is drawn. It is
   also held to the room labels' relocation, at most 147,002,000 reads a storey and 742,112,000 a run (a
-  read is one test of a box, a cell or a floor edge, charged before it is made), which `compile`
-  counts and is never refused by: 2,000 small rooms whose long names bury one another spend about
-  470,000,000 in `compile`, while `lint` stops at the cap and skips those rules; no shipped example
-  spends 550,000 a storey. The largest shipped
+  read is one test of a box, a cell or a floor edge, charged before it is made), as `compile` is,
+  which is never refused by it: past either cap `compile` stops moving labels, leaves each label it
+  had not moved where it is drawn without the move, draws the plan and warns `W_LABEL_LIMIT` at the
+  plan header for each storey where it stopped, while `lint` skips those rules there. 2,000 small rooms
+  whose long names bury one another would spend about 470,000,000; no shipped example spends 550,000 a
+  storey. The largest shipped
   example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
   tower of 200 flats a floor is estimated at about 108,000.
 
@@ -951,7 +953,9 @@ writes nothing.
 The search is bounded: proving costs about one compile of the plan per candidate,
 and on a large plan with many runs it stops once a fixed step budget is spent, offering
 the loops proven so far. In the API, `rerollChecked()` returns
-`{ suggestions, complete }`, where `complete` is `false` when it stopped early.
+`{ suggestions, complete }`, where `complete` is `false` when it stopped early; on a
+plan that does not parse or carries an error it offers nothing and also returns
+`diagnostics`, the plan's error diagnostics.
 See `archlang help reroll`.
 
 ## Built-in functions

@@ -18,6 +18,7 @@ import {
   registerTools,
   TOOL_ANNOTATIONS,
 } from "../../mcp/src/tools.js";
+import { hostedEntry } from "./hosted-fixes.js";
 import { CHECK_PER_PERIOD, MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES, SVG_PER_PERIOD } from "./limits.js";
 
 /** What the Worker serves that it cannot read at run time (it has no filesystem): bundled at build. */
@@ -81,6 +82,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
   registerTools(server, {
     loadLinks: () => import("@chanmeng666/archlang/link"),
     pngUnavailable: true,
+    explainEntry: hostedEntry,
     // As `registerAppTool` (ext-apps) writes it: the current key and the deprecated flat one.
     compileMeta: { ui: { resourceUri: VIEWER_URI }, [RESOURCE_URI_META_KEY]: VIEWER_URI },
   });

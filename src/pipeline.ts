@@ -32,6 +32,8 @@ import {
   MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_JOINERY_WORK,
   MAX_JOINERY_WORK_TOTAL,
+  MAX_LABEL_WORK,
+  MAX_LABEL_WORK_TOTAL,
   MAX_TAG_TESTS,
   MAX_TAG_TESTS_TOTAL,
   meterDraw,
@@ -257,8 +259,8 @@ export function compileUncachedWithoutErrorCard(
     }
   });
   if (work) work.openingTagTests += metered.used[1]!;
-  // The room-label relocation the drawing counted, never capped here (`MAX_LABEL_WORK` holds only
-  // `lint()`'s drawing), noted in steps for `reroll()`, whose every proof compiles its twin again.
+  // The room-label relocation the drawing counted, to where it stopped (`MAX_LABEL_WORK`), noted in
+  // steps for `reroll()`, whose every proof compiles its twin again.
   noteAnalysisSteps(labelSteps(metered.used[3]!));
   if (metered.signal) {
     // Work the estimate cannot see crossed a storey's cap, or the whole compile's (card RM9.129), while
@@ -290,6 +292,26 @@ export function compileUncachedWithoutErrorCard(
     scene = undefined;
     pages = undefined;
     if (work) Object.assign(work, newCompileWork());
+  } else if (metered.stops.length > 0) {
+    // The room-label relocation stopped at a cap (card RM9.178): the plan is drawn, the labels it had
+    // not moved where they are drawn. Noted at the plan header once for each storey that met a storey's
+    // cap, and once for the plan's, at the first storey that met it, as `E_DRAWING_LIMIT` words them.
+    let planNoted = false;
+    for (const { level, whole, prior } of metered.stops) {
+      if (whole && planNoted) continue;
+      planNoted ||= whole;
+      const what = `Moving the room labels${level === undefined ? "" : ` of level ${level}`} clear of what is drawn`;
+      all.push({
+        severity: "warning",
+        message: whole
+          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it. Draw fewer rooms or storeys`
+          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
+        code: "W_LABEL_LIMIT",
+        ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
+        ...(level === undefined ? {} : { level }),
+      });
+    }
+    diagnostics = capDiagnostics(all, source.length);
   }
   const errors = errs.map((d) => toLegacy(source, d));
   const warnings = diagnostics.filter((d) => d.severity === "warning").map((d) => toLegacy(source, d));
