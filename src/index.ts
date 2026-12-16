@@ -21,9 +21,10 @@
  *    resolves, everything else reads through accessors, and no serialisation can see them.
  *  - Internal IR facts: `_`-prefixed fields on the resolved IR types (`src/ir/types.ts`). They are
  *    not public API.
- *  - Global registries: `setGeometryBackend` (`src/geometry/backend.ts`), `registerElement`,
- *    `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`) mutate process-wide state. The per-call `plugins`,
- *    `hatches`, `themes` and `backend` options of {@link compile} do not; prefer them.
+ *  - Global registry: `setGeometryBackend` (`src/geometry/backend.ts`) mutates process-wide state.
+ *    `registerElement`, `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`)
+ *    only validate and return a value for the per-call `plugins`, `hatches`, `themes` and `backend`
+ *    options of {@link compile}; they install nothing.
  *  - A new internal fact: a side table keyed on the `ResolvedPlan` (ADR 0033's keep precedent),
  *    never a new `_` field and never a new global.
  */
