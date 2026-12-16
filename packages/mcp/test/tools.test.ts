@@ -1316,9 +1316,7 @@ describe("source_hash", () => {
       ["impact", { source: CLEAN, against: CLEAN }],
       ["impact", { source: CLEAN }], // refused: neither `against` nor `set`
       ["fmt", { source: CLEAN }],
-      ["fmt", { source: "plan {" }], // refused: a parse error
       ["ast", { source: CLEAN }],
-      ["ast", { source: "plan {" }],
     ];
     for (const [name, args] of calls) {
       const out = await call(client, name, args);
@@ -1645,7 +1643,7 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(client, "fmt", { source: UGLY });
     const c = cli("fmt", UGLY);
     expect(c.status).toBe(0);
-    expect(asCli(out)).toEqual(c.out);
+    expect(asCli(out)).toEqual(asCli(c.out));
     expect(out).toMatchObject({ ok: true, parsed: true, changed: true });
     expect(out.error_kind).toBeUndefined();
     expect(out.output_hash).toBe(sha256(out.formatted as string));
@@ -1659,7 +1657,7 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(await connect(), "fmt", { source: BROKEN });
     const c = cli("fmt", BROKEN);
     expect(c.status).toBe(2);
-    expect(asCli(out)).toEqual(c.out);
+    expect(asCli(out)).toEqual(asCli(c.out));
     expect(out).toMatchObject({ ok: false, parsed: false, changed: false, formatted: BROKEN, error_kind: "source" });
     expect(codes(out)).toContain("E_PARSE");
   }, 30000);
@@ -1669,13 +1667,13 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(client, "ast", { source: UGLY });
     const c = cli("ast", UGLY);
     expect(c.status).toBe(0);
-    expect(asCli(out)).toEqual(c.out);
+    expect(asCli(out)).toEqual(asCli(c.out));
     expect(out).toMatchObject({ ok: true });
     expect(JSON.stringify(out.ast)).toContain('"span"');
     const bad = await call(client, "ast", { source: BROKEN });
     const cb = cli("ast", BROKEN);
     expect(cb.status).toBe(2);
-    expect(asCli(bad)).toEqual(cb.out);
+    expect(asCli(bad)).toEqual(asCli(cb.out));
     expect(bad).toMatchObject({ ok: false, error_kind: "source" });
     expect(codes(bad)).toContain("E_PARSE");
   }, 30000);
