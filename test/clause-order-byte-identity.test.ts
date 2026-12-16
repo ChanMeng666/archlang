@@ -61,8 +61,17 @@ import {
   ID_AFTER_KIND_STATEMENTS,
   ORDER_FREE_STATEMENTS,
 } from "../src/clause-order.js";
-import { compile, describe, type ElementDef, format, lint, type ParseCtx, registerElement } from "../src/index.js";
-import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
+import {
+  compile,
+  createRegistry,
+  describe,
+  type ElementDef,
+  format,
+  lint,
+  type ParseCtx,
+  registerElement,
+} from "../src/index.js";
+import { DOOR_KINDS, ROOF_CLAUSE_WORDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -910,6 +919,68 @@ suite("clause order: a word that begins a statement stays one", () => {
       expect(parseErrors(src), tail).toEqual([]);
       expect(kinds(src).slice(-2), tail).toEqual(["door", tail.includes("=") ? "assign" : "instance"]);
       expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall, tail).toBe("exterior");
+    }
+  });
+
+  it("a plugin's contextual element after a wrapped `wall <id>` clause, on its line, reads as it did", () => {
+    // A contextual keyword is no statement start, so only the registry knows the word.
+    const cut = registerElement({
+      kind: "cut",
+      keyword: "cut",
+      contextual: (ctx: ParseCtx) => ctx.peek(1).type === "ident" && ctx.peek(2).type === "lparen",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("cut");
+        ctx.eatIdent();
+        ctx.parsePoint();
+        ctx.eat("arrow");
+        ctx.parsePoint();
+        return { kind: "cut", id: "", line: kw.line } as never;
+      },
+      idPrefix: () => "cut",
+      // Never reached: the test only parses.
+      resolve: () => ({}) as never,
+      bounds: () => [],
+      render: () => [],
+    });
+    const src = plan("door at (2000,0) width 900\n    wall exterior cut A (0,2000)->(5000,2000)");
+    const read = parse(src, createRegistry([cut]));
+    expect(read.diagnostics).toEqual([]);
+    expect(read.plan!.body.map((s) => s.kind).slice(-2)).toEqual(["door", "cut"]);
+    expect((read.plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBe("exterior");
+    // Without the plugin the word is unknown, so the line is a `wall` statement with a slip in it.
+    expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
+  });
+
+  it("every word an opening or a roof reads after its `wall <id>` keeps a wrapped clause the clause", () => {
+    // Every clause word in `src/` (the sweep below runs the same, here past comment lines), the kind
+    // words, and a roof's. `kind` labels the kind clause, whose words are the kinds themselves.
+    const words = new Set<string>([...DOOR_KINDS, ...WINDOW_KINDS, ...ROOF_CLAUSE_WORDS]);
+    const code = (text: string): string =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))
+        .join("\n");
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (name.endsWith(".ts"))
+          for (const m of code(readFileSync(p, "utf8")).matchAll(/(?:word: |clause\()"(\w+)"/g))
+            if (m[1] !== "kind") words.add(m[1]!);
+      }
+    };
+    walk(join(ROOT, "src"));
+    expect(words.size).toBeGreaterThan(20);
+    /** Whether a statement of `src` starts at the wrapped `wall`: the line read as a `wall` statement. */
+    const wallStatement = (src: string): boolean => {
+      const at = src.indexOf("\n    wall exterior") + 5;
+      return parse(src).plan!.body.some((s) => s.span?.start === at);
+    };
+    for (const head of ["door at (2000,0) width 900", "roof overhang 600"]) {
+      // The check can fail: a word the language does not know turns the line into a wall statement.
+      expect(wallStatement(plan(`${head}\n    wall exterior thicknes 1`)), head).toBe(true);
+      for (const w of words)
+        expect(wallStatement(plan(`${head}\n    wall exterior ${w} 1`)), `${head} / ${w}`).toBe(false);
     }
   });
 

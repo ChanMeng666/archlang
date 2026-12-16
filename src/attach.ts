@@ -26,7 +26,7 @@ import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import type { OpeningRelation, WindowCorner } from "./ir.js";
-import { enumList, KEYWORDS } from "./grammar/tokens.js";
+import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
 import {
@@ -272,17 +272,16 @@ function wallShapeAt(ctx: ParseCtx): boolean {
   return after !== "equals" && (ids < 2 || after !== "lparen");
 }
 
-/** Every word of the language (a keyword of any category), built on first use. */
-let languageWords: ReadonlySet<string> | undefined;
-
 /**
  * The `wall` at the cursor begins its line, and what follows `wall <name>` on that line is
- * something the clause's reading cannot go on with: a number, a size, a `{`, or a word the
- * language does not know (no clause word, kind word or statement start) that no `=` or `(`
- * follows. Read as the clause, such a line was always a parse error past the clause (`Unknown
- * statement`), with the clause's name taken as the opening's or the roof's wall; it is a `wall`
- * statement with a slip in it (`thicknes`, `wall id stub`), so it is left to parse as one and its
- * own diagnostic falls on its own span.
+ * something the clause's reading cannot go on with: a number, a size, a `{`, or a word that is no
+ * word of the language or of the registry ({@link ParseCtx.isLanguageWord}: so no clause word,
+ * kind word or statement start, a plugin's contextual element keyword included) and that no `=`
+ * or `(` follows. Read as the clause, such a line was always a parse error past the clause
+ * (`Unknown statement`), with the clause's name taken as the opening's or the roof's wall; it is a
+ * `wall` statement with a slip in it (`thicknes`, `wall id stub`), so it is left to parse as one
+ * and its own diagnostic falls on its own span. A `ParseCtx` without `isLanguageWord` knows every
+ * word, so there only a number, a size or a `{` does this.
  */
 function wrappedWallStatementAt(ctx: ParseCtx): boolean {
   const kw = ctx.peek();
@@ -291,8 +290,7 @@ function wrappedWallStatementAt(ctx: ParseCtx): boolean {
   if (next.line !== kw.line) return false;
   if (next.type === "number" || next.type === "dimension" || next.type === "lcurly") return true;
   if (next.type !== "ident") return false;
-  languageWords ??= new Set<string>(Object.values(KEYWORDS).flat());
-  if (languageWords.has(next.value) || ctx.isStatementStart(next.value)) return false;
+  if (ctx.isLanguageWord?.(next.value) ?? true) return false;
   const after = ctx.peek(3).type;
   return after !== "equals" && after !== "lparen";
 }

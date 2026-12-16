@@ -75,6 +75,11 @@ export interface ParseCtx {
   ): never;
   /** Report a catalogued diagnostic and keep parsing (a duplicate clause, `E_DUP_CLAUSE`). */
   diag(d: Diagnostic): void;
+  /** Is `word` a word of the language or of this registry: a keyword of any category, a statement
+   *  start, an element keyword (a contextual one included), a room use, a relational direction, a
+   *  furniture or fixture kind, a material? Optional, as `failNear` is: without it a caller reads
+   *  every word as one it knows (`wallClauseAt`, `src/attach.ts`). */
+  isLanguageWord?(word: string): boolean;
 }
 
 /** Semantic-analysis facade handed to `ElementDef.resolve`. */
