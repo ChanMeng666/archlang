@@ -17,7 +17,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | 暂停：RM9.160（#1652）、AF38（#1653）已合并。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | AF43 合并后云 M 取 AF45 → AF44 第 1、2 步（RM-D259）。暂停：RM9.160（#1652）、AF38（#1653）已合并。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 

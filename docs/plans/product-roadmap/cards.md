@@ -1409,7 +1409,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af44"></a>
 
-### AF44 · MCP 工具描述与回答的字节 — `todo`（RM-D259：只批第 1 步；第 2、3 步动目录审核文本或回答字节，仍归所有者） · 1.5 日 · opus · 依赖无
+### AF44 · MCP 工具描述与回答的字节 — `todo`（RM-D259：第 1、2 步归云 M，AF43 之后；第 3 步改默认回答字节，归所有者） · 1.5 日 · opus · 依赖无
 
 **内容**　1）生成两台服务器（本地与托管）每会话下发的工具描述与输入模式总字节报告，加只降不升的棘轮测试；删去描述里与 `capabilities.md` 重复的示例和互指。2）`compile` 加可选的只回诊断不回 SVG，说明里写明 `validate` 是不出图的检查。3）量 `describe`、`lint`、`validate`、`impact` 改紧凑 JSON 的节省，再决定。
 
@@ -1417,7 +1417,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af45"></a>
 
-### AF45 · 非技能宿主入口与技能体积棘轮 — `todo` · 1 日 · sonnet · 依赖 AF43（入门版优先的措辞随它）
+### AF45 · 非技能宿主入口与技能体积棘轮 — `todo`（RM-D259：云 M，AF43 之后） · 1 日 · sonnet · 依赖 AF43（入门版优先的措辞随它）
 
 **内容**　Cursor 规则、Copilot 与 Gemini 的上下文文件、`.claude/agents/arch-author.md` 改为先读入门版、按需取主题，并教 `describe --select`、`--room`。`llms.txt` 给 `llms-full.txt` 标出体积，指向按主题入口。核对每个宿主只装一份技能（`skills/` 与两个插件里的副本）。
 
