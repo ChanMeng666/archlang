@@ -80,6 +80,8 @@ const FLOOD =
   "needs more than 500 warnings and no error, which takes hundreds of lines (a loop of overlapping rooms stops at 201 `W_ROOM_OVERLAP`), so the example shows two of the 600; the full flood is pinned in test/diagnostics-volume.test.ts";
 const RULESET_OPTION =
   "raised by `lint()` on a caller's `ruleset` option before the plan is resolved, never by `.arch` source (a profile, all a comment can name, holds no bad number); pinned in test/lint-ruleset-values.test.ts";
+const LABEL_CROWD =
+  "needs some 2,000 rooms whose labels crowd one another, seconds of work to compile and lint, so the example shows 20 of them; the full crowd is compiled to the cap in test/drawing-meter.test.ts";
 const FRAGMENT =
   "a one-line fragment: the code needs a building around it (a wall to be off, rooms to be unreachable between, a sheet to overflow), and the whole-plan spatial rules are owned by test/lint.test.ts";
 
@@ -167,6 +169,7 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["W_WINDOW_OFF_WALL", FRAGMENT],
 
   ["W_DIAGNOSTIC_LIMIT", FLOOD],
+  ["W_LABEL_LIMIT", LABEL_CROWD],
 ]);
 
 /** The smallest legal plan an example fragment can be dropped into. */
@@ -270,8 +273,11 @@ suite("error catalog — every example that can raise its code does", () => {
     // test/lint-ruleset-values.test.ts. E_INTENT_INFEASIBLE took it to 67: like every E_INTENT_*
     // code, `validateIntent()` raises it on the intent channel, from the contract alone; raised
     // in test/intent-infeasible.test.ts. E_INTENT_FIXTURE_COUNT took it to 68: the same channel;
-    // raised in test/intent-fixtures.test.ts.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(68);
+    // raised in test/intent-fixtures.test.ts. W_LABEL_LIMIT took it to 69: crossing the room-label
+    // relocation's cap takes some 2,000 crowded labels, seconds of work in every test that runs the
+    // catalogue's examples, so its example shows the shape at 20 rooms; the full crowd is compiled
+    // to the cap, drawn and noted in test/drawing-meter.test.ts.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(69);
   });
 });
 
