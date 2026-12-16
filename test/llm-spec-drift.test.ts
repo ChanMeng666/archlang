@@ -15,6 +15,13 @@ import { assertNoStrayFence, renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from 
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { buildManifest } from "../src/manifest.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { SERVED_FIXES } from "../scripts/gen-llms-full.js";
+
+/** A fenced block a reader runs in a shell: `bash`, `sh`, `shell`, `console` or `zsh`. */
+const SHELL_FENCE = /^```(?:bash|sh|shell|console|zsh)$/m;
+/** A code span that starts an npm command (`` `npm i …` ``, `` `npm install …` ``, `` `npm run …` ``). */
+const NPM_SPAN = /`npm\b/;
 
 function exampleSources(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -121,7 +128,31 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec).not.toMatch(/\bnpx\b/);
     expect(spec).not.toMatch(/\bin a shell\b/i);
     expect(spec).not.toMatch(/\brun `(?:npm|npx|arch|archlang)\b/i);
-    expect(spec).not.toMatch(/^```(?:bash|sh|shell)$/m);
+    expect(spec).not.toMatch(SHELL_FENCE);
+    expect(spec).not.toMatch(NPM_SPAN);
+  });
+
+  it("serves a context with no shell or npx direction either: archlang://context is llms-full.txt (HX.6)", () => {
+    // Both MCP servers serve `llms-full.txt` as archlang://context, so the directory reviewer's rule
+    // reaches it as it reached the spec. Its CLI reference still describes the CLI's commands (that is
+    // what the resource says it holds); nothing in it tells the assistant to install or run a package
+    // from a shell. The generator leaves the skill's shell sections out and words the few catalogue
+    // fixes that name `npx` or `npm` for this context (`SERVED_FIXES`, `scripts/gen-llms-full.ts`).
+    const context = readFileSync(resolve(__dirname, "..", "llms-full.txt"), "utf8").replace(/\r\n/g, "\n");
+    expect(context).not.toMatch(/\bnpx\b/);
+    expect(context).not.toMatch(/\bin a shell\b/i);
+    expect(context).not.toMatch(/\brun `(?:npm|npx)\b/i);
+    expect(context).not.toMatch(SHELL_FENCE);
+    expect(context).not.toMatch(NPM_SPAN);
+  });
+
+  it("words each served catalogue fix only while the catalogue's own still names a shell", () => {
+    // A variant outlives its reason when the catalogue's fix is reworded without `npx`/`npm`: drop it then.
+    for (const [code, { cli, served }] of Object.entries(SERVED_FIXES)) {
+      expect(ERROR_CATALOG[code]?.fix, code).toBe(cli);
+      expect(cli, code).toMatch(/\bnpx\b|`npm\b/);
+      expect(served, code).not.toMatch(/\bnpx\b|`npm\b/);
+    }
   });
 
   it("names every CLI command: a table row, the on-demand line, or the topology recipe (`suggest`)", () => {

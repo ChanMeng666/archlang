@@ -13,6 +13,13 @@
  * passed in — so the drift test (`test/llms-full-drift.test.ts`) can regenerate it
  * in-memory and assert byte-equality. Run `npm run gen:llms` after editing any of
  * the sources; CI asserts no drift.
+ *
+ * Both MCP servers serve the bundle as the `archlang://context` resource, so it gives no shell or
+ * npx direction (card HX.6; the spec has the same rule, HX.5): the skill's install and command-list
+ * sections ({@link SERVED_SKILL_DROPS}) stay in the skill, which an agent with a shell loads, and
+ * the few catalogue fixes that name `npx` or `npm` are worded for the served context
+ * ({@link SERVED_FIXES}); `archlang explain` and every diagnostic keep the catalogue's own.
+ * `test/llm-spec-drift.test.ts` holds it to that.
  */
 
 import { execFileSync } from "node:child_process";
@@ -54,6 +61,75 @@ const stripLeadingComment = (s: string): string => lf(s).replace(/^<!--[\s\S]*?-
 /** Drop the YAML frontmatter (`--- … ---`) from a Skill markdown file. */
 const stripFrontmatter = (s: string): string => lf(s).replace(/^---\n[\s\S]*?\n---\n+/, "");
 
+/**
+ * The skill's `##` sections the bundle leaves out, because they direct a shell: `Setup` installs
+ * the CLI with npm and checks it from a shell, and `Commands` is a `bash` block of CLI calls that the
+ * CLI reference (section 3) gives command by command, each with its example.
+ */
+export const SERVED_SKILL_DROPS = ["Setup", "Commands"] as const;
+
+/**
+ * `markdown` without its `## <title>` sections for each of `titles`: each from its heading to the
+ * next `##` heading, both read outside fenced blocks. Throws when a title has no such section, so a
+ * renamed heading cannot quietly put its shell directions back into the bundle.
+ */
+export function dropSections(markdown: string, titles: readonly string[]): string {
+  const lines = markdown.split("\n");
+  const out: string[] = [];
+  const found = new Set<string>();
+  let fenced = false;
+  let dropping = false;
+  for (const line of lines) {
+    if (line.startsWith("```")) fenced = !fenced;
+    else if (!fenced && line.startsWith("## ")) {
+      const title = line.slice(3);
+      dropping = titles.includes(title);
+      if (dropping) found.add(title);
+    }
+    if (!dropping) out.push(line);
+  }
+  const missing = titles.filter((t) => !found.has(t));
+  if (missing.length) throw new Error(`the skill has no "## ${missing.join('", "## ')}" section to leave out`);
+  return out.join("\n");
+}
+
+/**
+ * The catalogue fixes that direct a shell (`npx`, `npm install`), worded for the served context.
+ * `cli` is the catalogue's own fix, exactly: the render throws when it no longer matches, so a fix
+ * edited in the catalogue is re-worded here too, never silently replaced. The catalogue's wording
+ * stays where a shell is the right advice: `archlang explain`, and every diagnostic's `fix`.
+ */
+export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string }>> = {
+  E_INPUT_TOO_LARGE: {
+    cli: "Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.",
+    served: "Compile it where there is no cap, with the CLI or the stdio MCP server, or send a smaller plan.",
+  },
+  E_PNG_DEPENDENCY: {
+    cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
+    served:
+      "Render to SVG or DXF (zero-dependency), or render PNG or PDF where the optional renderer `@resvg/resvg-js` is installed (the CLI's `--install` fetches it).",
+  },
+  E_RATE_LIMITED: {
+    cli: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
+    served: "Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.",
+  },
+  W_CJK_FONT_MISSING: {
+    cli: "Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.",
+    served:
+      "Render to SVG, which uses the viewer's fonts, or render PDF or PNG where the font package `@chanmeng666/archlang-font-cjk` is installed.",
+  },
+};
+
+/** A catalogue entry's fix as the served bundle states it ({@link SERVED_FIXES}). */
+function servedFix(code: string, fix: string): string {
+  const variant = SERVED_FIXES[code];
+  if (!variant) return fix;
+  if (variant.cli !== fix) {
+    throw new Error(`${code}'s catalogue fix changed: word it for the served context again in SERVED_FIXES`);
+  }
+  return variant.served;
+}
+
 /** One flag rendered compactly: `--flag|-a <arg>` — description. */
 function flagStr(f: ManifestFlag): string {
   const names = f.alias ? `${f.flag}|${f.alias}` : f.flag;
@@ -89,7 +165,6 @@ function cliReference(m: Manifest): string {
   return [
     `The \`${CLI_NAME}\` CLI is the agent interface. ${m.description}`,
     "",
-    `Without a global install (\`npm i -g @chanmeng666/archlang\`), write \`npx -y @chanmeng666/archlang <cmd>\`.`,
     "The package also installs `arch` as an alias, but on Linux, macOS and Git Bash coreutils owns that",
     "name, so never run a bare `arch`.",
     "",
@@ -114,7 +189,7 @@ function diagnosticCatalog(catalog: Readonly<Record<string, CatalogEntry>>, code
   const entry = (c: string): string => {
     const e = catalog[c];
     if (!e) throw new Error(`error code "${c}" has no catalog entry`);
-    return `- \`${c}\` — ${e.message} **Fix:** ${e.fix}`;
+    return `- \`${c}\` — ${e.message} **Fix:** ${servedFix(c, e.fix)}`;
   };
   const errors = codes.filter((c) => catalog[c]?.severity === "error");
   const warnings = codes.filter((c) => catalog[c]?.severity === "warning");
@@ -140,7 +215,7 @@ function diagnosticCatalog(catalog: Readonly<Record<string, CatalogEntry>>, code
 export function renderLlmsFull(inputs: LlmsFullInputs): string {
   const { spec, skill, manifest, errorCatalog, errorCodes } = inputs;
   const sections = [
-    `<!-- GENERATED by scripts/gen-llms-full.ts — do not edit by hand. Run \`npm run gen:llms\`. -->
+    `<!-- GENERATED by scripts/gen-llms-full.ts (\`gen:llms\`) — do not edit by hand. -->
 
 # ArchLang — full agent context (llms-full.txt)
 
@@ -161,7 +236,7 @@ Contents:
 3. CLI reference — every command, flag, and exit code.
 4. Diagnostic catalog — every error and warning, each with a fix.`,
     `## 1. Language spec\n\n${stripLeadingComment(spec)}`,
-    `## 2. Agent workflow\n\n${stripFrontmatter(skill)}`,
+    `## 2. Agent workflow\n\n${dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS)}`,
     `## 3. CLI reference\n\n${cliReference(manifest)}`,
     `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes)}`,
   ];
