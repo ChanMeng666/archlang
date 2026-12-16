@@ -37,6 +37,8 @@
  * closed face at all, a column ring or a closed WC box beside the room, a shell left open at its
  * door) gives it no shell to be outside of, and the rule refuses rather than guesses (ADR 0005).
  * Both face rules are silent on a storey past the face bounds (`src/analyze/wall-faces.ts`).
+ * `W_BOUNDARY_NO_WALL` compares its pairs under a step meter of the storey's own (`chargeSteps`,
+ * `MAX_EVAL_STEPS`), charged before each piece of work; past it the pairs left are not judged.
  *
  * Messages name rooms by label and walls by kind; element ids are in the hints only. No rule
  * offers a machine fix: a wall, a room edge or a surface is a design decision.
