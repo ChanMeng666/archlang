@@ -321,9 +321,17 @@ export function clearLineTableCache(): void {
 /**
  * Convert a byte offset into a 1-based `{line, col}`. Offsets are clamped. `line` is one
  * more than the `\n`s before the offset; `col` one more than the bytes since the last of
- * them. O(log lines) per call after the source's first (see {@link lineStartsOf}).
+ * them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
+ * mark the source opens with is no column (an editor shows none; the lexer skips it, `BOM` in
+ * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.
  */
 export function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
+  const at = lineColIn(source, offset);
+  if (at.line === 1 && at.col > 1 && source.charCodeAt(0) === 0xfeff) return { line: 1, col: at.col - 1 };
+  return at;
+}
+
+function lineColIn(source: string, offset: number): { line: number; col: number } {
   const clamped = Math.max(0, Math.min(offset, source.length));
   if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no bytes)
   const o = Math.ceil(clamped); // a fractional offset counts the bytes below it
@@ -429,7 +437,8 @@ export function capDiagnostics(list: Diagnostic[], sourceLength: number, dropped
 function lineStart(source: string, offset: number): number {
   let k = Math.max(0, Math.min(offset, source.length));
   while (k > 0 && source[k - 1] !== "\n") k--;
-  return k;
+  // The excerpt of line 1 leaves out a leading byte-order mark, as `offsetToLineCol`'s `col` does.
+  return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
 }
 
 /** Byte offset just past the end of the line containing `offset` (excludes `\n`). */
