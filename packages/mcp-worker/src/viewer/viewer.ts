@@ -8,9 +8,11 @@
  * `txt`/`json` result, a refusal, an error) is shown as the text the model also received: the
  * result's `content` stays the text fallback the spec requires for every host. The call's input is
  * offered for copying only when the result is provably that call's (`pairing.ts`); the page itself
- * is `page.ts`, and this file is only the handshake.
+ * is `page.ts`, and this file is only the handshake. The page's two downloads go through the host's
+ * `downloadFile` when it offers one (`download.ts`).
  */
 import { App } from "@modelcontextprotocol/ext-apps";
+import { isTopLevel, localSaver } from "./download.js";
 import { mountViewer, type ToolResultLike } from "./page.js";
 
 // The 1.7.5 behaviour: ext-apps 2.x turns on a WebMCP tool bridge by default, which this viewer,
@@ -27,11 +29,16 @@ const page = mountViewer(
   {
     canCallTools: () => app.getHostCapabilities()?.serverTools !== undefined,
     callServerTool: (p) => app.callServerTool(p) as Promise<ToolResultLike>,
+    // The SDK's downloadFile does not check the capability; the page asks for it here, and only then calls.
+    canDownload: () => app.getHostCapabilities()?.downloadFile !== undefined,
+    downloadFile: (p) => app.downloadFile(p),
   },
   {
     // Web Crypto needs a secure context; without it a `source` is never confirmed, so never offered.
     ...(subtle ? { digest: (bytes: Uint8Array<ArrayBuffer>) => subtle.digest("SHA-256", bytes) } : {}),
     ...(navigator.clipboard ? { clipboard: navigator.clipboard } : {}),
+    // A framed page cannot tell whether its sandbox allows downloads, so only a top-level page tries one.
+    ...(isTopLevel(window) ? { saveLocal: localSaver(document) } : {}),
   },
 );
 app.ontoolinputpartial = () => page.partialInput();

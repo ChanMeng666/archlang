@@ -66,7 +66,11 @@ export interface FormatResult {
 
 /**
  * {@link format} that also says whether it refused (AF6): `arch fmt` reports `parsed: false` and
- * the parse diagnostics instead of a silent verbatim copy. The refusal rule is the one below.
+ * the parse diagnostics instead of a silent verbatim copy. Returns the canonical source with
+ * `parsed: true`, or, when the source has a parse error, the source verbatim with `parsed: false`
+ * and the parse diagnostics: errors in the source come back as diagnostics, never thrown. The
+ * diagnostics array is the caller's; the diagnostics in it are the parser's own, so read them
+ * rather than change them.
  */
 export function formatChecked(source: string): FormatResult {
   const { plan, diagnostics } = parse(source);

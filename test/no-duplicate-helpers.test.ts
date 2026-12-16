@@ -56,6 +56,10 @@ const ALLOW: Record<string, Partial<Record<Rule, string>>> = {
   "packages/archlang-3d/test/glb.test.ts": { sha256: WORKSPACE, runner: HASHES_BYTES },
   "packages/archlang-3d/test/mesh.test.ts": { sha256: WORKSPACE },
   "packages/archlang-3d/test/replay.test.ts": { sha256: WORKSPACE, runner: HASHES_BYTES },
+  "packages/mcp-worker/test/viewer-download.test.ts": {
+    sha256: WORKSPACE,
+    runner: "hashes output and source only to predict the viewer's download file names, not a compile digest",
+  },
   "packages/mcp/test/tools.test.ts": { sha256: WORKSPACE },
   "playground/test/glb-export-random.test.ts": { sha256: WORKSPACE },
   "playground/test/glb-export.test.ts": { sha256: WORKSPACE, runner: HASHES_BYTES },

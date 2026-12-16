@@ -261,7 +261,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce", // net room stamps and basis note (was 8fe64d76); RM-D228, RM9.124 (4) B (was 9d5cc323): the example declares `paper A4 landscape`
-    "a4d1f8cfdcd0359359c58b9cb3846426b9c25641c5c1d06d20e6ea3753de4e1c", // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape`
+    "b48f5d07618729f9aac460ad79a1716fe4aa31a84344c515dc103025173c3946", // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape` (was a4d1f8cf): the example's comment lines cut
     "examples/parametric.arch",
   ],
   [
