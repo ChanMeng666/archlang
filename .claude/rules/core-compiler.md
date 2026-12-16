@@ -20,7 +20,7 @@ AGENTS.md § Hard rules apply; this says where they live.
   clauses in `src/elements/roof.ts` check); otherwise a program that names a binding or component
   with that word stops parsing. One older clause may wrap: an opening's or a roof's `wall <id>`
   may stand on the next line, and is the clause only where no `wall` statement's shape follows
-  (`wallClauseAt`, `src/attach.ts`).
+  and the clause's reading can go on past `wall <id>` on that line (`wallClauseAt`, `src/attach.ts`).
 - A new `.arch` file under `test/fixtures/` or `examples/` joins every corpus-enumerating law
   (site-datum, retaining, terrain: add its rows with the law's own digest) and moves the
   tiling probe's storey counts; plan for both before CI.

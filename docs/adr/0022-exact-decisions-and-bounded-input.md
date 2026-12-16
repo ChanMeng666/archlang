@@ -6,8 +6,8 @@
   malformed input, the geometric predicates that decide a diagnostic, multi-storey
   reachability and circulation, `diffPlans`, and the eval's statistics. Three new catalogued
   errors (`E_NON_FINITE`, `E_ELEMENT_LIMIT`, `E_LAYOUT_UNPLACED`) and, by the addenda,
-  `E_OUT_OF_RANGE`, `E_RUN_TOO_LONG`, `E_STEP_LIMIT` and `E_DRAWING_LIMIT`; no language syntax
-  change.
+  `E_OUT_OF_RANGE`, `E_RUN_TOO_LONG`, `E_STEP_LIMIT` and `E_DRAWING_LIMIT`, and the warning `W_LABEL_LIMIT`; no language
+  syntax change.
 
 ## Context
 
@@ -406,7 +406,7 @@ decisions above.
 
 1. **The drawing budget is unchanged.** Item 4 of the second addendum is still an estimate made
    before anything is drawn, over every storey.
-2. **Three counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
+2. **Four counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
    - the wall joinery's classification, at most 24,585,000 units per storey. A unit is one read of an
      edge near a probe; each edge a containment test walks is an eighth of one, each group of
      coincident edges read is forty, and each edge put in the joinery's index is the larger of forty
@@ -419,20 +419,30 @@ decisions above.
      candidate list, an eighth of one, rounded up per query, for each index cell, key or entry a query
      reads past its own cells, and a unit per pair intersected, each before its work;
    - the opening tags' placement, at most 2,960,000 obstacle cells and tests per storey, with or
-     without a sheet.
+     without a sheet;
+   - the room-label relocation (`relocateLabels`), at most 147,002,000 reads per storey, charged at
+     the rate the step meter charges ring reads: each place scored, floor test, grid cell and box
+     its sums read is paid before it is done.
 
    Each storey counts afresh, in the plan view and in the `--view` drawing. Each count is also summed
    over every storey a compile draws and held to a whole-compile cap, at most 34,913,000 units of
-   joinery classification, 3,374,000 of the split phase and 2,960,000 tag tests per plan, charged
-   before the work like the storey's. A storey or plan past any cap is reported with the existing
+   joinery classification, 3,374,000 of the split phase and 2,960,000 tag tests per plan and 742,112,000 reads of label relocation per run, charged
+   before the work like the storey's. A storey or plan past any cap but the label relocation's is reported with the existing
    `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
-   whole-compile cap, what the storeys before it counted), and nothing is drawn. Which cap a storey
+   whole-compile cap, what the storeys before it counted), and nothing is drawn. Past the label
+   relocation's cap `compile()` is not refused: it stops moving labels, the labels it had not moved
+   stay at their default spot, and one `W_LABEL_LIMIT` warning is returned at the plan header for each
+   storey that met a storey's cap and once for the plan's cap, at the first storey that met it (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
+   others. Which cap a storey
    meets first can depend on the storeys before it; the storey named never does. `describe()` is not
    held by them, as by item 4; `lint()` holds the storeys it draws for its annotation rules to the
-   same caps and skips those rules past one.
+   same caps and skips those rules past one. The label cap is the same for `compile()` and
+   `lint()`, so a storey `compile()` draws whole is one `lint()`'s drawing, drawn with the same options, accepts.
 3. **Each cap is calibrated against the corpus, not derived from memory as item 4 is**: at least ten
    times the largest storey over the examples, the showcase, the fixtures and the plans the tests
-   build, rounded up to thousands. That largest storey counts 2,458,404 units of joinery and 295,996
+   build, rounded up to thousands (the label relocation's largest storey, a living room 1.2 km long
+   with 200 bedrooms under it, reads 14,700,184; its largest whole plan, the 24-storey tower,
+   74,211,188). That largest storey counts 2,458,404 units of joinery and 295,996
    tag tests, and 337,396 units of the split phase. The whole-compile caps follow the same rule over
    the whole plan: the largest counts 3,491,280 units of joinery (a 24-storey tower of 200 flats a
    floor); no plan's storeys sum past the corpus's largest single storey of tag tests or of the split
@@ -452,5 +462,8 @@ decisions above.
    - The classification's cut index (openings) is not charged, and in the split phase a query that
      shares several index cells with an entry visits it once per cell but is charged once: 600
      identical walls stay under the split cap and take about 3.6 s.
+   - `lint()` holds the label total per run of its own drawing, not per rule. A plan of six storeys
+     each at the label cap still compiles in about 8 s, most of it label relocation up to the
+     run's cap, and lints in about 13 s, most of which is not.
    - Memory at the caps is above the 512 MB item 4 states: about 0.6 to 0.8 GB at the split cap,
      and about 3.3 GB at the classification cap.

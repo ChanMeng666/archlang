@@ -27,7 +27,7 @@ const CLAUDE_PLUGIN_FILES = new Set([
   "plugin.json",
   "mcp.json",
   "assets/icon.png",
-  // hand-written: what the plugin runs and sends, and how to use the local server instead
+  // hand-written: what the plugin runs and sends, and the hosted server it declares
   "README.md",
   ...BUNDLED_ROOT_FILES.map((f) => f.dest),
 ]);
@@ -38,6 +38,18 @@ function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   );
+}
+
+const BANNED_SERVER_TEXT = [/archlang-mcp/, /\bmcp add\b/i, /\.mcp\.json/];
+
+/** Wordings that add an MCP server the plugin does not declare; JSON may declare only the hosted one. */
+function serverTextViolations(file: string, text: string): string[] {
+  const out = BANNED_SERVER_TEXT.filter((re) => re.test(text)).map((re) => String(re));
+  if (/\.json$/i.test(file)) {
+    const servers = (JSON.parse(text) as { mcpServers?: Record<string, { url?: string }> }).mcpServers ?? {};
+    for (const srv of Object.values(servers)) if (srv.url !== HOSTED_MCP_URL) out.push(`server ${srv.url}`);
+  } else if (/mcpServers/.test(text)) out.push("mcpServers");
+  return out;
 }
 
 describe("plugin folder", () => {
@@ -101,14 +113,28 @@ describe("plugin folder", () => {
     }
   });
 
-  it("discloses in its README that the MCP server is the hosted one, and how to install the local one", () => {
+  it("discloses in its README that the MCP server is the hosted one, and never tells the user to add another", () => {
     const readme = readFileSync(resolve(PLUGIN, "README.md"), "utf8");
     expect(readme).toContain(HOSTED_MCP_URL);
     // the hand-written manifest description names the same host
     expect(plugin.description).toContain(new URL(HOSTED_MCP_URL).host);
     expect(readme).toContain("https://archlang.uk/privacy");
-    // the local server is now installed globally, not invoked via npx (Claude plugin directory policy)
-    expect(readme).toContain(`npm i -g ${read("packages/mcp/package.json").name}`);
+    expect(readme).toContain("npm i -g @chanmeng666/archlang");
+    // the directory refuses text that adds a server the plugin does not declare
+    for (const f of walk(resolve(PLUGIN)).filter((x) => /\.(?:md|txt|json)$/i.test(x))) {
+      expect(serverTextViolations(f, readFileSync(f, "utf8")), f).toEqual([]);
+    }
+  });
+
+  it("the server-text guard flags each banned wording", () => {
+    const bad = (t: string, f = "x.md") => serverTextViolations(f, t).length;
+    expect(bad("npm i -g @chanmeng666/archlang-mcp")).toBe(1);
+    expect(bad("run claude mcp add archlang -- foo")).toBe(1);
+    expect(bad("put it in your .mcp.json")).toBe(1);
+    expect(bad('{"mcpServers": {}}', "x.md")).toBe(1);
+    expect(bad('{"mcpServers": {"a": {"url": "https://example.com/mcp"}}}', "x.json")).toBe(1);
+    expect(bad(`{"mcpServers": {"a": {"url": "${HOSTED_MCP_URL}"}}}`, "x.json")).toBe(0);
+    expect(bad("The hosted server is declared by the plugin. Use `/plugin marketplace add`.")).toBe(0);
   });
 
   it("carries the core version (the plugin's skills ship with the core)", () => {

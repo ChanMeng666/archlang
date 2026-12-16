@@ -124,6 +124,35 @@ describe("roof overhang — the derived ring", () => {
     }
   });
 
+  it("leaves a slipped `wall` statement on the next line a wall, with its own diagnostic", () => {
+    const wallClauseOf = (src: string): string | undefined =>
+      (parse(src).plan!.body.find((s) => s.kind === "roof") as { wall?: string }).wall;
+    const errorsAt = (src: string): string[] =>
+      parse(src)
+        .diagnostics.filter((d) => d.severity === "error")
+        .map((d) => `${d.code}: ${d.message} @ ${src.slice(d.span!.start, d.span!.end)}`);
+    const slipped = [
+      "wall partition thicknes 100 { (4000,0) (4000,5000) }",
+      "wall partition id=a id=b thickness 100 { (4000,0) (4000,5000) }",
+      "wall id stub partition thickness 100 { (4000,0) (4000,5000) }",
+    ];
+    for (const wall of slipped) {
+      const alone = errorsAt(plan(`${BOX}\n  ${wall}`));
+      expect(alone, wall).toHaveLength(1);
+      const src = plan(`${BOX}\n  roof overhang 600\n  ${wall}`);
+      expect(errorsAt(src), wall).toEqual(alone);
+      expect(wallClauseOf(src), wall).toBeUndefined();
+      // Nor does the roof name a wall that is not there.
+      expect(codesOf(src), wall).not.toContain("E_ROOF_WALL");
+    }
+    // A wrapped `wall <id>` with the roof's own clauses after it on its line is still the clause.
+    const gable = plan(`${BOX}\n  roof overhang 600\n    wall w1 ridge x pitch 30`);
+    expect(codesOf(gable)).toEqual([]);
+    expect(wallClauseOf(gable)).toBe("w1");
+    const roofNode = parse(gable).plan!.body.find((s) => s.kind === "roof") as { slope?: { dir: string } };
+    expect(roofNode.slope?.dir).toBe("x");
+  });
+
   it("takes a counter-clockwise ring outward too — orientation is the shoelace sign", () => {
     // The same rectangle traced the other way round. A rule that assumed one winding
     // would push this one INTO the building.
