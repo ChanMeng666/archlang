@@ -280,3 +280,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 守卫上限 68 改 69 | §6.99 |  |  | [↗](rulings.md#rm-d269) |
 | RM-D270 | AF25 `reroll` 工具在带错误的方案上的回答与 CLI 不同 | 批准 AF25 "新工具行为与 CLI 不同"一条的例外： | §6.99 |  |  | [↗](rulings.md#rm-d270) |
 | RM-D271 | 本轮收口：剩余卡片怎么办 | 本轮只做完在途批次（#1683、#1685），余卡留到下一阶段 | §6.99 |  |  | [↗](rulings.md#rm-d271) |
+| RM-D272 | #1682 (a)：要不要做 `facts --json` 导出 | 先核对缺口，不新增命令。 | §6.100 |  |  | [↗](rulings.md#rm-d272) |
+| RM-D273 | #1682 (b)：要不要加 `suggestion` 块（新语法） | 暂不加语法。 | §6.100 |  |  | [↗](rulings.md#rm-d273) |

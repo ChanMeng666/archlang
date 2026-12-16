@@ -222,6 +222,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   it names them) or tests outside `test/`. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
   `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
+  Its stand-in has no `vi`: a test file in that reach cannot import `vi` (spies, mocks); wrap the function by
+  hand and restore it in `finally`, or put the test in a file without digest pins.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
   examples reach it, then remove the counter.
 - **A clean corpus sweep still misses three kinds of guard** (the first two are not digests, so a clean
