@@ -15,10 +15,12 @@ on:
       max:
         description: "How many briefs to run (caps API cost)"
         required: false
-        default: "26"
+        type: number
+        default: 26
       model:
         description: "Model id (blank = provider default)"
         required: false
+        type: string
         default: ""
 
 permissions:
@@ -28,11 +30,22 @@ jobs:
   generate:
     name: Generate intents
     runs-on: ubuntu-latest
-    env:
-      # Mapped to a job-level env so the guards below can test presence without
-      # referencing the secret directly in an `if:` expression.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    environment: paid-evals
     steps:
+      - name: Validate dispatch inputs
+        env:
+          MAX: ${{ inputs.max }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          if [[ ! "$MAX" =~ ^[1-9][0-9]*$ ]] || (( MAX > 26 )); then
+            echo "::error::max must be an integer from 1 through 26"
+            exit 2
+          fi
+          if [[ -n "$MODEL" && ! "$MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$ ]]; then
+            echo "::error::model must be blank or a model id of at most 128 safe characters"
+            exit 2
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
@@ -45,18 +58,24 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
-      - name: Warn when the API key secret is missing
-        if: ${{ env.OPENAI_API_KEY == '' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it under Settings → Secrets and variables → Actions."
-
       - name: Generate intents
-        if: ${{ env.OPENAI_API_KEY != '' }}
+        id: eval
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ARCHLANG_EVAL_MODEL: ${{ inputs.model }}
-        run: npm run eval:g1 -- --yes --max ${{ inputs.max }}
+          MAX: ${{ inputs.max }}
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it under Settings → Secrets and variables → Actions."
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          args=(--yes --max "$MAX")
+          npm run eval:g1 -- "${args[@]}"
 
       - name: Upload intents
-        if: ${{ always() && env.OPENAI_API_KEY != '' }}
+        if: ${{ always() && steps.eval.outputs.ran == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: g1-intents

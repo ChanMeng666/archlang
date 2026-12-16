@@ -311,3 +311,80 @@ describe("the local directory is git-ignored", () => {
     expect(upload.slice(0, 200)).toContain(`${LIVE_SOURCES_DIR}/`);
   });
 });
+
+const PAID_EVAL_WORKFLOWS = [
+  {
+    path: ".github/workflows/eval-g1.yml",
+    paidStep: "Generate intents",
+    quotedArguments: ['args=(--yes --max "$MAX")'],
+  },
+  {
+    path: ".github/workflows/eval-live.yml",
+    paidStep: "Run the live eval",
+    quotedArguments: ['args=(--yes --max "$MAX")', 'args+=(--budget "$BUDGET")'],
+  },
+  {
+    path: ".github/workflows/eval-l2.yml",
+    paidStep: "Run the L2 eval",
+    quotedArguments: [
+      'args=(--yes --max "$MAX" --trials "$TRIALS" --budget "$BUDGET" --concurrency "$CONCURRENCY")',
+    ],
+  },
+] as const;
+
+function workflowRunScripts(yml: string): string {
+  const lines = yml.split("\n");
+  const scripts: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i]?.match(/^(\s*)run:\s*(.*)$/);
+    if (!match) continue;
+    const indent = match[1]!.length;
+    if (!/^\|[-+]?\s*$/.test(match[2]!)) {
+      scripts.push(match[2]!);
+      continue;
+    }
+    const body: string[] = [];
+    while (i + 1 < lines.length) {
+      const next = lines[i + 1]!;
+      const nextIndent = next.length - next.trimStart().length;
+      if (next !== "" && nextIndent <= indent) break;
+      body.push(next);
+      i++;
+    }
+    scripts.push(body.join("\n"));
+  }
+  return scripts.join("\n");
+}
+
+function namedWorkflowStep(yml: string, name: string): string {
+  const start = yml.indexOf(`      - name: ${name}`);
+  const end = yml.indexOf("\n      - name:", start + 1);
+  return yml.slice(start, end === -1 ? undefined : end);
+}
+
+describe.each(PAID_EVAL_WORKFLOWS)("$path", ({ path, paidStep, quotedArguments }) => {
+  const yml = readFileSync(resolve(ROOT, path), "utf8");
+
+  it("keeps dispatcher values out of shell source and scopes the paid secret", () => {
+    const scripts = workflowRunScripts(yml);
+    const validation = yml.indexOf("      - name: Validate dispatch inputs");
+    const paid = yml.indexOf(`      - name: ${paidStep}`);
+    const secret = yml.indexOf("secrets.OPENAI_API_KEY");
+
+    expect(scripts).not.toContain("${{ inputs.");
+    expect(yml).toContain("    environment: paid-evals");
+    expect(yml.match(/secrets\.OPENAI_API_KEY/g)).toHaveLength(1);
+    expect(validation).toBeGreaterThan(-1);
+    expect(paid).toBeGreaterThan(validation);
+    expect(secret).toBeGreaterThan(paid);
+    for (const argument of quotedArguments) expect(scripts).toContain(argument);
+  });
+
+  it("keeps missing-secret skips and artifact gating intact", () => {
+    const step = namedWorkflowStep(yml, paidStep);
+    expect(step).toContain('if [[ -z "$OPENAI_API_KEY" ]]');
+    expect(step).toContain('echo "ran=false" >> "$GITHUB_OUTPUT"');
+    expect(step).toContain("exit 0");
+    expect(yml).toContain("if: ${{ always() && steps.eval.outputs.ran == 'true' }}");
+  });
+});

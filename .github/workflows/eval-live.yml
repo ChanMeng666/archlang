@@ -16,18 +16,22 @@ on:
       max:
         description: "How many briefs to run (caps API cost)"
         required: false
-        default: "26"
+        type: number
+        default: 26
       model:
         description: "Model id (blank = provider default)"
         required: false
+        type: string
         default: ""
       l1:
         description: "Overlay the deterministic-repair tier (ΔL0→L1; no extra API calls)"
         required: false
-        default: "true"
+        type: boolean
+        default: true
       budget:
         description: "Cumulative-usage circuit breaker, e.g. 10usd or 500000tok (blank = none)"
         required: false
+        type: string
         default: "10usd"
 
 permissions:
@@ -37,11 +41,33 @@ jobs:
   live:
     name: Live authorability
     runs-on: ubuntu-latest
-    env:
-      # Mapped to a job-level env so the guards below can test presence without
-      # referencing the secret directly in an `if:` expression.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    environment: paid-evals
     steps:
+      - name: Validate dispatch inputs
+        env:
+          MAX: ${{ inputs.max }}
+          MODEL: ${{ inputs.model }}
+          L1: ${{ inputs.l1 }}
+          BUDGET: ${{ inputs.budget }}
+        run: |
+          if [[ ! "$MAX" =~ ^[1-9][0-9]*$ ]] || (( MAX > 26 )); then
+            echo "::error::max must be an integer from 1 through 26"
+            exit 2
+          fi
+          if [[ -n "$MODEL" && ! "$MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$ ]]; then
+            echo "::error::model must be blank or a model id of at most 128 safe characters"
+            exit 2
+          fi
+          if [[ "$L1" != "true" && "$L1" != "false" ]]; then
+            echo "::error::l1 must be a boolean"
+            exit 2
+          fi
+          budget_re='^((0\.[0-9]{1,2}|[1-9][0-9]?(\.[0-9]{1,2})?|100(\.0{1,2})?)usd|([1-9][0-9]{0,6}|10000000)tok)$'
+          if [[ -n "$BUDGET" && ( ! "$BUDGET" =~ $budget_re || "$BUDGET" =~ ^0\.0{1,2}usd$ ) ]]; then
+            echo "::error::budget must be blank, 0.01–100usd, or 1–10000000tok"
+            exit 2
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
@@ -54,18 +80,32 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
-      - name: Warn when the API key secret is missing
-        if: ${{ env.OPENAI_API_KEY == '' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it under Settings → Secrets and variables → Actions."
-
       - name: Run the live eval
-        if: ${{ env.OPENAI_API_KEY != '' }}
+        id: eval
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ARCHLANG_EVAL_MODEL: ${{ inputs.model }}
-        run: npm run eval:live -- --yes --max ${{ inputs.max }} ${{ inputs.l1 == 'true' && '--l1' || '' }} ${{ inputs.budget != '' && format('--budget {0}', inputs.budget) || '' }}
+          MAX: ${{ inputs.max }}
+          L1: ${{ inputs.l1 }}
+          BUDGET: ${{ inputs.budget }}
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it under Settings → Secrets and variables → Actions."
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          args=(--yes --max "$MAX")
+          if [[ "$L1" == "true" ]]; then
+            args+=(--l1)
+          fi
+          if [[ -n "$BUDGET" ]]; then
+            args+=(--budget "$BUDGET")
+          fi
+          npm run eval:live -- "${args[@]}"
 
       - name: Upload results
-        if: ${{ always() && env.OPENAI_API_KEY != '' }}
+        if: ${{ always() && steps.eval.outputs.ran == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-results-live
