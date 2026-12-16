@@ -1,0 +1,27 @@
+{
+  "name": "archlang",
+  "description": "ArchLang: a deterministic DSL and compiler for floor plans. Gives the agent the archlang skill (author, compile, lint and verify .arch plans through the CLI), four task skills (brief to plan, edit, export, review) and the hosted ArchLang MCP server at mcp.archlang.uk.",
+  "author": {
+    "name": "Chan Meng",
+    "url": "https://github.com/ChanMeng666"
+  },
+  "homepage": "https://archlang.uk",
+  "repository": "https://github.com/ChanMeng666/archlang",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://archlang.uk/privacy",
+  "keywords": [
+    "floor-plan",
+    "architecture",
+    "dsl",
+    "svg",
+    "dxf",
+    "cad"
+  ],
+  "mcpServers": {
+    "archlang": {
+      "type": "http",
+      "url": "https://mcp.archlang.uk/mcp"
+    }
+  },
+  "version": "1.74.1"
+}
