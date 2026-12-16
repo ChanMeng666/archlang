@@ -14,7 +14,7 @@
  * in-memory and assert byte-equality. Run `npm run gen:llms` after editing any of
  * the sources; CI asserts no drift.
  *
- * Both MCP servers serve the bundle as the `archlang://context` resource, so it gives no shell or
+ * Both MCP servers serve a bundle as the `archlang://context` resource (`llms-full.mcp.txt`, below), so it gives no shell or
  * npx direction (card HX.6; the spec has the same rule, HX.5): the skill's install and command-list
  * sections ({@link SERVED_SKILL_DROPS}) stay in the skill, which an agent with a shell loads, and
  * the few catalogue fixes that name `npx` or `npm` are worded for the served context
@@ -168,6 +168,78 @@ export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: str
       "To hand the user the plan itself, rendered and with nothing to\n   install, call the `link` tool: it returns a playground URL that opens the plan, and an embed URL.",
   },
   {
+    id: "lead-fix",
+    cli: "fix `archlang fix` can apply), and",
+    hosted: "fix the `fix` tool can apply), and",
+  },
+  {
+    id: "lead-describe",
+    cli: "(`archlang describe`)",
+    hosted: "(the `describe` tool)",
+  },
+  {
+    id: "stair-spec",
+    cli: "(`archlang spec`, `stair`)",
+    hosted: "(the `archlang://spec` resource, `stair`)",
+  },
+  {
+    id: "write",
+    cli: "to a `.arch` file (or pipe via stdin with `-`), preferring",
+    hosted: "as `.arch` source, preferring",
+  },
+  {
+    id: "spec-example",
+    cli: "and `archlang spec` for the grammar.",
+    hosted: "and the `archlang://spec` resource for the grammar.",
+  },
+  {
+    id: "fix-tool",
+    cli: "- **`archlang fix`** applies them in a bounded, self-checking fixpoint — **only `machine-applicable` by\n  default** (`--unsafe` also applies `maybe-incorrect`; `--dry-run` previews; `--force` keeps a pass\n  that would otherwise roll back). Use it",
+    hosted:
+      "- **The `fix` tool** applies them in a bounded, self-checking fixpoint — **only `machine-applicable` by\n  default** (`unsafe:true` also applies `maybe-incorrect`). Use it",
+  },
+  {
+    id: "fix-vs-repair",
+    cli: "- **`archlang fix` is syntactic; `archlang repair` is geometric.**",
+    hosted: "- **`fix` is syntactic; `repair` is geometric.**",
+  },
+  {
+    id: "fix-lint",
+    cli: "- **`archlang fix` also applies fix-carrying",
+    hosted: "- **`fix` also applies fix-carrying",
+  },
+  {
+    id: "repair-then",
+    cli: "Then `archlang repair` (a new door",
+    hosted: "Then the `repair` tool (a new door",
+  },
+  {
+    id: "off-wall",
+    cli: "run\n> `archlang fix` (it rewrites it",
+    hosted: "call\n> the `fix` tool (it rewrites it",
+  },
+  {
+    id: "spec-grammar",
+    cli: "`archlang spec` has the full grammar;",
+    hosted: "The `archlang://spec` resource has the full grammar;",
+  },
+  {
+    id: "fix-dry-run",
+    cli: "- **`archlang fix --dry-run`** prints the exact unified diff it would write (to stderr; `--json` also\n  carries it as `diff`) and touches nothing. When you do apply in place, **`--backup`** keeps the\n  original bytes at `<file>.bak`.",
+    hosted:
+      "- **The `fix` tool** writes nothing: it returns the edited `source`, with `applied` and `skipped` listing\n  what it did, so compare `source` with yours before you keep it.",
+  },
+  {
+    id: "key-rules",
+    cli: "## Key rules (full detail in `archlang spec`)",
+    hosted: "## Key rules (full detail in the `archlang://spec` resource)",
+  },
+  {
+    id: "off-any-wall",
+    cli: "(and `archlang fix` rewrites it)",
+    hosted: "(and the `fix` tool rewrites it)",
+  },
+  {
     id: "dry-run",
     cli: "`fix`, `repair` and `finish` rewrite the source; each takes `--dry-run` to preview first.\n- `--expected-hash <source_hash>` on those refuses a stale file (exit 4).",
     hosted:
@@ -223,7 +295,7 @@ export const HOSTED_FIXES: Readonly<Record<string, { cli: string; hosted: string
   E_IMPORT_OUTSIDE_ROOT: {
     cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
     hosted:
-      "Only the command line raises this. The hosted tools read no files, so an `import` there is reported as `E_IMPORT_NOT_FOUND`.",
+      "Only the command line raises this. The hosted tools read no files, so a missing or unreadable `import` there is reported as `E_IMPORT_NOT_FOUND`.",
   },
 };
 
@@ -344,20 +416,24 @@ export function renderLlmsFullMcp(inputs: LlmsFullInputs): string {
 
 function render(inputs: LlmsFullInputs, hosted: boolean): string {
   const { spec, skill, manifest, errorCatalog, errorCodes } = inputs;
+  const authoring = hosted
+    ? "Author, render, and verify entirely through the tools below — never hand-render SVG."
+    : `Author, render, and verify entirely through the \`${CLI_NAME}\` CLI — never hand-render SVG.`;
+  const file = hosted ? "llms-full.mcp.txt" : "llms-full.txt";
   const sections = [
     `<!-- GENERATED by scripts/gen-llms-full.ts (\`gen:llms\`) — do not edit by hand. -->
 
-# ArchLang — full agent context (llms-full.txt)
+# ArchLang — full agent context (${file})
 
 This is the complete context for driving **ArchLang**, a tiny declarative language that compiles a
 \`.arch\` floor-plan source file into a professional drawing (SVG/PNG/PDF/DXF). It follows the
 [llms.txt](https://llmstxt.org/) convention: \`llms.txt\` is the concise project map, and this
-\`llms-full.txt\` is the whole thing in one document — the language spec, the agent workflow, the CLI
+\`${file}\` is the whole thing in one document — the language spec, the agent workflow, the CLI
 reference, and every diagnostic code — sized to drop into a system prompt.
 
 ArchLang is built for agents: **deterministic** (same source → byte-identical output), **pure** (no
 runtime, no IO in the compiler), and **self-correcting** (every error carries a machine code and a
-\`fix\`). Author, render, and verify entirely through the \`${CLI_NAME}\` CLI — never hand-render SVG.
+\`fix\`). ${authoring}
 
 Contents:
 

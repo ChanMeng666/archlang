@@ -15,12 +15,13 @@ import { assertNoStrayFence, renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from 
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { buildManifest } from "../src/manifest.js";
-import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import {
   HOSTED_FIXES,
   HOSTED_SKILL_STEPS,
   SERVED_FIXES,
   SKILL_SOURCE,
+  renderLlmsFullMcp,
   wordHostedSkill,
 } from "../scripts/gen-llms-full.js";
 
@@ -141,9 +142,9 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec).not.toMatch(PACKAGE_MANAGER);
   });
 
-  it("serves a context with no shell or npx direction either: archlang://context is llms-full.txt (HX.6)", () => {
-    // Both MCP servers serve `llms-full.txt` as archlang://context, so the directory reviewer's rule
-    // reaches it as it reached the spec. Its CLI reference still describes the CLI's commands (that is
+  it("gives the CLI context (llms-full.txt, what `archlang context` prints) no shell or npx direction (HX.6)", () => {
+    // The MCP servers serve the hosted file (`llms-full.mcp.txt`, next test) as archlang://context, and
+    // it keeps this file's rules, so the directory reviewer's rule reaches both as it reached the spec. Its CLI reference still describes the CLI's commands (that is
     // what the resource says it holds); nothing in it tells the assistant to install or run a package
     // from a shell. The generator leaves the skill's shell sections out and words the few catalogue
     // fixes that name `npx` or `npm` for this context (`SERVED_FIXES`, `scripts/gen-llms-full.ts`).
@@ -165,6 +166,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     const workflow = hosted.slice(hosted.indexOf("## 2. Agent workflow"), hosted.indexOf("## 3. CLI reference"));
     expect(workflow.length).toBeGreaterThan(1000);
     expect(hosted).not.toMatch(/\bnpx\b/);
+    expect(hosted).not.toMatch(/\bin a shell\b/i);
+    expect(hosted).not.toMatch(/\brun `(?:npm|npx)\b/i);
     expect(hosted).not.toMatch(SHELL_FENCE);
     expect(hosted).not.toMatch(PACKAGE_MANAGER);
     // The numbered loop steps 1-11 are where the shell steps lived: no step's lead line names a CLI call
@@ -172,14 +175,30 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     const stepLeads = workflow.split("\n").filter((l) => /^\d+\. \*\*/.test(l));
     expect(stepLeads.length).toBeGreaterThanOrEqual(11);
     for (const line of stepLeads) expect(line).not.toMatch(/`archlang [a-z]|--[a-z]/);
-    expect(workflow).not.toMatch(/`archlang (?:spec|fix|finish|link|repair) plan\.arch|\b[Rr]un `archlang/);
+    // Whitespace- and blockquote-tolerant: a step wrapped as "run\n> `archlang fix`" is caught too.
+    expect(workflow).not.toMatch(/\b[Rr]un\s+(?:>\s*)?`archlang/);
+    expect(workflow).not.toMatch(/`archlang (?:spec|fix|repair)\b/);
+    expect(workflow).not.toMatch(/--dry-run|--backup|--force|via stdin/);
+    expect(hosted).not.toMatch(/through the `archlang` CLI/);
     expect(workflow).not.toMatch(/--expected-hash|--ascii|--install/);
+    expect(hosted).toContain("(llms-full.mcp.txt)");
     expect(hosted).not.toContain(HOSTED_FIXES.E_IMPORT_OUTSIDE_ROOT!.cli);
     for (const { cli } of HOSTED_SKILL_STEPS) expect(hosted).not.toContain(cli);
     for (const tool of ["compile", "fix", "finish", "link", "repair", "validate", "describe"]) {
       expect(workflow, tool).toContain(`\`${tool}\` tool`);
     }
     expect(workflow).toContain("Read the `archlang://spec` resource");
+  });
+
+  it("throws when a catalogue fix that HOSTED_FIXES words has moved (RM9.162)", () => {
+    const errorCatalog = {
+      ...ERROR_CATALOG,
+      E_IMPORT_OUTSIDE_ROOT: { ...ERROR_CATALOG.E_IMPORT_OUTSIDE_ROOT!, fix: "a different fix" },
+    };
+    const inputs = { spec: "", skill: "", manifest: buildManifest("0.0.0"), errorCatalog, errorCodes: ERROR_CODES };
+    expect(() =>
+      renderLlmsFullMcp({ ...inputs, skill: readFileSync(resolve(__dirname, "..", SKILL_SOURCE), "utf8") }),
+    ).toThrow(/word it for the hosted context again in HOSTED_FIXES/);
   });
 
   it("states the hosted E_IMPORT_OUTSIDE_ROOT fix without the CLI flag, and only as the CLI-only code it is (RM9.162)", () => {
