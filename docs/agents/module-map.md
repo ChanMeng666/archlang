@@ -614,7 +614,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `dims.ts` | Annotation-quality advisories over the plan's HAND-WRITTEN dimensions: `W_DIM_INSIDE` (a dimension line landing inside the building) and `W_DIM_OVERLAP` (two dimensions drawn on top of each other). Both are advisory with a… | none |
 | `doors.ts` | Door rules: obstructed swing arcs, blocked walk-through landings, sub-passable widths, a pocket panel with nowhere to go, and a jamb that leaves too little wall at a corner — in that (pinned) order via `rules/index.ts`. | none |
 | `doorway.ts` | The walk-through landing rule (`W_DOORWAY_BLOCKED`) and its move fix. The move search must stay off the compiler chunk. On the describe() path, clearance-facts.ts must not import doorway.ts; both modules read the shared blockedApproach… | none |
-| `enclosure.ts` | Space-enclosure rules (plan-soundness PS2.4): floor the walls and the rooms disagree about. | none |
+| `enclosure.ts` | Space-enclosure rules (plan-soundness PS2.4): floor the walls and the rooms disagree about. | charges the step meter |
 | `entrance.ts` | The building has rooms but no way in. | none |
 | `floor-gaps.ts` | Floor a piece cannot stand on: a storey's own `void`s, lift shafts and escalators (CR2 group D). | none |
 | `footprint.ts` | `W_FOOTPRINT_TRANSPOSED` (plan-soundness PS2.11c): a piece of a family that comes in one shape, written with its two sides the wrong way round, so its symbol draws turned a quarter and stretched (`sofa_l … size 900x2400` with no `rotate`… | none |

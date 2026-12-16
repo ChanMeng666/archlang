@@ -1,5 +1,6 @@
 /**
- * The analysis-meter byte-identity law's digest (room adjacency under the step meter): one SHA-256
+ * The analysis-meter byte-identity law's digest (room adjacency and `W_BOUNDARY_NO_WALL` under the
+ * step meter): one SHA-256
  * per plan of the whole-surface payload ({@link allStoreysDiagnosticsPayload}: every page's SVG,
  * `describe()`, `lint()`, `compile().diagnostics`), compiled with a World rooted at the plan's own
  * directory. The compiler API is a parameter so the baseline can be taken with this same digest
@@ -22,6 +23,12 @@ export function analysisMeterLawFiles(): string[] {
 /** Overlapping round rooms (48-gons), the shape whose adjacency is quadratic in rooms and in edges. */
 export function overlappingCircles(n: number): string {
   return `plan "A" {\n  units mm\n  for i in 0..${n} { room circle at (i*10,0) radius 3000 }\n}\n`;
+}
+
+/** Two rows of overlapping rectangles: every room meets the other row along a shared boundary, the
+ *  shape whose `W_BOUNDARY_NO_WALL` pairs are quadratic in rooms. */
+export function overlappingRows(n: number): string {
+  return `plan "A" {\n  units mm\n  for i in 0..${n} { room at (i*10,0) size 3000x1000 }\n  for i in 0..${n} { room at (i*10,1000) size 3000x1000 }\n}\n`;
 }
 
 /** The digest of one corpus file. */

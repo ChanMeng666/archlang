@@ -84,7 +84,9 @@ export type LintSkipReason =
    *  the rule cannot tell which end of it is the kitchen. */
   | "no-kitchen-fixtures"
   /** The storey's walls enclose more regions, or more nested or crowded ones, than the face
-   *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work). */
+   *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
+   *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
+   *  `room-pairs`). */
   | "enclosure-budget"
   /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
   | "open-exterior-run"
@@ -216,11 +218,12 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
 };
 
 /**
- * Which of the face rules' counted caps refused a storey, for an `enclosure-budget` skip
- * (`src/analyze/wall-faces.ts`). One reason id, with the cap as a typed detail, so the words
- * name the cap that tripped and no new id appears in any text.
+ * Which of the enclosure rules' counted caps refused a storey, for an `enclosure-budget` skip
+ * (`src/analyze/wall-faces.ts`; `room-pairs`: `W_BOUNDARY_NO_WALL`'s step budget, the pairs of
+ * rooms it had not compared when it ran out). One reason id, with the cap as a typed detail, so
+ * the words name the cap that tripped and no new id appears in any text.
  */
-export type EnclosureBudgetCap = "regions" | "nested-regions" | "room-region-pairs" | "point-tests";
+export type EnclosureBudgetCap = "regions" | "nested-regions" | "room-region-pairs" | "point-tests" | "room-pairs";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
@@ -228,6 +231,7 @@ export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
   "nested-regions": "too many walled regions nested in one place to measure",
   "room-region-pairs": "too many room–region pairs to measure",
   "point-tests": "too many point tests to measure",
+  "room-pairs": "too many rooms meeting one another to compare every shared boundary",
 };
 
 /** One recorded skip, as the fold collects it. */

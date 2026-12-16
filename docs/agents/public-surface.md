@@ -515,7 +515,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | --- | --- | --- |
 | `FormatResult` | type | none |
 | `format` | value | `editors`, `playground`, `test` |
-| `formatChecked` | value | `test` |
+| `formatChecked` | value | `packages/mcp`, `test` |
 
 ## `src/furnish-table.ts`
 
@@ -650,7 +650,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
-| `parse` | value | `test` |
+| `parse` | value | `packages/mcp`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -905,7 +905,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `astToJson` | value | `src/cli`, `test` |
+| `astToJson` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/plan-json/check-graph.ts`
 
