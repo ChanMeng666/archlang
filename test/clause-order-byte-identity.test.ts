@@ -846,6 +846,73 @@ suite("clause order: a word that begins a statement stays one", () => {
     }
   });
 
+  // A `wall` statement with a slip in it, on the line after an opening: read as the opening's `wall`
+  // clause it was an `Unknown statement` past the clause, the clause's name taken for the opening's
+  // wall. It is a wall statement, and reports what the same wall reports standing alone.
+  const SLIPPED_WALLS = [
+    "wall partition thicknes 100 { (2000,0) (2000,4000) }",
+    "wall partition thickness100 { (2000,0) (2000,4000) }",
+    "wall partition id=a id=b thickness 100 { (2000,0) (2000,4000) }",
+    "wall id stub partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition 100 { (2000,0) (2000,4000) }",
+    "wall partition { (2000,0) (2000,4000) }",
+  ];
+  /** The errors `wall` reports in `src`, each as its code, message and the text its span covers. */
+  const errorsAt = (src: string): string[] =>
+    parse(src)
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => `${d.code}: ${d.message} @ ${src.slice(d.span!.start, d.span!.end)}`);
+
+  it("a slipped `wall` statement on the line after an opening is a wall, with its own diagnostic", () => {
+    for (const wall of SLIPPED_WALLS) {
+      const alone = errorsAt(plan(wall));
+      expect(alone, wall).toHaveLength(1);
+      for (const [kind, opening] of LAST_WIDTH) {
+        const src = plan(`${opening}\n  ${wall}`);
+        const what = `${opening} / ${wall}`;
+        expect(errorsAt(src), what).toEqual(alone);
+        const at = src.indexOf(wall);
+        for (const d of parse(src).diagnostics) expect(d.span!.start, what).toBeGreaterThanOrEqual(at);
+        expect(kinds(src).slice(-2), what).toEqual([kind, wall.includes("id=a id=b") ? "wall" : "error"]);
+        const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+        expect(node.wall, what).toBeUndefined();
+      }
+    }
+  });
+
+  it("the same slip on the opening's own line still reads as the clause, as it always did", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      const src = plan(`${opening} ${SLIPPED_WALLS[0]}`);
+      const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+      expect(node.wall, opening).toBe("partition");
+      expect(errorsAt(src)[0], opening).toBe('E_PARSE: Unknown statement "thicknes" @ thicknes');
+    }
+  });
+
+  it("a wrapped `wall <id>` clause the statement's own clauses follow on its line is still the clause", () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["door", "door at (2000,0) width 900\n    wall exterior hinge left swing out", { hinge: "left", swing: "out" }],
+      ["door", "door at (2000,0) width 900\n    wall exterior sliding", { doorKind: "sliding" }],
+      ["window", "window at (2000,0) width 1200\n    wall exterior sill 900", {}],
+      ["opening", "opening at (2000,0) width 900\n    wall exterior head 2100", {}],
+    ];
+    for (const [kind, text, fields] of cases) {
+      const src = plan(text);
+      expect(parseErrors(src), text).toEqual([]);
+      expect(kinds(src).at(-1), text).toBe(kind);
+      const node = parse(src).plan!.body.find((s) => s.kind === kind) as unknown as Record<string, unknown>;
+      expect(node.wall, text).toBe("exterior");
+      for (const [k, v] of Object.entries(fields)) expect(node[k], `${text} ${k}`).toBe(v);
+    }
+    // An assignment or a call after the wrapped clause, on its line, reads as it did: the clause, then the line.
+    for (const tail of ["n = 2", "part(1)"]) {
+      const src = plan(`let n = 1\n  component part(k) { }\n  door at (2000,0) width 900\n    wall exterior ${tail}`);
+      expect(parseErrors(src), tail).toEqual([]);
+      expect(kinds(src).slice(-2), tail).toEqual(["door", tail.includes("=") ? "assign" : "instance"]);
+      expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall, tail).toBe("exterior");
+    }
+  });
+
   it("a clause word called as a component gets a hint saying why, with its own example", () => {
     const hintOf = (body: string) =>
       compile(plan(body)).diagnostics.find((x) => x.code === "E_UNKNOWN_COMPONENT")?.hints;
