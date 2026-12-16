@@ -252,8 +252,15 @@ class Asymmetric {
 export function equals(a: unknown, b: unknown, strict = false): boolean {
   if (b instanceof Asymmetric) return b.asymmetricMatch(a);
   if (a instanceof Asymmetric) return a.asymmetricMatch(b);
-  // vitest 2: two Errors are equal when their messages are, two URLs when their hrefs are.
-  if (a instanceof Error && b instanceof Error) return a.message === b.message;
+  // vitest 3 (`isErrorEqual`): two Errors are equal when their prototypes, names and messages are,
+  // their causes when the wanted one has a cause, their `errors` when both are AggregateErrors, and
+  // their enumerable own properties. Two URLs are equal when their hrefs are.
+  if (a instanceof Error && b instanceof Error) {
+    let same = Object.getPrototypeOf(a) === Object.getPrototypeOf(b) && a.name === b.name && a.message === b.message;
+    if (typeof b.cause !== "undefined") same &&= equals(a.cause, b.cause, strict);
+    if (a instanceof AggregateError && b instanceof AggregateError) same &&= equals(a.errors, b.errors, strict);
+    return same && equals({ ...a }, { ...b }, strict);
+  }
   if (a instanceof URL && b instanceof URL) return a.href === b.href;
   if (Object.is(a, b)) return true;
   if (!isObj(a) || !isObj(b)) return false;
