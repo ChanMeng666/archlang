@@ -1359,7 +1359,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af38"></a>
 
-### AF38 · 外部贡献入口与公开 API 最小样例 — `todo` · 1 日 · opus · 依赖无
+### AF38 · 外部贡献入口与公开 API 最小样例 — `done`（#1653；`src/index.ts` 未改，过时注释转 RM9.177） · 1 日 · opus · 依赖无
 
 车道：云 D（RM-D258）；不改 `src/index.ts`，要改的状态注释报给本地核心车道。
 
@@ -3005,7 +3005,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心（`packages/mcp`，可能要动 `src/plan-json/`；RM-D258）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
 
 <a id="rm9-160"></a>
-### RM9.160 · MCP `compile` 工具的 `overlay` 枚举缺 `woflv` — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.160 · MCP `compile` 工具的 `overlay` 枚举缺 `woflv` — `done`（#1652） · 0.5 日 · sonnet · 依赖无
 
 车道：云 M（RM-D258）。类别：MCP。观察：CLI 有 `--overlay woflv`（RM9.75），MCP 的枚举只到 `headroom`。要做：补上并重生成能力清单（`gen:mcp-capabilities`）。证明：生成后无漂移，工具带 `woflv` 出表。
 
@@ -3088,3 +3088,8 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 ### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `todo` · M · opus · 依赖无
 
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。
+
+<a id="rm9-177"></a>
+### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心（`src/` 归核心车道，RM-D258 不许云 D 改 `src/index.ts`）。观察：`src/index.ts:24-26` 说 `registerElement`、`registerTheme`、`registerHatch`、`registerBackend` “改进程级状态”，而 `src/registry.ts:557-615` 只校验并返回；`src/elements/column.ts:4-5` 仍说在 `index.ts` 加 `register` 行，实际清单是 `src/elements/defs.ts` 的 `BUILTIN_DEFS`。要做：两处注释照实改写，只动注释。证明：`check:quick` 绿，`describe`/`lint`/SVG 逐字节不变。

@@ -131,7 +131,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | AF35 | 共享实例的局部编辑与保护范围 | `todo` | 依赖AF14、AF13、AF27 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af35) |
 | AF36 | 用独立原约定复查所选方案 | `todo` | 依赖AF31、AF35、EMB.11 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af36) |
 | AF37 | 有界候选比较的离线原型 | `todo` | 依赖AF30、AF36 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af37) |
-| AF38 | 外部贡献入口与公开 API 最小样例 | `todo` | 依赖无 | RM-D258 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af38) |
+| AF38 | 外部贡献入口与公开 API 最小样例 | `done` | 依赖无 | RM-D258 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af38) |
 | AF39 | 扩展作者自检与能力发现 | `todo` | 依赖AF27、AF28、AF38 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af39) |
 | AF40 | 可复用内容与反例贡献试点 | `todo` | 依赖AF35、AF38 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af40) |
 | AF41 | 接收端复用与跨版本验证 | `todo` | 依赖AF39、AF40、EMB.12 |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / 从任务发现到第三方接手 | [↗](cards.md#af41) |
@@ -295,7 +295,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.157 | CLI `archlang reroll` 应报告 `complete` | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-157) |
 | RM9.158 | #1624 的余项：N1、N3 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-158) |
 | RM9.159 | stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 | `todo` | 依赖无 | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-159) |
-| RM9.160 | MCP `compile` 工具的 `overlay` 枚举缺 `woflv` | `todo` | 依赖无 | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-160) |
+| RM9.160 | MCP `compile` 工具的 `overlay` 枚举缺 `woflv` | `done` | 依赖无 | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-160) |
 | RM9.161 | 托管服务器的 `E_RATE_LIMITED`、`E_INPUT_TOO_LARGE` 修复文本与 `explain` 仍写 npx | `todo` | 依赖 HX.6（已合并） |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-161) |
 | RM9.162 | 共享 skill 的命令式 CLI 步骤在托管上下文里要改写 | `todo` | 依赖 HX.6（已合并） | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-162) |
 | RM9.163 | `packages/mcp` 里补 Plan JSON 哈希，恢复查看器的 Plan JSON 复制 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-163) |
@@ -312,6 +312,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.174 | 弧墙带在 WoFlV 里不是切割者 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-174) |
 | RM9.175 | WoFlV 表超出 `MODEL_RANGE_MM` 时被悄悄丢弃 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-175) |
 | RM9.176 | Dependabot 的 20 条开发与 CI 依赖告警 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-176) |
+| RM9.177 | 公开入口与图元模块的过时注释（AF38 #1653 报出） | `todo` | 依赖无 | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-177) |
 
 ## Closed cards (tombstones)
 

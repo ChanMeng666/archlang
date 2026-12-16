@@ -29,7 +29,7 @@ const read = (rel: string): string => readFileSync(resolve(REPO, rel), "utf8");
 /** [resource uri, repo-relative source of truth, declared mimeType]. */
 const RESOURCES: Array<[string, string, string]> = [
   ["archlang://spec", "spec.llm.md", "text/markdown"],
-  ["archlang://context", "llms-full.txt", "text/markdown"],
+  ["archlang://context", "llms-full.mcp.txt", "text/markdown"],
   ["archlang://schema", "schemas/plan.schema.json", "application/schema+json"],
   ["archlang://grammar", "grammars/archlang.gbnf", "text/plain"],
   ["archlang://intent-schema", "schemas/intent.schema.json", "application/schema+json"],

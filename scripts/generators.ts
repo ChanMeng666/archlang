@@ -41,7 +41,7 @@ export const GENERATORS: readonly {
   { script: "gen:spec", artifacts: ["spec.llm.md"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
-  { script: "gen:llms", artifacts: ["llms-full.txt", "src/context-size.ts"] },
+  { script: "gen:llms", artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"] },
   { script: "gen:cli", artifacts: ["docs/cli-reference.md"] },
   { script: "gen:gbnf", artifacts: ["grammars/archlang.gbnf"] },
   { script: "gen:plan-schema", artifacts: ["schemas/plan.schema.json"] },
