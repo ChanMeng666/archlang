@@ -54,6 +54,9 @@ describe("arch reroll --json: complete", () => {
     expect(r.status).toBe(0);
     expect(out.suggestions).toHaveLength(1);
     expect(out.complete).toBe(true);
+    // A complete run prints no budget note.
+    const human = await runArch(["reroll", seed(SMALL)]);
+    expect(human.stderr).not.toContain("work budget");
   });
 
   it("a plan that hits the budget reports complete: false, as the core does", async () => {
@@ -73,4 +76,15 @@ describe("arch reroll --json: complete", () => {
     const r = await runArch(["reroll", seed(SMALL), "--write", "--json"]);
     expect(JSON.parse(r.stdout).complete).toBe(true);
   });
+
+  it("--write on a plan that hits the budget reports complete: false and still writes what was proven", async () => {
+    const file = seed(heavy());
+    const r = await runArch(["reroll", file, "--write", "--json"]);
+    const out = JSON.parse(r.stdout);
+    expect(r.status).toBe(0);
+    expect(out.complete).toBe(false);
+    expect(out.ok).toBe(true);
+    expect(out.wrote).toBe(true);
+    expect(out.applied).toBeGreaterThanOrEqual(1);
+  }, 120_000);
 });
