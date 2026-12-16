@@ -56,10 +56,19 @@ function renderAccessGraph(facts: Facts): string {
   return `<div class="ag">${cols.join(`<div class="ag-arrow">→</div>`)}</div>`;
 }
 
+/** The note saying adjacency was left out (empty when every room has its list). */
+export function adjacencyOmittedNote(facts: Facts): string {
+  const rooms = facts.rooms ?? [];
+  const n = rooms.filter((r) => r.adjacent_omitted).length;
+  return n ? `adjacency left out for ${n} of ${rooms.length} room(s): the plan is too large to measure every pair` : "";
+}
+
 /** Render the whole Describe section into `el` (or an empty-state hint on errors). */
 export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean): void {
   if (ok) {
+    const omitted = adjacencyOmittedNote(facts);
     el.innerHTML =
+      (omitted ? `<p class="ag-note">${escapeHtml(omitted)}</p>` : "") +
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +
       `<details class="describe-json"><summary>Raw describe JSON</summary>` +
       `<pre>${escapeHtml(JSON.stringify(facts, null, 2))}</pre></details>`;
