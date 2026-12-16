@@ -8,10 +8,12 @@
  * silently replacing the first; that is now a usage error before anything is written.
  */
 import {
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   symlinkSync,
@@ -20,6 +22,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isNamedStream } from "../src/cli/artifact.js";
+import { writeOutput } from "../src/cli/io.js";
 import { runArch } from "./helpers/cli.js";
 
 function run(args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
@@ -182,6 +186,54 @@ describe("outputs never write through a symbolic link at the output path", () =>
     },
     60000,
   );
+
+  // `/dev/fd/<n>` and `/dev/stdout` are links on Linux; an explicit `-o` naming one exactly means the stream.
+  it.skipIf(process.platform !== "linux")(
+    "writes through an explicit `-o /dev/fd/<n>`",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-stream-"));
+      const captured = join(root, "captured.svg");
+      const fd = openSync(captured, "w");
+      try {
+        expect((await run(["compile", "examples/studio.arch", "-o", `/dev/fd/${fd}`])).status).toBe(0);
+      } finally {
+        closeSync(fd);
+      }
+      expect(readFileSync(captured, "utf8").startsWith("<svg")).toBe(true);
+    },
+    60000,
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "accepts `-o /dev/stdout` and `-o /dev/stderr`",
+    async () => {
+      const input = join(mkdtempSync(join(tmpdir(), "arch-output-stream-")), "small.arch");
+      writeFileSync(input, PLAN);
+      // The bytes reach this process's real streams, not the captured ones: the status says they were written.
+      for (const stream of ["/dev/stdout", "/dev/stderr"]) {
+        const r = await run(["compile", input, "-o", stream, "--quiet"]);
+        expect(r.status, stream).toBe(0);
+      }
+    },
+    60000,
+  );
+  it("names a stream only by its exact path as typed", () => {
+    for (const p of ["/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/12"]) expect(isNamedStream(p), p).toBe(true);
+    for (const p of [
+      "/dev/stdout/",
+      "/dev/./stdout",
+      "//dev/stdout",
+      "/dev/fd/x",
+      "/dev/fd/",
+      "dev/stdout",
+      "/dev/null",
+    ])
+      expect(isNamedStream(p), p).toBe(false);
+  });
+
+  it.skipIf(process.platform !== "linux")("a write not named by `-o` refuses /dev/stdout like any other link", () => {
+    expect(() => writeOutput("/dev/stdout", "x")).toThrow(/symbolic link/);
+  });
 });
 
 describe("-o names a file: a directory there, or a trailing separator, is one clear line", () => {

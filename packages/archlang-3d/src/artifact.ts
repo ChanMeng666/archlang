@@ -7,6 +7,11 @@
  * private directory beside the destination, and `commit()` renames the result over the destination
  * entry: a rename replaces an entry, it never follows one. Windows has no `O_NOFOLLOW`; there a
  * link is refused from `lstat` just before the open.
+ *
+ * One exception, by owner decision: an output argument that is exactly `/dev/stdout`,
+ * `/dev/stderr` or `/dev/fd/<n>` (links on Linux, never plantable by a hostile directory) is
+ * opened through its link, so piping a build to a stream keeps working. Both direct callers pass
+ * the user's own output argument.
  */
 import {
   closeSync,
@@ -23,7 +28,9 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
-const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW;
+const STREAM_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC;
+const WRITE_FLAGS = STREAM_FLAGS | NOFOLLOW;
+const NAMED_STREAM = /^\/dev\/(?:stdout|stderr|fd\/\d+)$/;
 
 export interface StagedArtifact {
   /** Private path an external producer may create. */
@@ -110,16 +117,20 @@ export function stageArtifact(target: string): StagedArtifact {
   };
 }
 
-/** Write `data` to `target` in place, refusing a symbolic link at `target` itself. */
+/**
+ * Write `data` to `target` in place, refusing a symbolic link at `target` itself, unless `target`
+ * (the user's output argument, as typed) is exactly a stream path that resolves to itself.
+ */
 export function writeArtifact(target: string, data: string | Uint8Array): void {
   const path = resolve(target);
-  if (NOFOLLOW === 0 && isLink(path)) throw linkRefused(path);
+  const stream = NAMED_STREAM.test(target) && path === target;
+  if (!stream && NOFOLLOW === 0 && isLink(path)) throw linkRefused(path);
   let fd: number;
   try {
-    fd = openSync(path, WRITE_FLAGS, 0o666);
+    fd = openSync(path, stream ? STREAM_FLAGS : WRITE_FLAGS, 0o666);
   } catch (e) {
     // `O_NOFOLLOW` on a link fails with ELOOP (Linux, macOS) or EMLINK (FreeBSD): name the cause.
-    if (isLink(path)) throw linkRefused(path);
+    if (!stream && isLink(path)) throw linkRefused(path);
     throw e;
   }
   try {

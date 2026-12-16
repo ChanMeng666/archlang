@@ -1,5 +1,15 @@
 /** Node-side 3D outputs refuse a symbolic link at the output path instead of following it. */
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,6 +55,18 @@ describe("3D artifact outputs", () => {
       expect(() => writeArtifact("/dev/null", "scene\n")).not.toThrow();
     },
   );
+
+  // `/dev/fd/<n>` is a link on Linux; the output argument naming it exactly means the stream.
+  it.skipIf(process.platform !== "linux")("writes through an output argument that is exactly /dev/fd/<n>", () => {
+    const captured = join(dir, "captured.glb");
+    const fd = openSync(captured, "w");
+    try {
+      writeArtifact(`/dev/fd/${fd}`, "scene\n");
+    } finally {
+      closeSync(fd);
+    }
+    expect(readFileSync(captured, "utf8")).toBe("scene\n");
+  });
 
   it("commits an external producer's file over the destination", () => {
     const video = join(dir, "plan.mp4");

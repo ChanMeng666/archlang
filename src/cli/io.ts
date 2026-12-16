@@ -18,7 +18,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
 import type { GuardedSource } from "./source-hash.js";
-import { writeArtifact } from "./artifact.js";
+import { isNamedStream, writeArtifact } from "./artifact.js";
 
 export type Format = ExportFormat;
 /** Known `-f` ids and the "svg, dxf, pdf, or png" usage phrasing, from the one table. */
@@ -857,14 +857,20 @@ export function ensureOutputDir(target: string): string | undefined {
 }
 
 /**
- * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}).
+ * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}). Pass the
+ * user's own `-o` argument as `named` where the target is that argument (not a derived path).
  * Throws an `Error` whose message is the one line to report; every caller already
  * turns a write failure into {@link ioError}.
  */
-export function writeOutput(target: string, data: string | Uint8Array): void {
+export function writeOutput(target: string, data: string | Uint8Array, named?: string): void {
   const why = ensureOutputDir(target);
   if (why !== undefined) throw new Error(why);
-  writeArtifact(resolvePath(target), data);
+  const path = resolvePath(target);
+  // `named` is the `-o` argument as typed. Only when the target IS that argument, unresolved and
+  // exactly `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`, is its link opened (src/cli/artifact.ts).
+  // On Windows the resolved path never equals it, so the exception does not arise there.
+  const stream = named !== undefined && isNamedStream(named) && path === named;
+  writeArtifact(path, data, stream);
 }
 
 /**
