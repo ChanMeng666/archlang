@@ -63,13 +63,15 @@
  * A fourth count, {@link MAX_LABEL_WORK}, is the room-label relocation (`relocateLabels`,
  * `src/label-placement.ts`; card RM9.152), in reads at the rate the step meter's ring reads are
  * charged (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`): each place scored, each floor test, each
- * grid cell and box its sums read, each charged before it is done. Only `lint()`'s own drawing is held
- * to it ({@link meterDraw}'s `hold`); `compile()`'s count is noted but not held, so it is never
- * refused by it (bounding `compile()`'s relocation is a card of its own), and a Scene it offers the
- * memo carries what it cost, so `lint()` reaches the same verdict whether it draws the storey or is
- * handed it. `lint()` notes what it counted, in steps ({@link labelSteps}), to the
- * analysis tally (`src/analysis-steps.ts`), and `compile()` notes its own, so `reroll()` charges each
- * proof both.
+ * grid cell and box its sums read, each charged before it is done. `lint()`'s own drawing is held
+ * to it ({@link meterDraw}'s `hold`) as to the other counts. `compile()` is never refused by it: past
+ * it, the relocation stops and the labels it had not moved stay where they are drawn (card RM9.178;
+ * {@link LabelStopSignal}), the storey is named in {@link meterDraw}'s `stops`, and its Scene is not
+ * offered to the memo ({@link labelsStopped}), so `lint()` never reads a drawing whose relocation
+ * stopped in place of its own; a Scene `compile()` offers carries what it cost, so `lint()` reaches
+ * the same verdict whether it draws the storey or is handed it. `lint()` notes what it counted, in
+ * steps ({@link labelSteps}), to the analysis tally (`src/analysis-steps.ts`), and `compile()` notes
+ * its own, so `reroll()` charges each proof both.
  */
 
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
@@ -101,17 +103,17 @@ export const MAX_JOINERY_SPLIT_WORK = 3_374_000;
 export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
 
 /**
- * The room-label relocation work one storey of `lint()`'s own drawing may take (card RM9.152), in
- * reads at `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one
- * machine). By the rule the other caps keep, ten times the corpus's largest storey, rounded up to
- * thousands: a living room 1.2 km long with 200 bedrooms under it (`comb(200)`,
- * `test/drawing-meter.test.ts`), 14,700,184 reads when measured. `compile()` counts it and is not
- * held to it ({@link meterDraw}).
+ * The room-label relocation work one storey may take (card RM9.152), in reads at
+ * `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one machine).
+ * By the rule the other caps keep, ten times the corpus's largest storey, rounded up to thousands: a
+ * living room 1.2 km long with 200 bedrooms under it (`comb(200)`, `test/drawing-meter.test.ts`),
+ * 14,700,184 reads when measured. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
+ * stops and draws on ({@link meterDraw}).
  */
 export const MAX_LABEL_WORK = 147_002_000;
 
 /**
- * The room-label relocation work one `lint()` run's drawing may take over every storey it draws. By
+ * The room-label relocation work one compile, or one `lint()` run's drawing, may take over every storey it draws. By
  * the rule the other whole caps keep, ten times the largest whole plan of the corpus, rounded up to
  * thousands: the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188
  * reads when measured. At least a storey's cap.
@@ -126,7 +128,7 @@ const TOTALS = [
   MAX_LABEL_WORK_TOTAL,
 ] as const;
 
-/** The count only a held drawing is capped by ({@link MAX_LABEL_WORK}). */
+/** The count past whose cap `compile()` stops relocating instead of refusing ({@link MAX_LABEL_WORK}). */
 const LABELS = 3;
 
 /** No count yet: where a storey or a compile starts. */
@@ -140,6 +142,27 @@ export type DrawCount = 0 | 1 | 2 | 3;
 
 /** The steps `reads` of room-label relocation are noted as: `RING_READS_PER_STEP` reads a step. */
 export const labelSteps = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
+
+/**
+ * Thrown when `compile()`'s room-label relocation would cross {@link MAX_LABEL_WORK} or what
+ * {@link MAX_LABEL_WORK_TOTAL} leaves; caught by `relocateLabels` (`src/label-placement.ts`), which
+ * leaves every label it had not moved where it is drawn. The charge that crossed is not counted, since
+ * the work it would pay for is not done, and every later charge to that count in the storey throws it
+ * again.
+ */
+export class LabelStopSignal {}
+
+const LABEL_STOP = new LabelStopSignal();
+
+/**
+ * A storey whose room-label relocation stopped: its level, whether the whole compile's cap stopped it,
+ * and then what the storeys drawn before it had counted (`prior`, 0 otherwise).
+ */
+export interface LabelStop {
+  level?: number;
+  whole: boolean;
+  prior: number;
+}
 
 /**
  * Thrown when a count crosses a cap, naming the count and the storey being drawn when it did; caught by
@@ -168,20 +191,37 @@ let storey: number | undefined;
  * left, whichever is lower. Set as each storey starts, so a charge makes one comparison.
  */
 let limit: number[] = [...CAPS];
-/** Whether the drawing is capped by {@link MAX_LABEL_WORK} (`lint()`'s own) or only counts it (`compile()`). */
+/** Whether past {@link MAX_LABEL_WORK} the drawing is refused (`lint()`'s own) or stops relocating (`compile()`). */
 let holdLabels = false;
+/** The storeys of this drawing whose room-label relocation stopped, in the order drawn. */
+let stops: LabelStop[] = [];
 
-const limits = (): number[] =>
-  CAPS.map((c, k) => (k === LABELS && !holdLabels ? Infinity : Math.min(c, TOTALS[k]! - spent[k]! + from[k]!)));
+const limits = (): number[] => CAPS.map((c, k) => Math.min(c, TOTALS[k]! - spent[k]! + from[k]!));
 
-/** Charge `n` to count `k` before the work it counts; past a cap, unwind with a {@link DrawLimitSignal}. */
+/**
+ * Charge `n` to count `k` before the work it counts; past a cap, unwind with a {@link DrawLimitSignal},
+ * or, for `compile()`'s room-label relocation, with a {@link LabelStopSignal}: that charge is taken
+ * back and the storey's limit for the count set below any count, so every later charge throws it too.
+ */
 export function chargeDraw(k: DrawCount, n: number): void {
   if (!used) return;
   used[k] = used[k]! + n;
   if (used[k]! > limit[k]!) {
     const whole = !(used[k]! > CAPS[k]);
+    if (k === LABELS && !holdLabels) {
+      used[k] = used[k]! - n;
+      if (limit[k]! >= 0)
+        stops.push({ ...(storey === undefined ? {} : { level: storey }), whole, prior: whole ? spent[k]! : 0 });
+      limit[k] = -1;
+      throw LABEL_STOP;
+    }
     throw new DrawLimitSignal(k, storey, whole, whole ? spent[k]! : 0);
   }
+}
+
+/** Whether the storey being drawn stopped its room-label relocation ({@link LabelStopSignal}). */
+export function labelsStopped(): boolean {
+  return used !== null && limit[LABELS]! < 0;
 }
 
 /**
@@ -201,16 +241,17 @@ export function drawStorey(level?: number): void {
  * whole-compile counts start at `total` (0 when absent; a test's offset), restoring whatever meter was
  * running before: a `compile()` nested in a drawing (a plugin's) counts under its own caps, as it does
  * under the step meter, so its result never depends on who called it. Returns what `fn` counted over
- * every storey, and the signal when a count crossed a cap. `hold` caps the room-label relocation by
- * {@link MAX_LABEL_WORK} too (`lint()`'s own drawing); without it that count is counted, never capped.
+ * every storey, and the signal when a count crossed a cap. `hold` refuses the drawing past
+ * {@link MAX_LABEL_WORK} too (`lint()`'s own drawing); without it the relocation stops there and the
+ * drawing goes on, and `stops` names each storey where it stopped.
  */
 export function meterDraw(
   fn: () => void,
   start: readonly number[] = ZERO,
   total: readonly number[] = ZERO,
   hold = false,
-): { used: number[]; signal?: DrawLimitSignal } {
-  const outer = [used, from, spent, storey, limit, holdLabels] as const;
+): { used: number[]; signal?: DrawLimitSignal; stops: LabelStop[] } {
+  const outer = [used, from, spent, storey, limit, holdLabels, stops] as const;
   // A caller's offsets name the counts it knows; the rest start at 0.
   start = ZERO.map((z, k) => start[k] ?? z);
   total = ZERO.map((z, k) => total[k] ?? z);
@@ -219,10 +260,12 @@ export function meterDraw(
   spent = [...total];
   storey = undefined;
   holdLabels = hold;
+  stops = [];
   limit = limits();
   const out = (signal?: DrawLimitSignal) => ({
     used: spent.map((v, k) => v + used![k]! - start[k]! - total[k]!),
     signal,
+    stops,
   });
   try {
     fn();
@@ -231,7 +274,7 @@ export function meterDraw(
     if (e instanceof DrawLimitSignal) return out(e);
     throw e;
   } finally {
-    [used, from, spent, storey, limit, holdLabels] = outer;
+    [used, from, spent, storey, limit, holdLabels, stops] = outer;
   }
 }
 

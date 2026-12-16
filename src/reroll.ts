@@ -798,8 +798,9 @@ export interface RerollResult {
  * `RING_READS_PER_STEP` reads a step (card RM9.152): 2,000 small rooms whose long names bury one
  * another took `reroll()` 21 s (one proof); their relocation is now charged about 33,600,000
  * steps a compile and the 10,500,143 `lint()` stops at, so that proof is not tried and the call
- * returns `complete: false` after the baseline (about 6 s, nearly all of it the baseline compile,
- * whose relocation is counted, not capped). Not metered: `lint()`'s other rules, whose own caps are
+ * returns `complete: false` after the baseline (about 6 s, nearly all of it the baseline compile).
+ * The compile now stops relocating at the same cap (card RM9.178), noting 10,500,111 steps, and the
+ * call takes about 5 s: some 2 s the baseline compile, 2 s its `lint()`. Not metered: `lint()`'s other rules, whose own caps are
  * counts not calibrated to steps (1,901 walls round two rooms take `lint()` 4.4 s, 0.5 s of it
  * `W_BOUNDARY_NO_WALL`). No wall-clock bound, hosted or local, follows from this budget.
  *
