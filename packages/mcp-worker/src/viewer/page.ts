@@ -11,8 +11,16 @@
  * the drawing, the text, the findings and the input. An async step is dropped by a counter, never a
  * timer: a result whose hash was still being computed when a call started or ended, and a `lint`
  * answer or a clipboard refusal that arrives after the page showed something else.
+ *
+ * Two downloads (`download.ts` names the files and the routes): the drawing, and, for a paired result,
+ * the call's `.arch` original. A click freezes one file (bytes, name, kind) and the request carries
+ * that file, whatever the page shows by the time the host answers. Every request has one line in the
+ * save log, which says only what was seen: "asking", then the host's word, never "saved". A request
+ * still open when the page moves on stays in the log as an earlier drawing's; nothing else of that
+ * drawing stays: the buttons, the by-hand text and the findings all belong to the drawing on show.
  */
-import { type CallInput, createSession, type Digest, type Unpaired } from "./pairing.js";
+import { type FileKind, fileName, hostContents, keepsEverything, MIME, type SaveFile } from "./download.js";
+import { type CallInput, createSession, type Digest, sha256Hex, type Unpaired } from "./pairing.js";
 import { svgElement } from "./svg-element.js";
 import { createView } from "./view.js";
 
@@ -37,6 +45,7 @@ interface CompilePayload {
 /** A tool result as the host sends it (MCP `CallToolResult`, the parts read here). */
 export interface ToolResultLike {
   content?: Array<{ type: string; text?: string }>;
+  isError?: boolean;
 }
 
 /** What the page needs from the MCP App host. */
@@ -44,6 +53,10 @@ export interface PageHost {
   /** Whether the host lets the app call the server's tools (`serverTools` capability). */
   canCallTools(): boolean;
   callServerTool(p: { name: string; arguments: Record<string, unknown> }): Promise<ToolResultLike>;
+  /** Whether the host offers `downloadFile` (`hostCapabilities.downloadFile`); absent, it does not. */
+  canDownload?(): boolean;
+  /** `ui/download-file`: the host's word is `isError`; a rejection is a failure. */
+  downloadFile?(p: { contents: ReturnType<typeof hostContents> }): Promise<{ isError?: boolean }>;
 }
 
 export interface PageEnv {
@@ -51,6 +64,8 @@ export interface PageEnv {
   digest?: Digest;
   /** The clipboard; absent or refusing, the input is selected for the person to copy instead. */
   clipboard?: { writeText(text: string): Promise<void> };
+  /** Present only in a top-level page: a Blob and an `a[download]` (`localSaver`). A framed page has none. */
+  saveLocal?: (f: SaveFile) => void;
 }
 
 /** The page's handlers, one per host notification. */
@@ -98,6 +113,16 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   const sourceMore = $<HTMLDetailsElement>("source-more");
   const sourceText = $("source-text");
   const copy = $<HTMLButtonElement>("copy");
+  const save = $("save");
+  const saveHelp = $("save-help");
+  const saveLog = $("save-log");
+  const manual = $<HTMLDetailsElement>("manual");
+  const manualTitle = $("manual-title");
+  const manualText = $("manual-text");
+  const rows = {
+    svg: { row: $("svg-row"), button: $<HTMLButtonElement>("save-svg"), name: $("svg-name") },
+    arch: { row: $("arch-row"), button: $<HTMLButtonElement>("save-arch"), name: $("arch-name") },
+  };
 
   const session = createSession(env.digest);
   /** Bumped when a call starts or ends: a result still being paired across it is dropped. */
@@ -106,6 +131,20 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let display = 0;
   let shown: CallInput | undefined;
   let callId: { id: unknown } | undefined;
+
+  /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
+  let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
+  /** The paired result's `source_hash`: SHA-256 of `shown.text`, as `pairing.ts` checked. */
+  let sourceHash: string | undefined;
+  /** Whether the findings on the page are the final list, and how many it holds (errors and warnings alike). */
+  let findingsKnown = false;
+  let unresolved = 0;
+  /** Why the drawing is not offered as a file, when it is not. */
+  let saveWhy = "";
+  /** `<display>:<kind>`: a host request that has not answered. */
+  const inflight = new Set<string>();
+  /** One line per save request. */
+  const log: Array<{ li: HTMLElement; base: string; display: number; pending: boolean }> = [];
 
   const view = createView({
     stage,
@@ -119,9 +158,12 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // rendering
   // -------------------------------------------------------------------------
 
-  function listDiagnostics(title: string, ds: DiagnosticJson[]): void {
+  function listDiagnostics(title: string, ds: DiagnosticJson[], final = false): void {
     findingsTitle.textContent = title;
     findingsList.replaceChildren();
+    findingsKnown = final;
+    unresolved = ds.length;
+    refreshSave();
     if (ds.length === 0) {
       const li = doc.createElement("li");
       li.textContent = "None.";
@@ -142,6 +184,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
 
   function showText(text: string, statusText: string): void {
     view.clear();
+    drawing = undefined;
     fallback.textContent = text;
     fallback.hidden = false;
     status.textContent = statusText;
@@ -156,17 +199,18 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       source.hidden = true;
       sourceText.textContent = "";
       sourceMore.open = false;
-      return;
+    } else {
+      sourceText.textContent = input.text;
+      sourceMore.open = false;
+      source.hidden = false;
     }
-    sourceText.textContent = input.text;
-    sourceMore.open = false;
-    source.hidden = false;
+    refreshSave();
   }
 
   /** Everything the previous call left: drawing, text, findings, input. */
   function reset(statusText: string): void {
     epoch++;
-    display++;
+    bumpDisplay();
     view.clear();
     fallback.hidden = true;
     fallback.textContent = "";
@@ -177,6 +221,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   }
 
   async function showLint(input: CallInput | undefined, compileDiagnostics: DiagnosticJson[], at: number) {
+    // `final` only when lint itself answered without `isError`: anything else leaves the findings unproven.
     if (!input || !host.canCallTools()) {
       listDiagnostics("Compile diagnostics", compileDiagnostics);
       return;
@@ -184,9 +229,13 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     try {
       const r = await host.callServerTool({ name: "lint", arguments: { source: input.text } });
       if (at !== display) return; // the page shows something else now
+      if (r.isError) {
+        listDiagnostics("Compile diagnostics (lint unavailable)", compileDiagnostics);
+        return;
+      }
       const text = (r.content ?? []).find((c) => c.type === "text") as { text?: string } | undefined;
       const lint = JSON.parse(text?.text ?? "{}") as { diagnostics?: DiagnosticJson[] };
-      listDiagnostics("Lint findings", [...compileDiagnostics, ...(lint.diagnostics ?? [])]);
+      listDiagnostics("Lint findings", [...compileDiagnostics, ...(lint.diagnostics ?? [])], true);
     } catch {
       if (at !== display) return;
       listDiagnostics("Compile diagnostics (lint unavailable)", compileDiagnostics);
@@ -213,7 +262,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       return;
     }
     const why = pairing.ok ? undefined : NOT_OFFERED[pairing.why];
-    const shownAt = ++display;
+    bumpDisplay();
+    const shownAt = display;
+    sourceHash = pairing.ok && typeof payload?.source_hash === "string" ? payload.source_hash : undefined;
     if (!payload) {
       showText(text, "The result is not a compile result; shown as text.");
       findings.hidden = true;
@@ -238,8 +289,184 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     view.show(el);
     status.textContent = view.text ? TEXT_HINT : HINT;
     showInput(input, why);
+    const file: NonNullable<typeof drawing> = {
+      text: svg,
+      ...(Number.isInteger(payload.level) ? { level: payload.level as number } : {}),
+      ready: false,
+    };
+    drawing = file;
+    saveWhy = keepsEverything(svg, el, new win.DOMParser())
+      ? ""
+      : "The drawing was changed to show it here, so a file of it would not match what is on screen: no SVG is offered.";
+    const hashed = saveWhy
+      ? Promise.resolve()
+      : sha256Hex(svg, env.digest).then((hash) => {
+          if (drawing !== file) return; // the page moved on while the hash was computed
+          if (hash !== undefined) file.hash = hash;
+          file.ready = true;
+          refreshSave();
+        });
+    refreshSave();
     await showLint(input, payload.diagnostics ?? [], shownAt);
+    await hashed;
   }
+
+  // -------------------------------------------------------------------------
+  // save
+  // -------------------------------------------------------------------------
+
+  /** A new drawing, or none: everything that belonged to the last one goes, a request still open stays in the log. */
+  function bumpDisplay(): void {
+    display++;
+    drawing = undefined;
+    sourceHash = undefined;
+    findingsKnown = false;
+    unresolved = 0;
+    saveWhy = "";
+    manual.hidden = true;
+    manual.open = false;
+    manualText.textContent = "";
+    for (const e of log.splice(0).filter((l) => l.pending)) {
+      log.push(e);
+      paint(e);
+    }
+    for (const li of Array.from(saveLog.children)) if (!log.some((e) => e.li === li)) li.remove();
+    refreshSave();
+  }
+
+  function paint(e: (typeof log)[number]): void {
+    e.li.textContent = (e.display === display ? "" : "Earlier drawing: ") + e.base;
+  }
+
+  function say(base: string, pending = false): (typeof log)[number] {
+    const e = { li: doc.createElement("li"), base, display, pending };
+    paint(e);
+    log.push(e);
+    saveLog.append(e.li);
+    refreshSave();
+    return e;
+  }
+
+  function routeNow(): "host" | "local" | "manual" {
+    if (host.canDownload?.() && host.downloadFile) return "host";
+    return env.saveLocal ? "local" : "manual";
+  }
+
+  /** The file a click would take now: its bytes and its name, from what is on show. */
+  function fileFor(kind: FileKind): SaveFile | undefined {
+    const draft = !findingsKnown || unresolved > 0;
+    if (kind === "svg") {
+      if (!drawing?.ready) return undefined;
+      const name = fileName("svg", {
+        draft,
+        ...(drawing.hash !== undefined ? { hash: drawing.hash } : {}),
+        ...(drawing.level !== undefined ? { level: drawing.level } : {}),
+      });
+      return { kind, name, mime: MIME.svg, text: drawing.text };
+    }
+    if (!shown || sourceHash === undefined) return undefined;
+    return { kind, name: fileName("arch", { hash: sourceHash, draft }), mime: MIME.arch, text: shown.text };
+  }
+
+  function refreshSave(): void {
+    const route = routeNow();
+    let offered = false;
+    for (const kind of ["svg", "arch"] as const) {
+      const f = fileFor(kind);
+      const r = rows[kind];
+      r.row.hidden = !f;
+      if (!f) continue;
+      offered = true;
+      r.name.textContent = f.name;
+      const what = kind === "svg" ? "SVG" : ".arch original";
+      r.button.textContent = route === "manual" ? `Show ${what} to save by hand` : `Download ${what}`;
+      r.button.disabled = inflight.has(`${display}:${kind}`);
+    }
+    const help: string[] = [];
+    if (saveWhy) help.push(saveWhy);
+    if (offered && route === "manual")
+      help.push(
+        "This host gives the viewer no file save. The button shows the file's text, selected: paste it into a file with the name shown.",
+      );
+    if (offered) {
+      if (!findingsKnown) help.push("Lint has not confirmed the findings are empty, so the files are named draft.");
+      else if (unresolved > 0)
+        help.push(
+          `${unresolved} finding${unresolved === 1 ? " is" : "s are"} listed above, so the files are named draft.`,
+        );
+    }
+    saveHelp.textContent = help.join(" ");
+    saveHelp.hidden = help.length === 0;
+    save.hidden = !offered && help.length === 0 && log.length === 0;
+  }
+
+  /** The file's text, selected, with its name: the way to save where the page cannot. */
+  async function showManual(f: SaveFile, at: number): Promise<void> {
+    manualTitle.textContent = `Text of ${f.name}: save it as a file with exactly this name`;
+    manualText.textContent = f.text;
+    manual.hidden = false;
+    manual.open = true;
+    win.getSelection()?.selectAllChildren(manualText);
+    try {
+      if (!env.clipboard) throw new Error("no clipboard");
+      await env.clipboard.writeText(f.text);
+      if (at === display) say(`Copied the text of ${f.name}: paste it into a file with that name.`);
+    } catch {
+      if (at === display)
+        say(
+          `The text of ${f.name} is selected below: press Ctrl+C (⌘C on a Mac), then paste it into a file with that name.`,
+        );
+    }
+  }
+
+  async function saveFile(kind: FileKind): Promise<void> {
+    const f = fileFor(kind);
+    if (!f) return;
+    const at = display;
+    const key = `${at}:${kind}`;
+    if (inflight.has(key)) return;
+    const route = routeNow();
+    if (route === "manual") return showManual(f, at);
+    if (route === "local") {
+      try {
+        env.saveLocal?.(f);
+        say(
+          `Asked the browser to download ${f.name}. Whether and where it is kept is the browser's choice: check your downloads.`,
+        );
+      } catch {
+        say(`The browser did not take the download of ${f.name}; nothing was saved.`);
+        await showManual(f, at);
+      }
+      return;
+    }
+    inflight.add(key);
+    const line = say(`Asking the host to download ${f.name}…`, true);
+    refreshSave();
+    let base: string;
+    let failed = false;
+    try {
+      const r = await host.downloadFile?.({ contents: hostContents(f) });
+      if (r?.isError) {
+        failed = true;
+        base = `The host did not download ${f.name} (refused or cancelled). Nothing was saved by this viewer.`;
+      } else {
+        base = `The host reported no error for ${f.name}. It does not say whether or where the file was written: check your downloads.`;
+      }
+    } catch {
+      failed = true;
+      base = `No answer from the host for ${f.name}; it may or may not have been saved. The file's text is shown below to save by hand.`;
+    }
+    inflight.delete(key);
+    line.pending = false;
+    line.base = base;
+    paint(line);
+    refreshSave();
+    // The by-hand text is for the drawing on show: a failure for an earlier one leaves nothing behind.
+    if (failed && at === display) await showManual(f, at);
+  }
+
+  rows.svg.button.addEventListener("click", () => void saveFile("svg"));
+  rows.arch.button.addEventListener("click", () => void saveFile("arch"));
 
   // -------------------------------------------------------------------------
   // copy

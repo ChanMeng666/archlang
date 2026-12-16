@@ -100,8 +100,11 @@ import { checkWhileDeprecation } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
 import { siteBlock } from "./site-block.js";
 
-export interface ParseOutcome {
+/** What `parse()` returns: the syntax tree, and every lex and parse diagnostic. */
+export interface ParseResult {
+  /** The parsed plan; when `diagnostics` hold an error, what the parser recovered around it. */
   plan?: PlanNode;
+  /** Every lex and parse diagnostic, errors included (an error in the source is never thrown). */
   diagnostics: Diagnostic[];
 }
 
@@ -256,7 +259,7 @@ class ParseError extends Error {
 // hash + registry identity (a plugin changes parse output), source verified on
 // hit. The cached PlanNode is never mutated downstream (link clones before
 // merging; resolve reads only), so sharing it is safe.
-const parseCache = new Map<string, { src: string; out: ParseOutcome }>();
+const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
 /** Clear the parse stage memo (called by `clearCache`). */
@@ -264,7 +267,7 @@ export function clearParseCache(): void {
   parseCache.clear();
 }
 
-export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): ParseOutcome {
+export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
   const key = `${fnv1a(src)}|${idToken(registry)}`;
   const hit = parseCache.get(key);
   if (hit && hit.src === src) return hit.out;
@@ -282,7 +285,7 @@ export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): Parse
  * (Plan JSON's position check) and must not evict a real source from the 32-entry caches.
  * Internal: not re-exported from the package root.
  */
-export function parseUnmemoised(src: string, registry: Registry = BUILTIN_REGISTRY): ParseOutcome {
+export function parseUnmemoised(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
   return parseImpl(src, registry, lexUnmemoised);
 }
 
@@ -291,11 +294,11 @@ export function parseUnmemoised(src: string, registry: Registry = BUILTIN_REGIST
  * times the parser reads a token (a proxied token array). Internal: not re-exported from
  * the package root.
  */
-export function parseWithLexer(src: string, lexer: (src: string) => LexResult): ParseOutcome {
+export function parseWithLexer(src: string, lexer: (src: string) => LexResult): ParseResult {
   return parseImpl(src, BUILTIN_REGISTRY, lexer);
 }
 
-function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexResult = lex): ParseOutcome {
+function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexResult = lex): ParseResult {
   const { tokens, errors: lexErrors, comments, imperial } = lexer(src);
   const lexDiags: Diagnostic[] = lexErrors.map((e) => ({
     severity: "error" as const,
