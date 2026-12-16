@@ -1,13 +1,13 @@
 # Live NL→ArchLang authorability eval — the headline number, run on demand only.
 #
-# This is manual (workflow_dispatch): it calls a paid model API, once per brief, so
-# it never runs on push/PR (that is the offline `npm run eval:ci` gate inside CI).
+# This is manual (workflow_dispatch): it calls a paid model API, once per brief, so it
+# never runs on push/PR (that is the offline `npm run eval:ci` gate inside CI). Only the
+# repository owner may dispatch it from main.
 #
-# REQUIRED SECRET: OPENAI_API_KEY (Settings → Secrets and variables → Actions).
-# Without it the eval step is skipped, not failed, so the run stays green. The eval
-# defaults to the OpenAI provider when only that key is present; override the model
-# with the `model` input, or point at Anthropic instead by adding an ANTHROPIC_API_KEY
-# secret + env and setting ARCHLANG_EVAL_PROVIDER=anthropic.
+# REQUIRED ENVIRONMENT: `eval`, with required reviewers and deployment branches restricted
+# to `main`. Store OPENAI_API_KEY as an Environment secret, not a repository secret. Without
+# it the eval step is skipped, not failed, so the run stays green. The eval defaults to the
+# OpenAI provider when only that key is present; override the model with the `model` input.
 name: Eval (live)
 
 on:
@@ -36,13 +36,17 @@ permissions:
 jobs:
   live:
     name: Live authorability
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    environment: eval
     env:
-      # Mapped to a job-level env so the guards below can test presence without
-      # referencing the secret directly in an `if:` expression.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # The guards need a non-secret value because secrets cannot appear in `if:`.
+      HAS_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -55,17 +59,25 @@ jobs:
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
       - name: Warn when the API key secret is missing
-        if: ${{ env.OPENAI_API_KEY == '' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it under Settings → Secrets and variables → Actions."
+        if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it to the protected eval Environment."
 
       - name: Run the live eval
-        if: ${{ env.OPENAI_API_KEY != '' }}
+        if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ARCHLANG_EVAL_MODEL: ${{ inputs.model }}
-        run: npm run eval:live -- --yes --max ${{ inputs.max }} ${{ inputs.l1 == 'true' && '--l1' || '' }} ${{ inputs.budget != '' && format('--budget {0}', inputs.budget) || '' }}
+          EVAL_MAX: ${{ inputs.max }}
+          EVAL_L1: ${{ inputs.l1 }}
+          EVAL_BUDGET: ${{ inputs.budget }}
+        run: |
+          args=(--yes --max "$EVAL_MAX")
+          if [[ "$EVAL_L1" == "true" ]]; then args+=(--l1); fi
+          if [[ -n "$EVAL_BUDGET" ]]; then args+=(--budget "$EVAL_BUDGET"); fi
+          npm run eval:live -- "${args[@]}"
 
       - name: Upload results
-        if: ${{ always() && env.OPENAI_API_KEY != '' }}
+        if: ${{ always() && env.HAS_OPENAI_API_KEY == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-results-live

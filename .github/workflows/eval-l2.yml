@@ -19,9 +19,10 @@
 # (a loop arm of up to 3 calls per trial PLUS an equal-budget i.i.d. control arm), so it
 # never runs on push/PR. Budget it: the default --budget guards cumulative cost.
 #
-# REQUIRED SECRET: OPENAI_API_KEY (Settings → Secrets and variables → Actions).
-# Without it the eval step is skipped, not failed, so the run stays green. Override the
-# model with the `model` input (blank = the gpt-5.5 default).
+# REQUIRED ENVIRONMENT: `eval`, with required reviewers and deployment branches restricted
+# to `main`. Store OPENAI_API_KEY as an Environment secret, not a repository secret. Without
+# it the eval step is skipped, not failed, so the run stays green. Only the repository owner
+# may dispatch from main; project policy still forbids dispatching this spent experiment.
 name: Eval (L2 loop vs resampling)
 
 on:
@@ -54,16 +55,20 @@ permissions:
 jobs:
   l2:
     name: L2 loop vs resampling
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    environment: eval
     # These runs are long: a loop+control sweep over the corpus × trials makes many
     # sequential API calls per brief.
     timeout-minutes: 300
     env:
-      # Mapped to a job-level env so the guards below can test presence without
-      # referencing the secret directly in an `if:` expression.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # The guards need a non-secret value because secrets cannot appear in `if:`.
+      HAS_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -76,17 +81,22 @@ jobs:
         run: npm ci --ignore-scripts && npm rebuild esbuild
 
       - name: Warn when the API key secret is missing
-        if: ${{ env.OPENAI_API_KEY == '' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping the L2 eval. Add it under Settings → Secrets and variables → Actions."
+        if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping the L2 eval. Add it to the protected eval Environment."
 
       - name: Run the L2 eval
-        if: ${{ env.OPENAI_API_KEY != '' }}
+        if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ARCHLANG_EVAL_MODEL: ${{ inputs.model }}
-        run: npm run eval:l2 -- --yes --max ${{ inputs.max }} --trials ${{ inputs.trials }} --budget ${{ inputs.budget }} --concurrency ${{ inputs.concurrency }}
+          EVAL_MAX: ${{ inputs.max }}
+          EVAL_TRIALS: ${{ inputs.trials }}
+          EVAL_BUDGET: ${{ inputs.budget }}
+          EVAL_CONCURRENCY: ${{ inputs.concurrency }}
+        run: npm run eval:l2 -- --yes --max "$EVAL_MAX" --trials "$EVAL_TRIALS" --budget "$EVAL_BUDGET" --concurrency "$EVAL_CONCURRENCY"
 
       - name: Upload results
-        if: ${{ always() && env.OPENAI_API_KEY != '' }}
+        if: ${{ always() && env.HAS_OPENAI_API_KEY == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-results-l2
