@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`describe` 邻接计量 #1638；`lint` 围合计量 #1643；`fmt`、`ast` #1642；`reroll` #1615 停放，见 RM-D255，待 RM9.152、RM9.154。所有者 2026-12-15 对 `reroll` 定：不加 MCP 上限、不做仅 stdio；`ast` 的 4 MiB 回答上限不在其内，RM-D257） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`describe` 邻接计量 #1638；`lint` 围合计量 #1643；`fmt`、`ast` #1642；`reroll` #1615 停放，见 RM-D255，待 RM9.152、RM9.154。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio；`ast` 的 4 MiB 回答上限见 RM-D257） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
@@ -1361,7 +1361,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### AF38 · 外部贡献入口与公开 API 最小样例 — `todo` · 1 日 · opus · 依赖无
 
-车道：云 D（RM-D258）。
+车道：云 D（RM-D258）；不改 `src/index.ts`，要改的状态注释报给本地核心车道。
 
 **内容**　拆开内置 `defs.ts` 和外部按次 `plugins` 的说明，核对 `src/index.ts` 状态注释。先给无需 fork 的房间统计和图元样例，再给内容贡献路径。只从已发布公开入口导入。
 
@@ -3002,12 +3002,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-159"></a>
 ### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `todo` · 0.5 日 · opus · 依赖无
 
-车道：云 M（RM-D258，第 2 位）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
+车道：本地核心（`packages/mcp`，可能要动 `src/plan-json/`；RM-D258）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
 
 <a id="rm9-160"></a>
 ### RM9.160 · MCP `compile` 工具的 `overlay` 枚举缺 `woflv` — `todo` · 0.5 日 · sonnet · 依赖无
 
-车道：云 M（RM-D258，第 1 位）。类别：MCP。观察：CLI 有 `--overlay woflv`（RM9.75），MCP 的枚举只到 `headroom`。要做：补上并重生成能力清单（`gen:mcp-capabilities`）。证明：生成后无漂移，工具带 `woflv` 出表。
+车道：云 M（RM-D258）。类别：MCP。观察：CLI 有 `--overlay woflv`（RM9.75），MCP 的枚举只到 `headroom`。要做：补上并重生成能力清单（`gen:mcp-capabilities`）。证明：生成后无漂移，工具带 `woflv` 出表。
 
 <a id="rm9-161"></a>
 ### RM9.161 · 托管服务器的 `E_RATE_LIMITED`、`E_INPUT_TOO_LARGE` 修复文本与 `explain` 仍写 npx — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
@@ -3017,7 +3017,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-162"></a>
 ### RM9.162 · 共享 skill 的命令式 CLI 步骤在托管上下文里要改写 — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
 
-车道：云 M（RM-D258，第 3 位）。类别：MCP。观察："运行 `archlang spec`/fix/finish/link"和 `E_IMPORT_OUTSIDE_ROOT` 的修复仍在托管服务的上下文里。要做：为 MCP 读者改写，CLI 读者保留。证明：托管上下文不含这些命令式步骤，skill 原文在 CLI 面不变。
+车道：本地核心（动 `scripts/gen-llms-full.ts`、`test/llm-spec-drift.test.ts`；RM-D258）。类别：MCP。观察："运行 `archlang spec`/fix/finish/link"和 `E_IMPORT_OUTSIDE_ROOT` 的修复仍在托管服务的上下文里。要做：为 MCP 读者改写，CLI 读者保留。证明：托管上下文不含这些命令式步骤，skill 原文在 CLI 面不变。
 
 <a id="rm9-163"></a>
 ### RM9.163 · `packages/mcp` 里补 Plan JSON 哈希，恢复查看器的 Plan JSON 复制 — `todo` · 0.5 日 · opus · 依赖无
