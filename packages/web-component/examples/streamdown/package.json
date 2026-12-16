@@ -1,0 +1,29 @@
+{
+  "name": "archlang-streamdown-example",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A runnable example: ```arch blocks in a streamed Markdown reply, drawn by <arch-plan> inside Streamdown. Not published.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "verify": "node verify.mjs"
+  },
+  "dependencies": {
+    "@chanmeng666/arch-plan": "0.1.3",
+    "@chanmeng666/archlang": "1.74.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "streamdown": "2.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.4"
+  }
+}
