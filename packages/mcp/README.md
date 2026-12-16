@@ -127,7 +127,7 @@ the [language reference](https://archlang.uk/reference#keyboard-and-screen-reade
 | URI | Content |
 |-----|---------|
 | `archlang://spec` | The whole language in one page (`spec.llm.md`). |
-| `archlang://context` | Full agent context: spec + workflow + CLI reference + error catalog (`llms-full.txt`). |
+| `archlang://context` | Full agent context: spec + workflow + CLI reference + error catalog (`llms-full.mcp.txt`: `llms-full.txt` with the CLI steps worded as these tools). |
 | `archlang://schema` | JSON Schema (2020-12) for the Plan-JSON compile input. |
 | `archlang://grammar` | GBNF constrained-decoding grammar for guaranteed-parseable generation. |
 | `archlang://intent-schema` | JSON Schema (2020-12) for a brief's Intent — the shape `validate`'s `intent` and `score`'s `brief` take. |

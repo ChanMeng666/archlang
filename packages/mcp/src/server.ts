@@ -117,7 +117,7 @@ export function createServer(): McpServer {
   // Resources: the static context artifacts, read once at server start.
   registerResources(server, {
     spec: readResource("spec.llm.md", "spec.llm.md"),
-    context: readResource("llms-full.txt", "llms-full.txt"),
+    context: readResource("llms-full.mcp.txt", "llms-full.mcp.txt"),
     schema: readResource("plan.schema.json", "schemas/plan.schema.json"),
     grammar: readResource("archlang.gbnf", "grammars/archlang.gbnf"),
     "intent-schema": readResource("intent.schema.json", "schemas/intent.schema.json"),

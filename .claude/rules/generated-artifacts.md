@@ -6,6 +6,7 @@ paths:
   - "src/error-catalog/**"
   - "spec.llm.md"
   - "llms-full.txt"
+  - "llms-full.mcp.txt"
   - "skills/archlang/SKILL.md"
   - "schemas/**"
   - "grammars/**"
