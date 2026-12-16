@@ -21,7 +21,7 @@ afterEach(() => {
   for (const d of doms.splice(0)) d.window.close();
 });
 
-type Answer = "grant" | "refuse" | "reject";
+type Answer = "grant" | "refuse" | "reject" | "hold";
 interface Opts {
   host?: boolean;
   topLevel?: boolean;
@@ -65,6 +65,7 @@ async function rig(o: Opts = {}) {
     };
   }
   const asked: string[] = [];
+  const held: Array<(mode: string) => void> = [];
   const page: Page = mountViewer(
     doc,
     {
@@ -75,6 +76,8 @@ async function rig(o: Opts = {}) {
             requestDisplayMode: async (p: { mode: string }) => {
               asked.push(p.mode);
               if (o.answer === "reject") throw new Error("denied");
+              if (o.answer === "hold")
+                return new Promise<{ mode: string }>((res) => held.push((m) => res({ mode: m })));
               return { mode: o.answer === "refuse" ? "inline" : p.mode };
             },
           }
@@ -94,6 +97,7 @@ async function rig(o: Opts = {}) {
   };
   await page.result(RESULT);
   return {
+    held,
     win,
     doc,
     page,
@@ -109,7 +113,7 @@ async function rig(o: Opts = {}) {
     },
   };
 }
-const full = (r: Awaited<ReturnType<typeof rig>>) => r.el("full");
+const full = (r: Awaited<ReturnType<typeof rig>>) => r.el("full") as HTMLButtonElement;
 const transform = (r: Awaited<ReturnType<typeof rig>>) => r.el("canvas").style.transform;
 
 describe("no capability: no no-op control", () => {
@@ -152,7 +156,7 @@ describe("host fullscreen", () => {
     await r.click("full");
     expect(r.doc.documentElement.dataset.display).toBeUndefined();
     expect(full(r).textContent).toBe("Full screen");
-    expect(r.el("status").textContent).toContain("kept the plan where it was");
+    expect(r.el("screen-note").textContent).toContain("kept the plan where it was");
     const before = transform(r);
     await r.click("zoom-in");
     expect(transform(r)).not.toBe(before);
@@ -165,7 +169,7 @@ describe("host fullscreen", () => {
     r.page.context({ availableDisplayModes: ["inline", "fullscreen"] });
     await r.click("full");
     expect(r.doc.documentElement.dataset.display).toBeUndefined();
-    expect(r.el("status").textContent).toContain("refused");
+    expect(r.el("screen-note").textContent).toContain("refused");
   });
 
   it("Esc asks the host to leave fullscreen, and only while the host granted it", async () => {
@@ -200,10 +204,86 @@ describe("host fullscreen", () => {
     r.doc.getElementById("stage")!.focus();
     r.page.context({ displayMode: "inline" });
     expect(r.doc.activeElement).toBe(r.stage);
-    // Focus the person put elsewhere is not taken back.
-    r.el("copy").focus();
+    // Focus the person put elsewhere is not taken back, even inside the stage.
+    r.el("zoom-in").focus();
+    r.el("full").dispatchEvent(new r.win.MouseEvent("click", { bubbles: true }));
+    r.el("zoom-in").focus(); // moved after the request, before the answer
+    await turn();
+    expect(r.doc.activeElement).toBe(r.el("zoom-in"));
+  });
+});
+
+describe("the request in flight, and the page moving on", () => {
+  it("disables the button while a request is open, and applies the answer", async () => {
+    const r = await rig({ host: true, answer: "hold" });
+    r.page.context({ availableDisplayModes: ["inline", "fullscreen"] });
     await r.click("full");
-    expect(r.doc.activeElement).toBe(r.el("copy"));
+    expect(full(r).disabled).toBe(true);
+    await r.click("full"); // a second click while disabled asks nothing more
+    expect(r.asked).toEqual(["fullscreen"]);
+    r.held[0]!("fullscreen");
+    await turn();
+    expect(full(r).disabled).toBe(false);
+    expect(full(r).textContent).toBe("Exit");
+  });
+
+  it("a stale answer updates the mode but says nothing and moves no focus on a new call", async () => {
+    const r = await rig({ host: true, answer: "hold" });
+    r.page.context({ availableDisplayModes: ["inline", "fullscreen"] });
+    await r.click("full");
+    r.page.partialInput(); // a new call starts: the page shows something else
+    r.el("copy").focus();
+    r.held[0]!("inline"); // refusal arrives late
+    await turn();
+    expect(r.el("screen-note").textContent).toBe("");
+    expect(r.el("screen-note").hidden).toBe(true);
+    expect(r.doc.activeElement).not.toBe(full(r));
+  });
+
+  it("words an exit that is not granted as an exit", async () => {
+    const r = await rig({ host: true, answer: "refuse" });
+    r.page.context({ displayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] });
+    await r.click("full");
+    expect(r.asked).toEqual(["inline"]);
+    expect(r.el("screen-note").textContent).toContain("did not leave full screen");
+    expect(r.el("screen-note").textContent).not.toContain("refused");
+  });
+});
+
+describe("while the host holds full screen", () => {
+  it("keeps the exit button if the list shrinks, hides it once inline, and puts the rest of the page behind", async () => {
+    const r = await rig({ host: true });
+    r.page.context({ displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] });
+    await r.click("full");
+    expect(r.el("status").inert).toBe(true);
+    r.page.context({ availableDisplayModes: ["inline"] });
+    expect(full(r).hidden).toBe(false);
+    expect(full(r).textContent).toBe("Exit");
+    r.page.context({ displayMode: "inline" });
+    expect(full(r).hidden).toBe(true);
+    expect(r.el("status").inert).toBe(false);
+  });
+
+  it("ignores a repeated, composing or already handled Esc, and honours a plain one", async () => {
+    const r = await rig({ host: true });
+    r.page.context({ availableDisplayModes: ["inline", "fullscreen"] });
+    await r.click("full");
+    const esc = (init: KeyboardEventInit) =>
+      r.doc.dispatchEvent(
+        new r.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }),
+      );
+    esc({ repeat: true });
+    esc({ isComposing: true });
+    // Something above the page's listener (the window, capturing) handled it first.
+    const handled = (x: Event) => x.preventDefault();
+    r.win.addEventListener("keydown", handled, { capture: true });
+    esc({});
+    r.win.removeEventListener("keydown", handled, { capture: true });
+    await turn();
+    expect(r.asked).toEqual(["fullscreen"]);
+    esc({});
+    await turn();
+    expect(r.asked).toEqual(["fullscreen", "inline"]);
   });
 });
 
@@ -257,7 +337,8 @@ describe("a top-level page", () => {
     await r.click("full");
     expect(r.natives).toEqual(["enter"]);
     expect(full(r).textContent).toBe("Exit");
-    r.doc.body.focus();
+    (r.doc.activeElement as HTMLElement).blur(); // focus is lost, as when the browser leaves its full screen
+    expect(r.doc.activeElement).toBe(r.doc.body);
     r.leaveNative(); // Esc: the browser leaves without asking the page
     expect(full(r).textContent).toBe("Full screen");
     expect(r.doc.activeElement).toBe(full(r));
@@ -273,6 +354,6 @@ describe("a top-level page", () => {
     };
     await r.click("full");
     expect(full(r).textContent).toBe("Full screen");
-    expect(r.el("status").textContent).toContain("refused");
+    expect(r.el("screen-note").textContent).toContain("refused");
   });
 });

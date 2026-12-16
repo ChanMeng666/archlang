@@ -37,17 +37,16 @@
       #stage[data-text="on"] { cursor: text; -webkit-user-select: text; user-select: text; touch-action: auto; }
       #canvas { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
       #canvas svg { display: block; }
+      #screen-note { position: absolute; left: 8px; bottom: 8px; right: 8px; padding: 4px 8px; border-radius: 4px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); }
       .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
       .tools button {
         font: inherit; min-width: 32px; height: 28px; border: 1px solid var(--line);
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       .tools button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-      .tools button[hidden] { display: none; }
       /* Full screen is real only when a host granted it or the browser's Fullscreen API did. */
-      :root[data-display="fullscreen"] #stage { position: fixed; inset: 0; height: auto; border: 0; border-radius: 0; z-index: 1; }
       #stage:fullscreen { height: 100%; border: 0; border-radius: 0; }
-      #stage:-webkit-full-screen { height: 100%; border: 0; border-radius: 0; }
+      :root[data-display="fullscreen"] #stage { position: fixed; inset: 0; height: auto; border: 0; border-radius: 0; z-index: 1; }
       h2 { font-size: 13px; margin: 0 0 6px; }
       ul { margin: 0; padding-left: 18px; }
       li { margin: 2px 0; }
@@ -81,6 +80,7 @@
       <div id="note" role="status" hidden></div>
       <div id="stage" hidden>
         <div id="canvas"></div>
+        <div id="screen-note" role="status" hidden></div>
         <div class="tools">
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>

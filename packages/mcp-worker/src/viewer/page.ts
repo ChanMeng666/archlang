@@ -112,6 +112,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   const note = $("note");
   const stage = $("stage");
   const canvas = $("canvas");
+  const screenNote = $("screen-note");
   const findings = $("findings");
   const findingsTitle = $("findings-title");
   const findingsList = $("findings-list");
@@ -168,8 +169,10 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     ...(host.requestDisplayMode ? { host: { request: host.requestDisplayMode } } : {}),
     topLevel: env.topLevel === true,
     say: (m) => {
-      status.textContent = m;
+      screenNote.textContent = m;
+      screenNote.hidden = m === "";
     },
+    token: () => display,
   });
 
   // -------------------------------------------------------------------------
@@ -230,6 +233,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     epoch++;
     bumpDisplay();
     view.clear();
+    screenNote.textContent = "";
+    screenNote.hidden = true;
     fallback.hidden = true;
     fallback.textContent = "";
     findings.hidden = true;
