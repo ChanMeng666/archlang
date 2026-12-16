@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`fmt`、`ast` #1642；剩 `reroll` #1615。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`describe` 邻接计量 #1638；`lint` 围合计量 #1643；`fmt`、`ast` #1642；`reroll` #1615 停放，见 RM-D255，待 RM9.152、RM9.154。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
@@ -2479,7 +2479,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-1"></a>
 
-### EMB.1 · README 里放 `.arch`，自动生成 SVG：GitHub Action 配方 — `done`（#1620，仓内 Action 配方，未含独立上架）
+### EMB.1 · README 里放 `.arch`，自动生成 SVG：GitHub Action 配方 — `done`（#1620，仓内 Action 配方，未含独立上架；"README 里的图在 GitHub 桌面与手机网页上都显示"已在 Chrome 1280 px 与 657 px 窄视口核对，5 张编译器 SVG 均加载并缩放）
 
 **现象：** 作者在 GitHub 写文档时，想放一张户型图就得在本地跑 `archlang compile` 再提交 SVG。Mermaid 的分发优势正是作者在写文档时顺手就能放一张图。
 
@@ -2557,7 +2557,7 @@ RM-D180 授权腾出“这段语法所需的余量”。删减先于 RM9.68 完�
 
 <a id="emb-9"></a>
 
-### EMB.9 · 流式 Markdown 回复的可运行接入示例 — `done` · 1.5 日 · opus · 依赖 EMB.2 的块约定
+### EMB.9 · 流式 Markdown 回复的可运行接入示例 — `done`（#1628） · 1.5 日 · opus · 依赖 EMB.2 的块约定
 
 **内容**　提供锁版本的 Streamdown 示例和最小接线说明。沿用 `arch` 与 `arch static`，由组件接管操作栏。复用现有隔离和编译路径，按需导入只转出所需函数的浏览器模块。说明原生后端隔离配置，普通回复不拉编译器。框架留在示例内。
 
@@ -2903,7 +2903,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 (1) `describe()` 没给 `clear_height` 时（没写 `slab`/`clear`，或 `slab-above-too-thick`），上面有楼层的那层仍读整条内衬：有上层而无净高时按该层写的 `height` 封顶；`slab-above-too-thick` 时以原因略去该房间；CHANGELOG 那句"never more than the storey's clear height"按实改。只有层高不到 2 m 的构造输入受影响。(2) 嵌入路径余量约 900 B：RM9.74、RM9.75 之前先腾字节（RM-D230 的做法）；候选见 RM9.127。
 
 <a id="rm9-140"></a>
-### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue，余实现，语法和 spec 由所有者定） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖设计稿与 spec 余量（所有者）
+### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D247 取选项 A 加 H1，余实现） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
 
 #1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。
 
@@ -2918,12 +2918,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 `main` 上：一行 `window … width 1200`，下一行 `wall id=stub …`，报 `E_PARSE Expected a statement but found "="`。看来窗语句跨行读了可选的 `wall` 子句，违反 `.claude/rules/core-compiler.md`（子句不跨行）。修好并补测试；查其他带可选 `wall` 子句的开洞语句是否同病。
 
 <a id="rm9-143"></a>
-### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `done`（见本卡 PR） · 0.5 日 · sonnet · 依赖 RM9.74
+### RM9.143 · MCP `compile` 的 `overlay` 选项补上 `headroom`（RM9.74 评审） — `done`（#1617） · 0.5 日 · sonnet · 依赖 RM9.74
 
 `packages/mcp/src/tools.ts` 的 `compile` 工具 `overlay` 只列 `circulation`；补 `headroom`，与 CLI `--overlay headroom` 一致，更新生成的 MCP 能力清单（`gen:mcp-capabilities`）。另记：净高线画在每一层，`--level` 只选输出页；阈值固定 1.00/2.00 m（RM-D188 写"所选分段"，要可选阈值时另开卡）。
 
 <a id="rm9-144"></a>
-### RM9.144 · 双扇对开推拉门：`slide both` 或新门类（#1605 第 1 部分，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue，余实现，语法和 spec 由所有者定） · 设计 0.5 日 · opus · 依赖 RM-D243；实现依赖设计稿与 spec 余量（所有者）
+### RM9.144 · 双扇对开推拉门：`slide both` 或新门类（#1605 第 1 部分，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D246 取选项 A，两扇都滑，余实现） · 设计 0.5 日 · opus · 依赖 RM-D243；实现依赖 spec 余量
 
 #1605：2000 mm 推拉门两扇各 1000 mm，分别滑向两侧，中间开敞；今天 `sliding` 只有一整扇，`double` 是平开，`glazed_sliding` 一固一动。先出设计稿，不写代码：比较 `slide both`（`sliding`/`pocket` 的第三个方向，两扇各 `width/2`）与新门类（如 `sliding_double`）；平面画两扇及各自滑轨，`W_POCKET_RUN` 两侧都查；`describe()` 的门事实怎么表达；按 iron laws 证明旧平面逐字节不变，新门形不带手性。spec 余量约 5 单位：先删可证明的重复腾位，量出缺口再问所有者。设计定了在 #1605 贴链接，请报告人开 PR。
 
@@ -2933,6 +2933,156 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 `build --doors plan` 今天只转动平开与双开门，推拉门总是关着建在墙里。按 `open` 把门扇停在开口旁的墙面上（RM9.144 落地后也停开两扇）。只动 `packages/archlang-3d`，不改核心与 spec。报告人开 PR：一次新上下文评审，可直接推修复到他的分支（RM-D243）；按 3D 规则重生成受影响资产，比对升墙中途的帧，更新 `docs-site/3d.md` "门是关着的"那一句。
 
 <a id="rm9-146"></a>
-### RM9.146 · 斜屋面窗：`roof_window`（#1608 第 1 部分，gerontec；从 RM9.78 拆出） — `todo`（设计稿 #1616 已合并并已贴回原 issue，余实现，语法和 spec 由所有者定） · 设计 1 日 · opus · 依赖 RM9.72、RM-D244；实现依赖设计稿与 spec 余量（所有者）
+### RM9.146 · 斜屋面窗：`roof_window`（#1608 第 1 部分，gerontec；从 RM9.78 拆出） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D248 取选项 A，余实现） · 设计 1 日 · opus · 依赖 RM9.72、RM-D244；实现依赖 spec 余量
 
 #1608：屋面上的窗（宽、长、所在屋面），平面上在屋面下一层画虚线，3D 里在屋面开洞、装窗框和玻璃。先出设计稿，不写代码：语法（报告人提议 `roof_window at (x, y) width <mm> length <mm> [roof <id>]`）、平面画法与图例、对净高事实（RM9.73）和净高线（RM9.74）有无影响、3D 的洞与框、`describe()` 报什么、spec 字节从哪里腾。#405 的屋顶窗也归此卡。椽子、脊檩、`Wechsel` 不在此卡（RM-D245）。RM9.78 余下的组合屋面与其他穿透件仍按其触发条件停放。设计稿出来后在 #1608 贴链接；定语法与 spec 字节时问所有者，之后请报告人开 PR。
+
+<a id="rm9-147"></a>
+### RM9.147 · `costedOverlapIndex` 的格子遍历少计约 20 倍 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心（第 1 位）。类别：核心计量。观察：遍历每个格子只计 1 次读取，约少计 20 倍；319 字节的方案每层要 8.5 s。要做：按 `rangeCells × 约 16` 计，与建索引一致。证明：该方案在步数上限内返回；语料 `describe()`/`lint()`/SVG 摘要不动。
+
+<a id="rm9-148"></a>
+### RM9.148 · 回退路径的列、行键排序未计步 — `todo` · 0.5 日 · opus · 依赖RM9.147
+
+车道：本地核心。类别：核心计量。观察：回退路径对列键、行键排序（c·log c）不付步数。要做：排序前按 c·log c 计步。证明：构造输入在步数上限内返回。
+
+<a id="rm9-149"></a>
+### RM9.149 · `room-pairs` 的跳过措辞把预算耗在墙索引上算成房间的错 — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：核心计量。观察：墙索引已花光预算时，跳过原因仍写成房间的问题。要做：另设一个原因词，或改措辞。证明：两种原因的构造输入各得其词。
+
+<a id="rm9-150"></a>
+### RM9.150 · 前缀与截断测试抓不到"计在工作之后"的计步 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：前缀/截断测试只证明工作被计了，不证明先计后做。要做：加一个植入顺序的测试，故意把计步放在工作之后必须失败。证明：该测试对错误顺序红、对现状绿。
+
+<a id="rm9-151"></a>
+### RM9.151 · 分析预算按层计，十层相加没有上界 — `todo` · 0.5–1 日 · opus · 依赖无
+
+车道：本地核心；若要改预算则归所有者。类别：核心计量。观察：10 层、每层两排 300 间，合计 5000 万步、9.7 s、35.8 万条诊断。要做：定每方案总预算或 `lint` 诊断条数上限；抬预算归所有者，往下重取按常设规则。证明：上述构造输入在界内返回。
+
+<a id="rm9-152"></a>
+### RM9.152 · 标签挪位在 `lint` 与 `reroll` 里不计步 — `todo` · 1 日 · opus · 依赖RM9.147
+
+车道：本地核心（第 2 位）。类别：核心计量。观察：`lint`（重跑标注规则）与 `reroll` 的标签挪位不计步：2,000 个带标签房间，编译 8.3 s、`lint` 8.2 s、`reroll` 32 s。要做：先计后分配，按挪位工作量计。证明：同一输入在界内返回；语料摘要不动。
+
+<a id="rm9-153"></a>
+### RM9.153 · 其余偏慢的 lint 规则 — `todo` · 1 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：annotation-overlap 2.2 s、wall-end-short 0.8 s、floor-unassigned 0.55–1.6 s，房间命名约 n^1.5。要做：逐条量、计步、必要时降复杂度。证明：构造输入时间与步数读数前后对照，语料摘要不动。
+
+<a id="rm9-154"></a>
+### RM9.154 · `RerollOptions` 增加只降不升的步数预算选项 — `todo` · 0.5 日 · opus · 依赖RM9.152
+
+车道：本地核心（第 3 位）。类别：核心接口。观察：托管的 `reroll` 工具（#1615，RM-D255 停放）需要把自己的上限压到核心默认之下。要做：选项只能降低、不能超过核心上限。证明：选项只降不升。此项落地且 RM9.152 完成后，#1615 才可合。
+
+<a id="rm9-155"></a>
+### RM9.155 · 无障碍图注里的房间邻接不计步 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：可访问图注运行房间邻接而不计步。要做：计入步数预算，与 `describe` 的邻接计量（#1638）一致。证明：构造输入在界内返回，语料摘要不动。
+
+<a id="rm9-156"></a>
+### RM9.156 · CLI 文本版 `describe` 与演练场忽略 `adjacent_omitted` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CLI 与演练场。观察：邻接被略去时，文本输出与演练场不告诉读者。要做：两处都读 `adjacent_omitted`。证明：构造输入的文本输出含该事实。
+
+<a id="rm9-157"></a>
+### RM9.157 · CLI `archlang reroll` 应报告 `complete` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CLI。观察：核心 `reroll` 已带预算（#1636），CLI 没报是否跑完。要做：输出 `complete`，与核心 `reroll` 的返回一致。证明：触顶的输入得 `complete: false`。
+
+<a id="rm9-158"></a>
+### RM9.158 · #1624 的余项：N1、N3 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：(N1) `storeyOf` 为 `piecesOf` 与洞部分的分配不计步；(N3) 同一处有两个不同的阈值。要做：先计后分配；统一阈值并写明取哪个。证明：语料摘要不动。
+
+<a id="rm9-159"></a>
+### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心（`packages/mcp`）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
+
+<a id="rm9-160"></a>
+### RM9.160 · MCP `compile` 工具的 `overlay` 枚举缺 `woflv` — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心（`packages/mcp`）。类别：MCP。观察：CLI 有 `--overlay woflv`（RM9.75），MCP 的枚举只到 `headroom`。要做：补上并重生成能力清单（`gen:mcp-capabilities`）。证明：生成后无漂移，工具带 `woflv` 出表。
+
+<a id="rm9-161"></a>
+### RM9.161 · 托管服务器的 `E_RATE_LIMITED`、`E_INPUT_TOO_LARGE` 修复文本与 `explain` 仍写 npx — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
+
+车道：本地核心。类别：MCP。观察：HX.6 只处理了 `archlang://context`，这两条修复文本与 `explain` 在托管面仍指向 npx。要做：按面分别措辞，不动 CLI 诊断字节。证明：托管面无 npx，CLI 输出逐字节不变。
+
+<a id="rm9-162"></a>
+### RM9.162 · 共享 skill 的命令式 CLI 步骤在托管上下文里要改写 — `todo` · 0.5 日 · sonnet · 依赖 HX.6（已合并）
+
+车道：本地核心。类别：MCP。观察："运行 `archlang spec`/fix/finish/link"和 `E_IMPORT_OUTSIDE_ROOT` 的修复仍在托管服务的上下文里。要做：为 MCP 读者改写，CLI 读者保留。证明：托管上下文不含这些命令式步骤，skill 原文在 CLI 面不变。
+
+<a id="rm9-163"></a>
+### RM9.163 · `packages/mcp` 里补 Plan JSON 哈希，恢复查看器的 Plan JSON 复制 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地视觉（独占 `packages/mcp-worker/src/viewer/`）。类别：MCP。观察：查看器现在不提供 Plan JSON 复制。要做：在 `packages/mcp` 出 Plan JSON 的哈希，据此恢复查看器里的 Plan JSON 复制。证明：复制出的 Plan JSON 与哈希相符。
+
+<a id="rm9-164"></a>
+### RM9.164 · 部署冒烟的 `/v` 固定版本检查在 Worker 滚动发布时抖动 — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地视觉。类别：部署。观察：滚动发布期间旧版本对新固定版本回 302，冒烟误红。要做：重试到收敛或超时。证明：模拟滚动发布时检查通过；真失败仍红。
+
+<a id="rm9-165"></a>
+### RM9.165 · 查看器的真实浏览器（Playwright）测试 — `todo` · 1 日 · opus · 依赖无
+
+车道：本地视觉。类别：查看器。观察：RM9.50 接受的偏差：拖动、Fit 只靠单元测试。要做：加一条真实浏览器的查看器测试。证明：测试在 CI 里跑。
+
+<a id="rm9-166"></a>
+### RM9.166 · EMB.6 的余项：`downloadFile` 用 SDK 的 60 s 超时，净化器注释未计，无 Web Crypto 的名字 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地视觉。类别：查看器。观察：三点：`downloadFile` 受 SDK 60 s 超时；净化器的注释没有计入；没有 Web Crypto 的宿主里文件名怎么取。要做：逐点定做法并写明。证明：各有测试。
+
+<a id="rm9-167"></a>
+### RM9.167 · 开洞语句之后的畸形墙语句被读成该开洞的 `wall` 子句，诊断变差 — `todo` · 0.5–1 日 · opus · 依赖无
+
+车道：本地核心。类别：核心语言。观察：笔误 `thicknes`、重复 `id=`、`wall id stub` 这类写法落在上一个开洞的 `wall` 子句里，报错位置与措辞都偏。要做：子句不跨行（`.claude/rules/core-compiler.md`），按语句边界改判。证明：这些输入得更准的诊断；既有合法输入逐字节不变。
+
+<a id="rm9-168"></a>
+### RM9.168 · `compile()` 拒绝以 BOM 开头的源码，而 CLI 的 `source_hash` 相符 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心语言。观察：开头的 BOM 让 `compile()` 报 `E_PARSE`，CLI 读文件时已能算出同一哈希。要做：定是否接受并统一。证明：带 BOM 与不带的源码结果相同或明确拒绝，哈希一致。
+
+<a id="rm9-169"></a>
+### RM9.169 · 屋面窗给 `W_BEDROOM_NO_WINDOW` 记入（RM9.146 的后续） — `todo` · 0.5 日 · opus · 依赖RM9.146 的实现
+
+车道：本地核心。类别：核心语言。观察：RM9.146 的后续：只有屋面窗的卧室是否算有窗。要做：按设计稿定是否记入。证明：`lint()` 的变化被列出。
+
+<a id="rm9-170"></a>
+### RM9.170 · `schedule openings`（出自设计稿） — `todo` · 1 日 · opus · 依赖RM9.144、RM9.146 的设计
+
+车道：本地核心；spec 余量归所有者。类别：核心语言。观察：出自 RM9.144、RM9.146 的设计稿。要做：定形式，量 spec 字节后再问所有者。证明：新语言形式的字节同一律。
+
+<a id="rm9-171"></a>
+### RM9.171 · 折叠门的"两扇都滑"（出自 RM9.144 设计） — `todo` · 0.5 日 · opus · 依赖RM9.144 的实现
+
+车道：本地核心。类别：核心语言。观察：出自 RM9.144 的设计稿：折叠门的"两扇都滑"。要做：定是否做及写法。证明：旧平面逐字节不变。
+
+<a id="rm9-172"></a>
+### RM9.172 · 坡度的 rise/run 记法（出自 RM9.140 设计） — `todo` · 0.5 日 · opus · 依赖RM9.140 的实现
+
+车道：本地核心。类别：核心语言。观察：出自 RM9.140 的设计稿：坡度的 rise/run 记法。要做：定是否做及写法。证明：旧平面逐字节不变。
+
+<a id="rm9-173"></a>
+### RM9.173 · WoFlV 表的标题与表头没有图纸文字键 — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：绘图。观察：RM9.75 的表标题与表头没有 sheet-text 键。要做：补键并走同一路径。证明：默认文字不变；选项关闭时页面逐字节不变。
+
+<a id="rm9-174"></a>
+### RM9.174 · 弧墙带在 WoFlV 里不是切割者 — `todo` · 0.5–1 日 · opus · 依赖无
+
+车道：本地核心。类别：绘图。观察：弧墙带在 WoFlV 里不是切割者。要做：定是否让它切割，或在表里写明原因。证明：弧墙构造输入的表读数。
+
+<a id="rm9-175"></a>
+### RM9.175 · WoFlV 表超出 `MODEL_RANGE_MM` 时被悄悄丢弃 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：绘图。观察：表的坐标越过范围时不印也不报。要做：按 `E_OUT_OF_RANGE` 的规矩报告。证明：构造输入得到诊断。
+
+<a id="rm9-176"></a>
+### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `todo` · M · opus · 依赖无
+
+车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。

@@ -17,14 +17,13 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 A 文档 | 云端 thread | AF38 → AF34（等 AF18、AF32、AF33）→ EMB.3（后者等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | AF25（只剩 `reroll`，先查 #1615）→ HX.6 → AF32 → AF33（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
+| 云（已停） | 云端 thread | 云 A 最后一张是 EMB.9，云 C 最后是 RM9.18，HX.6 由本地接手；AF38 → AF34（等 AF18、AF32、AF33）→ EMB.3（等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者）与 AF32 → AF33 暂无人领，要重开云车道再派 | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
-**本地协调者：** 替云端跑列车；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
+**本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** [RM9.147](cards.md#rm9-147)（格子遍历计步）→ RM9.152（标签挪位计步）→ RM9.154（`RerollOptions` 只降预算）→ 合 #1615（RM-D255）→ 余下新卡 RM9.148–RM9.175 按依赖；RM9.76、RM9.77、RM9.146 的实现（spec 文字随各自实现 PR，受 spec 余量限制）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地视觉车道（按序，独占 `packages/mcp-worker/src/viewer/`）：** EMB.8（实机不可用时留空） → EMB.10–12（按依赖）；合并即部署托管 worker。
+**本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.164、RM9.165、RM9.166；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，`example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。构建余量按当前基线复核（RM-D165、RM-D230、RM-D232）。
@@ -49,7 +48,7 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.75 已合并（#1624、#1629），核对交付版本与样例验收后再关 |
+| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.75 已合并（#1622、#1624、#1629）；RM9.76、RM9.77、RM9.146 开着，RM9.78 停放：全部交付或明确不做后再关 |
 | [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿 #1616 已贴回，查外部 PR 与语法裁定，实现合并后关 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；设计稿 #1616 已贴回，语法部分等所有者定 spec；两部分都合并后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗设计稿 #1616 已贴回，查外部 PR 与语法裁定，合并后关；屋架不进核心（社区包） |
