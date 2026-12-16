@@ -73,6 +73,7 @@ import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
 import { evaluationSteps, resolveAll } from "./ir.js";
 import { link } from "./import.js";
+// The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
 import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
@@ -759,22 +760,31 @@ export interface RerollResult {
  * one step a code unit of each statement it compares and twice each run it prints. Past the
  * budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a time.
  *
- * Unbounded, every candidate was proven by a whole-plan compile, so the cost grew with the
- * number of runs times the plan: about 25 s for 16 KiB of three-room runs here, 381 s at 64 KiB
- * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget such a 64 KiB plan
- * is proven twice and stops, and a small plan whose loops spend 4.2 M steps a compile, eight
- * times. Over `examples/` the costliest (`showcase/riverside-house.arch`, three proofs) spends
- * 23,989,305 of the 40,000,000, so every example is complete and offers exactly what the
- * unbounded search did; `test/reroll-budget.test.ts` pins both.
+ * What it bounds is the NUMBER of proofs and the detection work, as counts. It does not bound
+ * time: the `describe()` and `lint()` each proof runs do analysis the step meter does not see
+ * (room adjacency in `describe()` is quadratic in rooms), so a plan of 300 overlapping round
+ * rooms spends about 1.5 µs a charged step, about a minute per call, where the shapes measured
+ * below spend 0.13–0.2 µs. Metering that analysis is separate work; until then no wall-clock
+ * bound, hosted or local, follows from this budget.
+ *
+ * Measured (one machine; times for information): unbounded, every candidate was proven by a
+ * whole-plan compile, about 25 s for 16 KiB of three-room runs, 381 s at 64 KiB
+ * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget a 64 KiB plan of
+ * three-room, -wall or -window runs is proven at most six times and stops (0.5–6 s), and a small
+ * plan whose loops spend 4.2 M steps a compile, eight times (about 5 s). Over `examples/` the
+ * costliest (`showcase/riverside-house.arch`, three proofs) spends 23,989,305 of the 40,000,000,
+ * so every example is complete and offers exactly what the unbounded search did;
+ * `test/reroll-budget.test.ts` pins both.
  */
 export const MAX_REROLL_PROOF_STEPS = 8 * MAX_EVAL_STEPS;
 
 /**
  * The steps one code unit of a proof's source or drawing is charged ({@link MAX_REROLL_PROOF_STEPS}).
- * Measured so a unit costs no more time than this many evaluation steps on the costliest shape
- * found, plans of unwalled rooms (whose `describe()` and `lint()` read every room; about 3.6 µs
- * a unit at 4 KiB where the evaluator spends about 0.13 µs a step), so that time stays near
- * proportional to the steps whatever the plan spends them on.
+ * Set from the costliest of the shapes measured for this card, runs of unwalled square rooms
+ * (about 3.6 µs a unit at 4 KiB, where the evaluator spends about 0.13 µs a step). It is a
+ * proxy for the work a proof's compile, `describe()` and `lint()` do, not a meter of it: a shape
+ * whose unmetered analysis grows faster than its source and drawing (overlapping round rooms,
+ * quadratic room adjacency) costs far more time per charged step.
  */
 export const REROLL_STEPS_PER_UNIT = 32;
 
@@ -833,8 +843,8 @@ export function rerollWithin(
 
 /**
  * {@link reroll}, and whether it tried every candidate: `complete` is `false` when its work budget
- * ran out first, and `suggestions` then holds those proven before it did. Pure, synchronous and
- * bounded. A plan that fails to parse or carries any error diagnostic gives
+ * ran out first, and `suggestions` then holds those proven before it did. Pure, synchronous, and
+ * bounded in the number of proofs it runs. A plan that fails to parse or carries any error diagnostic gives
  * `{ suggestions: [], complete: true }`: errors in the source are never thrown.
  */
 export function rerollChecked(source: string, opts: RerollOptions = {}): RerollResult {

@@ -36,7 +36,7 @@ import { clearCompileCache } from "./compile-memo.js";
 import { clearNetAreaMemo } from "./analyze/net-area-memo.js";
 import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
-import { clearParseCache, parseUnmemoised, type ParseOutcome } from "./parser.js";
+import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
 import type { Registry } from "./registry.js";
 import { clearResolveCache } from "./ir.js";
 import { clearSceneMemo } from "./scene-memo.js";
@@ -137,7 +137,7 @@ export type { FormatResult } from "./format.js";
 // `rerollChecked` also says whether it ran out.
 export { reroll, rerollChecked } from "./reroll.js";
 export type { RerollOptions, RerollResult, RerollSuggestion } from "./reroll.js";
-export type { ParseOutcome } from "./parser.js";
+export type { ParseResult } from "./parser.js";
 
 /**
  * Parse ArchLang source into its syntax tree, without linking imports or resolving anything.
@@ -150,7 +150,7 @@ export type { ParseOutcome } from "./parser.js";
  * keep or change them: the tree `compile()` parses is memoised and shared between stages, and
  * this never returns it nor enters its memo.
  */
-export function parse(source: string, registry?: Registry): ParseOutcome {
+export function parse(source: string, registry?: Registry): ParseResult {
   return parseUnmemoised(source, registry);
 }
 // Vertical circulation: the shared semantics of `stair`/`elevator`/`escalator` —

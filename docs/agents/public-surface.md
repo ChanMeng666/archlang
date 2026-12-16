@@ -899,7 +899,7 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `ParseOutcome` | type | none |
+| `ParseResult` | type | none |
 
 ## `src/plan-json/ast-json.ts`
 
