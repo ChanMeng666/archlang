@@ -104,8 +104,9 @@ export type LintSkipReason =
    *  home declines (PS2.18). Not `no-dwelling`, which waits
    *  for declared dwellings (PS2.14). `residential-basic` judges every plan as a dwelling. */
   | "non-dwelling"
-  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`),
-   *  or its annotation texts and symbols would take more than the counted collision budget
+  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`) or a
+   *  cap of the drawing's meter (`src/draw-meter.ts`, the room-label relocation's among them), or its
+   *  annotation texts and symbols would take more than the counted collision budget
    *  (`MAX_ANNOTATION_WORK`, `src/lint/rules/annotations.ts`), so no collision is measured. */
   | "annotation-budget"
   /** A bedroom holds no `bed` or `double_bed`, so whether it is a single or a double bedroom is

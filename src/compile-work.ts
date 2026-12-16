@@ -10,8 +10,9 @@
  *
  * Neither loop charges the evaluation step meter: it is drawing work, done after the resolution
  * that the meter bounds has finished, and the drawing budget (`src/draw-budget.ts`) bounds it; the
- * joinery's classification and the opening tags are also charged to the drawing's own meter as they
- * go (`src/draw-meter.ts`).
+ * joinery's classification, the opening tags and the room-label relocation are also charged to the
+ * drawing's own meter as they go (`src/draw-meter.ts`), the relocation counted there and capped only in
+ * `lint()`'s own drawing (card RM9.152).
  */
 
 /** The counters, one field per measured kind of work; every field starts at 0. */

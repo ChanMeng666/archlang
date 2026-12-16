@@ -630,7 +630,7 @@ $ archlang finish plan.arch --reissue -o issued.arch
 
 offer a proven-equivalent `for` loop for a repeated statement run
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
 
 | Flag | Does |
 | --- | --- |
@@ -643,10 +643,10 @@ offer a proven-equivalent `for` loop for a repeated statement run
 **Examples**
 
 ```bash
-# each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }
+# each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }, plus `complete`
 $ archlang reroll plan.arch --json
 
-# splice in every proven loop; { ok, wrote, target, applied, skipped } (wrote/target as in `archlang fix`)
+# splice in every proven loop; { ok, wrote, target, applied, skipped, complete } (wrote/target as in `archlang fix`)
 $ archlang reroll plan.arch --write --json
 ```
 

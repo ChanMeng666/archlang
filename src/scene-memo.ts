@@ -43,7 +43,8 @@ import { BUILTIN_RUNTIME } from "./registry.js";
 import { AREA_BASIS_NOTE, type Scene } from "./scene.js";
 import { carryDrawnAutoDims, carryDrawnLeaders, toScene } from "./scene-build.js";
 import type { CompileOptions } from "./types.js";
-import { drawFits, meterDraw, storeyDrawn } from "./draw-meter.js";
+import { drawFits, labelSteps, MAX_LABEL_WORK, meterDraw, storeyDrawn } from "./draw-meter.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 
 /** A memoised Scene: read-only, without the DXF projections a copy does not carry. */
 export type SharedScene = Omit<Scene, "walls" | "parts">;
@@ -146,6 +147,11 @@ function ask(key: DrawKey): void {
  * throws. A Scene the memo already holds is held to the counts it was drawn with (`compile()`'s offer
  * keeps them), so the verdict is the same whether it is drawn here or handed back; one held without
  * them (offered outside a drawing) is drawn here again.
+ *
+ * Held to the room-label relocation's cap as well (`MAX_LABEL_WORK`, card RM9.152), which `compile()`
+ * only counts; what that count reached, to the cap at most, is noted in steps to the analysis tally
+ * (`src/analysis-steps.ts`), on a hit as on a drawing, so `reroll()` charges each proof the relocation
+ * its twin's `lint()` repeats.
  */
 export function meteredScene(
   ir: ResolvedPlan,
@@ -157,6 +163,7 @@ export function meteredScene(
   if (key !== undefined) ask(key);
   const hit = key === undefined ? undefined : find(ir, key);
   if (hit?.used) {
+    noteLabels(hit.used);
     if (!drawFits(hit.used, spent)) return null;
     hits++;
     add(spent, hit.used);
@@ -169,12 +176,19 @@ export function meteredScene(
     },
     undefined,
     spent,
+    true,
   );
+  noteLabels(used);
   if (signal || scene === undefined) return null;
   add(spent, used);
   if (hit) hit.used = used;
   else if (key !== undefined) keep(ir, key, scene, used);
   return scene;
+}
+
+/** Note a drawing's room-label relocation count, to its cap at most, in steps. */
+function noteLabels(used: readonly number[]): void {
+  noteAnalysisSteps(labelSteps(Math.min(used[3] ?? 0, MAX_LABEL_WORK)));
 }
 
 function add(spent: number[], used: readonly number[]): void {

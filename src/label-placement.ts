@@ -92,7 +92,8 @@ import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geome
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
-import { GridIndex } from "./geometry/grid-index.js";
+import { CELL_FILL_READS, CELL_WALK_READS, cellsFilled, GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { chargeDraw } from "./draw-meter.js";
 import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
@@ -405,11 +406,18 @@ export function primBBox(prim: ScenePrim): BBox | null {
  * stay finite (so that a zero factor never meets an infinite one): a box or query outside
  * {@link GRID_SAFE} is visited on every query, or answered by the plain loop.
  *
+ * `pay`, when given, is told the reads each step costs before it is taken (card RM9.152): a box pushed,
+ * each grid cell a box fills ({@link CELL_FILL_READS}), each cell a query walks
+ * ({@link CELL_WALK_READS}, as `costedOverlapIndex` pays one), each bucket's entries before they are
+ * visited, and each term summed and the sort of the hits ({@link SUM_TERM_READS}). A `pay` that throws
+ * stops the work there, before anything unpaid is read or allocated. Without it nothing is counted.
+ *
  * Exported for that oracle only; not part of the public surface.
  */
 export class BoxSums {
   readonly boxes: BBox[] = [];
   private readonly cell: number;
+  private readonly pay: ((reads: number) => void) | undefined;
   /** Built on the first query that needs it (a small plan never does), then kept current. */
   private grid: GridIndex<number> | undefined;
   /** Boxes the grid cannot hold soundly: visited by every query. */
@@ -420,13 +428,35 @@ export class BoxSums {
   private seen = new Int32Array(64);
   private stamp = 0;
 
-  constructor(cell: number) {
+  constructor(cell: number, pay?: (reads: number) => void) {
     this.cell = cell;
+    this.pay = pay;
   }
 
   push(b: BBox): void {
+    this.pay?.(1 + (this.grid ? this.fillReads(b) : 0));
     this.boxes.push(b);
     if (this.grid) this.index(this.boxes.length - 1);
+  }
+
+  /** The reads indexing `b` costs: {@link CELL_FILL_READS} a cell it fills, one for a loose box. */
+  private fillReads(b: BBox): number {
+    return gridSafe(b) ? cellsFilled(gridBox(b), this.grid?.cellSize ?? this.cellSize()) * CELL_FILL_READS : 1;
+  }
+
+  /** The cell the grid is built with (`GridIndex` takes a cell of at most 0 as 1). */
+  private cellSize(): number {
+    return this.cell > 0 ? this.cell : 1;
+  }
+
+  /** Pay for a query's walk of `q` before it is made: its cells (or, on the fallback, what the walk
+   *  reports as it goes) and the loose boxes; each bucket's entries are paid before they are read. */
+  private payWalk(q: GridBox): ((reads: number) => void) | undefined {
+    const pay = this.pay;
+    if (!pay) return undefined;
+    if (!this.grid!.takesFallback(q)) pay(this.grid!.rangeCells(q) * CELL_WALK_READS);
+    pay(this.loose.length);
+    return pay;
   }
 
   private index(i: number): void {
@@ -439,20 +469,29 @@ export class BoxSums {
    *  order — the plain loop's running sum continued from where it stood after `from` boxes. */
   sum(rect: BBox, from = 0, base = 0): number {
     const boxes = this.boxes;
+    const pay = this.pay;
     let sum = base;
     // A short tail is cheaper to walk than to look up; either way the terms are the same.
     if (boxes.length - from <= DIRECT_TAIL || !gridSafe(rect)) {
+      pay?.((boxes.length - from) * SUM_TERM_READS);
       for (let i = from; i < boxes.length; i++) sum += overlapArea(rect, boxes[i]!);
       return sum;
     }
     if (!this.grid) {
+      if (pay) {
+        let fill = 0;
+        for (const b of boxes) fill += gridSafe(b) ? cellsFilled(gridBox(b), this.cellSize()) * CELL_FILL_READS : 1;
+        pay(boxes.length + fill);
+      }
       this.grid = new GridIndex<number>(this.cell);
       for (let i = 0; i < boxes.length; i++) this.index(i);
     }
     let n = 0;
     let hits = this.hits;
     if (this.seen.length < boxes.length) {
-      const grown = new Int32Array(Math.max(boxes.length, this.seen.length * 2));
+      const length = Math.max(boxes.length, this.seen.length * 2);
+      pay?.(length);
+      const grown = new Int32Array(length);
       grown.set(this.seen);
       this.seen = grown;
     }
@@ -473,9 +512,19 @@ export class BoxSums {
       }
       hits[n++] = i;
     };
-    this.grid.forEach({ minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h }, take);
+    const q: GridBox = gridBox(rect);
+    const walk = this.payWalk(q);
+    this.grid.forEachBucket(
+      q,
+      (bucket) => {
+        walk?.(entryReads(bucket.length));
+        for (const i of bucket) take(i);
+      },
+      walk,
+    );
     for (const i of this.loose) take(i);
     this.hits = hits;
+    pay?.(hitReads(n));
     for (const i of hits.subarray(0, n).sort()) sum += overlapArea(rect, boxes[i]!);
     return sum;
   }
@@ -487,17 +536,104 @@ export class BoxSums {
    */
   meeting(rect: BBox): BBox[] {
     const boxes = this.boxes;
-    if (!this.grid || !gridSafe(rect)) return boxes.filter((b) => overlapArea(rect, b) > 0);
+    const pay = this.pay;
+    if (!this.grid || !gridSafe(rect)) {
+      pay?.(boxes.length * SUM_TERM_READS);
+      return boxes.filter((b) => overlapArea(rect, b) > 0);
+    }
+    const q: GridBox = gridBox(rect);
+    const walk = this.payWalk(q);
     const found = new Set<number>(this.loose);
-    this.grid.forEach({ minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h }, (i) => {
-      found.add(i);
-    });
+    this.grid.forEachBucket(
+      q,
+      (bucket) => {
+        walk?.(entryReads(bucket.length));
+        for (const i of bucket) found.add(i);
+      },
+      walk,
+    );
+    pay?.(hitReads(found.size));
     return [...found].sort((p, q) => p - q).flatMap((i) => (overlapArea(rect, boxes[i]!) > 0 ? [boxes[i]!] : []));
   }
 }
 
 /** How many trailing boxes {@link BoxSums.sum} walks directly rather than through the grid. */
 const DIRECT_TAIL = 32;
+
+/*
+ * The reads of the room-label relocation (card RM9.152), each charged to the drawing's meter
+ * (`chargeDraw`, count 3, `src/draw-meter.ts`) before the work it pays for, at the rate the step
+ * meter's ring reads are (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`: about 10 ns a read).
+ * Set by measurement (one machine, bundled), so that no shape built to load one charge costs more
+ * than that: 2,000 small rooms whose long names bury one another (the grid's entries and terms,
+ * 8 to 9.5 ns a read), 400 overlapping round rooms and 225 overlapping rooms of 160 vertices (the floor
+ * and fit tests, 10.9 and 7.5 ns), 240 labelled grounds under a facade's chains (8.1 ns), and a
+ * 1,200-room generated building (7.6 ns). A small plan reads at 12 to 20 ns, its fixed costs
+ * (closures, strings, the walls' bands) charged less finely, and counts under 550,000 reads a storey
+ * in the corpus, a 271st of the cap. Counts.
+ */
+/** A term summed (`overlapArea`) or a box filtered by it, outside the grid. */
+const SUM_TERM_READS = 1;
+/** The reads a bucket of `n` entries a query visits is charged, before they are visited: half a read
+ *  an entry (a stamp test and, for a new one, a store). */
+const entryReads = (n: number): number => Math.ceil(n / 2);
+
+/** The reads a query's `n` distinct hits are charged, before they are sorted and summed: a term each
+ *  ({@link SUM_TERM_READS}) and an eighth of one for each of the sort's `n·⌈log2 n⌉` comparisons (a
+ *  typed array's numeric sort). */
+const hitReads = (n: number): number => n * SUM_TERM_READS + (n > 1 ? Math.ceil((n * Math.ceil(Math.log2(n))) / 8) : 0);
+/** A place scored, besides its sums and its ring: the boxes, the score, the remembered probe. */
+const SCORE_READS = 24;
+/** Each vertex of the floor's ring a place's fit test reads (`rectInsidePolygon`: four corner
+ *  tests and the ring's edges against the box's). */
+const SCORE_RING_READS = 12;
+/** A place's floor test, besides its ring (`pointInPolygon` and the clip `rectAreaOutside` builds). */
+const FLOOR_READS = 24;
+/** Each vertex of the floor's ring the floor test reads, the clip's copies among them. */
+const FLOOR_RING_READS = 8;
+/** Each number of a group's signature (its box, its anchor and its ring's vertices) printed. */
+const SIG_READS = 8;
+/** A comparison of {@link plotOrder}'s sort. */
+const ORDER_READS = 8;
+
+/** The reads sorting `c` items is charged: half a read for each of a merge sort's `c·⌈log2 c⌉`
+ *  comparisons, as room adjacency charges its candidates' sort (`src/describe/adjacency.ts`). */
+const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
+
+/** The reads boxing a drawn primitive as an obstacle ({@link primBBox}) is charged: one, and one a point
+ *  it reads. */
+function primReads(prim: ScenePrim): number {
+  switch (prim.t) {
+    case "polygon":
+      return 1 + prim.pts.length;
+    case "region": {
+      let n = 1;
+      for (const lp of prim.loops) n += lp.length;
+      return n;
+    }
+    case "path": {
+      let n = 1;
+      for (const lp of prim.loops) n += 2 + 2 * lp.edges.length;
+      return n;
+    }
+    case "hatch": {
+      let n = 1;
+      for (const lp of prim.region) n += lp.length;
+      return n;
+    }
+    default:
+      return 1;
+  }
+}
+
+/** The reads measuring a text is charged: one a character (`textWidth` reads each). */
+const textChars = (prim: ScenePrim): number => (prim.t === "text" ? 1 + prim.value.length : 0);
+
+/** A box as the grid reads it. */
+const gridBox = (b: BBox): GridBox => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h });
+
+/** Charge `reads` of the room-label relocation to the drawing's meter, before the work. */
+const payLabels = (reads: number): void => chargeDraw(3, reads);
 
 /** Coordinates the grid argument in {@link BoxSums} holds for: finite, and small enough that
  *  the difference of two of them is finite too. */
@@ -865,6 +1001,13 @@ export function placeRouteLabels(
  * `work`, when given, counts every place scored (`labelRelocations`, `src/compile-work.ts`); an
  * out-parameter only.
  *
+ * Every read is charged to the drawing's meter before it is made (`chargeDraw`, count 3,
+ * `MAX_LABEL_WORK`, `src/draw-meter.ts`; card RM9.152): the nodes and texts read to set up, each place
+ * scored and its fit on the floor, each floor test, each sum's grid cells, entries and terms
+ * ({@link BoxSums}), each chain or edge span read (`src/label-fit.ts`) and the gaps the chains leave.
+ * `compile()` counts it; `lint()`'s own drawing stops at the cap, and its annotation rules skip the
+ * storey. A count, never a time.
+ *
  * `chains`, when given, counts the `dims auto` chain spans run through a text (card SR7.74b). A
  * group marked `offChains` then also moves when a chain's line or tick runs through one of its
  * texts where it is drawn, and each place it tries pays {@link W_CHAIN} per span through each text
@@ -889,6 +1032,13 @@ export function relocateLabels(
 ): void {
   if (groups.length === 0) return;
   const clear = sizes.roomFont * CLEARANCE;
+  const pay = payLabels;
+  // Every read below is charged before it is made (card RM9.152): here the groups' nodes, read three
+  // times over (their own set, their texts' boxes, the plot order's keys), and every node of the
+  // drawing; each node boxed as an obstacle and each text measured is charged as it is read.
+  let groupNodes = 0;
+  for (const g of groups) groupNodes += Math.max(0, g.to - g.from);
+  pay(3 * groupNodes + nodes.length + groups.length);
 
   // Nodes a room contributed are not obstacles to their own room; the label text is
   // tracked as a sequentially-placed rect below, and the floor fill is what the label
@@ -906,22 +1056,24 @@ export function relocateLabels(
     if (own.has(i)) continue;
     const n = nodes[i]!;
     if (underLabels(n)) continue;
+    pay(primReads(n.prim));
     const b = primBBox(n.prim);
     if (b) obstacleList.push(inflate(b, clear));
   }
 
-  const obstacles = new BoxSums(meanExtent(obstacleList));
+  const obstacles = new BoxSums(meanExtent(obstacleList), pay);
   for (const b of obstacleList) obstacles.push(b);
   // The placed labels' grid is sized from the label texts as drawn now (speed only).
   const labelBoxes: BBox[] = [];
   for (const g of groups) {
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
+      if (n.layer === "labels") pay(textChars(n.prim));
       const b = n.layer === "labels" && n.prim.t === "text" ? labelBox(n.prim) : null;
       if (b) labelBoxes.push(b);
     }
   }
-  const placed = new BoxSums(meanExtent(labelBoxes));
+  const placed = new BoxSums(meanExtent(labelBoxes), pay);
   const probes = new Map<string, Probe[]>();
   /** The fractions of `rect` buried in obstacles and in placed labels, the placed sum
    *  continued from where `probe` last stood. */
@@ -931,20 +1083,24 @@ export function relocateLabels(
     probe.placedN = placed.boxes.length;
     return { obstacles: buried(rect, probe.obstacles), placed: buried(rect, probe.placed) };
   };
+  pay(sortReads(groups.length) * ORDER_READS);
   const order = plotOrder(nodes, groups);
   // An authored label (`label "…" at (x,y)`) never moves, so it stands where it is drawn from the
   // first turn: a label that takes its turn before it must not be placed over it (card AL3a).
   for (const g of order) {
     if (!g.fixed) continue;
     let rect: BBox | null = null;
+    pay(1 + g.to - g.from);
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
+      if (n.layer === "labels") pay(textChars(n.prim));
       const b = n.layer === "labels" && n.prim.t === "text" ? labelBox(n.prim) : null;
       if (b) rect = rect ? unionBBox(rect, b) : b;
     }
     if (rect) placed.push(rect);
   }
   for (const g of order) {
+    pay(1 + Math.max(0, g.to - g.from));
     const texts: number[] = [];
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
@@ -952,6 +1108,10 @@ export function relocateLabels(
     }
     if (texts.length === 0) continue;
     let rect0: BBox | null = null;
+    // Each text measured: here, and once more for its ink if the label is searched.
+    let chars = 0;
+    for (const i of texts) chars += textChars(nodes[i]!.prim);
+    pay(chars);
     for (const i of texts) {
       const b = labelBox(nodes[i]!.prim);
       if (b) rect0 = rect0 ? unionBBox(rect0, b) : b;
@@ -966,6 +1126,7 @@ export function relocateLabels(
     if (g.fixed) continue;
 
     const { ring, anchor } = g;
+    pay((6 + 2 * ring.length) * SIG_READS);
     // Probe 0 is the trigger, 1 the incumbent, 2 + k the k-th lattice point.
     let sig = `${numKey(rect0.x)},${numKey(rect0.y)},${numKey(rect0.w)},${numKey(rect0.h)}|${numKey(anchor.x)},${numKey(anchor.y)}|`;
     for (const p of ring) sig += `${numKey(p.x)},${numKey(p.y)};`;
@@ -982,6 +1143,7 @@ export function relocateLabels(
     /** The spans of `reader` through the group's texts moved by (dx, dy). */
     const through = (reader: ChainLines, dx: number, dy: number): number => {
       let n = 0;
+      pay(texts.length);
       for (const i of texts) {
         const prim = nodes[i]!.prim;
         if (prim.t !== "text") continue;
@@ -1004,11 +1166,13 @@ export function relocateLabels(
       continue;
     }
 
+    pay(ring.length + texts.length + chars);
     const bb = polygonBounds(ring);
     const diag = Math.max(1, Math.hypot(bb.w, bb.h));
     const rectAt = (p: Point): BBox => shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
     const score = (p: Point, preference: number, pr: Probe): number => {
       if (work) work.labelRelocations++;
+      pay(SCORE_READS + SCORE_RING_READS * ring.length);
       const rect = rectAt(p);
       const c = crowd(rect, pr);
       const outside = rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE;
@@ -1046,8 +1210,10 @@ export function relocateLabels(
     const inkRect = inkOf(rect0, inkW);
     const offFloor = rectAreaOutside(inkRect, ring) + inkRect.w * inkRect.h * 1e-9;
     /** The place passes the filters every candidate does: on the ring, and no further off it than the label stands. */
-    const onFloor = (p: Point): boolean =>
-      pointInPolygon(p.x, p.y, ring) && !(rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor);
+    const onFloor = (p: Point): boolean => {
+      pay(FLOOR_READS + FLOOR_RING_READS * ring.length);
+      return pointInPolygon(p.x, p.y, ring) && !(rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor);
+    };
     /**
      * Where the block is centred in each cell the given line spans leave across the ring's extent
      * (`bb`, its bounding box, not its outline): in each gap between two horizontal lines (or a
@@ -1056,13 +1222,21 @@ export function relocateLabels(
      * {@link MAX_CHAIN_GAPS} gaps per axis and runs per gap, the first ones in order along the axis.
      */
     const cellPlaces = (spans: readonly { line: BBox; strokes: readonly BBox[] }[]): Point[] => {
+      let strokeCount = 0;
+      for (const s of spans) strokeCount += s.strokes.length;
+      pay(spans.length + strokeCount);
       const strokes = spans.flatMap((s) => s.strokes);
       const across = (band: BBox, alongX: boolean): ((b: BBox) => [number, number] | null) =>
         alongX
           ? (b) => (b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null)
           : (b) => (b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null);
-      const inBand = (band: BBox): BBox[] => [...obstacles.meeting(band), ...placed.meeting(band), ...strokes];
+      const inBand = (band: BBox): BBox[] => {
+        const met = [...obstacles.meeting(band), ...placed.meeting(band)];
+        pay(met.length + strokes.length);
+        return [...met, ...strokes];
+      };
       const places: Point[] = [];
+      pay(2 * spans.length + sortReads(spans.length));
       const rows = gapCentres(
         spans.map((s) => s.line),
         (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
@@ -1073,9 +1247,12 @@ export function relocateLabels(
       );
       for (const dy of rows) {
         const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
-        const runs = gapCentres(inBand(band), across(band, true), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
+        const inside = inBand(band);
+        pay(2 * inside.length + sortReads(inside.length));
+        const runs = gapCentres(inside, across(band, true), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
         for (const dx of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
       }
+      pay(2 * spans.length + sortReads(spans.length));
       const columns = gapCentres(
         spans.map((s) => s.line),
         (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
@@ -1086,7 +1263,9 @@ export function relocateLabels(
       );
       for (const dx of columns) {
         const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
-        const runs = gapCentres(inBand(band), across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
+        const inside = inBand(band);
+        pay(2 * inside.length + sortReads(inside.length));
+        const runs = gapCentres(inside, across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
         for (const dy of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
       }
       return places;

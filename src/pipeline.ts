@@ -27,6 +27,7 @@ import { offerScene } from "./scene-memo.js";
 import { drawBudgetDiagnostic } from "./draw-budget.js";
 import {
   drawStorey,
+  labelSteps,
   MAX_JOINERY_SPLIT_WORK,
   MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_JOINERY_WORK,
@@ -48,6 +49,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
 import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 
 /** Project a span-carrying diagnostic onto the legacy `{message, line, col}` shape. */
@@ -255,6 +257,9 @@ export function compileUncachedWithoutErrorCard(
     }
   });
   if (work) work.openingTagTests += metered.used[1]!;
+  // The room-label relocation the drawing counted, never capped here (`MAX_LABEL_WORK` holds only
+  // `lint()`'s drawing), noted in steps for `reroll()`, whose every proof compiles its twin again.
+  noteAnalysisSteps(labelSteps(metered.used[3]!));
   if (metered.signal) {
     // Work the estimate cannot see crossed a storey's cap, or the whole compile's (card RM9.129), while
     // drawing: nothing is drawn or counted. Either way the storey being drawn is named; past the whole

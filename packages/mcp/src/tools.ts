@@ -48,6 +48,7 @@ import * as coreNamespace from "@chanmeng666/archlang";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
+import { jsonBytesOver } from "./json-bytes.js";
 import {
   compilePngSentence,
   fitPngWidth,
@@ -1299,13 +1300,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         diagnostics: toJson(source, diagnostics),
       };
       // The tree is compact JSON, and its bytes are counted here: a source at the input cap can nest deep
-      // enough that its tree is far larger than itself.
-      const tree = fields.ast === undefined ? 0 : new TextEncoder().encode(JSON.stringify(fields.ast)).length;
-      if (tree > AST_RESPONSE_CAP_BYTES)
+      // enough that its tree is far larger than itself. The count stops past the cap, never serializing
+      // an over-cap tree, so the refusal cannot say by how much.
+      if (fields.ast !== undefined && jsonBytesOver(fields.ast, AST_RESPONSE_CAP_BYTES))
         return failed(
           "source",
           {
-            error: `the syntax tree is ${tree} bytes, over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
+            error: `the syntax tree is over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
             diagnostics: fields.diagnostics,
           },
           true,
