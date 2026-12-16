@@ -101,14 +101,21 @@ describe("plugin folder", () => {
     }
   });
 
-  it("discloses in its README that the MCP server is the hosted one, and how to install the local one", () => {
+  it("discloses in its README that the MCP server is the hosted one, and never tells the user to add another", () => {
     const readme = readFileSync(resolve(PLUGIN, "README.md"), "utf8");
     expect(readme).toContain(HOSTED_MCP_URL);
     // the hand-written manifest description names the same host
     expect(plugin.description).toContain(new URL(HOSTED_MCP_URL).host);
     expect(readme).toContain("https://archlang.uk/privacy");
-    // the local server is now installed globally, not invoked via npx (Claude plugin directory policy)
-    expect(readme).toContain(`npm i -g ${read("packages/mcp/package.json").name}`);
+    expect(readme).toContain("npm i -g @chanmeng666/archlang");
+    // the directory refuses text that adds a server the plugin does not declare
+    const text = [resolve(PLUGIN, "README.md"), ...walk(resolve(PLUGIN, "skills"))]
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => [f, readFileSync(f, "utf8")] as const);
+    for (const [f, t] of text) {
+      expect(t, f).not.toMatch(/archlang-mcp/);
+      expect(t, f).not.toMatch(/add (?:it|the [^.\n]*server) to [^.\n]*MCP/i);
+    }
   });
 
   it("carries the core version (the plugin's skills ship with the core)", () => {

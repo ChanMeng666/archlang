@@ -1,0 +1,50 @@
+name: Plugin branch mirror
+
+# The Claude plugin directory refuses a source whose archive is over 50 MiB compressed, and this
+# repository's is larger. The plugin is therefore submitted from the orphan branch `claude-plugin`,
+# which holds only `plugins/archlang/` at the same path. This workflow mirrors that folder from main.
+# It pushes only when the folder's tree differs from the branch's: an identical tree never makes a
+# new version that would supersede a review in progress.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/archlang/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-branch-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Mirror plugins/archlang onto claude-plugin
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          src_tree=$(git rev-parse "$SHA:plugins/archlang")
+          tree=$(printf '040000 tree %s\tplugins\n' \
+            "$(printf '040000 tree %s\tarchlang\n' "$src_tree" | git mktree)" | git mktree)
+          if git fetch --no-tags --depth=1 origin claude-plugin; then
+            parent=$(git rev-parse FETCH_HEAD)
+            if [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then
+              echo "claude-plugin already holds this tree; nothing to push"
+              exit 0
+            fi
+            commit=$(git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit-tree "$tree" -p "$parent" -m "chore(plugin): mirror plugins/archlang from main $SHA")
+          else
+            commit=$(git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit-tree "$tree" -m "chore(plugin): mirror plugins/archlang from main $SHA")
+          fi
+          git push origin "$commit:refs/heads/claude-plugin"
