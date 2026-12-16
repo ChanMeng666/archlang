@@ -1,0 +1,76 @@
+/** arch reroll — `complete` reports whether the work budget let the search finish (card RM9.157). */
+
+import { mkTmp } from "./helpers/tmp.js";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { rerollChecked } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+function seed(src: string): string {
+  const dir = mkTmp("reroll-complete-");
+  dirs.push(dir);
+  const file = join(dir, "plan.arch");
+  writeFileSync(file, src);
+  return file;
+}
+
+/** Three equally spaced windows: one proven loop, well inside the budget. */
+const SMALL = `plan "S" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (9000,0) }
+  window at (500,0) width 600 wall w
+  window at (1500,0) width 600 wall w
+  window at (2500,0) width 600 wall w
+}
+`;
+
+/** The 64 KiB three-window-run plan of `test/reroll-budget.test.ts`: one proof spends the whole budget. */
+function heavy(): string {
+  const lines: string[] = [];
+  let len = 0;
+  for (let k = 0; len < 64 * 1024; k++) {
+    const row = Math.floor(k / 8);
+    const x0 = (k % 8) * 4000;
+    const y = row * 2000;
+    const g: string[] = [];
+    if (k % 8 === 0) g.push(`  wall id=w${row} exterior thickness 200 { (0,${y}) (32000,${y}) }`);
+    for (let i = 0; i < 3; i++) g.push(`  window at (${x0 + 500 + i * 1000},${y}) width 600 wall w${row}`);
+    g.push(`  window id=s${k} at (${x0 + 3500},${y}) width 600 wall w${row}`);
+    for (const l of g) len += l.length + 1;
+    lines.push(...g);
+  }
+  return `plan "Windows" {\n  units mm\n${lines.join("\n")}\n}\n`;
+}
+
+describe("arch reroll --json: complete", () => {
+  it("a plan under the budget reports complete: true", async () => {
+    const r = await runArch(["reroll", seed(SMALL), "--json"]);
+    const out = JSON.parse(r.stdout);
+    expect(r.status).toBe(0);
+    expect(out.suggestions).toHaveLength(1);
+    expect(out.complete).toBe(true);
+  });
+
+  it("a plan that hits the budget reports complete: false, as the core does", async () => {
+    const src = heavy();
+    const file = seed(src);
+    const r = await runArch(["reroll", file, "--json"]);
+    const out = JSON.parse(r.stdout);
+    expect(r.status).toBe(0);
+    expect(out.complete).toBe(false);
+    expect(out.suggestions).toEqual(rerollChecked(src).suggestions);
+    // The human output says so too, on stderr.
+    const human = await runArch(["reroll", file]);
+    expect(human.stderr).toContain("work budget");
+  }, 120_000);
+
+  it("--write reports it as well", async () => {
+    const r = await runArch(["reroll", seed(SMALL), "--write", "--json"]);
+    expect(JSON.parse(r.stdout).complete).toBe(true);
+  });
+});

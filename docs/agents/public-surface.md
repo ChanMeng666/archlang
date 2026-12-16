@@ -1013,8 +1013,8 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | `RerollOptions` | type | none |
 | `RerollResult` | type | none |
 | `RerollSuggestion` | type | none |
-| `reroll` | value | `editors`, `src/cli`, `test` |
-| `rerollChecked` | value | `test` |
+| `reroll` | value | `editors`, `test` |
+| `rerollChecked` | value | `src/cli`, `test` |
 
 ## `src/sanitize.ts`
 
