@@ -385,9 +385,9 @@ describe("pairing a result with its call", () => {
 describe("copying the call's source", () => {
   for (const [name, text] of [
     ["LF", SRC],
-    // CRLF, not a BOM: `compile()` refuses a leading U+FEFF in `source` (E_PARSE), so a BOM'd
-    // source has no drawing to compare; its hash is checked in the last describe.
     ["CRLF", SRC.replace(/\n/g, "\r\n")],
+    // `compile()` reads past a leading U+FEFF (RM9.168), so a BOM'd source draws too.
+    ["BOM and CRLF", `\uFEFF${SRC.replace(/\n/g, "\r\n")}`],
   ] as const) {
     it(`${name}: the clipboard gets the input exactly, comments and keep included, and it recompiles to the same SVG`, async () => {
       const r = rig();

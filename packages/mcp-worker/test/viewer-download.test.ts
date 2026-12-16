@@ -321,15 +321,20 @@ describe("the bytes a click sends", () => {
     expect(sha(r.file(0).text).slice(0, 8)).toBe(svg!.slice("archlang-plan-".length).slice(0, 8));
   });
 
-  it("a source with CRLF and a BOM is sent as it came; the original is offered though it has no drawing", async () => {
-    // `compile()` refuses a leading U+FEFF, so there is an error result and no drawing; the hash still pairs.
-    const text = `﻿${CLEAN.replace(/\n/g, "\r\n")}`;
+  it("a source with CRLF and a BOM is sent as it came, and draws what the plain source draws", async () => {
+    // `compile()` reads past a leading U+FEFF (RM9.168): the drawing is the plain source's, and the
+    // original is still the call's own text, named for its own hash.
+    const text = `\uFEFF${CLEAN.replace(/\n/g, "\r\n")}`;
+    const plain = rig();
+    const pp = await show(plain, { source: CLEAN });
     const r = rig();
-    await show(r, { source: text });
-    expect(r.names().svg).toBeUndefined();
+    const p = await show(r, { source: text });
+    expect(p.output).not.toBe("");
+    expect(p.output).toBe(pp.output);
+    expect(r.names().svg).toBe(plain.names().svg);
     await r.click("save-arch");
     expect(r.file(0).text).toBe(text);
-    expect(r.file(0).name).toBe(`archlang-plan-${sha(text).slice(0, 8)}-draft.arch`);
+    expect(r.file(0).name).toBe(plain.names().arch!.replace(sha(CLEAN).slice(0, 8), sha(text).slice(0, 8)));
   });
 
   it("the request is the SDK's own shape, and the capability the page reads is the SDK's own field", () => {

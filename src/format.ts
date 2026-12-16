@@ -25,7 +25,7 @@ import type {
 } from "./ast.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { TITLE_FIELDS } from "./grammar/tokens.js";
-import type { Comment } from "./lexer.js";
+import { BOM, type Comment } from "./lexer.js";
 import { parse } from "./parser.js";
 import { isNumericThemeKey, styleKeyFor, type Theme } from "./theme.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
@@ -432,5 +432,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   head.push(`plan ${quote(plan.name)} {`);
   head.push(indent(concat([hardline, join(hardline, bodyParts)])));
   head.push(hardline, "}", hardline);
-  return printDoc(concat(head), PRINT_WIDTH);
+  // A byte-order mark the source opens with is kept where it was (the lexer skips it, `BOM` in
+  // `src/lexer.ts`), so a reprint neither drops it from a file nor adds one.
+  return (source.startsWith(BOM) ? BOM : "") + printDoc(concat(head), PRINT_WIDTH);
 }
