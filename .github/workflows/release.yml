@@ -512,10 +512,11 @@ jobs:
   # failure in a later package (the MCP registry, the 3D package) does not keep the docs on the old
   # version; and it runs on a manual dispatch too, the documented recovery for a failed release.
   # It deploys `main`'s tip only when that commit's push run of CI is green, the gate a push deploy
-  # has, and passes that SHA so the deploy builds exactly it; otherwise the tip's own deploy follows
-  # when its CI goes green. A dispatch by GITHUB_TOKEN still starts a run (workflow_dispatch is
-  # exempt from the no-recursion rule). It also re-deploys the playground and the MCP Worker
-  # (idempotent).
+  # has, and requests a default-branch deploy; otherwise the tip's own deploy follows when its CI
+  # goes green. The repository dispatch carries no ref or SHA; deploy.yml resolves and revalidates
+  # GitHub's default-branch event SHA before checkout. A dispatch by GITHUB_TOKEN still starts a run
+  # (repository_dispatch is exempt from the no-recursion rule). It also re-deploys the playground
+  # and the MCP Worker (idempotent).
   # ---------------------------------------------------------------------------
   redeploy:
     name: Deploy the sites at the published version
@@ -523,8 +524,8 @@ jobs:
     if: ${{ always() && needs.publish.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions:
-      actions: write # dispatch deploy.yml
-      contents: read
+      actions: read # confirm main's current tip has successful push CI before requesting a deploy
+      contents: write # send deploy-main repository_dispatch; deploy.yml independently authorizes main + CI
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -547,8 +548,8 @@ jobs:
           tip=$(gh api "repos/$REPO/commits/main" --jq .sha)
           ci=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event push --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
           if [ "$ci" = "success" ]; then
-            gh workflow run deploy.yml -R "$REPO" --ref main -f sha="$tip"
-            echo "::notice::dispatched deploy.yml for main at $tip."
+            gh api --method POST "repos/$REPO/dispatches" -f event_type=deploy-main
+            echo "::notice::requested an authorized deploy of main (currently $tip)."
           else
             echo "::notice::main's tip $tip has no green push run of CI yet (${ci:-none}); its own deploy follows if it goes green, else the next green push deploys."
           fi
