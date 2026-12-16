@@ -155,6 +155,31 @@ describe("2. a hip roof on 8000 × 5000", () => {
   });
 });
 
+describe("a notched outline: the clip's zero-area spike is no second piece", () => {
+  // Each clip runs a face out along a clip line into the notch and straight back; that fold has no area
+  // and was read as a split face (E_ROOF_EDGES) until dropFolds took it out.
+  it.each([
+    [
+      "a notch cut into a wall side, eaves on the other three",
+      "roof polygon (0,0) (3000,0) (3000,1500) (5000,1500) (5000,0) (8000,0) (8000,5000) (0,5000) edges wall wall wall wall wall eave eave eave pitch 30 eaves 2700",
+      [5, 6, 7],
+      37_000_000,
+    ],
+    [
+      "a U open between two verges",
+      "roof polygon (0,0) (10000,0) (10000,10000) (7000,10000) (7000,4000) (3000,4000) (3000,10000) (0,10000) edges eave eave verge wall wall wall verge eave pitch 30",
+      [0, 1, 7],
+      76_000_000,
+    ],
+  ])("%s: one face per eave, tiling the outline", (_, line, eaves, area) => {
+    const [roof] = roofsOf(plan(`  ${line}`));
+    const s = roof!.surfaces!;
+    expect(s.length).toBe(eaves.length);
+    const total = s.reduce((a, f) => a + polygonArea(f.ring), 0);
+    expect(total / area).toBeCloseTo(1, 9);
+  });
+});
+
 describe("3. a rectangle by its edges is the rectangle's gable", () => {
   it.each([
     ["edges eave verge eave verge", "ridge x"],

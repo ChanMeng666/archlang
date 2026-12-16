@@ -174,6 +174,10 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
       }
       poly = out;
     }
+    // A clip against a notched outline can leave a zero-area spike: a vertex where the ring runs out
+    // along one clip line and straight back. It has no area of its own, so drop it before the simplicity
+    // test reads the fold-back as two pieces.
+    poly = dropFolds(tidy(poly));
     const face = tidy(poly.map((v) => ({ p: { x: atDblDig(v.p.x), y: atDblDig(v.p.y) }, lab: v.lab })));
     const m = face.length;
     if (m < 3) return { refused: `leaves eave ${pk.edges[0]} no face of its own` };
@@ -219,6 +223,36 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
     }
   }
   return { faces, hips };
+}
+
+/**
+ * The clipped ring with the vertices it folds back on dropped: a vertex whose two edges leave it the
+ * same way (one collinear with, and pointing back along, the other) has no area of its own — a
+ * zero-area spike a clip against a notched outline can leave running out along a clip line and back.
+ * Dropping it is exact: the vertex lies between its neighbours on the ring's own closure, so the
+ * remaining edges join end to end and the ring keeps its area and its winding.
+ */
+function dropFolds(ring: LV[]): LV[] {
+  let out = ring.slice();
+  for (let changed = true; changed && out.length > 2; ) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 2; i++) {
+      const prev = out[(i - 1 + out.length) % out.length]!;
+      const cur = out[i]!;
+      const next = out[(i + 1) % out.length]!;
+      const ux = cur.p.x - prev.p.x;
+      const uy = cur.p.y - prev.p.y;
+      const vx = next.p.x - cur.p.x;
+      const vy = next.p.y - cur.p.y;
+      // Exact in the doubles the clip leaves: a spike tip is one direction reversed.
+      if (ux * vy - uy * vx === 0 && ux * vx + uy * vy < 0) {
+        out = out.filter((_, k) => k !== i);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /**
