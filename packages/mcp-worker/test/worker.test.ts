@@ -323,7 +323,19 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
   });
 
   it("every tool taking a source is capped, and plan_json too", async () => {
-    for (const name of ["describe", "lint", "validate", "repair", "fix", "finish", "suggest", "link", "impact"]) {
+    for (const name of [
+      "describe",
+      "lint",
+      "validate",
+      "repair",
+      "fix",
+      "finish",
+      "suggest",
+      "link",
+      "impact",
+      "fmt",
+      "ast",
+    ]) {
       const out = toolText(await rpc("tools/call", { name, arguments: { source: over } }));
       expect(out.diagnostics[0].code, name).toBe("E_INPUT_TOO_LARGE");
     }
