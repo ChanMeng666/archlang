@@ -188,9 +188,8 @@ jobs:
   #
   # It deploys only when something it bundles changed: its own package, the MCP tool
   # set, the core it compiles with, or the resources it serves. A manual run always
-  # deploys. It goes to workers.dev only — no route, no custom domain (the owner
-  # attaches mcp.archlang.uk by hand) — and the smoke check runs against the URL
-  # `wrangler deploy` prints.
+  # deploys. workers.dev is disabled; the owner-attached mcp.archlang.uk custom
+  # domain is its only public route, and the smoke check runs against that stable URL.
   # ---------------------------------------------------------------------------
   deploy-mcp:
     name: Deploy mcp (scripted Worker)
@@ -272,7 +271,7 @@ jobs:
         # pinned for reproducibility in a token-bearing job; the same pin as the sites
         run: npm i -g wrangler@4.151.3
 
-      - name: Deploy to Cloudflare (workers.dev)
+      - name: Deploy to Cloudflare
         id: deploy
         if: steps.changed.outputs.run == 'true'
         working-directory: packages/mcp-worker
@@ -284,13 +283,10 @@ jobs:
           # errors to STDERR, so 2>&1: the log the failure step reads must hold the error itself.
           set -o pipefail
           wrangler deploy 2>&1 | tee deploy.log
-          url=$(grep -oE 'https://archlang-mcp\.[a-z0-9-]+\.workers\.dev' deploy.log | head -n 1)
-          if [ -z "$url" ]; then echo "::error::no workers.dev URL in the wrangler deploy output"; exit 1; fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Smoke check (initialize, tools/list, one /svg/ URL = compile())
         if: steps.changed.outputs.run == 'true'
-        run: node scripts/smoke.mjs --site mcp --base ${{ steps.deploy.outputs.url }}
+        run: node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk
 
       - name: Explain a deploy refused for its CPU limit (owner step)
         # `limits.cpu_ms` in packages/mcp-worker/wrangler.jsonc needs Workers Paid (the Standard
