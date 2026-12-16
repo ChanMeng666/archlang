@@ -1315,6 +1315,10 @@ describe("source_hash", () => {
       ["link", { source: CLEAN }],
       ["impact", { source: CLEAN, against: CLEAN }],
       ["impact", { source: CLEAN }], // refused: neither `against` nor `set`
+      ["fmt", { source: CLEAN }],
+      ["fmt", { source: "plan {" }], // refused: a parse error
+      ["ast", { source: CLEAN }],
+      ["ast", { source: "plan {" }],
     ];
     for (const [name, args] of calls) {
       const out = await call(client, name, args);
@@ -1609,5 +1613,79 @@ describe("impact tool (AF25)", () => {
     expect(example, "impact's description carries an example call").toBeDefined();
     const out = await call(client, "impact", JSON.parse(example as string));
     expect(out).toMatchObject({ ok: true, lock: { ok: false } });
+  });
+});
+
+describe("fmt and ast tools (AF25)", () => {
+  /** `archlang <cmd> <file> --json` on `source`: its exit status and parsed stdout. */
+  function cli(cmd: "fmt" | "ast", source: string): { status: number | null; out: Record<string, unknown> } {
+    const dir = mkdtempSync(join(tmpdir(), "mcp-fmt-ast-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, source, "utf8");
+      const r = spawnSync(process.execPath, ["--import", "tsx", join(REPO, "src", "cli.ts"), cmd, file, "--json"], {
+        cwd: REPO,
+        encoding: "utf8",
+      });
+      return { status: r.status, out: JSON.parse(r.stdout) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  /** A tool payload without the fields only the MCP result carries. */
+  const asCli = (out: Record<string, unknown>) => {
+    const { source_hash: _h, error_kind: _k, ...rest } = out;
+    return rest;
+  };
+  const UGLY = 'plan "Ugly" {   room id=a at (0,0)   size 4000x3000 label "Room"   }\n';
+  const BROKEN = 'plan "B" {\n  room at (0,0) size 4000x\n}\n';
+
+  it("fmt returns the CLI's report: the formatted text, changed, and its hash", async () => {
+    const client = await connect();
+    const out = await call(client, "fmt", { source: UGLY });
+    const c = cli("fmt", UGLY);
+    expect(c.status).toBe(0);
+    expect(asCli(out)).toEqual(c.out);
+    expect(out).toMatchObject({ ok: true, parsed: true, changed: true });
+    expect(out.error_kind).toBeUndefined();
+    expect(out.output_hash).toBe(sha256(out.formatted as string));
+    expect(out.source_hash).toBe(sha256(UGLY));
+    // Canonical text is a fixpoint: nothing changes the second time.
+    const again = await call(client, "fmt", { source: out.formatted as string });
+    expect(again).toMatchObject({ ok: true, changed: false, formatted: out.formatted });
+  }, 30000);
+
+  it("fmt refuses a source that does not parse, as the CLI does: unchanged text, the errors, error_kind source", async () => {
+    const out = await call(await connect(), "fmt", { source: BROKEN });
+    const c = cli("fmt", BROKEN);
+    expect(c.status).toBe(2);
+    expect(asCli(out)).toEqual(c.out);
+    expect(out).toMatchObject({ ok: false, parsed: false, changed: false, formatted: BROKEN, error_kind: "source" });
+    expect(codes(out)).toContain("E_PARSE");
+  }, 30000);
+
+  it("ast returns the CLI's span-bearing tree, and still a tree (with the errors) for a broken source", async () => {
+    const client = await connect();
+    const out = await call(client, "ast", { source: UGLY });
+    const c = cli("ast", UGLY);
+    expect(c.status).toBe(0);
+    expect(asCli(out)).toEqual(c.out);
+    expect(out).toMatchObject({ ok: true });
+    expect(JSON.stringify(out.ast)).toContain('"span"');
+    const bad = await call(client, "ast", { source: BROKEN });
+    const cb = cli("ast", BROKEN);
+    expect(cb.status).toBe(2);
+    expect(asCli(bad)).toEqual(cb.out);
+    expect(bad).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(bad)).toContain("E_PARSE");
+  }, 30000);
+
+  it("a malformed argument is the SDK's error result, never a thrown exception", async () => {
+    const client = await connect();
+    for (const name of ["fmt", "ast"])
+      for (const args of [{}, { source: 5 }, { source: null }]) {
+        const r = await client.callTool({ name, arguments: args as Record<string, unknown> });
+        expect(r.isError, `${name} ${JSON.stringify(args)}`).toBe(true);
+      }
   });
 });

@@ -12,6 +12,7 @@
 import {
   applyFixes,
   applyLetOverride,
+  astToJson,
   checkGraph,
   compile,
   completion,
@@ -70,11 +71,13 @@ import {
  */
 export const PNG_NEEDS_NEWER_CORE =
   "png needs an @chanmeng666/archlang that exports PNG_PREVIEW_WIDTH and isOptionalDepError; the installed core predates them: upgrade it";
+export const PARSE_NEEDS_NEWER_CORE =
+  "fmt and ast need an @chanmeng666/archlang that exports parse and formatChecked; the installed core predates them: upgrade it";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
 const newerCore = coreNamespace as Partial<
-  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule">
+  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule" | "parse" | "formatChecked">
 >;
 
 /**
@@ -1213,6 +1216,52 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // returned, so its errors carry no span or fix that would point into a text the caller lacks.
       const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
       return failed("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
+    }),
+  );
+  server.registerTool(
+    "fmt",
+    {
+      title: "Format a plan canonically",
+      annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
+      description:
+        "Return `source` in the language's one canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it), so the text compiles to the same plan. Nothing is written anywhere: take `formatted` and write it yourself. Returns the same JSON as the CLI's `fmt --json`: { ok, parsed, changed, formatted, output_hash, diagnostics? }; `changed` is false when `source` was already canonical, and `output_hash` is the SHA-256 of `formatted`. " +
+        "Use it to tidy a plan before you keep it; `repair`, `fix` and `finish` rewrite a plan's content, `fmt` only its layout. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A source with a parse error is refused, never rewritten: `ok:false`, `parsed:false`, `error_kind` "source", `formatted` is `source` unchanged and `diagnostics` holds the parse errors (the CLI exits 2). The same call returns the same result, so edit the plan before calling again.',
+      inputSchema: { source: z.string().describe("ArchLang source.") },
+    },
+    hashingGuarded(async ({ source }) => {
+      const formatChecked = newerCore.formatChecked;
+      if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
+      const { formatted, parsed, diagnostics } = formatChecked(source);
+      const body = {
+        parsed,
+        changed: formatted !== source,
+        formatted,
+        output_hash: await sha256Hex(formatted),
+        ...(parsed ? {} : { diagnostics: toJson(source, diagnostics) }),
+      };
+      return parsed ? json({ ok: true, ...body }) : failed("source", body);
+    }),
+  );
+  server.registerTool(
+    "ast",
+    {
+      title: "The plan's syntax tree",
+      annotations: { ...TOOL_ANNOTATIONS, title: "The plan's syntax tree" },
+      description:
+        "Parse `source` without resolving or drawing it and return its syntax tree as JSON, every node with its byte `span`. Scripting (`for`, `if`, `let`, components) appears as the statements written, unexpanded. Returns the same JSON as the CLI's `ast --json`: { ok, ast?, diagnostics }. The parser recovers, so `ast` is present on a source with errors too, with the errors in `diagnostics`. " +
+        "Use it to locate what a statement is and where it sits; `describe` gives the resolved plan's facts. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A source with parse errors is `ok:false` with `error_kind` "source". The same call returns the same result, so edit the plan before calling again.',
+      inputSchema: { source: z.string().describe("ArchLang source.") },
+    },
+    hashingGuarded(async ({ source }) => {
+      const parse = newerCore.parse;
+      if (!parse) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
+      const { plan, diagnostics } = parse(source);
+      const fields = { ...(plan ? { ast: astToJson(plan) } : {}), diagnostics: toJson(source, diagnostics) };
+      return errorCount(diagnostics) > 0 ? failed("source", fields) : json({ ok: true, ...fields });
     }),
   );
 }

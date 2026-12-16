@@ -91,6 +91,8 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `explain` | What a diagnostic code means and how to fix it, with an example and the same example corrected. |
 | `link` | A playground URL that opens the plan in a browser. |
 | `impact` | What an edit changes before you keep it: what moved and why, what held, what broke, each changed room's area before and after, and whether locked ids stayed put. |
+| `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
+| `ast` | The plan's syntax tree with every node's byte span, from parsing alone; scripting stays as written. |
 
 The hosted server adds `read_me`, which says what the server is and what it keeps. Both servers
 also expose the language as resources: `archlang://spec` (the whole language on one page),
