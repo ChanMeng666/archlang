@@ -21,7 +21,7 @@ mkdirSync(dist, { recursive: true });
 /** [repo-relative source, flat dest name] — the six `archlang://…` resources. */
 const RESOURCES = [
   ["spec.llm.md", "spec.llm.md"],
-  ["llms-full.txt", "llms-full.txt"],
+  ["llms-full.mcp.txt", "llms-full.mcp.txt"],
   ["schemas/plan.schema.json", "plan.schema.json"],
   ["grammars/archlang.gbnf", "archlang.gbnf"],
   ["schemas/intent.schema.json", "intent.schema.json"],

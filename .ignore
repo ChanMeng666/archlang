@@ -17,6 +17,7 @@ docs/plans/drawing-set/spike/
 # docs/showcase.json (`npm run sync:showcase`) and examples/clinic.svg (committed, no generator).
 spec.llm.md
 llms-full.txt
+llms-full.mcp.txt
 src/context-size.ts
 docs/cli-reference.md
 docs/error-codes.md
