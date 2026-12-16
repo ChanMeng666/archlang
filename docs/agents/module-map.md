@@ -134,6 +134,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `download.ts` | What the viewer saves, what the files are called, and the routes a file can take out of the page (`page.ts` wires them to the buttons). | none |
 | `page.ts` | The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it. | none |
 | `pairing.ts` | Which call a `compile` result belongs to, and whether the viewer may offer that call's source. | none |
 | `svg-element.ts` | Builds the hosted MCP viewer's SVG element from the compiler's output: sanitised, then sized by its `viewBox`. | none |
