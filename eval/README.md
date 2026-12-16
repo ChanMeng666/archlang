@@ -170,9 +170,9 @@ npm run eval:l2 -- --yes …   # T3 harness — paid; its ONE owner-ratified run
   1,370 `model-authoring` replies (`dataset/out/`) scores differently.
 
 **In practice, run the live eval from GitHub Actions** ("Eval (live)" `workflow_dispatch`,
-`.github/workflows/eval-live.yml`). `OPENAI_API_KEY` is an Environment secret on the protected
-`eval` Environment, whose required reviewers and deployment-branch policy restrict runs to owner
-dispatches from `main`; never store it as a repository secret. The workflow defaults to OpenAI,
+`.github/workflows/eval-live.yml`). `OPENAI_API_KEY` is a repository secret while the owner is the only collaborator; the job runs in
+the `eval` Environment (deployment branches: `main` only) and its `if:` admits only an owner
+dispatch from `main`. The workflow defaults to OpenAI,
 `--max 26` and `--l1 true`, and skips green without the secret. Provider resolution: explicit
 `ARCHLANG_EVAL_PROVIDER`, else OpenAI when only its key is present, else Anthropic.
 

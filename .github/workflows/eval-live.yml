@@ -4,9 +4,9 @@
 # never runs on push/PR (that is the offline `npm run eval:ci` gate inside CI). Only the
 # repository owner may dispatch it from main.
 #
-# REQUIRED ENVIRONMENT: `eval`, with required reviewers and deployment branches restricted
-# to `main`. Store OPENAI_API_KEY as an Environment secret, not a repository secret. Without
-# it the eval step is skipped, not failed, so the run stays green. The eval defaults to the
+# ENVIRONMENT: `eval` (deployment branches restricted to `main`; no required reviewers).
+# OPENAI_API_KEY is a repository secret while the owner is the only collaborator; the
+# owner-and-`main` `if:` on the job is the gate. Without the key the eval step is skipped, not failed, so the run stays green. The eval defaults to the
 # OpenAI provider when only that key is present; override the model with the `model` input.
 name: Eval (live)
 
@@ -60,7 +60,7 @@ jobs:
 
       - name: Warn when the API key secret is missing
         if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it to the protected eval Environment."
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping the live eval. Add it as a repository secret."
 
       - name: Run the live eval
         if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}

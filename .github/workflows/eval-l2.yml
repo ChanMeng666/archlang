@@ -19,9 +19,9 @@
 # (a loop arm of up to 3 calls per trial PLUS an equal-budget i.i.d. control arm), so it
 # never runs on push/PR. Budget it: the default --budget guards cumulative cost.
 #
-# REQUIRED ENVIRONMENT: `eval`, with required reviewers and deployment branches restricted
-# to `main`. Store OPENAI_API_KEY as an Environment secret, not a repository secret. Without
-# it the eval step is skipped, not failed, so the run stays green. Only the repository owner
+# ENVIRONMENT: `eval` (deployment branches restricted to `main`; no required reviewers).
+# OPENAI_API_KEY is a repository secret while the owner is the only collaborator; the
+# owner-and-`main` `if:` on the job is the gate. Without the key the eval step is skipped, not failed, so the run stays green. Only the repository owner
 # may dispatch from main; project policy still forbids dispatching this spent experiment.
 name: Eval (L2 loop vs resampling)
 
@@ -82,7 +82,7 @@ jobs:
 
       - name: Warn when the API key secret is missing
         if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping the L2 eval. Add it to the protected eval Environment."
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping the L2 eval. Add it as a repository secret."
 
       - name: Run the L2 eval
         if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}

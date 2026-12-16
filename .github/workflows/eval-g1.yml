@@ -5,9 +5,9 @@
 # repository owner may dispatch it from main; generated intents are the input to G1's
 # downstream double-blind per-assertion grading.
 #
-# REQUIRED ENVIRONMENT: `eval`, with required reviewers and deployment branches restricted
-# to `main`. Store OPENAI_API_KEY as an Environment secret, not a repository secret. Without
-# it the generation step is skipped, not failed, so the run stays green. Override the model
+# ENVIRONMENT: `eval` (deployment branches restricted to `main`; no required reviewers).
+# OPENAI_API_KEY is a repository secret while the owner is the only collaborator; the
+# owner-and-`main` `if:` on the job is the gate. Without the key the generation step is skipped, not failed, so the run stays green. Override the model
 # with the `model` input; `max` caps how many briefs run (and the API cost).
 name: Eval (G1 intent generation)
 
@@ -53,7 +53,7 @@ jobs:
 
       - name: Warn when the API key secret is missing
         if: ${{ env.HAS_OPENAI_API_KEY != 'true' }}
-        run: echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it to the protected eval Environment."
+        run: echo "::warning::OPENAI_API_KEY is not set — skipping G1 intent generation. Add it as a repository secret."
 
       - name: Generate intents
         if: ${{ env.HAS_OPENAI_API_KEY == 'true' }}
