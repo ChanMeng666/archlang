@@ -8,9 +8,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ERROR_CATALOG, LINT_PROFILE_NAMES } from "../../../src/index.js";
+import { LINT_PROFILE_NAMES } from "../../../src/index.js";
 import { loadCases } from "../../../test/check-set/run.mjs";
 import { runArch } from "../../../test/helpers/cli.js";
+import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { checkRequest, makeWorker } from "../src/app.js";
 import { BODY_CAP_BYTES, CHECK_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../src/limits.js";
 
@@ -127,7 +128,7 @@ describe("POST /check refuses as data, before any lint work", () => {
         code: "E_RATE_LIMITED",
         severity: "error",
         message: `too many /check requests from this address: this host answers at most ${CHECK_PER_PERIOD} every ${RATE_PERIOD_SECONDS} s`,
-        fix: ERROR_CATALOG.E_RATE_LIMITED!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
       },
     ]);
   });

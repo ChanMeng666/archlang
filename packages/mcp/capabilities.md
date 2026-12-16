@@ -2,7 +2,7 @@
 
 ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page is generated from the tool list both MCP servers serve and the CLI manifest.
 
-## Tools on both servers (15)
+## Tools on both servers (16)
 
 - `compile`: Compile a floor plan to a drawing
 - `describe`: Describe a plan (facts, no render)
@@ -17,6 +17,7 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 - `explain`: Explain a diagnostic code
 - `link`: Share link to the rendered plan
 - `impact`: What an edit changes, before you keep it
+- `reroll`: Offer loops for repeated statements
 - `fmt`: Format a plan canonically
 - `ast`: The plan's syntax tree
 
@@ -88,7 +89,6 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
-- `archlang reroll`: offer a proven-equivalent `for` loop for a repeated statement run
 - `archlang manifest`: this document: the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)
