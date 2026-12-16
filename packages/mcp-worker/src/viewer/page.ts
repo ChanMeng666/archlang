@@ -19,6 +19,7 @@
  * still open when the page moves on stays in the log as an earlier drawing's; nothing else of that
  * drawing stays: the buttons, the by-hand text and the findings all belong to the drawing on show.
  */
+import { createDisplay, type DisplayHost } from "./display.js";
 import { type FileKind, fileName, hostContents, keepsEverything, MIME, type SaveFile } from "./download.js";
 import { type CallInput, createSession, type Digest, sha256Hex, type Unpaired } from "./pairing.js";
 import { svgElement } from "./svg-element.js";
@@ -57,6 +58,8 @@ export interface PageHost {
   canDownload?(): boolean;
   /** `ui/download-file`: the host's word is `isError`; a rejection is a failure. */
   downloadFile?(p: { contents: ReturnType<typeof hostContents> }): Promise<{ isError?: boolean }>;
+  /** `ui/request-display-mode`; the page asks only when the host context lists "fullscreen". */
+  requestDisplayMode?: DisplayHost["request"];
 }
 
 export interface PageEnv {
@@ -66,6 +69,8 @@ export interface PageEnv {
   clipboard?: { writeText(text: string): Promise<void> };
   /** Present only in a top-level page: a Blob and an `a[download]` (`localSaver`). A framed page has none. */
   saveLocal?: (f: SaveFile) => void;
+  /** This page is the top-level document: it may use the browser's Fullscreen API (`display.ts`). */
+  topLevel?: boolean;
 }
 
 /** The page's handlers, one per host notification. */
@@ -75,7 +80,9 @@ export interface Page {
   result(result: ToolResultLike): Promise<void>;
   cancelled(): void;
   /** The host context, initial or changed: a new `toolInfo.id` is a new call. */
-  context(ctx: { toolInfo?: { id?: unknown } } | undefined): void;
+  context(
+    ctx: { toolInfo?: { id?: unknown }; displayMode?: string; availableDisplayModes?: string[] } | undefined,
+  ): void;
   /** The paired input on show now, if any (what "Copy" copies). */
   readonly shown: CallInput | undefined;
 }
@@ -151,6 +158,17 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     canvas,
     onText: (on) => {
       status.textContent = on ? TEXT_HINT : HINT;
+    },
+  });
+
+  const screen = createDisplay({
+    doc,
+    stage,
+    button: $<HTMLButtonElement>("full"),
+    ...(host.requestDisplayMode ? { host: { request: host.requestDisplayMode } } : {}),
+    topLevel: env.topLevel === true,
+    say: (m) => {
+      status.textContent = m;
     },
   });
 
@@ -510,6 +528,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       session.clear();
     },
     context(ctx) {
+      screen.context(ctx);
       const id = ctx?.toolInfo?.id;
       if (id === undefined) return;
       if (callId !== undefined && callId.id !== id) {

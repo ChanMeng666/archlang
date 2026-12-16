@@ -43,6 +43,11 @@
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       .tools button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+      .tools button[hidden] { display: none; }
+      /* Full screen is real only when a host granted it or the browser's Fullscreen API did. */
+      :root[data-display="fullscreen"] #stage { position: fixed; inset: 0; height: auto; border: 0; border-radius: 0; z-index: 1; }
+      #stage:fullscreen { height: 100%; border: 0; border-radius: 0; }
+      #stage:-webkit-full-screen { height: 100%; border: 0; border-radius: 0; }
       h2 { font-size: 13px; margin: 0 0 6px; }
       ul { margin: 0; padding-left: 18px; }
       li { margin: 2px 0; }
@@ -80,6 +85,7 @@
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
           <button type="button" id="fit" aria-label="Fit to view">Fit</button>
+          <button type="button" id="full" aria-label="Full screen" hidden>Full screen</button>
           <button type="button" id="text" aria-label="Select text on the drawing" aria-pressed="false">Text</button>
         </div>
       </div>
