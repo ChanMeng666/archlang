@@ -8,7 +8,13 @@ index of what the names and headers don't say.
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
   pre-push check; its header says what it runs. It cannot see a guard that scans a directory in a way no
   selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
-  `typecheck:all` are CI's, so a quick pass is never merge evidence.
+  `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
+  `check:quick EXIT=0` on the committed tree: a chained `check; commit; push` pushes past a failed gate.
+- `npm run backlog:archive` passes `--lab ../archlang-lab`, which a worktree under `.claude/worktrees/`
+  does not have: run `node scripts/backlog-archive.mjs --lab <absolute lab path>` there. In the lab,
+  `node scripts/build-toc.mjs` and `node scripts/build-index.mjs` (it reads tracked files: `git add` first).
+- `npm run docs:build` in a worktree fails with `ERR_MODULE_NOT_FOUND` for a workspace package added after the
+  shared `node_modules` was installed; CI builds the docs.
 - `check:drift` reads `git ls-files`: a new file is invisible to `module-map` and `test-index` until it is
   `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on an artifact that
   carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
@@ -173,6 +179,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    newest approval and posts the printed re-pin); board the next train, or merge with
    `--match-head-commit <new full sha>` once the required checks pass.
    A later push voids the pin. Several PRs BEHIND at once board a train, never one sync each.
+   A PR that CONFLICTS with `main` gets no CI on later pushes: check `mergeable` before waiting on checks.
 4. A PR that merged `main` after its review is red-teamed again on the merged head, and so is a train
    head, unless law 3 exempts it: a clean merge with no shared file can still break it. The brief
    includes the focus block `sync:main` or the train printed.
