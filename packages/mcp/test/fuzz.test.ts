@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
 import { runs } from "../../../test/setup/fast-check.js";
 import { call, connect, TINY } from "./helpers.js";
 
-/** Bounded so the whole file stays well under ~30s: 15 tools × NUM_RUNS calls. */
+/** Bounded so the whole file stays well under ~30s: 16 tools × NUM_RUNS calls. */
 const NUM_RUNS = 25;
 
 /** Every tool the server registers, with the param names its schema declares. */
@@ -42,6 +42,7 @@ const TOOLS: Array<{ name: string; params: string[] }> = [
   { name: "explain", params: ["code"] },
   { name: "link", params: ["source"] },
   { name: "impact", params: ["source", "against", "set", "lock"] },
+  { name: "reroll", params: ["source"] },
   { name: "fmt", params: ["source"] },
   { name: "ast", params: ["source"] },
 ];

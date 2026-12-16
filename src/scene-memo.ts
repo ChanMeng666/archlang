@@ -43,7 +43,7 @@ import { BUILTIN_RUNTIME } from "./registry.js";
 import { AREA_BASIS_NOTE, type Scene } from "./scene.js";
 import { carryDrawnAutoDims, carryDrawnLeaders, toScene } from "./scene-build.js";
 import type { CompileOptions } from "./types.js";
-import { drawFits, labelSteps, MAX_LABEL_WORK, meterDraw, storeyDrawn } from "./draw-meter.js";
+import { drawFits, labelSteps, labelsStopped, MAX_LABEL_WORK, meterDraw, storeyDrawn } from "./draw-meter.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 
 /** A memoised Scene: read-only, without the DXF projections a copy does not carry. */
@@ -148,8 +148,8 @@ function ask(key: DrawKey): void {
  * keeps them), so the verdict is the same whether it is drawn here or handed back; one held without
  * them (offered outside a drawing) is drawn here again.
  *
- * Held to the room-label relocation's cap as well (`MAX_LABEL_WORK`, card RM9.152), which `compile()`
- * only counts; what that count reached, to the cap at most, is noted in steps to the analysis tally
+ * Held to the room-label relocation's cap as well (`MAX_LABEL_WORK`, card RM9.152), past which
+ * `compile()` only stops relocating; what that count reached, to the cap at most, is noted in steps to the analysis tally
  * (`src/analysis-steps.ts`), on a hit as on a drawing, so `reroll()` charges each proof the relocation
  * its twin's `lint()` repeats.
  */
@@ -198,11 +198,13 @@ function add(spent: number[], used: readonly number[]): void {
 /**
  * Offer a Scene the pipeline has just drawn with `toScene(ir, opts, runtime)` and is about to
  * hand out. Kept as a deep copy, and only when a {@link memoScene} call has asked for this key.
- * Call it before anything reads or writes the Scene.
+ * Call it before anything reads or writes the Scene. Never kept when the storey's room-label
+ * relocation stopped at its cap (`labelsStopped`, card RM9.178): no other caller draws it that way.
  */
 export function offerScene(ir: ResolvedPlan, opts: CompileOptions, runtime: Runtime, scene: Scene): void {
   const key = drawKey(opts, runtime);
   if (key === undefined || tooHeavy(scene) || !asked.some((k) => sameKey(k, key)) || find(ir, key)) return;
+  if (labelsStopped()) return;
   // What the storey counted on the drawing's meter, which `compile()` is drawing it under.
   keep(ir, key, copyScene(scene), storeyDrawn());
 }
