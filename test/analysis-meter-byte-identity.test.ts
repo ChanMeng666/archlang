@@ -264,12 +264,15 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
       }) as typeof describePlan,
     };
     const rows: [string, string][] = analysisMeterLawFiles().map((f) => [f, analysisMeterDigest(api, f)]);
+    const corpusCostliest = costliest;
     for (const n of [2, 20, 60]) rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
     expect(rows).toEqual(PINNED);
     expect(omitted).toEqual([]);
     // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 7,877 steps
     // on adjacency, every storey together, when measured; each storey's meter holds 5,000,000.
-    expect(costliest).toBeLessThan(MAX_EVAL_STEPS / 100);
+    expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
+    // `circles-60` spends 2,039,340: under the budget, every room listed.
+    expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
 
