@@ -1519,7 +1519,10 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it; two rooms that are each kitchen, dining or living are an
-open-plan pair and are exempt. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
+open-plan pair and are exempt. The pairs are compared in source order under a count of the
+storey's own (the evaluator's 5,000,000 steps); past it, which only hundreds of rooms that overlap
+one another reach, the warnings already found stand and the pairs left are not judged: the
+coverage report records `enclosure-budget` with the cap `room-pairs`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void` or a stair
 also counts as cover), or, whatever the share, when one connected piece of the empty floor holds
 a circle 600 mm across and 0.5 m² of floor, so a person could stand in it (a bay beyond a room's

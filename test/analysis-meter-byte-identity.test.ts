@@ -1,22 +1,32 @@
 /**
- * Room adjacency under the step meter: `describe()`, `lint()`, every page's SVG and the compile
- * diagnostics are byte-identical over the corpus, a storey's adjacency that runs out of steps says
- * so per room (`adjacent_omitted: "budget"`), and `reroll()` charges each proof what that analysis
- * spent.
+ * Room adjacency and `W_BOUNDARY_NO_WALL` under the step meter: `describe()`, `lint()`, every
+ * page's SVG and the compile diagnostics are byte-identical over the corpus, a storey's adjacency
+ * that runs out of steps says so per room (`adjacent_omitted: "budget"`), a storey's boundary
+ * pairs that run out keep the warnings found and say so in the coverage report, and `reroll()`
+ * charges each proof what that analysis spent.
  *
  * The rows were taken with this file's own digest (`test/helpers/analysis-meter-law.ts`) over
  * `main`'s `src/` at ba2bb2242, before adjacency was metered (unpacked with `git archive`); the
  * same digest over the metered `src/` gave all 155 rows back unchanged. With the edge-pair rate
  * planted 1,000 times too costly, `circles-20` and `circles-60` moved (their later rooms lost
  * their lists), so the law sees a meter that cuts. Charging the sort of each room's candidates
- * and the rectangle pairs' overhead (review of #1638) left all 155 rows unchanged too. A red row is
- * a finding to explain, never a row to re-take.
+ * and the rectangle pairs' overhead (review of #1638) left all 155 rows unchanged too. Metering
+ * `W_BOUNDARY_NO_WALL` left them unchanged again, with three rows of overlapping rectangles
+ * (`rows-*`) added, taken over the same `main` tree; with that rule's edge-pair charge planted
+ * 1,000 times too costly, the three `rows-*` rows moved and no corpus row did. A red row is a
+ * finding to explain, never a row to re-take.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
+import type { Diagnostic } from "../src/diagnostics.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { boundaryNoWall, boundaryNoWallPairs } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { DEFAULT_TOL, type RoomBox, resolvePlan, roomBox, roomsAdjacent } from "../src/analyze.js";
 import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
@@ -28,6 +38,7 @@ import {
   analysisMeterLawFiles,
   analysisMeterSourceDigest,
   overlappingCircles,
+  overlappingRows,
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
@@ -248,15 +259,23 @@ const PINNED: [string, string][] = [
   ["circles-2", "e953a7890d6786436c1ec4ac0d11c229b8411b3d58e65ceaf9cba1dbe59b45f7"],
   ["circles-20", "4adea4f55aea77c0eccd975148a8827fac532e9b42b24793f25e47a14343f8f2"],
   ["circles-60", "d4ee4cd4a8670c95c446cf0b0d44f2e00b0941fd605f9a33f3131798c36e95e2"],
+  ["rows-10", "351b4b3efd227fdd6c4f1ea5377b097e8c781d29bb188ae1b977ceeae5b7be04"],
+  ["rows-60", "ba30937263181a82015b7647b5eef1d16fa37c6d294750ad6b7a709c0e4103b6"],
+  ["rows-150", "981b3e87ded397119a6cf15b057298137ab85ed835e375443130bbd6dfe3282f"],
 ];
 
 describe("analysis-meter byte-identity law (room adjacency metered)", () => {
   it("every corpus plan, and overlapping circles under the budget, is unchanged", () => {
     let costliest = 0;
+    let lintCostliest = 0;
     const omitted: string[] = [];
     const api: CompilerApi = {
       compile,
-      lint,
+      lint: ((src: string, opts?: Parameters<typeof lint>[1]) => {
+        const { value, steps } = countAnalysisSteps(() => lint(src, opts));
+        lintCostliest = Math.max(lintCostliest, steps);
+        return value;
+      }) as typeof lint,
       describe: ((src: string, opts?: Parameters<typeof describePlan>[1]) => {
         const { value, steps } = countAnalysisSteps(() => describePlan(src, opts));
         costliest = Math.max(costliest, steps);
@@ -266,7 +285,9 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     };
     const rows: [string, string][] = analysisMeterLawFiles().map((f) => [f, analysisMeterDigest(api, f)]);
     const corpusCostliest = costliest;
+    const corpusLintCostliest = lintCostliest;
     for (const n of [2, 20, 60]) rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
+    for (const n of [10, 60, 150]) rows.push([`rows-${n}`, analysisMeterSourceDigest(api, overlappingRows(n))]);
     expect(rows).toEqual(PINNED);
     expect(omitted).toEqual([]);
     // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 5,310 steps
@@ -274,6 +295,10 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
+    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 7,637 on `W_BOUNDARY_NO_WALL`.
+    expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
+    // `rows-150` (300 rooms, 22,500 warnings) spends 2,540,023: under the budget, every pair judged.
+    expect(lintCostliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
 
@@ -337,6 +362,27 @@ describe("each storey's adjacency has a meter of its own", () => {
   }, 120_000);
 });
 
+describe("W_BOUNDARY_NO_WALL past its step budget", () => {
+  it("keeps the warnings of the pairs it compared, in order, and the coverage report says the rest were not judged", () => {
+    // 600 rooms in two rows of 300: 82,230 warnings unmetered, 34,201 within the budget when measured.
+    const { ir, levels } = resolvePlan(overlappingRows(300));
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const skips: unknown[] = [];
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building, (reason, _room, cap) =>
+      skips.push({ reason, cap }),
+    );
+    const { value: metered, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
+    expect(skips).toEqual([{ reason: "enclosure-budget", cap: "room-pairs" }]);
+    expect(steps).toBe(MAX_EVAL_STEPS);
+    // Outside a meter the same pairs, every one of them: the metered warnings are its first ones.
+    const full: Diagnostic[] = [];
+    boundaryNoWallPairs(buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building), full);
+    expect(metered.length).toBeGreaterThan(0);
+    expect(metered.length).toBeLessThan(full.length);
+    expect(JSON.stringify(metered)).toBe(JSON.stringify(full.slice(0, metered.length)));
+  }, 120_000);
+});
+
 describe("reroll() charges each proof the adjacency its describe() spends", () => {
   it("a plan of overlapping circles is charged their adjacency steps per proof", () => {
     const runs = Array.from({ length: 4 }, (_, r) =>
@@ -351,6 +397,22 @@ describe("reroll() charges each proof the adjacency its describe() spends", () =
     const run = rerollWithin(src, {}, Number.POSITIVE_INFINITY);
     expect(run.proofs).toBe(4);
     expect(run.steps).toBeGreaterThan(run.proofs * analysis);
+  }, 120_000);
+
+  it("and the W_BOUNDARY_NO_WALL steps its lint() spends", () => {
+    const runs = Array.from({ length: 4 }, (_, r) =>
+      [0, 1, 2]
+        .map((i) => `  column at (${r * 2000 + i * 400}, -5000) size 100x100`)
+        .concat(`  column id=sep${r} at (${r * 2000 + 1500}, -5000) size 50x50`)
+        .join("\n"),
+    ).join("\n");
+    const src = overlappingRows(100).replace("\n}\n", `\n${runs}\n}\n`);
+    const linted = countAnalysisSteps(() => lint(src)).steps;
+    const described = countAnalysisSteps(() => describePlan(src)).steps;
+    expect(linted).toBeGreaterThan(described);
+    const run = rerollWithin(src, {}, Number.POSITIVE_INFINITY);
+    expect(run.proofs).toBe(4);
+    expect(run.steps).toBeGreaterThan(run.proofs * (linted + described));
   }, 120_000);
 });
 

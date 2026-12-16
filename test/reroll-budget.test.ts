@@ -119,7 +119,7 @@ describe("reroll() byte-identity law over examples/ (AF25)", () => {
     ]);
     expect(rows).toEqual(PINNED);
     expect(files.filter((f) => !runs.get(f)!.complete)).toEqual([]);
-    // The margin: the costliest example spent 23,989,818 of the 40,000,000 when measured.
+    // The margin: the costliest example spent 23,994,696 of the 40,000,000 when measured.
     const costliest = Math.max(...[...runs.values()].map((r) => r.steps));
     expect(costliest).toBeLessThan(MAX_REROLL_PROOF_STEPS);
   }, 120_000);
