@@ -1690,7 +1690,7 @@ describe("reroll tool (AF25)", () => {
       suggestions: [],
     });
     const bad = await call(client, "reroll", { source: 'plan "B" { room at (0,0) size 0x0 }' });
-    expect(bad).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
+    expect(bad).toMatchObject({ ok: false, error_kind: "source", complete: true, suggestions: [] });
     expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
   });
 
