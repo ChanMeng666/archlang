@@ -40,7 +40,7 @@ Totals: 705 exports (239 values, 466 types), 451 flagged (76 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
 
 ## `src/analyze/circulation.ts`
@@ -531,7 +531,7 @@ Totals: 705 exports (239 values, 466 types), 451 flagged (76 values).
 | --- | --- | --- |
 | `DoorLike` | type | none |
 | `DoorSwing` | type | none |
-| `doorLeaves` | value | `packages/archlang-3d`, `test` |
+| `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
 | `doorSwing` | value | `packages/archlang-3d`, `test` |
 
 ## `src/geometry/arc.ts`

@@ -1,19 +1,24 @@
 /**
- * The no-fork recipes (`tools/extend-without-fork/`, card AF38, docs-site `extend.md`): a room
- * statistics program and a per-call drawing element, both importing only the package root. Held
+ * The no-fork recipes (`tools/extend-without-fork/`, cards AF38 and RM9.191, docs-site `extend.md`):
+ * a room statistics program, a per-call drawing element and a layout engine's facts reader, all
+ * importing only the package root. Held
  * here: the committed report is what the program prints and agrees with `describe()`; a bad plan
  * comes back as diagnostics with spans, never thrown; the plugin draws only in the call that passes
  * it, and a later call without it neither knows its word nor draws differently; and no recipe
  * reaches past `@chanmeng666/archlang` (vitest aliases that name to `src/index.ts`, so the deep
  * paths a recipe must not use would not resolve here either). With a build, the room report also
- * runs as a process against `dist/` (the package's own self-reference).
+ * runs as a process against `dist/` (the package's own self-reference). The engine reader's committed
+ * JSON is what it prints, each fact joins back to `describe()` and `resolvePlan()`, and every row of the
+ * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint } from "../src/index.js";
+import { compile, describe, doorLeaves, lint, resolvePlan } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-without-fork/room_stats.mjs";
+// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+import { engineFacts, main as engineMain } from "../tools/extend-without-fork/engine_facts.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
 
@@ -21,6 +26,7 @@ const dir = new URL("../tools/extend-without-fork/", import.meta.url);
 const read = (f: string): string => readFileSync(new URL(f, dir), "utf8");
 const flat = read("example/flat.arch");
 const markers = read("example/markers.arch");
+const engine = read("example/engine.arch");
 type Diag = { severity: string; code?: string; span?: unknown };
 /** Run a recipe's command in process: its exit code and what it wrote to each stream. */
 function run(main: (args: string[], out: (t: string) => void, err: (t: string) => void) => number, args: string[]) {
@@ -165,8 +171,141 @@ suite("survey_marker.mjs", () => {
   });
 });
 
+suite("engine_facts.mjs", () => {
+  // A loose shape for the recipe's JSON: the recipe is plain JavaScript.
+  type Facts = {
+    ok: boolean;
+    errors: Diag[];
+    storeys: Array<Record<string, Array<Record<string, any>>> & { level: number }>;
+  };
+  const facts = (source: string): Facts => engineFacts(source);
+
+  it("example/engine.json is what it prints, and the plan is lint-clean", () => {
+    const f = facts(engine);
+    expect(f.ok).toBe(true);
+    expect(`${JSON.stringify(f, null, 2)}\n`).toBe(read("example/engine.json"));
+    expect(lint(engine)).toEqual([]);
+  });
+
+  it("each fact joins back to describe() and resolvePlan()", () => {
+    const storey = facts(engine).storeys[0]!;
+    const summary = describe(engine);
+    const ir = resolvePlan(engine).ir!;
+    expect(storey.rooms!.map((r) => r.id)).toEqual(summary.rooms.map((r) => r.id));
+    expect(storey.walls!.map((w) => [w.id, w.category, w.thickness])).toEqual(
+      ir.walls.map((w) => [w.id, w.category, w.thickness]),
+    );
+    // `walls from rooms` walls are there, not only authored ones.
+    expect(storey.walls!.map((w) => w.category).sort()).toEqual([
+      "exterior",
+      "partition",
+      "partition",
+      "partition",
+      "partition",
+    ]);
+    for (const d of storey.doors!) {
+      const door = ir.elements.find((e) => e.id === d.id && e.kind === "door")!;
+      expect(d.leaves).toHaveLength(doorLeaves(door as Parameters<typeof doorLeaves>[0]).length);
+      expect(d.between).toEqual(summary.doors.find((x) => x.id === d.id)!.between);
+    }
+    expect(storey.windows!.map((w) => [w.id, w.sill])).toEqual([
+      ["w_living", 900],
+      ["w_bed", 900],
+    ]);
+    // The footprint is the drawn rectangle: it holds every corner the element reports.
+    for (const f of storey.furniture!) {
+      const piece = ir.elements.find((e) => e.id === f.id)! as {
+        at: { x: number; y: number };
+        size: { w: number; h: number };
+      };
+      expect(f.footprint).toEqual({ x: piece.at.x, y: piece.at.y, w: piece.size.w, h: piece.size.h });
+    }
+    expect(storey.furniture!.find((f) => f.id === "bed1")!.clear).toEqual({ front: { declared: 700, measured: 700 } });
+    expect(storey.voids!.map((v) => v.id)).toEqual(["duct"]);
+    expect(storey.columns!.map((c) => c.id)).toEqual(["c1"]);
+  });
+
+  it("reads every storey of a multi-storey plan, joined by level number", () => {
+    const source = readFileSync("examples/garden-house.arch", "utf8");
+    const summary = describe(source);
+    const f = facts(source);
+    expect(f.storeys.map((s) => s.level)).toEqual(summary.levels!.map((l) => l.level));
+    f.storeys.forEach((s, i) => {
+      expect(s.rooms!.map((r) => r.id)).toEqual(summary.levels![i]!.rooms.map((r) => r.id));
+      expect(s.walls!.length).toBe(resolvePlan(source).levels[i]!.ir.walls.length);
+    });
+    expect(f.storeys.every((s) => s.verticals!.some((v) => v.id === "st"))).toBe(true);
+  });
+
+  it("a plan with an error gives diagnostics with a code and a span, not a throw", () => {
+    const f = facts(engine.replace("opening id=o_hall between", "opening id=o_hall betwen"));
+    expect(f.ok).toBe(false);
+    expect(f.errors.length).toBeGreaterThan(0);
+    for (const d of f.errors) {
+      expect(d.code).toMatch(/^E_/);
+      expect(d.span).toBeDefined();
+    }
+  });
+
+  it("the command prints the JSON, or the diagnostics and exits 1", () => {
+    expect(run(engineMain, [recipe("example/engine.arch")])).toEqual({
+      code: 0,
+      out: read("example/engine.json"),
+      err: "",
+    });
+    const bad = run(engineMain, [recipe("example/markers.arch")]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toMatch(/^error\[E_PARSE\]/);
+  });
+
+  it("reads no internal field", () => {
+    // `_`-prefixed IR fields are not part of the public promise (ADR 0031).
+    expect(read("engine_facts.mjs")).not.toMatch(/\.\s*_[a-zA-Z]/);
+  });
+
+  it.skipIf(!existsSync("dist/index.js"))("runs as a process against the built package", () => {
+    const r = spawnSync(process.execPath, [recipe("engine_facts.mjs"), recipe("example/engine.arch")], {
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(read("example/engine.json"));
+  });
+});
+
+suite("the README's facts table for a layout engine", () => {
+  const readme = read("README.md");
+  const section = readme.slice(
+    readme.indexOf("## Facts for a layout engine"),
+    readme.indexOf("## What this does not do"),
+  );
+  const rows = section
+    .split("\n")
+    .filter((l) => l.startsWith("| ") && !l.startsWith("| Fact |") && !l.startsWith("|---"));
+
+  it("has its rows", () => {
+    expect(rows.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("every row names a read path, or says no output has it and is a gap", () => {
+    for (const row of rows) {
+      const [, fact, where, status] = row.split(/(?<!\\)\|/).map((c) => c.trim());
+      expect(status, fact).toBeTruthy();
+      if (status!.startsWith("gap")) expect(where, fact).toMatch(/^none\b/);
+      else expect(where, fact).toMatch(/`[^`]*(describe|resolvePlan|ir\.|joinWallSet|doorLeaves)[^`]*`|`fireplace`/);
+    }
+  });
+
+  it("each named describe() key is one describe() returns for the worked example or garden-house", () => {
+    const keys = new Set([
+      ...Object.keys(describe(engine, { facts: ["clearances", "quantities"] })),
+      ...Object.keys(describe(readFileSync("examples/garden-house.arch", "utf8"))),
+    ]);
+    for (const m of section.matchAll(/describe\([^)]*\)\.([a-z_]+)/g)) expect(keys.has(m[1]!), m[0]).toBe(true);
+  });
+});
+
 suite("the recipes import only the package root and Node's modules", () => {
-  for (const file of ["room_stats.mjs", "survey_marker.mjs"]) {
+  for (const file of ["room_stats.mjs", "survey_marker.mjs", "engine_facts.mjs"]) {
     it(file, () => {
       const text = read(file);
       const specifiers = [...text.matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);

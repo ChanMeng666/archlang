@@ -3195,3 +3195,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 ### RM9.191 · #1682 优化引擎所需事实的缺口核对与读数配方 — `todo` · 1 日 · sonnet · 依赖无
 
 车道：云 D（改文档、`tools/extend-without-fork/` 与其测试 `test/tools-extend-without-fork.test.ts`，重生成 `test/INDEX.md`；不改 `src/`、`packages/mcp*/`）。类别：扩展面。观察：#1682 想要各层房间多边形、墙（厚度、类别）、门的开向、窗台高、家具占地与间距区、管井与烟囱等事实，供社区引擎读取（RM-D272）。要做：逐项对照 `describe --json`（含 `--facts clearances` 等）与 `resolvePlan`，写一份只从包根导入的读数配方（AF38 的 `tools/extend-without-fork/` 同类样例），列出每项"已有（字段路径）/ 缺口"；缺口另开本地核心卡，只加字段。回复草稿交协调者核对，措辞守 RM-D272、RM-D273，再贴到 #1682。不许：新命令、新语法、深导入。证明：配方在干净消费者里可运行；缺口表每行有字段路径或"缺"。
+
+<a id="rm9-192"></a>
+### RM9.192 · `describe()` 给每个房间的净地面环（RM9.191 缺口） — `todo` · 1 日 · opus · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面环没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。要做：只加字段（如 `rooms[].net_polygon`），取自净面积所用的同一个环，不另写一套求法；位置由形状导出，不取包围盒。不许：新命令、新语法；动已有字段的字节。证明：每个房间的新环面积等于 `net_area_m2`；未加字段时语料的 `describe()` 字节不变（加字段那部分按 RM-D56 逐项列出）。
+
+<a id="rm9-193"></a>
+### RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：目录里每种器具的前方活动净空（`FixtureSpec.clearanceMm`，`src/fixtures-catalog.ts`）只出现在编辑器悬停文字里（`src/lsp.ts`），没有公开输出；引擎排家具要它。要做：只加字段（如 `furniture[].catalogue_clear_front_mm`，目录没有时不写），与 lint 读的是同一个值。不许：新命令、新语法；改目录数值。证明：字段值等于 lint 规则所用的值；没有该值的家具不多出字段。

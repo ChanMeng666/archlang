@@ -6,7 +6,7 @@ types to a single compile, with no fork of ArchLang. Checked against `@chanmeng6
 
 ## Without a fork
 
-Two complete programs are in the repository's
+Three complete programs are in the repository's
 [`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork)
 folder. Copy a file into your project and run `npm install @chanmeng666/archlang` beside it.
 
@@ -21,6 +21,26 @@ const errors = facts.diagnostics.filter((d) => d.severity === "error");
 if (errors.length > 0) for (const d of errors) console.error(formatDiagnostic(source, d));
 else for (const room of facts.rooms) console.log(room.label, room.uses, room.area_m2);
 ```
+
+**Facts for a layout engine.** An engine that proposes where furniture, a kitchen run or a bath
+goes needs the plan's geometry, not only its room list. `describe()` names rooms, doors, windows
+and furniture; `resolvePlan()` gives the geometry behind them: wall centrelines with thickness and
+category, each door's hinge and swing (`doorLeaves()` turns a door into its leaves), each window's
+sill and head, and each piece of furniture's footprint. `engine_facts.mjs` joins the two per storey
+and prints JSON; the folder's README has a table of every fact, where to read it, and the gaps.
+
+```js
+import { describe, doorLeaves, resolvePlan } from "@chanmeng666/archlang";
+
+const facts = describe(source);
+const { ir } = resolvePlan(source);
+for (const wall of ir.walls) console.log(wall.id, wall.category, wall.thickness, wall.points);
+for (const door of ir.elements.filter((e) => e.kind === "door")) console.log(door.id, doorLeaves(door));
+```
+
+An engine hands its proposal back as text, never as a hidden change: a byte span and the
+replacement text, as `reroll()` returns its own, or one `.arch` file per alternative, compiled and
+compared side by side.
 
 **A drawing element.** An element is an `ElementDef`: it parses its statement, resolves it, gives
 its bounds and draws primitives. Pass it to `compile(source, { plugins })`, and to `describe()` and

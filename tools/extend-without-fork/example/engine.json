@@ -1,0 +1,551 @@
+{
+  "ok": true,
+  "plan": "Engine flat",
+  "units": "mm",
+  "storeys": [
+    {
+      "level": 1,
+      "name": null,
+      "rooms": [
+        {
+          "id": "living",
+          "label": "Living",
+          "uses": [
+            "living"
+          ],
+          "floor_polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 5000,
+              "y": 0
+            },
+            {
+              "x": 5000,
+              "y": 4000
+            },
+            {
+              "x": 0,
+              "y": 4000
+            }
+          ],
+          "area_m2": 20,
+          "net_area_m2": 18.67
+        },
+        {
+          "id": "bed",
+          "label": "Bedroom",
+          "uses": [
+            "bedroom"
+          ],
+          "floor_polygon": [
+            {
+              "x": 5000,
+              "y": 0
+            },
+            {
+              "x": 8500,
+              "y": 0
+            },
+            {
+              "x": 8500,
+              "y": 4000
+            },
+            {
+              "x": 5000,
+              "y": 4000
+            }
+          ],
+          "area_m2": 14,
+          "net_area_m2": 12.9
+        },
+        {
+          "id": "bath",
+          "label": "Bath",
+          "uses": [
+            "bath"
+          ],
+          "floor_polygon": [
+            {
+              "x": 5000,
+              "y": 4000
+            },
+            {
+              "x": 8500,
+              "y": 4000
+            },
+            {
+              "x": 8500,
+              "y": 6000
+            },
+            {
+              "x": 5000,
+              "y": 6000
+            }
+          ],
+          "area_m2": 7,
+          "net_area_m2": 6.2
+        },
+        {
+          "id": "hall",
+          "label": "Hall",
+          "uses": [
+            "hall"
+          ],
+          "floor_polygon": [
+            {
+              "x": 0,
+              "y": 4000
+            },
+            {
+              "x": 5000,
+              "y": 4000
+            },
+            {
+              "x": 5000,
+              "y": 6000
+            },
+            {
+              "x": 0,
+              "y": 6000
+            }
+          ],
+          "area_m2": 10,
+          "net_area_m2": 8.97
+        }
+      ],
+      "walls": [
+        {
+          "id": "exterior",
+          "category": "exterior",
+          "thickness": 200,
+          "height": 3000,
+          "points": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 8500,
+              "y": 0
+            },
+            {
+              "x": 8500,
+              "y": 6000
+            },
+            {
+              "x": 0,
+              "y": 6000
+            }
+          ],
+          "closed": true,
+          "curved": false,
+          "openings": [
+            {
+              "id": "d_front",
+              "kind": "door",
+              "at": {
+                "x": 2500,
+                "y": 6000
+              },
+              "width": 900,
+              "sill": 0,
+              "head": 2100
+            },
+            {
+              "id": "w_living",
+              "kind": "window",
+              "at": {
+                "x": 2500,
+                "y": 0
+              },
+              "width": 1800,
+              "sill": 900,
+              "head": 2100
+            },
+            {
+              "id": "w_bed",
+              "kind": "window",
+              "at": {
+                "x": 6750,
+                "y": 0
+              },
+              "width": 1200,
+              "sill": 900,
+              "head": 2100
+            }
+          ]
+        },
+        {
+          "id": "living|bed",
+          "category": "partition",
+          "thickness": 100,
+          "height": 3000,
+          "points": [
+            {
+              "x": 5000,
+              "y": 0
+            },
+            {
+              "x": 5000,
+              "y": 4000
+            }
+          ],
+          "closed": false,
+          "curved": false,
+          "openings": [
+            {
+              "id": "d_bed",
+              "kind": "door",
+              "at": {
+                "x": 5000,
+                "y": 1000
+              },
+              "width": 800,
+              "sill": 0,
+              "head": 2100
+            }
+          ]
+        },
+        {
+          "id": "living|hall",
+          "category": "partition",
+          "thickness": 100,
+          "height": 3000,
+          "points": [
+            {
+              "x": 0,
+              "y": 4000
+            },
+            {
+              "x": 5000,
+              "y": 4000
+            }
+          ],
+          "closed": false,
+          "curved": false,
+          "openings": [
+            {
+              "id": "o_hall",
+              "kind": "opening",
+              "at": {
+                "x": 2500,
+                "y": 4000
+              },
+              "width": 1200,
+              "sill": 0,
+              "head": 3000
+            }
+          ]
+        },
+        {
+          "id": "bed|bath",
+          "category": "partition",
+          "thickness": 100,
+          "height": 3000,
+          "points": [
+            {
+              "x": 5000,
+              "y": 4000
+            },
+            {
+              "x": 8500,
+              "y": 4000
+            }
+          ],
+          "closed": false,
+          "curved": false,
+          "openings": []
+        },
+        {
+          "id": "bath|hall",
+          "category": "partition",
+          "thickness": 100,
+          "height": 3000,
+          "points": [
+            {
+              "x": 5000,
+              "y": 4000
+            },
+            {
+              "x": 5000,
+              "y": 6000
+            }
+          ],
+          "closed": false,
+          "curved": false,
+          "openings": [
+            {
+              "id": "d_bath",
+              "kind": "door",
+              "at": {
+                "x": 5000,
+                "y": 5000
+              },
+              "width": 800,
+              "sill": 0,
+              "head": 2100
+            }
+          ]
+        }
+      ],
+      "doors": [
+        {
+          "id": "d_front",
+          "kind": "hinged",
+          "between": [
+            "exterior",
+            "hall"
+          ],
+          "width": 900,
+          "at": {
+            "x": 2500,
+            "y": 6000
+          },
+          "wall": "exterior",
+          "head": 2100,
+          "leaves": [
+            {
+              "hinge": {
+                "x": 2950,
+                "y": 6000
+              },
+              "far_jamb": {
+                "x": 2050,
+                "y": 6000
+              },
+              "leaf_end": {
+                "x": 2950,
+                "y": 5100
+              },
+              "radius": 900
+            }
+          ]
+        },
+        {
+          "id": "d_bath",
+          "kind": "hinged",
+          "between": [
+            "bath",
+            "hall"
+          ],
+          "width": 800,
+          "at": {
+            "x": 5000,
+            "y": 5000
+          },
+          "wall": "bath|hall",
+          "head": 2100,
+          "leaves": [
+            {
+              "hinge": {
+                "x": 5000,
+                "y": 4600
+              },
+              "far_jamb": {
+                "x": 5000,
+                "y": 5400
+              },
+              "leaf_end": {
+                "x": 5800,
+                "y": 4600
+              },
+              "radius": 800
+            }
+          ]
+        },
+        {
+          "id": "d_bed",
+          "kind": "hinged",
+          "between": [
+            "living",
+            "bed"
+          ],
+          "width": 800,
+          "at": {
+            "x": 5000,
+            "y": 1000
+          },
+          "wall": "living|bed",
+          "head": 2100,
+          "leaves": [
+            {
+              "hinge": {
+                "x": 5000,
+                "y": 600
+              },
+              "far_jamb": {
+                "x": 5000,
+                "y": 1400
+              },
+              "leaf_end": {
+                "x": 5800,
+                "y": 600
+              },
+              "radius": 800
+            }
+          ]
+        }
+      ],
+      "windows": [
+        {
+          "id": "w_living",
+          "room": "living",
+          "facing": "N",
+          "width": 1800,
+          "at": {
+            "x": 2500,
+            "y": 0
+          },
+          "wall": "exterior",
+          "sill": 900,
+          "head": 2100
+        },
+        {
+          "id": "w_bed",
+          "room": "bed",
+          "facing": "N",
+          "width": 1200,
+          "at": {
+            "x": 6750,
+            "y": 0
+          },
+          "wall": "exterior",
+          "sill": 900,
+          "head": 2100
+        }
+      ],
+      "openings": [
+        {
+          "id": "o_hall",
+          "between": [
+            "living",
+            "hall"
+          ],
+          "width": 1200,
+          "at": {
+            "x": 2500,
+            "y": 4000
+          },
+          "wall": "living|hall",
+          "head": 3000
+        }
+      ],
+      "furniture": [
+        {
+          "id": "bed1",
+          "category": "double_bed",
+          "room": "bed",
+          "footprint": {
+            "x": 6600,
+            "y": 100,
+            "w": 1800,
+            "h": 2000
+          },
+          "rotate": 0,
+          "clear": {
+            "front": {
+              "declared": 700,
+              "measured": 700
+            }
+          }
+        },
+        {
+          "id": "wardrobe1",
+          "category": "wardrobe",
+          "room": "bed",
+          "footprint": {
+            "x": 5050,
+            "y": 2100,
+            "w": 600,
+            "h": 1800
+          },
+          "rotate": 270,
+          "clear": null
+        },
+        {
+          "id": "wc1",
+          "category": "wc",
+          "room": "bath",
+          "footprint": {
+            "x": 7000,
+            "y": 5200,
+            "w": 400,
+            "h": 700
+          },
+          "rotate": 180,
+          "clear": null
+        },
+        {
+          "id": "fire1",
+          "category": "fireplace",
+          "room": "living",
+          "footprint": {
+            "x": 100,
+            "y": 1400,
+            "w": 400,
+            "h": 1200
+          },
+          "rotate": 270,
+          "clear": null
+        },
+        {
+          "id": "shower1",
+          "category": "shower",
+          "room": "bath",
+          "footprint": {
+            "x": 7500,
+            "y": 4050,
+            "w": 900,
+            "h": 900
+          },
+          "rotate": 0,
+          "clear": null
+        },
+        {
+          "id": "basin1",
+          "category": "basin",
+          "room": "bath",
+          "footprint": {
+            "x": 6200,
+            "y": 4050,
+            "w": 600,
+            "h": 450
+          },
+          "rotate": 0,
+          "clear": null
+        }
+      ],
+      "voids": [
+        {
+          "id": "duct",
+          "at": {
+            "x": 8150,
+            "y": 5650
+          },
+          "size": {
+            "w": 300,
+            "h": 300
+          },
+          "room": "bath"
+        }
+      ],
+      "verticals": [],
+      "columns": [
+        {
+          "id": "c1",
+          "at": {
+            "x": 0,
+            "y": 4000
+          },
+          "size": {
+            "w": 300,
+            "h": 300
+          }
+        }
+      ]
+    }
+  ]
+}
