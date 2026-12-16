@@ -1,0 +1,11 @@
+# The worked example for tools/extend-without-fork: survey markers at two corners of a plot.
+# `marker` is not an ArchLang word: only survey_marker.mjs's plugin reads it.
+plan "Plot with survey markers" {
+  units mm
+  grid 50
+  room id=main at (0,0) size 6000x4000 label "Studio" uses living
+  walls from rooms exterior 200 partition 100
+  door on main.bottom at center width 900 swing into main
+  marker (-600,-600) r 250
+  marker (6600,4600) r 250
+}

@@ -103,6 +103,9 @@ values live in the brand token block (byte-identical in `playground/src/styles/t
   [`.claude/commands/`](.claude/commands/) (`new-lint-rule.md`, `new-element.md`,
   `new-fixture-family.md`, `new-mcp-tool.md`), naming every place it must be registered and the
   test that fails when one is missed.
+- **An element for your own program** needs no fork and no pull request: pass it to
+  `compile(source, { plugins })`. [`tools/extend-without-fork/`](tools/extend-without-fork/) has a
+  complete example.
 - **A new language form** ships with a byte-identity test: plans that do not use it render,
   describe and lint exactly as before.
 - **The compiler stays pure**: no I/O, clock, randomness or Node APIs in `src/` outside the CLI, and
