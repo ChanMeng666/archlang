@@ -742,6 +742,17 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
 }
 
 /**
+ * What every proof of `source` is charged besides its twin's length
+ * ({@link BaselineContext.proofSteps}), or `null` when no candidate is ever proven (the plan
+ * does not compile cleanly).
+ *
+ * @internal Exported for `test/analysis-meter-byte-identity.test.ts`, which pins each term.
+ */
+export function rerollProofSteps(source: string, opts: RerollOptions = {}): number | null {
+  return getBaseline(source, opts)?.proofSteps ?? null;
+}
+
+/**
  * What {@link rerollChecked} returns: the suggestions it proved, and whether it tried every
  * candidate.
  */
@@ -769,22 +780,28 @@ export interface RerollResult {
  * budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a time.
  *
  * What it bounds is the NUMBER of proofs and the detection work, as counts. It does not bound
- * time. Two analyses are metered (a step meter per storey each) and charged to every proof:
- * room adjacency in `describe()`, and `lint()`'s `W_BOUNDARY_NO_WALL`, which compares every pair
- * of rooms' ring edges. Measured, one machine: 300 overlapping round rooms went from 1.56 µs a
- * charged step (67 s a call) to 0.15–0.25 µs (7–12 s); 3,000 overlapping rectangles in two rows,
- * a 780-byte source, from 3.2 µs (63–68 s) to 0.55 µs (14 s, one proof). Still unmetered: label
- * relocation, which `compile()` draws with and `lint()`'s annotation rule draws again
- * (`relocateLabels`, `src/label-placement.ts`), so 2,000 small labelled rooms, a 756-byte source,
- * take `reroll()` 32 s (one proof, 1.4 µs a charged step). No wall-clock bound, hosted or local,
- * follows from this budget.
+ * time. Besides the evaluation and the drawing, each proof is charged the steps two metered
+ * analyses spent on the baseline: room adjacency in `describe()` (each room's candidate scan,
+ * sort and pair tests) and `lint()`'s `W_BOUNDARY_NO_WALL` (each pair's ring edges, the run
+ * index's build and every lookup in it, each run's measured walls, connectors and counters, and
+ * each warning's words). Each runs under a step meter of its own PER STOREY, so a plan of n
+ * storeys may spend n × `MAX_EVAL_STEPS` on each: ten storeys of two rows of 300 rectangles
+ * spend 50,000,000 steps in `lint()` (about 10 s, 358,180 diagnostics). Measured, one machine:
+ * 300 overlapping round rooms went from 1.56 µs a charged step (67 s a call) to 0.15–0.25 µs
+ * (7–12 s); 3,000 overlapping rectangles in two rows, a 780-byte source, from 3.2 µs (63–68 s)
+ * to 0.36–0.55 µs (10–14 s, one proof). Not metered: label relocation, which `compile()` draws
+ * with and `lint()`'s annotation rule draws again (`relocateLabels`, `src/label-placement.ts`), so
+ * 2,000 small labelled rooms, a 756-byte source, take `reroll()` 32 s (one proof, 1.4 µs a
+ * charged step); and `lint()`'s other rules, whose own caps are counts not calibrated to steps
+ * (1,901 walls round two rooms take `lint()` 4.4 s, 0.5 s of it `W_BOUNDARY_NO_WALL`). No
+ * wall-clock bound, hosted or local, follows from this budget.
  *
  * Measured (one machine; times for information): unbounded, every candidate was proven by a
  * whole-plan compile, about 25 s for 16 KiB of three-room runs, 381 s at 64 KiB
  * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget a 64 KiB plan of
  * three-room, -wall or -window runs is proven at most six times and stops (0.5–6 s), and a small
  * plan whose loops spend 4.2 M steps a compile, eight times (about 5 s). Over `examples/` the
- * costliest (`showcase/riverside-house.arch`, three proofs) spends 23,994,696 of the 40,000,000,
+ * costliest (`showcase/riverside-house.arch`, three proofs) spends 23,998,410 of the 40,000,000,
  * so every example is complete and offers exactly what the unbounded search did;
  * `test/reroll-budget.test.ts` pins both.
  */

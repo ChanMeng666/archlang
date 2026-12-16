@@ -92,7 +92,7 @@ import {
 import { arcContainsRay, arcSteps, distPointToArc } from "../../geometry/arc.js";
 import { type EdgeLoop, edgeMid, edgeTangentAt, loopsContain, loopWinding, SNAP_MM } from "../../geometry/band.js";
 import { roomEdges } from "../../geometry/room-ring.js";
-import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
+import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
@@ -256,6 +256,9 @@ export const RUN_BOX_PAD_MM = 1;
 
 /** {@link RunCandidates} for one storey; `pad` is {@link RUN_BOX_PAD_MM} in the rule. */
 export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): RunCandidates {
+  // The storey's wall segments, connectors, open runs and furniture, each read once below; each
+  // index's build and every query are charged by the index itself (`costedOverlapIndex`).
+  chargeBoundaryReads(ctx.wallSegs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length);
   const straight = ctx.wallSegs.filter((s) => !s.arc);
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
@@ -282,8 +285,8 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       Math.abs(c.width) / 2 + (c.host?.thickness ?? 0) / 2 + WALL_BODY_SLACK_MM + pad,
     ),
   );
-  const segsNear = overlapIndex(segBoxes);
-  const linksNear = overlapIndex(linkBoxes);
+  const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads);
+  const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads);
   return {
     straight,
     links,
@@ -417,8 +420,16 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const straight = hit.segs.map((i) => near.straight[i]!);
   const links = hit.links.map((i) => near.links[i]!);
   ctx.work.boundaryRunTests += straight.length + links.length + near.counters.length;
-  // Each element read against the run (its index query returned them), charged before it is read.
-  chargeBoundaryReads(BOUNDARY_RUN_READS * (1 + straight.length + links.length + near.counters.length));
+  // Each element read against the run, charged before it is read (the index queries that found
+  // the walls and connectors charged themselves): a wall's crossing test builds and clips its
+  // body, and every closing counter on the storey is read, wherever it stands.
+  // The stretches covered (at most two a wall and one a connector) are then sorted.
+  chargeBoundaryReads(
+    BOUNDARY_SEGMENT_READS * straight.length +
+      BOUNDARY_LINK_READS * links.length +
+      BOUNDARY_COUNTER_READS * near.counters.length +
+      sortReads(2 * straight.length + links.length),
+  );
   const covered = edgeWallCover(p, q, straight, ctx.rules.tolMm, { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM });
   // A wall CROSSING the run (not parallel to it) stands on it where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
@@ -489,9 +500,12 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
 export const BOUNDARY_EDGE_PAIR_READS = 28;
 /** Reads each pair of rooms `sharedRuns` is asked about is charged besides its edge pairs. */
 const BOUNDARY_PAIR_READS = 140;
-/** Reads each element measured against a shared run is charged (`openStretches`), and the index
- *  query that found them one more such element. A count. */
-const BOUNDARY_RUN_READS = 4;
+/** Reads each element measured against a shared run is charged (`openStretches`): a straight wall
+ *  segment (its body built, tested and clipped to the gap), a door, opening or open run, and a
+ *  closing counter. Counts. */
+const BOUNDARY_SEGMENT_READS = 80;
+const BOUNDARY_LINK_READS = 8;
+const BOUNDARY_COUNTER_READS = 12;
 /** Reads one `W_BOUNDARY_NO_WALL` warning's words are charged: its names, lengths and quoted wall. */
 const BOUNDARY_FINDING_READS = 200;
 

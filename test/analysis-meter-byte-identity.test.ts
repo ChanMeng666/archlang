@@ -32,7 +32,18 @@ import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { roomAdjacency } from "../src/describe.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { rerollWithin } from "../src/reroll.js";
+import {
+  compileForProof,
+  REROLL_STEPS_PER_UNIT,
+  rerollProofSteps,
+  rerollWithin,
+  resetRerollCache,
+} from "../src/reroll.js";
+import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { link } from "../src/import.js";
+import { parse as parseUnmemoised } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
 import {
   analysisMeterDigest,
   analysisMeterLawFiles,
@@ -295,9 +306,9 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
-    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 7,637 on `W_BOUNDARY_NO_WALL`.
+    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,507 on `W_BOUNDARY_NO_WALL`.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
-    // `rows-150` (300 rooms, 22,500 warnings) spends 2,540,023: under the budget, every pair judged.
+    // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged.
     expect(lintCostliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
@@ -364,7 +375,7 @@ describe("each storey's adjacency has a meter of its own", () => {
 
 describe("W_BOUNDARY_NO_WALL past its step budget", () => {
   it("keeps the warnings of the pairs it compared, in order, and the coverage report says the rest were not judged", () => {
-    // 600 rooms in two rows of 300: 82,230 warnings unmetered, 34,201 within the budget when measured.
+    // 600 rooms in two rows of 300: 82,230 warnings unmetered, 34,617 within the budget when measured.
     const { ir, levels } = resolvePlan(overlappingRows(300));
     const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
     const skips: unknown[] = [];
@@ -399,7 +410,7 @@ describe("reroll() charges each proof the adjacency its describe() spends", () =
     expect(run.steps).toBeGreaterThan(run.proofs * analysis);
   }, 120_000);
 
-  it("and the W_BOUNDARY_NO_WALL steps its lint() spends", () => {
+  it("and the W_BOUNDARY_NO_WALL steps its lint() spends: each term of the per-proof charge", () => {
     const runs = Array.from({ length: 4 }, (_, r) =>
       [0, 1, 2]
         .map((i) => `  column at (${r * 2000 + i * 400}, -5000) size 100x100`)
@@ -410,9 +421,19 @@ describe("reroll() charges each proof the adjacency its describe() spends", () =
     const linted = countAnalysisSteps(() => lint(src)).steps;
     const described = countAnalysisSteps(() => describePlan(src)).steps;
     expect(linted).toBeGreaterThan(described);
+    // The per-proof charge is the plan's evaluation steps, the metered analysis of its describe()
+    // and lint(), and its drawing at 32 steps a code unit: exactly, so a lint() left out of the
+    // analysis count (a smaller charge by `linted`) turns this red.
+    const { plan } = parseUnmemoised(src, BUILTIN_REGISTRY);
+    const evaluated = evaluationSteps(
+      resolveAll(link(plan!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD),
+    );
+    const drawn = compileForProof(src, {}).pages.reduce((n, svg) => n + svg.length, 0);
+    resetRerollCache();
+    expect(rerollProofSteps(src)).toBe(evaluated + described + linted + drawn * REROLL_STEPS_PER_UNIT);
     const run = rerollWithin(src, {}, Number.POSITIVE_INFINITY);
     expect(run.proofs).toBe(4);
-    expect(run.steps).toBeGreaterThan(run.proofs * (linted + described));
+    expect(run.steps).toBeGreaterThan(run.proofs * (evaluated + described + linted + drawn * REROLL_STEPS_PER_UNIT));
   }, 120_000);
 });
 
