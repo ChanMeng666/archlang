@@ -4811,8 +4811,8 @@ room at (0, -200000) size 40000x40000 label "Store"   # warning: 2,001 crowded l
 **Fixed.**
 
 ```arch static
-for i in 0..10 { for j in 0..10 { room at (i * 800, j * 800) size 600x600 label "Living room with a long name" } }
-room at (0, -200000) size 40000x40000 label "Store"   # fixed: 101 labels
+for i in 0..4 { for j in 0..4 { room at (i * 40000, j * 40000) size 36000x36000 label "Living room with a long name" } }
+room at (0, -200000) size 40000x40000 label "Store"   # fixed: 17 rooms, each label clear
 ```
 
 ## W_LABEL_PIECE_MISSING

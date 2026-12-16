@@ -87,6 +87,6 @@ export const LIMITS_ENTRIES = defineEntries({
     "Drawing, `compile()` moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. The warning stands at the plan header, once for each storey where the work stopped, naming it. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).",
     "Draw fewer rooms on the storey, or split it into storeys; past the plan's cap, draw fewer storeys.",
     'for i in 0..40 { for j in 0..50 { room at (i * 800, j * 800) size 600x600 label "Living room with a long name" } }\nroom at (0, -200000) size 40000x40000 label "Store"   # warning: 2,001 crowded labels',
-    'for i in 0..10 { for j in 0..10 { room at (i * 800, j * 800) size 600x600 label "Living room with a long name" } }\nroom at (0, -200000) size 40000x40000 label "Store"   # fixed: 101 labels',
+    'for i in 0..4 { for j in 0..4 { room at (i * 40000, j * 40000) size 36000x36000 label "Living room with a long name" } }\nroom at (0, -200000) size 40000x40000 label "Store"   # fixed: 17 rooms, each label clear',
   ),
 });
