@@ -3195,3 +3195,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 ### RM9.191 · #1682 优化引擎所需事实的缺口核对与读数配方 — `todo` · 1 日 · sonnet · 依赖无
 
 车道：云 D（改文档、`tools/extend-without-fork/` 与其测试 `test/tools-extend-without-fork.test.ts`，重生成 `test/INDEX.md`；不改 `src/`、`packages/mcp*/`）。类别：扩展面。观察：#1682 想要各层房间多边形、墙（厚度、类别）、门的开向、窗台高、家具占地与间距区、管井与烟囱等事实，供社区引擎读取（RM-D272）。要做：逐项对照 `describe --json`（含 `--facts clearances` 等）与 `resolvePlan`，写一份只从包根导入的读数配方（AF38 的 `tools/extend-without-fork/` 同类样例），列出每项"已有（字段路径）/ 缺口"；缺口另开本地核心卡，只加字段。回复草稿交协调者核对，措辞守 RM-D272、RM-D273，再贴到 #1682。不许：新命令、新语法、深导入。证明：配方在干净消费者里可运行；缺口表每行有字段路径或"缺"。
+
+<a id="rm9-192"></a>
+### RM9.192 · `describe()` 给每个房间的净地面边界（RM9.191 缺口） — `todo` · 1 日 · opus · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面边界没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。净面积不建环：`src/analyze/net-area.ts` 按格林公式对 `room ∩ ⋃ bands` 的边界分段求和，唯一走边界的是 `regionBoundary`（`perimeter_net_mm` 用它，`src/analyze/quantities.ts`）；一道穿过房间的墙会把净区域分成几个环，弧墙带来真弧。要做：只加字段，给出净区域边界的环列表（每环可含弧边，取自 `regionBoundary`，不另写一套求法）；`net_area_m2` 省略时（`MAX_NET_PLAN_WORK` 等预算）它也省略；新工作先记到同一个计量器再分配。放默认输出还是 `--facts quantities` 之下由执行者按字节账定（倾向后者，默认负载不动）。不许：新命令、新语法；动已有字段的字节。证明：各环有向面积之和（不取整）与净面积取整前的同一个量（`gross − covered`，`src/analyze/net-area.ts`）相差在 ε 内，不拿 2 位小数的 `net_area_m2` 比；穿墙房间给出多环；语料 `describe()` 默认字节不变，或按 RM-D56 逐项列出。
+
+<a id="rm9-193"></a>
+### RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：目录里每种器具的前方活动净空（`FixtureSpec.clearanceMm`，`src/fixtures-catalog.ts`）只以文字出现：编辑器悬停（`src/lsp.ts`）与 `W_FURN_CLEARANCE` 的消息（`src/lint/rules/furniture.ts`，经 `frontClearanceMm`）；没有结构化字段，引擎排家具要它。要做：只加字段，放在 `describe --facts clearances` 之下（如每件家具一行 `catalogue_front_mm`，目录没有时不写），默认 `describe()` 字节不动；值取 lint 所读的同一个 `frontClearanceMm`。不许：新命令、新语法；改目录数值。证明：字段值等于 lint 规则所用的值；没有该值的家具不多出字段；默认 `describe()` 语料字节不变（RM-D56）。
