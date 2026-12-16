@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
+Totals: 705 exports (239 values, 466 types), 451 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1012,9 +1012,9 @@ Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 | --- | --- | --- |
 | `RerollOptions` | type | none |
 | `RerollResult` | type | none |
-| `RerollSuggestion` | type | none |
+| `RerollSuggestion` | type | `packages/mcp` |
 | `reroll` | value | `editors`, `test` |
-| `rerollChecked` | value | `src/cli`, `test` |
+| `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/sanitize.ts`
 
