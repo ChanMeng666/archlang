@@ -3199,7 +3199,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-192"></a>
 ### RM9.192 · `describe()` 给每个房间的净地面边界（RM9.191 缺口） — `todo` · 1 日 · opus · 依赖无
 
-车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面边界没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。净面积不建环：`src/analyze/net-area.ts` 按格林公式对 `room ∩ ⋃ bands` 的边界分段求和，唯一走边界的是 `regionBoundary`（`perimeter_net_mm` 用它，`src/analyze/quantities.ts`）；一道穿过房间的墙会把净区域分成几个环，弧墙带来真弧。要做：只加字段，给出净区域边界的环列表（每环可含弧边，取自 `regionBoundary`，不另写一套求法）；`net_area_m2` 省略时（`MAX_NET_PLAN_WORK` 等预算）它也省略；新工作先记到同一个计量器再分配。放默认输出还是 `--facts quantities` 之下由执行者按字节账定（倾向后者，默认负载不动）。不许：新命令、新语法；动已有字段的字节。证明：各环有向面积之和等于 `net_area_m2`（2 位小数）；穿墙房间给出多环；语料 `describe()` 默认字节不变，或按 RM-D56 逐项列出。
+车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面边界没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。净面积不建环：`src/analyze/net-area.ts` 按格林公式对 `room ∩ ⋃ bands` 的边界分段求和，唯一走边界的是 `regionBoundary`（`perimeter_net_mm` 用它，`src/analyze/quantities.ts`）；一道穿过房间的墙会把净区域分成几个环，弧墙带来真弧。要做：只加字段，给出净区域边界的环列表（每环可含弧边，取自 `regionBoundary`，不另写一套求法）；`net_area_m2` 省略时（`MAX_NET_PLAN_WORK` 等预算）它也省略；新工作先记到同一个计量器再分配。放默认输出还是 `--facts quantities` 之下由执行者按字节账定（倾向后者，默认负载不动）。不许：新命令、新语法；动已有字段的字节。证明：各环有向面积之和（不取整）与净面积取整前的同一个量（`gross − covered`，`src/analyze/net-area.ts`）相差在 ε 内，不拿 2 位小数的 `net_area_m2` 比；穿墙房间给出多环；语料 `describe()` 默认字节不变，或按 RM-D56 逐项列出。
 
 <a id="rm9-193"></a>
 ### RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） — `todo` · 0.5 日 · sonnet · 依赖无

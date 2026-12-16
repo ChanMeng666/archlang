@@ -255,6 +255,15 @@ suite("engine_facts.mjs", () => {
         f.id,
       ).toBe(true);
     expect(storey.furniture!.find((f) => f.id === "wardrobe1")!.footprint).toMatchObject({ w: 600, h: 1800 });
+    // Not too large either: what each piece draws spans most of its footprint both ways (a glyph may
+    // stand a little in from its box, as a WC's bowl does; a box twice too big would fail).
+    for (const f of storey.furniture!) {
+      const r = f.footprint;
+      const xs = drawn.filter((p) => inside(p, r)).map((p) => p.x);
+      const ys = drawn.filter((p) => inside(p, r)).map((p) => p.y);
+      expect(Math.max(...xs) - Math.min(...xs), f.id).toBeGreaterThanOrEqual(0.8 * r.w);
+      expect(Math.max(...ys) - Math.min(...ys), f.id).toBeGreaterThanOrEqual(0.8 * r.h);
+    }
     expect(storey.furniture!.find((f) => f.id === "bed1")!.clear).toEqual({ front: { declared: 700, measured: 700 } });
     expect(storey.voids!.map((v) => v.id)).toEqual(["duct"]);
     expect(storey.columns!.map((c) => c.id)).toEqual(["c1"]);
@@ -270,6 +279,16 @@ suite("engine_facts.mjs", () => {
       expect(s.walls!.length).toBe(resolvePlan(source).levels[i]!.ir.walls.length);
     });
     expect(f.storeys.every((s) => s.verticals!.some((v) => v.id === "st"))).toBe(true);
+  });
+
+  it("reads an imported plan through the world it is given", () => {
+    const main = readFileSync("examples/imports.arch", "utf8");
+    const world = {
+      read: (p: string) => (existsSync(`examples/${p}`) ? readFileSync(`examples/${p}`, "utf8") : null),
+    };
+    expect(engineFacts(main).ok).toBe(false);
+    const f = engineFacts(main, { world });
+    expect(f.ok, JSON.stringify(f.errors)).toBe(true);
   });
 
   it("a plan with an error gives diagnostics with a code and a span, not a throw", () => {
@@ -311,6 +330,14 @@ suite("engine_facts.mjs", () => {
     expect(round.floor_polygon).toEqual([]);
     expect(round.floor_circle).toEqual({ cx: 30000, cy: 14000, r: 8000 });
     expect(aquarium.walls!.some((w) => (w.arcs ?? []).some((a: unknown) => a !== null))).toBe(true);
+    // One arcs entry per segment, `null` where straight (the core's own list is sparse).
+    for (const w of aquarium.walls!.filter((x) => x.arcs))
+      expect(w.arcs, w.id).toHaveLength(w.closed ? w.points.length : w.points.length - 1);
+    for (const w of aquarium.walls!)
+      for (const a of w.arcs ?? []) expect(a === null || typeof a.r === "number").toBe(true);
+    // A polygon room with an arc edge keeps its authored vertices and lists the arc.
+    const bay = facts(readFileSync("test/floor-unassigned/bay-bungalow-arc-living.arch", "utf8")).storeys[0]!;
+    expect(bay.rooms!.find((r) => r.id === "r_living")!.floor_arcs).toHaveLength(1);
     // A polygon void gives its ring; a turning stair its flights and landing.
     const stair = facts(readFileSync("examples/turning-stair.arch", "utf8"));
     const upper = stair.storeys[1]!;

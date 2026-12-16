@@ -33,11 +33,12 @@ A plan with an error gives its diagnostics (a code, a message and a byte span), 
 Issue [#1682](https://github.com/ChanMeng666/archlang/issues/1682) lists the facts an engine
 that proposes furniture, kitchen, bath or services layouts needs. Each row says where a program
 reads it today, through the package root only, or that no public output has it. `engine_facts.mjs`
-reads every "has it" row. `ir` is `resolvePlan(source).ir` for a one-storey plan and
+prints the rows it can read from those two calls alone; the joined outline, `perimeter_net_mm`,
+the measured clearances and `vertical.connections` need the extra call or option their row names. `ir` is `resolvePlan(source).ir` for a one-storey plan and
 `resolvePlan(source).levels[i].ir` for each storey of a multi-storey one; `describe()`'s storeys
 are `describe(source).levels[i]` the same way. Fields whose names start with `_` are internal and
 are not listed. A plan that uses `import` needs `engineFacts(source, { world })`, as `compile()`
-takes `world`, or it gives `E_IMPORT_NOT_FOUND`.
+takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` command passes none.
 
 | Fact | Where to read it | Status |
 |---|---|---|

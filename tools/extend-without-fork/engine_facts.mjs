@@ -49,7 +49,15 @@ function storeyFacts(level, name, summary, ir) {
       height: w.height,
       points: w.points.map(point),
       closed: w.closed,
-      ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { center: point(a.center), r: a.r, sweep: a.sweep } : null)) } : {}),
+      // One entry per segment: the core's own list can stop after the last curved one.
+      ...(w.arcs
+        ? {
+            arcs: Array.from({ length: w.closed ? w.points.length : w.points.length - 1 }, (_, k) => {
+              const a = w.arcs[k];
+              return a ? { center: point(a.center), r: a.r, sweep: a.sweep } : null;
+            }),
+          }
+        : {}),
       openings: w.openings.map((o) => ({
         id: o.ownerId,
         kind: o.kind,
