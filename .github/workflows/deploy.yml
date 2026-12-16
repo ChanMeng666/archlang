@@ -117,6 +117,8 @@ jobs:
   deploy:
     name: Deploy ${{ matrix.name }}
     needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -257,6 +259,8 @@ jobs:
   deploy-mcp:
     name: Deploy mcp (scripted Worker)
     needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read

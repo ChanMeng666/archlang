@@ -31,6 +31,18 @@ describe("Cloudflare deployment trust boundary", () => {
     ]);
   });
 
+  it("runs every job that reads the Cloudflare secrets in the main-only `production` environment", () => {
+    const jobs = deploy
+      .slice(deploy.indexOf("\njobs:\n") + "\njobs:\n".length)
+      .split(/\n(?= {2}[a-z0-9-]+:\n)/)
+      .filter((block) => /^ {2}[a-z0-9-]+:\n/.test(block));
+    const cloudflare = jobs.filter((job) => /secrets\.CLOUDFLARE_(?:API_TOKEN|ACCOUNT_ID)/.test(job));
+    expect(cloudflare.map((job) => job.split(":", 1)[0].trim())).toEqual(["deploy", "deploy-mcp"]);
+    for (const job of cloudflare) expect(job).toMatch(/^ {4}environment: production$/m);
+    // Both triggers run in the default branch's context, which the environment's branch policy admits.
+    expect(deploy).not.toMatch(/\n {2}(?:pull_request|pull_request_target|push|workflow_dispatch):/);
+  });
+
   it("preserves release redeploys without forwarding a ref or SHA", () => {
     expect(release).toContain('gh api --method POST "repos/$REPO/dispatches" -f event_type=deploy-main');
     expect(release).not.toContain("gh workflow run deploy.yml");
