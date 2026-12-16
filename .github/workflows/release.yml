@@ -524,7 +524,9 @@ jobs:
   redeploy:
     name: Deploy the sites at the published version
     needs: publish
-    if: ${{ always() && needs.publish.result != 'cancelled' }}
+    # `always()` keeps the redeploy after a failed later package; the owner check keeps it from
+    # running when `publish` was skipped because someone else started the release.
+    if: ${{ always() && needs.publish.result != 'cancelled' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # dispatch deploy.yml
