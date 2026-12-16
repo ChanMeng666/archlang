@@ -109,6 +109,12 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise<void>((r) => setImmediate(r));
 };
 
+/** Turns of the event loop until `cond` holds, a bounded count of them: no clock, and a failure says what never happened. */
+const until = async (cond: () => boolean, what: string) => {
+  for (let i = 0; i < 1000 && !cond(); i++) await new Promise<void>((r) => setImmediate(r));
+  if (!cond()) throw new Error(`never happened: ${what}`);
+};
+
 type Answer = "ok" | "hold" | "refuse" | "reject";
 interface DownloadRequest {
   contents: ReturnType<typeof hostContents>;
@@ -134,7 +140,11 @@ interface Rig {
 }
 
 const doms: JSDOM[] = [];
-afterEach(() => {
+const held: Array<() => void> = [];
+afterEach(async () => {
+  // Work a test left running (a held lint answer, a result still being drawn) ends before its window closes.
+  for (const release of held.splice(0)) release();
+  await settle();
   for (const d of doms.splice(0)) d.window.close();
 });
 
@@ -161,6 +171,9 @@ function rig(
   const copied: string[] = [];
   const downloads: Array<{ ok: () => void; refuse: () => void; reject: () => void }> = [];
   const lintGates: Array<() => void> = [];
+  held.push(() => {
+    for (const r of lintGates.splice(0)) r();
+  });
   const answer = o.answer ?? "ok";
   const clip = o.clipboard ?? "allow";
   const page = mountViewer(
@@ -557,7 +570,7 @@ describe("draft state and the findings", () => {
     const res = await compileCall({ source: CLEAN });
     r.page.input({ source: CLEAN });
     const done = r.page.result(res);
-    await settle();
+    await until(() => r.names().svg !== undefined, "the drawing's file name appears while lint is held");
     expect(r.names().svg).toMatch(/-draft\.svg$/);
     expect(r.el("save-help").textContent).toMatch(/has not confirmed the findings are empty/);
     await r.click("save-svg");
