@@ -630,6 +630,25 @@ comment on one named room's net area and a read-only check that prints the recor
 
 - CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
+## Found by Codex Security (2026-12-16)
+
+### CS.1 · Merge the Codex Security draft PRs — `decision`
+
+OpenAI's Codex Security scan opened eight drafts on `codex-security/arp_*` branches. On
+2026-12-17 each was reworked, gated with `check:quick` and green in CI; #1670 was closed as
+superseded by #1671. **Order.** #1671, #1672, #1673 (stacked: main + #1672 + #1673 passes
+`release-authorization` and `deploy-workflow-trust`); #1681; #1680; #1678 and #1679 in any order.
+**Checked.** For #1680, `mcp.archlang.uk` passes `scripts/smoke.mjs --site mcp` and nothing
+outside this repo's docs calls the `workers.dev` host, so `workers_dev: false` drops no known
+traffic. **Environments.** `eval` and `production` exist with a main-only deployment branch
+policy and no secrets; #1671 and #1672 point their jobs at them. `OPENAI_API_KEY` and the
+Cloudflare secrets stay repository secrets by owner decision while the owner is the only
+collaborator; move them into the environments when a collaborator is added. **#1679.** An
+output path that is a symlink is refused, except an explicit `-o /dev/stdout`, `/dev/stderr` or
+`/dev/fd/<n>`; outputs derived from a compiled directory get no exception.
+
+---
+
 ## Found in cloud lane A (2026-12-11)
 
 ### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`

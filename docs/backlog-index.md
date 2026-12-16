@@ -39,6 +39,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | UF.16 | Third-party 3D furniture assets | `note` | Found in user feedback (2026-12-04): Show HN and Discussions | [↗](backlog.md#uf16--third-party-3d-furniture-assets--note) |
 | CP.2 | Teach one plan through saved edits and checker output | `todo` | Found in a competitor read (2026-12-10): PlanDL | [↗](backlog.md#cp2--teach-one-plan-through-saved-edits-and-checker-output--todo) |
 | CP.3 | Check a measurement recorded beside the source for drift | `decision` | Found in a competitor read (2026-12-10): PlanDL | [↗](backlog.md#cp3--check-a-measurement-recorded-beside-the-source-for-drift--decision) |
+| CS.1 | Merge the Codex Security draft PRs | `decision` | Found by Codex Security (2026-12-16) | [↗](backlog.md#cs1--merge-the-codex-security-draft-prs--decision) |
 | LS.1 | Renaming a component in VS Code leaves its `place` uses on the old name | `todo` | Found in cloud lane A (2026-12-11) | [↗](backlog.md#ls1--renaming-a-component-in-vs-code-leaves-its-place-uses-on-the-old-name--todo) |
 | LS.2 | The editor does not resolve `import` | `todo` | Found in cloud lane A (2026-12-11) | [↗](backlog.md#ls2--the-editor-does-not-resolve-import--todo) |
 | SK.3 | Snyk rates the `archlang` skill MEDIUM for the GBNF grammar URL | `todo` | Found in cloud lane A (2026-12-11) | [↗](backlog.md#sk3--snyk-rates-the-archlang-skill-medium-for-the-gbnf-grammar-url--todo) |
