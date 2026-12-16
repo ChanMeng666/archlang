@@ -201,7 +201,7 @@ synthetic plan is the generator of `packages/mcp-worker/scripts/measure-cpu.mjs`
 (`SOURCE_CAP_BYTES`); a `/svg/` payload at 88,406 characters (`MCP_PAYLOAD_CAP_CHARS`, computed here
 from its formula); CPU per request at `limits.cpu_ms: 5000` (`packages/mcp-worker/wrangler.jsonc`).
 ADR 0026 measured `compile` at p50 8 ms, p95 34 ms and max 105 ms over the examples, and 663 ms at
-p50 for the 60 KB synthetic plan. Rate limits are per address: 600 `/mcp` requests and 3,000 `/svg/`
+p50 for the 60 KB synthetic plan. Rate limits are per address: 600 `/mcp` messages (a JSON-RPC batch of at most 8 counts each message) and 3,000 `/svg/`
 cache misses a minute (best-effort bindings), plus a zone rule outside the repository (100 requests
 per 10 s per IP). The only platform size limit the repository states is ADR 0034's "10 MiB
 compressed limit", for the playground Worker. A hosted `/svg/` URL sends the plan to the server in
