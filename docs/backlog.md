@@ -2587,7 +2587,8 @@ refused. **Gate:** each item fixed with a test, or stated as a limit at its site
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
 lexer skips a leading U+FEFF (spans stay byte offsets of the original). **Gate:** a BOM plan compiles to the
-same SVG as the plan without it.
+same SVG as the plan without it. Closed by RM9.168 (#1656): the lexer skips a leading U+FEFF in every
+parse; the next `backlog:archive` run moves this entry.
 
 ### NR.9 · Budget-record leftovers (#947) — `todo`
 
