@@ -69,8 +69,10 @@ const URL_PRESENTATION = new Set([
   "cursor",
   "color-profile",
 ]);
-const LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)$/;
-const LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)/g;
+const LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)$/;
+const LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)/g;
+/** CSS functions that fetch: `url(…)`, and `image-set(…)` / `-webkit-image-set(…)`, which also take a bare string. */
+const CSS_FETCH = /url\(|image-set\(/;
 const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
 const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
 
@@ -100,10 +102,10 @@ const stripControls = (value: string): string => {
   return out;
 };
 
-/** CSS identifier escapes, comments and whitespace can conceal `url(` from a literal scan. */
-const hasCssUrl = (value: string): boolean => {
-  const normalized = stripControls(
-    stripCssComments(value)
+/** Undo CSS escapes and drop whitespace and control characters, optionally comments first. */
+const normalizeCss = (value: string, dropComments: boolean): string =>
+  stripControls(
+    (dropComments ? stripCssComments(value) : value)
       .replace(CSS_ESCAPED_NEWLINE, "")
       .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
         if (hex === undefined) return escaped ?? "";
@@ -111,8 +113,14 @@ const hasCssUrl = (value: string): boolean => {
         return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
       }),
   ).toLowerCase();
-  return normalized.includes("url(");
-};
+
+/**
+ * CSS identifier escapes, comments and whitespace can conceal a fetching function from a literal
+ * scan. The text is read twice, with and without comments: a `/*` inside a CSS string is text, so
+ * stripping it alone could hide a real `url(` that follows it.
+ */
+const hasCssUrl = (value: string): boolean =>
+  CSS_FETCH.test(normalizeCss(value, true)) || CSS_FETCH.test(normalizeCss(value, false));
 
 /** The compiler writes local refs exactly as `url(#id)`; every other URL form takes the full path. */
 const hasUnsafeCssUrl = (value: string): boolean => hasCssUrl(value.replace(LOCAL_FRAGMENT_URLS, ""));

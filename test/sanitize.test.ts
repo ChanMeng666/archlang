@@ -61,11 +61,20 @@ describe("T4.5 — sanitizeConfig utility", () => {
   });
 
   it("isDisallowedConfigValue strips comments in one pass, and still scans after an unclosed `/*`", () => {
-    expect(isDisallowedConfigValue("red /* url(https://attacker.example/x) */")).toBe(false);
+    // Read with and without comments: a commented-out `url(` is refused too (conservative).
+    expect(isDisallowedConfigValue("red /* url(https://attacker.example/x) */")).toBe(true);
+    expect(isDisallowedConfigValue("red /* a comment */")).toBe(false);
     expect(isDisallowedConfigValue("/* a */ u/* b */rl(x)")).toBe(true);
     // Many unclosed openers: the input CodeQL's polynomial-ReDoS alert names for a lazy comment regex.
     expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}`)).toBe(false);
     expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}url(x)`)).toBe(true);
+  });
+
+  it("isDisallowedConfigValue is not fooled by comment markers inside CSS strings, and flags image-set()", () => {
+    // In CSS a `/*` inside quotes is text, so the `url(` between the two strings is real.
+    expect(isDisallowedConfigValue("--a:'/*';fill:url(https://attacker.example/x);--b:'*/'")).toBe(true);
+    expect(isDisallowedConfigValue("image-set('//attacker.example/x' 1x)")).toBe(true);
+    expect(isDisallowedConfigValue("-webkit-image-set(\"https://attacker.example/x\" 1x)")).toBe(true);
   });
 });
 
@@ -91,6 +100,11 @@ describe("T4.5 — sanitization routed through the compiler", () => {
     const value = "url(https://attacker.example/derived-poche)";
     const { svg, diagnostics } = compile(wallPlan(`theme from "${value}"`), { noCache: true });
     expect(svg).not.toContain(value);
+    expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
+  });
+
+  it("markup in a source style override is stripped", () => {
+    const { diagnostics } = compile(wallPlan('style room { fill: "u<x>l" }'), { noCache: true });
     expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
   });
 

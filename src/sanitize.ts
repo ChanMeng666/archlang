@@ -4,7 +4,7 @@
  * Source-derived config (theme/style values) is escaped at the serialization
  * boundary (see `sanitizeTheme`), but a few shapes are better rejected outright:
  * prototype-polluting keys (`__proto__`, `constructor`, `prototype`) and string
- * values carrying markup (`<`, `>`) or a CSS URL (`url(…)`), which could make an inline SVG fetch
+ * values carrying markup (`<`, `>`) or a fetching CSS function (`url(…)`, `image-set(…)`), which could make an inline SVG fetch
  * attacker-selected resources from a `fill`/`stroke`. Trusted `CompileOptions` are
  * author-controlled and skip this entirely.
  */
@@ -15,6 +15,8 @@ const DENIED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const BAD_VALUE = /[<>]/;
 const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
 const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
+/** CSS functions that fetch: `url(…)`, and `image-set(…)` / `-webkit-image-set(…)`, which also take a bare string. */
+const CSS_FETCH = /url\(|image-set\(/;
 
 /**
  * Drop CSS comments in one linear pass (a lazy `/\*…*\/` regex is quadratic on many unclosed
@@ -42,10 +44,10 @@ function stripControls(value: string): string {
   return out;
 }
 
-/** CSS identifier escapes and comments can conceal `url(` from a literal substring check. */
-function hasCssUrl(value: string): boolean {
-  const normalized = stripControls(
-    stripCssComments(value)
+/** Undo CSS escapes and drop whitespace and control characters, optionally comments first. */
+function normalizeCss(value: string, dropComments: boolean): string {
+  return stripControls(
+    (dropComments ? stripCssComments(value) : value)
       .replace(CSS_ESCAPED_NEWLINE, "")
       .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
         if (hex === undefined) return escaped ?? "";
@@ -53,10 +55,18 @@ function hasCssUrl(value: string): boolean {
         return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
       }),
   ).toLowerCase();
-  return normalized.includes("url(");
 }
 
-/** True if a config string value carries markup or any CSS URL function. */
+/**
+ * CSS identifier escapes and comments can conceal a fetching function from a literal substring
+ * check. The text is read twice, with and without comments: a `/*` inside a CSS string is text,
+ * so stripping it alone could hide a real `url(` that follows it.
+ */
+function hasCssUrl(value: string): boolean {
+  return CSS_FETCH.test(normalizeCss(value, true)) || CSS_FETCH.test(normalizeCss(value, false));
+}
+
+/** True if a config string value carries markup or any fetching CSS function. */
 export function isDisallowedConfigValue(s: string): boolean {
   return BAD_VALUE.test(s) || hasCssUrl(s);
 }

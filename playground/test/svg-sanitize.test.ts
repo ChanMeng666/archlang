@@ -116,6 +116,23 @@ describe("sanitizeSvg removes what could run", () => {
     expect(local.getAttribute("mask")).toBe("url(#arch-knockout)");
   });
 
+  it("sends a remote presentation URL to the full path, and keeps compiler-local refs on the fast path", () => {
+    expect(isPlainSvg(`<svg ${NS}><rect fill="url(https://attacker.example/x)"/></svg>`)).toBe(false);
+    expect(isPlainSvg(`<svg ${NS}><rect style="--a:'/*';fill:url(https://attacker.example/x);--b:'*/'"/></svg>`)).toBe(
+      false,
+    );
+    expect(isPlainSvg(`<svg ${NS}><rect fill="url(#poche)" mask="url(#1plan-knockout-0)"/></svg>`)).toBe(true);
+  });
+
+  it("drops a URL hidden behind comment markers in CSS strings, and an image-set() style", () => {
+    const out = clean(
+      `<svg ${NS}><rect id="a" style="--a:'/*';fill:url(https://attacker.example/x);--b:'*/'"/>` +
+        `<rect id="b" style="background-image:image-set('//attacker.example/y' 1x)"/></svg>`,
+    )!;
+    expect(out.querySelector("#a")!.hasAttribute("style")).toBe(false);
+    expect(out.querySelector("#b")!.hasAttribute("style")).toBe(false);
+  });
+
   it("takes the full path for anything that is not plainly the compiler's vocabulary", () => {
     expect(isPlainSvg(`<svg ${NS}><rect/></svg>`)).toBe(true);
     for (const evil of [
