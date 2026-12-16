@@ -5310,10 +5310,23 @@ live — grid-snap, id assignment, opening-hosting, and checks — and it produc
 a new immutable IR (the AST is never mutated). `render()` consumes the IR only,
 which keeps it backend-ready.
 
-**To add an element type:** write one `src/elements/<name>.ts` exporting an
-`ElementDef`, then add one `register()` line in `src/elements/index.ts`. No
-edits to the parser, resolver, or renderer cores are needed — `column` is the
-worked example.
+**Two ways to add an element type.** They take the same `ElementDef` and differ in who
+owns it:
+
+- **A built-in element** is part of ArchLang and needs a pull request to this
+  repository: write one `src/elements/<name>.ts` exporting an `ElementDef` and
+  add it to `BUILTIN_DEFS` in `src/elements/defs.ts`
+  (`.claude/commands/new-element.md` lists every other place a built-in kind
+  is registered). No edits to the parser, resolver, or renderer cores are
+  needed; `column` is the worked example.
+- **A third-party element** needs no fork: pass its `ElementDef` to one call,
+  `compile(src, { plugins: [def] })` (and `describe()` and `lint()` the same
+  way; `lint()` without it returns nothing for a plan it cannot resolve),
+  importing only from `@chanmeng666/archlang`. It lasts that call:
+  `registerElement` only checks a definition, and a call without `plugins`
+  does not know its keyword. The CLI, MCP servers and playground load no
+  plugin. `tools/extend-without-fork/` in the repository is a complete example,
+  and [Packages built on ArchLang](../docs-site/extend.md) walks through it.
 
 **`resolve` — reading a value.** `resolve(node, ctx)` is handed a `ResolveCtx`.
 `ctx.evaluate(e)` evaluates an expression against the bindings in scope (a

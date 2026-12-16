@@ -1,0 +1,16 @@
+# The worked example for tools/extend-without-fork: a small flat for room_stats.mjs.
+plan "Two-room flat" {
+  units mm
+  grid 50
+  room id=living at (0,0)    size 5000x4000 label "Living / Kitchen" uses living kitchen
+  room id=bed    at (5000,0) size 3500x4000 label "Bedroom" uses bedroom
+  room id=bath   at (5000,4000) size 3500x2000 label "Bath" uses bath
+  room id=hall   at (0,4000) size 5000x2000 label "Hall" uses hall
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900 swing into hall
+  opening between living and hall at center width 1200
+  door between hall and bath at center width 800 swing into bath
+  door between living and bed at center width 800 swing into bed
+  window on living.top width 1800
+  window on bed.top width 1200
+}

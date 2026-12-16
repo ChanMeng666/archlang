@@ -1,4 +1,4 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan; costedOverlapIndex pays each walked cell (RM9.147). */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -7,12 +7,23 @@ import {
   boxesMeet,
   cellsFilled,
   cellsSpanned,
+  CELL_FILL_READS,
+  CELL_WALK_READS,
+  costedOverlapIndex,
   GridIndex,
   MAX_CELLS_PER_BOX,
   overflows,
   overlapIndex,
 } from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { boundaryNoWall } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { MAX_OVERLAP_PAIRS_LISTED, type RRoom } from "../src/ir.js";
 import { roomOverlapNamer } from "../src/naming.js";
 import { classifyLabelUses } from "../src/vocabulary.js";
@@ -376,4 +387,70 @@ describe("overlapIndex ≡ a full scan (EH2.10: the lint rules' leaf and boundar
     ]);
     expect(query({ minX: 10, minY: 10, maxX: 10, maxY: 10 })).toEqual([0, 1]);
   });
+});
+
+// Card RM9.147: a query's cell walk is paid CELL_WALK_READS a cell, as an insert's fill is paid
+// CELL_FILL_READS, before the walk; it was one read a cell, about a twentieth of what it costs.
+describe("costedOverlapIndex pays each cell a query walks", () => {
+  it("charges the build, then rangeCells × CELL_WALK_READS before the first entry is visited", () => {
+    const pays: number[] = [];
+    const query = costedOverlapIndex(
+      [
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
+      ],
+      (n) => pays.push(n),
+    );
+    // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
+    // then the 4 + 4 + 4 cells the inserts fill.
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
+    pays.length = 0;
+    // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
+    // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).
+    expect(query({ minX: 0, minY: 0, maxX: 450, maxY: 50 })).toEqual([0, 1]);
+    expect(pays).toEqual([5 * CELL_WALK_READS, 0, 16, 4]);
+    expect(CELL_WALK_READS).toBe(18);
+  });
+});
+
+describe("W_BOUNDARY_NO_WALL storey whose queries walk many small cells (RM9.147)", () => {
+  // Card RM9.147: a query's cell walk paid one read a cell, about a twentieth of what it costs. Tiny
+  // walls set a 113 mm cell; 72 long walls fill 1,147,070 buckets in one-row columns; each of 120
+  // 60 km rooms meets the next along a run whose query walks 530,974 cells, each a cache-missing
+  // lookup. Paid one read a cell, the storey walked 50,973,504 cells (9.3 s measured) before the
+  // budget; paid CELL_WALK_READS, it stops after 2,654,870 (0.4 s).
+  it("a storey whose run queries walk many cells of a small cell stops within the budget, each cell paid before it is walked", () => {
+    const src = `plan "r" {
+  units mm
+  for i in 0..80 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
+  for k in 0..72 { wall partition thickness 10 { (k * 900000 - 32400000, 0) (k * 900000 - 31500000, 0) } }
+  for i in 0..120 { room at (-30000000, 1000 + i * 1000) size 60000000x1000 }
+}
+`;
+    const { ir, levels } = resolvePlan(src);
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const skips: unknown[] = [];
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building, (reason, _room, cap) =>
+      skips.push({ reason, cap }),
+    );
+    let walked = 0;
+    const forEach = GridIndex.prototype.forEach;
+    // A hand-rolled wrapper, restored below, counts the cells each non-fallback walk visits.
+    GridIndex.prototype.forEach = function (this: GridIndex<number>, b, v, pay) {
+      if (!this.takesFallback(b)) walked += this.rangeCells(b);
+      forEach.call(this, b, v, pay);
+    };
+    try {
+      const { value, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
+      expect(value.length).toBeGreaterThan(0);
+      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "room-pairs" }]);
+      expect(steps).toBe(MAX_EVAL_STEPS);
+    } finally {
+      GridIndex.prototype.forEach = forEach;
+    }
+    // Every cell walked was paid CELL_WALK_READS out of the storey's budget, so no more are walked than it buys.
+    expect(walked).toBeGreaterThan(0);
+    expect(walked).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / CELL_WALK_READS);
+  }, 120_000);
 });

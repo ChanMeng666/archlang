@@ -374,12 +374,20 @@ function buildOverlapIndex(
  *  (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count. */
 export const CELL_FILL_READS = 16;
 
+/** Reads one cell a query walks is paid as by {@link costedOverlapIndex} (card RM9.147): a row
+ *  lookup in its column, and a column lookup per column. Measured 10 to 60 ns a cell over a small
+ *  index, and 150 to 185 ns over one of a million or more buckets, where each lookup misses the
+ *  cache (a run's query across 16,000 one-row columns: 182 ns); the worst, against the 10 ns a read
+ *  is calibrated to (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count. */
+export const CELL_WALK_READS = 18;
+
 /**
  * {@link overlapIndex} with its work paid for, each read told to `pay` BEFORE it is made, for a
  * caller under a counted budget (`pay` may throw to stop it, and nothing unpaid is then read or
  * allocated). Building: one read per box for its extent and the sort of the extents
  * (`c·⌈log2 c⌉` comparisons), then {@link CELL_FILL_READS} for each cell of each box's
- * {@link cellsFilled} at the chosen cell, before it is inserted. Each query: its cell range ({@link GridIndex.rangeCells}) or, on the fallback, what
+ * {@link cellsFilled} at the chosen cell, before it is inserted. Each query: {@link CELL_WALK_READS}
+ * for each cell of its range ({@link GridIndex.rangeCells}) or, on the fallback, what
  * {@link GridIndex.forEach}'s own `pay` reports; one read per entry visited, paid a batch of
  * `batch` ahead; the overflow list; then the matches' filter and sort. Every answer is
  * {@link overlapIndex}'s: the same positions, ascending.
@@ -403,7 +411,7 @@ export function costedOverlapIndex(
       pay(all.length);
       return [...all];
     }
-    if (!index.takesFallback(q)) pay(index.rangeCells(q));
+    if (!index.takesFallback(q)) pay(index.rangeCells(q) * CELL_WALK_READS);
     pay(index.overflowSize);
     const seen = new Set<number>();
     const found: number[] = [];

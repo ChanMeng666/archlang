@@ -306,9 +306,9 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
-    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,507 on `W_BOUNDARY_NO_WALL`. With
-    // the room-label relocation its drawing notes too (card RM9.152), `test/fixtures/star30.arch` spends
-    // the most, 39,620.
+    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,667 on `W_BOUNDARY_NO_WALL` (RM9.147).
+    // With the room-label relocation its drawing notes too (card RM9.152), `test/fixtures/star30.arch`
+    // spends the most, 39,620.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged
     // (2,752,256 with its drawing's relocation, card RM9.152).
