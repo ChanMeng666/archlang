@@ -1639,7 +1639,8 @@ describe("reroll tool (AF25)", () => {
         { cwd: REPO, encoding: "utf8" },
       );
       expect(cli.status, cli.stderr).toBe(0);
-      expect(out).toEqual(JSON.parse(cli.stdout));
+      // The CLI's report does not say whether the budget ran out (card AF25); the tool does, and every other key matches.
+      expect(out).toEqual({ ...JSON.parse(cli.stdout), complete: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1653,7 +1654,11 @@ describe("reroll tool (AF25)", () => {
 
   it("an empty list on a plan with no run; a broken plan is a source failure, never an all-clear", async () => {
     const client = await connect();
-    expect(await call(client, "reroll", { source: CLEAN })).toMatchObject({ ok: true, suggestions: [] });
+    expect(await call(client, "reroll", { source: CLEAN })).toMatchObject({
+      ok: true,
+      complete: true,
+      suggestions: [],
+    });
     const bad = await call(client, "reroll", { source: 'plan "B" { room at (0,0) size 0x0 }' });
     expect(bad).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
     expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
@@ -1666,7 +1671,11 @@ describe("reroll tool (AF25)", () => {
     )?.[1];
     expect(example, "reroll's description carries an example call").toBeDefined();
     const out = await call(client, "reroll", JSON.parse(example as string));
-    expect(out).toMatchObject({ ok: true, suggestions: [{ count: 3 }] });
+    expect(out).toMatchObject({ ok: true, complete: true, suggestions: [{ count: 3 }] });
+    const description = (await client.listTools()).tools.find((t) => t.name === "reroll")?.description ?? "";
+    expect(description, "says what complete:false means").toMatch(/complete:false.*budget.*ran out/);
+  }, 30000);
+});
 
 describe("fmt and ast tools (AF25)", () => {
   /** `archlang <cmd> <file> --json` on `source`: its exit status and parsed stdout. */

@@ -92,6 +92,10 @@ type ParseFn = typeof coreNamespace extends { parse: infer F }
 type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
   ? F
   : (source: string) => { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
+type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
+  ? F
+  : (source: string) => { suggestions: ReturnType<typeof reroll>; complete: boolean };
+const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
 const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
 const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
 
@@ -1260,14 +1264,21 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "Find runs of three or more consecutive statements that differ only by a constant step in their numbers (three windows 3000 mm apart, a row of equal rooms) and offer, for each, a `for` loop proven to draw the same plan, as `archlang reroll --json` does; nothing is applied. A run is skipped when its statements carry an `id=`, differ in a label or other text, or hold a comment, and a loop whose proof fails is not offered. Each suggestion is { span: { start, end }, replacement, count, loopVar, tokensBefore, tokensAfter }: replace `source` from `span.start` to `span.end` (string indices, UTF-16 code units, as JavaScript counts them) with `replacement`; `count` is how many statements it replaces and `tokensBefore`/`tokensAfter` the token counts before and after. Every span indexes the original `source`, so apply several from the last to the first; each is proven on its own, so `compile` the result. " +
         "Use it to shorten a plan once it compiles; `fix` applies diagnostic fixes, and `compile` confirms the edited plan. " +
         'Example: { "source": "plan \\"Row\\" {\\n  room at (0,0) size 3000x3000\\n  room at (3000,0) size 3000x3000\\n  room at (6000,0) size 3000x3000\\n}" }. ' +
-        'Returns { ok, suggestions }; `ok:true` with an empty list means no run this tool can prove equivalent. A plan with error diagnostics is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear: nothing is offered against a broken plan. Nothing here reads files, so a plan that uses `import` does not compile (`E_IMPORT_NOT_FOUND`). The same call returns the same result.',
+        'Returns { ok, complete, suggestions }. `complete:false` means the step budget (a count of evaluation steps, never a time) ran out before every candidate was tried: `suggestions` holds those proven before it did, in source order, and they stand, but the rest were never tried, so an empty list then does not mean nothing can be rolled. With `complete:true`, `ok:true` and an empty list mean no run this tool can prove equivalent. A plan with error diagnostics is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear: nothing is offered against a broken plan. Nothing here reads files, so a plan that uses `import` does not compile (`E_IMPORT_NOT_FOUND`). The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
       // `reroll()` offers nothing on a plan with any error diagnostic: say why, as data.
       const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
-      return json({ ok: true, suggestions: reroll(source) });
+      // `rerollChecked` says whether its budget ran out; a core older than it offers only `reroll`, whose
+      // result then carries no `complete`.
+      const checked = rerollCheckedFn?.(source);
+      return json(
+        checked
+          ? { ok: true, complete: checked.complete, suggestions: checked.suggestions }
+          : { ok: true, suggestions: reroll(source) },
+      );
     }),
   );
   server.registerTool(
