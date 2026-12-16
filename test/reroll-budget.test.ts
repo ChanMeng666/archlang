@@ -198,7 +198,7 @@ describe("reroll()'s budget is charged before the work", () => {
     expect(src.length).toBeGreaterThanOrEqual(64 * 1024);
     expect(compile(src, { noCache: true }).errors).toEqual([]);
     const run = rerollWithin(src, {}, MAX_REROLL_PROOF_STEPS);
-    // Measured: one proof, 27,054,816 steps; unbounded it proves every run (88 at 16 KiB).
+    // Measured: one proof, 27,207,976 steps; unbounded it proves every run (88 at 16 KiB).
     expect(run.complete).toBe(false);
     expect(run.proofs).toBeGreaterThanOrEqual(1);
     expect(run.proofs).toBeLessThanOrEqual(2);

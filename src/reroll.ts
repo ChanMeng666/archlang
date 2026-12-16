@@ -44,7 +44,8 @@
  * therefore never proves; {@link reroll} proves every candidate it found,
  * while `rerollInRange` (used by `refactorActions`) filters candidates to those
  * touching a byte range FIRST and proves only the survivors. The ORIGINAL
- * source's own compile/describe/lint (`getBaseline`) is memoized in a single
+ * source's own compile (`getBaseline`, with the describe/lint `describedBaseline` and
+ * `analysedBaseline` add on demand) is memoized in a single
  * slot keyed by source text (+ `world`/`plugins` identity), so repeat requests
  * on an unchanged document (an editor re-asking on every selection change)
  * recompute nothing. A FAILED baseline (a parse error or any error diagnostic)
