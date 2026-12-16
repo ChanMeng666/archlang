@@ -1401,7 +1401,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af43"></a>
 
-### AF43 · 按主题查阅语言参考（AF18 的先行切片） — `todo`（排序待所有者定） · 1.5 日 · opus · 依赖无
+### AF43 · 按主题查阅语言参考（AF18 的先行切片） — `todo`（RM-D259：先于 AF18，核心车道合 #1615 之后） · 1.5 日 · opus · 依赖无
 
 **内容**　设计稿见 [design/reference-on-demand.md](design/reference-on-demand.md)。`gen:spec` 同时产出主题表；CLI `context --for <topics>`、MCP `reference` 工具与 `archlang://reference/{topic}` 按主题给规格书切片。MCP 说明与技能第 1 步改为入门版优先、按需取主题，完整规格书留作回退。`validate` 的 `next` 按错误目录的元素映射加 `see`。
 
@@ -1409,7 +1409,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af44"></a>
 
-### AF44 · MCP 工具描述与回答的字节 — `todo`（第 2、3 步动目录审核文本或回答字节，先问所有者） · 1.5 日 · opus · 依赖无
+### AF44 · MCP 工具描述与回答的字节 — `todo`（RM-D259：只批第 1 步；第 2、3 步动目录审核文本或回答字节，仍归所有者） · 1.5 日 · opus · 依赖无
 
 **内容**　1）生成两台服务器（本地与托管）每会话下发的工具描述与输入模式总字节报告，加只降不升的棘轮测试；删去描述里与 `capabilities.md` 重复的示例和互指。2）`compile` 加可选的只回诊断不回 SVG，说明里写明 `validate` 是不出图的检查。3）量 `describe`、`lint`、`validate`、`impact` 改紧凑 JSON 的节省，再决定。
 
