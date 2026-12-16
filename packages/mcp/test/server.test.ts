@@ -13,12 +13,14 @@ describe("archlang mcp server", () => {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
       [
+        "ast",
         "compile",
         "complete",
         "describe",
         "explain",
         "finish",
         "fix",
+        "fmt",
         "impact",
         "link",
         "lint",

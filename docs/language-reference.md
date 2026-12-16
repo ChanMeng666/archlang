@@ -943,6 +943,10 @@ target, applied, skipped }`, the same `wrote`/`target` names `archlang fix` uses
 There is no `--dry-run`/`--backup`: every suggestion is already proven
 byte-for-byte equivalent before it is offered, so a failed re-verify simply
 writes nothing.
+The search is bounded: proving costs about one compile of the plan per candidate,
+and on a large plan with many runs it stops once a fixed step budget is spent, offering
+the loops proven so far. In the API, `rerollChecked()` returns
+`{ suggestions, complete }`, where `complete` is `false` when it stopped early.
 See `archlang help reroll`.
 
 ## Built-in functions
@@ -2857,7 +2861,9 @@ under them. They are data for downstream readers (clear height, the 3D preview),
 same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
-which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)). The
+which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
+opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
+([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). The
 clauses:
 
 ```
@@ -5080,8 +5086,14 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
   the drawing budget; more than 10,000 lines in one plan is
   [`E_DRAWING_LIMIT`](error-codes.md#e_drawing_limit). Also via
-  `archlang compile --overlay headroom`. Default output is **byte-identical** without either,
-  so shipped SVGs stay clean.
+  `archlang compile --overlay headroom`. `["woflv"]` prints a separate **WoFlV AREAS** table at the
+  end of each storey's table row: per room the floor from 2 m, from 1 m to under 2 m and under 1 m and
+  the area WoFlV §4 counts, with the totals, as the opt-in `woflv` fact of `describe` reports them (a
+  withheld figure prints as a marker with a footnote; see
+  [analysis](analysis.md#the-printed-table)); besides the table only the page's size, its background
+  and the area-basis footer at its foot change.
+  In DXF it sits on the layer `A-AREA-WOFL`. Also via `archlang compile --overlay woflv`. Default
+  output is **byte-identical** without any of them, so shipped SVGs stay clean.
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and

@@ -12,6 +12,7 @@
 import {
   applyFixes,
   applyLetOverride,
+  astToJson,
   checkGraph,
   compile,
   completion,
@@ -71,12 +72,28 @@ import {
  */
 export const PNG_NEEDS_NEWER_CORE =
   "png needs an @chanmeng666/archlang that exports PNG_PREVIEW_WIDTH and isOptionalDepError; the installed core predates them: upgrade it";
+export const PARSE_NEEDS_NEWER_CORE =
+  "fmt and ast need an @chanmeng666/archlang that exports parse and formatChecked; the installed core predates them: upgrade it";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
 const newerCore = coreNamespace as Partial<
   Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule">
 >;
+
+/**
+ * The core's `parse` and `formatChecked` (card AF25), `undefined` on a core older than them: `fmt` and
+ * `ast` then say so as data. Typed off the export, as `strictLabel` below, so this module typechecks
+ * against an older core's types.
+ */
+type ParseFn = typeof coreNamespace extends { parse: infer F }
+  ? F
+  : (source: string) => { plan?: unknown; diagnostics: Diagnostic[] };
+type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
+  ? F
+  : (source: string) => { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
+const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
+const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
 
 /**
  * The core's `explainUnfixed` (the CLI's `fix` explanation), `undefined` on a core older than it:
@@ -146,6 +163,22 @@ function json(obj: unknown) {
 }
 
 /**
+ * {@link json} without indentation, for a payload that grows with nesting (`ast`): pretty-printing
+ * indents each line by its depth, so a source of 256 nested levels would come back a hundred times
+ * larger than its compact form. {@link withHashFields} keeps a compact payload compact.
+ */
+function jsonCompact(obj: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(obj) }] };
+}
+
+/**
+ * The most UTF-8 bytes `ast` returns for its tree (the `ast` field, compact). Past it the call is an
+ * `ok:false` `source` failure naming this cap. A count of bytes, never time; the hosted Worker
+ * re-exports it beside `SOURCE_CAP_BYTES` (`packages/mcp-worker/src/limits.ts`).
+ */
+export const AST_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
+
+/**
  * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
  * caller can tell what to change before it calls again:
  *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
@@ -170,8 +203,8 @@ export type ErrorKind = "arguments" | "source" | "environment" | "internal";
  * results carry `diagnostics` passes them (`[]` when there are none), so a failure has the shape of
  * that tool's other results.
  */
-function failed(kind: ErrorKind, fields: Record<string, unknown>) {
-  return json({ ok: false, error_kind: kind, ...fields });
+function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = false) {
+  return (compact ? jsonCompact : json)({ ok: false, error_kind: kind, ...fields });
 }
 
 /**
@@ -226,7 +259,9 @@ async function withHashFields<R extends ToolResult>(result: R, input: string): P
   const payload = JSON.parse(result.content[i]!.text!) as Record<string, unknown>;
   const fields: Record<string, string> = { source_hash: await sha256Hex(input) };
   if (typeof payload.source === "string") fields.output_hash = await sha256Hex(payload.source);
-  const text = JSON.stringify({ ...payload, ...fields }, null, 2);
+  // A compact payload (no newline: a pretty one always has them) stays compact, as `jsonCompact` wrote it.
+  const compact = !result.content[i]!.text!.includes("\n");
+  const text = JSON.stringify({ ...payload, ...fields }, null, compact ? undefined : 2);
   return { ...result, content: result.content.map((c, j) => (j === i ? { ...c, text } : c)) };
 }
 
@@ -522,7 +557,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
       ),
     accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
-    overlay: z.enum(["circulation"]).optional().describe("Draw an opt-in circulation overlay (SVG only)."),
+    overlay: z
+      .enum(["circulation", "headroom"])
+      .optional()
+      .describe(
+        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks) or `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`). The drawing shows it; `txt` and `json` do not.",
+      ),
     level: z
       .number()
       .int()
@@ -586,7 +626,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
         ...(a.accessible ? { accessible: true } : {}),
-        ...(a.overlay === "circulation" ? { overlays: ["circulation"] as const } : {}),
+        ...(a.overlay === "circulation" || a.overlay === "headroom" ? { overlays: [a.overlay] } : {}),
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);
@@ -1228,6 +1268,67 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const errors = compile(source, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
       return json({ ok: true, suggestions: reroll(source) });
+    }),
+  );
+  server.registerTool(
+    "fmt",
+    {
+      title: "Format a plan canonically",
+      annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
+      description:
+        "Return `source` in the language's one canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it), so the text compiles to the same plan. Nothing is written anywhere: take `formatted` and write it yourself. Returns the same JSON as the CLI's `fmt --json`: { ok, parsed, changed, formatted, output_hash, diagnostics? }; `changed` is false when `source` was already canonical, and `output_hash` is the SHA-256 of `formatted`. " +
+        "Use it to tidy a plan before you keep it; `repair`, `fix` and `finish` rewrite a plan's content, `fmt` only its layout. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A source with a parse error is refused, never rewritten: `ok:false`, `parsed:false`, `error_kind` "source", `formatted` is `source` unchanged and `diagnostics` holds the parse errors (the CLI exits 2). The same call returns the same result, so edit the plan before calling again.',
+      inputSchema: { source: z.string().describe("ArchLang source.") },
+    },
+    hashingGuarded(async ({ source }) => {
+      const formatChecked = formatCheckedSource;
+      if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
+      const { formatted, parsed, diagnostics } = formatChecked(source);
+      const body = {
+        parsed,
+        changed: formatted !== source,
+        formatted,
+        output_hash: await sha256Hex(formatted),
+        ...(parsed ? {} : { diagnostics: toJson(source, diagnostics) }),
+      };
+      return parsed ? json({ ok: true, ...body }) : failed("source", body);
+    }),
+  );
+  server.registerTool(
+    "ast",
+    {
+      title: "The plan's syntax tree",
+      annotations: { ...TOOL_ANNOTATIONS, title: "The plan's syntax tree" },
+      description:
+        'Parse `source` without resolving or drawing it and return its syntax tree as JSON, every node with its byte `span`. Scripting (`for`, `if`, `let`, components) appears as the statements written, unexpanded. Returns the same JSON as the CLI\'s `ast --json`: { ok, ast?, diagnostics }. The parser recovers, so `ast` is present on a source with errors too, with the errors in `diagnostics`. A tree over 4 MiB of JSON is refused (`ok:false`, `error_kind` "source", no `ast`), a limit the CLI does not have. ' +
+        "Use it to locate what a statement is and where it sits; `describe` gives the resolved plan's facts. " +
+        'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
+        'A source with parse errors is `ok:false` with `error_kind` "source". The same call returns the same result, so edit the plan before calling again.',
+      inputSchema: { source: z.string().describe("ArchLang source.") },
+    },
+    hashingGuarded(async ({ source }) => {
+      const parse = parseSource;
+      if (!parse) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
+      const { plan, diagnostics } = parse(source);
+      const fields = {
+        ...(plan ? { ast: astToJson(plan as Parameters<typeof astToJson>[0]) } : {}),
+        diagnostics: toJson(source, diagnostics),
+      };
+      // The tree is compact JSON, and its bytes are counted here: a source at the input cap can nest deep
+      // enough that its tree is far larger than itself.
+      const tree = fields.ast === undefined ? 0 : new TextEncoder().encode(JSON.stringify(fields.ast)).length;
+      if (tree > AST_RESPONSE_CAP_BYTES)
+        return failed(
+          "source",
+          {
+            error: `the syntax tree is ${tree} bytes, over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
+            diagnostics: fields.diagnostics,
+          },
+          true,
+        );
+      return errorCount(diagnostics) > 0 ? failed("source", fields, true) : jsonCompact({ ok: true, ...fields });
     }),
   );
 }

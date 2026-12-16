@@ -13,6 +13,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { JSON_PAGES_NEED_NEWER_CORE, PNG_NEEDS_NEWER_CORE } from "../src/server.js";
+import { PARSE_NEEDS_NEWER_CORE } from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
 /** One 2.25 m² room: under the default ruleset's 4 m² floor, so `lint` warns `W_ROOM_TOO_SMALL`. */
@@ -50,6 +51,8 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     PNG_PREVIEW_WIDTH: undefined,
     isOptionalDepError: undefined,
     diagnosticRule: undefined,
+    parse: undefined,
+    formatChecked: undefined,
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
@@ -98,6 +101,17 @@ describe("the shim on a core older than its release", () => {
     const out = await call(await connect(), "compile", { source: TWO_ROOMS, format: "png" });
     expect(out).toMatchObject({ ok: false, error_kind: "environment", format: "png", error: PNG_NEEDS_NEWER_CORE });
     expect(PNG_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("fmt and ast say they need a newer core, as data, and name no version", async () => {
+    const client = await connect();
+    for (const name of ["fmt", "ast"])
+      expect(await call(client, name, { source: TWO_ROOMS }), name).toMatchObject({
+        ok: false,
+        error_kind: "environment",
+        error: PARSE_NEEDS_NEWER_CORE,
+      });
+    expect(PARSE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
   });
 
   it("json refuses a multi-storey projection as data; a single storey is unaffected", async () => {

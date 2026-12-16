@@ -53,6 +53,20 @@ test.describe("shared-plan notice", () => {
     expect(problems.consoleErrors, "console errors").toEqual([]);
   });
 
+  // Card EMB.4: the page a shared link opens credits ArchLang and offers to edit THAT plan.
+  test("a shared plan's page carries the brand and opens the plan to edit", async ({ page }) => {
+    await page.goto(`/${await shareHash(CRAFTED_PLAN)}`);
+    await waitForPlan(page);
+    await expect(page.locator("header > h1")).toHaveAccessibleName("ArchLang Playground");
+    await expect(page.locator("header > h1 > a.brand-home")).toBeVisible();
+    await expect(page.locator("#makeOwn")).toBeVisible();
+    const source = page.locator("#sourceToggle");
+    await expect(source).toBeVisible();
+    await source.click();
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cm-content")).toContainText("Session expired - sign in");
+  });
+
   test("the notice dismisses, and stays dismissed for this view only", async ({ page }) => {
     await page.goto(`/${await shareHash(CRAFTED_PLAN)}`);
     await waitForPlan(page);

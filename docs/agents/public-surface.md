@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
+Totals: 705 exports (239 values, 466 types), 452 flagged (76 values).
 
 ## `src/algebra/d4.ts`
 
@@ -126,6 +126,14 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `takeoffCsv` | value | `playground`, `test` |
+
+## `src/analyze/woflv.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `WoflvFacts` | type | `src/cli`, `test` |
+| `WoflvRoom` | type | none |
+| `WoflvWithheld` | type | none |
 
 ## `src/ast.ts`
 
@@ -319,7 +327,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src`, `src/cli`, `test`, `tools` |
+| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/markdown`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src`, `src/cli`, `test`, `tools` |
 
 ## `src/datum.ts`
 
@@ -412,7 +420,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test` |
 | `formatDiagnostic` | value | `src/cli`, `test` |
-| `offsetToLineCol` | value | `playground`, `src/cli`, `test` |
+| `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
 ## `src/diff.ts`
@@ -505,7 +513,9 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `FormatResult` | type | none |
 | `format` | value | `editors`, `playground`, `test` |
+| `formatChecked` | value | `packages/mcp`, `test` |
 
 ## `src/furnish-table.ts`
 
@@ -640,6 +650,7 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
+| `parse` | value | `packages/mcp`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -884,11 +895,17 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | `NextTier` | type | none |
 | `nextDiagnostic` | value | `packages/mcp`, `src/cli`, `test` |
 
+## `src/parser.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ParseResult` | type | none |
+
 ## `src/plan-json/ast-json.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `astToJson` | value | `src/cli`, `test` |
+| `astToJson` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/plan-json/check-graph.ts`
 
@@ -994,8 +1011,10 @@ Totals: 696 exports (236 values, 460 types), 447 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RerollOptions` | type | none |
+| `RerollResult` | type | none |
 | `RerollSuggestion` | type | none |
 | `reroll` | value | `editors`, `packages/mcp`, `src/cli`, `test` |
+| `rerollChecked` | value | `test` |
 
 ## `src/sanitize.ts`
 

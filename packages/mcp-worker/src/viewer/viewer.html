@@ -30,15 +30,23 @@
         background: #fff;
         touch-action: none;
         cursor: grab;
+        -webkit-user-select: none;
+        user-select: none;
       }
       #stage:active { cursor: grabbing; }
+      #stage[data-text="on"] { cursor: text; -webkit-user-select: text; user-select: text; touch-action: auto; }
       #canvas { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
       #canvas svg { display: block; }
+      #screen-note { position: absolute; left: 8px; bottom: 8px; right: 8px; padding: 4px 8px; border-radius: 4px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); }
       .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
       .tools button {
         font: inherit; min-width: 32px; height: 28px; border: 1px solid var(--line);
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
+      .tools button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+      /* Full screen is real only when a host granted it or the browser's Fullscreen API did. */
+      #stage:fullscreen { height: 100%; border: 0; border-radius: 0; }
+      :root[data-display="fullscreen"] #stage { position: fixed; inset: 0; height: auto; border: 0; border-radius: 0; z-index: 1; }
       h2 { font-size: 13px; margin: 0 0 6px; }
       ul { margin: 0; padding-left: 18px; }
       li { margin: 2px 0; }
@@ -46,24 +54,73 @@
       .error .code { color: var(--err); }
       .warning .code { color: var(--warn); }
       pre { white-space: pre-wrap; background: var(--panel); padding: 8px; border-radius: 6px; margin: 0; }
+      #note { color: var(--muted); }
+      .source-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .source-head h2 { margin: 0; }
+      #copy {
+        font: inherit; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+        border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
+      }
+      summary { cursor: pointer; color: var(--muted); }
+      .save-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+      .save-row button {
+        font: inherit; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+        border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
+      }
+      .save-row button:disabled { cursor: default; color: var(--muted); }
+      #save-help { color: var(--muted); margin: 4px 0; }
+      #save-log { margin-top: 4px; }
+      #manual-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      #source-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <div id="status" role="status">Waiting for a compile result.</div>
+      <div id="note" role="status" hidden></div>
       <div id="stage" hidden>
         <div id="canvas"></div>
+        <div id="screen-note" role="status" hidden></div>
         <div class="tools">
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
           <button type="button" id="fit" aria-label="Fit to view">Fit</button>
+          <button type="button" id="full" aria-label="Full screen" hidden>Full screen</button>
+          <button type="button" id="text" aria-label="Select text on the drawing" aria-pressed="false">Text</button>
         </div>
       </div>
       <section id="findings" hidden>
         <h2 id="findings-title">Lint findings</h2>
         <ul id="findings-list"></ul>
       </section>
+      <section id="save" hidden>
+        <h2>Save</h2>
+        <div class="save-row" id="svg-row" hidden>
+          <button type="button" id="save-svg" aria-describedby="svg-name">Download SVG</button>
+          <span class="code" id="svg-name"></span>
+        </div>
+        <div class="save-row" id="arch-row" hidden>
+          <button type="button" id="save-arch" aria-describedby="arch-name">Download .arch original</button>
+          <span class="code" id="arch-name"></span>
+        </div>
+        <p id="save-help" hidden></p>
+        <div role="status"><ul id="save-log"></ul></div>
+        <details id="manual" hidden>
+          <summary id="manual-title"></summary>
+          <pre id="manual-text" tabindex="0"></pre>
+        </details>
+      </section>
       <pre id="fallback" hidden></pre>
+      <section id="source" hidden>
+        <div class="source-head">
+          <h2 id="source-title">This call's .arch source</h2>
+          <button type="button" id="copy">Copy as code</button>
+        </div>
+        <details id="source-more">
+          <summary>Show the text</summary>
+          <pre id="source-text"></pre>
+        </details>
+      </section>
     </main>
     <noscript>This viewer needs JavaScript. The compile result's text carries the same drawing and diagnostics.</noscript>
     <script type="module">/*VIEWER_SCRIPT*/</script>

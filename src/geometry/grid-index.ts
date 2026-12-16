@@ -310,24 +310,94 @@ export const boxesMeet = (a: GridBox, b: GridBox): boolean =>
  * full scan's answer.
  */
 export function overlapIndex(boxes: readonly (GridBox | null)[]): (q: GridBox) => number[] {
-  const sizes = boxes
-    .filter((b): b is GridBox => b !== null)
-    .map((b) => Math.max(b.maxX - b.minX, b.maxY - b.minY))
-    .filter((s) => s > 0 && Number.isFinite(s))
-    .sort((a, b) => a - b);
-  const index = new GridIndex<number>(sizes.length > 0 ? sizes[sizes.length >> 1]! : 1);
-  const all: number[] = [];
-  boxes.forEach((b, i) => {
-    if (b === null) return;
-    index.insert(b, i);
-    all.push(i);
-  });
+  const { index, all } = buildOverlapIndex(boxes);
   return (q) => {
     if (!finiteBox(q)) return [...all];
     return index
       .queryBox(q)
       .filter((i) => !finiteBox(boxes[i]!) || boxesMeet(boxes[i]!, q))
       .sort((a, b) => a - b);
+  };
+}
+
+/** The index {@link overlapIndex} reads: cell the median finite box extent, every box inserted.
+ *  `beforeInsert`, when given, is told the index's cell size once it is chosen, before any insert. */
+function buildOverlapIndex(
+  boxes: readonly (GridBox | null)[],
+  beforeInsert?: (cellSize: number) => void,
+): { index: GridIndex<number>; all: number[] } {
+  const sizes = boxes
+    .filter((b): b is GridBox => b !== null)
+    .map((b) => Math.max(b.maxX - b.minX, b.maxY - b.minY))
+    .filter((s) => s > 0 && Number.isFinite(s))
+    .sort((a, b) => a - b);
+  const index = new GridIndex<number>(sizes.length > 0 ? sizes[sizes.length >> 1]! : 1);
+  beforeInsert?.(index.cellSize);
+  const all: number[] = [];
+  boxes.forEach((b, i) => {
+    if (b === null) return;
+    index.insert(b, i);
+    all.push(i);
+  });
+  return { index, all };
+}
+
+/** Reads one cell an insert fills is paid as by {@link costedOverlapIndex}: two map lookups, and
+ *  often a bucket allocated. Measured near 160 ns a cell, against the 10 ns a read is calibrated to
+ *  (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count. */
+export const CELL_FILL_READS = 16;
+
+/**
+ * {@link overlapIndex} with its work paid for, each read told to `pay` BEFORE it is made, for a
+ * caller under a counted budget (`pay` may throw to stop it, and nothing unpaid is then read or
+ * allocated). Building: one read per box for its extent and the sort of the extents
+ * (`c·⌈log2 c⌉` comparisons), then {@link CELL_FILL_READS} for each cell of each box's
+ * {@link cellsFilled} at the chosen cell, before it is inserted. Each query: its cell range ({@link GridIndex.rangeCells}) or, on the fallback, what
+ * {@link GridIndex.forEach}'s own `pay` reports; one read per entry visited, paid a batch of
+ * `batch` ahead; the overflow list; then the matches' filter and sort. Every answer is
+ * {@link overlapIndex}'s: the same positions, ascending.
+ */
+export function costedOverlapIndex(
+  boxes: readonly (GridBox | null)[],
+  pay: (reads: number) => void,
+  batch = 16,
+): (q: GridBox) => number[] {
+  const n = boxes.length;
+  pay(n + (n > 1 ? n * Math.ceil(Math.log2(n)) : 0));
+  const { index, all } = buildOverlapIndex(boxes, (cellSize) => {
+    // One read per box to count its cells, then every cell the inserts fill.
+    pay(n);
+    let fill = 0;
+    for (const b of boxes) if (b !== null) fill += cellsFilled(b, cellSize);
+    pay(fill * CELL_FILL_READS);
+  });
+  return (q) => {
+    if (!finiteBox(q)) {
+      pay(all.length);
+      return [...all];
+    }
+    if (!index.takesFallback(q)) pay(index.rangeCells(q));
+    pay(index.overflowSize);
+    const seen = new Set<number>();
+    const found: number[] = [];
+    let paid = 0;
+    index.forEach(
+      q,
+      (i) => {
+        if (paid === 0) {
+          pay(batch);
+          paid = batch;
+        }
+        paid--;
+        if (seen.has(i)) return;
+        seen.add(i);
+        found.push(i);
+      },
+      pay,
+    );
+    const c = found.length;
+    pay(c + (c > 1 ? c * Math.ceil(Math.log2(c)) : 0));
+    return found.filter((i) => !finiteBox(boxes[i]!) || boxesMeet(boxes[i]!, q)).sort((a, b) => a - b);
   };
 }
 

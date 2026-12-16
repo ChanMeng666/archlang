@@ -6,8 +6,8 @@
  * Kept apart from the rules (`./rules/stairs.ts`): `describe()` reaches these through
  * `./clearance-facts.ts` and `./stair-step-facts.ts`, so they are on the compile path, and a bundle
  * that takes this file takes none of the stair rules' messages and hints (the playground's compiler
- * chunk is built from whole modules). It still takes `./rules/vertical.ts`, whose `sameBlock` is the
- * shaft rule's own test (`blockDiffers`, which words that rule's hint), so the two cannot disagree.
+ * chunk is built from whole modules). Its `sameBlock` is the shaft rule's own test
+ * (`./block-stair-match.ts`), so the two cannot disagree.
  * What each fact measures, and the standards it reads, is stated at the rules' file head.
  */
 
@@ -35,7 +35,7 @@ import {
 import { rectToArc } from "./clearance-measure.js";
 import { judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
-import { sameBlock } from "./rules/vertical.js";
+import { sameBlock } from "./block-stair-match.js";
 
 /** The least landing length in a building other than a dwelling: Approved Document K (2013)
  *  1.23a, "an unobstructed length a minimum of 1200mm on each landing" [V]. */

@@ -87,6 +87,7 @@ matter — run it yourself for the full object):
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
 | `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
+| `rooms[].adjacent_omitted` | `"budget"` when the room's `adjacent` was not measured: a storey's adjacency is counted against the evaluator's step budget, rooms in element order, and the rooms it did not reach report `adjacent: []` with this key. About 94 overlapping round rooms on one storey reach it; no shipped example comes near. Each storey has its own budget of 5,000,000 steps, and the top level repeats the lowest storey's lists, so a plan spends at most one budget per storey. **Present only then** |
 | `doors[].between` / `openings[].between` | the two spaces the connector joins — a room id or the literal `"exterior"`. For a connector on a wall it is the space probed one wall thickness either side of that wall's centreline, half a thickness past each face (on no floor behind an exterior wall: `"exterior"`), not which room edges the connector's centre point touches. A probe that lands on the boundary two rooms share picks the room covering more of the opening on that side. A side counts only for a room the connector's point touches, so behind a thick wall a probe that reaches a room beyond a shallow one decides nothing |
 | `doors[].straddles` / `openings[].straddles` | every room the opening covers on one side of its wall when that is more than one: a wall runs into the opening (measured just inside each jamb). Listed even when those rooms are the `between` pair. **Present only then** |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
@@ -1318,6 +1319,75 @@ that storey read `budget`, in source order.
 archlang describe attic.arch --facts headroom --json --select headroom
 ```
 
+## WoFlV — the counted floor area under a sloped ceiling
+
+`describe(src, { facts: ["woflv"] })` — `archlang describe attic.arch --facts woflv --json` — adds
+`woflv`: per storey (the top level is the lowest storey's, each `levels[]` entry its own), every room
+in source order with the floor under each clear-height band, as `headroom` measures it, and the area
+the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2): the floor from 2 m in full, from
+1 m to under 2 m half, under 1 m none. Opt-in like `headroom`, and the same measurement, so the two
+never disagree; without it every other byte of the summary is unchanged.
+
+A counted area is given only for an ordinary room whose floor is fully measured and has nothing on it
+that WoFlV §3 may deduct first. Otherwise the room keeps its bands and its counted area is withheld,
+never guessed, with the reason in `withheld` and what it rests on in `withheld_by`:
+
+| `withheld` | When | `withheld_by` |
+|-----|-------|-------|
+| `coverage` | the room is not measured, or some of its floor has no lining over it (where `headroom` prints `uncovered_m2`) | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
+| `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
+| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing | their ids |
+
+`totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
+total a missing room would change is absent (the band totals when a room has no bands, the counted
+total when a room's counted area is withheld), and `withheld_rooms` then names those rooms. Where
+rooms of the storey overlap (as `W_ROOM_OVERLAP` finds them) their floor would be counted twice, so
+every total is absent and `overlapping_rooms` names them; each room keeps its own figures. Whenever a
+total is absent, `totals_withheld` says why: `overlap`, `rooms`, or `budget` when the step budget
+stopped the overlap test before it named every overlapping room (no partial list is given). On the
+6 m × 4 m test room of the sloped-ceiling design (45° from a 0.50 m kneewall) the bands are 12, 8 and
+4 m² and the counted area 16 m²; raising the lining 0.50 m gives 16, 8, 0 and 20 m².
+
+| Key | Holds |
+|-----|-------|
+| `profile` | `"WoFlV §4"` |
+| `rooms[]` | `id`; `bands` (`from_2_m2`, `from_1_to_2_m2`, `under_1_m2`) unless the room is not measured; `counted_m2`, or `withheld` and `withheld_by` |
+| `totals` | `from_2_m2`, `from_1_to_2_m2`, `under_1_m2` and `counted_m2`, each present only when every room it sums has its figure |
+| `withheld_rooms` | the rooms a total leaves out, present only when a total is absent for them |
+| `overlapping_rooms` | the rooms whose floors overlap, present only when some do and every one is named; every total is then absent |
+| `totals_withheld` | why a total is absent, present exactly when one is: `overlap`, `rooms` or `budget` |
+
+The overlap test and the deduction scan are counted on the step meter before they run, one meter per
+storey; past the budget every later room of the storey is withheld as `coverage` with `budget`. Without
+`--json`, `describe --facts woflv` prints the lowest storey's rooms a line each and its totals.
+
+```bash
+archlang describe attic.arch --facts woflv --json --select woflv
+```
+
+### The printed table
+
+`compile(src, { overlays: ["woflv"] })` — `archlang compile attic.arch --overlay woflv` — prints these
+figures on each storey's page as a separate table, **WoFlV AREAS (m²)**, at the end of the table row:
+a row per room (named as the ROOM SCHEDULE names it), the columns **NAME**, **FROM 2 m**, **1–2 m**,
+**UNDER 1 m** and **COUNTED (WoFlV)**, and the storey's **TOTAL**; NAME, TOTAL and the decimal mark are
+the plan's `sheet text` words. It prints the `woflv` fact and computes nothing of its own: a figure the
+fact withholds prints as a marker, `(u)` use, `(d)` deduction, `(c)` coverage, `(b)` the step budget,
+and in the TOTAL row `(o)` overlap, `(b)` budget or `(t)` a withheld room, and a footnote line under the
+table says what each marker it uses means. A storey prints the table when a lining reaches one of its
+rooms, a room the measurement leaves out (a round room, `(c)`) included; a storey with no lining over
+any room prints none.
+
+The table stands a table gap after the last table of the row (after the ROOM SCHEDULE, the LEGEND, the
+NOTES…) at the row's top, or, on a page with no table, where the row would stand, and moves down clear
+of anything already there (a label pinned below the building). With it on, only the table, the page's
+size, its background and the area-basis footer at the page's foot change (owner ruling RM-D251); the
+ROOM SCHEDULE, every other table and everything else is byte-identical. A table that would reach past
+the model range (±33,554,432 mm, the bound of `E_OUT_OF_RANGE`) is not drawn. In DXF it sits on the layer `A-AREA-WOFL`, its
+entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
+as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
+output is byte-identical.
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
@@ -1449,7 +1519,12 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it; two rooms that are each kitchen, dining or living are an
-open-plan pair and are exempt. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
+open-plan pair and are exempt. The pairs are compared in source order under a count of the
+storey's own (the evaluator's 5,000,000 steps); past it, which only hundreds of rooms that overlap
+one another reach, the warnings already found stand and the pairs left are not judged: the
+coverage report records `enclosure-budget` with the cap `room-pairs`. The count is per storey, so
+a plan's total grows with its storeys: ten storeys of 600 overlapping rooms each spend ten
+budgets, about 10 s of `lint()`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void` or a stair
 also counts as cover), or, whatever the share, when one connected piece of the empty floor holds
 a circle 600 mm across and 0.5 m² of floor, so a person could stand in it (a bay beyond a room's

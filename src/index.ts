@@ -36,7 +36,8 @@ import { clearCompileCache } from "./compile-memo.js";
 import { clearNetAreaMemo } from "./analyze/net-area-memo.js";
 import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
-import { clearParseCache } from "./parser.js";
+import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
+import type { Registry } from "./registry.js";
 import { clearResolveCache } from "./ir.js";
 import { clearSceneMemo } from "./scene-memo.js";
 import { resetRerollCache } from "./reroll.js";
@@ -126,13 +127,32 @@ export {
   VERTICAL_DIRS,
   relAlignCounterpart,
 } from "./ast.js";
-// Source formatter: pure text→text, comment-preserving, idempotent.
-export { format } from "./format.js";
+// Source formatter: pure text→text, comment-preserving, idempotent. `formatChecked` also says
+// whether it refused a source that does not parse, with the parse diagnostics.
+export { format, formatChecked } from "./format.js";
+export type { FormatResult } from "./format.js";
 // `reroll`: detect ≥3 consecutive statements in arithmetic progression and offer
 // a proven-equivalent `for` loop (twin-compiled and byte-checked before it is
-// offered; ADR 0005 — never rewritten silently).
-export { reroll } from "./reroll.js";
-export type { RerollOptions, RerollSuggestion } from "./reroll.js";
+// offered; ADR 0005 — never rewritten silently). Bounded by a work budget;
+// `rerollChecked` also says whether it ran out.
+export { reroll, rerollChecked } from "./reroll.js";
+export type { RerollOptions, RerollResult, RerollSuggestion } from "./reroll.js";
+export type { ParseResult } from "./parser.js";
+
+/**
+ * Parse ArchLang source into its syntax tree, without linking imports or resolving anything.
+ * Returns `{ plan, diagnostics }`: `plan` is the parsed `PlanNode` (with an error, what the parser
+ * recovered around it) and `diagnostics` every lex and parse diagnostic, errors included; errors
+ * in the source come back as diagnostics, never thrown. `registry` adds plugin element keywords, as
+ * `createRegistry(plugins)` builds it (default: the built-in elements).
+ *
+ * Each call parses afresh and returns a tree and diagnostics no one else holds, so a caller may
+ * keep or change them: the tree `compile()` parses is memoised and shared between stages, and
+ * this never returns it nor enters its memo.
+ */
+export function parse(source: string, registry?: Registry): ParseResult {
+  return parseUnmemoised(source, registry);
+}
 // Vertical circulation: the shared semantics of `stair`/`elevator`/`escalator` —
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
@@ -295,6 +315,9 @@ export type {
   HeadroomLine,
   HeadroomOmitted,
   HeadroomRoom,
+  WoflvFacts,
+  WoflvRoom,
+  WoflvWithheld,
 } from "./describe.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),

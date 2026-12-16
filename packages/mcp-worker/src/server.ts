@@ -69,7 +69,7 @@ export function readMe(origin: string): string {
     `- \`compile\` draws format ${HOSTED_FORMATS} here; this server has no image renderer, so for an image use the URL below.`,
     `- An image URL for a plan: call \`link\`, take the text after \`#z=\` in its \`embed\` URL, and GET ${origin}/svg/<that text>. It answers \`image/svg+xml\`, the same bytes \`compile\` returns, fresh for five minutes: when the compiler changes, the drawing at that URL follows it. Its \`Content-Location\` names the pinned copy, \`/v/<render version>/svg/<payload>\`, which keeps the same bytes and may be cached until the next release of this server; after that it redirects to the unpinned URL. Unlike a playground link, whose plan stays in the \`#\` fragment and never reaches a server, an /svg/ URL sends the plan to this server in its path.`,
     `- A plan checked without MCP: POST it to ${origin}/check, as \`{ "source": "...", "profile": "..." }\` with \`content-type: application/json\` or as the plain body (\`?profile=\` and \`?strict=1\` in the query). It answers the same JSON as the command-line tool's lint report for that plan, with the same caps, and ${CHECK_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s per address. Imports are not read (each is \`E_IMPORT_NOT_FOUND\`).`,
-    `- Hosts that support MCP Apps show \`compile\` results in a viewer (pan and zoom, plus the lint findings); every other host gets the same result as text.`,
+    `- Hosts that support MCP Apps show \`compile\` results in a viewer: the drawing with pan, zoom and Fit (and a Full screen button where the host offers fullscreen, or a top-level page the browser's Fullscreen API), its diagnostics, and, when the result's \`source_hash\` confirms it is that call's \`source\`, the lint findings and Copy as code and Download .arch original buttons for that source; the drawing also has a Download SVG button, where the host or page can save a file, and otherwise its text is shown to save by hand. Every other host gets the same result as text.`,
     "- The server keeps no source and no request body, and logs neither. It stores only the rendered SVG of each /svg/ URL, in Cloudflare's edge cache. Each MCP call is counted by its method and tool name, and each /check by its profile name, from fixed lists; a `compile`, `describe`, `lint` or `validate` call is also counted by its outcome (ok, error or refused) and the catalogued diagnostic codes its result raised (at most 20, such as `E_PARSE`), never a message, position, label or id. Nothing else is recorded.",
   ].join("\n");
 }
@@ -96,7 +96,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
       mimeType: RESOURCE_MIME_TYPE,
       title: "ArchLang plan viewer",
       description:
-        "Shows a `compile` result: the drawing with pan and zoom, and the plan's lint findings. Text-only hosts read the same result as JSON.",
+        "Shows a `compile` result: the drawing with pan, zoom and Fit (full screen where the host or browser grants it), and its diagnostics; when the result's `source_hash` confirms the call's `source`, also the lint findings, Copy as code and Download .arch original; the drawing downloads as SVG. Text-only hosts read the same result as JSON.",
     },
     async () => ({
       contents: [
@@ -104,7 +104,9 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
           uri: VIEWER_URI,
           mimeType: RESOURCE_MIME_TYPE,
           text: assets.viewerHtml,
-          _meta: { ui: { prefersBorder: true } },
+          // Asks the host for the Permission Policy `clipboard-write` (MCP Apps `McpUiResourcePermissions`),
+          // for the viewer's "Copy as code"; a host may refuse it, and the viewer then selects the text instead.
+          _meta: { ui: { prefersBorder: true, permissions: { clipboardWrite: {} } } },
         },
       ],
     }),

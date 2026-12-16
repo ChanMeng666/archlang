@@ -21,16 +21,8 @@ import {
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
-import {
-  doorLeaves,
-  doorSwing,
-  sectorIntersectsRect,
-  swingsCollide,
-  swingsCollideAsIndependent,
-  type DoorLike,
-  type DoorSwing,
-  wallFaceProbes,
-} from "../../geometry.js";
+import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
+import { sectorIntersectsRect, swingsCollide, swingsCollideAsIndependent } from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
 import type { RDoor } from "../../ir.js";

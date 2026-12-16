@@ -120,7 +120,11 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   container bookkeeping may move (DXF handles, `$HANDSEED`, table counts; PDF font subset, glyph ids,
   `/W`, ToUnicode, offsets), kept small: its DXF handles follow every other, its PDF operators come
   last. RM-D242: on, a room the measurement leaves out warns (`W_HEADROOM_NOT_DRAWN`). Held by
-  `test/headroom-drawing.test.ts`.
+  `test/headroom-drawing.test.ts`. The schedule cells are a separate WoFlV table, `overlays: ["woflv"]`,
+  at the end of the table row (RM-D250, coordinator, delegated by the owner). RM-D251 (owner): with it
+  on only that table, the page size (viewBox/width/height), the background rect and the page-anchored
+  area-basis footer may change; everything else stays byte-identical, and off everything is. RM-D241's
+  bookkeeping applies as for the headroom lines. Held by `test/woflv-table.test.ts`.
 - **Generators**: derive templates from `KEYWORDS`/`RULES`/`buildManifest()`, and give each generator a
   guard that fails when a source-of-truth entry has no rendering.
 - **The byte-identity law's proof** is a SHA-256 sweep whose payload is SVG + `describe()` + `lint()`

@@ -158,7 +158,12 @@ describe("hosted MCP over Streamable HTTP", () => {
     // Exact, not a subset: dropping the MIME type or the `_meta` a host reads must fail here.
     const contents = (await rpc("resources/read", { uri: VIEWER_URI })).contents;
     expect(contents).toStrictEqual([
-      { uri: VIEWER_URI, mimeType: "text/html;profile=mcp-app", text: VIEWER, _meta: { ui: { prefersBorder: true } } },
+      {
+        uri: VIEWER_URI,
+        mimeType: "text/html;profile=mcp-app",
+        text: VIEWER,
+        _meta: { ui: { prefersBorder: true, permissions: { clipboardWrite: {} } } },
+      },
     ]);
   });
 
@@ -329,6 +334,8 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
       "link",
       "impact",
       "reroll",
+      "fmt",
+      "ast",
     ]) {
       const out = toolText(await rpc("tools/call", { name, arguments: { source: over } }));
       expect(out.diagnostics[0].code, name).toBe("E_INPUT_TOO_LARGE");

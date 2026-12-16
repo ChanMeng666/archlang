@@ -99,6 +99,8 @@ interface ActionsCtx {
     /** Share → Export: Copy SVG and Copy PNG (the drawing on screen, export-clean). */
     copySvgBtn: HTMLElement | null;
     copyPngBtn: HTMLElement | null;
+    /** Share → Export → Image to share: a PNG with an optional credit line, previewed first (card EMB.4). */
+    imageBtn: HTMLElement | null;
     /** Share → Export → Download: one button per format, named in `data-download`. */
     downloadBtns: HTMLElement[];
   };
@@ -310,6 +312,20 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       countEvent({ e: "export", fmt: "png-copy" });
     } catch {
       flash(COPY_FAILED.drawing);
+    }
+  });
+
+  // Image to share (Share → Export): the drawing as a PNG with a credit line the user sees and can
+  // turn off before saving. Its own chunk, loaded on the press (social-png.ts).
+  els.imageBtn?.addEventListener("click", async () => {
+    closeMenu(els.shareMenu);
+    const svg = getCleanSvg();
+    if (!svg) return;
+    try {
+      const { openImageDialog } = await import("./social-png.js");
+      await openImageDialog({ svg, level: getLevel(), returnTo: els.shareMenu?.querySelector("summary") ?? null });
+    } catch (err) {
+      onExportError("png", err);
     }
   });
 

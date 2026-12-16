@@ -1,0 +1,12 @@
+{
+  // `npm run build`: dist/*.js and their declarations, from src/ only.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": []
+  },
+  "include": ["src"]
+}

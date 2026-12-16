@@ -55,6 +55,7 @@
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
+import { wallClauseAt } from "../attach.js";
 import type { ExprPoint, Point, RoofNode, RoofSlope } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -526,7 +527,7 @@ export const roof: ElementDef = {
     ctx.eatKeyword("overhang");
     const overhang = ctx.parseExpr();
     const node: RoofNode = { kind: "roof", id: "", overhang, line: kw.line };
-    if (ctx.isKeyword("wall")) {
+    if (wallClauseAt(ctx)) {
       ctx.next();
       node.wall = ctx.eatIdent().value;
     }

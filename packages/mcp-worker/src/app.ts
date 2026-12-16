@@ -142,6 +142,8 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "link",
   "impact",
   "reroll",
+  "fmt",
+  "ast",
   "read_me",
 ]);
 

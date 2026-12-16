@@ -261,7 +261,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce", // net room stamps and basis note (was 8fe64d76); RM-D228, RM9.124 (4) B (was 9d5cc323): the example declares `paper A4 landscape`
-    "a4d1f8cfdcd0359359c58b9cb3846426b9c25641c5c1d06d20e6ea3753de4e1c", // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape`
+    "b48f5d07618729f9aac460ad79a1716fe4aa31a84344c515dc103025173c3946", // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape` (was a4d1f8cf): the example's comment lines cut
     "examples/parametric.arch",
   ],
   [
@@ -775,6 +775,73 @@ suite("clause order: a word that begins a statement stays one", () => {
         expect(parseErrors(src), `${opening} / ${wall}`).toEqual([]);
         const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
         expect(node.wall).toBeUndefined();
+      }
+    }
+  });
+
+  // RM9.142: an opening whose last clause is `width` has `wall` next in the old order, and the old
+  // reading took a `wall` statement after it, on that line or the next, as that clause
+  // (`E_PARSE … found "="`, or `Unknown statement "thickness"`).
+  const LAST_WIDTH: [string, string][] = [
+    ["door", "door at (2000,0) width 900"],
+    ["window", "window at (2000,0) width 1200"],
+    ["opening", "opening at (2000,0) width 900"],
+  ];
+  const WALL_STATEMENTS = [
+    "wall id=stub partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition id=stub thickness 100 { (2000,0) (2000,4000) }",
+  ];
+
+  it("a `wall` statement after an opening ending in `width` stays a wall, on its line or the next (RM9.142)", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      for (const wall of WALL_STATEMENTS) {
+        for (const sep of ["\n  ", " "]) {
+          const src = plan(`${opening}${sep}${wall}`);
+          const what = `${opening}${JSON.stringify(sep)}${wall}`;
+          expect(kinds(src).slice(-2), what).toEqual([kind, "wall"]);
+          expect(parseErrors(src), what).toEqual([]);
+          const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+          expect(node.wall, what).toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it("a component named `thickness` called after a `wall <id>` clause now reads as a `wall` statement (RM9.142)", () => {
+    // The one reading that changed for a source that parsed before: `wall w1 [id=q] thickness(2)` was
+    // the clause, then (an assignment and) a call, on any line. It is a `wall` statement's shape, so it
+    // is now a wall statement, here one with no body (main: the opening, `wall` set, then the call).
+    for (const [kind, opening] of LAST_WIDTH) {
+      for (const sep of [" ", "\n    "]) {
+        for (const tail of [" thickness(2)", "\n  thickness(2)", " id=q thickness(2)"]) {
+          const src = plan(`component thickness(n) { }\n  ${opening}${sep}wall exterior${tail}`);
+          const what = `${opening}${JSON.stringify(sep + tail)}`;
+          expect(kinds(src).slice(-2), what).toEqual([kind, "error"]);
+          expect(parseErrors(src), what).toEqual(['E_PARSE: Expected lcurly but found "}"']);
+          const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+          expect(node.wall, what).toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it("a `wall` with no name after an opening ending in `width` still reads as the clause, and fails there", () => {
+    // Not a `wall` statement's shape, so the reading (and the error, half-typed in an editor) is the old one.
+    for (const [, opening] of LAST_WIDTH) {
+      const err = parse(plan(`${opening} wall`)).diagnostics.find((d) => d.code === "E_PARSE");
+      expect(err?.expected, opening).toEqual(["<name>"]);
+    }
+  });
+
+  it("the `wall` clause on the opening's own line, or wrapped onto a line of its own, is still the clause", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      for (const sep of [" ", "\n    "]) {
+        const src = plan(`${opening}${sep}wall exterior\n  ${WALL_STATEMENTS[0]}`);
+        expect(kinds(src).slice(-2), JSON.stringify(sep) + opening).toEqual([kind, "wall"]);
+        expect(parseErrors(src), JSON.stringify(sep) + opening).toEqual([]);
+        const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+        expect(node.wall, JSON.stringify(sep) + opening).toBe("exterior");
       }
     }
   });

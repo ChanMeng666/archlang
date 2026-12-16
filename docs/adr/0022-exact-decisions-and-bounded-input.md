@@ -58,7 +58,7 @@ one, not by sampling and not by a tolerance chosen after the fact.
   (`arcRadiusCompare`, `src/geometry/arc.ts`). An exact tie is built as the exact semicircle.
   The `E_ARC_RADIUS` fix is solved for the endpoint as printed, so applying it always clears.
   Pinned by `test/arc-radius-exact.test.ts`.
-- **Door swings**: `swingsCollide` (`src/geometry.ts`) decides with the separating-axis test over
+- **Door swings**: `swingsCollide` (`src/geometry/swing-overlap.ts`) decides with the separating-axis test over
   the two sectors' finite candidate set (`sectorsObstruct`): a separating gap is clear, contact
   is measured only between collinear faces, and nothing is sampled. On axis-aligned whole-mm
   geometry the test is exact; on an oblique wall it reads within `VERTEX_EPS`, the vertex

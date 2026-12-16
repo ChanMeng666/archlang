@@ -15,7 +15,7 @@ import {
   type RoomSchedule,
   type ZoneRef,
 } from "./sheet-tables.js";
-import { parse, type ParseOutcome } from "./parser.js";
+import { parse, type ParseResult } from "./parser.js";
 import { link } from "./import.js";
 import { checkRoomOverlaps, resolveAll } from "./ir.js";
 import { withStepMeter } from "./expr.js";
@@ -190,7 +190,7 @@ export function resolvePlan(
 /** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
 export function resolveParsed(
   source: string,
-  { plan, diagnostics: parseDiags }: ParseOutcome,
+  { plan, diagnostics: parseDiags }: ParseResult,
   registry: Registry,
   world: World,
   resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,

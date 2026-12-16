@@ -37,6 +37,8 @@
  * closed face at all, a column ring or a closed WC box beside the room, a shell left open at its
  * door) gives it no shell to be outside of, and the rule refuses rather than guesses (ADR 0005).
  * Both face rules are silent on a storey past the face bounds (`src/analyze/wall-faces.ts`).
+ * `W_BOUNDARY_NO_WALL` compares its pairs under a step meter of the storey's own (`chargeSteps`,
+ * `MAX_EVAL_STEPS`), charged before each piece of work; past it the pairs left are not judged.
  *
  * Messages name rooms by label and walls by kind; element ids are in the hints only. No rule
  * offers a machine fix: a wall, a room edge or a surface is a design decision.
@@ -76,7 +78,8 @@ import {
   wallFaces,
 } from "../../analyze/wall-faces.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { MAX_EVAL_STEPS } from "../../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { noteAnalysisSteps } from "../../analysis-steps.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
@@ -89,8 +92,8 @@ import {
 import { arcContainsRay, arcSteps, distPointToArc } from "../../geometry/arc.js";
 import { type EdgeLoop, edgeMid, edgeTangentAt, loopsContain, loopWinding, SNAP_MM } from "../../geometry/band.js";
 import { roomEdges } from "../../geometry/room-ring.js";
-import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
-import { collinearOverlapLength, rectRing } from "../../geometry/polygon.js";
+import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
+import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
@@ -253,6 +256,9 @@ export const RUN_BOX_PAD_MM = 1;
 
 /** {@link RunCandidates} for one storey; `pad` is {@link RUN_BOX_PAD_MM} in the rule. */
 export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): RunCandidates {
+  // The storey's wall segments, connectors, open runs and furniture, each read once below; each
+  // index's build and every query are charged by the index itself (`costedOverlapIndex`).
+  chargeBoundaryReads(ctx.wallSegs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length);
   const straight = ctx.wallSegs.filter((s) => !s.arc);
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
@@ -279,8 +285,8 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       Math.abs(c.width) / 2 + (c.host?.thickness ?? 0) / 2 + WALL_BODY_SLACK_MM + pad,
     ),
   );
-  const segsNear = overlapIndex(segBoxes);
-  const linksNear = overlapIndex(linkBoxes);
+  const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads);
+  const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads);
   return {
     straight,
     links,
@@ -338,6 +344,8 @@ export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
       const lo = Math.max(0, Math.min(t1, t2));
       const hi = Math.min(la, Math.max(t1, t2));
       if (hi - lo <= EPS) continue;
+      // Up to four floor probes, each a read of both rings (`pointInRoomBox`).
+      chargeBoundaryReads(4 * (ringA.length + ringB.length));
       const at = (t: number): Point => ({ x: a1.x + e.x * t + (en.x * off) / 2, y: a1.y + e.y * t + (en.y * off) / 2 });
       const mid = at((lo + hi) / 2);
       const d = Math.abs(off) / 2 + RUN_PROBE_MM;
@@ -357,6 +365,7 @@ export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
     }
   }
   // Merge pieces on one line that meet or overlap, in a deterministic order.
+  chargeBoundaryReads(sortReads(pieces.length) + pieces.length);
   pieces.sort((x, y) => x.u.x - y.u.x || x.u.y - y.u.y || x.c - y.c || x.s0 - y.s0);
   const out: SharedRun[] = [];
   let cur: (typeof pieces)[number] | null = null;
@@ -411,6 +420,16 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const straight = hit.segs.map((i) => near.straight[i]!);
   const links = hit.links.map((i) => near.links[i]!);
   ctx.work.boundaryRunTests += straight.length + links.length + near.counters.length;
+  // Each element read against the run, charged before it is read (the index queries that found
+  // the walls and connectors charged themselves): a wall's crossing test builds and clips its
+  // body, and every closing counter on the storey is read, wherever it stands.
+  // The stretches covered (at most two a wall and one a connector) are then sorted.
+  chargeBoundaryReads(
+    BOUNDARY_SEGMENT_READS * straight.length +
+      BOUNDARY_LINK_READS * links.length +
+      BOUNDARY_COUNTER_READS * near.counters.length +
+      sortReads(2 * straight.length + links.length),
+  );
   const covered = edgeWallCover(p, q, straight, ctx.rules.tolMm, { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM });
   // A wall CROSSING the run (not parallel to it) stands on it where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
@@ -474,6 +493,30 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   return out;
 }
 
+/**
+ * Reads each pair of ring edges `sharedRuns` compares is charged, at {@link RING_READS_PER_STEP}
+ * reads a step (the 140 ns a step is calibrated to, `src/geometry/polygon.ts`). A count.
+ */
+export const BOUNDARY_EDGE_PAIR_READS = 28;
+/** Reads each pair of rooms `sharedRuns` is asked about is charged besides its edge pairs. */
+const BOUNDARY_PAIR_READS = 140;
+/** Reads each element measured against a shared run is charged (`openStretches`): a straight wall
+ *  segment (its body built, tested and clipped to the gap), a door, opening or open run, and a
+ *  closing counter. Counts. */
+const BOUNDARY_SEGMENT_READS = 80;
+const BOUNDARY_LINK_READS = 8;
+const BOUNDARY_COUNTER_READS = 12;
+/** Reads one `W_BOUNDARY_NO_WALL` warning's words are charged: its names, lengths and quoted wall. */
+const BOUNDARY_FINDING_READS = 200;
+
+/** Charge `reads` reads at {@link RING_READS_PER_STEP} to a step, before the work they pay for. */
+const chargeBoundaryReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+/** The reads sorting `c` items is charged: half a read for each of a merge sort's `c·⌈log2 c⌉`
+ *  comparisons, as room adjacency charges its candidates' sort (`src/describe/adjacency.ts`). */
+const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
+/** The edges of the ring `sharedRuns` reads for a room. */
+const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
+
 /** Could two room boxes share an edge within `tol`? A filter only: the shapes decide. */
 const boxesNear = (a: RoomBox, b: RoomBox, tol: number): boolean =>
   a.x <= b.x + b.w + tol && b.x <= a.x + a.w + tol && a.y <= b.y + b.h + tol && b.y <= a.y + a.h + tol;
@@ -509,80 +552,110 @@ export const boundaryNoWall: LintRule = {
   stage: "walls",
   codes: ["W_BOUNDARY_NO_WALL"],
   check(ctx: LintContext): Diagnostic[] {
+    // Under a step meter of the storey's own (lint runs after the resolution, where the meter is
+    // off), charged before each piece of work. Past it the pairs not yet compared are not judged:
+    // the warnings already found stand, and the coverage report says the rest were skipped.
     const out: Diagnostic[] = [];
-    const max = ctx.rules.maxBoundaryGapMm;
-    const tol = ctx.rules.tolMm;
-    const rooms = ctx.rooms;
-    const thinnest = ctx.ir.walls.reduce(
-      (t, w) => (w.category === "partition" ? Math.min(t, w.thickness) : t),
-      Number.POSITIVE_INFINITY,
-    );
-    // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
-    const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
-    const openPlan: Array<boolean | undefined> = [];
-    const isOpenPlan = (i: number): boolean => (openPlan[i] ??= [...roomUses(rooms[i]!)].some((x) => OPEN_PLAN.has(x)));
-    let near: RunCandidates | null = null;
-    for (let j = 0; j < rooms.length; j++) {
-      const b = rooms[j]!;
-      if (b.circle) continue;
-      for (let i = 0; i < j; i++) {
-        const a = rooms[i]!;
-        if (a.circle) continue;
-        if (!boxesNear(rects[i]!, rects[j]!, tol)) continue;
-        if (isOpenPlan(i) && isOpenPlan(j)) continue;
-        near ??= runCandidates(ctx);
-        // A run along an arc edge's tessellation (card ARC2) is a chord, which no wall backs: the
-        // curve is a curved boundary, judged as a circle room's is (not at all), and only the
-        // ring's straight edges share a run.
-        const runs =
-          a.edges || b.edges
-            ? sharedRuns(ctx, a, b).filter((run) => !onArcEdge(run, a, b, tol))
-            : sharedRuns(ctx, a, b);
-        const stretches = runs.flatMap((run) => openStretches(ctx, run, near!));
-        if (stretches.length === 0) continue;
-        const worst = stretches.reduce((w, s) => (s.hi - s.lo > w.hi - w.lo ? s : w));
-        const gapLen = worst.hi - worst.lo;
-        if (gapLen <= max + EPS) continue;
-        const { run } = worst;
-        const u = { x: (run.q.x - run.p.x) / run.len, y: (run.q.y - run.p.y) / run.len };
-        // The open stretch's two ends, west/north end first, so the quoted wall reads the way
-        // a person writes one whatever direction the room's ring runs.
-        const ends = [worst.lo, worst.hi]
-          .map((s) => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s }))
-          .sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y);
-        const g0 = ends[0]!;
-        const g1 = ends[1]!;
-        const na = ctx.nameOf(a);
-        const nb = ctx.nameOf(b);
-        const reason = (it: string): string =>
-          worst.connector
-            ? `A door or opening on the run joins them, but through ${it} they are one space, so privacy and enclosure are read as if it were walled.`
-            : `Through ${it} they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.`;
-        const message =
-          worst.bare && Math.abs(gapLen - run.len) <= EPS
-            ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than a ${mm(max)} mm doorway. ${reason("that boundary")}`
-            : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than a ${mm(max)} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
-        const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
-        const stmt = `wall partition thickness ${mm(thick)} { (${mm(g0.x)},${mm(g0.y)}) (${mm(g1.x)},${mm(g1.y)}) }`;
-        out.push(
-          cite(ctx.rules, "maxBoundaryGapMm", {
-            severity: "warning",
-            code: "W_BOUNDARY_NO_WALL",
-            ...ctx.at(b),
-            message,
-            hints: [
-              `Draw the missing partition, e.g. \`${stmt}\`, and put a \`door\` in it if the two rooms should connect.`,
-              `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
-              `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
-              `The rooms are "${a.id}" and "${b.id}".`,
-            ],
-          }),
-        );
-      }
-    }
+    const run = withStepMeter(0, () => boundaryNoWallPairs(ctx, out));
+    // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
+    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+    if ("signal" in run) ctx.skip("enclosure-budget", undefined, "room-pairs");
     return out;
   },
 };
+
+/** {@link boundaryNoWall}'s pairs, each warning pushed onto `out` as it is found, so a step-limit
+ *  crossing (the meter's `StepLimitSignal`, thrown through) leaves every finished pair's. Outside
+ *  a meter it charges nothing and compares every pair.
+ *
+ *  @internal Exported for `test/analysis-meter-byte-identity.test.ts`. */
+export function boundaryNoWallPairs(ctx: LintContext, out: Diagnostic[]): void {
+  const max = ctx.rules.maxBoundaryGapMm;
+  const tol = ctx.rules.tolMm;
+  const rooms = ctx.rooms;
+  const thinnest = ctx.ir.walls.reduce(
+    (t, w) => (w.category === "partition" ? Math.min(t, w.thickness) : t),
+    Number.POSITIVE_INFINITY,
+  );
+  // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
+  const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
+  const openPlan: Array<boolean | undefined> = [];
+  const isOpenPlan = (i: number): boolean => (openPlan[i] ??= [...roomUses(rooms[i]!)].some((x) => OPEN_PLAN.has(x)));
+  let near: RunCandidates | null = null;
+  // The rooms this rule has named in a warning (the namer memoises each room's words).
+  const named = new Set<number>();
+  for (let j = 0; j < rooms.length; j++) {
+    const b = rooms[j]!;
+    if (b.circle) continue;
+    // The box test of every earlier room.
+    chargeBoundaryReads(j);
+    for (let i = 0; i < j; i++) {
+      const a = rooms[i]!;
+      if (a.circle) continue;
+      if (!boxesNear(rects[i]!, rects[j]!, tol)) continue;
+      if (isOpenPlan(i) && isOpenPlan(j)) continue;
+      // `sharedRuns` compares every edge of one ring with every edge of the other.
+      chargeBoundaryReads(
+        BOUNDARY_PAIR_READS + ringLength(rects[i]!) * ringLength(rects[j]!) * BOUNDARY_EDGE_PAIR_READS,
+      );
+      near ??= runCandidates(ctx);
+      // A run along an arc edge's tessellation (card ARC2) is a chord, which no wall backs: the
+      // curve is a curved boundary, judged as a circle room's is (not at all), and only the
+      // ring's straight edges share a run.
+      const runs =
+        a.edges || b.edges ? sharedRuns(ctx, a, b).filter((run) => !onArcEdge(run, a, b, tol)) : sharedRuns(ctx, a, b);
+      const stretches = runs.flatMap((run) => openStretches(ctx, run, near!));
+      if (stretches.length === 0) continue;
+      const worst = stretches.reduce((w, s) => (s.hi - s.lo > w.hi - w.lo ? s : w));
+      const gapLen = worst.hi - worst.lo;
+      if (gapLen <= max + EPS) continue;
+      // The warning's words, its names and its quoted wall; naming a room the first time reads
+      // every room of the storey that could answer to the same words, and sorts them.
+      let naming = 0;
+      for (const k of [i, j]) {
+        if (named.has(k)) continue;
+        named.add(k);
+        naming += rooms.length + sortReads(rooms.length);
+      }
+      chargeBoundaryReads(BOUNDARY_FINDING_READS + naming);
+      const { run } = worst;
+      const u = { x: (run.q.x - run.p.x) / run.len, y: (run.q.y - run.p.y) / run.len };
+      // The open stretch's two ends, west/north end first, so the quoted wall reads the way
+      // a person writes one whatever direction the room's ring runs.
+      const ends = [worst.lo, worst.hi]
+        .map((s) => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s }))
+        .sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y);
+      const g0 = ends[0]!;
+      const g1 = ends[1]!;
+      const na = ctx.nameOf(a);
+      const nb = ctx.nameOf(b);
+      const reason = (it: string): string =>
+        worst.connector
+          ? `A door or opening on the run joins them, but through ${it} they are one space, so privacy and enclosure are read as if it were walled.`
+          : `Through ${it} they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.`;
+      const message =
+        worst.bare && Math.abs(gapLen - run.len) <= EPS
+          ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than a ${mm(max)} mm doorway. ${reason("that boundary")}`
+          : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than a ${mm(max)} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
+      const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
+      const stmt = `wall partition thickness ${mm(thick)} { (${mm(g0.x)},${mm(g0.y)}) (${mm(g1.x)},${mm(g1.y)}) }`;
+      out.push(
+        cite(ctx.rules, "maxBoundaryGapMm", {
+          severity: "warning",
+          code: "W_BOUNDARY_NO_WALL",
+          ...ctx.at(b),
+          message,
+          hints: [
+            `Draw the missing partition, e.g. \`${stmt}\`, and put a \`door\` in it if the two rooms should connect.`,
+            `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
+            `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
+            `The rooms are "${a.id}" and "${b.id}".`,
+          ],
+        }),
+      );
+    }
+  }
+}
 
 // ─── walled faces (W_FLOOR_UNASSIGNED, W_ROOM_OUTSIDE_SHELL) ──────────────────────────
 

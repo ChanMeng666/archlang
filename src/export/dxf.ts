@@ -68,6 +68,7 @@ import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { ROUTE_STYLES } from "../elements/route.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
+import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
 import { minorArcDegrees } from "../geometry.js";
 import {
@@ -705,6 +706,19 @@ const ROUTE_DXF_LAYERS: DxfLayer[] = ROUTE_KINDS.map((k) => ({
  * other annotation. Its row and its entities take their handles after every other (see {@link toDxf}).
  */
 const HEADROOM_DXF_LAYER: DxfLayer = { name: HEADROOM_LAYER, color: 8, pen: "extraThin", ltype: "HIDDEN" };
+
+/**
+ * The WoFlV table's layer (RM9.75, `overlays: ["woflv"]`), declared only on a drawing that draws it: the
+ * `thin` pen and grey of the other tables on `A-ANNO`. Its row and entities take their handles after every
+ * other, the headroom lines' included (see {@link toDxf}).
+ */
+const WOFLV_DXF_LAYER: DxfLayer = { name: WOFLV_TABLE_LAYER, color: 8, pen: "thin" };
+
+/**
+ * The opt-in layers written apart, after every other entity and table row, in this order: each one's
+ * entities, then its row, so a layer earlier in the list numbers as it does without the later ones.
+ */
+const DRAWN_LAST: readonly DxfLayer[] = [HEADROOM_DXF_LAYER, WOFLV_DXF_LAYER];
 
 /** The LAYER rows this drawing declares: the static AIA set, plus `A-WALL`, the remodel wall
  *  layers, the railing layer and any `V-` view layer only when an entity actually references it (see
@@ -1560,9 +1574,14 @@ export function toDxf(scene: Scene): string {
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
-  // The headroom lines (RM-D241): written apart, numbered after every other handle and declared by a
-  // LAYER row of their own at the table's end, so turning them on renumbers nothing already drawn.
-  const overlay = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
+  // The headroom lines and the WoFlV table (RM-D241): each written apart, numbered after every other
+  // handle and declared by a LAYER row of its own at the table's end, so turning one on renumbers
+  // nothing already drawn, the other's included.
+  const last = DRAWN_LAST.map(() => new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap));
+  const lastOf = (name: string | undefined): DxfBuilder | undefined => {
+    const k = DRAWN_LAST.findIndex((l) => l.name === name);
+    return k < 0 ? undefined : last[k];
+  };
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
   for (let i = 0; i < scene.nodes.length; i++) {
@@ -1575,7 +1594,7 @@ export function toDxf(scene: Scene): string {
     const node = scene.nodes[i]!;
     const write = refiled.get(node);
     if (write) write(b);
-    else emit(node.layerName === HEADROOM_LAYER ? overlay : b, node);
+    else emit(lastOf(node.layerName) ?? b, node);
   }
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles
@@ -1583,7 +1602,7 @@ export function toDxf(scene: Scene): string {
   // the blocks and the entities in the order the file writes them, and last the rows whose
   // number follows from what was drawn (the dimension style, the layers), so a layer more or
   // less never renumbers an entity; then the area note, and last the headroom lines and their
-  // layer. `$HANDSEED` is known only after the last.
+  // layer, then the WoFlV table and its layer. `$HANDSEED` is known only after the last.
   const h = new Handles();
   const ids = fixedHandles(h);
   const ltypes = LTYPES.map(() => h.next());
@@ -1606,9 +1625,13 @@ export function toDxf(scene: Scene): string {
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
-  // The headroom lines and then their layer row, after all of that.
-  const drawnLast = overlay.empty ? "" : placeEntities(overlay.toString(), ids.modelRecord, h);
-  if (overlay.used.has(HEADROOM_LAYER)) layers.push({ layer: HEADROOM_DXF_LAYER, handle: h.next() });
+  // Each opt-in layer's entities and then its layer row, after all of that.
+  let drawnLast = "";
+  DRAWN_LAST.forEach((layer, k) => {
+    const o = last[k]!;
+    if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
+    if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
+  });
   const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   const objects = objectsSection(ids);
   return (

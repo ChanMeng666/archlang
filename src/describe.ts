@@ -95,7 +95,8 @@ import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
-import { headroomCaps, headroomFacts } from "./analyze/headroom.js";
+import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
+import { woflvFacts } from "./analyze/woflv.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -118,7 +119,8 @@ import type {
   LevelSummary,
   SceneSummary,
 } from "./describe/types.js";
-import { roomAdjacency } from "./describe/adjacency.js";
+import { type Adjacency, meteredAdjacency } from "./describe/adjacency.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { furnitureSummaries } from "./describe/furniture.js";
@@ -179,6 +181,7 @@ export type {
 } from "./analyze/quantities.js";
 export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
 export type { HeadroomFacts, HeadroomLine, HeadroomOmitted, HeadroomRoom } from "./analyze/headroom.js";
+export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -247,7 +250,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -273,6 +276,7 @@ export const DESCRIBE_FACTS = [
   "quantities",
   "stairs",
   "headroom",
+  "woflv",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -671,6 +675,9 @@ function summarizeStorey(
    *  `buildingGround().notWayIn`): `access` counts no room from them. */
   notWayIn: ReadonlyMap<string, number> = NO_DOORS,
   basis?: CaptionAreaBasis,
+  /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
+   *  reuses its lists and its steps are counted once. */
+  adjacencies?: Map<ResolvedPlan, Adjacency>,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -699,11 +706,17 @@ function summarizeStorey(
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
-  const adjacency = roomAdjacency(roomEls, roomRects, tol);
+  // Under a step meter of its own: past it, the rooms it did not reach have no list.
+  let adjacency = adjacencies?.get(ir);
+  if (!adjacency) {
+    adjacency = meteredAdjacency(roomEls, roomRects, tol);
+    adjacencies?.set(ir, adjacency);
+    noteAnalysisSteps(adjacency.steps);
+  }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -1200,6 +1213,7 @@ function summarizeResolved(
   // `levels` adds one same-shaped summary per storey. `summarize` is reused verbatim per
   // level, so a storey's facts can never be computed a second, different way.
   const basisOf = (plan: ResolvedPlan) => (opts.captionAreaBasis ? captionBasis(plan) : undefined);
+  const adjacencies = new Map<ResolvedPlan, Adjacency>();
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
@@ -1216,6 +1230,7 @@ function summarizeResolved(
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
             bases[i],
+            adjacencies,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
         })
@@ -1233,6 +1248,7 @@ function summarizeResolved(
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
     levels.length ? bases[0] : basisOf(ir),
+    adjacencies,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
@@ -1277,13 +1293,26 @@ function summarizeResolved(
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
-  if (opts.facts?.includes("headroom")) {
+  // RM9.75 (RM-D189): the WoFlV counted area of the same measurement, after the headroom.
+  const wantHeadroom = opts.facts?.includes("headroom");
+  const wantWoflv = opts.facts?.includes("woflv");
+  if (wantHeadroom || wantWoflv) {
     const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
-    const h = headroomFacts(storeys, headroomCaps(storeys));
-    top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
-    perLevel?.forEach((l, i) => {
-      l.headroom = h[i]!;
-    });
+    const measured = measureHeadroom(storeys, headroomCaps(storeys));
+    if (wantHeadroom) {
+      const h = headroomFacts(measured);
+      top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
+      perLevel?.forEach((l, i) => {
+        l.headroom = h[i]!;
+      });
+    }
+    if (wantWoflv) {
+      const w = woflvFacts(storeys, measured);
+      top.woflv = perLevel ? structuredClone(w[0]!) : w[0]!;
+      perLevel?.forEach((l, i) => {
+        l.woflv = w[i]!;
+      });
+    }
   }
   return {
     ok: true,
