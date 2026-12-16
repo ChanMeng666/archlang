@@ -37,7 +37,6 @@ is to be started until its question is answered; the entry named holds the evide
 
 | Item | The question |
 |---|---|
-| 3.1 (b) | Take the `vitest` 2 → 5 major now, or keep waiting on the entry's triggers? |
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
@@ -118,6 +117,8 @@ across 281 test files (re-measured 2026-10-03; 203 when written) and four worksp
 that treats a moved golden as a finding to explain rather than a diff to bless. It does **not** clear
 `esbuild` (tsup's node, see above), and it **splits** the `vite` tree that `vitepress@1.6.4` currently
 shares, so (c) gets no better either. Five of seven advisories clear, all of them dev-only.
+
+**Answered 2026-12-16 (RM-D262): take (b) now, as card RM9.176, on its own train.** The triggers below no longer gate it.
 
 **Take (b) when one of these fires — not before:**
 1. `npm audit --omit=dev` stops reporting 0, i.e. an advisory reaches a shipped dependency.
@@ -2587,8 +2588,8 @@ refused. **Gate:** each item fixed with a test, or stated as a limit at its site
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
 lexer skips a leading U+FEFF (spans stay byte offsets of the original). **Gate:** a BOM plan compiles to the
-same SVG as the plan without it. Closed by RM9.168 (#1656): the lexer skips a leading U+FEFF in every
-parse; the next `backlog:archive` run moves this entry.
+same SVG as the plan without it. Done by #1656 (RM9.168): the lexer skips a U+FEFF at the start of a whole
+source; the next `backlog:archive` run moves this entry.
 
 ### NR.9 · Budget-record leftovers (#947) — `todo`
 

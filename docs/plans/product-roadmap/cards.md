@@ -3119,7 +3119,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-176"></a>
 ### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `todo` · M · opus · 依赖无
 
-车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在计量余卡之后。
+车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
 
 <a id="rm9-177"></a>
 ### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `done`（#1683） · 0.5 日 · sonnet · 依赖无
@@ -3129,7 +3129,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-178"></a>
 ### RM9.178 · `compile()` 的标签挪位超限后停止挪位，不拒绝方案 — `done`（#1666，RM-D265；新目录码 `W_LABEL_LIMIT`；`NOT_REPRODUCED` 守卫 68 改 69，RM-D269） · 1 日 · opus · 依赖RM9.152
 
-车道：本地核心。类别：核心计量。观察（#1663 评审）：RM9.152 只给 `lint` 与 `reroll` 的标签挪位设了上限，`compile()` 仍无界：2,000 个带标签房间要约 5 s，让 `reroll` 的基线也要 7.6 s。要做：`compile()` 与 `lint()` 用同一个上限（RM-D264），`compile()` 超限后其余标签留在默认位置并给 `W_LABEL_LIMIT` 提示，不拒绝。证明：该输入约 2 s 内返回、恰一条提示；未超限的语料 SVG、`describe()`、`lint()` 摘要逐字节不变。已知：六层各塞满的方案 `compile` 仍约 8 s、`lint` 13 s、`reroll` 25 s（大头不在标签挪位，归 RM9.151）。
+车道：本地核心。类别：核心计量。观察（#1663 评审）：RM9.152 只给 `lint` 与 `reroll` 的标签挪位设了上限，`compile()` 仍无界：2,000 个带标签房间要约 5 s，让 `reroll` 的基线也要 7.6 s。要做：`compile()` 与 `lint()` 用同一个上限（RM-D264），`compile()` 超限后其余标签留在默认位置并给 `W_LABEL_LIMIT` 提示，不拒绝。证明：该输入约 2 s 内返回、恰一条提示；未超限的语料 SVG、`describe()`、`lint()` 摘要逐字节不变。已知：六层各塞满的方案 `compile` 仍约 8 s，其中约 6 s 是上限（RM-D264）之内的标签挪位（#1666 实测：运行总量 742,112,000 时 8.2 s，147,002,000 时 2.1 s）；只有 `lint` 13 s、`reroll` 25 s 的余量归 RM9.151。
 
 <a id="rm9-179"></a>
 ### RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` — `todo` · 0.5 日 · sonnet · 依赖无
@@ -3169,7 +3169,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-186"></a>
 ### RM9.186 · 文档把 span 叫"字节偏移"，实际是 UTF-16 单位（RM9.168 余项） — `todo` · 0.5 日 · sonnet · 依赖无
 
-车道：本地核心。类别：文档。观察：`docs/language-reference.md` 约 5036、5058 行与 `src/diagnostics.ts` 约 322、436、444 行说"byte offsets"，span 实为 UTF-16 单位，`offsetToLineCol` 的第 1 行规则也要写明；`diagnostics-volume` 生成器从不产出 U+FEFF；CHANGELOG 里 RM9.168 一句"同一幅图"与 `annotate` 的 `data-span` 平移不符。要做：三处按事实改；生成器加一条带 BOM 的输入。证明：文档与代码的单位一致；漂移绿。backlog NR.8（#946）已由 RM9.168 关闭，下次 `backlog:archive` 搬走。
+车道：本地核心。类别：文档。观察：`docs/language-reference.md` 约 5036、5058 行与 `src/diagnostics.ts` 约 322、436、444 行说"byte offsets"，span 实为 UTF-16 单位，`offsetToLineCol` 的第 1 行规则也要写明；`diagnostics-volume` 生成器从不产出 U+FEFF；CHANGELOG 里 RM9.168 一句"同一幅图"与 `annotate` 的 `data-span` 平移不符。要做：三处按事实改；生成器加一条带 BOM 的输入。证明：文档与代码的单位一致；漂移绿。backlog NR.8（#946）的正文已记 #1656 完成；标题仍是 `todo`，因为 `gen:backlog-index` 不收 `done` 标题，要先跑 `backlog:archive`（需要相邻库）再搬走。
 
 <a id="rm9-187"></a>
 ### RM9.187 · `W_LABEL_LIMIT` 的整方案提示没有 `compile()` 层测试 — `todo` · 0.5 日 · opus · 依赖RM9.178

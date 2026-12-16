@@ -431,13 +431,13 @@ decisions above.
    `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
    whole-compile cap, what the storeys before it counted), and nothing is drawn. Past the label
    relocation's cap `compile()` is not refused: it stops moving labels, the labels it had not moved
-   stay at their default spot, and one `W_LABEL_LIMIT` warning per stopped storey is returned at the
-   plan header (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
+   stay at their default spot, and one `W_LABEL_LIMIT` warning is returned at the plan header for each
+   storey that met a storey's cap and once for the plan's cap, at the first storey that met it (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
    others. Which cap a storey
    meets first can depend on the storeys before it; the storey named never does. `describe()` is not
    held by them, as by item 4; `lint()` holds the storeys it draws for its annotation rules to the
    same caps and skips those rules past one. The label cap is the same for `compile()` and
-   `lint()`, so a storey `compile()` draws whole is one `lint()`'s drawing accepts.
+   `lint()`, so a storey `compile()` draws whole is one `lint()`'s drawing, drawn with the same options, accepts.
 3. **Each cap is calibrated against the corpus, not derived from memory as item 4 is**: at least ten
    times the largest storey over the examples, the showcase, the fixtures and the plans the tests
    build, rounded up to thousands (the label relocation's largest storey, a living room 1.2 km long
@@ -463,7 +463,7 @@ decisions above.
      shares several index cells with an entry visits it once per cell but is charged once: 600
      identical walls stay under the split cap and take about 3.6 s.
    - `lint()` holds the label total per run of its own drawing, not per rule. A plan of six storeys
-     each at the label cap still compiles in about 8 s and lints in about 13 s; most of that time is
-     not label relocation.
+     each at the label cap still compiles in about 8 s, most of it label relocation up to the
+     run's cap, and lints in about 13 s, most of which is not.
    - Memory at the caps is above the 512 MB item 4 states: about 0.6 to 0.8 GB at the split cap,
      and about 3.3 GB at the classification cap.

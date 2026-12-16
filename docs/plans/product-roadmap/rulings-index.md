@@ -277,6 +277,6 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D266 | #1657（gerontec，RM9.140）让嵌入路径多约 533 B，超余量 | 请贡献者先削字节；仍超再带数字问所有者。 | §6.99 |  |  | [↗](rulings.md#rm-d266) |
 | RM-D267 | #1615（AF25 `reroll` 工具）何时合并，多层方案的耗时怎么处理 | RM9.154 一做完就合 #1615 | §6.99 |  |  | [↗](rulings.md#rm-d267) |
 | RM-D268 | ADR 0022 第三附录的计数与已知缺口需不需要更新 | 只改事实、不立新决定： | §6.99 |  |  | [↗](rulings.md#rm-d268) |
-| RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 只对 #1666：守卫的上限 68 改 69 | §6.99 |  |  | [↗](rulings.md#rm-d269) |
+| RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 守卫上限 68 改 69 | §6.99 |  |  | [↗](rulings.md#rm-d269) |
 | RM-D270 | AF25 `reroll` 工具在带错误的方案上的回答与 CLI 不同 | 批准 AF25 "新工具行为与 CLI 不同"一条的例外： | §6.99 |  |  | [↗](rulings.md#rm-d270) |
 | RM-D271 | 本轮收口：剩余卡片怎么办 | 本轮只做完在途批次（#1683、#1685），余卡留到下一阶段 | §6.99 |  |  | [↗](rulings.md#rm-d271) |

@@ -17,11 +17,11 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | AF43 合并后云 M 取 AF45 → AF44 第 1、2 步（RM-D259）。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | 暂停至 AF43 合并（RM-D259）；之后云 M 取 AF45 → AF44 第 1、2 步。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 从 12-17 起读 TR25 的运行并出报告；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** 上一轮已收口（RM-D271）：RM9.147、152、154、156、157、161、162、167、168、177、178 与 AF25（#1615）已合并；RM9.159 余半见卡。下一阶段：AF43（RM-D259）→ RM9.148–151、153、155、158、173–175 与新卡 RM9.179–190 → RM9.176（单独列车，7 天冷却，RM-D262）→ RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** 上一轮已收口（RM-D271）：RM9.147、152、154、156、157、161、162、167、168、177、178 与 AF25（#1615）已合并；RM9.159 余半见卡。下一阶段：RM9.176（单独列车，7 天冷却，RM-D262）→ AF43（RM-D259）→ RM9.148–151、153、155、158、173–175 与新卡 RM9.179–190 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 本轮已做完（RM9.50、EMB.5–7）；EMB.8、EMB.10–13 不在本轮，要做再按依赖开；新余项见 RM9.163、RM9.164、RM9.165、RM9.166；合并即部署托管 worker。
 
@@ -67,7 +67,7 @@
 
 ## 4. 只有所有者能做的事，与仍等所有者的裁定
 
-- 下一次发布的决定（每次一决）；Dependabot 20 条开发依赖告警（vitest/vite 要升大版本，归所有者）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
+- 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；NR.16 概念表那一半要的 `SYNONYMS_VERSION` bump（backlog M.20a）；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（申诉有结果后再定）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻（最近一例 RM-D215）。
