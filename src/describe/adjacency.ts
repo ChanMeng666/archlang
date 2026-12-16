@@ -4,11 +4,70 @@
  * to (moved verbatim from `src/describe.ts`).
  *
  * Invariant: the fast path returns the same strings in the same order as the definition
- * (`test/room-adjacency-oracle.test.ts`). It charges nothing to the step meter.
+ * (`test/room-adjacency-oracle.test.ts`).
+ *
+ * Both charge the step meter room by room, BEFORE the room's work: its scan for candidates (each
+ * bound or key read, {@link RING_READS_PER_STEP} to a step) and then its pair tests (a pair of
+ * rectangles one read; a pair with a ring side its edge pairs, {@link ADJACENCY_EDGE_PAIRS_PER_STEP}
+ * to a step). Overlapping round rooms are quadratic in rooms and in their 48 edges: 300 of them
+ * took `describe()` 10 s. Outside a meter nothing is counted, as before; `describe()` runs it
+ * under a meter of its own per storey ({@link meteredAdjacency}).
  */
 
 import type { RRoom } from "../ir.js";
 import { roomsAdjacent, type RoomBox } from "../analyze.js";
+import { chargeSteps, withStepMeter } from "../expr.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+
+/**
+ * Edge pairs of a ring adjacency test (`ringsAdjacent`, a `collinearOverlapLength` each) one
+ * evaluation step pays for. A pair costs about 30 ns (two `hypot`s and a division), against the
+ * 140 ns a step is calibrated to (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count.
+ */
+export const ADJACENCY_EDGE_PAIRS_PER_STEP = 4;
+
+/** The edges of the ring `roomsAdjacent` reads for a room. */
+const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
+
+/** Charge `reads` cheap reads and `edgePairs` ring edge pairs, before the work they pay for. */
+function charge(reads: number, edgePairs: number): void {
+  chargeSteps(Math.ceil(reads / RING_READS_PER_STEP) + Math.ceil(edgePairs / ADJACENCY_EDGE_PAIRS_PER_STEP));
+}
+
+/** Charge room `b`'s pair tests against `cand` (indexes into `boxes`; `self` is skipped). */
+function chargePairs(
+  b: RoomBox,
+  self: string,
+  cand: readonly number[],
+  boxes: readonly RoomBox[],
+  ids: readonly string[],
+): void {
+  let reads = 0;
+  let edgePairs = 0;
+  for (const j of cand) {
+    if (ids[j] === self) continue;
+    const o = boxes[j]!;
+    if (b.poly || o.poly) edgePairs += ringLength(b) * ringLength(o);
+    else reads++;
+  }
+  charge(reads, edgePairs);
+}
+
+/**
+ * The step-metered `describe()` reading of {@link roomAdjacency}: run under a meter of its own
+ * ({@link withStepMeter}, `MAX_EVAL_STEPS`), so a storey's lists never depend on another storey or
+ * on what ran before. A room the meter has not reached when it runs out has no list: `rows` holds
+ * every room before it, and `cut` is true. `steps` is what the meter counted.
+ */
+export function meteredAdjacency(
+  roomEls: readonly RRoom[],
+  roomRects: ReadonlyMap<string, RoomBox>,
+  tol: number,
+): { rows: string[][]; cut: boolean; steps: number } {
+  const rows: string[][] = [];
+  const run = withStepMeter(0, () => adjacencyRows(roomEls, roomRects, tol, rows));
+  return { rows, cut: "signal" in run, steps: run.used };
+}
 
 /**
  * Each room's `adjacent` list: the ids of the other rooms that {@link roomsAdjacent} says
@@ -32,7 +91,21 @@ export function roomAdjacency(
   roomRects: ReadonlyMap<string, RoomBox>,
   tol: number,
 ): string[][] {
+  const out: string[][] = [];
+  adjacencyRows(roomEls, roomRects, tol, out);
+  return out;
+}
+
+/** {@link roomAdjacency}, each room's list pushed onto `out` as it is finished, so a step-limit
+ *  crossing (the meter's `StepLimitSignal`, thrown through) leaves every finished row in place. */
+function adjacencyRows(
+  roomEls: readonly RRoom[],
+  roomRects: ReadonlyMap<string, RoomBox>,
+  tol: number,
+  out: string[][],
+): void {
   const boxes = roomEls.map((r) => roomRects.get(r.id)!);
+  const ids = roomEls.map((r) => r.id);
   const n = boxes.length;
   // Bounds of what `roomsAdjacent` reads: the ring of a polygon room, the four corners
   // (`rectRing`) of a rectangle.
@@ -66,7 +139,10 @@ export function roomAdjacency(
     maxY[i] = y1;
     reach = Math.max(reach, Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1), x1 - x0 + (y1 - y0));
   }
-  if (!finite) return adjacencyAllPairs(roomEls, roomRects, tol);
+  if (!finite) {
+    adjacencyAllPairs(roomEls, boxes, tol, out);
+    return;
+  }
 
   // A ring pair's margin: `tol`, plus `ringsAdjacent`'s parallel allowance (|sin| ≤ 1e-9
   // over an edge no longer than `reach`) and its rounding, each covered a thousandfold.
@@ -91,7 +167,6 @@ export function roomAdjacency(
   const bottom = keyed((b) => b.y + b.h);
 
   const seen = new Int32Array(n).fill(-1);
-  const out: string[][] = [];
   for (let i = 0; i < n; i++) {
     const cand: number[] = [];
     const take = (j: number): void => {
@@ -102,31 +177,39 @@ export function roomAdjacency(
     };
     const b = boxes[i]!;
     if (b.poly) {
+      charge(n, 0);
       for (let j = 0; j < n; j++) if (near(i, j)) take(j);
     } else {
       // Every key k with |v − k| <= tol, widened by 2^-40 of the magnitudes: the rounding of
-      // that subtraction and of these bounds is below 2^-50 of them.
-      const within = (list: { keys: Float64Array; ids: Int32Array }, v: number): void => {
+      // that subtraction and of these bounds is below 2^-50 of them. Each list's keys in that
+      // window, `[a, z)`, found first so the scan is charged before it reads them.
+      const window = (list: { keys: Float64Array; ids: Int32Array }, v: number): [number, number] => {
         const w = tol + (Math.abs(v) + tol) * 2 ** -40;
         const lo = v - w;
         const hi = v + w;
-        let a = 0;
-        let z = list.keys.length;
-        while (a < z) {
-          const m = (a + z) >>> 1;
-          if (list.keys[m]! < lo) a = m + 1;
-          else z = m;
-        }
-        for (let k = a; k < list.keys.length && list.keys[k]! <= hi; k++) take(list.ids[k]!);
+        const first = (past: (k: number) => boolean): number => {
+          let a = 0;
+          let z = list.keys.length;
+          while (a < z) {
+            const m = (a + z) >>> 1;
+            if (past(list.keys[m]!)) z = m;
+            else a = m + 1;
+          }
+          return a;
+        };
+        return [first((k) => !(k < lo)), first((k) => !(k <= hi))];
       };
-      within(left, b.x + b.w);
-      within(right, b.x);
-      within(top, b.y + b.h);
-      within(bottom, b.y);
+      const lists = [left, right, top, bottom];
+      const wins = [window(left, b.x + b.w), window(right, b.x), window(top, b.y + b.h), window(bottom, b.y)];
+      charge(rings.length + wins.reduce((t, [a, z]) => t + Math.max(0, z - a), 0), 0);
+      wins.forEach(([a, z], l) => {
+        for (let k = a; k < z; k++) take(lists[l]!.ids[k]!);
+      });
       for (const j of rings) if (near(i, j)) take(j);
     }
     cand.sort((p, q) => p - q);
     const id = roomEls[i]!.id;
+    chargePairs(b, id, cand, boxes, ids);
     const adjacent: string[] = [];
     for (const j of cand) {
       const other = roomEls[j]!;
@@ -135,22 +218,23 @@ export function roomAdjacency(
     }
     out.push(adjacent);
   }
-  return out;
 }
 
-/** {@link roomAdjacency} by its definition: {@link roomsAdjacent} over every ordered pair. */
-function adjacencyAllPairs(
-  roomEls: readonly RRoom[],
-  roomRects: ReadonlyMap<string, RoomBox>,
-  tol: number,
-): string[][] {
-  return roomEls.map((r) => {
-    const rect = roomRects.get(r.id)!;
+/** {@link roomAdjacency} by its definition: {@link roomsAdjacent} over every ordered pair, each
+ *  room's pairs charged before they are tested, as the fast path charges them. */
+function adjacencyAllPairs(roomEls: readonly RRoom[], boxes: readonly RoomBox[], tol: number, out: string[][]): void {
+  const ids = roomEls.map((r) => r.id);
+  const all = boxes.map((_, j) => j);
+  for (let i = 0; i < roomEls.length; i++) {
+    const r = roomEls[i]!;
+    const rect = boxes[i]!;
+    chargePairs(rect, r.id, all, boxes, ids);
     const adjacent: string[] = [];
-    for (const other of roomEls) {
+    for (let j = 0; j < roomEls.length; j++) {
+      const other = roomEls[j]!;
       if (other.id === r.id) continue;
-      if (roomsAdjacent(rect, roomRects.get(other.id)!, tol)) adjacent.push(other.id);
+      if (roomsAdjacent(rect, boxes[j]!, tol)) adjacent.push(other.id);
     }
-    return adjacent;
-  });
+    out.push(adjacent);
+  }
 }

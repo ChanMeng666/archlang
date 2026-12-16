@@ -119,7 +119,8 @@ import type {
   LevelSummary,
   SceneSummary,
 } from "./describe/types.js";
-import { roomAdjacency } from "./describe/adjacency.js";
+import { meteredAdjacency } from "./describe/adjacency.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { furnitureSummaries } from "./describe/furniture.js";
@@ -702,11 +703,13 @@ function summarizeStorey(
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
-  const adjacency = roomAdjacency(roomEls, roomRects, tol);
+  // Under a step meter of its own: past it, the rooms it did not reach have no list.
+  const adjacency = meteredAdjacency(roomEls, roomRects, tol);
+  noteAnalysisSteps(adjacency.steps);
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
