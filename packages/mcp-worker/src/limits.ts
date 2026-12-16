@@ -16,7 +16,6 @@ import { SOURCE_CAP_BYTES } from "@chanmeng666/archlang/share";
  */
 export { SOURCE_CAP_BYTES };
 
-
 /**
  * The most bytes a request body may carry, read before it is parsed. JSON-escaping a source can
  * grow it (a quote becomes two bytes, a control character six), so this sits well above
