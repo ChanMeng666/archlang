@@ -60,6 +60,7 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
 | Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
+| Agent authoring and extensions (`AF*` cards) | [Scenarios](plans/product-roadmap/design/agent-design.md) and [order](plans/product-roadmap/v3.md#agent-design) | Checking original requirements, preserving selected edits, reporting extension losses and helping independent authors reuse components. |
 
 ---
 
