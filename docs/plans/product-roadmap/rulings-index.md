@@ -265,3 +265,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D254 | ADR 0026 查看器一段把 lint 的取用写错了 | 只改那一个事实 | §6.97 |  |  | [↗](rulings.md#rm-d254) |
 | RM-D255 | AF25 的 `reroll` 工具（#1615） | 停放，PR 保持开着。 | §6.97 |  | RM-D256 | [↗](rulings.md#rm-d255) |
 | RM-D256 | RM-D255 的"只降选项"与所有者 2026-12-15 对 AF25 的定（不加 MCP 上限、不做仅 stdio）冲突 | 作废 RM-D255 的"只降选项、由托管传更低预算"。 | §6.97 | RM-D255 |  | [↗](rulings.md#rm-d256) |
+| RM-D257 | MCP `ast` 工具 4 MiB 的回答上限（`AST_RESPONSE_CAP_BYTES`，#1642）是否违反所有者 2026-… | 不违反，保留。 | §6.97 |  |  | [↗](rulings.md#rm-d257) |
+| RM-D258 | 本地核心车道排了约 30 张卡，云车道停着 | 重开云车道，两个 thread（RM-D194 云端至多 3 个）： | §6.97 |  |  | [↗](rulings.md#rm-d258) |
