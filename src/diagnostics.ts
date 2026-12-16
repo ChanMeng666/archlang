@@ -362,7 +362,8 @@ const isMarker = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT" || 
  * The budget and cap codes: each says why work STOPPED, so the cap never drops one (a flood of
  * `E_UNKNOWN_REF` must not hide the `E_STEP_LIMIT` that ended it). Every catalogue code naming a
  * LIMIT or BUDGET, bar the marker itself (pinned in test/diagnostics-volume.test.ts). Each is
- * raised once per budget or loop and charged to the step meter, so keeping them all stays bounded.
+ * raised once per budget, loop or storey and charged to the step meter or bounded by the storeys, so
+ * keeping them all stays bounded.
  */
 export const LIMIT_CODES: ReadonlySet<string> = new Set([
   "E_DRAWING_LIMIT",
@@ -373,6 +374,7 @@ export const LIMIT_CODES: ReadonlySet<string> = new Set([
   "E_RATE_LIMITED",
   "E_STEP_LIMIT",
   "E_WHILE_LIMIT",
+  "W_LABEL_LIMIT",
 ]);
 
 /** A diagnostic the cap always keeps (see {@link LIMIT_CODES}). */
