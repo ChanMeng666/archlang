@@ -293,16 +293,24 @@ export function compileUncachedWithoutErrorCard(
     pages = undefined;
     if (work) Object.assign(work, newCompileWork());
   } else if (metered.stops.length > 0) {
-    // The room-label relocation stopped at its cap (card RM9.178): the plan is drawn, the labels it had
-    // not moved where they are drawn, and each storey where it stopped is noted at the plan header.
-    for (const { level, whole } of metered.stops)
+    // The room-label relocation stopped at a cap (card RM9.178): the plan is drawn, the labels it had
+    // not moved where they are drawn. Noted at the plan header once for each storey that met a storey's
+    // cap, and once for the plan's, at the first storey that met it, as `E_DRAWING_LIMIT` words them.
+    let planNoted = false;
+    for (const { level, whole, prior } of metered.stops) {
+      if (whole && planNoted) continue;
+      planNoted ||= whole;
+      const what = `Moving the room labels${level === undefined ? "" : ` of level ${level}`} clear of what is drawn`;
       all.push({
         severity: "warning",
-        message: `Moving the room labels${level === undefined ? "" : ` of level ${level}`} clear of what is drawn takes more than ${whole ? `${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take` : `${MAX_LABEL_WORK} reads, the most one storey may take`}; the labels not yet moved stay where they are drawn. Draw fewer rooms ${whole ? "or storeys" : "on the storey, or split it"}`,
+        message: whole
+          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it. Draw fewer rooms or storeys`
+          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
         code: "W_LABEL_LIMIT",
         ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
         ...(level === undefined ? {} : { level }),
       });
+    }
     diagnostics = capDiagnostics(all, source.length);
   }
   const errors = errs.map((d) => toLegacy(source, d));

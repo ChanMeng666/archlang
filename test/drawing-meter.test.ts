@@ -836,7 +836,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     // counts nothing it did not do.
     const free = draw(src, MAX_LABEL_WORK, false);
     expect(free.signal).toBeUndefined();
-    expect(free.stops).toEqual([{ whole: false }]);
+    expect(free.stops).toEqual([{ whole: false, prior: 0 }]);
     expect(free.used[3]).toBe(0);
     expect(draw(src, MAX_LABEL_WORK - x, false)).toMatchObject({ stops: [], used: [0, 0, 0, x] });
     expect(refusals(src)).toEqual([]);
@@ -938,14 +938,14 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     // At the cap before its first read: every label at its default spot, the storey marked stopped.
     const none = texts(src, MAX_LABEL_WORK);
     expect(none.texts).toEqual(plain);
-    expect([none.stopped, none.m.stops]).toEqual([true, [{ whole: false }]]);
+    expect([none.stopped, none.m.stops]).toEqual([true, [{ whole: false, prior: 0 }]]);
     // Exactly at the cap: as uncapped, not stopped.
     expect(texts(src, MAX_LABEL_WORK - x)).toMatchObject({ stopped: false, texts: full.texts, m: { stops: [] } });
     // Groups in plot order; which of them moved.
     const rooms = (t: string[]) => Array.from({ length: t.length / 2 }, (_, g) => t.slice(2 * g, 2 * g + 2).join());
     for (const left of [1, Math.floor(x / 2)]) {
       const part = texts(src, MAX_LABEL_WORK - x + left);
-      expect(part.m.stops).toEqual([{ whole: false }]);
+      expect(part.m.stops).toEqual([{ whole: false, prior: 0 }]);
       const fullRooms = rooms(full.texts);
       const plainRooms = rooms(plain);
       const moved = rooms(part.texts).map((r, g) => (r === fullRooms[g] ? 1 : r === plainRooms[g] ? 0 : -1));
@@ -961,7 +961,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     }
     // The whole compile's cap stops it the same way, named as the plan's.
     const run = texts(src, 0, MAX_LABEL_WORK_TOTAL - Math.floor(x / 2));
-    expect(run.m.stops).toEqual([{ whole: true }]);
+    expect(run.m.stops).toEqual([{ whole: true, prior: MAX_LABEL_WORK_TOTAL - Math.floor(x / 2) }]);
     expect(run.texts).not.toEqual(full.texts);
     expect(run.texts).not.toEqual(plain);
   }, 60_000);

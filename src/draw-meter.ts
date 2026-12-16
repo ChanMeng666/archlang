@@ -154,10 +154,14 @@ export class LabelStopSignal {}
 
 const LABEL_STOP = new LabelStopSignal();
 
-/** A storey whose room-label relocation stopped: its level, and whether the whole compile's cap stopped it. */
+/**
+ * A storey whose room-label relocation stopped: its level, whether the whole compile's cap stopped it,
+ * and then what the storeys drawn before it had counted (`prior`, 0 otherwise).
+ */
 export interface LabelStop {
   level?: number;
   whole: boolean;
+  prior: number;
 }
 
 /**
@@ -206,7 +210,8 @@ export function chargeDraw(k: DrawCount, n: number): void {
     const whole = !(used[k]! > CAPS[k]);
     if (k === LABELS && !holdLabels) {
       used[k] = used[k]! - n;
-      if (limit[k]! >= 0) stops.push({ ...(storey === undefined ? {} : { level: storey }), whole });
+      if (limit[k]! >= 0)
+        stops.push({ ...(storey === undefined ? {} : { level: storey }), whole, prior: whole ? spent[k]! : 0 });
       limit[k] = -1;
       throw LABEL_STOP;
     }
