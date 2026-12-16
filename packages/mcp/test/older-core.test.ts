@@ -138,7 +138,7 @@ describe("the shim on a core older than its release", () => {
     });
     expect(REFERENCE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
     const read = await client.readResource({ uri: "archlang://reference/door" });
-    expect(read.contents[0]!.text).toBe(REFERENCE_NEEDS_NEWER_CORE);
+    expect((read.contents[0] as { text?: string }).text).toBe(REFERENCE_NEEDS_NEWER_CORE);
     const next = (await call(client, "validate", { source: TINY_ROOM })).next as Record<string, unknown>;
     expect(next.code).toBe("W_ROOM_TOO_SMALL");
     expect(next).not.toHaveProperty("see");

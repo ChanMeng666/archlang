@@ -77,12 +77,12 @@ describe("archlang://reference/{topic}", () => {
     expect(templates).toEqual([REFERENCE_TEMPLATE]);
     const tool = await call(client, "reference", { topics: ["stair"] });
     const read = await client.readResource({ uri: "archlang://reference/stair" });
-    expect(read.contents[0]!.text).toBe((tool.topics as Array<{ text: string }>)[0]!.text);
+    expect((read.contents[0] as { text?: string }).text).toBe((tool.topics as Array<{ text: string }>)[0]!.text);
   });
 
   it("an unknown topic reads as the topic list and the nearest spelling", async () => {
     const read = await (await connect()).readResource({ uri: "archlang://reference/furnture" });
-    const text = String(read.contents[0]!.text);
+    const text = String((read.contents[0] as { text?: string }).text);
     expect(text).toContain('did you mean "furniture"');
     for (const t of REFERENCE_TOPICS) expect(text).toContain(t);
   });
