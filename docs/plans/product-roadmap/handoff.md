@@ -18,7 +18,7 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 A 文档 | 云端 thread | AF38 → AF34（等 AF18、AF32、AF33）→ EMB.3（后者等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | AF25（先查 #1615 与 #1642）→ HX.6 → AF32 → AF33（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
+| 云 C 小卡与安全 | 云端 thread | AF25（只剩 `reroll`，先查 #1615）→ HX.6 → AF32 → AF33（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
 
 **本地协调者：** 替云端跑列车；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 

@@ -1259,7 +1259,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af25"></a>
 
-### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（`impact` #1612；核心步数预算及 `parse`、`formatChecked` 导出 #1636。`reroll` 核对 #1615，`fmt`、`ast` 核对 #1642；不加 MCP 上限、不做仅 stdio） · 每个工具 1 日 · sonnet · 依赖无
+### AF25 · MCP 补上 `fmt`、`impact`、`ast`、`reroll` — `doing`（RM-D64 的阻塞已由 RM-D65 解除；`impact` #1612；核心步数预算与导出 #1636；`fmt`、`ast` #1642；剩 `reroll` #1615。所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio） · 每个工具 1 日 · sonnet · 依赖无
 
 `impact` 复用 [RM9.46](#rm9-46) 的结构化房间面积和最低层总量，保留缺值与零的区别。工具是否可用查 `packages/mcp/capabilities.md` 的工具列表，CLI 命令另列。`explain` 归 AF5。一个工具一个 PR，用 `new-mcp-tool` skill，stdio shim 和托管 Worker 一起改。不许：新工具的行为与 CLI 不同。
 
