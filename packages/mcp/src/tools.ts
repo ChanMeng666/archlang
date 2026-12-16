@@ -46,7 +46,7 @@ import {
   validateIntent,
 } from "@chanmeng666/archlang";
 import * as coreNamespace from "@chanmeng666/archlang";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { jsonBytesOver } from "./json-bytes.js";
@@ -77,6 +77,8 @@ export const PARSE_NEEDS_NEWER_CORE =
   "fmt and ast need an @chanmeng666/archlang that exports parse and formatChecked; the installed core predates them: upgrade it";
 export const REROLL_NEEDS_NEWER_CORE =
   "reroll needs an @chanmeng666/archlang that exports rerollChecked; the installed core predates it: upgrade it";
+export const REFERENCE_NEEDS_NEWER_CORE =
+  "reference needs an @chanmeng666/archlang that exports lookupReference; the installed core predates it: upgrade it";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
@@ -103,6 +105,30 @@ type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
   ? F
   : (source: string) => { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] };
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
+
+/**
+ * The core's reference by topic (card AF43), `undefined` on a core older than it: `reference` then
+ * says so as data, the `archlang://reference/{topic}` resource answers with that sentence, and
+ * `validate`'s `next` carries no `see`. Typed by hand rather than off the export, so this module also
+ * typechecks against a core older than it.
+ */
+interface ReferenceCore {
+  lookupReference: (
+    spec: string,
+    requested: readonly string[],
+    whole: string,
+  ) =>
+    | { ok: true; topics: { topic: string; text: string }[] }
+    | { ok: false; reason: string; unknown?: unknown[]; topics_available: string[]; hint: string };
+  REFERENCE_TOPICS: readonly string[];
+  MAX_REFERENCE_TOPICS: number;
+  withSee: <T extends { code: string | null }>(item: T | null | undefined) => T | null | undefined;
+}
+const referenceCore = coreNamespace as unknown as Partial<ReferenceCore>;
+/** The most topics one `reference` call returns, as its description states it. */
+const MAX_TOPICS_TEXT = String(referenceCore.MAX_REFERENCE_TOPICS ?? "the most a call takes");
+/** How a refusal from the reference names the whole spec, on this server. */
+const WHOLE_SPEC = "the `archlang://spec` resource";
 const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
 const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
 
@@ -164,6 +190,12 @@ export interface ToolOptions {
   compileMeta?: Record<string, unknown>;
   /** Rewords an `explain` entry for this host (the hosted Worker words its shell fixes without `npx`). */
   explainEntry?: <E extends { code?: string; fix?: string }>(entry: E) => E;
+  /**
+   * The language spec's text, which `reference` cuts into topics: the same text the host serves as
+   * the `archlang://spec` resource. Unset (the capabilities generator lists tools only), `reference`
+   * answers `ok:false` with `error_kind` "environment".
+   */
+  spec?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -451,8 +483,10 @@ export const COMPILE_FORMATS = [...NO_PNG_FORMATS, "png"] as const;
  * install and run the CLI is the public docs' business.
  */
 export const INSTRUCTIONS = [
-  "ArchLang compiles `.arch` text to SVG floor plans. Before writing any `.arch`, read the " +
-    "`archlang://spec` resource: the whole language.",
+  "ArchLang compiles `.arch` text to SVG floor plans. Before writing any `.arch`, call the reference tool with " +
+    'topics ["rules", "start"]: the rules and a plan that lints clean. Fetch others only when needed (an ' +
+    'element keyword such as door, or what validate\'s next names under "see"). The whole language, as a ' +
+    "fallback: the `archlang://spec` resource.",
   "The loop:",
   "1. Write the plan as `.arch` source.",
   "2. `compile` it. Errors are diagnostics, usually with a byte span, often a fix; `fix` applies the " +
@@ -512,7 +546,33 @@ export const RESOURCE_DEFS = [
 /** A resource's name in {@link RESOURCE_DEFS}: the key its text is passed under. */
 export type ResourceName = (typeof RESOURCE_DEFS)[number][0];
 
-/** Register the six context resources, each serving the text the caller supplies for it. */
+/** The reference-by-topic resource template (card AF43): one topic of the `archlang://spec` text. */
+export const REFERENCE_TEMPLATE = "archlang://reference/{topic}";
+
+/**
+ * The text `archlang://reference/<topic>` serves for one topic of `spec`: the topic as `reference`
+ * returns it, or, for a name that is not a topic (or a core without the reference), the refusal's
+ * sentence with every topic and the nearest spelling. Never a throw: a read always gets text.
+ */
+export function referenceResourceText(spec: string, topic: string | string[] | undefined): string {
+  const lookup = referenceCore.lookupReference;
+  if (lookup === undefined) return REFERENCE_NEEDS_NEWER_CORE;
+  const name = Array.isArray(topic) ? topic.join(",") : (topic ?? "");
+  let decoded = name;
+  try {
+    decoded = decodeURIComponent(name);
+  } catch {
+    /* a malformed escape is looked up as written */
+  }
+  const found = lookup(spec, [decoded], WHOLE_SPEC);
+  return found.ok ? found.topics[0]!.text : found.hint;
+}
+
+/**
+ * Register the six context resources, each serving the text the caller supplies for it, and the
+ * `archlang://reference/{topic}` template over the `spec` text (not listed one by one: the
+ * `reference` tool's `topics` argument and the template's completion name the topics).
+ */
 export function registerResources(server: McpServer, texts: Readonly<Record<ResourceName, string>>): void {
   for (const [name, uri, title, description, mimeType] of RESOURCE_DEFS) {
     const text = texts[name];
@@ -520,6 +580,23 @@ export function registerResources(server: McpServer, texts: Readonly<Record<Reso
       contents: [{ uri: u.href, mimeType, text }],
     }));
   }
+  const topics = referenceCore.REFERENCE_TOPICS ?? [];
+  server.registerResource(
+    "reference",
+    new ResourceTemplate(REFERENCE_TEMPLATE, {
+      list: undefined,
+      complete: { topic: (value) => topics.filter((t) => t.startsWith(value.toLowerCase())) },
+    }),
+    {
+      title: "ArchLang spec, one topic",
+      description:
+        "One part of the `archlang://spec` text, as the `reference` tool returns it: a section (such as rules or start) or one statement's grammar line by its keyword (such as door or furniture). A name that is not a topic reads as the list of topics and the nearest spelling.",
+      mimeType: "text/markdown",
+    },
+    async (u, { topic }) => ({
+      contents: [{ uri: u.href, mimeType: "text/markdown", text: referenceResourceText(texts.spec, topic) }],
+    }),
+  );
 }
 
 /**
@@ -910,8 +987,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         diagnostics: toJsonWithRule(source, all),
         ...(graph ? { graph: graphReport } : {}),
         ...(intentBlock ? { intent: intentBlock } : {}),
-        // Last, as `validate --json` puts it: the item to fix first, or null.
-        next: nextDiagnostic(nextInput),
+        // Last, as `validate --json` puts it: the item to fix first, or null, with the spec topics
+        // that teach its code last inside it (`see`, card AF43) where the core has them.
+        next: referenceCore.withSee ? referenceCore.withSee(nextDiagnostic(nextInput)) : nextDiagnostic(nextInput),
       });
     }),
   );
@@ -1144,6 +1222,38 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return entry
         ? json({ ok: true, code: upper, entry: opts.explainEntry ? opts.explainEntry(entry) : entry })
         : failed("arguments", { code: echoName(upper) });
+    }),
+  );
+
+  server.registerTool(
+    "reference",
+    {
+      title: "Read the language spec by topic",
+      annotations: { ...TOOL_ANNOTATIONS, title: "Read the language spec by topic" },
+      description:
+        "Read part of the ArchLang language spec instead of the whole page: one of its sections, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text }] }, each topic once, in the order named, its text exactly as the spec has it. Each topic is also the `archlang://reference/{topic}` resource; the whole spec is the `archlang://spec` resource. " +
+        'Example: { "topics": ["door", "furniture"] }. ' +
+        `No topic, a name that is not a topic, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling of each unknown name in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
+      inputSchema: {
+        topics: z
+          .array(z.string())
+          .optional()
+          .describe(
+            referenceCore.REFERENCE_TOPICS
+              ? `Topic names, at most ${MAX_TOPICS_TEXT}: ${referenceCore.REFERENCE_TOPICS.join(", ")}.`
+              : "Topic names.",
+          ),
+      },
+    },
+    guarded(async ({ topics }) => {
+      const lookup = referenceCore.lookupReference;
+      if (lookup === undefined) return failed("environment", { error: REFERENCE_NEEDS_NEWER_CORE });
+      if (opts.spec === undefined)
+        return failed("environment", { error: "this server was started without the spec text" });
+      const found = lookup(opts.spec, topics ?? [], WHOLE_SPEC);
+      if (found.ok) return json({ ok: true, topics: found.topics });
+      const { ok: _ok, ...refusal } = found;
+      return failed(found.reason === "layout" ? "environment" : "arguments", refusal);
     }),
   );
 

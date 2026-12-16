@@ -24,6 +24,7 @@ describe("archlang mcp server", () => {
         "impact",
         "link",
         "lint",
+        "reference",
         "repair",
         "reroll",
         "score",

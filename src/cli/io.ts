@@ -188,6 +188,8 @@ export interface Args {
   contextLevel?: string;
   /** `--section <spec|workflow|cli|errors>`: (context) print one section of the bundle, not all of it. */
   section?: string;
+  /** `--for <topic,…>`: (context) print these topics of the spec (AF43); `""` when no value follows the flag. */
+  contextFor?: string;
   /** `--level <n>`: (compile/watch/preview/describe) narrow a multi-storey plan to one storey. */
   level?: number;
   /** `--view <iso|axon>`: (compile/preview) render the illustrative axonometric instead of the plan. */
@@ -248,6 +250,9 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--code": { key: "code", kind: "string" },
   "--severity": { key: "severity", kind: "string" },
   "--section": { key: "section", kind: "string" },
+  // Declared per command, as `--level` is for `context`, so a `--for` with no value after it is "" (refused
+  // with the topic list), never undefined (which would print the whole bundle).
+  "--for": { key: "contextFor", kind: "string", perCommand: { context: { key: "contextFor", kind: "string" } } },
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },

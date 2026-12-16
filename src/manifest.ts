@@ -16,6 +16,8 @@
 import { PNG_PREVIEW_WIDTH } from "./backends/png-defaults.js";
 import { CONTEXT_BUNDLE_KB } from "./context-size.js";
 import { CONTEXT_LEVELS, STARTER_MAX_UNITS } from "./context-levels.js";
+import { MAX_REFERENCE_TOPICS } from "./spec-slice.js";
+import { SPEC_SECTION_TOPICS } from "./spec-topics.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { THEMES } from "./theme.js";
 
@@ -368,6 +370,13 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--level",
   arg: `<${CONTEXT_LEVELS.join("|")}>`,
   description: `starter = one screen (at most ${STARTER_MAX_UNITS} characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole ${CONTEXT_BUNDLE_KB.total} KB bundle (default, unchanged)`,
+}));
+
+/** `context --for <topic,…>` (AF43): parts of the spec by topic, named from the generated topic table. */
+const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
+  flag: "--for",
+  arg: "<topic,…>",
+  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling`,
 }));
 
 /**
@@ -1150,9 +1159,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "context",
     summary: "print the full bundled agent context (spec + workflow + CLI + errors)",
-    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, JSON_FLAG],
+    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, CONTEXT_FOR_FLAG, JSON_FLAG],
     input: "none",
-    output: "the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter",
+    output:
+      "the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec",
     examples: [
       { cmd: "archlang context", note: "the cold-start bundle: spec + workflow + CLI reference + every diagnostic" },
       {
@@ -1162,6 +1172,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang context --section errors",
         note: `just the diagnostic catalog (${CONTEXT_BUNDLE_KB.errors} KB) — read one section instead of paying for the whole ${CONTEXT_BUNDLE_KB.total} KB bundle`,
+      },
+      {
+        cmd: "archlang context --for door,furniture",
+        note: "just the door and furniture lines of the spec, when a plan needs them and the starter does not say",
       },
     ],
   },
