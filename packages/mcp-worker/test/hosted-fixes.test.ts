@@ -3,11 +3,11 @@
  * catalogue's exact text, covers every fix that names `npx`, and leaves the CLI and the stdio
  * server on the catalogue's own bytes.
  */
-import { ERROR_CATALOG } from "@chanmeng666/archlang";
+import { ERROR_CATALOG } from "../../../src/index.js";
 import { describe, expect, it } from "vitest";
 import { runArch } from "../../../test/helpers/cli.js";
 import { HOSTED_REFUSAL_FIXES, hostedDiagnostic, hostedEntry, hostedFix } from "../src/hosted-fixes.js";
-import { call, connect } from "./helpers.js";
+import { call, connect } from "../../mcp/test/helpers.js";
 
 describe("hosted fix wording", () => {
   it("has a row for exactly the catalogue fixes that name npx, keyed to the catalogue's own text", () => {
@@ -22,12 +22,12 @@ describe("hosted fix wording", () => {
     }
   });
 
-  it("maps a row, passes every other fix through, and throws when the catalogue's text moved", () => {
+  it("maps a row, passes every other fix through, and falls back to the catalogue's text when it moved", () => {
     const row = HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!;
     expect(hostedFix("E_RATE_LIMITED", row.cli)).toBe(row.hosted);
     expect(hostedFix("E_ROOM_SIZE", "anything")).toBe("anything");
     expect(hostedFix(undefined, "anything")).toBe("anything");
-    expect(() => hostedFix("E_RATE_LIMITED", row.cli + " (edited)")).toThrow(/word it for the hosted server again/);
+    expect(hostedFix("E_RATE_LIMITED", row.cli + " (edited)")).toBe(row.cli + " (edited)");
     const d = { code: "E_RATE_LIMITED", fix: row.cli, message: "m" };
     expect(hostedDiagnostic(d)).toEqual({ ...d, fix: row.hosted });
     expect(d.fix).toBe(row.cli); // never mutated

@@ -32,7 +32,7 @@ import {
 } from "@chanmeng666/archlang";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { decodePlanHashWeb } from "@chanmeng666/archlang/share";
-import { hostedDiagnostic } from "../../mcp/src/hosted-fixes.js";
+import { hostedDiagnostic } from "./hosted-fixes.js";
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,

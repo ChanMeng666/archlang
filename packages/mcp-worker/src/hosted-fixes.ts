@@ -8,9 +8,10 @@
  * hosted surface maps them through this table. The stdio server keeps the catalogue's wording: it
  * runs on a machine that has a shell.
  *
- * `cli` is the catalogue's fix, exactly: the mapping throws when it no longer matches, so a fix
- * edited in the catalogue is re-worded here too, never silently replaced. The bundle the hosted
- * server serves as `archlang://context` reads this table too (`scripts/gen-llms-full.ts`).
+ * `cli` is the catalogue's fix, exactly. A fix edited in the catalogue no longer matches: the
+ * mapping then returns the catalogue's own text (a refusal never throws), and a test and the
+ * context generator (`scripts/gen-llms-full.ts`, which serves this table's wording as
+ * `archlang://context`) fail until the row is re-worded.
  */
 
 export const HOSTED_REFUSAL_FIXES: Readonly<Record<string, { cli: string; hosted: string }>> = {
@@ -24,14 +25,11 @@ export const HOSTED_REFUSAL_FIXES: Readonly<Record<string, { cli: string; hosted
   },
 };
 
-/** `fix` as the hosted server states it for `code`; throws when the catalogue's fix moved from the table's `cli`. */
+/** `fix` as the hosted server states it for `code`; the catalogue's own when it moved from the table's `cli`. */
 export function hostedFix(code: string | undefined, fix: string): string {
   const row = code !== undefined && Object.hasOwn(HOSTED_REFUSAL_FIXES, code) ? HOSTED_REFUSAL_FIXES[code] : undefined;
   if (!row) return fix;
-  if (row.cli !== fix) {
-    throw new Error(`${code}'s catalogue fix changed: word it for the hosted server again in HOSTED_REFUSAL_FIXES`);
-  }
-  return row.hosted;
+  return row.cli === fix ? row.hosted : fix;
 }
 
 /** A diagnostic's JSON with its `fix` (when it has one) worded for the hosted server. Returns the input when nothing changes. */

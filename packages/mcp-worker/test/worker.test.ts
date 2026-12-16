@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
-import { HOSTED_REFUSAL_FIXES } from "../../mcp/src/hosted-fixes.js";
+import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { connect } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { LINT_PROFILE_NAMES } from "../../../src/index.js";
 import { loadCases } from "../../../test/check-set/run.mjs";
 import { runArch } from "../../../test/helpers/cli.js";
-import { HOSTED_REFUSAL_FIXES } from "../../mcp/src/hosted-fixes.js";
+import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { checkRequest, makeWorker } from "../src/app.js";
 import { BODY_CAP_BYTES, CHECK_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../src/limits.js";
 

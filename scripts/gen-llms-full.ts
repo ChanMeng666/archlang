@@ -35,7 +35,7 @@ import type { CatalogEntry } from "../src/error-catalog.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import type { Manifest, ManifestCommand, ManifestFlag } from "../src/manifest.js";
 import { buildManifest, CLI_NAME } from "../src/manifest.js";
-import { HOSTED_REFUSAL_FIXES } from "../packages/mcp/src/hosted-fixes.js";
+import { HOSTED_REFUSAL_FIXES } from "../packages/mcp-worker/src/hosted-fixes.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

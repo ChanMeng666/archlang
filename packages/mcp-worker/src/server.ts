@@ -18,7 +18,7 @@ import {
   registerTools,
   TOOL_ANNOTATIONS,
 } from "../../mcp/src/tools.js";
-import { hostedEntry } from "../../mcp/src/hosted-fixes.js";
+import { hostedEntry } from "./hosted-fixes.js";
 import { CHECK_PER_PERIOD, MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES, SVG_PER_PERIOD } from "./limits.js";
 
 /** What the Worker serves that it cannot read at run time (it has no filesystem): bundled at build. */
