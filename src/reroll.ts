@@ -728,8 +728,13 @@ export function resetRerollCache(): void {
  *  `describe()` and `lint()` join it once a proof needs them ({@link analysedBaseline}).
  *  Returns `null` when the source fails to parse or carries any error diagnostic —
  *  nothing is ever offered against a broken plan — and that `null` is never memoized
- *  (the error may be in an imported module that the same `world` reads fixed next time). */
-function getBaseline(source: string, opts: RerollOptions): BaselineContext | null {
+ *  (the error may be in an imported module that the same `world` reads fixed next time).
+ *  `onErrors`, when given, receives that compile's error diagnostics on the `null` path. */
+function getBaseline(
+  source: string,
+  opts: RerollOptions,
+  onErrors?: (errors: Diagnostic[]) => void,
+): BaselineContext | null {
   if (cached && cached.source === source && cached.world === opts.world && cached.plugins === opts.plugins) {
     return cached.ctx;
   }
@@ -739,7 +744,10 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
   // The room-label relocation the drawing counted (`src/draw-meter.ts`), in steps: the one analysis
   // a compile notes, which every proof's twin compile repeats.
   const { value: compiled, steps: drawnLabels } = countAnalysisSteps(() => compileUncached(source, pipelineOpts));
-  if (!compiled.ast || compiled.errors.length > 0) return null;
+  if (!compiled.ast || compiled.errors.length > 0) {
+    onErrors?.(compiled.diagnostics.filter((d) => d.severity === "error"));
+    return null;
+  }
   const plan = compiled.ast;
   const pipeline = toProofPipeline(compiled);
   const drawn = pipeline.pages.reduce((n, svg) => n + svg.length, 0);
@@ -799,15 +807,24 @@ export function rerollProofSteps(source: string, opts: RerollOptions = {}): numb
  * candidate.
  */
 export interface RerollResult {
-  /** The proven suggestions, in source order: exactly what {@link reroll} returns. */
+  /**
+   * The proven suggestions, exactly what {@link reroll} returns: the plan body's runs in source
+   * order, then each component body's. Sort by `span.start` before applying several.
+   */
   suggestions: RerollSuggestion[];
   /**
    * `false` when the work budget ran out (`MAX_REROLL_PROOF_STEPS`, `src/reroll.ts`) before every
    * candidate was found and proven: `suggestions` then holds those proven before it ran out, the
-   * leading part, in source order, of what an unbounded search offers; the rest were never tried.
-   * `true` otherwise, also when nothing was offered and when the plan does not compile.
+   * leading part, in that order, of what an unbounded search offers (so component bodies are the
+   * last tried); the rest were never tried. `true` otherwise, also when nothing was offered and
+   * when the plan does not compile.
    */
   complete: boolean;
+  /**
+   * Present only when the plan does not parse or carries an error diagnostic: those errors, as
+   * `compile()` reports them, from the one compile the call made. Nothing is offered then.
+   */
+  diagnostics?: Diagnostic[];
 }
 
 /**
@@ -940,8 +957,11 @@ export function rerollWithin(
   find: RunFinder = findRun,
   range?: Span,
 ): RerollRun {
-  const ctx = getBaseline(source, opts);
-  if (!ctx) return { suggestions: [], complete: true, steps: 0, proofs: 0 };
+  const failed: { diagnostics?: Diagnostic[] } = {};
+  const ctx = getBaseline(source, opts, (d) => {
+    failed.diagnostics = d;
+  });
+  if (!ctx) return { suggestions: [], complete: true, steps: 0, proofs: 0, ...failed };
   const meter: RerollMeter = { used: 0, limit, exhausted: false };
   const found = detectCandidates(ctx.plan, source, ctx.bound, find, meter);
   const candidates = range ? found.filter((c) => spansTouch(c.span, range)) : found;
@@ -953,11 +973,12 @@ export function rerollWithin(
  * {@link reroll}, and whether it tried every candidate: `complete` is `false` when its work budget
  * ran out first, and `suggestions` then holds those proven before it did. Pure, synchronous, and
  * bounded in the number of proofs it runs. A plan that fails to parse or carries any error diagnostic gives
- * `{ suggestions: [], complete: true }`: errors in the source are never thrown.
+ * `{ suggestions: [], complete: true, diagnostics }` with those errors: errors in the source are never
+ * thrown, and a caller that must tell a broken plan from a clean one need not compile it again.
  */
 export function rerollChecked(source: string, opts: RerollOptions = {}): RerollResult {
-  const { suggestions, complete } = rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS);
-  return { suggestions, complete };
+  const { suggestions, complete, diagnostics } = rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS);
+  return { suggestions, complete, ...(diagnostics ? { diagnostics } : {}) };
 }
 
 /**

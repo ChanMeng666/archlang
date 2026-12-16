@@ -953,7 +953,9 @@ writes nothing.
 The search is bounded: proving costs about one compile of the plan per candidate,
 and on a large plan with many runs it stops once a fixed step budget is spent, offering
 the loops proven so far. In the API, `rerollChecked()` returns
-`{ suggestions, complete }`, where `complete` is `false` when it stopped early.
+`{ suggestions, complete }`, where `complete` is `false` when it stopped early; on a
+plan that does not parse or carries an error it offers nothing and also returns
+`diagnostics`, the plan's error diagnostics.
 See `archlang help reroll`.
 
 ## Built-in functions

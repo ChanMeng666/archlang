@@ -334,6 +334,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
       "suggest",
       "link",
       "impact",
+      "reroll",
       "fmt",
       "ast",
     ]) {
