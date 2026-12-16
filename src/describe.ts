@@ -119,7 +119,8 @@ import type {
   LevelSummary,
   SceneSummary,
 } from "./describe/types.js";
-import { roomAdjacency } from "./describe/adjacency.js";
+import { type Adjacency, meteredAdjacency } from "./describe/adjacency.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { furnitureSummaries } from "./describe/furniture.js";
@@ -674,6 +675,9 @@ function summarizeStorey(
    *  `buildingGround().notWayIn`): `access` counts no room from them. */
   notWayIn: ReadonlyMap<string, number> = NO_DOORS,
   basis?: CaptionAreaBasis,
+  /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
+   *  reuses its lists and its steps are counted once. */
+  adjacencies?: Map<ResolvedPlan, Adjacency>,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -702,11 +706,17 @@ function summarizeStorey(
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
-  const adjacency = roomAdjacency(roomEls, roomRects, tol);
+  // Under a step meter of its own: past it, the rooms it did not reach have no list.
+  let adjacency = adjacencies?.get(ir);
+  if (!adjacency) {
+    adjacency = meteredAdjacency(roomEls, roomRects, tol);
+    adjacencies?.set(ir, adjacency);
+    noteAnalysisSteps(adjacency.steps);
+  }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -1203,6 +1213,7 @@ function summarizeResolved(
   // `levels` adds one same-shaped summary per storey. `summarize` is reused verbatim per
   // level, so a storey's facts can never be computed a second, different way.
   const basisOf = (plan: ResolvedPlan) => (opts.captionAreaBasis ? captionBasis(plan) : undefined);
+  const adjacencies = new Map<ResolvedPlan, Adjacency>();
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
@@ -1219,6 +1230,7 @@ function summarizeResolved(
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
             bases[i],
+            adjacencies,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
         })
@@ -1236,6 +1248,7 @@ function summarizeResolved(
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
     levels.length ? bases[0] : basisOf(ir),
+    adjacencies,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps

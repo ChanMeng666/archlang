@@ -696,8 +696,10 @@ export function collinearOverlapLength(a1: Point, a2: Point, b1: Point, b2: Poin
  * still counts — expressed over arbitrary edges instead of the four rect sides.
  */
 export function ringsAdjacent(a: readonly Point[], b: readonly Point[], tol: number): boolean {
+  // `b`'s edges once, not once per edge of `a`: the same pairs in the same order.
+  const edgesB = polygonEdges(b);
   for (const [a1, a2] of polygonEdges(a)) {
-    for (const [b1, b2] of polygonEdges(b)) {
+    for (const [b1, b2] of edgesB) {
       if (collinearOverlapLength(a1, a2, b1, b2, tol) > 0) return true;
     }
   }
