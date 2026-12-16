@@ -77,8 +77,22 @@ export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
 const newerCore = coreNamespace as Partial<
-  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule" | "parse" | "formatChecked">
+  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule">
 >;
+
+/**
+ * The core's `parse` and `formatChecked` (card AF25), `undefined` on a core older than them: `fmt` and
+ * `ast` then say so as data. Typed off the export, as `strictLabel` below, so this module typechecks
+ * against an older core's types.
+ */
+type ParseFn = typeof coreNamespace extends { parse: infer F }
+  ? F
+  : (source: string) => { plan?: unknown; diagnostics: Diagnostic[] };
+type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
+  ? F
+  : (source: string) => { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
+const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
+const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
 
 /**
  * The core's `explainUnfixed` (the CLI's `fix` explanation), `undefined` on a core older than it:
@@ -148,6 +162,22 @@ function json(obj: unknown) {
 }
 
 /**
+ * {@link json} without indentation, for a payload that grows with nesting (`ast`): pretty-printing
+ * indents each line by its depth, so a source of 256 nested levels would come back a hundred times
+ * larger than its compact form. {@link withHashFields} keeps a compact payload compact.
+ */
+function jsonCompact(obj: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(obj) }] };
+}
+
+/**
+ * The most UTF-8 bytes `ast` returns for its tree (the `ast` field, compact). Past it the call is an
+ * `ok:false` `source` failure naming this cap. A count of bytes, never time; the hosted Worker
+ * re-exports it beside `SOURCE_CAP_BYTES` (`packages/mcp-worker/src/limits.ts`).
+ */
+export const AST_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
+
+/**
  * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
  * caller can tell what to change before it calls again:
  *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
@@ -172,8 +202,8 @@ export type ErrorKind = "arguments" | "source" | "environment" | "internal";
  * results carry `diagnostics` passes them (`[]` when there are none), so a failure has the shape of
  * that tool's other results.
  */
-function failed(kind: ErrorKind, fields: Record<string, unknown>) {
-  return json({ ok: false, error_kind: kind, ...fields });
+function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = false) {
+  return (compact ? jsonCompact : json)({ ok: false, error_kind: kind, ...fields });
 }
 
 /**
@@ -228,7 +258,9 @@ async function withHashFields<R extends ToolResult>(result: R, input: string): P
   const payload = JSON.parse(result.content[i]!.text!) as Record<string, unknown>;
   const fields: Record<string, string> = { source_hash: await sha256Hex(input) };
   if (typeof payload.source === "string") fields.output_hash = await sha256Hex(payload.source);
-  const text = JSON.stringify({ ...payload, ...fields }, null, 2);
+  // A compact payload (no newline: a pretty one always has them) stays compact, as `jsonCompact` wrote it.
+  const compact = !result.content[i]!.text!.includes("\n");
+  const text = JSON.stringify({ ...payload, ...fields }, null, compact ? undefined : 2);
   return { ...result, content: result.content.map((c, j) => (j === i ? { ...c, text } : c)) };
 }
 
@@ -1231,7 +1263,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
-      const formatChecked = newerCore.formatChecked;
+      const formatChecked = formatCheckedSource;
       if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
       const { formatted, parsed, diagnostics } = formatChecked(source);
       const body = {
@@ -1257,11 +1289,26 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
-      const parse = newerCore.parse;
+      const parse = parseSource;
       if (!parse) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
       const { plan, diagnostics } = parse(source);
-      const fields = { ...(plan ? { ast: astToJson(plan) } : {}), diagnostics: toJson(source, diagnostics) };
-      return errorCount(diagnostics) > 0 ? failed("source", fields) : json({ ok: true, ...fields });
+      const fields = {
+        ...(plan ? { ast: astToJson(plan as Parameters<typeof astToJson>[0]) } : {}),
+        diagnostics: toJson(source, diagnostics),
+      };
+      // The tree is compact JSON, and its bytes are counted here: a source at the input cap can nest deep
+      // enough that its tree is far larger than itself.
+      const tree = fields.ast === undefined ? 0 : new TextEncoder().encode(JSON.stringify(fields.ast)).length;
+      if (tree > AST_RESPONSE_CAP_BYTES)
+        return failed(
+          "source",
+          {
+            error: `the syntax tree is ${tree} bytes, over the ${AST_RESPONSE_CAP_BYTES}-byte limit on an ast result: split the plan`,
+            diagnostics: fields.diagnostics,
+          },
+          true,
+        );
+      return errorCount(diagnostics) > 0 ? failed("source", fields, true) : jsonCompact({ ok: true, ...fields });
     }),
   );
 }

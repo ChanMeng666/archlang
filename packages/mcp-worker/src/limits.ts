@@ -16,6 +16,9 @@ import { SOURCE_CAP_BYTES } from "@chanmeng666/archlang/share";
  */
 export { SOURCE_CAP_BYTES };
 
+/** The most bytes the `ast` tool returns for a syntax tree (defined with the tool, `packages/mcp/src/tools.ts`). */
+export { AST_RESPONSE_CAP_BYTES } from "../../mcp/src/tools.js";
+
 /**
  * The most bytes a request body may carry, read before it is parsed. JSON-escaping a source can
  * grow it (a quote becomes two bytes, a control character six), so this sits well above
