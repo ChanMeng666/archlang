@@ -18,7 +18,7 @@
  * copy of a selection (the selection's text is read instead).
  */
 import { createHash, webcrypto } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpUiDownloadFileRequestSchema, McpUiHostCapabilitiesSchema } from "@modelcontextprotocol/ext-apps";
@@ -670,9 +670,7 @@ describe("the compiler's drawings, as the file check reads them", () => {
 
   it("holds for real output: examples, a paper sheet, labels with quotes, ampersands and angle brackets", () => {
     const names = ["studio", "hillside-villa", "terrace-row", "two-storey", "museum", "townhouse", "furnished-flat"];
-    const have = new Set(readdirSync(join(REPO, "examples")));
     for (const n of names) {
-      expect(have.has(`${n}.arch`), n).toBe(true);
       const r = compile(read(`examples/${n}.arch`), { noCache: true });
       expect(typeof r.svg, n).toBe("string");
       expect(check(r.svg!), n).toBe(true);
