@@ -78,7 +78,7 @@ async function rig(o: Opts = {}) {
               if (o.answer === "reject") throw new Error("denied");
               if (o.answer === "hold")
                 return new Promise<{ mode: string }>((res) => held.push((m) => res({ mode: m })));
-              return { mode: o.answer === "refuse" ? "inline" : p.mode };
+              return { mode: o.answer === "refuse" ? (p.mode === "inline" ? "fullscreen" : "inline") : p.mode };
             },
           }
         : {}),
@@ -205,7 +205,7 @@ describe("host fullscreen", () => {
     r.page.context({ displayMode: "inline" });
     expect(r.doc.activeElement).toBe(r.stage);
     // Focus the person put elsewhere is not taken back, even inside the stage.
-    r.el("zoom-in").focus();
+    full(r).focus();
     r.el("full").dispatchEvent(new r.win.MouseEvent("click", { bubbles: true }));
     r.el("zoom-in").focus(); // moved after the request, before the answer
     await turn();
