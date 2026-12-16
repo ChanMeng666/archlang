@@ -14,7 +14,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, doorLeaves, lint, resolvePlan } from "../src/index.js";
+import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-without-fork/room_stats.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
@@ -203,23 +203,58 @@ suite("engine_facts.mjs", () => {
       "partition",
       "partition",
     ]);
+    // Each leaf is the door's width long and sweeps into the room its `swing into` names: d_front
+    // into the hall (north of its wall at y 6000), d_bath and d_bed east of their walls at x 5000.
+    const into: Record<string, (p: { x: number; y: number }) => boolean> = {
+      d_front: (p) => p.y < 6000,
+      d_bath: (p) => p.x > 5000,
+      d_bed: (p) => p.x > 5000,
+    };
     for (const d of storey.doors!) {
-      const door = ir.elements.find((e) => e.id === d.id && e.kind === "door")!;
-      expect(d.leaves).toHaveLength(doorLeaves(door as Parameters<typeof doorLeaves>[0]).length);
       expect(d.between).toEqual(summary.doors.find((x) => x.id === d.id)!.between);
+      expect(d.leaves, d.id).toHaveLength(1);
+      const leaf = d.leaves[0];
+      expect(Math.hypot(leaf.leaf_end.x - leaf.hinge.x, leaf.leaf_end.y - leaf.hinge.y), d.id).toBeCloseTo(d.width, 6);
+      expect(Math.hypot(leaf.far_jamb.x - leaf.hinge.x, leaf.far_jamb.y - leaf.hinge.y), d.id).toBeCloseTo(d.width, 6);
+      expect(into[d.id]!(leaf.leaf_end), d.id).toBe(true);
     }
+    // One sill as written (600) and one left to the default (900).
     expect(storey.windows!.map((w) => [w.id, w.sill])).toEqual([
-      ["w_living", 900],
+      ["w_living", 600],
       ["w_bed", 900],
     ]);
-    // The footprint is the drawn rectangle: it holds every corner the element reports.
-    for (const f of storey.furniture!) {
-      const piece = ir.elements.find((e) => e.id === f.id)! as {
-        at: { x: number; y: number };
-        size: { w: number; h: number };
-      };
-      expect(f.footprint).toEqual({ x: piece.at.x, y: piece.at.y, w: piece.size.w, h: piece.size.h });
-    }
+    // The footprint is the drawn rectangle in plan axes, rotated pieces included (wardrobe1 and
+    // fire1 are turned 270, wc1 180): every point the furniture layer draws lies in some footprint,
+    // and every footprint holds a drawn point.
+    const drawn: Array<{ x: number; y: number }> = [];
+    const collect = (v: unknown, key = ""): void => {
+      if (Array.isArray(v)) for (const x of v) collect(x);
+      else if (v && typeof v === "object") {
+        const o = v as Record<string, unknown>;
+        if (key !== "center" && typeof o.x === "number" && typeof o.y === "number") drawn.push({ x: o.x, y: o.y });
+        for (const [k, x] of Object.entries(o)) collect(x, k);
+      }
+    };
+    for (const n of toScene(ir).nodes) if (n.layer === "furniture") collect(n.prim);
+    expect(drawn.length).toBeGreaterThan(0);
+    const inside = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
+      p.x >= r.x - 1 && p.x <= r.x + r.w + 1 && p.y >= r.y - 1 && p.y <= r.y + r.h + 1;
+    // The same layer draws the voids and columns, so their rectangles count too.
+    const footprints = [
+      ...storey.furniture!.map((f) => f.footprint),
+      ...[...storey.voids!, ...storey.columns!].map((v) => ({ x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h })),
+    ];
+    for (const p of drawn)
+      expect(
+        footprints.some((r) => inside(p, r)),
+        JSON.stringify(p),
+      ).toBe(true);
+    for (const f of storey.furniture!)
+      expect(
+        drawn.some((p) => inside(p, f.footprint)),
+        f.id,
+      ).toBe(true);
+    expect(storey.furniture!.find((f) => f.id === "wardrobe1")!.footprint).toMatchObject({ w: 600, h: 1800 });
     expect(storey.furniture!.find((f) => f.id === "bed1")!.clear).toEqual({ front: { declared: 700, measured: 700 } });
     expect(storey.voids!.map((v) => v.id)).toEqual(["duct"]);
     expect(storey.columns!.map((c) => c.id)).toEqual(["c1"]);
@@ -258,9 +293,31 @@ suite("engine_facts.mjs", () => {
     expect(bad.err).toMatch(/^error\[E_PARSE\]/);
   });
 
-  it("reads no internal field", () => {
+  it("reads no internal field, and prints none", () => {
     // `_`-prefixed IR fields are not part of the public promise (ADR 0031).
-    expect(read("engine_facts.mjs")).not.toMatch(/\.\s*_[a-zA-Z]/);
+    expect(read("engine_facts.mjs")).not.toMatch(/\.\s*_[a-zA-Z]|\[\s*["'`]_|\{\s*_|\.\.\.\s*(?:d|w|o|f|c|ir|r)\b/);
+    for (const plan of [
+      engine,
+      readFileSync("examples/turning-stair.arch", "utf8"),
+      readFileSync("examples/aquarium.arch", "utf8"),
+    ])
+      expect(JSON.stringify(facts(plan))).not.toMatch(/"_/);
+  });
+
+  it("reports curved and stepped shapes, not only their boxes", () => {
+    // A round room has an empty ring and its circle; a curved wall its arcs.
+    const aquarium = facts(readFileSync("examples/aquarium.arch", "utf8")).storeys[0]!;
+    const round = aquarium.rooms!.find((r) => r.id === "rotunda_r")!;
+    expect(round.floor_polygon).toEqual([]);
+    expect(round.floor_circle).toEqual({ cx: 30000, cy: 14000, r: 8000 });
+    expect(aquarium.walls!.some((w) => (w.arcs ?? []).some((a: unknown) => a !== null))).toBe(true);
+    // A polygon void gives its ring; a turning stair its flights and landing.
+    const stair = facts(readFileSync("examples/turning-stair.arch", "utf8"));
+    const upper = stair.storeys[1]!;
+    expect(upper.voids!.find((v) => v.id === "well")!.polygon.length).toBeGreaterThan(4);
+    const s = upper.verticals!.find((v) => v.id === "s")!;
+    expect(s.flights).toHaveLength(2);
+    expect(s.landings).toHaveLength(1);
   });
 
   it.skipIf(!existsSync("dist/index.js"))("runs as a process against the built package", () => {

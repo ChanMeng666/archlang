@@ -36,17 +36,18 @@ reads it today, through the package root only, or that no public output has it. 
 reads every "has it" row. `ir` is `resolvePlan(source).ir` for a one-storey plan and
 `resolvePlan(source).levels[i].ir` for each storey of a multi-storey one; `describe()`'s storeys
 are `describe(source).levels[i]` the same way. Fields whose names start with `_` are internal and
-are not listed.
+are not listed. A plan that uses `import` needs `engineFacts(source, { world })`, as `compile()`
+takes `world`, or it gives `E_IMPORT_NOT_FOUND`.
 
 | Fact | Where to read it | Status |
 |---|---|---|
 | Storeys | `describe().levels[].level`, `.name`; `resolvePlan().levels[].level`, `.ir` | has it |
-| Room floor, to wall centrelines | `describe().rooms[].floor_polygon`, `.bbox`, `.uses`, `.area_m2` | has it |
+| Room floor, to wall centrelines | `describe().rooms[].floor_polygon`; a round room has `[]` there and its circle in `.floor_circle`; curved edges are in `.floor_arcs`; also `.uses`, `.area_m2` | has it |
 | Room clear floor area | `describe().rooms[].net_area_m2`; `describe(src, { facts: ["quantities"] }).quantities.rooms[].perimeter_net_mm` | has it |
 | Room clear floor ring (inside the wall faces) | none | gap: no field gives the ring |
-| Walls: centreline, thickness, height | `ir.walls[].points`, `.closed`, `.thickness`, `.height`; curved edges in `ir.walls[].arcs` | has it, `walls from rooms` included |
+| Walls: centreline, thickness, height | `ir.walls[].points`, `.closed`, `.thickness`, `.height`; a curved segment's arc in `ir.walls[].arcs[k]` (`center`, `r`, `sweep`) | has it, `walls from rooms` included; the id of a wall `walls from rooms` derived (`exterior`, `living\|bed`) is an internal name no `.arch` text can spell |
 | Walls: type | `ir.walls[].category`: the author's word (`walls from rooms` writes `exterior` and `partition`; a `wall` takes any word) | has it as a word; the core gives no word a structural meaning |
-| Walls: joined outline, as drawn | `joinWallSet(ir.walls, []).result.outline`, as polygons through `loopsToPolygons()` | has it (ADR 0031); doorways are cut through it, so its holes are not one per room |
+| Walls: joined outline | `joinWallSet(ir.walls, [])?.result.outline` (`null` when no wall), as polygons through `loopsToPolygons()` | has it (ADR 0031) for the standing walls; doorways are cut through it, so its holes are not one per room |
 | What each wall hosts | `ir.walls[].openings[]`: `ownerId`, `kind`, `at`, `width`, `sill`, `head` | has it |
 | Doors: rooms joined, width | `describe().doors[].between`, `.width` | has it |
 | Doors: swing | `ir.elements` with `kind: "door"`: `hinge`, `swing`, `doorKind`, `host.wallId`; `doorLeaves(door)` gives each leaf's `hinge`, `farJamb`, `leafEnd` and `radius` | has it |
@@ -56,9 +57,9 @@ are not listed.
 | Furniture: footprint | `ir.elements` with `kind: "furniture"`: `at` and `size` (plan axes, already turned), `rotate`, `category`, `room` | has it (`describe().furniture[]` has no footprint) |
 | Furniture: declared clearance | `describe().furniture[].clear` (`clear front\|sides`, declared and measured) | has it |
 | Furniture: measured clearances | `describe(src, { facts: ["clearances"] }).clearances`: `wcs`, `tall_units`, `hobs`, `doorways`, `stairs` | has it, for those rules |
-| Furniture: the catalogue's clearance in front of each fixture | none (it is only in the editor hover text) | gap: no field gives it |
-| Voids | `describe().voids[]`: `at`, `size`, `room` | has it |
-| Stairs and lifts | `describe().verticals[]`; across storeys `describe().vertical.connections[]` | has it |
+| Furniture: the catalogue's clearance in front of each fixture | none (only as prose: the editor hover text and the `W_FURN_CLEARANCE` message) | gap: no field gives it |
+| Voids | `describe().voids[]`: `at`, `size`, `room`; a polygon void's ring in `.polygon` (its `at`/`size` are the ring's bounding box) | has it |
+| Stairs and lifts | `describe().verticals[]`; a turning stair's `.flights[]` and `.landings[]` (its `.bbox` holds floor that is no stair); across storeys `describe().vertical.connections[]` | has it |
 | Columns | `ir.elements` with `kind: "column"`: `at`, `size` | has it |
 | Fireplaces | a `fireplace` furniture piece | has it as furniture |
 | Shafts, chimneys, drain stacks, water and drain points | none | gap: the language has no element for them; a field cannot report what a plan cannot say |

@@ -25,17 +25,23 @@ function storeyFacts(level, name, summary, ir) {
   return {
     level,
     name,
-    // Rooms: the floor ring to the wall centrelines, and the clear (net) area inside the walls.
+    // Rooms: the floor to the wall centrelines, and the clear (net) area inside the walls. A round
+    // room has an empty ring and its circle instead; a ring with curved edges lists their arcs.
     rooms: summary.rooms.map((r) => ({
       id: r.id,
       label: r.label,
       uses: r.uses ?? [],
       floor_polygon: r.floor_polygon,
+      ...(r.floor_circle ? { floor_circle: r.floor_circle } : {}),
+      ...(r.floor_arcs ? { floor_arcs: r.floor_arcs } : {}),
       area_m2: r.area_m2,
       net_area_m2: r.net_area_m2,
     })),
     // Walls as the plan resolves them, `walls from rooms` included: the centreline, the
     // thickness, the author's category word and what each wall hosts. A demolished wall is not here.
+    // A curved segment's arc is `arcs[k]`, from `points[k]` to `points[k + 1]`; `null` where straight.
+    // The id of a wall `walls from rooms` derived (`exterior`, `living|bed`) is an internal name:
+    // no `.arch` text can spell it.
     walls: ir.walls.map((w) => ({
       id: w.id,
       category: w.category,
@@ -43,7 +49,7 @@ function storeyFacts(level, name, summary, ir) {
       height: w.height,
       points: w.points.map(point),
       closed: w.closed,
-      curved: (w.arcs ?? []).some(Boolean),
+      ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { center: point(a.center), r: a.r, sweep: a.sweep } : null)) } : {}),
       openings: w.openings.map((o) => ({
         id: o.ownerId,
         kind: o.kind,
@@ -98,8 +104,23 @@ function storeyFacts(level, name, summary, ir) {
       clear: furniture.get(f.id)?.clear ?? null,
     })),
     // Fixed points the language has. A shaft, chimney or drain stack has no element of its own.
-    voids: (summary.voids ?? []).map((v) => ({ id: v.id, at: v.at, size: v.size, room: v.room ?? null })),
-    verticals: (summary.verticals ?? []).map((v) => ({ id: v.id, kind: v.kind, room: v.room ?? null, bbox: v.bbox })),
+    // A polygon void's `at`/`size` are its ring's bounding box: read `polygon`.
+    voids: (summary.voids ?? []).map((v) => ({
+      id: v.id,
+      at: v.at,
+      size: v.size,
+      ...(v.polygon ? { polygon: v.polygon } : {}),
+      room: v.room ?? null,
+    })),
+    // A turning stair's `bbox` holds floor that is no stair: read its `flights` and `landings`.
+    verticals: (summary.verticals ?? []).map((v) => ({
+      id: v.id,
+      kind: v.kind,
+      room: v.room ?? null,
+      bbox: v.bbox,
+      ...(v.flights ? { flights: v.flights.map((f) => f.bbox) } : {}),
+      ...(v.landings ? { landings: v.landings.map((l) => l.bbox) } : {}),
+    })),
     columns: ofKind("column").map((c) => ({ id: c.id, at: point(c.at), size: c.size })),
   };
 }
@@ -108,9 +129,12 @@ function storeyFacts(level, name, summary, ir) {
  * Every storey's facts for one plan. A plan that does not compile gives `ok: false` and its error
  * diagnostics (each with a code and a byte span), never a thrown error.
  */
-export function engineFacts(source) {
-  const summary = describe(source);
-  const resolved = resolvePlan(source);
+export function engineFacts(source, options = {}) {
+  // `options.world` reads the files an `import` names, as `compile()` takes it; without it a plan
+  // that imports gives `E_IMPORT_NOT_FOUND`.
+  const opts = options.world ? { world: options.world } : {};
+  const summary = describe(source, opts);
+  const resolved = resolvePlan(source, opts);
   const errors = summary.diagnostics.filter((d) => d.severity === "error");
   if (!summary.ok || errors.length > 0 || !resolved.ir) return { ok: false, errors };
   // A multi-storey plan lists each storey under `levels` in both calls; join them by number.

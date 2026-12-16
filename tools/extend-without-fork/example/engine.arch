@@ -12,7 +12,7 @@ plan "Engine flat" {
   opening id=o_hall between living and hall at center width 1200
   door id=d_bath between hall and bath at center width 800 swing into bath
   door id=d_bed between living and bed at 1000 from start width 800 hinge left swing into bed
-  window id=w_living on living.top width 1800 sill 900
+  window id=w_living on living.top width 1800 sill 600
   window id=w_bed on bed.top width 1200
   furniture id=bed1 double_bed in bed anchor top-right flush clear front 700
   furniture id=wardrobe1 wardrobe against bed.left offset 3000 in bed
@@ -20,6 +20,6 @@ plan "Engine flat" {
   furniture id=fire1 fireplace against living.left in living
   furniture id=shower1 shower in bath anchor top-right flush
   furniture id=basin1 basin against bath.top offset 1500 in bath
-  void id=duct at (8150,5650) size 300x300
+  void id=duct at (8050,5550) size 300x300
   column id=c1 at (0,4000) size 300x300
 }

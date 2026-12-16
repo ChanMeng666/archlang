@@ -30,12 +30,14 @@ sill and head, and each piece of furniture's footprint. `engine_facts.mjs` joins
 and prints JSON; the folder's README has a table of every fact, where to read it, and the gaps.
 
 ```js
-import { describe, doorLeaves, resolvePlan } from "@chanmeng666/archlang";
+import { doorLeaves, resolvePlan } from "@chanmeng666/archlang";
 
-const facts = describe(source);
-const { ir } = resolvePlan(source);
-for (const wall of ir.walls) console.log(wall.id, wall.category, wall.thickness, wall.points);
-for (const door of ir.elements.filter((e) => e.kind === "door")) console.log(door.id, doorLeaves(door));
+const { ir, levels } = resolvePlan(source); // `ir` is null when the plan has an error
+const storeys = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
+for (const storey of storeys) {
+  for (const wall of storey.walls) console.log(wall.id, wall.category, wall.thickness, wall.points);
+  for (const door of storey.elements.filter((e) => e.kind === "door")) console.log(door.id, doorLeaves(door));
+}
 ```
 
 An engine hands its proposal back as text, never as a hidden change: a byte span and the

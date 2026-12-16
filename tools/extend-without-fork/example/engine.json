@@ -141,7 +141,6 @@
             }
           ],
           "closed": true,
-          "curved": false,
           "openings": [
             {
               "id": "d_front",
@@ -162,7 +161,7 @@
                 "y": 0
               },
               "width": 1800,
-              "sill": 900,
+              "sill": 600,
               "head": 2100
             },
             {
@@ -194,7 +193,6 @@
             }
           ],
           "closed": false,
-          "curved": false,
           "openings": [
             {
               "id": "d_bed",
@@ -225,7 +223,6 @@
             }
           ],
           "closed": false,
-          "curved": false,
           "openings": [
             {
               "id": "o_hall",
@@ -256,7 +253,6 @@
             }
           ],
           "closed": false,
-          "curved": false,
           "openings": []
         },
         {
@@ -275,7 +271,6 @@
             }
           ],
           "closed": false,
-          "curved": false,
           "openings": [
             {
               "id": "d_bath",
@@ -400,7 +395,7 @@
             "y": 0
           },
           "wall": "exterior",
-          "sill": 900,
+          "sill": 600,
           "head": 2100
         },
         {
@@ -522,8 +517,8 @@
         {
           "id": "duct",
           "at": {
-            "x": 8150,
-            "y": 5650
+            "x": 8050,
+            "y": 5550
           },
           "size": {
             "w": 300,
