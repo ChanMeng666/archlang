@@ -609,7 +609,7 @@ function parseTemplate(raw: string, baseOffset: number, outer: ExprTokens): Expr
         parts.push(lit);
         lit = "";
       }
-      const lr = lex(inner);
+      const lr = lex(inner, true);
       // A lexical error with its own code (`E_NON_FINITE`, the literal already replaced by 0)
       // is reported like it is outside a string, at its span in the original source; any other
       // lexical error is fatal for the string.
