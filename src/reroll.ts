@@ -78,6 +78,7 @@ import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
 import { MAX_EVAL_STEPS } from "./expr.js";
+import { countAnalysisSteps } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
 export interface RerollSuggestion {
@@ -670,7 +671,8 @@ interface BaselineContext {
   pipelineOpts: CompileOptions;
   baseline: Baseline;
   /** What every proof is charged besides its twin's length ({@link MAX_REROLL_PROOF_STEPS}): the
-   *  baseline's evaluation steps, and its drawing (the summed length of its SVG pages) at
+   *  baseline's evaluation steps, the steps its `describe()`'s metered analysis spent (room
+   *  adjacency, `src/analysis-steps.ts`), and its drawing (the summed length of its SVG pages) at
    *  {@link REROLL_STEPS_PER_UNIT} steps a code unit. */
   proofSteps: number;
 }
@@ -720,7 +722,7 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
   const compiled = compileUncached(source, pipelineOpts);
   if (!compiled.ast || compiled.errors.length > 0) return null;
   const plan = compiled.ast;
-  const describeResult = describe(source, pipelineOpts);
+  const { value: describeResult, steps: analysisSteps } = countAnalysisSteps(() => describe(source, pipelineOpts));
   const baseline: Baseline = {
     pipeline: toProofPipeline(compiled),
     describeFacts: describeFacts(describeResult),
@@ -728,7 +730,7 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
     lintPairs: lintPairs(lint(source, pipelineOpts)),
   };
   const drawn = baseline.pipeline.pages.reduce((n, svg) => n + svg.length, 0);
-  const proofSteps = baselineSteps(source, pipelineOpts) + drawn * REROLL_STEPS_PER_UNIT;
+  const proofSteps = baselineSteps(source, pipelineOpts) + analysisSteps + drawn * REROLL_STEPS_PER_UNIT;
   const ctx: BaselineContext = { plan, bound: collectBoundNames(plan), pipelineOpts, baseline, proofSteps };
   cached = { source, world: opts.world, plugins: opts.plugins, ctx };
   return ctx;
@@ -754,25 +756,28 @@ export interface RerollResult {
  * The work one {@link reroll} may spend finding and proving its candidates, in evaluation steps:
  * eight times {@link MAX_EVAL_STEPS}, what eight resolutions at the evaluator's own limit may
  * spend. Each candidate's proof is charged BEFORE its twin is built: the baseline's evaluation
- * steps (the twin evaluates the same plan) plus {@link REROLL_STEPS_PER_UNIT} steps for each code
+ * steps (the twin evaluates the same plan), the steps its `describe()`'s metered room adjacency
+ * spent (`src/analysis-steps.ts`), plus {@link REROLL_STEPS_PER_UNIT} steps for each code
  * unit of the twin's source and of the baseline's drawing (the summed length of its SVG pages),
  * which is what the twin's compile, `describe()` and `lint()` read and draw. Detection is charged
  * one step a code unit of each statement it compares and twice each run it prints. Past the
  * budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a time.
  *
  * What it bounds is the NUMBER of proofs and the detection work, as counts. It does not bound
- * time: the `describe()` and `lint()` each proof runs do analysis the step meter does not see
- * (room adjacency in `describe()` is quadratic in rooms), so a plan of 300 overlapping round
- * rooms spends about 1.5 µs a charged step, about a minute per call, where the shapes measured
- * below spend 0.13–0.2 µs. Metering that analysis is separate work; until then no wall-clock
- * bound, hosted or local, follows from this budget.
+ * time. Room adjacency in `describe()` is metered (a step meter per storey) and charged here:
+ * 300 overlapping round rooms went from about 1.56 µs a charged step (67 s a call) to 0.15–0.19
+ * µs (7–10 s). `lint()`'s enclosure rule is not metered: it compares every pair of rooms' ring
+ * edges (`sharedRuns`, `collinearOverlapLength`, `src/lint/rules/enclosure.ts`), so 3,000
+ * overlapping rectangles in two rows, a 780-byte source, take `lint()` 15–23 s and `reroll()`
+ * 63–68 s (one proof, about 3.2 µs a charged step). No wall-clock bound, hosted or local, follows
+ * from this budget.
  *
  * Measured (one machine; times for information): unbounded, every candidate was proven by a
  * whole-plan compile, about 25 s for 16 KiB of three-room runs, 381 s at 64 KiB
  * (`SOURCE_CAP_BYTES`, `src/share.ts`) in AF25's measurement. Under the budget a 64 KiB plan of
  * three-room, -wall or -window runs is proven at most six times and stops (0.5–6 s), and a small
  * plan whose loops spend 4.2 M steps a compile, eight times (about 5 s). Over `examples/` the
- * costliest (`showcase/riverside-house.arch`, three proofs) spends 23,989,305 of the 40,000,000,
+ * costliest (`showcase/riverside-house.arch`, three proofs) spends 23,989,818 of the 40,000,000,
  * so every example is complete and offers exactly what the unbounded search did;
  * `test/reroll-budget.test.ts` pins both.
  */
@@ -783,8 +788,8 @@ export const MAX_REROLL_PROOF_STEPS = 8 * MAX_EVAL_STEPS;
  * Set from the costliest of the shapes measured for this card, runs of unwalled square rooms
  * (about 3.6 µs a unit at 4 KiB, where the evaluator spends about 0.13 µs a step). It is a
  * proxy for the work a proof's compile, `describe()` and `lint()` do, not a meter of it: a shape
- * whose unmetered analysis grows faster than its source and drawing (overlapping round rooms,
- * quadratic room adjacency) costs far more time per charged step.
+ * whose unmetered analysis grows faster than its source and drawing (`lint()`'s enclosure rule
+ * over thousands of overlapping rooms) costs far more time per charged step.
  */
 export const REROLL_STEPS_PER_UNIT = 32;
 

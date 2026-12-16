@@ -28,6 +28,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/agent-text-hygiene.test.ts` — Agent text and source comments do not regrow history.
 - `test/algebra-leaf.test.ts` — src/algebra/ is a leaf.
 - `test/alias-match.test.ts` — `W_ALIAS_MATCH` — the advisory that a room's use was inferred from an indirect alias, plus the shared `matchVocabulary` / `classifyLabelUses` core it rests on. Imports `src/index.ts`, `src/vocabulary.ts`.
+- `test/analysis-meter-byte-identity.test.ts` — Room adjacency under the step meter: `describe()`, `lint()`, every page's SVG and the compile diagnostics are byte-identical over the corpus, a storey's adjacency that runs out of steps says so per room (`adjacent_omi... Imports `src/analysis-steps.ts`, `src/analyze.ts`, `src/describe.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/reroll.ts`, `test/helpers/analysis-meter-law.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/world.ts`.
 - `test/anchors.test.ts` — source anchors — scene metadata; source anchors — SVG attributes; public API surface. Imports `src/index.ts`.
 - `test/annotate.test.ts` — annotate (opt-in data-span). Imports `src/index.ts`.
 - `test/annotation-collisions.test.ts` — Plan-soundness PS2.12: `W_ANNOTATION_OVERLAP` and `W_TITLE_OVERFLOW` (`src/lint/rules/annotations.ts`). Imports `src/analyze.ts`, `src/elements/dim.ts`, `src/index.ts`, `src/lint.ts`, `src/lint/coverage.ts`, `src/lint/rules/annotations.ts`, `src/num-format.ts`, `src/registry.ts`, `src/scene-build.ts`.
@@ -687,6 +688,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 
 - `test/cli-envelopes-gen.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`, `src/index.ts`, `test/tables/cli-contract-cases.ts`.
 - `test/durations-reporter.ts` — imports `test/sequencer.ts`.
+- `test/helpers/analysis-meter-law.ts` — imports `test/helpers/byte-identity-payload.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`.
 - `test/helpers/arbitrary-joinery.ts` — imports `src/ast.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery.ts`.
 - `test/helpers/arbitrary-plan.ts` — imports `src/ast.ts`, `src/datum.ts`, `src/fixtures-catalog.ts`, `src/grammar/tokens.ts`.
 - `test/helpers/arc-openings-law.ts` — imports `src/scene.ts`, `test/helpers/digest.ts`, `test/helpers/law-digest.ts`.
