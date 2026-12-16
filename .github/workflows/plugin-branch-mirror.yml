@@ -1,0 +1,59 @@
+name: Plugin branch mirror
+
+# The Claude plugin directory refuses a source whose archive is over 50 MiB compressed, and this
+# repository's is larger. The plugin is therefore submitted from the orphan branch `claude-plugin`,
+# which holds only `plugins/archlang/` at the same path. This workflow mirrors that folder from main.
+# It pushes only when the folder's tree differs from the branch's: an identical tree never makes a
+# new version that would supersede a review in progress.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/archlang/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-branch-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Mirror main's current tip, not the run's own sha: a stale re-run must not push older content.
+      - name: Mirror plugins/archlang onto claude-plugin
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin main
+          SHA=$(git rev-parse FETCH_HEAD)
+          src_tree=$(git rev-parse "$SHA:plugins/archlang")
+          tree=$(printf '040000 tree %s\tplugins\n' \
+            "$(printf '040000 tree %s\tarchlang\n' "$src_tree" | git mktree)" | git mktree)
+          msg="chore(plugin): mirror plugins/archlang from main $SHA"
+          rc=0
+          git ls-remote --exit-code --heads origin claude-plugin >/dev/null || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            git fetch --no-tags --depth=1 origin claude-plugin
+            parent=$(git rev-parse FETCH_HEAD)
+            if [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then
+              echo "claude-plugin already holds this tree; nothing to push"
+              exit 0
+            fi
+            commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit-tree "$tree" -p "$parent" -m "$msg")
+          elif [ "$rc" -eq 2 ]; then
+            commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit-tree "$tree" -m "$msg")
+          else
+            echo "ls-remote failed with exit $rc" >&2
+            exit "$rc"
+          fi
+          git push origin "$commit:refs/heads/claude-plugin"
