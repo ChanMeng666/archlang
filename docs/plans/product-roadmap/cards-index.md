@@ -330,6 +330,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.188 | `describe` 的 `adjacent_omitted` 余项（RM9.156 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-188) |
 | RM9.189 | RM9.167 的余项：语料里没有换行的 `wall <id>` 子句，插件关键字 `thickness` 的边界 | `todo` | 依赖RM9.167 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-189) |
 | RM9.190 | 给本轮新增的测试文件补 `test/.durations.json` | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-190) |
+| RM9.191 | #1682 优化引擎所需事实的缺口核对与读数配方 | `todo` | 依赖无 | RM-D272 RM-D273 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-191) |
 
 ## Closed cards (tombstones)
 
