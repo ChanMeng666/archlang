@@ -299,7 +299,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/grammar-drift.test.ts` — T5.4 — one grammar source of truth: drift guard. Imports `src/grammar/tokens.ts`.
 - `test/grammar.test.ts` — tmLanguage grammar highlights .arch.
 - `test/graph-check.test.ts` — checkGraph. Imports `src/index.ts`.
-- `test/grid-index.test.ts` — GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan. Imports `src/analyze.ts`, `src/geometry/grid-index.ts`, `src/index.ts`, `src/ir.ts`, `src/naming.ts`, `src/vocabulary.ts`, `test/setup/fast-check.ts`.
+- `test/grid-index.test.ts` — GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan; costedOv... Imports `src/analysis-steps.ts`, `src/analyze.ts`, `src/expr.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/naming.ts`, `src/vocabulary.ts`, `test/setup/fast-check.ts`.
 - `test/grid-overlap-hint.test.ts` — `W_ROOM_OVERLAP` names the grid when the grid can be the cause (issue #405). Imports `src/index.ts`.
 - `test/gridsnap.test.ts` — grid-snap rounding. Imports `src/ir.ts`, `src/parser.ts`.
 - `test/ground-walkability.test.ts` — a door onto water is no way in or out; a deck or paving drawn over the water keeps it one (backlog 4.5). Imports `src/ast.ts`, `src/elements/outdoor.ts`, `src/index.ts`.
