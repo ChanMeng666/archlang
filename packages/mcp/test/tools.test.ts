@@ -891,6 +891,37 @@ describe("compile tool", () => {
     }
   }, 30000);
 
+  it("overlay:'woflv' draws the WoFlV AREAS table, as the CLI's --overlay woflv (RM9.160)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const plain = await call(client, "compile", { source: LOFT });
+    const table = await call(client, "compile", { source: LOFT, overlay: "woflv" });
+    expect(table.ok).toBe(true);
+    expect(table.output).not.toBe(plain.output);
+    expect(table.output as string).toContain("WoFlV AREAS");
+    expect(table.output as string).toContain("A-AREA-WOFL");
+    expect(plain.output as string).not.toContain("WoFlV AREAS");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-woflv-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "woflv", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(table.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it("a multi-storey plan renders every storey in `pages[]` in the chosen format", async () => {
     // The `pages[]`/`level` contract is pinned in server.test.ts for SVG; this covers
     // the interaction the shim adds — `format` applies to every page, not just `output`.
