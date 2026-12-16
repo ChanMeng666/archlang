@@ -1,6 +1,6 @@
 /** arch fix — safe retries (--backup / diff preview). */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -56,6 +56,20 @@ describe("arch fix — safe retries (--backup / diff preview)", () => {
     expect(fixed).not.toBe(OFF_WALL);
     expect(fixed).toContain("door id=d on w1 at");
     expect(r.stderr).toContain("backup: ");
+  }, 30000);
+
+  it("`--backup` replaces a hostile backup link without writing through it", async () => {
+    if (process.platform === "win32") return; // Creating symlinks is privilege-dependent there.
+    const victim = join(dir, "victim.txt");
+    const backup = `${file}.bak`;
+    writeFileSync(victim, "sentinel\n");
+    symlinkSync(victim, backup);
+
+    const r = await run(["fix", file, "--backup"]);
+    expect(r.status).toBe(0);
+    expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
+    expect(lstatSync(backup).isSymbolicLink()).toBe(false);
+    expect(readFileSync(backup, "utf8")).toBe(OFF_WALL);
   }, 30000);
 
   it("without `--backup` no .bak file is created (no litter)", async () => {

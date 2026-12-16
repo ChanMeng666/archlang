@@ -16,9 +16,10 @@
  * core's diagnostics) · 1 IO or environment (no Chromium, no ffmpeg) · 3 bad usage. With `--json`
  * the result goes to stdout and messages to stderr.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { compile } from "@chanmeng666/archlang";
+import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
 import { buildMesh, type DoorPose } from "../mesh/build.js";
 import { makeNodeWorld } from "../node.js";
@@ -181,7 +182,7 @@ async function view(args: Args): Promise<number> {
     });
   const html = await htmlOf(args.storey);
   try {
-    writeFileSync(args.out, html);
+    writeArtifact(args.out, html);
   } catch (e) {
     say(`archlang3d: cannot write ${args.out}: ${(e as Error).message}`);
     return 1;

@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDiagnostic, EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -18,6 +18,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
 import type { GuardedSource } from "./source-hash.js";
+import { writeArtifact } from "./artifact.js";
 
 export type Format = ExportFormat;
 /** Known `-f` ids and the "svg, dxf, pdf, or png" usage phrasing, from the one table. */
@@ -863,7 +864,7 @@ export function ensureOutputDir(target: string): string | undefined {
 export function writeOutput(target: string, data: string | Uint8Array): void {
   const why = ensureOutputDir(target);
   if (why !== undefined) throw new Error(why);
-  writeFileSync(resolvePath(target), data);
+  writeArtifact(resolvePath(target), data);
 }
 
 /**
@@ -888,7 +889,7 @@ export function writeBack(o: {
     const path = resolvePath(o.target);
     if (existsSync(path)) {
       try {
-        writeFileSync(`${path}.bak`, readFileSync(path, "utf8"), "utf8");
+        writeOutput(`${path}.bak`, readFileSync(path, "utf8"));
         backup = `${o.target}.bak`;
       } catch (e) {
         return { code: ioError(o.io, (e as Error).message, o.args.json) };
