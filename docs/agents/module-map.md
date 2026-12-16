@@ -21,6 +21,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `artifact.ts` | Node-side 3D outputs that never follow a symbolic link at the output path. | none |
 | `browser.ts` | The browser entry for a host page that shows the replay (card A5, the playground's 3D preview tab): build the payload in the page (`replayPayload`) and mount it on a canvas (`mountReplay`). It bundles three.js, so it is a separate entry… | none |
 | `curves.ts` | Arc discretisation to a chord tolerance (archlang-3d plan §4.1, `--curve-tol`). The core keeps every arc exact (`Edge` `{ t: "arc", arc }`) and tessellates at a fixed 7.5° step for the drawing; a raised wall is seen up close, so the 3D… | none |
 | `glb.ts` | The GLB entry (`./glb`): `writeGlb` and its naming, for a page that writes the GLB bytes without Node (a "Download GLB" button). The bytes are the ones `./node`'s `writeGlb` and `archlang3d build` write for the same Mesh3D: it is the same… | none |
@@ -426,6 +427,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `artifact.ts` | CLI output writes that never follow a symbolic link at the output path. | none |
 | `commands-analyze.ts` | The analysis commands — `describe`, `validate` (incl. `--graph`/`--intent`), `lint`, and `score`. Render-free: they resolve/lint the plan and report facts or gate on an intent contract. Split out of the former monolithic `src/cli.ts`… | none |
 | `commands-author.ts` | The authoring/transform commands — `ast`, `complete`, `fmt`, `repair`, `fix`, `finish`, `suggest`. They parse/format/correct source (the syntactic `fix` and the geometric `repair` are a hard boundary; see ADR 0006/0011). Split out of the… | none |
 | `commands-import.ts` | `import` — a plan in another tool's format, as `.arch` source. One format today: `--from openplan3d` (an OpenPlan3D web project or prepared RoomPlan interchange JSON), converted by the core's pure `openPlan3dToArch()`. This file only… | none |
