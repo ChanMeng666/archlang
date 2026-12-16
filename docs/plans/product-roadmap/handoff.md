@@ -1,8 +1,8 @@
 # 恢复点
 
-本文件只写三件事：现在在发生什么、下一步（按序）、等所有者什么。它是全部开发排期的恢复点（RM-D15）；其他计划的 handoff 顶部只留一行指向这里。新会话先读本文，再按 `README.md` 的"如何使用本文"走。动手前重读一次，状态会变。
-卡的状态只看卡片标题与生成的 [`cards-index.md`](cards-index.md)，决定只看 [`rulings.md`](rulings.md)（索引 [`rulings-index.md`](rulings-index.md)），顺序只看 [`v3.md`](v3.md) §3；本文不复述它们。
-历史（已合并的 PR、发布读数、各轮会话记录、旧章节）在私有研究库 archlang-lab（相邻目录，纯文本路径，不链接）的 `plans/product-roadmap/` 下：`handoff-history.md` 与 `evidence/2026-12-13-handoff-history-2/`。
+全项目恢复点（RM-D15）。开工前重读本文及 `README.md` 的使用说明。其他计划只留指针。
+状态查卡片标题与[生成索引](cards-index.md)，决定查[裁定](rulings.md)和[索引](rulings-index.md)，顺序只看 [v3 §3](v3.md)。
+历史见相邻库 `archlang-lab/plans/product-roadmap/` 下的 `handoff-history.md` 和 `evidence/2026-12-13-handoff-history-2/`。
 
 ## 1. 位置
 
@@ -17,17 +17,17 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 A 文档 | 云端 thread | EMB.4 → EMB.1 → EMB.2 → EMB.9 → EMB.3（后者等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
-| 云 C 小卡与安全 | 云端 thread | AF25（先 `impact`）→ RM9.143 → HX.6 → RM9.18（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
+| 云 A 文档 | 云端 thread | AF38 → AF34（等 AF18、AF32、AF33）→ EMB.3（后者等外部触发，RM-D201；新建仓库、提交目录、发新包前问所有者） | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合 |
+| 云 C 小卡与安全 | 云端 thread | AF25（只剩 `reroll`，先查 #1615）→ HX.6 → AF32 → AF33（每个工具一张 PR） | `.github/workflows/`、`spec.llm.md`、`packages/mcp*/`（查看器归本地视觉） | high 交本地列车 |
 
 **本地协调者：** 替云端跑列车；约 12-17 做 TR25；约 12-22 用 Chrome 查 Claude 插件申诉 CASE-E4AEBBE0（§3）。
 
-**本地核心车道（按序）：** RM9.142 → RM9.144、RM9.140、RM9.146 设计稿（#1605、#1603、#1608；spec 余约 5 单位，各写删哪里；定语法问所有者）→ RM9.75（#1370；嵌入路径余约 190 B，先按 RM-D230 腾字节）→ RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地视觉车道（按序，独占 `packages/mcp-worker/src/viewer/`）：** RM9.50 → EMB.5 → EMB.6 → EMB.7；合并即部署托管 worker。
+**本地视觉车道（按序，独占 `packages/mcp-worker/src/viewer/`）：** EMB.8（实机不可用时留空） → EMB.10–12（按依赖）；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
-- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，`example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。#1604 后编译器路径 342,966 / 344,000（RM-D165，#1544），嵌入路径 328,806 / 329,000（RM-D230）。首次使用 449,398 / 456,000（RM-D232）。
+- **量得出的轨（已落地）：** RM9.117 已上线，合并后第一个整周的计数写进 growth `data/metrics-log-notes.md`（L4 基线，`example_open`、`edit_ok`）；RM9.118 投放链接用 `playground.archlang.uk/api/r/<ref>`，新 ref 一个 PR 一个；RM9.119 停放（卡内原因）。构建余量按当前基线复核（RM-D165、RM-D230、RM-D232）。
 - 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。所有者待决：`record as-built` 语言形式与 `E_OPENING_NIB`（RM9.30 §6）、furnish 表 `entry` 行（RM9.23 C2）。
 - **TR25：** 合并记录满七天（约 12-17）后复测，读运行再下结论；另按生成索引分别报漂移红的 PR 运行数（RM-D172 反向条件），按风险层级报评审产出（RM-D177 反向条件）。TR25 报告前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
@@ -35,6 +35,7 @@
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。[RM9.49](cards.md#rm9-49) 可直接复用 RM9.46 的结构化面积，不等 AF25 或 RM2.2；RM9.49a 需读者误判的证据；反例归 RM2.2。
 - **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`，等 PS4.10；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。核对所选版本与原约定，不能只看当前图是否通过检查。
+- **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · 相邻库 `archlang-lab/index.json` 搜 `agent-design`。产品测试自带夹具。
 - 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。
 
 **常设做法：**
@@ -48,10 +49,10 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.71–RM9.74、RM9.131 已合并（#1604 等）；RM9.75 交付且样例通过验收后关 |
-| [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿出来后在 issue 贴链接、请报告人开 PR；实现合并后关 |
-| [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；语法部分设计稿与所有者定 spec 后请他开 PR；两部分都合并后关 |
-| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗同 #1603 的做法，合并后关；屋架不进核心（社区包） |
+| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.75 已合并（#1624、#1629），核对交付版本与样例验收后再关 |
+| [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿 #1616 已贴回，查外部 PR 与语法裁定，实现合并后关 |
+| [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；设计稿 #1616 已贴回，语法部分等所有者定 spec；两部分都合并后关 |
+| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗设计稿 #1616 已贴回，查外部 PR 与语法裁定，合并后关；屋架不进核心（社区包） |
 
 ## 3. 日历
 
