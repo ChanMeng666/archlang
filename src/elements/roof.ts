@@ -52,11 +52,21 @@
  * Step meter: one step per roof that declares planes, charged before its work (a pass over the
  * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
  * lower bound) is `E_HEIGHT_RANGE` at the `pitch` (a lining's own rise, at its `slope`); a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
+ *
+ * ## Faces by edge (card RM9.140)
+ *
+ * `roof polygon (x,y)… edges eave|verge|wall… pitch <deg> [eaves <mm>]` names each outline edge, one word
+ * per written point: an `eave` carries a face rising inward at `pitch` from `eaves`, a `verge` (gable or
+ * open side) and a `wall` (where the roof meets a wall) carry none. The faces are `RRoof.surfaces` of kind
+ * `roof` (`src/elements/roof-edges.ts`: hips only; a valley, an eave behind another's line or a face in
+ * pieces is `E_ROOF_EDGES`). Unlike the rectangle's planes these draw: every segment two faces share
+ * (`RRoof.hips`) is dashed and thin like the outline (design H1), outline geometry that depends on no
+ * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
 import { wallPhraseOf } from "../wall-ref.js";
 import { wallClauseAt } from "../attach.js";
-import type { ExprPoint, Point, RoofNode, RoofSlope } from "../ast.js";
+import type { ExprPoint, Point, RoofEdges, RoofNode, RoofSlope } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { SceneNode } from "../scene.js";
@@ -68,6 +78,8 @@ import { wallHasArc } from "../geometry.js";
 import { effectiveVertices, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
+import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
+import { deriveEdgeFaces } from "./roof-edges.js";
 
 /**
  * The CAD layer a roof projection lands on.
@@ -408,6 +420,111 @@ function planesOf(
 /** `r` with its declared planes, or as it was when they were refused. */
 const withPlanes = (r: RRoof, surfaces?: RRoofSurface[]): RRoof => (surfaces ? { ...r, surfaces } : r);
 
+/**
+ * The faces of `roof polygon … edges <word>… pitch <deg> [eaves <mm>]` (card RM9.140), or undefined after
+ * reporting why not: one face per eave line, rising inward at `pitch` from `eaves` (`src/elements/roof-edges.ts`
+ * derives them, hips only). Every `z` is mm above this storey's finished floor; `s = tan(pitch)` as on the
+ * rectangle. A refusal of the outline is `E_ROOF_EDGES` at the `edges` clause, never an approximation.
+ */
+function facesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[]): Partial<RRoof> | undefined {
+  const ed = n.edges as RoofEdges;
+  const diag = (code: string, why: string, span = n.span): undefined => {
+    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span });
+    return undefined;
+  };
+  const pitch = evaluateIn(ctx, ed.pitch);
+  const eaves = ed.eaves ? evaluateIn(ctx, ed.eaves) : ctx.storeyHeight;
+  // One step for the roof, as on the rectangle; the faces charge their own work before it.
+  chargeSteps(1);
+  if (!(pitch > 0 && pitch < 90))
+    return diag(
+      "E_ROOF_PITCH",
+      `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`,
+      ed.pitchSpan,
+    );
+  if (!isDrawableHeight(eaves)) {
+    ctx.diag({ ...heightRangeDiagnostic(`Roof "${id}"`, "eaves", eaves), span: ed.eavesSpan ?? n.span });
+    return undefined;
+  }
+  if (ed.ceiling)
+    return diag(
+      "E_ROOF_CEILING",
+      "has a `ceiling` but no wall to measure it from: use `roof overhang`",
+      ed.ceilingSpan,
+    );
+  const points = n.polygon!.length;
+  if (ed.words.length !== points)
+    return diag(
+      "E_ROOF_EDGES",
+      `has ${ed.words.length} edge word${ed.words.length === 1 ? "" : "s"} for ${points} points: give one per point, ` +
+        "edge i running from point i to the next (the last back to the first)",
+      ed.span,
+    );
+  const r = deriveEdgeFaces(ring, ed.words);
+  if ("refused" in r) return diag("E_ROOF_EDGES", r.refused, ed.span);
+  const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
+  const source: RRoofSurface["source"] = ed.eaves ? "edge" : "storey";
+  const surfaces: RRoofSurface[] = r.faces.map((f) => ({
+    kind: "roof",
+    ring: f.ring,
+    z: f.d.map((d) => (d === 0 ? eaves : eaves + s * d)),
+    datum: { z: eaves, line: f.line },
+    source,
+    ...(f.ridge ? { ridge: f.ridge } : {}),
+  }));
+  // Every face rises from `eaves` (checked above), so only its top can leave the range.
+  const top = Math.max(...surfaces.flatMap((p) => p.z));
+  if (top > MAX_HEIGHT)
+    return diag(
+      "E_HEIGHT_RANGE",
+      `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
+      ed.pitchSpan,
+    );
+  return { surfaces, edges: [...ed.words], hips: r.hips };
+}
+
+/**
+ * `edges <word>… pitch <deg> [eaves <mm>]` after a `polygon` outline, on its line (card RM9.140): one
+ * word per written point. A `ceiling` is read only to be refused at resolve, as after `ridge` on a polygon.
+ */
+function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
+  if (!isClause(ctx, "edges")) return undefined;
+  const start = ctx.next().start;
+  const words: RoofEdgeWord[] = [];
+  const edgeWords: readonly string[] = ROOF_EDGE_WORDS;
+  while (ctx.peek().line === ctx.peek(-1).line && ctx.isType("ident") && edgeWords.includes(ctx.peek().value))
+    words.push(ctx.next().value as RoofEdgeWord);
+  const span = ctx.spanFrom(start);
+  const t = ctx.peek();
+  const onLine = t.line === ctx.peek(-1).line;
+  if (words.length === 0 || !onLine || !ctx.isKeyword("pitch")) {
+    const msg =
+      words.length === 0
+        ? "`edges` takes one word per outline point (`eave`, `verge` or `wall`), then `pitch <degrees>`, on the roof's line"
+        : "after the edge words (`eave`, `verge`, `wall`) comes `pitch <degrees>`, on the roof's line";
+    if (onLine && t.type === "ident" && ctx.failNear) ctx.failNear(msg, [...ROOF_EDGE_WORDS, "pitch"], t);
+    ctx.fail(msg, t);
+  }
+  ctx.eatKeyword("pitch");
+  const at = ctx.peek().start;
+  const edges: RoofEdges = { words, span, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
+  for (const w of ["eaves", "ceiling"] as const) {
+    if (isClause(ctx, w)) {
+      const s = ctx.next().start;
+      edges[w] = ctx.parseExpr();
+      edges[`${w}Span`] = ctx.spanFrom(s);
+    }
+  }
+  const other = ctx.peek();
+  if (other.line === ctx.peek(-1).line && other.type === "ident" && (other.value === "ridge" || other.value === "rise"))
+    ctx.fail(
+      `\`edges\` already declares this roof's faces: write \`edges …\` or \`${other.value} …\`, not both`,
+      other,
+    );
+  node.edges = edges;
+  return node;
+}
+
 /** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
  *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
  *  would be the clause (AF4, `expected`). */
@@ -522,7 +639,8 @@ export const roof: ElementDef = {
       if (polygon.length < 3) {
         ctx.fail("A `roof polygon` needs at least 3 points — `roof polygon (x,y) (x,y) (x,y) …`", ctx.peek());
       }
-      return slopeOf(ctx, { kind: "roof", id: "", polygon, line: kw.line });
+      const node: RoofNode = { kind: "roof", id: "", polygon, line: kw.line };
+      return edgesOf(ctx, node) ?? slopeOf(ctx, node);
     }
     ctx.eatKeyword("overhang");
     const overhang = ctx.parseExpr();
@@ -531,6 +649,10 @@ export const roof: ElementDef = {
       ctx.next();
       node.wall = ctx.eatIdent().value;
     }
+    // Read without looking for it (AF4): `edges` is no alternative after an `overhang`, only a slip to name.
+    const t = ctx.peek();
+    if (t.line === ctx.peek(-1).line && t.type === "ident" && t.value === "edges")
+      ctx.fail("`edges` follows a `roof polygon`'s points: an `overhang` outline has no edges of its own to name", t);
     return slopeOf(ctx, node);
   },
 
@@ -559,7 +681,8 @@ export const roof: ElementDef = {
           code: "E_ROOF_SELF_INTERSECT",
           span: n.span,
         });
-      } else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
+      } else if (n.edges) return { kind: "roof", id, ring, span: n.span, ...facesOf(n, id, ctx, ring) };
+      else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
       return { kind: "roof", id, ring, span: n.span };
     }
 
@@ -616,30 +739,35 @@ export const roof: ElementDef = {
   /** The declared planes' heights: their coordinates lie inside the outline {@link bounds} lists. */
   measures: (r) => (r as RRoof).surfaces?.flatMap((s) => s.z) ?? [],
 
-  /** At most 1 primitive (the drawing budget, `MAX_DRAW_UNITS`): its dashed outline. */
-  drawCost: () => 1,
+  /** At most 1 primitive (the drawing budget, `MAX_DRAW_UNITS`) for its dashed outline, plus one per hip (`edges`). */
+  drawCost: (r) => 1 + ((r as RRoof).hips?.length ?? 0),
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const r = resolved as RRoof;
     if (r.ring.length < 3) return [];
     const { theme, sizes } = ctx;
-    return [
-      {
-        layer: "annotations",
-        layerName: ROOF_LAYER,
-        prim: { t: "polygon", pts: r.ring.map((p) => ({ ...p })) },
-        // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
-        // the same pattern as a raw `dash`, because the SVG backend follows the name and
-        // the PDF backend follows the number.
-        lineType: "dashed",
-        lineWeight: "thin",
-        paint: {
-          fill: "none",
-          stroke: theme.annotationMuted,
-          width: weightWidth("thin", sizes),
-          dash: dashedPattern(sizes),
-        },
+    // One node per dashed line, its fields in the order the outline's always had (the Scene is hashed as JSON).
+    const dashed = (prim: SceneNode["prim"]): SceneNode => ({
+      layer: "annotations",
+      layerName: ROOF_LAYER,
+      prim,
+      // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
+      // the same pattern as a raw `dash`, because the SVG backend follows the name and
+      // the PDF backend follows the number.
+      lineType: "dashed",
+      lineWeight: "thin",
+      paint: {
+        fill: "none",
+        stroke: theme.annotationMuted,
+        width: weightWidth("thin", sizes),
+        dash: dashedPattern(sizes),
       },
+    });
+    return [
+      dashed({ t: "polygon", pts: r.ring.map((p) => ({ ...p })) }),
+      // The hips of `edges` (RM9.140, H1): outline geometry, the bisectors the author chose by writing
+      // `edges`, which depend on no pitch and no height, so drawing them draws no height (RM-D188).
+      ...(r.hips ?? []).map(([a, b]) => dashed({ t: "line", a: { ...a }, b: { ...b } })),
     ];
   },
   /** The frame's action on a roof (`frame.ts`'s `transformElement` calls this). */
@@ -661,6 +789,8 @@ export const roof: ElementDef = {
       id,
       ring: el.ring.map((p) => t.point(p)),
       ...(el._follows !== undefined ? { _follows: t.nsId(el._follows) } : {}),
+      // The ring keeps its written order, so each `edges` word stays with its edge; the hips ride through.
+      ...(el.hips ? { hips: el.hips.map(([a, b]) => [t.point(a), t.point(b)] as [Point, Point]) } : {}),
       // Heights are invariant; every plan point rides through the frame. A turn moves the ring's
       // start and a mirror reverses its winding, so the ring is put back in its order (least x and y
       // first, then clockwise on the page), each corner taking its height with it.
@@ -669,16 +799,19 @@ export const roof: ElementDef = {
             surfaces: el.surfaces.map((s) => {
               const pts = (ps: Point[]) => ps.map((p) => t.point(p)) as [Point, Point];
               const datum = s.datum.line ? { ...s.datum, line: pts(s.datum.line) } : s.datum;
-              const ring = pts(s.ring);
+              const ring: Point[] = pts(s.ring);
               const xs = ring.map((p) => p.x);
               const ys = ring.map((p) => p.y);
               const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-              const order = [
+              const rect = [
                 [x0, y0],
                 [x1, y0],
                 [x1, y1],
                 [x0, y1],
               ].map(([x, y]) => ring.findIndex((p) => p.x === x && p.y === y));
+              // A face of `edges` (any simple polygon) is put back the same way: clockwise on the page,
+              // its least-y (then least-x) corner first, which is a rectangle's least-x, least-y corner.
+              const order = ring.length === 4 && !rect.includes(-1) ? rect : faceOrder(ring);
               return {
                 ...s,
                 ring: order.map((i) => ring[i]!),
@@ -692,3 +825,14 @@ export const roof: ElementDef = {
     };
   },
 };
+
+/** The indices of `ring` clockwise on the page (positive shoelace, y down), its least-y, then least-x, vertex first. */
+function faceOrder(ring: readonly Point[]): number[] {
+  const idx = ring.map((_, i) => i);
+  if (polygonSignedArea2(ring) < 0) idx.reverse();
+  const first = idx.reduce((b, i, k) => {
+    const [p, q] = [ring[i]!, ring[idx[b]!]!];
+    return p.y < q.y || (p.y === q.y && p.x < q.x) ? k : b;
+  }, 0);
+  return [...idx.slice(first), ...idx.slice(0, first)];
+}

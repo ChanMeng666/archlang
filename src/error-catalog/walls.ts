@@ -64,6 +64,13 @@ export const WALLS_ENTRIES = defineEntries({
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 0   # error: no slope",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35   # fixed: a pitch between 0 and 90",
   ),
+  E_ROOF_EDGES: e(
+    "A `roof polygon … edges …` names its edges in a way this release cannot build faces from.",
+    "`edges` takes one word per written point (`eave`, `verge` or `wall`), edge i running from point i to the next. Every eave carries a plane rising inward at the one `pitch` from the one `eaves` height, and the faces are where each plane is lowest, which is the straight skeleton only for hips: so a reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave behind another's), an eave running straight on into a verge or wall, an edge of no length, or a face that comes apart in pieces is refused rather than approximated. So is a word count that differs from the point count, and a list with no `eave`.",
+    "Give one word per point and at least one `eave`; keep every corner between two eaves convex and every point of the outline on or inside each eave's line (valleys are a later card); or drop `edges` and keep the outline.",
+    "roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave pitch 30   # error: three words for four points",
+    "roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave eave pitch 30   # fixed: a hip roof, one word per point",
+  ),
   E_ROOF_PLACEMENT: e(
     "`roof` used inside a component body.",
     "A roof belongs to a building, not to a reusable part of one: `roof overhang` is offset from the plan's closed exterior wall ring, and a component is authored in its own local frame with no such ring. Two `place`d copies would each derive an outline and the plan would draw two roofs.",

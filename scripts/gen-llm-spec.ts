@@ -418,6 +418,8 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   // A roof's declared planes (sloped-ceilings design), taught by `ELEMENT_GRAMMAR.roof`'s prose.
   "ridge",
   "rise",
+  // A `polygon` roof's faces by edge (RM9.140), taught on the same line.
+  "edges",
   "pitch",
   "eaves",
   "ceiling",

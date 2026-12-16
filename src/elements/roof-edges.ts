@@ -1,0 +1,312 @@
+/**
+ * The faces of `roof polygon … edges eave|verge|wall … pitch <deg> [eaves <mm>]` (card RM9.140,
+ * `docs/plans/product-roadmap/design/roof-polygon-pitches.md`): the plan geometry only. Heights are
+ * the caller's (`src/elements/roof.ts`): each face's plane is `z = eaves + s · d`, `s = tan(pitch)`,
+ * `d` the distance in from its eave's line, so nothing here depends on the pitch.
+ *
+ * ## The construction
+ *
+ * Every `eave` edge carries a plane rising inward; `verge` and `wall` edges carry none and only bound
+ * the faces. With one pitch and one eaves height the straight skeleton is the bisector construction,
+ * and with hips only it is the lower envelope of the eave planes: face `e` is the outline clipped by
+ * the half-planes `d_e ≤ d_f`, one for every other eave `f`. Closed form: no events, no iteration.
+ * Eaves on one line are one plane (`edges eave eave` through a straight point is one eave).
+ *
+ * ## Why the envelope is the skeleton here
+ *
+ * Each eave's wavefront is a translate of its line moving inward at unit speed; a `verge` or `wall`
+ * edge does not move (weight 0). A front reaches a point `p` at time `d_e(p)` unless the outline
+ * stops it, and the outline can stop it only where part of the outline lies beyond its line, which
+ * the checks below refuse: every outline point lies on or inside every eave's line. Where two fronts
+ * meet first is where `d_e = d_f`, so the face of `e` is where `d_e` is least: the envelope. A
+ * reflex corner between two eaves is a valley, whose arc the envelope does not have (refused, RM9.78);
+ * an eave running straight on into a verge or wall has no defined arc (refused). The tests hold the
+ * claim against a wavefront simulation written in the test (`test/roof-edges.test.ts`).
+ *
+ * ## Exact checks, then floating geometry
+ *
+ * The admission checks are signs of cross products of the input points: exact for whole-mm points
+ * inside `MODEL_RANGE_MM`. The faces are clipped in doubles and their vertices read back through
+ * `atDblDig`, so a rectangle's ridge lands on its exact midline. A face that comes apart in pieces (or
+ * touches itself) is refused rather than drawn.
+ *
+ * Step meter: `ceil(E · (E − 1) · n / RING_READS_PER_STEP)` (`E` eaves, `n` points, at least one step)
+ * before the checks and the clipping, then each face's simplicity test one step per edge pair, before it runs.
+ */
+
+import type { Point } from "../ast.js";
+import { chargeSteps } from "../expr.js";
+import type { RoofEdgeWord } from "../grammar/tokens.js";
+import { RING_READS_PER_STEP, distPointToSegment, polygonSignedArea2 } from "../geometry/polygon.js";
+import { atDblDig } from "../num-format.js";
+
+/** Two face vertices closer than this (mm) are one: the float noise of a clip, far below any drawn length. */
+const SAME_POINT_MM = 1e-6;
+
+/** One face: the plane of the eave(s) it rises from, its ring and each vertex's distance in from that eave's line. */
+export interface EdgeFace {
+  /** The first outline edge of its eave line, in written order. */
+  edge: number;
+  /** Implicitly closed, clockwise on the page, its least-y (then least-x) vertex first. */
+  ring: Point[];
+  /** Each {@link ring} vertex's distance in from the eave's line, mm (0 along the eave). */
+  d: number[];
+  /** The eave line's extent: its written points' least and greatest, in (x, y) order. */
+  line: [Point, Point];
+  /** The segment this face shares with a face whose eave is parallel to its own (a ridge), if any. */
+  ridge?: [Point, Point];
+}
+
+/** The derived faces and every segment two of them share, or why the outline is refused. */
+export type EdgeFacesResult = { faces: EdgeFace[]; hips: [Point, Point][] } | { refused: string };
+
+interface Plane {
+  /** The outline edges on this line, ascending. */
+  edges: number[];
+  a: Point;
+  dx: number;
+  dy: number;
+  len: number;
+}
+
+/** A clipped ring's vertex and the label of the edge that leaves it: an outline edge (≥ 0) or plane `j` as `-(j + 1)`. */
+interface LV {
+  p: Point;
+  lab: number;
+}
+
+const lexLess = (p: Point, q: Point) => p.x < q.x || (p.x === q.x && p.y < q.y);
+const sorted = (p: Point, q: Point): [Point, Point] => (lexLess(q, p) ? [{ ...q }, { ...p }] : [{ ...p }, { ...q }]);
+
+/**
+ * The faces of `ring` (the outline as written, snapped, already a simple polygon of three corners or
+ * more) whose edge `i` is `words[i]`. The word count is the caller's to have checked.
+ */
+export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdgeWord[]): EdgeFacesResult {
+  const n = ring.length;
+  const at = (i: number) => ring[((i % n) + n) % n]!;
+  const dirOf = (i: number) => ({ dx: at(i + 1).x - at(i).x, dy: at(i + 1).y - at(i).y });
+  const eaves = words.flatMap((w, i) => (w === "eave" ? [i] : []));
+  if (eaves.length === 0) return { refused: "has no `eave` among its `edges`: a face rises only from an eave" };
+  const E = eaves.length;
+  chargeSteps(Math.max(1, Math.ceil((E * Math.max(1, E - 1) * n) / RING_READS_PER_STEP)));
+  for (let i = 0; i < n; i++) {
+    const { dx, dy } = dirOf(i);
+    if (dx === 0 && dy === 0) return { refused: `has an edge with no length: point ${i} repeats point ${(i + 1) % n}` };
+  }
+  // `sign · cross(edge, p − a) ≥ 0` is inside on the edge's own side, whichever way the ring was written.
+  const sign = polygonSignedArea2(ring) > 0 ? 1 : -1;
+  const D = (i: number, p: Point) => {
+    const { dx, dy } = dirOf(i);
+    const a = at(i);
+    return sign * (dx * (p.y - a.y) - dy * (p.x - a.x));
+  };
+  // 1. The corners an eave takes part in.
+  for (let i = 0; i < n; i++) {
+    const p = (i - 1 + n) % n;
+    if (words[p] !== "eave" && words[i] !== "eave") continue;
+    const u = dirOf(p);
+    const v = dirOf(i);
+    const turn = sign * (u.dx * v.dy - u.dy * v.dx);
+    if (turn === 0 && u.dx * v.dx + u.dy * v.dy < 0) return { refused: `doubles back on itself at point ${i}` };
+    if (turn < 0 && words[p] === "eave" && words[i] === "eave")
+      return {
+        refused:
+          `turns inward at point ${i}, between eaves ${p} and ${i}: that corner is a valley, and only hips are built ` +
+          "(valleys are a later card, RM9.78)",
+      };
+    if (turn === 0 && words[p] !== words[i])
+      return {
+        refused:
+          `runs eave ${words[p] === "eave" ? p : i} straight on into ${words[p] === "eave" ? `${words[i]} ${i}` : `${words[p]} ${p}`} ` +
+          `at point ${i}: an eave ends at a corner (or write both edges \`eave\`)`,
+      };
+  }
+  // 2. Every point of the outline on or inside every eave's line (so each eave is its face's low edge).
+  for (const e of eaves) {
+    for (let v = 0; v < n; v++) {
+      if (D(e, at(v)) >= 0) continue;
+      const other = words[v] === "eave" ? v : words[(v - 1 + n) % n] === "eave" ? (v - 1 + n) % n : -1;
+      return {
+        refused:
+          other >= 0
+            ? `has eave ${other} partly behind the line of eave ${e} (point ${v} lies outside it): each eave must lie on or inside every other eave's line`
+            : `has point ${v} outside the line of eave ${e}: every point of the outline must lie on or inside every eave's line`,
+      };
+    }
+  }
+  // Eaves on one line rise as one plane.
+  const planes: Plane[] = [];
+  for (const e of eaves) {
+    const same = planes.find((q) => D(q.edges[0]!, at(e)) === 0 && D(q.edges[0]!, at(e + 1)) === 0);
+    if (same) {
+      same.edges.push(e);
+      continue;
+    }
+    const { dx, dy } = dirOf(e);
+    planes.push({ edges: [e], a: at(e), dx, dy, len: Math.hypot(dx, dy) });
+  }
+  const dist = (q: Plane, p: Point) => (sign * (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x))) / q.len;
+  const faces: EdgeFace[] = [];
+  const hips: [Point, Point][] = [];
+  const shared: { k: number; j: number; seg: [Point, Point] }[] = [];
+  for (let k = 0; k < planes.length; k++) {
+    const pk = planes[k]!;
+    let poly: LV[] = ring.map((p, i) => ({ p: { ...p }, lab: i }));
+    for (let j = 0; j < planes.length && poly.length > 0; j++) {
+      if (j === k) continue;
+      const pj = planes[j]!;
+      const g = (p: Point) => dist(pj, p) - dist(pk, p);
+      // A clip can add a vertex at each crossing: charge the ring's growth past the outline's size.
+      if (poly.length > n) chargeSteps(Math.ceil((poly.length - n) / RING_READS_PER_STEP));
+      const out: LV[] = [];
+      for (let i = 0; i < poly.length; i++) {
+        const cur = poly[i]!;
+        const nxt = poly[(i + 1) % poly.length]!;
+        const gc = g(cur.p);
+        const gn = g(nxt.p);
+        if (gc >= 0) out.push(cur);
+        if (gc >= 0 !== gn >= 0) {
+          const t = gc / (gc - gn);
+          const p = { x: cur.p.x + t * (nxt.p.x - cur.p.x), y: cur.p.y + t * (nxt.p.y - cur.p.y) };
+          out.push({ p, lab: gc >= 0 ? -(j + 1) : cur.lab });
+        }
+      }
+      poly = out;
+    }
+    const face = tidy(poly.map((v) => ({ p: { x: atDblDig(v.p.x), y: atDblDig(v.p.y) }, lab: v.lab })));
+    const m = face.length;
+    if (m < 3) return { refused: `leaves eave ${pk.edges[0]} no face of its own` };
+    chargeSteps((m * (m - 1)) / 2);
+    if (!simple(face.map((v) => v.p)))
+      return {
+        refused: `splits the face of eave ${pk.edges[0]} into pieces: each face must come out as one piece`,
+      };
+    // Clockwise on the page (positive shoelace, y down), least y then least x first.
+    let ord = face;
+    if (polygonSignedArea2(ord.map((v) => v.p)) < 0) {
+      // Reversing a ring moves each label to the vertex at the edge's other end.
+      const r = [...ord].reverse();
+      ord = r.map((v, i) => ({ p: v.p, lab: r[(i + 1) % r.length]!.lab }));
+    }
+    const first = ord.reduce(
+      (b, v, i) => (v.p.y < ord[b]!.p.y || (v.p.y === ord[b]!.p.y && v.p.x < ord[b]!.p.x) ? i : b),
+      0,
+    );
+    ord = [...ord.slice(first), ...ord.slice(0, first)];
+    for (let i = 0; i < ord.length; i++) {
+      const lab = ord[i]!.lab;
+      if (lab >= 0) continue;
+      const j = -lab - 1;
+      if (j > k) shared.push({ k, j, seg: [ord[i]!.p, ord[(i + 1) % ord.length]!.p] });
+    }
+    const ends = pk.edges.flatMap((e) => [at(e), at(e + 1)]);
+    const lo = ends.reduce((b, p) => (lexLess(p, b) ? p : b));
+    const hi = ends.reduce((b, p) => (lexLess(b, p) ? p : b));
+    faces.push({
+      edge: pk.edges[0]!,
+      ring: ord.map((v) => v.p),
+      d: ord.map((v) => Math.max(0, dist(pk, v.p))),
+      line: [{ ...lo }, { ...hi }],
+    });
+  }
+  for (const { k, j, seg } of shared) {
+    hips.push([{ ...seg[0] }, { ...seg[1] }]);
+    const [pk, pj] = [planes[k]!, planes[j]!];
+    if (pk.dx * pj.dy - pk.dy * pj.dx === 0) {
+      faces[k]!.ridge = sorted(seg[0], seg[1]);
+      faces[j]!.ridge = sorted(seg[0], seg[1]);
+    }
+  }
+  return { faces, hips };
+}
+
+/**
+ * The clipped ring with its noise taken out: a vertex within {@link SAME_POINT_MM} of the one before is
+ * the same vertex (the edge that leaves it is the later one's), and a vertex where one line runs
+ * straight on (the same label on both sides, the same direction) is no corner.
+ */
+function tidy(ring: LV[]): LV[] {
+  let out = ring.slice();
+  for (let changed = true; changed && out.length > 0; ) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 1; i++) {
+      const a = out[i]!;
+      const b = out[(i + 1) % out.length]!;
+      if (Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y) <= SAME_POINT_MM) {
+        const bi = (i + 1) % out.length;
+        const merged = { p: a.p, lab: b.lab };
+        out = out.flatMap((v, k) => (k === bi ? [] : k === i ? [merged] : [v]));
+        changed = true;
+        break;
+      }
+    }
+    if (changed || out.length < 3) continue;
+    for (let i = 0; i < out.length; i++) {
+      const prev = out[(i - 1 + out.length) % out.length]!;
+      const cur = out[i]!;
+      const next = out[(i + 1) % out.length]!;
+      const ux = cur.p.x - prev.p.x;
+      const uy = cur.p.y - prev.p.y;
+      const vx = next.p.x - cur.p.x;
+      const vy = next.p.y - cur.p.y;
+      if (prev.lab === cur.lab && ux * vx + uy * vy > 0) {
+        out = out.filter((_, k) => k !== i);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether a clipped ring is one simple piece: no two edges that are not neighbours come within
+ * {@link SAME_POINT_MM} of each other, and no two neighbours fold back along one line. A clip of a
+ * non-convex outline joins its pieces by edges along the clip line that run there and back, which
+ * this test sees.
+ */
+function simple(r: readonly Point[]): boolean {
+  const m = r.length;
+  for (let i = 0; i < m; i++) {
+    const a1 = r[i]!;
+    const a2 = r[(i + 1) % m]!;
+    for (let j = i + 1; j < m; j++) {
+      const b1 = r[j]!;
+      const b2 = r[(j + 1) % m]!;
+      const adjacent = j === i + 1 || (i === 0 && j === m - 1);
+      if (adjacent) {
+        // The neighbours meet at their shared vertex: they fold back if they leave it the same way.
+        const [o, p, q] = j === i + 1 ? [a2, a1, b2] : [a1, a2, b1];
+        const ux = p.x - o.x;
+        const uy = p.y - o.y;
+        const vx = q.x - o.x;
+        const vy = q.y - o.y;
+        const lu = Math.hypot(ux, uy);
+        const lv = Math.hypot(vx, vy);
+        if (Math.abs(ux * vy - uy * vx) <= 1e-12 * lu * lv && ux * vx + uy * vy > 0) return false;
+        continue;
+      }
+      if (segmentsMeet(a1, a2, b1, b2)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether two segments cross or come within {@link SAME_POINT_MM} of each other. */
+function segmentsMeet(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const o = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = o(b1, b2, a1);
+  const d2 = o(b1, b2, a2);
+  const d3 = o(a1, a2, b1);
+  const d4 = o(a1, a2, b2);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  return (
+    Math.min(
+      distPointToSegment(a1, b1, b2),
+      distPointToSegment(a2, b1, b2),
+      distPointToSegment(b1, a1, a2),
+      distPointToSegment(b2, a1, a2),
+    ) <= SAME_POINT_MM
+  );
+}

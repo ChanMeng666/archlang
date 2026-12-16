@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**182 errors** · **121 warnings**
+**183 errors** · **121 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -128,6 +128,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
+| [`E_ROOF_EDGES`](#e_roof_edges) | error | A `roof polygon … edges …` names its edges in a way this release cannot build faces from. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
 | [`E_ROOF_PITCH`](#e_roof_pitch) | error | A roof's declared planes have no valid `pitch` or no rectangle to stand on. |
 | [`E_ROOF_PLACEMENT`](#e_roof_placement) | error | `roof` used inside a component body. |
@@ -2389,6 +2390,24 @@ roof overhang 600 wall drum   # error: arc edge
 ```arch static
 wall id=drum exterior thickness 200 { (0,0) arc (6000,0) radius 4000 (6000,4000) (0,4000) close }
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000)   # fixed: the outline stated
+```
+
+## E_ROOF_EDGES
+
+*error* — A `roof polygon … edges …` names its edges in a way this release cannot build faces from.
+
+**Cause.** `edges` takes one word per written point (`eave`, `verge` or `wall`), edge i running from point i to the next. Every eave carries a plane rising inward at the one `pitch` from the one `eaves` height, and the faces are where each plane is lowest, which is the straight skeleton only for hips: so a reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave behind another's), an eave running straight on into a verge or wall, an edge of no length, or a face that comes apart in pieces is refused rather than approximated. So is a word count that differs from the point count, and a list with no `eave`.
+
+**Fix.** Give one word per point and at least one `eave`; keep every corner between two eaves convex and every point of the outline on or inside each eave's line (valleys are a later card); or drop `edges` and keep the outline.
+
+```arch static
+roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave pitch 30   # error: three words for four points
+```
+
+**Fixed.**
+
+```arch static
+roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave eave pitch 30   # fixed: a hip roof, one word per point
 ```
 
 ## E_ROOF_OVERHANG

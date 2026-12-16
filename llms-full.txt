@@ -842,7 +842,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**182 errors** (abort rendering) · **121 warnings** (advisory; `validate --strict` fails on them too).
+**183 errors** (abort rendering) · **121 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -965,6 +965,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_ROOF_AMBIGUOUS` — `roof overhang` cannot tell which wall ring to follow. **Fix:** Name the ring (`roof overhang 600 wall <id>`), or state the outline yourself with `roof polygon (x,y) (x,y) (x,y) …`.
 - `E_ROOF_CEILING` — A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. **Fix:** Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak.
 - `E_ROOF_CURVED` — `roof overhang` on a wall with a curved edge. **Fix:** State the outline explicitly with `roof polygon …`, or follow a straight-edged wall ring instead.
+- `E_ROOF_EDGES` — A `roof polygon … edges …` names its edges in a way this release cannot build faces from. **Fix:** Give one word per point and at least one `eave`; keep every corner between two eaves convex and every point of the outline on or inside each eave's line (valleys are a later card); or drop `edges` and keep the outline.
 - `E_ROOF_OVERHANG` — `roof overhang` is zero or negative. **Fix:** Give a positive projection in mm, e.g. `roof overhang 600`.
 - `E_ROOF_PITCH` — A roof's declared planes have no valid `pitch` or no rectangle to stand on. **Fix:** Give a pitch between 0 and 90 degrees, or declare planes only on a rectangular outline (for an irregular plan, drop the planes and keep the outline).
 - `E_ROOF_PLACEMENT` — `roof` used inside a component body. **Fix:** Move the `roof` line out to the plan body (or into the `level` block it belongs to).
