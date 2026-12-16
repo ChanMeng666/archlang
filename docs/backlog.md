@@ -2312,23 +2312,7 @@ This entry changes none of those files; step (a) is its own card.
 
 - HX.5 · The spec both MCP servers serve tells the reader to run the CLI or npx from a shell — done by #1406 → archived (lab)
 
-### HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — `todo`
-
-**Lane.** Local core lane: the owner handed it over on 2026-12-15, because it changes `src/error-catalog-fixes.ts` and `test/llm-spec-drift.test.ts`.
-
-**Observed.** #1406 (HX.5) removed every shell and npx direction from the spec both MCP servers serve, and
-recorded the rest of `llms-full.txt` as out of scope: the workflow section's "Install the CLI globally
-with npm" setup and its `bash` fences, the CLI reference's `npx -y` line (`llms-full.txt:750`), the
-`E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` fixes (`:964`, `:1017`), and its header's "Run `npm run gen:llms`".
-The hosted server serves this file as `archlang://context`, so the directory reviewer's rule (describe the
-MCP tools, never tell the assistant to run npx or the CLI) reaches it as it reached the spec.
-
-**To do.** Decide per passage whether the MCP-served context drops it, words it neutrally ("the CLI", "the
-stdio MCP server"), or keeps it outside what the servers serve. Change the generator templates
-(`npm run gen:llms`, the error catalogue's fix text), never the output. Widen the guard in
-`test/llm-spec-drift.test.ts` to npm code spans and console/zsh fences if the context is covered. The error
-fix text also reaches the CLI, where a shell is the right advice: keep that wording there. Gate:
-`check:quick` and the PR's CI. **Size:** S.
+- HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — done by #1646 → archived (lab)
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 

@@ -254,3 +254,13 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D243 | #1605（gerontec）：双扇对开推拉门（`slide both`）与 3D 里推拉门按 `open` 停开，问欢不欢迎 PR | 第 2 部分（只动 3D 包）现在请他开 PR，评审后合并（RM9.145）；第 1 部分开 RM9.144 先出设计稿，先删重复腾 sp… | §6.95 |  |  | [↗](rulings.md#rm-d243) |
 | RM-D244 | #1608（gerontec）第 1 部分：斜屋面窗，归停放的 RM9.78，其触发条件（单屋面验收、交接处实测剖面）未满足 | 从 RM9.78 拆出 RM9.146，先出设计稿 | §6.96 |  |  | [↗](rulings.md#rm-d244) |
 | RM-D245 | #1608 第 2、3 部分：椽子、脊檩、遇烟囱与屋面窗自动生成的 `Wechsel`、窗宽过椽距的 lint；backlog UF.7… | 屋架不进核心，也不进 `packages/archlang-3d` | §6.96 |  |  | [↗](rulings.md#rm-d245) |
+| RM-D246 | RM9.144、RM9.145（#1605）设计稿的两个选项 | RM9.144 取选项 A：双扇推拉门两扇都滑动；RM9.145 的 3D 推拉门停在墙内口袋或谷仓式的墙面上，按设计稿所写。 | §6.97 |  |  | [↗](rulings.md#rm-d246) |
+| RM-D247 | RM9.140（#1603）设计稿的选项 | 取选项 A 加 H1。 | §6.97 |  |  | [↗](rulings.md#rm-d247) |
+| RM-D248 | RM9.146（#1608）设计稿的选项 | 取选项 A：`roof_window`，`describe()` 带它。 | §6.97 |  |  | [↗](rulings.md#rm-d248) |
+| RM-D249 | 为设计稿腾 spec 字节的删减 | C1–C3、C6a–C6c 全部批准 | §6.97 |  |  | [↗](rulings.md#rm-d249) |
+| RM-D250 | RM9.75：WoFlV 面积怎样上页 | 布局 B：单独的"WoFlV areas"表。 | §6.97 |  |  | [↗](rulings.md#rm-d250) |
+| RM-D251 | RM9.75 与 RM-D188 的"其余逐字节不变" | `--overlay woflv` 开启时，该表、页面尺寸、背景矩形与锚在页面上的页脚可以变化 | §6.97 |  |  | [↗](rulings.md#rm-d251) |
+| RM-D252 | C6 注释删减让 `examples/parametric.arch` 的摘要行变了（连带四个以它为唯一变化输入的全语料摘要） | 一次性重新钉住，不是先例。 | §6.97 |  |  | [↗](rulings.md#rm-d252) |
+| RM-D253 | `--overlay woflv` 要不要写进 spec | 不写。 | §6.97 |  |  | [↗](rulings.md#rm-d253) |
+| RM-D254 | ADR 0026 查看器一段把 lint 的取用写错了 | 只改那一个事实 | §6.97 |  |  | [↗](rulings.md#rm-d254) |
+| RM-D255 | AF25 的 `reroll` 工具（#1615） | 停放，PR 保持开着。 | §6.97 |  |  | [↗](rulings.md#rm-d255) |
