@@ -35,7 +35,12 @@
  * `test/window-opening-fix-charge.test.ts`; left out, as a hostile plan built to stop another budget,
  * the 2,000 overlapping walls of `test/rectilinear-sides.test.ts` at 10,128,967, under the cap too) and
  * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`) and 337,396 units of the
- * split (the same 300 off-wall openings; the static plans written in the test files are read too). What
+ * split (the same 300 off-wall openings; the static plans written in the test files are read too). The
+ * room-label relocation's largest storey counts 14,700,184 reads (a living room 1.2 km long with 200
+ * bedrooms under it, `comb(200)` in `test/drawing-meter.test.ts`) and its largest whole plan, the
+ * 24-storey tower, 74,211,188; left out, as hostile plans built to stop that cap, the crowds of small
+ * rooms with long labels the same file builds (`crowd(40, 50)` and its stores, the card's input, at
+ * about 470,000,000; `crowd(30, 40)` and its stores at 172,311,590). What
  * `test/drawing-meter.test.ts` re-reads to pin the margins is narrower: the corpus `.arch` files, the
  * work-count table's plans and its own copies of the heaviest test plans. Raising a cap is the owner's
  * call; lowering one by the rules is the coordinator's (RM-D83).
@@ -59,9 +64,10 @@
  * `src/label-placement.ts`; card RM9.152), in reads at the rate the step meter's ring reads are
  * charged (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`): each place scored, each floor test, each
  * grid cell and box its sums read, each charged before it is done. Only `lint()`'s own drawing is held
- * to it ({@link meterDraw}'s `hold`); `compile()` counts it and is never refused by it, so a Scene it
- * offers the memo carries what it cost and `lint()` reaches the same verdict whether it draws the
- * storey or is handed it. `lint()` notes what it counted, in steps ({@link labelSteps}), to the
+ * to it ({@link meterDraw}'s `hold`); `compile()`'s count is noted but not held, so it is never
+ * refused by it (bounding `compile()`'s relocation is a card of its own), and a Scene it offers the
+ * memo carries what it cost, so `lint()` reaches the same verdict whether it draws the storey or is
+ * handed it. `lint()` notes what it counted, in steps ({@link labelSteps}), to the
  * analysis tally (`src/analysis-steps.ts`), and `compile()` notes its own, so `reroll()` charges each
  * proof both.
  */

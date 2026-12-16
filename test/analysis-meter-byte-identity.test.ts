@@ -43,7 +43,7 @@ import { evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse as parseUnmemoised } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { NULL_WORLD } from "../src/world.js";
+import { NULL_WORLD, type World } from "../src/world.js";
 import {
   analysisMeterDigest,
   analysisMeterLawFiles,
@@ -275,6 +275,19 @@ const PINNED: [string, string][] = [
   ["rows-150", "981b3e87ded397119a6cf15b057298137ab85ed835e375443130bbd6dfe3282f"],
 ];
 
+/** The steps `W_BOUNDARY_NO_WALL` alone notes over every storey of `src`, as `lint()` runs it. */
+const enclosureSteps = (src: string, world: World = NULL_WORLD): number => {
+  const { ir, levels } = resolvePlan(src, { world });
+  if (!ir) return 0;
+  return lintStoreys(ir, levels, DEFAULT_RULESET.tolMm).reduce(
+    (n, s) =>
+      n +
+      countAnalysisSteps(() => boundaryNoWall.check(buildLintContext(s.ir, DEFAULT_RULESET, LINT_RULES, s.building)))
+        .steps,
+    0,
+  );
+};
+
 describe("analysis-meter byte-identity law (room adjacency metered)", () => {
   it("every corpus plan, and overlapping circles under the budget, is unchanged", () => {
     let costliest = 0;
@@ -306,10 +319,15 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
-    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,667 on `W_BOUNDARY_NO_WALL` (RM9.147).
-    // With the room-label relocation its drawing notes too (card RM9.152), `test/fixtures/star30.arch`
-    // spends the most, 42,134.
+    // What a corpus plan's `lint()` notes: its `W_BOUNDARY_NO_WALL` steps and its own drawing's room-label
+    // relocation (card RM9.152). `test/fixtures/star30.arch` notes the most, 42,134 when measured.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
+    // `W_BOUNDARY_NO_WALL` alone: the costliest, `showcase/library-pavilion.arch`, spent 8,667.
+    const enclosureCostliest = Math.max(
+      ...analysisMeterLawFiles().map((f) => enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f)))),
+    );
+    expect(enclosureCostliest).toBeGreaterThan(0);
+    expect(enclosureCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged
     // (2,760,097 with its drawing's relocation, card RM9.152).
     expect(lintCostliest).toBeLessThan(MAX_EVAL_STEPS);

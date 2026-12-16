@@ -804,6 +804,10 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
 const crowd = (cols: number, rows: number): string =>
   `plan "Crowd" {\n  units mm\n  for i in 0..${cols} {\n    for j in 0..${rows} {\n      room at (i * 20, j * 20) size 15x15 label "Living room with a long name"\n    }\n  }\n}\n`;
 
+/** `src` with the card's three stores 5 m off the crowd, which widen the label grid's cells. */
+const withStores = (src: string): string =>
+  `${src.slice(0, -2)}${[0, 1200, 2400].map((x) => `  room at (${x},-5000) size 1000x1000 label "Store"\n`).join("")}}\n`;
+
 suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   const ir = (src: string) => resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD).ir;
   /** The storey of `src` drawn once, its relocation count starting at `start`, held to the cap or not. */
@@ -847,8 +851,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   // at the cap (about 1.5 s of it) and skips its annotation rules, so it reports no
   // `W_ANNOTATION_OVERLAP`, where a smaller crowd it draws whole reports some.
   it("lint() stops at the cap and skips its annotation rules", () => {
-    const stores = [0, 1200, 2400].map((x) => `  room at (${x},-5000) size 1000x1000 label "Store"\n`).join("");
-    const card = `${crowd(40, 50).slice(0, -2)}${stores}}\n`;
+    const card = withStores(crowd(40, 50));
     clearCache();
     const over = lintWithCoverage(card);
     expect(annotationSkips(over.coverage)).toHaveLength(1);
@@ -860,6 +863,18 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     const under = lintWithCoverage(crowd(10, 10));
     expect(annotationSkips(under.coverage)).toEqual([]);
     expect(under.diagnostics.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
+  }, 120_000);
+
+  // `compile()` draws with the relocation counted, never held: 1,200 crowded rooms and the stores count
+  // 172,311,590 reads when measured, past a storey's cap, and compile through `compile()`'s own call,
+  // the steps it notes past the cap's. Were its drawing held, this storey would be refused.
+  it("compile() is never refused by it, past a storey's cap", () => {
+    const src = withStores(crowd(30, 40));
+    const { value: out, steps } = countAnalysisSteps(() => compile(src, { noCache: true }));
+    expect(steps).toBeGreaterThan(labelSteps(MAX_LABEL_WORK));
+    expect(out.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+    expect(out.errors).toEqual([]);
+    expect(out.svg.length).toBeGreaterThan(0);
   }, 120_000);
 
   // A held drawing whose run has counted all but `x` of the run's cap passes, and one read more stops it,
