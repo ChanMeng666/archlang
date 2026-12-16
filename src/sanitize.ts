@@ -4,19 +4,37 @@
  * Source-derived config (theme/style values) is escaped at the serialization
  * boundary (see `sanitizeTheme`), but a few shapes are better rejected outright:
  * prototype-polluting keys (`__proto__`, `constructor`, `prototype`) and string
- * values carrying markup (`<`, `>`) or a `data:` URL (`url(data:…)`), which could
- * smuggle active content into an SVG `fill`/`stroke`. Trusted `CompileOptions`
- * are author-controlled and skip this entirely.
+ * values carrying markup (`<`, `>`) or a CSS URL (`url(…)`), which could make an inline SVG fetch
+ * attacker-selected resources from a `fill`/`stroke`. Trusted `CompileOptions` are
+ * author-controlled and skip this entirely.
  */
 
 import type { Diagnostic } from "./diagnostics.js";
 
 const DENIED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const BAD_VALUE = /[<>]|url\(\s*data:/i;
+const BAD_VALUE = /[<>]/;
+const CSS_COMMENTS = /\/\*[\s\S]*?\*\//g;
+const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
+const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
 
-/** True if a config string value carries a disallowed token (markup or a data: URL). */
+/** CSS identifier escapes and comments can conceal `url(` from a literal substring check. */
+function hasCssUrl(value: string): boolean {
+  const normalized = value
+    .replace(CSS_COMMENTS, "")
+    .replace(CSS_ESCAPED_NEWLINE, "")
+    .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
+      if (hex === undefined) return escaped ?? "";
+      const point = Number.parseInt(hex, 16);
+      return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
+    })
+    .replace(/[\u0000-\u0020\u007f]/g, "")
+    .toLowerCase();
+  return normalized.includes("url(");
+}
+
+/** True if a config string value carries markup or any CSS URL function. */
 export function isDisallowedConfigValue(s: string): boolean {
-  return BAD_VALUE.test(s);
+  return BAD_VALUE.test(s) || hasCssUrl(s);
 }
 
 /**
