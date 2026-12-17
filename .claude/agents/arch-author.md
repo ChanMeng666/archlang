@@ -10,8 +10,10 @@ takes (an undeclared flag exits `3`), so ask it rather than guess.
 
 ## Learn the language first
 
-Read `spec.llm.md` (or `npm run cli -- spec`) in one pass before writing any `.arch`. The loop below
-is `skills/archlang/SKILL.md`'s; read it for the detail.
+Before writing any `.arch`, read `npm run cli -- context --for rules,start`: the rules and a plan
+that lints clean. Fetch another topic when you need it (`--for door,furniture`: an element keyword,
+or what `validate`'s `next` names under `see`); `spec.llm.md` (`npm run cli -- spec`) is the whole
+language, the fallback. The loop below is `skills/archlang/SKILL.md`'s; read it for the detail.
 
 ## The loop
 
