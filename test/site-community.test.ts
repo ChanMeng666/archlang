@@ -101,7 +101,9 @@ describe("the generated surfaces", () => {
     expect(read(SERVED)).toBe(servedJson(read(SOURCE)));
     const served = JSON.parse(read(SERVED)) as { community: { marking?: string }[]; $comment?: string };
     expect(served.$comment).toBeUndefined();
-    for (const e of served.community) expect(e.marking).toBe(c.communityNote);
+    for (const e of served.community) expect(e.marking).toBe(c.entryNote);
+    expect(c.entryNote).toMatch(/have not reviewed it/);
+    expect(c.entryNote).toMatch(/not a compliance check/);
   });
 
   it("refuses a second block and unpaired markers", () => {

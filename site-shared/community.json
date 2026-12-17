@@ -3,6 +3,7 @@
   "criteria": "https://archlang.uk/reference#community-packages",
   "json": "https://archlang.uk/community.json",
   "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
+  "entryNote": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check.",
   "official": [
     {
       "name": "@chanmeng666/archlang",

@@ -42,6 +42,8 @@ export interface Community {
   criteria: string;
   json: string;
   communityNote: string;
+  /** The marking each served community entry carries, worded for one entry read on its own. */
+  entryNote: string;
   official: Entry[];
   community: CommunityEntry[];
 }
@@ -63,7 +65,7 @@ export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(RO
  */
 export function servedJson(raw: string): string {
   const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown> & Community;
-  data.community = data.community.map((e) => ({ ...e, marking: data.communityNote }));
+  data.community = data.community.map((e) => ({ ...e, marking: data.entryNote }));
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
