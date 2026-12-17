@@ -27,3 +27,7 @@ paths:
   drawn string needs it, which keeps every non-CJK PDF/PNG byte-identical. Loading it
   unconditionally moves every PDF golden — a finding, not a re-pin.
 - A new flag: the checklist is `.claude/commands/new-cli-flag.md` (MCP parity included).
+- **Output files go through `src/cli/artifact.ts`**, which never writes through a symbolic link at
+  the output path (exit 1, the link left alone; Linux `O_NOFOLLOW`). The one exception: the user's
+  own `-o`, typed exactly as `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`. A derived output (batch,
+  storey pages, `.bak`, write-back) never qualifies (`test/cli-output-paths.test.ts`, Linux-only).
