@@ -62,7 +62,8 @@
       "page": "https://www.npmjs.com/package/archlang-mep",
       "source": "https://github.com/bytesCaleb/archlang-mep",
       "licence": "MIT",
-      "on": "npm"
+      "on": "npm",
+      "marking": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check."
     },
     {
       "name": "@webwriter/floor-plan",
@@ -73,7 +74,8 @@
       "page": "https://www.npmjs.com/package/@webwriter/floor-plan",
       "source": "https://github.com/webwriter-app/floor-plan",
       "licence": "MIT",
-      "on": "npm"
+      "on": "npm",
+      "marking": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check."
     },
     {
       "name": "archlang-section",
@@ -84,18 +86,20 @@
       "page": "https://github.com/gerontec/archlang-section",
       "source": "https://github.com/gerontec/archlang-section",
       "licence": "MIT",
-      "on": "GitHub"
+      "on": "GitHub",
+      "marking": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check."
     },
     {
       "name": "archlang-roof",
       "tier": "tool",
       "author": "gerontec",
-      "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design.",
+      "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design.",
       "use": "Source in the `roof/` folder of archlang-section",
       "page": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "source": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "licence": "MIT",
-      "on": "GitHub"
+      "on": "GitHub",
+      "marking": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check."
     }
   ]
 }

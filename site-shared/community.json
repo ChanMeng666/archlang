@@ -1,5 +1,5 @@
 {
-  "$comment": "The one list of packages and tools built on ArchLang. `npm run gen:community` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. Community wording comes from each project's own README.",
+  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. Community wording comes from each project's own README.",
   "criteria": "https://archlang.uk/reference#community-packages",
   "json": "https://archlang.uk/community.json",
   "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
@@ -91,7 +91,7 @@
       "name": "archlang-roof",
       "tier": "tool",
       "author": "gerontec",
-      "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design.",
+      "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design.",
       "use": "Source in the `roof/` folder of archlang-section",
       "page": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "source": "https://github.com/gerontec/archlang-section/tree/main/roof",

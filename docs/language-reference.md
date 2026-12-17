@@ -5363,8 +5363,8 @@ replacement whose `resolve` returns a different shape must provide its own
 
 ### Community packages
 
-The [package list](../docs-site/extend.md#community-packages) names every package and tool built on
-ArchLang, also as [`community.json`](https://archlang.uk/community.json). Community entries are
+The [package list](../docs-site/extend.md#community-packages) names the packages and tools built on
+ArchLang that we know of, also as [`community.json`](https://archlang.uk/community.json). Community entries are
 independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an
 endorsement, and none of them is a compliance check.
 
@@ -5375,6 +5375,7 @@ A community entry is listed in one of two tiers:
   and that ArchLang's maintainers have not reviewed it; for rules or standards, also that it does not
   check compliance.
 - **tool**: a public source repository under an OSI-approved licence that reads or writes ArchLang
-  plans or their exports. The list itself carries the independence and no-compliance marking.
+  plans or their exports, whether or not it is also on npm. The list itself carries the independence
+  and no-compliance marking.
 
 We remove entries that stop meeting these conditions.

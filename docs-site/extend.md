@@ -104,11 +104,13 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 
 | Project | By | What it does | Start | Where | Listed as | Licence |
 |---|---|---|---|---|---|---|
-| [archlang-mep](https://www.npmjs.com/package/archlang-mep) | bytesCaleb | Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check. | `npx archlang-mep plan.arch` | npm, [source](https://github.com/bytesCaleb/archlang-mep) | package | MIT |
-| [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) | webwriter-app | A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. | `npm install @webwriter/floor-plan` | npm, [source](https://github.com/webwriter-app/floor-plan) | tool | MIT |
-| [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | tool | MIT |
-| [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. | Source in the `roof/` folder of archlang-section | GitHub, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | tool | MIT |
+| [archlang-mep](https://www.npmjs.com/package/archlang-mep) | bytesCaleb | Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check. | `npx archlang-mep plan.arch` | npm, [source](https://github.com/bytesCaleb/archlang-mep) | independent package, not reviewed | MIT |
+| [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) | webwriter-app | A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. | `npm install @webwriter/floor-plan` | npm, [source](https://github.com/webwriter-app/floor-plan) | independent tool, not reviewed | MIT |
+| [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | independent tool, not reviewed | MIT |
+| [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. | Source in the `roof/` folder of archlang-section | GitHub, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | independent tool, not reviewed | MIT |
 <!-- community:end -->
+
+### The archlang-mep sheets
 
 `archlang-mep` includes `nz`, `au`, `us` and `cn` rules. Setting-out schedules and a material take-off
 are available only with the `nz` rules.

@@ -40,7 +40,7 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 <!-- community:start -->
 ## Packages and extensions
 
-Every package and tool built on ArchLang, as JSON: https://archlang.uk/community.json
+The packages and tools built on ArchLang that we know of, also as JSON: https://archlang.uk/community.json
 
 Official (maintained in this repository):
 - [@chanmeng666/archlang](https://archlang.uk/start): The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes. Start: `npx -y @chanmeng666/archlang compile plan.arch`. Licence MIT.
@@ -54,7 +54,7 @@ Community: Independent projects by other people. ArchLang's maintainers have not
 - [archlang-mep](https://www.npmjs.com/package/archlang-mep) (by bytesCaleb, independent package): Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check. Start: `npx archlang-mep plan.arch`. Licence MIT.
 - [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) (by webwriter-app, independent tool): A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. Start: `npm install @webwriter/floor-plan`. Licence MIT.
 - [archlang-section](https://github.com/gerontec/archlang-section) (by gerontec, independent tool): Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. Start: `git clone https://github.com/gerontec/archlang-section`. Licence MIT.
-- [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) (by gerontec, independent tool): A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. Start: Source in the `roof/` folder of archlang-section. Licence MIT.
+- [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) (by gerontec, independent tool): A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. Start: Source in the `roof/` folder of archlang-section. Licence MIT.
 <!-- community:end -->
 
 ## Machine-native artifacts (served at the docs-site root)

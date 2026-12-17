@@ -3270,11 +3270,11 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 车道：本地核心，排最前（RM-D287）。类别：spec 字节。观察：RM9.140、RM9.144、RM9.146 的设计稿都写"先由维护者合 spec 文字与删减"，#1608 与 #1603 已公开这样说；这张 PR 没做，#1657（RM9.140，gerontec）在等它，屋面窗的贡献 PR 也开不了。要做：照三份设计稿的原文加 `edges`、`slide both`、`roof_window` 的 spec 行，并只用已批的删减 C1、C2、C3、C6a–c（`design/roof-window.md` 按卡序量得余 13 个码元）；不改已批的语法与删减；spec 加了尚未实现的形式时，`test/spec-forms.test.ts` 的处理照设计稿。证明：`spec.llm.md` 渲染量不超上限，按卡序的余量与设计稿的测量一致；语料字节不变。合并后在 #1603、#1605、#1608 各留一次言。
 
 <a id="rm9-205"></a>
-### RM9.205 · 完整展示基于 ArchLang 的外部包与工具（RM-D288） — `done` · 1–1.5 日 · opus · 依赖无
+### RM9.205 · 完整展示基于 ArchLang 的外部包与工具（RM-D288） — `doing` · 1–1.5 日 · opus · 依赖无
 
 车道：本地文档（不碰核心车道的文件）。类别：公开入口。观察：只有 `archlang-mep` 列在 README、文档站 /extend 与 `llms.txt`；`gerontec/archlang-section`（Python 剖面、楼梯检查，MIT，只在 GitHub）、`archlang-roof`（木屋架、光伏排布，gerontec；npm 上只有 `0.0.0-stage`，源在 archlang-section 的 `roof/`）、`@webwriter/floor-plan`（WebWriter 的平面编辑组件，MIT，npm 1.0.1）都没列。AI 读仓库也找不到它们。要做：(1) 逐个核对许可、维护者、最近更新、README 的独立声明、所依赖的 ArchLang 版本；(2) 收录条件改成两层（RM-D288），写在语言参考 § Community packages；(3) 文档站 /extend 与 README 各加一张醒目的表（名称、作者、做什么、安装或链接、许可、标注），`llms.txt` 与 `archlang context` 能读到的一处列出，再给一个由单一来源生成的机器可读清单（如 `community.json`；生成器从清单派生各处，不重打）；(4) 演练场或文档站首页给一个入口。木屋架照 RM-D245 不进核心，此处只链接。不写"首个/唯一"，不写对方没说过的功能。证明：生成后无漂移；每条都带独立标注；`docs:build` 通过；链接全部可达。
 
-完成：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`。入口：文档站导航与侧栏原已链到 /extend。未做：`archlang context` 的输出（属核心与 spec 字节，要所有者另问），演练场未加入口。
+已做（第 1、2 步与第 3 步的表和 JSON）：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`（RM-D288 补充）。入口：文档站导航与侧栏原已链到 /extend。余项：第 3 步 `archlang context` 能读到的一处（核心输出与 spec 字节，先问所有者）；第 4 步演练场或文档站首页的入口（导航已链 /extend，不算）。
 
 <a id="rm9-206"></a>
 ### RM9.206 · 3D 网格：部分在上层楼板下的墙不截短，与楼板重叠（DS12 评审） — `todo` · 1 日 · opus · 依赖无

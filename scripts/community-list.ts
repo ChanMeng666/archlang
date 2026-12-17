@@ -51,20 +51,24 @@ export type Style = "readme" | "extend" | "llms";
 /** One surface: the file, how its block is written, and the heading to insert before on the first run. */
 export const SURFACES: readonly { file: string; style: Style; anchor: string }[] = [
   { file: "README.md", style: "readme", anchor: "## For your agent" },
-  { file: "docs-site/extend.md", style: "extend", anchor: "## Contribute to ArchLang itself" },
+  { file: "docs-site/extend.md", style: "extend", anchor: "### The archlang-mep sheets" },
   { file: "llms.txt", style: "llms", anchor: "## Machine-native artifacts (served at the docs-site root)" },
 ];
 
 export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(ROOT, SOURCE), "utf8")) as Community;
 
-/** The served copy: the source without its `$comment`, so a reader gets data only. */
+/**
+ * The served copy: the source without its `$comment`, so a reader gets data only, and with the
+ * marking on every community entry, so one entry read on its own still carries it.
+ */
 export function servedJson(raw: string): string {
-  const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown>;
+  const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown> & Community;
+  data.community = data.community.map((e) => ({ ...e, marking: data.communityNote }));
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
 /** A table cell: no raw `|` (it would split the cell) and no line break (a character map, not a replace chain). */
-const CELL_ESC: Record<string, string> = { "|": "\\|", "\\": "\\\\", "\r": " ", "\n": " " };
+const CELL_ESC: Record<string, string> = { "|": "\\|", "\r": " ", "\n": " " };
 const cell = (s: string): string => Array.from(s, (ch) => CELL_ESC[ch] ?? ch).join("");
 /** A start cell: a command or tag in code; prose (it holds a link or its own code) as written. */
 const COMMAND = /^(npx|npm|git|claude|<)/;
@@ -80,7 +84,7 @@ function officialTable(c: Community): string {
 function communityTable(c: Community): string {
   const rows = c.community.map(
     (e) =>
-      `| [${cell(e.name)}](${e.page}) | ${cell(e.author)} | ${cell(e.what)} | ${code(e.use)} | ${cell(e.on)}, [source](${e.source}) | ${e.tier} | ${cell(e.licence)} |`,
+      `| [${cell(e.name)}](${e.page}) | ${cell(e.author)} | ${cell(e.what)} | ${code(e.use)} | ${cell(e.on)}, [source](${e.source}) | independent ${e.tier}, not reviewed | ${cell(e.licence)} |`,
   );
   return [
     "| Project | By | What it does | Start | Where | Listed as | Licence |",
@@ -99,7 +103,7 @@ export function renderBlock(c: Community, style: Style): string {
     body = [
       "## Packages and extensions",
       "",
-      `Every package and tool built on ArchLang, as JSON: ${c.json}`,
+      `The packages and tools built on ArchLang that we know of, also as JSON: ${c.json}`,
       "",
       "Official (maintained in this repository):",
       ...c.official.map((e) => listLine(e)),
@@ -111,7 +115,7 @@ export function renderBlock(c: Community, style: Style): string {
     body = [
       "## Packages and extensions",
       "",
-      `Everything built on ArchLang, in one list (also [as JSON](${c.json})).`,
+      `The packages and tools built on ArchLang that we know of, in one list (also [as JSON](${c.json})).`,
       "",
       "**Official**, maintained in this repository:",
       "",

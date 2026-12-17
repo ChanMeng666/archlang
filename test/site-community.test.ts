@@ -6,7 +6,7 @@
  * independence marking, and that the official list names every published workspace package.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   applyBlock,
@@ -19,18 +19,45 @@ import {
   servedJson,
   SURFACES,
 } from "../scripts/community-list.js";
+import { loadDoors } from "../scripts/gen-doors.js";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const c = loadCommunity();
+const doors = loadDoors();
 
 describe("community.json", () => {
-  it("lists every published workspace package as official", () => {
-    const names = c.official.map((e) => e.name);
-    for (const dir of ["packages/archlang-3d", "packages/mcp", "packages/web-component", "packages/font-cjk"]) {
-      const pkg = JSON.parse(read(`${dir}/package.json`)) as { name: string; private?: boolean };
-      if (pkg.private !== true) expect(names, dir).toContain(pkg.name);
+  /** Every public workspace package, from the root `workspaces` globs (`dir/*` one level deep). */
+  const workspaces = (JSON.parse(read("package.json")) as { workspaces: string[] }).workspaces.flatMap((w) =>
+    w.endsWith("/*")
+      ? readdirSync(w.slice(0, -2), { withFileTypes: true })
+          .filter((d) => d.isDirectory() && existsSync(`${w.slice(0, -2)}/${d.name}/package.json`))
+          .map((d) => `${w.slice(0, -2)}/${d.name}`)
+      : [w],
+  );
+  const pkg = (dir: string) =>
+    JSON.parse(read(`${dir}/package.json`)) as {
+      name: string;
+      private?: boolean;
+      license?: string;
+      publisher?: string;
+    };
+
+  it("lists the core and every published workspace package as official, with its licence", () => {
+    const byName = new Map(c.official.map((e) => [e.name, e]));
+    for (const dir of [".", ...workspaces]) {
+      const p = pkg(dir);
+      if (p.private === true) continue;
+      expect(byName.get(p.name)?.licence, `${dir} (${p.name})`).toBe(p.license);
     }
-    expect(names).toContain(JSON.parse(read("package.json")).name);
+    expect(workspaces).toContain("packages/mcp");
+  });
+
+  it("takes the VS Code and MCP doors from doors.json, not retyped", () => {
+    const vscode = c.official.find((e) => e.page === doors.doors.vscode.marketplace);
+    expect(vscode?.licence).toBe(pkg("editors/vscode").license);
+    expect(vscode?.use).toContain(doors.doors.vscode.marketplace);
+    expect(vscode?.use).toContain(doors.doors.vscode.openVsx);
+    expect(c.official.find((e) => e.name === "@chanmeng666/archlang-mcp")?.use).toBe(doors.doors.agent.claudeCodeLocal);
   });
 
   it("gives every community entry an author, a tier, a licence and a source link", () => {
@@ -60,14 +87,21 @@ describe("the generated surfaces", () => {
       expect(applyBlock(text, renderBlock(c, s.style), s.anchor)).toBe(text);
       const block = text.slice(text.indexOf(START), text.indexOf(END));
       for (const e of [...c.official, ...c.community]) expect(block, e.name).toContain(e.name);
-      for (const e of c.community) expect(block, e.name).toContain(e.author);
       expect(block).toContain("have not reviewed");
+      // Every community entry is marked on its own line or row, not only by the section's note.
+      for (const e of c.community) {
+        const line = block.split("\n").find((l) => l.includes(`[${e.name}](`));
+        expect(line, e.name).toContain(e.author);
+        expect(line, e.name).toMatch(/independent/);
+      }
     });
   }
 
   it("serves the source as data, without its comment", () => {
     expect(read(SERVED)).toBe(servedJson(read(SOURCE)));
-    expect(read(SERVED)).not.toContain("$comment");
+    const served = JSON.parse(read(SERVED)) as { community: { marking?: string }[]; $comment?: string };
+    expect(served.$comment).toBeUndefined();
+    for (const e of served.community) expect(e.marking).toBe(c.communityNote);
   });
 
   it("refuses a second block and unpaired markers", () => {
