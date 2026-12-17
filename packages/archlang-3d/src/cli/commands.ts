@@ -9,10 +9,11 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
+import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
 import { type CheckResult, checkGlb, checkScene, checkShells } from "../check/verify.js";
 import { writeGlb } from "../glb/write.js";
@@ -228,7 +229,7 @@ async function cmdBuild(p: Parsed): Promise<number> {
   }
   try {
     if (out === "-") process.stdout.write(bytes);
-    else writeFileSync(out, bytes);
+    else writeArtifact(out, bytes);
   } catch (e) {
     say(`archlang3d: cannot write ${out}: ${(e as Error).message}`);
     return 1;
