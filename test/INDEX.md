@@ -23,6 +23,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/af9-byte-identity.test.ts` — Card AF9 (moves and skeletons for refused openings and blocked doorways): the byte-identity law. Imports `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/block-stair-law.ts`, `test/helpers/opening-moves.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/af9-fixes.test.ts` — Card AF9 (phase A, ruling RM-D70): moves and skeletons for refused relational openings and blocked doorways (`docs/plans/ai-first-language/af9-design.md`). Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/import-walk.ts`, `test/helpers/opening-moves.ts`, `test/setup/fast-check.ts`.
 - `test/agent-docs-gate.test.ts` — agent docs name no blocked command.
+- `test/agent-entry-bytes.test.ts` — The agent entry files (every `SKILL.md`, the Cursor rule, the Copilot and Gemini instructions) only shrink. Imports `test/helpers/corpus.ts`.
 - `test/agent-gallery.test.ts` — The agent gallery (`/gallery` on the docs site): plans written by AI agents from a brief. Imports `src/index.ts`.
 - `test/agent-manifests.test.ts` — The agent-directory manifests (`npm run gen:agent-manifests`) are one skill source published in each host's shape.
 - `test/agent-text-hygiene.test.ts` — Agent text and source comments do not regrow history.

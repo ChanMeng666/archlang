@@ -6,15 +6,20 @@ ArchLang is a text language (`.arch` files) that compiles to floor-plan drawings
 change plans as `.arch` source and drive the `archlang` CLI; do not hand-render a drawing.
 Run it with `npx -y @chanmeng666/archlang <command>` when it is not installed.
 
-Start with `archlang spec`, which prints the whole language, then loop: write the plan,
-`archlang compile plan.arch --json`, apply `archlang fix`, and check the result with
-`archlang describe` and `archlang lint` instead of looking at the image.
+Before writing any `.arch`, read `archlang context --for rules,start`: the rules and a plan that
+lints clean. Fetch another topic the same way when you need it (an element keyword such as
+`door`, or what `archlang validate`'s `next` names under `see`); `archlang spec` prints the whole
+language as a fallback. Then loop: write the plan, `archlang compile plan.arch --json`, apply
+`archlang fix`, and check the result with `archlang describe` and `archlang lint` instead of
+looking at the image. On a big plan, narrow the facts:
+`archlang describe plan.arch --json --select rooms,totals` or `--room <id,id>`.
 
 Commands:
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang compile`: render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 - `archlang fix`: apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 - `archlang describe`: semantic facts: rooms, areas, adjacency, what doors connect
+- `archlang validate`: parse + resolve + lint, no render (is it valid & sound?)
 - `archlang lint`: architectural soundness warnings
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 
