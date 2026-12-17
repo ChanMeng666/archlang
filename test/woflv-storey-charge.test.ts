@@ -1,7 +1,7 @@
 /**
  * The storey scan of `describe --facts woflv` (card RM9.158, `storeyOf` in `src/analyze/woflv.ts`) charges
- * the step meter for every rectangle it allocates BEFORE it allocates it: a stair's pieces (`piecesOf`,
- * counted first by `pieceCount`) and a void's parts.
+ * the step meter for every rectangle it allocates BEFORE it allocates it: a block stair's pieces
+ * (`piecesOf`) and a void's parts.
  *
  * `piecesOf` and the wall-band read are wrapped to note the meter (`currentSteps`) as each call starts,
  * and the storey's meter can be started part-spent (`withStepMeter`'s `used`, here `spy.preset`), so a
@@ -55,7 +55,7 @@ import { woflvFacts } from "../src/analyze/woflv.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import type { ResolvedElement, ResolvedPlan, RVoid } from "../src/ir.js";
-import { isBlockStair, pieceCount, piecesOf, type RBlockStair, type RVertical } from "../src/vertical.js";
+import type { RBlockStair, RVertical } from "../src/vertical.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
 const IR = resolvePlan(GABLE).ir as ResolvedPlan;
@@ -70,10 +70,6 @@ const BLOCK = (
     ),
   ).ir as ResolvedPlan
 ).elements.find((e) => e.kind === "stair") as RBlockStair;
-const STRAIGHT = (
-  resolvePlan(GABLE.replace("  roof", "  stair id=s at (2000,1000) size 1000x2500 dir up\n  roof")).ir as ResolvedPlan
-).elements.find((e) => e.kind === "stair") as RVertical;
-
 /** `BLOCK` with `n` flights and `n - 1` landings: `2n - 1` pieces. */
 const blockOf = (n: number): RBlockStair => ({
   ...BLOCK,
@@ -100,16 +96,6 @@ function stepsAtPieces(stair: RVertical): number | undefined {
 }
 
 suite("woflv — the storey scan charges its rectangles before it allocates them", () => {
-  it("pieceCount is the length of piecesOf, read without building it", () => {
-    const odd = { ...BLOCK, landings: [BLOCK.landings[0]!, BLOCK.landings[0]!, BLOCK.landings[0]!] };
-    const bare = { ...BLOCK, landings: [] };
-    for (const v of [STRAIGHT, BLOCK, blockOf(7), odd, bare] as RVertical[]) {
-      expect(pieceCount(v)).toBe(piecesOf(v).length);
-    }
-    expect(isBlockStair(BLOCK) && pieceCount(BLOCK)).toBe(3);
-    expect(pieceCount(blockOf(200))).toBe(399);
-  });
-
   it("a stair's pieces are charged before piecesOf runs: 399 pieces reach it later on the meter than 3", () => {
     spy.preset = 0;
     const small = stepsAtPieces(BLOCK)!;

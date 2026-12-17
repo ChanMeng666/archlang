@@ -34,10 +34,10 @@
  * overlap test before it named every overlapping room (no partial list is given).
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): each storey runs under its own meter, the overlap test
- * first, then the storey's deduction candidates and voids, every rectangle of them (a stair's pieces, a
- * void's parts) charged before it is allocated, then each room's ring, element scan and clip charged
- * before it runs; past the budget every
- * later room of that storey is withheld as `coverage` with `withheld_by` `["budget"]`, and every total
+ * first, then the storey's candidates and voids, every rectangle of them (a stair's pieces, a void's
+ * parts) charged before it is built, then each room's ring, element scan and clip charged before it
+ * runs; past the budget every later room of that storey is withheld as `coverage` with `withheld_by`
+ * `["budget"]`, and every total
  * the overlap test did not finish for is absent. The deduction test cuts each piece by the storey's
  * wall bands and voids, the floor the headroom bands leave out, so a column inside a wall withholds
  * nothing.
@@ -51,9 +51,9 @@ import type { BBox } from "../geometry/rect.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabReads } from "../geometry/slab-area.js";
 import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
-import type { RColumn, ResolvedPlan, RFurniture, RRoom, RVoid } from "../ir.js";
+import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
-import { isVertical, pieceCount, piecesOf, type RVertical } from "../vertical.js";
+import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import type { HeadroomMeasure } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
@@ -129,27 +129,23 @@ interface Storey {
 }
 
 function storeyOf(ir: ResolvedPlan): Storey {
-  // One read per element to sort them, then four per rectangle (a candidate's piece, a void's part),
-  // charged before any is allocated; a void part's four corners are charged before they are.
-  charge(ir.elements.length);
-  const found: (RVertical | RColumn | RFurniture)[] = [];
-  const holes: RVoid[] = [];
-  for (const e of ir.elements) {
-    if (isVertical(e) || e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
-      found.push(e);
-    else if (e.kind === "void") holes.push(e as RVoid);
-  }
-  charge(
-    4 * found.reduce((n, e) => n + (isVertical(e) ? pieceCount(e) : 1), 0) +
-      4 * holes.reduce((n, v) => n + (v.parts?.length ?? 1), 0),
-  );
-  const candidates: Storey["candidates"] = found.map((e) => ({
-    id: e.id,
-    pieces: isVertical(e) ? piecesOf(e) : [rectOf(e)],
-  }));
+  const candidates: Storey["candidates"] = [];
   const voids: BBox[] = [];
-  for (const v of holes)
-    for (const p of v.parts ?? [v]) voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
+  // Four reads per element, for the one rectangle it may give; a block stair's pieces (at most two per
+  // flight) and a void's parts (each a rectangle and later its four corners) charged before they are built.
+  charge(4 * ir.elements.length);
+  for (const e of ir.elements) {
+    if (isVertical(e)) {
+      if (isBlockStair(e)) charge(8 * e.flights.length);
+      candidates.push({ id: e.id, pieces: piecesOf(e) });
+    } else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
+      candidates.push({ id: e.id, pieces: [rectOf(e)] });
+    else if (e.kind === "void") {
+      const parts = (e as RVoid).parts ?? [e as RVoid];
+      charge(8 * parts.length);
+      for (const p of parts) voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
+    }
+  }
   const cutters: Storey["cutters"] = [];
   if (candidates.length === 0) return { candidates, cutters };
   // The bands describe's net area and the headroom measurement read, memoised there. Charged their
@@ -163,7 +159,6 @@ function storeyOf(ir: ResolvedPlan): Storey {
         rings: b.loops.map((l) => l.map((e) => (e.t === "line" ? e.a : e.arc.a))),
         box: { x: b.box.minX, y: b.box.minY, w: b.box.maxX - b.box.minX, h: b.box.maxY - b.box.minY },
       });
-  charge(4 * voids.length);
   for (const v of voids) cutters.push({ rings: [box(v)], box: v });
   return { candidates, cutters };
 }

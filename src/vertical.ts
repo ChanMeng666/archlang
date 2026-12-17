@@ -129,11 +129,6 @@ export function piecesOf(v: RVertical): BBox[] {
   return v.flights.flatMap((f, i) => (i < v.landings.length ? [rect(f), rect(v.landings[i]!)] : [rect(f)]));
 }
 
-/** How many rectangles {@link piecesOf} returns for `v`, read without allocating them, so a meter can charge them first. */
-export function pieceCount(v: RVertical): number {
-  return isBlockStair(v) ? v.flights.length + Math.min(v.landings.length, v.flights.length) : 1;
-}
-
 /**
  * The axis a flight runs along: `"y"` for a portrait footprint (the flight climbs up
  * and down the page), `"x"` for a landscape one. A square footprint is treated as
