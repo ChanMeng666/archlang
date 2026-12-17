@@ -292,5 +292,10 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改… | 垫片改动随依赖 PR 一起。 | §6.102 |  |  | [↗](rulings.md#rm-d281) |
 | RM-D282 | vitest 4 要求去掉 Node 18 | 保留 Node 18，升到 vitest 3； | §6.102 |  |  | [↗](rulings.md#rm-d282) |
 | RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | 暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。 | §6.102 |  |  | [↗](rulings.md#rm-d283) |
-| RM-D284 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18… | 保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮 | §6.103 |  |  | [↗](rulings.md#rm-d284) |
-| RM-D285 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有… | 四个工具的每个回答（成功与失败）都改为紧凑 JSON，值与键序不变，`compile` 等其余工具不动。 | §6.103 |  |  | [↗](rulings.md#rm-d285) |
+| RM-D284 | #1370 的主体（RM9.71–RM9.75、RM9.131）已合并，报告人 12-16 在 `main` 上回测全部对上，另提五点反馈… | 先修反馈第 1 点（`--overlay` 列表与未知名，#1718），合并后留言、以 completed 关闭 #1370。 | §6.103 |  |  | [↗](rulings.md#rm-d284) |
+| RM-D285 | RM9.78 的触发条件是"单屋面已验收且收到交接处实测剖面"，报告人说还没有实测剖面 | RM9.78 取消停放，免去实测剖面这一条 | §6.103 |  |  | [↗](rulings.md#rm-d285) |
+| RM-D286 | 剖面车道 DS12 → RM6.1b → DS13 → DS15 按 BW 计划 §5 Q4 第 5 条"不提前"，排在 v3 阶段 4 | 剖面车道现在开工，取代"不提前"。 | §6.103 |  |  | [↗](rulings.md#rm-d286) |
+| RM-D287 | RM9.146 屋面窗的实现卡住：语法与 spec 删减已由 RM-D248、RM-D249 批准；#1608 公开说过先由维护者合 sp… | 受托裁定（一次性）：先做维护者 spec PR（RM9.204），一次合入 RM9.140、RM9.144、RM9.146 三份设计的 s… | §6.103 |  |  | [↗](rulings.md#rm-d287) |
+| RM-D288 | 文档站只列已上 npm 的 `archlang-mep`；`gerontec/archlang-section`（剖面）、… | 完整展示所有基于 ArchLang 的外部包与工具（RM9.205）。 | §6.103 |  |  | [↗](rulings.md#rm-d288) |
+| RM-D289 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18… | 保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮 | §6.104 |  |  | [↗](rulings.md#rm-d289) |
+| RM-D290 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有… | 四个工具的每个回答（成功与失败；`internal` 故障与托管服务器自己的拒绝除外，同 `ast`）都改为紧凑 JSON，值与键序不变，… | §6.104 |  |  | [↗](rulings.md#rm-d290) |

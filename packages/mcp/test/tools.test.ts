@@ -1951,6 +1951,8 @@ describe("describe, lint, validate and impact answer compact JSON (AF44 step 3)"
     return res.content[0]!.text;
   };
 
+  const LET_PLAN = 'plan "L" {\n  let W = 4000\n  room id=r1 at (0,0) size W x 3000 label "Room"\n}';
+
   it("every answer, success or failure, is its value's compact JSON; compile stays pretty", async () => {
     const client = await connect();
     const broken = 'plan "Bad" { room at (0,0) size 0x0 }';
@@ -1963,6 +1965,16 @@ describe("describe, lint, validate and impact answer compact JSON (AF44 step 3)"
       ["validate", { source: CLEAN, intent: { rooms: "x" } }],
       ["impact", { source: CLEAN, against: NARROW_DOOR }],
       ["impact", { source: CLEAN }],
+      // The other answer paths: a resolve error, unknown names, and each impact refusal.
+      ["lint", { source: 'plan "R" {\n  door between a and b width 900\n}' }],
+      ["validate", { source: CLEAN, profile: "no-such-profile" }],
+      ["validate", { source: CLEAN, taste: "no-such-taste" }],
+      ["impact", { source: LET_PLAN, set: "W" }],
+      ["impact", { source: LET_PLAN, set: "W=4500", lock: [] }],
+      ["impact", { source: LET_PLAN, set: "W=0" }],
+      ["impact", { source: LET_PLAN, set: "NOPE=1" }],
+      ["impact", { source: 'plan "P" { room', against: CLEAN }],
+      ["impact", { source: CLEAN, against: 'plan "P" { room at (0,0) size 0x0 }' }],
     ];
     for (const [name, args] of calls) {
       const text = await compactText(client, name, args);

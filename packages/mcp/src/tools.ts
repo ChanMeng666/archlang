@@ -210,7 +210,8 @@ function json(obj: unknown) {
 /**
  * {@link json} without indentation, for a payload that grows with nesting (`ast`): pretty-printing
  * indents each line by its depth, so a source of 256 nested levels would come back a hundred times
- * larger than its compact form. {@link withHashFields} keeps a compact payload compact.
+ * larger than its compact form. `describe`, `lint`, `validate` and `impact` answer compact too
+ * (AF44 step 3, RM-D290). {@link withHashFields} keeps a compact payload compact.
  */
 function jsonCompact(obj: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(obj) }] };
@@ -254,7 +255,8 @@ function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = fals
 
 /**
  * {@link failed} as compact JSON, for the tools whose answers are compact (`describe`, `lint`,
- * `validate`, `impact`; card AF44 step 3): every answer of such a tool is one shape.
+ * `validate`, `impact`; card AF44 step 3, RM-D290). An `internal` fault ({@link guarded}) stays
+ * indented, as `ast`'s does.
  */
 const failedCompact = (kind: ErrorKind, fields: Record<string, unknown>) => failed(kind, fields, true);
 
