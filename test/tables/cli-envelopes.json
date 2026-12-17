@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.157: reroll --json reports complete",
+  "_reason": "RM9.179: reroll user case answers ok:false with error_kind and diagnostics",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
@@ -116,7 +116,7 @@
       "wrote"
     ],
     "reroll ok": ["complete", "ok", "source_hash", "suggestions"],
-    "reroll user": ["complete", "ok", "source_hash", "suggestions"],
+    "reroll user": ["complete", "diagnostics", "error_kind", "ok", "source_hash", "suggestions"],
     "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "ok"],
     "suggest ok": ["ok", "suggestions"],

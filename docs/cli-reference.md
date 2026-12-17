@@ -630,7 +630,7 @@ $ archlang finish plan.arch --reissue -o issued.arch
 
 offer a proven-equivalent `for` loop for a repeated statement run
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, error_kind: "source", complete, suggestions: [], diagnostics }` (as the MCP `reroll`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
 
 | Flag | Does |
 | --- | --- |

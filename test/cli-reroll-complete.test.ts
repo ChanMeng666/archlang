@@ -1,7 +1,7 @@
 /** arch reroll — `complete` reports whether the work budget let the search finish (card RM9.157). */
 
 import { mkTmp } from "./helpers/tmp.js";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { rerollChecked } from "../src/index.js";
@@ -87,4 +87,32 @@ describe("arch reroll --json: complete", () => {
     expect(out.wrote).toBe(true);
     expect(out.applied).toBeGreaterThanOrEqual(1);
   }, 120_000);
+});
+
+describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
+  const BROKEN = 'plan "B" { room at (0,0) size 0x0 }';
+
+  it("is refused: ok:false, error_kind source, its diagnostics, exit 2, never an empty all-clear", async () => {
+    const r = await runArch(["reroll", seed(BROKEN), "--json"]);
+    const out = JSON.parse(r.stdout);
+    expect(r.status).toBe(2);
+    expect(out).toMatchObject({ ok: false, error_kind: "source", complete: true, suggestions: [] });
+    expect(out.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
+  });
+
+  it("--write refuses it the same way and writes nothing", async () => {
+    const file = seed(BROKEN);
+    const r = await runArch(["reroll", file, "--write", "--json"]);
+    const out = JSON.parse(r.stdout);
+    expect(r.status).toBe(2);
+    expect(out).toMatchObject({ ok: false, error_kind: "source", wrote: false, applied: 0 });
+    expect(readFileSync(file, "utf8")).toBe(BROKEN);
+  });
+
+  it("human mode says so on stderr and exits 2", async () => {
+    const r = await runArch(["reroll", seed(BROKEN)]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("not rerolled");
+    expect(r.stdout).toBe("");
+  });
 });

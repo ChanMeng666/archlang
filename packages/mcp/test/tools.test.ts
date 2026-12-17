@@ -1692,7 +1692,22 @@ describe("reroll tool (AF25)", () => {
     const bad = await call(client, "reroll", { source: 'plan "B" { room at (0,0) size 0x0 }' });
     expect(bad).toMatchObject({ ok: false, error_kind: "source", complete: true, suggestions: [] });
     expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
-  });
+    // The CLI gives the same conclusion on the same plan (RM9.179): exit 2, the same envelope.
+    const dir = mkdtempSync(join(tmpdir(), "mcp-reroll-bad-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, 'plan "B" { room at (0,0) size 0x0 }', "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "reroll", file, "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(2);
+      expect(bad).toEqual(JSON.parse(cli.stdout));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
 
   it("a plan past the core's budget is complete:false, as the core says", async () => {
     // The 64 KiB plan of three-window runs `test/reroll-budget.test.ts` runs out the budget on.
