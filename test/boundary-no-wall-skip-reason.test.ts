@@ -12,6 +12,7 @@ import { boundaryNoWallMetered } from "../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
+import { overlappingRows } from "./helpers/analysis-meter-law.js";
 
 /** Meter the rule from `used` steps; the cap of each skip it filed, and its warnings. */
 function run(src: string, used: number): { caps: Array<EnclosureBudgetCap | undefined>; found: number; steps: number } {
@@ -81,4 +82,22 @@ describe("W_BOUNDARY_NO_WALL's enclosure-budget skip names what spent the budget
     expect(real.steps).toBe(MAX_EVAL_STEPS);
     expect(real.found).toBe(0);
   });
+
+  // Where the rooms spend most of the budget (86 % at 300 rows: 699,125 steps of index, 4,300,899 of
+  // pairs) the cap is the pairs', whichever step happens to cross the limit.
+  it.each([300, 301, 302, 303, 304, 305])(
+    "a storey whose pairs spend most of the budget is room-pairs (%i rows)",
+    (n) => {
+      const tiny = `plan "A" {
+  units mm
+  for i in 0..20 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
+  wall partition thickness 10 { (0, -20000) (6000, -20000) }
+`;
+      const src = tiny + overlappingRows(n).replace(/^plan "A" \{\n  units mm\n/, "");
+      const real = run(src, 0);
+      expect(real.steps).toBe(MAX_EVAL_STEPS);
+      expect(real.caps).toEqual(["room-pairs"]);
+    },
+    60_000,
+  );
 });

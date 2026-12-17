@@ -510,7 +510,25 @@ const BOUNDARY_COUNTER_READS = 12;
 const BOUNDARY_FINDING_READS = 200;
 
 /** Charge `reads` reads at {@link RING_READS_PER_STEP} to a step, before the work they pay for. */
-const chargeBoundaryReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+const chargeBoundaryReads = (reads: number): void => {
+  const steps = Math.ceil(reads / RING_READS_PER_STEP);
+  // Counting only: the steps the wall index costs, told apart from the pairs', for the skip's cap.
+  if (tally?.indexing) tally.steps += steps;
+  chargeSteps(steps);
+};
+
+/** What {@link boundaryNoWallPairs} reports of where its steps went, for the skip's cap. */
+interface BoundaryPhase {
+  /** True while the wall index is built or queried; the steps charged then are added to `steps`. */
+  indexing: boolean;
+  /** True from the start of the index build to its end (left set if the build crosses the limit). */
+  building: boolean;
+  /** The steps charged while `indexing`, the crossing charge included. */
+  steps: number;
+}
+
+/** The phase of the storey being metered, which {@link chargeBoundaryReads} counts into. */
+let tally: BoundaryPhase | null = null;
 /** The reads sorting `c` items is charged: half a read for each of a merge sort's `c·⌈log2 c⌉`
  *  comparisons, as room adjacency charges its candidates' sort (`src/describe/adjacency.ts`). */
 const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
@@ -564,25 +582,36 @@ export function boundaryNoWallMetered(ctx: LintContext, used: number): Diagnosti
   // off), charged before each piece of work. Past it the pairs not yet compared are not judged:
   // the warnings already found stand, and the coverage report says the rest were skipped.
   const out: Diagnostic[] = [];
-  // Whether the budget ran out building the wall index or comparing the pairs is told apart.
-  const phase = { indexing: false };
-  const run = withStepMeter(used, () => boundaryNoWallPairs(ctx, out, phase));
+  // Whether the budget ran out on the wall index or on comparing the pairs is told apart.
+  const phase: BoundaryPhase = { indexing: false, building: false, steps: 0 };
+  tally = phase;
+  let run: ReturnType<typeof withStepMeter<void>>;
+  try {
+    run = withStepMeter(used, () => boundaryNoWallPairs(ctx, out, phase));
+  } finally {
+    tally = null;
+  }
   // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
   noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-  if ("signal" in run) ctx.skip("enclosure-budget", undefined, phase.indexing ? "wall-index" : "room-pairs");
+  if ("signal" in run) {
+    // The index's when its build crossed the limit, or it spent more than half of what the storey
+    // had spent here (from `used`) at the crossing; otherwise the pairs'.
+    const index = phase.building || 2 * phase.steps > Math.min(run.used, MAX_EVAL_STEPS) - used;
+    ctx.skip("enclosure-budget", undefined, index ? "wall-index" : "room-pairs");
+  }
   return out;
 }
 
 /** {@link boundaryNoWall}'s pairs, each warning pushed onto `out` as it is found, so a step-limit
  *  crossing (the meter's `StepLimitSignal`, thrown through) leaves every finished pair's. Outside
- *  a meter it charges nothing and compares every pair. `phase.indexing` is true while the wall
- *  index is built or queried, so a crossing there is told from one while comparing.
+ *  a meter it charges nothing and compares every pair. `phase` tells where the steps went (the
+ *  wall index's build and queries, or the pairs), so a crossing is named for what spent the budget.
  *
  *  @internal Exported for `test/analysis-meter-byte-identity.test.ts`. */
 export function boundaryNoWallPairs(
   ctx: LintContext,
   out: Diagnostic[],
-  phase: { indexing: boolean } = { indexing: false },
+  phase: BoundaryPhase = { indexing: false, building: false, steps: 0 },
 ): void {
   const max = ctx.rules.maxBoundaryGapMm;
   const tol = ctx.rules.tolMm;
@@ -613,12 +642,14 @@ export function boundaryNoWallPairs(
         BOUNDARY_PAIR_READS + ringLength(rects[i]!) * ringLength(rects[j]!) * BOUNDARY_EDGE_PAIR_READS,
       );
       if (!near) {
-        // Left set if the build or a query crosses the limit; the caller reads it.
+        // Left set if the build crosses the limit; the caller reads it.
         phase.indexing = true;
+        phase.building = true;
         const built = runCandidates(ctx);
+        phase.building = false;
         phase.indexing = false;
         // Each query of the index is its work too: it charges itself (the cells it walks and the
-        // matches it sorts), and a crossing inside it stays marked.
+        // matches it sorts), counted into the phase's steps.
         near = {
           ...built,
           hits: (run) => {
