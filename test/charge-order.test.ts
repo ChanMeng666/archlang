@@ -11,13 +11,10 @@
  *
  * The plant: each claimed kind of work, at its first site, with the charge right before it moved to right
  * after it, must turn the ledger red. A site where the credit already carried covers the work cannot show
- * a late charge, which is why only the first site is claimed where later ones carry credit: `BoxSums`
- * pays for a box count after it reads the boxes, so a query's first sum carries that credit and the claims
- * start after it; `W_BOUNDARY_NO_WALL` charges a pair before it builds the candidates, which carries over
- * their first read and their extents' sort. With the charge moved after its work in `src/` itself (the
- * index's fill, its walk, its fallback's column; the pair, the warning's words; a box pushed, a sum's walk,
- * the hits' sort), a scenario here went red at that work each time; the candidates' first read moved
- * after it passed, as that credit says it must.
+ * a late charge, which is why only the first site is claimed where later ones carry credit, and why
+ * `BoxSums`' claims start after its first sum: it pays for a box count after it reads the boxes, and that
+ * credit carries. `W_BOUNDARY_NO_WALL` charges a pair before it builds the candidates inside the pair's
+ * work; the ledger holds that credit while they are built, so they pay for themselves.
  */
 
 import { describe, expect, it } from "vitest";
@@ -28,6 +25,7 @@ import {
   type Entry,
   firstSitesRed,
   firstUnpaid,
+  OVERLAP_BOXES,
   overlapIndexEntries,
   plantSites,
 } from "./helpers/charge-order.js";
@@ -52,18 +50,21 @@ describe("the ledger", () => {
 });
 
 describe("costedOverlapIndex charges each piece of work before it starts (RM9.147, RM9.148)", () => {
-  it("a query off the fallback: the extents' sort, each insert's cells and the walk", () => {
-    const entries = overlapIndexEntries({ minX: 0, minY: 0, maxX: 450, maxY: 50 });
-    expect(entries.filter((e) => "work" in e).map((e) => (e as { work: string }).work)).toEqual([
+  // A fourth box on the first two: a query over both pairs of columns and rows visits 16 entries (4 cells
+  // of 3, 4 of 1), one batch the index pays ahead, so the matches' sort carries no credit of the batch.
+  it("a query off the fallback: the extents' sort, each insert's cells, the walk and the matches' sort", () => {
+    const boxes = [...OVERLAP_BOXES, OVERLAP_BOXES[0]!];
+    const entries = overlapIndexEntries({ minX: 0, minY: 0, maxX: 1150, maxY: 150 }, boxes);
+    const work = entries.filter((e) => "work" in e).map((e) => (e as { work: string }).work);
+    expect(work).toEqual([
       "extent sort",
-      "insert",
-      "insert",
-      "insert",
+      ...Array(4).fill("insert"),
       "walk",
+      ...Array(16).fill("entry, visited"),
       "match sort",
     ]);
     expect(firstUnpaid(entries)).toBeUndefined();
-    const kinds = ["extent sort", "insert", "walk"];
+    const kinds = ["extent sort", "insert", "walk", "match sort"];
     expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
   });
 
@@ -96,16 +97,14 @@ describe("W_BOUNDARY_NO_WALL charges its boundary reads before it makes them", (
   room at (0, 3000) size 9000x2000
 }
 `;
-  it("the index's inserts and walks, each pair's shared runs and each warning's words", () => {
+  it("the candidates, the index's extents, inserts and walks, each pair's shared runs and each warning's words", () => {
     const { entries, warnings } = boundaryEntries(src);
     expect(warnings).toBe(5);
     const work = entries.filter((e) => "work" in e).map((e) => (e as { work: string }).work);
     expect(work.filter((w) => w === "shared runs")).toHaveLength(5);
     expect(work.filter((w) => w === "walk")).toHaveLength(5);
     expect(firstUnpaid(entries)).toBeUndefined();
-    // The candidates' first read is not claimed: the first pair's charge, taken before the candidates
-    // are built, covers it, so the same read charged after it would pass.
-    const kinds = ["insert", "shared runs", "walk", "naming"];
+    const kinds = ["candidates", "extent sort", "insert", "shared runs", "walk", "naming"];
     expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
   });
 });

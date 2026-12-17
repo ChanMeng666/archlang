@@ -25,6 +25,12 @@
  * context's `nameOf`). A charge is observed through a `pay` callback where the code takes one, and
  * otherwise as the step meter's count (`currentSteps`) when the next piece of work starts. Vitest-free,
  * so a `tsx` probe can run the same scenarios against a planted `src/`.
+ *
+ * A piece of work's cost restates the rate its charge in `src/` uses: the cell rates (imported), the
+ * priced fallback's 3 a key or comparison, 120 a column and 40 a row (`GridIndex.populated`), the
+ * enclosure rule's 140 a pair and 200 a warning, and `BoxSums`' `entryReads` and `hitReads` (local
+ * constants, not exported). A retuned rate turns a test red for a reason that is not the order: read the
+ * new rate in `src/` and carry it here; never move a number to make a test green.
  */
 
 import { resolvePlan } from "../../src/analyze.js";
@@ -42,14 +48,23 @@ import type { BBox } from "../../src/geometry/rect.js";
 import type { RRoom } from "../../src/ir.js";
 import { BoxSums } from "../../src/label-placement.js";
 import { buildLintContext } from "../../src/lint/context.js";
-import { boundaryNoWall } from "../../src/lint/rules/enclosure.js";
+import { BOUNDARY_EDGE_PAIR_READS, boundaryNoWall } from "../../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../../src/lint/ruleset.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 
-/** A charge paid, a piece of work begun with the cost its own charge pays for, or a fence between two
- *  calls that each pay for their own work (the credit left over does not carry past it). */
-export type Entry = { pay: number } | { work: string; cost: number } | { fence: true };
+/**
+ * A charge paid; a piece of work begun, with the cost its own charge pays for; a fence between two calls
+ * that each pay for their own work (the credit left over does not carry past it); or a hold and its
+ * release around work nested inside other work (the credit at the hold is set aside, the nested work pays
+ * for itself, and the release adds the credit set aside back, for the outer work it was charged for).
+ */
+export type Entry =
+  | { pay: number }
+  | { work: string; cost: number }
+  | { fence: true }
+  | { hold: true }
+  | { release: true };
 
 /** The entries of one run, in order. Zero charges are left out: placing one anywhere changes nothing. */
 export class Ledger {
@@ -69,17 +84,34 @@ export class Ledger {
 
   /** Record a piece of work as it starts, costing `cost` in the charges' unit. */
   readonly work = (what: string, cost: number): void => {
-    if (this.steps) {
-      const now = this.steps();
-      this.pay(now - this.counted);
-      this.counted = now;
-    }
+    this.sync();
     this.entries.push({ work: what, cost });
   };
 
   /** Record a fence: what follows pays for itself, whatever was paid before. */
   fence(): void {
+    this.sync();
     this.entries.push({ fence: true });
+  }
+
+  /** Set the credit charged so far aside: the work up to the {@link release} pays for itself. */
+  hold(): void {
+    this.sync();
+    this.entries.push({ hold: true });
+  }
+
+  /** Add the credit set aside at the {@link hold} back. */
+  release(): void {
+    this.sync();
+    this.entries.push({ release: true });
+  }
+
+  /** Record the steps the meter counted since the last entry as one charge (with a meter to read). */
+  private sync(): void {
+    if (!this.steps) return;
+    const now = this.steps();
+    this.pay(now - this.counted);
+    this.counted = now;
   }
 }
 
@@ -87,6 +119,7 @@ export class Ledger {
  *  the work so far), as a sentence; undefined when every piece is paid ahead. */
 export function firstUnpaid(entries: readonly Entry[]): string | undefined {
   let credit = 0;
+  let held = 0;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]!;
     if ("pay" in e) {
@@ -95,6 +128,16 @@ export function firstUnpaid(entries: readonly Entry[]): string | undefined {
     }
     if ("fence" in e) {
       credit = 0;
+      continue;
+    }
+    if ("hold" in e) {
+      held += credit;
+      credit = 0;
+      continue;
+    }
+    if ("release" in e) {
+      credit += held;
+      held = 0;
       continue;
     }
     // A cost in steps from reads is fractional; the meters round each charge up.
@@ -163,7 +206,10 @@ interface GridInternals {
  *  - on the fallback, as `populated` reads it: the column keys (3 a key priced, 1 unpriced); their sort
  *    (priced, 3 a comparison of `c·⌈log2 c⌉`); each column in range (priced, 120 and 3 a row key;
  *    unpriced, 1 a row key); and each column's sort of its rows in range, with those rows (priced, 40 a
- *    row and 3 a comparison).
+ *    row and 3 a comparison);
+ *  - each entry `forEach` hands its visitor: 1, the read the costed index pays a batch of ahead
+ *    (`costedOverlapIndex`), recorded AFTER the visitor returns, since the visitor pays for its batch
+ *    itself; recorded only to spend that credit, so it shows no late charge of its own.
  * Map and array prototypes are watched only while a fallback runs; any other array sort is told to
  * `onSort`, when given, with its length.
  */
@@ -183,8 +229,14 @@ export function observeGridIndex(
     work("insert", cellsFilled(box, this.cellSize) * CELL_FILL_READS * unit);
     insert.call(this, box, item);
   };
-  const query = <F extends (...a: never[]) => void>(real: F): F =>
-    function (this: GridIndex<unknown>, box: GridBox, visit: unknown, pay?: unknown) {
+  const query = <F extends (...a: never[]) => void>(real: F, entries: boolean): F =>
+    function (this: GridIndex<unknown>, box: GridBox, inner: (item: unknown) => void, pay?: unknown) {
+      const visit = entries
+        ? (item: unknown) => {
+            inner(item);
+            work("entry, visited", unit);
+          }
+        : inner;
       if (!this.takesFallback(box)) {
         work("walk", this.rangeCells(box) * CELL_WALK_READS * unit);
         return (real as unknown as (...a: unknown[]) => void).call(this, box, visit, pay);
@@ -198,8 +250,8 @@ export function observeGridIndex(
         fallback = outer;
       }
     } as unknown as F;
-  proto.forEach = query(forEach);
-  proto.forEachBucket = query(forEachBucket);
+  proto.forEach = query(forEach, true);
+  proto.forEachBucket = query(forEachBucket, false);
   Map.prototype.keys = function (this: Map<unknown, unknown>) {
     if (fallback) {
       if (this === fallback.buckets) work("column keys", this.size * (fallback.priced ? 3 : 1) * unit);
@@ -237,16 +289,16 @@ export const OVERLAP_BOXES: readonly GridBox[] = [
 ];
 
 /**
- * {@link costedOverlapIndex} over {@link OVERLAP_BOXES}, built and asked `q`, its `pay` recorded. Work
- * besides the index's own ({@link observeGridIndex}): the build's sort of the extents (with their reads,
+ * {@link costedOverlapIndex} over `boxes`, built and asked `q`, its `pay` recorded. Work besides the
+ * index's own ({@link observeGridIndex}): the build's sort of the extents (with their reads,
  * `n + c·⌈log2 c⌉`) and the query's sort of its matches (`c + c·⌈log2 c⌉`).
  */
-export function overlapIndexEntries(q: GridBox): Entry[] {
+export function overlapIndexEntries(q: GridBox, boxes: readonly GridBox[] = OVERLAP_BOXES): Entry[] {
   const ledger = new Ledger();
   let phase = "extent sort";
   const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)));
   try {
-    const query = costedOverlapIndex(OVERLAP_BOXES, ledger.pay);
+    const query = costedOverlapIndex(boxes, ledger.pay);
     phase = "match sort";
     query(q);
   } finally {
@@ -262,9 +314,12 @@ const sortReads = (c: number): number => Math.ceil(comparisons(c) / 2);
  * `W_BOUNDARY_NO_WALL` (`boundaryNoWall`, `src/lint/rules/enclosure.ts`) over the first storey of `src`,
  * its charges read off its step meter, work in steps (reads over {@link RING_READS_PER_STEP}). Work besides
  * the candidate indices' own ({@link observeGridIndex}): the candidates' first read of the storey's wall
- * segments (each segment, connector, open run and piece of furniture), each pair's shared runs (its first
- * two box reads: 140 and 28 a pair of ring edges) and each warning's naming (200, and for a room named
- * the first time every room of the storey read and sorted). Returns the entries and the warnings.
+ * segments (each segment, connector, open run and piece of furniture), the indices' sorts of their
+ * extents, each pair's shared runs (its first two box reads: 140 and {@link BOUNDARY_EDGE_PAIR_READS} a
+ * pair of ring edges) and each warning's naming (200, and for a room named the first time every room of
+ * the storey read and sorted). The candidates are built inside the first pair's work, after its charge:
+ * the credit at their first read is held ({@link Ledger.hold}) and released before the pair's shared runs,
+ * so they pay for themselves. Returns the entries and the warnings.
  */
 export function boundaryEntries(src: string): { entries: Entry[]; warnings: number } {
   const { ir, levels } = resolvePlan(src);
@@ -275,6 +330,18 @@ export function boundaryEntries(src: string): { entries: Entry[]; warnings: numb
   let building = false;
   const segs = ctx.wallSegs;
   const count = segs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length;
+  // The rule reads the wall segments first when it builds the candidates, before it charges for them.
+  let held: "no" | "held" | "released" = "no";
+  Object.defineProperty(ctx, "wallSegs", {
+    configurable: true,
+    get() {
+      if (held === "no") {
+        held = "held";
+        ledger.hold();
+      }
+      return segs;
+    },
+  });
   Object.defineProperty(segs, "filter", {
     configurable: true,
     value(this: unknown[], ...a: Parameters<unknown[]["filter"]>) {
@@ -295,9 +362,13 @@ export function boundaryEntries(src: string): { entries: Entry[]; warnings: numb
     const b = read.call(rects, id) as ReturnType<typeof rects.get>;
     if (naming || ++gets <= ctx.rooms.length) return b;
     building = false;
+    if (held === "held") {
+      held = "released";
+      ledger.release();
+    }
     if (first === undefined) first = b!;
     else {
-      ledger.work("shared runs", (140 + ring(first) * ring(b!) * 28) * unit);
+      ledger.work("shared runs", (140 + ring(first) * ring(b!) * BOUNDARY_EDGE_PAIR_READS) * unit);
       first = undefined;
     }
     return b;
@@ -358,25 +429,27 @@ export function boxSumsEntries(): Entry[] {
     ledger.work("hit sort", hitReads(this.length));
     return sort.call(this);
   };
-  const restore = observeGridIndex(ledger.work);
-  const bucketed = GridIndex.prototype.forEachBucket;
-  GridIndex.prototype.forEachBucket = function <T>(
-    this: GridIndex<T>,
-    box: GridBox,
-    visit: (bucket: readonly T[]) => void,
-    pay?: (reads: number) => void,
-  ) {
-    bucketed.call(
-      this,
-      box,
-      (bucket) => {
-        visit(bucket);
-        ledger.work("entries, read", Math.ceil(bucket.length / 2));
-      },
-      pay,
-    );
-  };
+  // `observeGridIndex`'s restore puts back the prototype's own `forEachBucket`, under this wrapper too.
+  let restore = (): void => {};
   try {
+    restore = observeGridIndex(ledger.work);
+    const bucketed = GridIndex.prototype.forEachBucket;
+    GridIndex.prototype.forEachBucket = function <T>(
+      this: GridIndex<T>,
+      box: GridBox,
+      visit: (bucket: readonly T[]) => void,
+      pay?: (reads: number) => void,
+    ) {
+      bucketed.call(
+        this,
+        box,
+        (bucket) => {
+          visit(bucket);
+          ledger.work("entries, read", Math.ceil(bucket.length / 2));
+        },
+        pay,
+      );
+    };
     for (let i = 0; i < 40; i++) sums.push({ x: i * 500, y: 0, w: 400, h: 400 });
     sums.sum({ x: 0, y: 0, w: 300, h: 300 });
     ledger.fence();
@@ -385,7 +458,6 @@ export function boxSumsEntries(): Entry[] {
     ledger.fence();
     sums.sum({ x: -1e7, y: 0, w: 2e7, h: 100 });
   } finally {
-    GridIndex.prototype.forEachBucket = bucketed;
     restore();
     typed.sort = sort;
   }
