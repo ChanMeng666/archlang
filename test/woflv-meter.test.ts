@@ -59,11 +59,14 @@ function sawtooth(n: number) {
   for (let i = 0; i <= n; i++) pts.push({ x: (6000 * i) / n, y: i % 2 ? 200 : 100 });
   return [...pts, { x: 6000, y: 4000 }, { x: 0, y: 4000 }];
 }
-/** `n` 100 mm columns standing on the gable room's floor. */
+/**
+ * `n` 80 mm columns standing on the gable room's floor: 0.0064 m² each, floor by the fact's one threshold
+ * (`isFloorMm2`, 0.005 m²; card RM9.158), so each takes the slab test.
+ */
 const columns = (n: number): ResolvedElement[] =>
   Array.from(
     { length: n },
-    (_, i) => ({ kind: "column", id: `c${i}`, at: { x: 100 + 25 * i, y: 2000 }, size: { w: 20, h: 20 } }) as never,
+    (_, i) => ({ kind: "column", id: `c${i}`, at: { x: 100 + 25 * i, y: 2000 }, size: { w: 80, h: 80 } }) as never,
   );
 /** The gable's storey with its one room replaced by `rooms`, and `extra` elements. */
 const storey = (rooms: RRoom[], extra: ResolvedElement[] = []): ResolvedPlan => ({
