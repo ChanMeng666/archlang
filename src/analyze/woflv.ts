@@ -142,8 +142,7 @@ function storeyOf(ir: ResolvedPlan): Storey {
     if (isVertical(e)) candidates.push({ id: e.id, pieces: piecesOf(e) });
     else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
       candidates.push({ id: e.id, pieces: [rectOf(e)] });
-    else if (e.kind === "void")
-      for (const p of (e as RVoid).parts ?? [e as RVoid]) voids.push(rectOf(p));
+    else if (e.kind === "void") for (const p of (e as RVoid).parts ?? [e as RVoid]) voids.push(rectOf(p));
   }
   const cutters: Storey["cutters"] = [];
   if (candidates.length === 0) return { candidates, cutters };
