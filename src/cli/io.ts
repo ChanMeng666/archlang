@@ -117,7 +117,7 @@ export interface Args {
   scale?: number;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
-  /** `--overlay <name>`: draw an opt-in overlay (`circulation`, `headroom`: RM9.74's lines, or `woflv`: RM9.75's table). */
+  /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table). */
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;
@@ -214,6 +214,9 @@ export interface FlagSpec {
   /** A string flag whose missing value is "", never undefined, so the command refuses it instead of
    * reading the flag as absent (`context --for` must not fall back to printing the full bundle). */
   valueRequired?: true;
+  /** A string flag that may be given more than once: each value joins the earlier ones as a
+   * comma list (`--overlay headroom --overlay woflv` is `--overlay headroom,woflv`). */
+  repeatable?: true;
 }
 
 /**
@@ -245,7 +248,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--at": { key: "at", kind: "number" },
   "--charset": { key: "charset", kind: "string" },
   "--profile": { key: "profile", kind: "string" },
-  "--overlay": { key: "overlay", kind: "string" },
+  "--overlay": { key: "overlay", kind: "string", valueRequired: true, repeatable: true },
   "--room": { key: "room", kind: "string" },
   "--zone": { key: "zone", kind: "string" },
   "--select": { key: "select", kind: "string" },
@@ -341,7 +344,15 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
         // undefined: the command can then refuse it (`context --level` and `context --for` must
         // not fall back to printing the full bundle).
         const refusable = spec !== base || base?.valueRequired === true;
-        bag[spec.key] = spec.kind === "number" ? Number(raw) : refusable ? (raw ?? "") : raw;
+        const prev = base?.repeatable === true ? bag[spec.key] : undefined;
+        bag[spec.key] =
+          spec.kind === "number"
+            ? Number(raw)
+            : typeof prev === "string"
+              ? `${prev},${raw ?? ""}`
+              : refusable
+                ? (raw ?? "")
+                : raw;
       }
       continue;
     }
@@ -637,6 +648,31 @@ export function parseFormat(args: Args): Format | null {
   return FORMAT_IDS.has(fmt) ? (fmt as Format) : null;
 }
 
+/** The overlays `--overlay` can name, in the order `compile()` is handed them. */
+export const OVERLAY_NAMES = ["circulation", "headroom", "woflv"] as const;
+export type OverlayName = (typeof OVERLAY_NAMES)[number];
+
+/**
+ * `--overlay a,b` (or the flag given more than once) as the list `compile()` takes, in
+ * {@link OVERLAY_NAMES} order with repeats dropped; or the usage error for an empty value or an
+ * unknown name. Like `--facts`, a name the CLI does not know is refused, never ignored: a
+ * misspelt overlay that drew nothing would read as a plan with nothing to show.
+ */
+export function parseOverlays(value: string): { overlays: OverlayName[] } | { error: string } {
+  // An empty piece (`--overlay woflv --overlay`, `woflv,`) is a name left out, refused like a
+  // value left out altogether rather than dropped.
+  const names = value.split(",").map((s) => s.trim());
+  const available = OVERLAY_NAMES.join(", ");
+  if (names.includes("")) return { error: `--overlay needs a name (available: ${available})` };
+  for (const n of names) {
+    if (!(OVERLAY_NAMES as readonly string[]).includes(n)) {
+      const hint = closest(n, [...OVERLAY_NAMES]);
+      const mean = hint === null ? "" : ` (did you mean "${hint}"?)`;
+      return { error: `unknown --overlay name "${n}"${mean} (available: ${available})` };
+    }
+  }
+  return { overlays: OVERLAY_NAMES.filter((n) => names.includes(n)) };
+}
 /**
  * Resolve `--view <iso|axon>`, or say precisely why it cannot be honoured.
  *
