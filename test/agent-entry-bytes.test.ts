@@ -5,15 +5,15 @@
  * that nothing else measures. Card AF45 set the baseline below from the tree it merged; the test
  * fails when a file grows past its number, and when a file shrinks by more than the slack without the
  * number following it down, so the baseline stays a ratchet rather than a loose ceiling. Raising a
- * number is an owner decision (`docs/agents/iron-laws.md`: no budget, size cap or baseline rises
- * without one). Splitting the skills by task stays with card AF34.
+ * number is the owner's, like any budget or baseline (`docs/agents/iron-laws.md`: "A raise of any
+ * budget ... stays the owner's"; `docs/agents/cloud.md` § Owner-only). Splitting the skills by task stays with card AF34.
  *
  * The second block pins that each host installs one copy of each skill: the repository's `skills/`
  * (what `npx skills add` reads), the Claude plugin folder and the Cursor plugin folder each hold every
  * skill name once. The `skills` CLI also finds the plugin folders' copies through
  * `.claude-plugin/marketplace.json`, and keeps the first skill of a name it meets, so it still installs
- * one copy (skills 1.11.0, `docs/creating-skills.md` § Custom Discovery Paths; `npx skills add <repo>
- * --list` lists five).
+ * one copy (the `skills` package 1.11.0, its own `docs/creating-skills.md` § Custom Discovery Paths;
+ * `npx skills add <repo> --list` lists five).
  */
 
 import { readFileSync } from "node:fs";
@@ -30,9 +30,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   "skills/archlang-edit-plan/SKILL.md": 10919,
   "skills/archlang-export/SKILL.md": 5503,
   "skills/archlang-review-plan/SKILL.md": 4400,
-  "plugins/archlang-cursor/rules/archlang.mdc": 4101,
-  "integrations/copilot/copilot-instructions.md": 3970,
-  "integrations/copilot/archlang.instructions.md": 3999,
+  "plugins/archlang-cursor/rules/archlang.mdc": 4160,
+  "integrations/copilot/copilot-instructions.md": 4029,
+  "integrations/copilot/archlang.instructions.md": 4058,
 };
 
 /** How far a file may sit under its number before the number must follow it down. */

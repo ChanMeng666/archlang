@@ -8,10 +8,11 @@ Run it with `npx -y @chanmeng666/archlang <command>` when it is not installed.
 
 Before writing any `.arch`, read `archlang context --for rules,start`: the rules and a plan that
 lints clean. Fetch another topic the same way when you need it (an element keyword such as
-`door`, or what `archlang validate`'s `next` names under `see`); `archlang spec` prints the whole
-language as a fallback. Then loop: write the plan, `archlang compile plan.arch --json`, apply
-`archlang fix`, and check the result with `archlang describe` and `archlang lint` instead of
-looking at the image. On a big plan, narrow the facts:
+`door`, or what `archlang validate`'s `next` names under `see`). `archlang spec` prints the whole
+language: the fallback, and the start on a release whose `context` has no `--for`. Then loop:
+write the plan, `archlang compile plan.arch --json`, apply `archlang fix`, and check the result
+with `archlang describe` and `archlang lint` instead of looking at the image. On a big plan,
+narrow the facts:
 `archlang describe plan.arch --json --select rooms,totals` or `--room <id,id>`.
 
 Commands:

@@ -30,7 +30,7 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 - [Packages built on ArchLang](https://archlang.uk/extend): element API and package list. The [furnished flat comparison (SVG)](https://archlang.uk/community/furnished-flat-mep.svg) shows preliminary electrical and plumbing sheets from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
 - [llms-install.md](https://github.com/chanmeng666/archlang/blob/main/llms-install.md): installing the MCP server, and the steps an agent follows to install the skills (confirm the scope, list, install, check)
 - [spec.llm.md](https://github.com/chanmeng666/archlang/blob/main/spec.llm.md): the WHOLE language in one page — read this to author `.arch`
-- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document, about 193 KB in all — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`). Read it whole only as a fallback: start with `archlang context --for rules,start` (the rules and a plan that lints clean) and fetch other spec topics by name (`--for door,furniture`; the MCP `reference` tool and `archlang://reference/{topic}` give the same parts)
+- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document, about 193 KB in all — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`). Read it whole only as a fallback: start with `archlang context --for rules,start` (the rules and a plan that lints clean) and fetch other spec topics by name (`--for door,furniture`; the MCP `reference` tool and `archlang://reference/{topic}` give the same parts); on a release whose `context` has no `--for`, read `archlang spec` instead
 - [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md): the agent skill — how to drive ArchLang via the CLI
 - [AGENTS.md](https://github.com/chanmeng666/archlang/blob/main/AGENTS.md): how AI agents should work in this repo
 - [CONTRIBUTING](https://github.com/chanmeng666/archlang/blob/main/CONTRIBUTING.md): development setup and contribution workflow
@@ -55,7 +55,7 @@ The unscoped npm name `archlang` is someone else's package, and a bare `arch` ru
 Linux, macOS and Git Bash.
 
 ```bash
-npx -y @chanmeng666/archlang context --for rules,start   # start here: the rules and a plan that lints clean; then --for <topic,…> as needed (door, furniture, …)
+npx -y @chanmeng666/archlang context --for rules,start   # start here: the rules and a plan that lints clean; then --for <topic,…> as needed (door, furniture, …); a release without --for: spec below
 npx -y @chanmeng666/archlang context              # the whole bundled agent context (spec + skill + CLI + errors) in one call
 npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 193 KB in all; the catalog alone is about 86 KB)
 npx -y @chanmeng666/archlang spec                 # the whole language in one page (the fallback when topics are not enough)
