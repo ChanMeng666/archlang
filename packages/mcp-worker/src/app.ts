@@ -9,10 +9,11 @@
  *   GET  /                      the `read_me` text
  *
  * Bounded before any compile work, by counts, never by a clock: a body over
- * {@link BODY_CAP_BYTES} or any tool argument (or `/check` source) over {@link SOURCE_CAP_BYTES}
- * gets `E_INPUT_TOO_LARGE`, and an address over its request rate gets `E_RATE_LIMITED`, both as
- * data. `compile()`'s own budgets stay counts; a Worker that runs out of CPU anyway fails with the
- * platform's 5xx, which is never presented as a diagnostic.
+ * {@link BODY_CAP_BYTES}, a JSON-RPC batch over {@link MAX_BATCH_MESSAGES}, or any tool argument
+ * (or `/check` source) over {@link SOURCE_CAP_BYTES} is refused before compile work. An address
+ * over its message rate gets `E_RATE_LIMITED` as data. `compile()`'s own budgets stay counts; a
+ * Worker that runs out of CPU anyway fails with the platform's 5xx, which is never presented as a
+ * diagnostic.
  *
  * Nothing logs a body or a source. Each MCP message writes one Analytics Engine data point holding
  * its method and tool name, and each `/check` one holding `check` and its profile name, each from a
@@ -36,6 +37,7 @@ import { hostedDiagnostic } from "./hosted-fixes.js";
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
   MCP_PER_PERIOD,
   MCP_PAYLOAD_CAP_CHARS,
   RATE_PERIOD_SECONDS,
@@ -158,6 +160,7 @@ export type Refusal =
   | "rate-limited /mcp"
   | "rate-limited /svg/"
   | "too-large body"
+  | "too-many messages"
   | "too-large argument"
   | "too-large payload"
   | "rate-limited /check"
@@ -401,6 +404,17 @@ function refuseOversize(parsed: unknown): Response | undefined {
   return jsonResponse(Array.isArray(parsed) ? replies : replies[0], 200);
 }
 
+/** The common `/mcp` rate refusal, used by the envelope charge and each additional batch charge. */
+function mcpRateLimited(env: Env): Response {
+  countRefusal(env, "rate-limited /mcp");
+  const d = rateLimited("/mcp", MCP_PER_PERIOD, RATE_PERIOD_SECONDS);
+  return jsonResponse(
+    { jsonrpc: "2.0", id: null, error: { code: -32000, message: d.message, data: envelope(d) } },
+    429,
+    { "retry-after": String(RATE_PERIOD_SECONDS) },
+  );
+}
+
 async function handleMcp(req: Request, env: Env, origin: string, assets: HostedAssets): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST")
@@ -416,15 +430,7 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
 
   if (!(await allowed(env.RATE_MCP, req))) {
     await discardBody(req);
-    countRefusal(env, "rate-limited /mcp");
-    const d = rateLimited("/mcp", MCP_PER_PERIOD, RATE_PERIOD_SECONDS);
-    return jsonResponse(
-      { jsonrpc: "2.0", id: null, error: { code: -32000, message: d.message, data: envelope(d) } },
-      429,
-      {
-        "retry-after": String(RATE_PERIOD_SECONDS),
-      },
-    );
+    return mcpRateLimited(env);
   }
 
   const body = await readCapped(req, BODY_CAP_BYTES);
@@ -446,12 +452,31 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
       400,
     );
   }
+  const messages = Array.isArray(parsed) ? parsed : [parsed];
+  if (messages.length > MAX_BATCH_MESSAGES) {
+    countRefusal(env, "too-many messages");
+    return jsonResponse(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: `Batch has ${messages.length} messages; this host accepts at most ${MAX_BATCH_MESSAGES} per request`,
+        },
+      },
+      400,
+    );
+  }
+  // The first message used the envelope's early charge above. Charge every additional message
+  // before argument scans, telemetry or server construction, so a batch cannot bypass the guard.
+  for (let i = 1; i < messages.length; i++) {
+    if (!(await allowed(env.RATE_MCP, req))) return mcpRateLimited(env);
+  }
   const refused = refuseOversize(parsed);
   if (refused) {
     countRefusal(env, "too-large argument");
     return refused;
   }
-  const messages = Array.isArray(parsed) ? parsed : [parsed];
   count(env, messages);
   const calls = env.ANALYTICS ? diagnosingCalls(messages) : new Map<string, string>();
 

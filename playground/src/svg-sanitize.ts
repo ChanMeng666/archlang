@@ -7,14 +7,15 @@
  *
  * Two paths, one result:
  *  - fast: text that is plainly the compiler's own vocabulary ({@link isPlainSvg}: only those
- *    tags, one SVG `xmlns`, no `on*`, no `href`, no entity tricks) can contain nothing to remove,
+ *    tags, one SVG `xmlns`, no `on*`, no `href`, no non-local CSS URL, no entity tricks) can
+ *    contain nothing to remove,
  *    so it is parsed once, as `innerHTML` always was, and no tree walk is spent on it;
  *  - full: anything else is parsed as XML and cleaned. It removes every element outside the SVG
  *    namespace (an XHTML `iframe`, `embed`, `object`, `form`...); the SVG `script`,
  *    `foreignObject`, `style`, `set`, `animate*` and `discard` elements (SMIL
  *    `<set attributeName="href" to="javascript:...">` rewrites a link after parsing); every `on*`
- *    attribute; and every `href`/`xlink:href` that is not a fragment, a relative path or an
- *    `http:`, `https:` or `mailto:` URL. It does not inspect CSS or other attributes.
+ *    attribute; every `href`/`xlink:href` that is not a fragment, a relative path or an
+ *    `http:`, `https:` or `mailto:` URL; and non-local CSS URLs in presentation attributes.
  *
  * Three byte-identical copies exist, because the surfaces cannot share an import (the web
  * component is published with the core as its only peer, the MCP viewer is its own esbuild
@@ -53,6 +54,84 @@ const isSafeLink = (value: string): boolean => {
   return v === "" || v.startsWith("#") || /^(https?|mailto):/.test(v) || !/^[a-z][a-z0-9+.-]*:/.test(v);
 };
 
+/** Presentation attributes whose CSS values can dereference a URL when the SVG enters a document. */
+const URL_PRESENTATION = new Set([
+  "fill",
+  "stroke",
+  "style",
+  "filter",
+  "mask",
+  "clip-path",
+  "marker",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "cursor",
+  "color-profile",
+]);
+const LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)$/;
+const LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)/g;
+/** CSS functions that fetch: `url(…)`, and `image-set(…)` / `-webkit-image-set(…)`, which also take a bare string. */
+const CSS_FETCH = /url\(|image-set\(/;
+const CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
+const CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
+
+/**
+ * Drop CSS comments in one linear pass (a lazy `/\*…*\/` regex is quadratic on many unclosed
+ * openers). An unclosed `/*` is kept as text, so what follows it is still scanned.
+ */
+const stripCssComments = (value: string): string => {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = value.indexOf("/*", at);
+    const close = open === -1 ? -1 : value.indexOf("*/", open + 2);
+    if (close === -1) return out + value.slice(at);
+    out += value.slice(at, open);
+    at = close + 2;
+  }
+};
+
+/** Drop whitespace and control characters (U+0000–U+0020, U+007F), which CSS can put inside `url (`. */
+const stripControls = (value: string): string => {
+  let out = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code > 0x20 && code !== 0x7f) out += ch;
+  }
+  return out;
+};
+
+/** Undo CSS escapes and drop whitespace and control characters, optionally comments first. */
+const normalizeCss = (value: string, dropComments: boolean): string =>
+  stripControls(
+    (dropComments ? stripCssComments(value) : value)
+      .replace(CSS_ESCAPED_NEWLINE, "")
+      .replace(CSS_ESCAPE, (_whole, hex: string | undefined, escaped: string | undefined) => {
+        if (hex === undefined) return escaped ?? "";
+        const point = Number.parseInt(hex, 16);
+        return point === 0 || point > 0x10ffff ? "\uFFFD" : String.fromCodePoint(point);
+      }),
+  ).toLowerCase();
+
+/**
+ * CSS identifier escapes, comments and whitespace can conceal a fetching function from a literal
+ * scan. The text is read twice, with and without comments: a `/*` inside a CSS string is text, so
+ * stripping it alone could hide a real `url(` that follows it.
+ */
+const hasCssUrl = (value: string): boolean =>
+  CSS_FETCH.test(normalizeCss(value, true)) || CSS_FETCH.test(normalizeCss(value, false));
+
+/** The compiler writes local refs exactly as `url(#id)`; every other URL form takes the full path. */
+const hasUnsafeCssUrl = (value: string): boolean => hasCssUrl(value.replace(LOCAL_FRAGMENT_URLS, ""));
+
+/** Keep inert values and exact compiler-local refs, but never a URL-bearing `style` declaration. */
+const isSafePresentation = (name: string, value: string): boolean => {
+  const attr = name.toLowerCase();
+  if (!URL_PRESENTATION.has(attr) || !hasCssUrl(value)) return true;
+  return attr !== "style" && LOCAL_FRAGMENT_URL.test(value);
+};
+
 /** The tags the compiler writes. */
 const COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon|mask";
 const FOREIGN_TAG = new RegExp(`<(?!/?(?:${COMPILER_TAGS})[\\s/>])`);
@@ -69,7 +148,8 @@ const SUSPECT = /\bon[a-z]+\s*=|href|xmlns|&#|javascript|data:/i;
  * "one=" or "href") fails this and takes the full path, which is always correct.
  */
 export function isPlainSvg(text: string): boolean {
-  return text.startsWith(SVG_OPEN) && !FOREIGN_TAG.test(text) && !SUSPECT.test(text.replace(SVG_XMLNS, ""));
+  const body = text.replace(SVG_XMLNS, "");
+  return text.startsWith(SVG_OPEN) && !FOREIGN_TAG.test(text) && !SUSPECT.test(body) && !hasUnsafeCssUrl(body);
 }
 
 /** The parser and the document that adopts the result; the browser's own unless a test passes others. */
@@ -106,7 +186,8 @@ export function sanitizeSvg(
   }
   for (const el of Array.from(root.querySelectorAll("*")).concat(root)) {
     for (const a of Array.from(el.attributes)) {
-      if (/^on/i.test(a.name) || (isHref(a.name) && !isSafeLink(a.value))) el.removeAttribute(a.name);
+      if (/^on/i.test(a.name) || (isHref(a.name) && !isSafeLink(a.value)) || !isSafePresentation(a.name, a.value))
+        el.removeAttribute(a.name);
     }
   }
   plainNodes(root, parsed);

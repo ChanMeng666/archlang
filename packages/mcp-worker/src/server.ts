@@ -19,7 +19,14 @@ import {
   TOOL_ANNOTATIONS,
 } from "../../mcp/src/tools.js";
 import { hostedEntry } from "./hosted-fixes.js";
-import { CHECK_PER_PERIOD, MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES, SVG_PER_PERIOD } from "./limits.js";
+import {
+  CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
+  MCP_PER_PERIOD,
+  RATE_PERIOD_SECONDS,
+  SOURCE_CAP_BYTES,
+  SVG_PER_PERIOD,
+} from "./limits.js";
 
 /** What the Worker serves that it cannot read at run time (it has no filesystem): bundled at build. */
 export interface HostedAssets {
@@ -66,7 +73,7 @@ export function readMe(origin: string): string {
     "## This server",
     "",
     `- The same tools as the npm server (\`@chanmeng666/archlang-mcp\`), over Streamable HTTP at ${origin}/mcp. No sign-in, no sessions: every request stands alone.`,
-    `- Any tool argument (a source, \`plan_json\`, an intent) larger than ${SOURCE_CAP_BYTES / 1024} KB is refused with \`E_INPUT_TOO_LARGE\` before anything is compiled, and an address that sends more than ${MCP_PER_PERIOD} requests to /mcp (or ${SVG_PER_PERIOD} new images) in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\`. The CLI and the npm server have neither limit.`,
+    `- Any tool argument (a source, \`plan_json\`, an intent) larger than ${SOURCE_CAP_BYTES / 1024} KB is refused with \`E_INPUT_TOO_LARGE\` before anything is compiled, and a JSON-RPC batch may contain at most ${MAX_BATCH_MESSAGES} messages. Each accepted MCP message is charged separately, so an address that sends more than ${MCP_PER_PERIOD} messages to /mcp (or ${SVG_PER_PERIOD} new images) in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\`. The CLI and the npm server have neither limit.`,
     `- \`compile\` draws format ${HOSTED_FORMATS} here; this server has no image renderer, so for an image use the URL below.`,
     `- An image URL for a plan: call \`link\`, take the text after \`#z=\` in its \`embed\` URL, and GET ${origin}/svg/<that text>. It answers \`image/svg+xml\`, the same bytes \`compile\` returns, fresh for five minutes: when the compiler changes, the drawing at that URL follows it. Its \`Content-Location\` names the pinned copy, \`/v/<render version>/svg/<payload>\`, which keeps the same bytes and may be cached until the next release of this server; after that it redirects to the unpinned URL. Unlike a playground link, whose plan stays in the \`#\` fragment and never reaches a server, an /svg/ URL sends the plan to this server in its path.`,
     `- A plan checked without MCP: POST it to ${origin}/check, as \`{ "source": "...", "profile": "..." }\` with \`content-type: application/json\` or as the plain body (\`?profile=\` and \`?strict=1\` in the query). It answers the same JSON as the command-line tool's lint report for that plan, with the same caps, and ${CHECK_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s per address. Imports are not read (each is \`E_IMPORT_NOT_FOUND\`).`,

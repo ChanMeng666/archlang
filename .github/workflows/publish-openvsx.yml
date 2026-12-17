@@ -31,6 +31,10 @@
 #   a `vsce.signTool` manifest key), or `--manifestPath` with `--signaturePath`, would call, and this
 #   workflow passes none of them.
 #
+# RELEASE AUTHORIZATION
+#   Repository policy makes extension publication owner-only. The publishing job enforces that
+#   policy before a runner starts, and its OIDC permission is job-local so no ungated job inherits it.
+#
 # House style mirrors release.yml (pinned action SHAs, Node 22, npm ci).
 
 name: Publish VS Code extension (Marketplace + Open VSX via OIDC)
@@ -38,14 +42,14 @@ name: Publish VS Code extension (Marketplace + Open VSX via OIDC)
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write # OIDC token exchange for Marketplace and Open VSX trusted publishing
-
 jobs:
   publish:
     name: Publish to the Marketplace and Open VSX
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC token exchange for Marketplace and Open VSX trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

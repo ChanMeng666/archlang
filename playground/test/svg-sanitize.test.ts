@@ -81,6 +81,58 @@ describe("sanitizeSvg removes what could run", () => {
     expect(links.slice(bad.length)).toEqual(good);
   });
 
+  it("drops non-local presentation URLs and preserves exact compiler-local references", () => {
+    const out = clean(
+      `<svg ${NS}>` +
+        `<rect id="remote" fill="url(https://attacker.example/fill)" stroke="url(/private)" ` +
+        `filter="url(data:image/svg+xml,x)" mask="url(blob:https://example.test/id)" ` +
+        `clip-path="u\\72l(https://attacker.example/clip)" marker="u/**/rl(https://attacker.example/marker)" ` +
+        `marker-start="url(//attacker.example/start)" marker-mid="url(http://attacker.example/mid)" ` +
+        `marker-end="url(https://attacker.example/end)" cursor="url(https://attacker.example/cursor)" ` +
+        `color-profile="url(https://attacker.example/profile)" style="fill:url(https://attacker.example/style)"/>` +
+        `<path id="local" fill="url(#poche)" stroke="url(#outline)" mask="url(#arch-knockout)"/>` +
+        `</svg>`,
+    )!;
+    const remote = out.querySelector("#remote")!;
+    for (const attr of [
+      "fill",
+      "stroke",
+      "filter",
+      "mask",
+      "clip-path",
+      "marker",
+      "marker-start",
+      "marker-mid",
+      "marker-end",
+      "cursor",
+      "color-profile",
+      "style",
+    ]) {
+      expect(remote.hasAttribute(attr), attr).toBe(false);
+    }
+    const local = out.querySelector("#local")!;
+    expect(local.getAttribute("fill")).toBe("url(#poche)");
+    expect(local.getAttribute("stroke")).toBe("url(#outline)");
+    expect(local.getAttribute("mask")).toBe("url(#arch-knockout)");
+  });
+
+  it("sends a remote presentation URL to the full path, and keeps compiler-local refs on the fast path", () => {
+    expect(isPlainSvg(`<svg ${NS}><rect fill="url(https://attacker.example/x)"/></svg>`)).toBe(false);
+    expect(isPlainSvg(`<svg ${NS}><rect style="--a:'/*';fill:url(https://attacker.example/x);--b:'*/'"/></svg>`)).toBe(
+      false,
+    );
+    expect(isPlainSvg(`<svg ${NS}><rect fill="url(#poche)" mask="url(#1plan-knockout-0)"/></svg>`)).toBe(true);
+  });
+
+  it("drops a URL hidden behind comment markers in CSS strings, and an image-set() style", () => {
+    const out = clean(
+      `<svg ${NS}><rect id="a" style="--a:'/*';fill:url(https://attacker.example/x);--b:'*/'"/>` +
+        `<rect id="b" style="background-image:image-set('//attacker.example/y' 1x)"/></svg>`,
+    )!;
+    expect(out.querySelector("#a")!.hasAttribute("style")).toBe(false);
+    expect(out.querySelector("#b")!.hasAttribute("style")).toBe(false);
+  });
+
   it("takes the full path for anything that is not plainly the compiler's vocabulary", () => {
     expect(isPlainSvg(`<svg ${NS}><rect/></svg>`)).toBe(true);
     for (const evil of [
@@ -133,9 +185,8 @@ describe("sanitizeSvg leaves a compiled drawing as it was", () => {
  * Each must leave the fast path, and after `sanitizeSvg` the serialisation must hold none of it
  * (a document the full path refuses outright, `undefined`, holds none of it either; none throws).
  *
- * Not covered, by design: CSS. `url(` in a `style` attribute or a `<style>` body is not
- * inspected by the fast path (the full path drops `<style>` elements, not `style="..."` values);
- * it is defence in depth behind the compiler's escaping, and a script cannot run from it.
+ * URL-bearing presentation attributes are covered above. The full path also drops `<style>`
+ * elements, while non-URL inline style remains inert and outside this compiler-only vocabulary.
  */
 describe("the fast path refuses what the compiler never writes", () => {
   const { svg } = compile(readFileSync("examples/studio.arch", "utf8"));

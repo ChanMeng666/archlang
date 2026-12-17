@@ -14,7 +14,7 @@ interface RateLimit {
 /** The Worker's bindings (wrangler.jsonc). Every binding is optional so local dev runs without it. */
 interface Env {
   ANALYTICS?: AnalyticsEngineDataset;
-  /** Per-address limit on `POST /mcp`. */
+  /** Per-address limit on `/mcp` messages; batches invoke it once per accepted message. */
   RATE_MCP?: RateLimit;
   /** Per-address limit on `/svg/` cache misses. */
   RATE_SVG?: RateLimit;
