@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 705 exports (239 values, 466 types), 451 flagged (76 values).
+Totals: 713 exports (244 values, 469 types), 456 flagged (78 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1104,6 +1104,24 @@ Totals: 705 exports (239 values, 466 types), 451 flagged (76 values).
 | `resolveSymbolicFacing` | value | none |
 | `toCompass` | value | `test` |
 | `windowFacingPage` | value | none |
+
+## `src/spec-reference.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `REFERENCE_TOPICS` | value | `packages/mcp` |
+| `ReferenceLookup` | type | none |
+| `UnknownTopic` | type | none |
+| `lookupReference` | value | `packages/mcp` |
+| `topicsForCode` | value | none |
+| `withSee` | value | none |
+
+## `src/spec-slice.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `MAX_REFERENCE_TOPICS` | value | `packages/mcp` |
+| `SpecTopic` | type | none |
 
 ## `src/stages.ts`
 

@@ -248,6 +248,25 @@ describe("hosted MCP over Streamable HTTP", () => {
     });
   });
 
+  it("reference cuts the bundled spec as the stdio server cuts its own, and reads as a resource (card AF43)", async () => {
+    const args = { topics: ["door", "rules"] };
+    const hosted = toolText(await rpc("tools/call", { name: "reference", arguments: args }));
+    const stdio = JSON.parse(
+      (
+        (await (await connect()).callTool({ name: "reference", arguments: args })) as {
+          content: Array<{ text: string }>;
+        }
+      ).content[0]!.text,
+    );
+    expect(hosted).toEqual(stdio);
+    expect(hosted.ok).toBe(true);
+    expect(hosted.topics.map((t: { topic: string }) => t.topic)).toEqual(["door", "rules"]);
+    const read = await rpc("resources/read", { uri: "archlang://reference/door" });
+    expect(read.contents[0].text).toBe(hosted.topics[0].text);
+    const wrong = toolText(await rpc("tools/call", { name: "reference", arguments: { topics: ["dorr"] } }));
+    expect(wrong).toMatchObject({ ok: false, error_kind: "arguments", reason: "unknown" });
+  });
+
   it("read_me explains the server: its caps, its images, and what it keeps", async () => {
     const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;
     expect(text).toContain(`${ORIGIN}/svg/`);
