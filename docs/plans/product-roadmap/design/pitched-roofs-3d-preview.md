@@ -114,13 +114,17 @@ That is the one-geometric-truth rule of ADR 0030 §4.
   - the checks that every solid is closed.
 - **Eaves walls** keep their declared height. If a gap remains between the wall top and the roof
   underside, it stays open and is ledgered (`wall-below-roof`), never closed silently.
-- **A wall that pierces the roof.** A wall whose height reaches above the roof underside is clipped
-  to it, and the clip is ledgered. Only an **authored** height is also reported, as
-  `W3D_WALL_ABOVE_ROOF`, in the package's own namespace (ADR 0030 §11). The new code is
-  registered in the command manifest (`cli/manifest.ts:145`). A defaulted height (the storey
-  height, `mesh/build.ts:1000`) is clipped with a ledger row and no warning. Otherwise `--strict`
-  (`cli/manifest.ts:57`) would refuse every plan whose eaves sit below the storey height. Mixed heights are
-  reported, not repaired, as `W3D_MIXED_HEIGHT_JOINT` already is.
+- **A wall that pierces the roof.** An **authored** height wins (RM-D291): the wall keeps its full
+  height through the roof and the crossing is ledgered (`wall-through-roof`), with no warning, so
+  a chimney drawn as a small closed wall with a `height` keeps its top. The roof gets no hole yet;
+  the hole and the chimney's flashing are RM9.78's. A defaulted height (the storey height,
+  `mesh/build.ts:1000`) is clipped to the roof underside with a ledger row and no warning.
+  Otherwise every plan whose eaves sit below the storey height would show walls through its roof.
+  Mixed heights are reported, not repaired, as `W3D_MIXED_HEIGHT_JOINT` already is.
+- **A roof over the storey above.** A roof declared on a storey whose planes rise past the next
+  storey's floor is also that storey's roof (RM9.199 decides the core side; #1731): its planes cut
+  the upper storey's gable walls, and the upper storey gets no default flat roof where the
+  declared roof covers it.
 - **Openings in a gable top.** A window high in a gable cuts the extended wall like any opening.
   The plausibility of its head against the roof is the core's question (RM9.76), not the preview's.
 
@@ -152,8 +156,8 @@ and a `hidden` node is never visible (`:371`). A toggle therefore needs:
 
 Today the storey buttons appear only when more than one storey is shown
 (`replay/view-dom.ts:138`). So "Roof" needs a place in the single-storey toolbar, in the compact
-form and in the playground tab. A command-line option for stills, if one
-is wanted, is an explicit parameter and is ledgered.
+form and in the playground tab. A command-line option for `archlang3d view` that starts with the
+roof on is wanted (#1731); it is an explicit parameter and is ledgered.
 
 A new fixture, a small gable cottage that declares its planes, carries its own Mesh3D and GLB
 pins. Its key frames are pinned from CI's printed hashes, following `e2e/fixtures/README.md`.

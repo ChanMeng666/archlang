@@ -1335,6 +1335,7 @@ Recorded with reasons in ADR 0022; none was built this round.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
   but a roof plan is another drawing and a new language form.
   The [sloped-ceiling cards](plans/product-roadmap/design/sloped-ceilings.md) use authored roof planes and can proceed independently of M.16.
+  A roof plan drawn from authored planes, not inferred ridges, is card DS23 in `packages/archlang-3d` (#1734).
 - **Dimension completeness** (P2-8): which plan lengths no `dim` fixes; a set difference.
 - **A deterministic `ownerOf`** for playground drag-to-edit: which literal owns a coordinate.
 - **Small-scope parameter enumeration**: compile a component over a small parameter grid and
