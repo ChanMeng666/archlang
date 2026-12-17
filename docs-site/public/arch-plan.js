@@ -50,14 +50,8 @@ var stripCssComments = (value) => {
     at = close + 2;
   }
 };
-var stripControls = (value) => {
-  let out = "";
-  for (const ch of value) {
-    const code = ch.charCodeAt(0);
-    if (code > 32 && code !== 127) out += ch;
-  }
-  return out;
-};
+var CONTROLS = /[\u0000-\u0020\u007f]/g;
+var stripControls = (value) => value.replace(CONTROLS, "");
 var normalizeCss = (value, dropComments) => stripControls(
   (dropComments ? stripCssComments(value) : value).replace(CSS_ESCAPED_NEWLINE, "").replace(CSS_ESCAPE, (_whole, hex, escaped) => {
     if (hex === void 0) return escaped ?? "";
