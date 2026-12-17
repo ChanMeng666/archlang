@@ -659,12 +659,11 @@ export type OverlayName = (typeof OVERLAY_NAMES)[number];
  * misspelt overlay that drew nothing would read as a plan with nothing to show.
  */
 export function parseOverlays(value: string): { overlays: OverlayName[] } | { error: string } {
-  const names = value
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+  // An empty piece (`--overlay woflv --overlay`, `woflv,`) is a name left out, refused like a
+  // value left out altogether rather than dropped.
+  const names = value.split(",").map((s) => s.trim());
   const available = OVERLAY_NAMES.join(", ");
-  if (names.length === 0) return { error: `--overlay needs a name (available: ${available})` };
+  if (names.includes("")) return { error: `--overlay needs a name (available: ${available})` };
   for (const n of names) {
     if (!(OVERLAY_NAMES as readonly string[]).includes(n)) {
       const hint = closest(n, [...OVERLAY_NAMES]);

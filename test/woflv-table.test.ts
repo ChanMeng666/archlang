@@ -737,7 +737,7 @@ suite("the CLI", () => {
     expect(swapped.stdout).toBe(list.stdout);
   });
 
-  it("an unknown, empty or missing `--overlay` name exits 3 and draws nothing", async () => {
+  it("an unknown, empty or missing `--overlay` name exits 3, also beside a valid one", async () => {
     const typo = await runArch(["compile", "-", "--overlay", "headroom,headrom", "-o", "-"], { input: GABLE });
     expect(typo.status).toBe(3);
     expect(typo.stdout).toBe("");
@@ -745,6 +745,9 @@ suite("the CLI", () => {
     for (const argv of [
       ["compile", "-", "--overlay", "", "-o", "-"],
       ["compile", "-", "-o", "-", "--overlay"],
+      ["compile", "-", "-o", "-", "--overlay", "woflv", "--overlay"],
+      ["compile", "-", "--overlay", "woflv,", "-o", "-"],
+      ["compile", "-", "--overlay", "woflv,,headroom", "-o", "-"],
     ]) {
       const r = await runArch(argv, { input: GABLE });
       expect(r.status).toBe(3);
