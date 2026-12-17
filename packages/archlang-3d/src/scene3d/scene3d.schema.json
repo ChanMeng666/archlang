@@ -153,6 +153,10 @@
         "siteBoundary": {
           "$ref": "#/$defs/ring"
         },
+        "groundZ": {
+          "$ref": "#/$defs/um",
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
+        },
         "params": {
           "type": "object"
         },
@@ -275,6 +279,30 @@
           "items": {
             "$ref": "#/$defs/roof"
           }
+        },
+        "axes": {
+          "type": "array",
+          "description": "The storey's declared positioning axes in the core's label order: an x axis is the line at plan x = pos, a y axis the line at plan y = pos. Absent when the plan declares none; never guessed.",
+          "items": {
+            "$ref": "#/$defs/axis"
+          }
+        }
+      }
+    },
+    "axis": {
+      "type": "object",
+      "required": ["axis", "pos", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "enum": ["x", "y"]
+        },
+        "pos": {
+          "$ref": "#/$defs/um"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

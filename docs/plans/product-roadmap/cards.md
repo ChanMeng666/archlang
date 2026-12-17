@@ -3271,3 +3271,8 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 ### RM9.205 · 完整展示基于 ArchLang 的外部包与工具（RM-D288） — `todo` · 1–1.5 日 · opus · 依赖无
 
 车道：本地文档（不碰核心车道的文件）。类别：公开入口。观察：只有 `archlang-mep` 列在 README、文档站 /extend 与 `llms.txt`；`gerontec/archlang-section`（Python 剖面、楼梯检查，MIT，只在 GitHub）、`archlang-roof`（木屋架、光伏排布，gerontec；npm 上只有 `0.0.0-stage`，源在 archlang-section 的 `roof/`）、`@webwriter/floor-plan`（WebWriter 的平面编辑组件，MIT，npm 1.0.1）都没列。AI 读仓库也找不到它们。要做：(1) 逐个核对许可、维护者、最近更新、README 的独立声明、所依赖的 ArchLang 版本；(2) 收录条件改成两层（RM-D288），写在语言参考 § Community packages；(3) 文档站 /extend 与 README 各加一张醒目的表（名称、作者、做什么、安装或链接、许可、标注），`llms.txt` 与 `archlang context` 能读到的一处列出，再给一个由单一来源生成的机器可读清单（如 `community.json`；生成器从清单派生各处，不重打）；(4) 演练场或文档站首页给一个入口。木屋架照 RM-D245 不进核心，此处只链接。不写"首个/唯一"，不写对方没说过的功能。证明：生成后无漂移；每条都带独立标注；`docs:build` 通过；链接全部可达。
+
+<a id="rm9-206"></a>
+### RM9.206 · 3D 网格：部分在上层楼板下的墙不截短，与楼板重叠（DS12 评审） — `todo` · 1 日 · opus · 依赖无
+
+车道：本地（3D 包，`packages/archlang-3d/`）。类别：3D 几何。观察：楼层接缝（`packages/archlang-3d/src/mesh/build.ts`，`stops-under-slab-above`）只在墙的整个平面（墙体各片与开洞）都落在上层楼板内（`coveredBy`）时，把墙截到楼板底；部分在楼板下的墙保持全高，伸进上层楼板 `[上层标高 − 200 mm, 上层标高]`，两个实体重叠。复现：语料 `examples/garden-house.arch` 一层 `shell`、`examples/hillside-villa.arch` 一层 `shell`，墙高 3000 mm，楼板底 2800 mm，未截、未入台账；`hillside-villa` 一层 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点在上层轮廓内，先量是否真有重叠。要做：把墙按上层楼板（减去空洞）切成在板下与不在板下两部分，板下部分截到楼板底，其余保持原高；台账写明截短的是哪一段；开洞的处理照现有 `head-at-slab-above`。不许：改 Scene3D；为对上固定哈希而改别的几何。证明：这几道墙与上层楼板的体积交为 0（可用逐壳的包围盒与截面面积测）；其余方案的 Mesh3D 与 GLB 摘要逐字节不变；`garden-house`、`hillside-villa` 的 Mesh3D 摘要会动，PR 与提交里逐节点写明原因（laneway 不在其中，固定哈希不动）；`gen:3d-assets -- --videos`。

@@ -118,6 +118,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
     coreVersion: opts.coreVersion ?? "unknown",
     ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
     ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
+    ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
   });
   return {
     ok: true,

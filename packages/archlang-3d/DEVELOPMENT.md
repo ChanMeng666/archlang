@@ -22,7 +22,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
-  lifted 0.5 mm per step.
+  lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
+  z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
+  `ground-z-terrain-not-read` when the site has a terrain); both rows stay out of the Mesh3D.
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex), demolished walls as translucent
