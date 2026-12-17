@@ -29,12 +29,14 @@ import {
   type Args,
   type CliIo,
   type Format,
+  type OverlayName,
   EXIT,
   asciiCharset,
   baseDirOf,
   hasErrors,
   makeNodeWorld,
   nodeIo,
+  parseOverlays,
   readInput,
   writeOutput,
 } from "./io.js";
@@ -341,6 +343,11 @@ export interface Rendered {
  */
 export type PageSelect = "first" | "all" | { level: number };
 
+/** `compile()`'s `overlays` option for an `--overlay` value: absent when none is asked for. */
+function overlayOption(value: string | undefined): { overlays?: OverlayName[] } {
+  const parsed = value === undefined ? undefined : parseOverlays(value);
+  return parsed !== undefined && "overlays" in parsed ? { overlays: parsed.overlays } : {};
+}
 /**
  * Compile + serialize one source to bytes (no file IO). Compile errors → no bytes. `io` is what
  * `--install` reads the environment from; a caller that never passes `--install` (a test asking
@@ -360,11 +367,10 @@ export async function renderArtifact(
     width: args.width,
     noCache: true,
     world,
-    // `--overlay circulation|headroom|woflv` draws that opt-in overlay (the walks, the clear-height lines
-    // of RM9.74, or the WoFlV table of RM9.75); unknown names are ignored.
-    ...(args.overlay === "circulation" || args.overlay === "headroom" || args.overlay === "woflv"
-      ? { overlays: [args.overlay] }
-      : {}),
+    // `--overlay circulation,headroom,woflv` draws each opt-in overlay it lists (the walks, the
+    // clear-height lines of RM9.74, the WoFlV table of RM9.75); the dispatcher has already refused
+    // an empty or unknown name, so a refusal here only means no overlay.
+    ...overlayOption(args.overlay),
     // `--error-svg`: a broken plan yields a self-describing error card in `svg`
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
