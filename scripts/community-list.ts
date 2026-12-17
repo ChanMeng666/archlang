@@ -1,0 +1,178 @@
+/**
+ * The package list (card RM9.205, owner ruling RM-D288) for every surface a reader or an AI starts
+ * from: the README, the docs site's /extend page and `llms.txt`, plus a machine-readable copy served at
+ * https://archlang.uk/community.json. `site-shared/community.json` is the single source: the official
+ * packages, then the community projects with the marking every community entry carries. Each block
+ * sits between `<!-- community:start -->` and `<!-- community:end -->`; on the first run (no markers
+ * yet) it is inserted before the surface's anchor heading. `npm run gen:doors` writes it (the README and
+ * `llms.txt` are its surfaces already, and one file has one generator). {@link renderBlock} and
+ * {@link applyBlock} are pure so `test/site-community.test.ts` can regenerate in memory.
+ */
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
+
+export const START = "<!-- community:start -->";
+export const END = "<!-- community:end -->";
+export const SOURCE = "site-shared/community.json";
+export const SERVED = "docs-site/public/community.json";
+
+export interface Entry {
+  name: string;
+  what: string;
+  use: string;
+  page: string;
+  source: string;
+  licence: string;
+}
+export interface CommunityEntry extends Entry {
+  author: string;
+  /**
+   * The listing tier (RM-D288): `package` meets every npm condition of the criteria; `tool` is a
+   * public repository under an OSI licence, and this list carries the independence marking for it.
+   */
+  tier: "package" | "tool";
+  /** Where it is published: "npm" or "GitHub". */
+  on: string;
+}
+export interface Community {
+  criteria: string;
+  json: string;
+  communityNote: string;
+  official: Entry[];
+  community: CommunityEntry[];
+}
+
+export type Style = "readme" | "extend" | "llms";
+
+/** One surface: the file, how its block is written, and the heading to insert before on the first run. */
+export const SURFACES: readonly { file: string; style: Style; anchor: string }[] = [
+  { file: "README.md", style: "readme", anchor: "## For your agent" },
+  { file: "docs-site/extend.md", style: "extend", anchor: "## Contribute to ArchLang itself" },
+  { file: "llms.txt", style: "llms", anchor: "## Machine-native artifacts (served at the docs-site root)" },
+];
+
+export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(ROOT, SOURCE), "utf8")) as Community;
+
+/** The served copy: the source without its `$comment`, so a reader gets data only. */
+export function servedJson(raw: string): string {
+  const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown>;
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** A table cell: no raw `|` (it would split the cell) and no line break (a character map, not a replace chain). */
+const CELL_ESC: Record<string, string> = { "|": "\\|", "\\": "\\\\", "\r": " ", "\n": " " };
+const cell = (s: string): string => Array.from(s, (ch) => CELL_ESC[ch] ?? ch).join("");
+/** A start cell: a command or tag in code; prose (it holds a link or its own code) as written. */
+const COMMAND = /^(npx|npm|git|claude|<)/;
+const code = (s: string): string => (COMMAND.test(s) ? `\`${cell(s)}\`` : cell(s));
+
+function officialTable(c: Community): string {
+  const rows = c.official.map(
+    (e) => `| [${cell(e.name)}](${e.page}) | ${cell(e.what)} | ${code(e.use)} | ${cell(e.licence)} |`,
+  );
+  return ["| Package | What it does | Start | Licence |", "|---|---|---|---|", ...rows].join("\n");
+}
+
+function communityTable(c: Community): string {
+  const rows = c.community.map(
+    (e) =>
+      `| [${cell(e.name)}](${e.page}) | ${cell(e.author)} | ${cell(e.what)} | ${code(e.use)} | ${cell(e.on)}, [source](${e.source}) | ${e.tier} | ${cell(e.licence)} |`,
+  );
+  return [
+    "| Project | By | What it does | Start | Where | Listed as | Licence |",
+    "|---|---|---|---|---|---|---|",
+    ...rows,
+  ].join("\n");
+}
+
+const listLine = (e: Entry, by?: string): string =>
+  `- [${e.name}](${e.page})${by ? ` (by ${by}, independent ${(e as CommunityEntry).tier})` : ""}: ${e.what} Start: ${COMMAND.test(e.use) ? `\`${e.use}\`` : e.use}. Licence ${e.licence}.`;
+
+/** The block for one surface, markers included. */
+export function renderBlock(c: Community, style: Style): string {
+  let body: string;
+  if (style === "llms") {
+    body = [
+      "## Packages and extensions",
+      "",
+      `Every package and tool built on ArchLang, as JSON: ${c.json}`,
+      "",
+      "Official (maintained in this repository):",
+      ...c.official.map((e) => listLine(e)),
+      "",
+      `Community: ${c.communityNote}`,
+      ...c.community.map((e) => listLine(e, e.author)),
+    ].join("\n");
+  } else if (style === "readme") {
+    body = [
+      "## Packages and extensions",
+      "",
+      `Everything built on ArchLang, in one list (also [as JSON](${c.json})).`,
+      "",
+      "**Official**, maintained in this repository:",
+      "",
+      officialTable(c),
+      "",
+      "**Community**, built by others:",
+      "",
+      communityTable(c),
+      "",
+      `${c.communityNote} [Listing criteria](${c.criteria}).`,
+    ].join("\n");
+  } else {
+    body = [
+      "## ArchLang packages",
+      "",
+      "Maintained in the ArchLang repository.",
+      "",
+      officialTable(c),
+      "",
+      "## Community packages",
+      "",
+      `${c.communityNote} See the [community listing criteria](/reference#community-packages); the whole list is also [JSON](/community.json).`,
+      "",
+      communityTable(c),
+    ].join("\n");
+  }
+  return `${START}\n${body}\n${END}`;
+}
+
+/** `text` with the block replaced between the markers, or inserted before `anchor`. */
+export function applyBlock(text: string, block: string, anchor: string): string {
+  const s = text.indexOf(START);
+  const e = text.indexOf(END);
+  if (text.indexOf(START, s + 1) >= 0 || text.indexOf(END, e + 1) >= 0)
+    throw new Error(
+      "more than one community block: keep exactly one <!-- community:start --> … <!-- community:end -->",
+    );
+  if (s >= 0 !== e >= 0 || (s >= 0 && e < s)) throw new Error("unpaired community markers");
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const b = block.replace(/\n/g, eol);
+  if (s >= 0) return text.slice(0, s) + b + text.slice(e + END.length);
+  const at = text.indexOf(`\n${anchor}`);
+  if (at < 0) throw new Error(`anchor "${anchor}" not found`);
+  return `${text.slice(0, at + 1)}${b}${eol}${eol}${text.slice(at + 1)}`;
+}
+
+/** `text` of `file` with its community block applied, or unchanged when `file` is not a surface. */
+export function withCommunity(file: string, text: string, c: Community = loadCommunity()): string {
+  const s = SURFACES.find((x) => x.file === file);
+  return s ? applyBlock(text, renderBlock(c, s.style), s.anchor) : text;
+}
+
+/** Writes the surfaces `gen:doors` does not write itself, and the served JSON. */
+export function writeCommunity(): void {
+  const raw = readFileSync(resolve(ROOT, SOURCE), "utf8");
+  const c = JSON.parse(raw) as Community;
+  for (const s of SURFACES) {
+    const path = resolve(ROOT, s.file);
+    writeFileSync(path, withCommunity(s.file, readFileSync(path, "utf8"), c));
+    process.stdout.write(`✓ community block in ${s.file}\n`);
+  }
+  writeFileSync(resolve(ROOT, SERVED), servedJson(raw));
+  process.stdout.write(`✓ ${SERVED}\n`);
+}

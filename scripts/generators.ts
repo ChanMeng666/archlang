@@ -8,7 +8,7 @@
 
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
-import { SURFACES as DOORS_SURFACES } from "./gen-doors.js";
+import { DOORS_ARTIFACTS } from "./gen-doors.js";
 import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
 import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
@@ -75,7 +75,8 @@ export const GENERATORS: readonly {
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
   { script: "gen:arch-plan", artifacts: ["docs-site/public/arch-plan.js"] },
-  { script: "gen:doors", artifacts: DOORS_SURFACES.map((s) => s.file), partial: true },
+  // The "Try it" doors and the package list (site-shared/doors.json, site-shared/community.json).
+  { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: true },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },

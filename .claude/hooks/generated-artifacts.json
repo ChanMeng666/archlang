@@ -78,6 +78,8 @@
     "packages/mcp/README.md": "gen:doors",
     "editors/vscode/README.md": "gen:doors",
     "llms.txt": "gen:doors",
+    "docs-site/extend.md": "gen:doors",
+    "docs-site/public/community.json": "gen:doors",
     "packages/mcp/capabilities.md": "gen:mcp-capabilities",
     "docs/agents/public-surface.md": "gen:surface",
     "playground/worker/plan-names.ts": "gen:plan-names",
@@ -92,6 +94,8 @@
     "README.md",
     "packages/mcp/README.md",
     "editors/vscode/README.md",
-    "llms.txt"
+    "llms.txt",
+    "docs-site/extend.md",
+    "docs-site/public/community.json"
   ]
 }

@@ -25,7 +25,7 @@
 
 **本地剖面车道（RM-D286）：** DS12 已合并（#1724，余项 RM9.206）；[RM6.1b](cards.md#rm6-1b) 与 BW12 稿并行 → DS13 → DS15；剖面只在 `packages/archlang-3d`；屋顶线等 RM9.77。
 
-**本地文档车道：** [RM9.205](cards.md#rm9-205)（RM-D288）。云 M 另取 RM9.203。
+**本地文档车道：** RM9.205 已完成（外部包列表由 `site-shared/community.json` 生成，`gen:doors` 写出）。云 M 另取 RM9.203。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 空闲；EMB.8、EMB.10–13 与 RM9.163–166 按依赖开；合并即部署托管 worker。
 

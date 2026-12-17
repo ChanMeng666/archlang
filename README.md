@@ -81,6 +81,34 @@ Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-eleva
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
+<!-- community:start -->
+## Packages and extensions
+
+Everything built on ArchLang, in one list (also [as JSON](https://archlang.uk/community.json)).
+
+**Official**, maintained in this repository:
+
+| Package | What it does | Start | Licence |
+|---|---|---|---|
+| [@chanmeng666/archlang](https://archlang.uk/start) | The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes. | `npx -y @chanmeng666/archlang compile plan.arch` | MIT |
+| [@chanmeng666/archlang-3d](https://archlang.uk/3d) | A 3D preview (GLB, replay) read from the same `.arch` source and checked against the plan. | `npm install @chanmeng666/archlang-3d @chanmeng666/archlang` | MIT |
+| [@chanmeng666/archlang-mcp](https://archlang.uk/mcp) | An MCP server, so an AI client can write, compile, check and fix plans. | `claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp` | MIT |
+| [@chanmeng666/arch-plan](https://archlang.uk/embed) | The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. | `<script type="module" src="https://archlang.uk/arch-plan.js"></script>` | MIT |
+| [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk) | The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. | `npm install @chanmeng666/archlang-font-cjk` | OFL-1.1 |
+| [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) | Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. | From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang) | MIT |
+
+**Community**, built by others:
+
+| Project | By | What it does | Start | Where | Listed as | Licence |
+|---|---|---|---|---|---|---|
+| [archlang-mep](https://www.npmjs.com/package/archlang-mep) | bytesCaleb | Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check. | `npx archlang-mep plan.arch` | npm, [source](https://github.com/bytesCaleb/archlang-mep) | package | MIT |
+| [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) | webwriter-app | A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. | `npm install @webwriter/floor-plan` | npm, [source](https://github.com/webwriter-app/floor-plan) | tool | MIT |
+| [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | tool | MIT |
+| [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. | Source in the `roof/` folder of archlang-section | GitHub, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | tool | MIT |
+
+Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check. [Listing criteria](https://archlang.uk/reference#community-packages).
+<!-- community:end -->
+
 ## For your agent
 
 This page is all a person needs. Everything else is written for agents: clone the repo and point yours at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:

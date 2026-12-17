@@ -11,6 +11,10 @@
  * It also owns the surfaces' playground permalinks (card SR7.1d): after the block, every stale `#z=`
  * hash (the README's plan and 3D cells) is re-minted from the example it opens
  * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
+ *
+ * It also writes the package list from `site-shared/community.json` (card RM9.205,
+ * `scripts/community-list.ts`): a block in the README, `llms.txt` and `docs-site/extend.md`, and the
+ * served `docs-site/public/community.json`.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +22,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
+import { SERVED as COMMUNITY_JSON, SURFACES as COMMUNITY_SURFACES, writeCommunity } from "./community-list.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -162,6 +167,12 @@ export function main(): void {
     writeFileSync(path, refreshPermalinks(doors, examples));
     process.stdout.write(`✓ doors block and permalinks in ${s.file}\n`);
   }
+  writeCommunity();
 }
+
+/** Every file `gen:doors` writes (`scripts/generators.ts`). */
+export const DOORS_ARTIFACTS: readonly string[] = [
+  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
+];
 
 if (isDirectRun(import.meta.url)) main();
