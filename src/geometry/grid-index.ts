@@ -31,35 +31,6 @@ export const MAX_CELLS_PER_BOX = 1 << 14;
  *  2^53 ARE exactly steppable by `cx++`; 2^52 is a conservative margin below that limit. */
 const MAX_SAFE_CELL = 2 ** 52;
 
-/*
- * What a priced index's fallback ({@link GridIndex.takesFallback}; `priced`, {@link GridIndex}'s
- * constructor) reports to `pay` (card RM9.148), in reads of the 10 ns a read is calibrated to
- * (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). Each is the worst measured, as `CELL_WALK_READS` is:
- * over a million buckets inserted in random order, where most lookups miss the cache. Counts.
- */
-
-/** Reads one key costs as the fallback copies and filters a key list (the columns, or a column's rows):
- *  measured 5 to 35 ns a key. */
-export const FALLBACK_KEY_READS = 3;
-
-/** Reads one comparison of the fallback's key sorts costs ({@link sortReads}): measured 13 to 31 ns,
- *  counting `c·⌈log2 c⌉` comparisons for `c` keys. */
-export const FALLBACK_COMPARE_READS = 3;
-
-/** Reads each column in range costs the fallback besides its keys: a lookup and three arrays. Measured
- *  210 to 580 ns a column over up to 100,000 one-row columns, 1,170 ns over a million. */
-export const FALLBACK_COLUMN_READS = 120;
-
-/** Reads each row in range costs the fallback besides its key: a lookup and the bucket handed on.
- *  Measured 50 to 160 ns a row, 270 ns in one column of a million rows. */
-export const FALLBACK_ROW_READS = 40;
-
-/** Reads a priced fallback pays before it sorts `c` keys: `c·⌈log2 c⌉` comparisons of
- *  {@link FALLBACK_COMPARE_READS}; nothing for fewer than two. */
-export function sortReads(c: number): number {
-  return c > 1 ? c * Math.ceil(Math.log2(c)) * FALLBACK_COMPARE_READS : 0;
-}
-
 function unsafeCells(x0: number, x1: number, y0: number, y1: number): boolean {
   return (
     Math.abs(x0) >= MAX_SAFE_CELL ||
@@ -142,12 +113,13 @@ export class GridIndex<T> {
   /**
    * Whether the fallback reports what it costs in reads ({@link populated}, card RM9.148) rather than
    * the key counts it always reported. Only the step meter's index ({@link costedOverlapIndex}) prices
-   * it: the drawing meter's callers weigh the unpriced report on scales of their own (the wall
-   * joinery's split pays an eighth of a unit a key), pinned by their own tests.
+   * it so far. The wall joinery's split weighs a reported read on a scale of its own (an eighth of a
+   * unit), and pricing it would refuse plans its cap now admits. The room labels' count is in reads at
+   * the same 10 ns scale; their indices are not priced yet.
    */
-  private readonly priced: boolean;
+  private readonly priced: boolean | undefined;
 
-  constructor(cellSize: number, priced = false) {
+  constructor(cellSize: number, priced?: boolean) {
     this.cellSize = cellSize > 0 ? cellSize : 1;
     this.priced = priced;
   }
@@ -308,25 +280,33 @@ export class GridIndex<T> {
   /**
    * The populated buckets inside the cell range, in `(cx, cy)` order. `pay`, when given, is told each
    * read before it is made (see {@link forEach}). Unpriced: the column count before the column keys are
-   * read, and each in-range column's row count before its rows are. Priced ({@link priced}, card
-   * RM9.148): {@link FALLBACK_KEY_READS} a column key before they are copied and filtered;
-   * {@link sortReads} of the columns in range before they are sorted; then for each of those columns
-   * {@link FALLBACK_COLUMN_READS} and `FALLBACK_KEY_READS` a row key before its row keys are copied and
-   * filtered, and `sortReads` of its rows in range and {@link FALLBACK_ROW_READS} a row before they are
-   * sorted and handed on.
+   * read, and each in-range column's row count before its rows are.
+   *
+   * Priced ({@link priced}, card RM9.148), in reads of the 10 ns a read is calibrated to
+   * (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`), each the worst measured as `CELL_WALK_READS` is
+   * (over a million buckets inserted in random order, where most lookups miss the cache):
+   *  - 3 a key, as a key list (the columns, or a column's rows) is copied and filtered: 5 to 35 ns;
+   *  - 3 a comparison of each sort, counting `c·⌈log2 c⌉` for `c` keys: 13 to 31 ns;
+   *  - 120 a column in range besides its keys, a lookup and three arrays: 210 to 580 ns over up to
+   *    100,000 one-row columns, 1,170 ns over a million;
+   *  - 40 a row in range besides its key, a lookup and the bucket handed on: 50 to 160 ns, 270 ns in one
+   *    column of a million rows.
+   * Each part is paid before it is done: the column keys, then their sort, then each column and its
+   * row keys, then that column's sort and rows. The numbers are written in place, not named: names
+   * would ship in the playground's embed path, which has no bytes to spare.
    */
   private populated(x0: number, x1: number, y0: number, y1: number, pay?: (reads: number) => void): T[][] {
     const out: T[][] = [];
-    const priced = this.priced;
-    pay?.(priced ? this.buckets.size * FALLBACK_KEY_READS : this.buckets.size);
+    const priced = this.priced ? pay : undefined;
+    pay?.(this.buckets.size * (priced ? 3 : 1));
     const cols = [...this.buckets.keys()].filter((cx) => cx >= x0 && cx <= x1);
-    if (priced && cols.length > 1) pay?.(sortReads(cols.length));
+    priced?.(cols.length * Math.ceil(Math.log2(cols.length || 1)) * 3);
     cols.sort((a, b) => a - b);
     for (const cx of cols) {
       const col = this.buckets.get(cx)!;
-      pay?.(priced ? FALLBACK_COLUMN_READS + col.size * FALLBACK_KEY_READS : col.size);
+      pay?.(priced ? 120 + col.size * 3 : col.size);
       const rows = [...col.keys()].filter((cy) => cy >= y0 && cy <= y1);
-      if (priced && rows.length > 0) pay?.(sortReads(rows.length) + rows.length * FALLBACK_ROW_READS);
+      priced?.(rows.length * (40 + Math.ceil(Math.log2(rows.length || 1)) * 3));
       rows.sort((a, b) => a - b);
       for (const cy of rows) out.push(col.get(cy)!);
     }
@@ -339,33 +319,16 @@ export class GridIndex<T> {
    * superset of items truly overlapping `box`.
    */
   queryBox(box: GridBox): T[] {
-    const x0 = this.idx(box.minX);
-    const x1 = this.idx(box.maxX);
-    const y0 = this.idx(box.minY);
-    const y1 = this.idx(box.maxY);
+    // {@link forEach}'s visits, the first of each item kept: the same cells in the same order, then the
+    // overflow list.
     const seen = new Set<T>();
     const out: T[] = [];
-    const take = (b: T[]): void => {
-      for (const item of b) {
-        if (!seen.has(item)) {
-          seen.add(item);
-          out.push(item);
-        }
+    this.forEach(box, (item) => {
+      if (!seen.has(item)) {
+        seen.add(item);
+        out.push(item);
       }
-    };
-    if (this.sparse(x0, x1, y0, y1)) {
-      for (const b of this.populated(x0, x1, y0, y1)) take(b);
-    } else {
-      for (let cx = x0; cx <= x1; cx++) {
-        const col = this.buckets.get(cx);
-        if (!col) continue;
-        for (let cy = y0; cy <= y1; cy++) {
-          const b = col.get(cy);
-          if (b) take(b);
-        }
-      }
-    }
-    take(this.overflow);
+    });
     return out;
   }
 }
@@ -401,7 +364,7 @@ export function overlapIndex(boxes: readonly (GridBox | null)[]): (q: GridBox) =
 function buildOverlapIndex(
   boxes: readonly (GridBox | null)[],
   beforeInsert?: (cellSize: number) => void,
-  priced = false,
+  priced?: boolean,
 ): { index: GridIndex<number>; all: number[] } {
   const sizes = boxes
     .filter((b): b is GridBox => b !== null)

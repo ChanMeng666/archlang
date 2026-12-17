@@ -10,15 +10,10 @@ import {
   CELL_FILL_READS,
   CELL_WALK_READS,
   costedOverlapIndex,
-  FALLBACK_COLUMN_READS,
-  FALLBACK_COMPARE_READS,
-  FALLBACK_KEY_READS,
-  FALLBACK_ROW_READS,
   GridIndex,
   MAX_CELLS_PER_BOX,
   overflows,
   overlapIndex,
-  sortReads,
 } from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { buildLintContext } from "../src/lint/context.js";
@@ -434,34 +429,11 @@ describe("costedOverlapIndex pays each cell a query walks", () => {
     pays.length = 0;
     // Row 0 of columns 0 to 100: 101 cells, more than the 8 buckets and 64, so the fallback.
     expect(query({ minX: 0, minY: 0, maxX: 10_000, maxY: 50 })).toEqual([0, 1, 2]);
-    const column = FALLBACK_COLUMN_READS + 2 * FALLBACK_KEY_READS;
-    const row = FALLBACK_ROW_READS;
-    // The empty overflow list; the 4 column keys and their sort (4·2 comparisons); each column in range
-    // with its 2 row keys, then its 1 row in range; then each bucket's entries (a batch of 16 ahead of
-    // the first) and the 3 matches' filter and sort (3 + 3·2).
-    expect(pays).toEqual([
-      0,
-      4 * FALLBACK_KEY_READS,
-      sortReads(4),
-      column,
-      row,
-      column,
-      row,
-      column,
-      row,
-      column,
-      row,
-      2,
-      16,
-      2,
-      1,
-      1,
-      9,
-    ]);
-    expect(sortReads(4)).toBe(4 * 2 * FALLBACK_COMPARE_READS);
-    expect([FALLBACK_KEY_READS, FALLBACK_COMPARE_READS, FALLBACK_COLUMN_READS, FALLBACK_ROW_READS]).toEqual([
-      3, 3, 120, 40,
-    ]);
+    // Priced at 3 reads a key and a comparison, 120 a column and 40 a row in range: the empty overflow
+    // list; the 4 column keys (4·3) and their sort (4·2 comparisons, ·3); each column in range with its
+    // 2 row keys (120 + 2·3), then its 1 row in range (40, no comparison); then each bucket's entries (a
+    // batch of 16 ahead of the first) and the 3 matches' filter and sort (3 + 3·2).
+    expect(pays).toEqual([0, 12, 24, 126, 40, 126, 40, 126, 40, 126, 40, 2, 16, 2, 1, 1, 9]);
   });
 });
 
@@ -554,10 +526,10 @@ describe("W_BOUNDARY_NO_WALL storey whose queries walk many small cells (RM9.147
       GridIndex.prototype.forEach = forEach;
       Map.prototype.keys = keys;
     }
-    // Every column read was paid FALLBACK_COLUMN_READS out of the storey's budget first, so no more are
+    // Every column read was paid 120 reads out of the storey's budget first, so no more are
     // read than it buys.
     const columns = keyLists - queries;
     expect(columns).toBeGreaterThan(0);
-    expect(columns).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / FALLBACK_COLUMN_READS);
+    expect(columns).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / 120);
   }, 120_000);
 });
