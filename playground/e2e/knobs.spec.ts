@@ -537,6 +537,9 @@ async function villaDrag(page: Page, browser: import("@playwright/test").Browser
   console.log(
     `RM9198 ${JSON.stringify({
       tag,
+      cpu: /model name\s*:\s*(.*)/.exec(readFileSync("/proc/cpuinfo", "utf8"))?.[1],
+      ncpu: (await import("node:os")).cpus().length,
+      load: (await import("node:os")).loadavg().map((x) => Math.round(x * 100) / 100),
       max: Math.round(Math.max(0, ...trace.longTasks)),
       t0: Math.round(t0),
       up0: rel(Math.round(tUp0)),

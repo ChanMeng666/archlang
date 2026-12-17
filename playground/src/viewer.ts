@@ -41,6 +41,7 @@ export function showSvgInStage(stage: HTMLElement, pz: PanZoom, svg: string, ref
   const before = stage.querySelector("svg")?.getAttribute("viewBox");
   const el = sanitizeSvg(svg);
   stage.replaceChildren(...(el ? [el] : []));
+  performance.mark("rm9198:replaced"); // RM9198-TEMP
   const viewBox = el?.getAttribute("viewBox");
   const { w, h } = sizeFromViewBox(viewBox);
   if (el) {
@@ -48,4 +49,5 @@ export function showSvgInStage(stage: HTMLElement, pz: PanZoom, svg: string, ref
     el.setAttribute("height", String(h));
   }
   pz.setContent(w, h, refit, refit && viewBox && viewBox === before ? pz.currentFrame() : null);
+  performance.mark("rm9198:content"); // RM9198-TEMP
 }
