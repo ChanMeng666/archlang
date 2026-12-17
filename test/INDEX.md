@@ -71,6 +71,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/carve-inward-walk.test.ts` — a far seed past a stair no longer takes the doorway's width (hillside-villa's landing); furniture within R + δ of a doorway's face blocks it: the threshold, fro… Imports `src/analyze/circulation.ts`, `src/index.ts`.
 - `test/catalogue-images.test.ts` — The symbol catalogue's pictures (product-roadmap card RM8.5): every fixture family has its generated image in `docs-site/public/catalogue/` (its 2D symbol and, in the same picture, its 3D preview, by `scripts/specimen... Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/changelog-unreleased.test.ts` — CHANGELOG lines land under Unreleased, no released line is deleted, and a release PR is exempt.
+- `test/charge-order.test.ts` — Charged before the work, not only charged (card RM9.150): the costed overlap index (its fill, its walk and its priced fallback), `W_BOUNDARY_NO_WALL`'s boundary reads and the room-label relocation's `BoxSums` each pay... Imports `test/helpers/charge-order.ts`.
 - `test/check-drift.test.ts` — `scripts/check-drift.ts` runs `tsx scripts/gen-*.ts` generators in one process and every later one as a child once an artifact's bytes change; `scripts/direct-run.ts` runs a generator started directly, through a junct...
 - `test/check-quick-workspaces.test.ts` — `check:quick` and `typecheck:all` name the same workspaces.
 - `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources. Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/rule-ref.ts`.
@@ -708,6 +709,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/block-stair-winders-law.ts` — imports `test/tables/block-stair-plans.ts`.
 - `test/helpers/byte-identity-digest.ts` — imports `test/helpers/byte-identity-payload.ts`.
 - `test/helpers/byte-identity-payload.ts` — imports `src/index.ts`, `src/world.ts`.
+- `test/helpers/charge-order.ts` — imports `src/analyze.ts`, `src/expr.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`.
 - `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
 - `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
