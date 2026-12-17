@@ -248,5 +248,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10).
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
+- `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red
+  now and then on changes that cannot reach it (102–126 ms): rerun the failed job. The fix is card RM9.198;
+  never a higher threshold, a lower throttle or retries (a weaker check is the owner's call).
 - `scripts/coverage-zero-report.mjs` lists modules at zero coverage; CLI modules appear there because
   `test/cli*.test.ts` spawn the real `arch` in a child process.

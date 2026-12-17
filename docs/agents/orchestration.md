@@ -17,6 +17,8 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   (`coord-round<n>-rulings.md`) and resume the executor with a pointer to it, so nothing is lost while it queues.
 - **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
   that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
+- **Check the card's premise before dispatching**: read what merged since the card was written; a card can
+  describe work an earlier PR already did. An executor that finds this reports and stops; the real residue becomes a new card.
 - **The limits every card repeats**: `npm run check:quick` once per stable tree, at the end (plus
   `npm run docs:build` after a published `docs/*.md` edit), started with `run_in_background`. The executor
   ends its turn with an interim note naming what it waits for (not its report), is woken by the completion
