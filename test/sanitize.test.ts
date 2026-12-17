@@ -28,24 +28,53 @@ describe("T4.5 — sanitizeConfig utility", () => {
     expect(Object.keys(value)).toEqual(["keep"]);
   });
 
-  it("strips string values carrying markup or a data: URL", () => {
-    const { value, diagnostics } = sanitizeConfig<{ a: string; b: string; c: string }>({
+  it("strips string values carrying markup or any CSS URL", () => {
+    const { value, diagnostics } = sanitizeConfig<{ a: string; b: string; c: string; d: string }>({
       a: "<script>",
       b: "url(data:image/svg+xml,...)",
-      c: "#ff0000",
+      c: "url(https://attacker.example/paint)",
+      d: "#ff0000",
     });
     expect(value.a).toBe("");
     expect(value.b).toBe("");
-    expect(value.c).toBe("#ff0000"); // clean value untouched
-    expect(diagnostics.filter((d) => d.code === "W_SANITIZED_CONFIG").length).toBe(2);
+    expect(value.c).toBe("");
+    expect(value.d).toBe("#ff0000"); // clean value untouched
+    expect(diagnostics.filter((d) => d.code === "W_SANITIZED_CONFIG").length).toBe(3);
   });
 
   it("isDisallowedConfigValue flags the denied tokens", () => {
     expect(isDisallowedConfigValue("a<b")).toBe(true);
     expect(isDisallowedConfigValue("a>b")).toBe(true);
-    expect(isDisallowedConfigValue("URL( DATA:x)")).toBe(true);
+    for (const url of [
+      "URL( DATA:x)",
+      "url(https://attacker.example/paint)",
+      "url(/private-network)",
+      "url(blob:https://example.test/id)",
+      "url(#compiler-id)",
+      "u\\72l(https://attacker.example/escaped)",
+      "u/**/rl(https://attacker.example/commented)",
+    ]) {
+      expect(isDisallowedConfigValue(url), url).toBe(true);
+    }
     expect(isDisallowedConfigValue("#1b3a5c")).toBe(false);
     expect(isDisallowedConfigValue("Georgia, serif")).toBe(false);
+  });
+
+  it("isDisallowedConfigValue strips comments in one pass, and still scans after an unclosed `/*`", () => {
+    // Read with and without comments: a commented-out `url(` is refused too (conservative).
+    expect(isDisallowedConfigValue("red /* url(https://attacker.example/x) */")).toBe(true);
+    expect(isDisallowedConfigValue("red /* a comment */")).toBe(false);
+    expect(isDisallowedConfigValue("/* a */ u/* b */rl(x)")).toBe(true);
+    // Many unclosed openers: the input CodeQL's polynomial-ReDoS alert names for a lazy comment regex.
+    expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}`)).toBe(false);
+    expect(isDisallowedConfigValue(`/*${"a/*".repeat(20_000)}url(x)`)).toBe(true);
+  });
+
+  it("isDisallowedConfigValue is not fooled by comment markers inside CSS strings, and flags image-set()", () => {
+    // In CSS a `/*` inside quotes is text, so the `url(` between the two strings is real.
+    expect(isDisallowedConfigValue("--a:'/*';fill:url(https://attacker.example/x);--b:'*/'")).toBe(true);
+    expect(isDisallowedConfigValue("image-set('//attacker.example/x' 1x)")).toBe(true);
+    expect(isDisallowedConfigValue('-webkit-image-set("https://attacker.example/x" 1x)')).toBe(true);
   });
 });
 
@@ -56,14 +85,33 @@ describe("T4.5 — sanitization routed through the compiler", () => {
     expect(diagnostics.length).toBeGreaterThan(0);
   });
 
-  it("a disallowed theme VALUE from source is stripped (W_SANITIZED_CONFIG)", () => {
-    const { svg, diagnostics } = compile(wallPlan('theme { wall: "url(data:text/html,evil)" }'), { noCache: true });
-    expect(svg).not.toContain("url(data:");
+  it("URL theme values from source are stripped regardless of scheme (W_SANITIZED_CONFIG)", () => {
+    for (const value of ["url(data:text/html,evil)", "url(https://attacker.example/paint)", "url(/private)"]) {
+      const { svg, diagnostics } = compile(wallPlan(`theme { wall: "${value}" }`), { noCache: true });
+      expect(svg, value).not.toContain(value);
+      expect(
+        diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG"),
+        value,
+      ).toBe(true);
+    }
+  });
+
+  it("a URL in the theme-from colour shorthand is stripped too", () => {
+    const value = "url(https://attacker.example/derived-poche)";
+    const { svg, diagnostics } = compile(wallPlan(`theme from "${value}"`), { noCache: true });
+    expect(svg).not.toContain(value);
     expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
   });
 
-  it("a disallowed STYLE value from source is stripped too", () => {
+  it("markup in a source style override is stripped", () => {
     const { diagnostics } = compile(wallPlan('style room { fill: "u<x>l" }'), { noCache: true });
+    expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
+  });
+
+  it("a URL in a source style override is stripped too", () => {
+    const value = "url(https://attacker.example/style-paint)";
+    const { svg, diagnostics } = compile(wallPlan(`style room { fill: "${value}" }`), { noCache: true });
+    expect(svg).not.toContain(value);
     expect(diagnostics.some((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
   });
 
