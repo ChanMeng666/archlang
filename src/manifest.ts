@@ -1067,7 +1067,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      'suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, error_kind: "source", complete, suggestions: [], diagnostics }` (as the MCP `reroll`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)',
+      'suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)',
     examples: [
       {
         cmd: "archlang reroll plan.arch --json",

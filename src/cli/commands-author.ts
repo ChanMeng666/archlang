@@ -546,7 +546,7 @@ function compiledPages(source: string, world: ReturnType<typeof makeNodeWorld>):
  * per-suggestion proof, never a substitute for it. Never rewrites silently
  * (ADR 0005): with no `--write`, this only prints what it found.
  *
- * A plan with an error diagnostic is refused: `ok:false`, `error_kind` "source", its `diagnostics`, exit 2.
+ * A plan with an error diagnostic is refused: `ok:false`, its `diagnostics` (no `error_kind`, as `fmt`'s refusal), exit 2.
  *
  * JSON shape is `{ ok, wrote, target, applied, skipped, complete }` for `--write` (the
  * `wrote`/`target` names match `arch fix`'s; `applied`/`skipped` are COUNTS
@@ -570,12 +570,11 @@ export function cmdReroll(args: Args, io: CliIo): number {
       io.stderr.write("  ⚠ reroll stopped at its work budget: later candidates were not tried (complete: false)\n");
 
     // A plan with an error diagnostic is refused, never answered with an all-clear (RM9.179, as the
-    // MCP `reroll` does, RM-D270): `ok:false`, `error_kind` "source", the errors in `diagnostics`, exit 2.
+    // MCP `reroll` does, RM-D270): `ok:false`, the errors in `diagnostics`, exit 2.
     if (diagnostics?.length) {
       if (args.json) {
         const refusal = {
           ok: false,
-          error_kind: "source",
           complete,
           diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)),
           source_hash: read.hash,

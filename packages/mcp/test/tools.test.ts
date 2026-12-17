@@ -1703,7 +1703,9 @@ describe("reroll tool (AF25)", () => {
         { cwd: REPO, encoding: "utf8" },
       );
       expect(cli.status, cli.stderr).toBe(2);
-      expect(bad).toEqual(JSON.parse(cli.stdout));
+      // As the `fmt` parity test: the tool's `error_kind` is the one field the CLI's refusal does not carry.
+      const { error_kind: _k, ...asCli } = bad;
+      expect(asCli).toEqual(JSON.parse(cli.stdout));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

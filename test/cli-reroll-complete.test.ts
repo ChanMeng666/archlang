@@ -2,7 +2,7 @@
 
 import { mkTmp } from "./helpers/tmp.js";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { rerollChecked } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
@@ -92,11 +92,12 @@ describe("arch reroll --json: complete", () => {
 describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
   const BROKEN = 'plan "B" { room at (0,0) size 0x0 }';
 
-  it("is refused: ok:false, error_kind source, its diagnostics, exit 2, never an empty all-clear", async () => {
+  it("is refused: ok:false, its diagnostics, exit 2, never an empty all-clear", async () => {
     const r = await runArch(["reroll", seed(BROKEN), "--json"]);
     const out = JSON.parse(r.stdout);
     expect(r.status).toBe(2);
-    expect(out).toMatchObject({ ok: false, error_kind: "source", complete: true, suggestions: [] });
+    expect(out).toMatchObject({ ok: false, complete: true, suggestions: [] });
+    expect(out).not.toHaveProperty("error_kind");
     expect(out.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
   });
 
@@ -105,7 +106,9 @@ describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
     const r = await runArch(["reroll", file, "--write", "--json"]);
     const out = JSON.parse(r.stdout);
     expect(r.status).toBe(2);
-    expect(out).toMatchObject({ ok: false, error_kind: "source", wrote: false, applied: 0 });
+    expect(out).toMatchObject({ ok: false, complete: true, wrote: false, applied: 0, skipped: 0 });
+    expect(basename(out.target)).toBe("plan.arch");
+    expect(out.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
     expect(readFileSync(file, "utf8")).toBe(BROKEN);
   });
 

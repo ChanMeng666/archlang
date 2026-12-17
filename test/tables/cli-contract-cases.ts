@@ -32,7 +32,7 @@ const OP3D = "test/fixtures/openplan3d/two-room-web-project.json";
  * One row per manifest command (the test checks the set equals the manifest's). `exit` for a
  * user-error input is the code the command ends with TODAY: most analysers end `EXIT.USER`; the
  * authoring and sharing commands (`repair`, `suggest`, `link`, `complete`) answer a
- * plan that does not parse with exit 0 (documented in the manifest; `impact` and `fmt` exit 2), and this
+ * plan that does not parse with exit 0 (documented in the manifest; `impact`, `fmt` and `reroll` exit 2), and this
  * table pins that (`note`) so a change to either side is a finding, not an accident.
  */
 export const CASES: Record<string, Case> = {
