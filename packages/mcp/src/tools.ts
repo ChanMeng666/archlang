@@ -719,6 +719,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `width applies only to format "png"; drop it for format "${format}"`,
           diagnostics: [],
         });
+      // `diagnostics_only` leaves the drawing out; a png is nothing but the drawing, and its render-time
+      // checks (the renderer, missing glyphs) would go unrun, so the pair is refused, not answered.
+      if (a.diagnostics_only && format === "png")
+        return failed("arguments", {
+          format,
+          error: 'diagnostics_only does not apply to format "png"; drop one of them',
+          diagnostics: [],
+        });
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
         ...(a.accessible ? { accessible: true } : {}),

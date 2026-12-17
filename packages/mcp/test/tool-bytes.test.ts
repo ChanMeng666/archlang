@@ -7,7 +7,10 @@
  * from the tree it merged. A total that grows past its number fails; one that shrinks by more than the
  * slack fails until its number follows it down, so the baseline stays a ratchet. Raising a number is
  * the owner's, like any budget or baseline (`docs/agents/cloud.md` § Owner-only); a new tool or
- * argument that needs the bytes asks for that in its PR.
+ * argument that needs the bytes asks for that in its PR. The entries include what the MCP SDK adds
+ * to each tool (such as `execution`), since a host receives that too, so an SDK bump that changes it
+ * moves the totals: re-measure in that PR and say why. The `.mcpb` bundle's `compile` description
+ * (its png sentence) is a third variant this does not measure.
  */
 import { describe, expect, it } from "vitest";
 import { measureToolBytes, renderReport } from "../scripts/tool-bytes.js";
