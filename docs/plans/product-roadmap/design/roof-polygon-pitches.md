@@ -58,7 +58,7 @@ RM9.77 builds the declared planes downstream, hidden behind the "Roof" toggle (R
 - any simple planar polygon, triangulated (a face can be non-convex at a wall corner);
 - a fascia along each eave, a verge face along each verge and nothing along a wall edge;
 - `z` from the roof's own storey, so the issue's ground-floor canopy sits at the ground floor plus `z`, not on the tallest wall;
-- posts under the canopy that reach above its underside clipped and ledgered, as RM9.77 § 4 does for walls.
+- posts under the canopy that reach above its underside clipped and ledgered, as RM9.77 § 4 does for walls of defaulted height (an authored height pierces the roof, RM-D291).
 
 Write RM9.77's mesher for general polygons so `edges` needs no second one.
 

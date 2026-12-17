@@ -41,7 +41,7 @@ RM9.72 adds to the core, and no others:
 Each surface is a bounded polygon in plan with an affine height `z(x, y)`. It carries its storey,
 roof id, kind (exterior plane or interior lining), reference line, datum and source, as described
 in [`sloped-ceilings.md`](sloped-ceilings.md). Hips, half-hips, valleys, dormers, roof windows and
-chimneys belong to RM9.78, which is parked behind a trigger.
+chimneys belong to RM9.78, which is parked behind a trigger. Until then a chimney drawn as a closed wall with an authored `height` passes through the roof (§4, RM-D291).
 
 **Recommended (decision R1): 3D never infers a pitch.** It reads no ridge from the eaves
 outline, and it does not use the inferred ridges of backlog M.16. ADR 0030 rule 5 would allow a
@@ -117,12 +117,12 @@ That is the one-geometric-truth rule of ADR 0030 §4.
 - **A wall that pierces the roof.** An **authored** height wins (RM-D291): the wall keeps its full
   height through the roof and the crossing is ledgered (`wall-through-roof`), with no warning, so
   a chimney drawn as a small closed wall with a `height` keeps its top. The roof gets no hole yet;
-  the hole and the chimney's flashing are RM9.78's. A defaulted height (the storey height,
+  the hole and the chimney's flashing are RM9.78's. A gable wall's top follows the roof planes; an authored height above the roof keeps the wall above it, as for a chimney. A defaulted height (the storey height,
   `mesh/build.ts:1000`) is clipped to the roof underside with a ledger row and no warning.
   Otherwise every plan whose eaves sit below the storey height would show walls through its roof.
   Mixed heights are reported, not repaired, as `W3D_MIXED_HEIGHT_JOINT` already is.
 - **A roof over the storey above.** A roof declared on a storey whose planes rise past the next
-  storey's floor is also that storey's roof (RM9.199 decides the core side; #1731): its planes cut
+  storey's floor is also that storey's roof (RM9.199 decides the core side and exports which storeys a roof covers; 3D reads that and does no plane geometry of its own; #1731): its planes cut
   the upper storey's gable walls, and the upper storey gets no default flat roof where the
   declared roof covers it.
 - **Openings in a gable top.** A window high in a gable cuts the extended wall like any opening.
