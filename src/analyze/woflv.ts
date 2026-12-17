@@ -53,7 +53,7 @@ import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabRe
 import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
-import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
+import { isVertical, piecesOf, type RBlockStair } from "../vertical.js";
 import type { HeadroomMeasure } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
@@ -131,20 +131,17 @@ interface Storey {
 function storeyOf(ir: ResolvedPlan): Storey {
   const candidates: Storey["candidates"] = [];
   const voids: BBox[] = [];
-  // Four reads per element, for the one rectangle it may give; a block stair's pieces (at most two per
-  // flight) and a void's parts (each a rectangle and later its four corners) charged before they are built.
-  charge(4 * ir.elements.length);
+  charge(ir.elements.length);
   for (const e of ir.elements) {
-    if (isVertical(e)) {
-      if (isBlockStair(e)) charge(8 * e.flights.length);
-      candidates.push({ id: e.id, pieces: piecesOf(e) });
-    } else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
+    // An element's one rectangle is its read above. A block stair's pieces (at most two per flight) and a
+    // polygon void's parts (each a rectangle and, as a cutter, its four corners) are charged before they are built.
+    charge(8 * ((e as RVoid).parts ?? (e as RBlockStair).flights ?? []).length);
+    if (isVertical(e)) candidates.push({ id: e.id, pieces: piecesOf(e) });
+    else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
       candidates.push({ id: e.id, pieces: [rectOf(e)] });
-    else if (e.kind === "void") {
-      const parts = (e as RVoid).parts ?? [e as RVoid];
-      charge(8 * parts.length);
-      for (const p of parts) voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
-    }
+    else if (e.kind === "void")
+      for (const p of (e as RVoid).parts ?? [e as RVoid])
+        voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
   }
   const cutters: Storey["cutters"] = [];
   if (candidates.length === 0) return { candidates, cutters };
