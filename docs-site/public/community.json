@@ -31,7 +31,7 @@
     {
       "name": "@chanmeng666/arch-plan",
       "what": "The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics.",
-      "use": "<script type=\"module\" src=\"https://archlang.uk/arch-plan.js\"></script>",
+      "use": "npm install @chanmeng666/arch-plan",
       "page": "https://archlang.uk/embed",
       "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/web-component",
       "licence": "MIT"

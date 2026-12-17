@@ -73,7 +73,7 @@ export function servedJson(raw: string): string {
 const CELL_ESC: Record<string, string> = { "|": "\\|", "\r": " ", "\n": " " };
 const cell = (s: string): string => Array.from(s, (ch) => CELL_ESC[ch] ?? ch).join("");
 /** A start cell: a command or tag in code; prose (it holds a link or its own code) as written. */
-const COMMAND = /^(npx|npm|git|claude|<)/;
+const COMMAND = /^(npx|npm|git|claude)\b/;
 const code = (s: string): string => (COMMAND.test(s) ? `\`${cell(s)}\`` : cell(s));
 
 function officialTable(c: Community): string {
