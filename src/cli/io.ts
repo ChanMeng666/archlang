@@ -210,6 +210,9 @@ export interface FlagSpec {
   kind: "string" | "number" | "boolean";
   /** A command that reads this flag differently (`context --level starter` vs `describe --level 2`). */
   perCommand?: Record<string, { key: keyof Args; kind: "string" | "number" | "boolean" }>;
+  /** A string flag whose missing value is "", never undefined, so the command refuses it instead of
+   * reading the flag as absent (`context --for` must not fall back to printing the full bundle). */
+  valueRequired?: true;
 }
 
 /**
@@ -250,9 +253,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--code": { key: "code", kind: "string" },
   "--severity": { key: "severity", kind: "string" },
   "--section": { key: "section", kind: "string" },
-  // Declared per command, as `--level` is for `context`, so a `--for` with no value after it is "" (refused
-  // with the topic list), never undefined (which would print the whole bundle).
-  "--for": { key: "contextFor", kind: "string", perCommand: { context: { key: "contextFor", kind: "string" } } },
+  "--for": { key: "contextFor", kind: "string", valueRequired: true },
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },
@@ -335,9 +336,11 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
           res.unknownFlags = [...(res.unknownFlags ?? []), `${name}=`];
           continue;
         }
-        // A per-command string flag with no value after it is "", never undefined: the command
-        // can then refuse it (`context --level` must not fall back to printing the full bundle).
-        bag[spec.key] = spec.kind === "number" ? Number(raw) : spec === base ? raw : (raw ?? "");
+        // A per-command or value-required string flag with no value after it is "", never
+        // undefined: the command can then refuse it (`context --level` and `context --for` must
+        // not fall back to printing the full bundle).
+        const refusable = spec !== base || base?.valueRequired === true;
+        bag[spec.key] = spec.kind === "number" ? Number(raw) : refusable ? (raw ?? "") : raw;
       }
       continue;
     }
