@@ -253,6 +253,12 @@ function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = fals
 }
 
 /**
+ * {@link failed} as compact JSON, for the tools whose answers are compact (`describe`, `lint`,
+ * `validate`, `impact`; card AF44 step 3): every answer of such a tool is one shape.
+ */
+const failedCompact = (kind: ErrorKind, fields: Record<string, unknown>) => failed(kind, fields, true);
+
+/**
  * A handler whose exception comes back as an `internal` failure with the message, flagged
  * `isError`, rather than as the SDK's bare error text: `compile()` returns a user-source fault as a
  * diagnostic and never throws on one, so whatever escapes is the tool's fault, not the plan's.
@@ -867,9 +873,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const s = describe(source, { captionAreaBasis: true });
         const diagnostics = toJson(source, s.diagnostics);
         // A failure: `error_kind` right after `ok`, then the empty facts, as before.
-        if (s.ok) return json({ ...s, diagnostics });
+        if (s.ok) return jsonCompact({ ...s, diagnostics });
         const { ok: _ok, ...facts } = s;
-        return failed("source", { ...facts, diagnostics });
+        return failedCompact("source", { ...facts, diagnostics });
       }),
     ),
   );
@@ -893,15 +899,15 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       guarded(async ({ source, profile }) => {
         // As the CLI's `lint --profile` refuses an unknown name, and `validate` here does.
         if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
-          return failed("arguments", {
+          return failedCompact("arguments", {
             error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
             diagnostics: [],
           });
         // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
         // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
         const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
-        if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
-        return json({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
+        if (errors.length > 0) return failedCompact("source", { diagnostics: toJson(source, errors) });
+        return jsonCompact({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
       }),
     ),
   );
@@ -942,12 +948,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source, strict, graph, intent, profile, taste: tasteProfile }) => {
       // Unknown names are refused before any work, as the CLI's `validate --profile/--taste` refuses them.
       if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
-        return failed("arguments", {
+        return failedCompact("arguments", {
           error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
           diagnostics: [],
         });
       if (tasteProfile !== undefined && !TASTE_PROFILE_NAMES.includes(tasteProfile))
-        return failed("arguments", {
+        return failedCompact("arguments", {
           error: `unknown taste profile "${echoName(tasteProfile)}" (available: ${TASTE_PROFILE_NAMES.join(", ")})`,
           diagnostics: [],
         });
@@ -1006,8 +1012,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         }
       }
       const ok = errs === 0 && (!strict || warns === 0) && graphOk && intentOk;
-      if (intentErrors) return failed("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
-      return json({
+      if (intentErrors) return failedCompact("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
+      return jsonCompact({
         ok,
         strict: strict ?? false,
         diagnostics: toJsonWithRule(source, all),
@@ -1330,7 +1336,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // As the CLI's `impact`: exactly one of `--against` and `--set`, a well-formed `NAME=value`, and a
       // lock that names at least one id.
       if ((against === undefined) === (set === undefined))
-        return failed("arguments", { error: "impact needs exactly one of `against` and `set`", diagnostics: [] });
+        return failedCompact("arguments", {
+          error: "impact needs exactly one of `against` and `set`",
+          diagnostics: [],
+        });
       let setName = "";
       let setValue = "";
       if (set !== undefined) {
@@ -1338,7 +1347,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         setName = eq > 0 ? set.slice(0, eq).trim() : "";
         setValue = eq > 0 ? set.slice(eq + 1).trim() : "";
         if (setName === "" || setValue === "")
-          return failed("arguments", {
+          return failedCompact("arguments", {
             error: `set takes NAME=value (e.g. W=4500), got "${echoName(set)}"`,
             diagnostics: [],
           });
@@ -1347,7 +1356,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const locked =
         lock !== undefined ? [...new Set(lock.map((id) => id.trim()))].filter((id) => id !== "") : undefined;
       if (locked && locked.length === 0)
-        return failed("arguments", { error: 'lock names no id (e.g. ["entry", "w1"])', diagnostics: [] });
+        return failedCompact("arguments", { error: 'lock names no id (e.g. ["entry", "w1"])', diagnostics: [] });
       let before = source;
       let after = source;
       let setField: { name: string; before: string; after: string } | undefined;
@@ -1358,8 +1367,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           const refused = o.diagnostics.some((d) => d.code === "E_SET_OVERRIDE");
           const diagnostics = toJson(source, o.diagnostics);
           return refused
-            ? failed("arguments", { error: o.diagnostics[0]!.message, diagnostics })
-            : failed("source", { argument: "source", diagnostics });
+            ? failedCompact("arguments", { error: o.diagnostics[0]!.message, diagnostics })
+            : failedCompact("source", { argument: "source", diagnostics });
         }
         after = o.source;
         setField = { name: o.name, before: o.before, after: o.after };
@@ -1372,12 +1381,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       ] as const) {
         if (argument === "against" && against === undefined) continue;
         const errors = parseErrors(side);
-        if (errors.length > 0) return failed("source", { argument, diagnostics: toJson(side, errors) });
+        if (errors.length > 0) return failedCompact("source", { argument, diagnostics: toJson(side, errors) });
       }
       const report = impact(before, after, locked ? { lock: locked } : {});
       const { ok, ...rest } = report;
       const fields = { ...(setField ? { set: setField } : {}), ...rest };
-      if (ok) return json({ ok, ...fields });
+      if (ok) return jsonCompact({ ok, ...fields });
       // A side that does not resolve: its errors, with spans, named by the argument whose text they index
       // into. The report alone lists only what differs between the sides, so an error both share (an
       // `import` no side can read here, a `set` on a plan that already fails) would otherwise go unsaid.
@@ -1392,16 +1401,19 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           const errors = errorsOf(side);
           return errors.length > 0 ? [{ argument, diagnostics: toJson(side, errors) }] : [];
         });
-        return failed("source", { ...fields, unresolved });
+        return failedCompact("source", { ...fields, unresolved });
       }
       // With `set`: a `source` that fails already is the plan's fault, reported on `source`'s own text.
       const own = errorsOf(source);
       if (own.length > 0)
-        return failed("source", { ...fields, unresolved: [{ argument: "source", diagnostics: toJson(source, own) }] });
+        return failedCompact("source", {
+          ...fields,
+          unresolved: [{ argument: "source", diagnostics: toJson(source, own) }],
+        });
       // A `source` that resolves and fails only with the value set is the call's: the edited text is not
       // returned, so its errors carry no span or fix that would point into a text the caller lacks.
       const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
-      return failed("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
+      return failedCompact("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
     }),
   );
   server.registerTool(

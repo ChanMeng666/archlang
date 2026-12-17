@@ -1402,7 +1402,7 @@ describe("source_hash", () => {
     expect("source_hash" in out).toBe(false);
   });
 
-  it("adds one key and changes nothing else: the text is the old payload plus one line", async () => {
+  it("adds one key and changes nothing else, compact or pretty", async () => {
     const client = await connect();
     const res = (await client.callTool({ name: "describe", arguments: { source: STUDIO } })) as {
       content: Array<{ text: string }>;
@@ -1410,8 +1410,17 @@ describe("source_hash", () => {
     const text = res.content[0]!.text;
     const { source_hash, ...rest } = JSON.parse(text) as Record<string, unknown>;
     expect(source_hash).toBe(sha256(STUDIO));
-    const before = JSON.stringify(rest, null, 2);
-    expect(text).toBe(`${before.slice(0, -2)},\n  "source_hash": "${sha256(STUDIO)}"\n}`);
+    // `describe` answers compact JSON (AF44 step 3): the hash is the last key, nothing else moves.
+    const before = JSON.stringify(rest);
+    expect(text).toBe(`${before.slice(0, -1)},"source_hash":"${sha256(STUDIO)}"}`);
+    // A pretty-printed answer (`compile`'s) gains the key as one more line, and stays pretty.
+    const pretty = (await client.callTool({ name: "compile", arguments: { source: STUDIO, format: "txt" } })) as {
+      content: Array<{ text: string }>;
+    };
+    const { source_hash: h2, ...rest2 } = JSON.parse(pretty.content[0]!.text) as Record<string, unknown>;
+    expect(h2).toBe(sha256(STUDIO));
+    const before2 = JSON.stringify(rest2, null, 2);
+    expect(pretty.content[0]!.text).toBe(`${before2.slice(0, -2)},\n  "source_hash": "${sha256(STUDIO)}"\n}`);
   });
 
   it("equals the CLI's source_hash for the same bytes: LF, CRLF and a UTF-8 BOM", async () => {
@@ -1838,8 +1847,8 @@ describe("fmt and ast tools (AF25)", () => {
     expect(over.ok === false ? over.error_kind : "ok").toBe("source");
     expect(over.error).toContain(String(AST_RESPONSE_CAP_BYTES));
     expect(over.ast).toBeUndefined();
-    // Another tool's answer stays indented.
-    const d = (await client.callTool({ name: "describe", arguments: { source: TWO_ROOMS } })).content as Array<{
+    // Another tool's answer stays indented (`repair`'s; `describe` answers compact too, AF44 step 3).
+    const d = (await client.callTool({ name: "repair", arguments: { source: TWO_ROOMS } })).content as Array<{
       text: string;
     }>;
     expect(d[0]!.text).toContain("\n  ");
@@ -1931,5 +1940,36 @@ describe("compile tool: diagnostics_only (AF44)", () => {
     const compile = tools.find((t) => t.name === "compile");
     expect(compile?.description).toContain("`validate`, the check that returns no drawing");
     expect(Object.keys(compile?.inputSchema.properties ?? {})).toContain("diagnostics_only");
+  });
+});
+
+describe("describe, lint, validate and impact answer compact JSON (AF44 step 3)", () => {
+  const compactText = async (client: Awaited<ReturnType<typeof connect>>, name: string, args: object) => {
+    const res = (await client.callTool({ name, arguments: args as Record<string, unknown> })) as {
+      content: Array<{ text: string }>;
+    };
+    return res.content[0]!.text;
+  };
+
+  it("every answer, success or failure, is its value's compact JSON; compile stays pretty", async () => {
+    const client = await connect();
+    const broken = 'plan "Bad" { room at (0,0) size 0x0 }';
+    const calls: [string, object][] = [
+      ["describe", { source: CLEAN }],
+      ["describe", { source: broken }],
+      ["lint", { source: NARROW_DOOR }],
+      ["lint", { source: CLEAN, profile: "no-such-profile" }],
+      ["validate", { source: TINY, strict: true }],
+      ["validate", { source: CLEAN, intent: { rooms: "x" } }],
+      ["impact", { source: CLEAN, against: NARROW_DOOR }],
+      ["impact", { source: CLEAN }],
+    ];
+    for (const [name, args] of calls) {
+      const text = await compactText(client, name, args);
+      expect(text, `${name} ${JSON.stringify(args)}`).toBe(JSON.stringify(JSON.parse(text)));
+      expect(text).not.toContain("\n");
+    }
+    const compiled = await compactText(client, "compile", { source: CLEAN, format: "txt" });
+    expect(compiled).toBe(JSON.stringify(JSON.parse(compiled), null, 2));
   });
 });

@@ -292,3 +292,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改… | 垫片改动随依赖 PR 一起。 | §6.102 |  |  | [↗](rulings.md#rm-d281) |
 | RM-D282 | vitest 4 要求去掉 Node 18 | 保留 Node 18，升到 vitest 3； | §6.102 |  |  | [↗](rulings.md#rm-d282) |
 | RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | 暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。 | §6.102 |  |  | [↗](rulings.md#rm-d283) |
+| RM-D284 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18… | 保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮 | §6.103 |  |  | [↗](rulings.md#rm-d284) |
+| RM-D285 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有… | 四个工具的每个回答（成功与失败）都改为紧凑 JSON，值与键序不变，`compile` 等其余工具不动。 | §6.103 |  |  | [↗](rulings.md#rm-d285) |

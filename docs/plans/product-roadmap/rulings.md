@@ -1066,3 +1066,11 @@ RM-D246–RM-D249、RM-D251、RM-D252 由所有者裁定；RM-D250、RM-D253–R
 | <a id="rm-d281"></a>RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较 | Allow it in the PR (Recommended) | **垫片改动随依赖 PR 一起。** 协调者据此另放行 `test/durations-reporter.ts` 的纯类型改动；规则：不改任何断言、金样本或钉住值。 |
 | <a id="rm-d282"></a>RM-D282 | vitest 4 要求去掉 Node 18 | Keep Node 18, record why (Recommended) | **保留 Node 18，升到 vitest 3；** 只有 vitest 4 能修的告警留开（8 条）。去掉 Node 18 仍归所有者。 |
 | <a id="rm-d283"></a>RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | Pause; plan it next round (Recommended) | **暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。** |
+
+### 6.103 云车道 M：AF44（RM-D284、RM-D285，2026-12-17）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d284"></a>RM-D284 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18 的清单要求它们，测试钉住） | 保留，只做报告与棘轮 (Recommended) | **保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮**（#1721）。删减另开卡。 |
+| <a id="rm-d285"></a>RM-D285 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有在线客户端收到的字节，RM-D259 原归所有者） | 请你帮我做出最佳决策（受托） | **四个工具的每个回答（成功与失败）都改为紧凑 JSON，值与键序不变，`compile` 等其余工具不动。** 量法：`examples/` 里不含 `import` 的 35 个平面，同一调用的漂亮打印与紧凑字节：`describe` 938,949 → 516,759（省 45.0%，每次约 26.8 KB → 14.8 KB），`impact`（自比）省 27.3%，`lint` 省 12.3%，`validate` 省 12.0%；`compile` 只省 0.04%，不改。理由：回答进模型上下文，`describe` 最常用也最大；宿主按 JSON 解析，值不变就不破坏任何客户端；`ast` 已是紧凑先例。不加开关（开关加模式字节，代理也少用）。不动工具名与模式，`source_hash` 照旧是最后一个键。只能由所有者一句话推翻。 |
+
