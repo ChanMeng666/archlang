@@ -43,6 +43,14 @@ export interface Meta {
   tool: { archlang3d: string; archlang: string };
   north?: "up" | "down" | "left" | "right" | number;
   siteBoundary?: Ring3;
+  /**
+   * The outdoor ground level, on the same z as every `Level.elevation` (above the lowest storey's
+   * floor): the plan's `site { ground <mm> }`, which is measured from ±0 (the floor of its
+   * `datum level` storey, else the lowest storey), plus that storey's elevation. 0 when the plan
+   * writes no `ground` (ledgered `ground-z-default-0`). Written by every build; absent only on a
+   * Scene3D written before it, which reads as 0. Nothing in the mesh reads it.
+   */
+  groundZ?: Um;
   params?: Record<string, unknown>;
   assumptions: Assumption[];
 }
@@ -224,6 +232,17 @@ export interface Roof {
   provenance: Provenance;
 }
 
+/**
+ * One positioning axis the plan declares (`axes { … }`), as the core resolves it (`RAxis`): an `x`
+ * axis is the vertical line at plan x = `pos`, a `y` axis the horizontal line at plan y = `pos`;
+ * `label` is the core's (`1…n` for `x`, `A…` for `y`). Never derived from the walls.
+ */
+export interface Axis {
+  axis: "x" | "y";
+  pos: Um;
+  label: string;
+}
+
 export interface Level {
   level: number;
   name?: string;
@@ -254,6 +273,11 @@ export interface Level {
   outdoor: Outdoor[];
   fences: Fence[];
   roofs: Roof[];
+  /**
+   * The storey's declared positioning axes in the core's label order (`ResolvedPlan.axes`). Absent
+   * when the plan declares none: an axis is never guessed.
+   */
+  axes?: Axis[];
 }
 
 export interface Scene3D {

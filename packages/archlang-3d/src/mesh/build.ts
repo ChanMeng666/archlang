@@ -74,6 +74,7 @@ import {
   TRIM_MATERIAL,
   wordFinish,
 } from "../materials.js";
+import { GROUND_Z_DEFAULT_RULE } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Stair } from "../scene3d/types.js";
 import {
@@ -1538,10 +1539,12 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
     provenance: "user-param",
     rule: "door-pose-plan",
   };
+  // The scene's `ground-z-default-0` row is about `meta.groundZ`, which the Mesh3D neither carries
+  // nor reads (it builds no ground; the viewer's plane is `ground-plane-viewer-only`), so it stays
+  // with the scene (DS12).
+  const rows = scene.meta.assumptions.filter((a) => a.rule !== GROUND_Z_DEFAULT_RULE);
   const ledger: Assumption[] = [
-    ...(doors === "closed"
-      ? scene.meta.assumptions
-      : scene.meta.assumptions.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
+    ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
     { kind: "slab", field: "thickness_mm", value: SLAB_MM, provenance: "default", rule: "slab-default-200" },
     { kind: "floor", field: "finish_mm", value: FLOOR_FINISH_MM, provenance: "default", rule: "floor-finish-5" },
     {

@@ -165,6 +165,7 @@ const level = object(
     name: string,
     demolished: array(wall),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
+    axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
   },
 );
 
@@ -178,7 +179,12 @@ const scene = object({
       tool: object({ archlang3d: string, archlang: string }),
       assumptions: array(object({ kind: string, field: string, value: any, provenance, rule: string }, { id: string })),
     },
-    { north: either(oneOf("up", "down", "left", "right"), number), siteBoundary: ring, params: record },
+    {
+      north: either(oneOf("up", "down", "left", "right"), number),
+      siteBoundary: ring,
+      groundZ: integer,
+      params: record,
+    },
   ),
   levels: array(level, 1),
 });

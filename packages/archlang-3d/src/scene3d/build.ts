@@ -33,9 +33,11 @@ import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoop
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { type Point, wallOwnership } from "../walls/ownership.js";
+import { groundZOf } from "./ground.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
+  Axis,
   Box,
   Fence,
   Floor,
@@ -77,6 +79,12 @@ export interface BuildOptions {
    * handed piece stands as a grey box. `adaptPlan` fills it from the core's Plan JSON.
    */
   mirrored?: ReadonlyArray<ReadonlySet<string> | null>;
+  /**
+   * The storey the plan's `datum level <n>` names, whose floor is ±0 for `site { ground }`
+   * (`meta.groundZ`). Omitted: ±0 is the lowest storey's floor, as in the core. `adaptPlan` fills
+   * it from the core's parsed plan.
+   */
+  datumLevel?: number;
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -573,6 +581,8 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
     outdoor: of("outdoor").map(outdoorOf),
     fences: of("fence").map(fenceOf),
     roofs,
+    // The axes the plan declares, in the core's label order (DS12); none declared, none written.
+    ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
 }
 
@@ -592,6 +602,7 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
     },
   ];
   const levels = storeys.map((s, i) => levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null));
+  const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
     version: 0,
     kind: "scene3d",
@@ -601,6 +612,7 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
       tool: { archlang3d: ARCHLANG_3D_VERSION, archlang: opts.coreVersion },
       north: typeof first.ir.north === "object" ? first.ir.north.deg : first.ir.north,
       ...(first.ir.siteBoundary ? { siteBoundary: ring(first.ir.siteBoundary) } : {}),
+      groundZ,
       params: { curveTolMm: tol },
       assumptions: ledger,
     },

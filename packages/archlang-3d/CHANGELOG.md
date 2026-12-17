@@ -4,6 +4,16 @@
 
 ### Added
 
+- The Scene3D carries two facts a section reader needs (card DS12), both read from the
+  core's public resolved plan and neither read by the mesh. `meta.groundZ`: the plan's
+  `site { ground <mm> }` on the levels' z: measured from the floor of its `datum level`
+  storey (else the lowest storey) plus that storey's elevation; 0 when the plan writes no `ground`,
+  ledgered `ground-z-default-0` (`GROUND_Z_DEFAULT_RULE`). The row stays in the Scene3D's ledger and
+  never reaches the Mesh3D's, which builds no ground. `Level.axes`: the storey's declared
+  positioning axes (`axis`, `pos` in µm, the core's `label`), absent when the plan declares none.
+  `BuildOptions.datumLevel` names the datum storey; `adaptPlan` fills it. No corpus plan's Mesh3D or
+  GLB moves; each corpus Scene3D gains only `groundZ` 0, the one ledger row and, on the five plans
+  that declare axes, `axes`.
 - A floor void's railing is built (card RM9.134). The Scene3D carries, per storey, each railed
   void's own outline and railed edges as the core resolves them (`Level.voidRails`: the snapped
   ring, or the rectangle's corners with `top`, `right`, `bottom`, `left` as edges 0 to 3; absent
