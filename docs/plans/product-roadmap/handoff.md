@@ -21,7 +21,11 @@
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心车道（按序）：** 上一轮（12-17 第二轮，RM-D280–RM-D283）：AF43（第 4 步按 RM-D280 等插件审核）、RM9.148、149、150、158、179、187 已合并；RM9.155 由 #1638 已做；RM9.176 暂停（RM-D283）。下一阶段：RM9.176 重做（单独列车）与 RM9.195 并行 → RM9.151、153、173–175、180–186、188–190、194、196–198 按依赖 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** 先 [RM9.204](cards.md#rm9-204)（RM-D287）；AF43 第 4 步等插件审核（RM-D280）；RM9.176 重做（单独列车）与 RM9.195 并行 → RM9.151、153、173–175、180–186、188–190、194、196–198 按依赖 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.78 设计稿（RM-D285）、RM9.199–RM9.202（#1370 反馈）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+
+**本地剖面车道（RM-D286）：** [DS12](../drawing-set/cards.md) 与 BW12 稿并行 → [RM6.1b](cards.md#rm6-1b) → DS13 → DS15；剖面只在 `packages/archlang-3d`；屋顶线等 RM9.77。
+
+**本地文档车道：** [RM9.205](cards.md#rm9-205)（RM-D288）。云 M 另取 RM9.203。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 空闲；EMB.8、EMB.10–13 与 RM9.163–166 按依赖开；合并即部署托管 worker。
 
@@ -48,7 +52,6 @@
 | issue | 卡 | 关闭条件 |
 |---|---|---|
 | [#1682 优化引擎](https://github.com/ChanMeng666/archlang/issues/1682) | RM9.191、RM-D272/D273 | 配方合并、回复后关 |
-| [#1370 坡屋顶净高](https://github.com/ChanMeng666/archlang/issues/1370) | RM-D188、RM-D189、RM-D231，RM9.71–RM9.78；[设计稿](design/sloped-ceilings.md) | RM9.75 已合并（#1622、#1624、#1629）；RM9.76、RM9.77、RM9.146 开着，RM9.78 停放：全部交付或明确不做后再关 |
 | [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿 #1616 已贴回，查外部 PR 与语法裁定，实现合并后关 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；设计稿 #1616 已贴回，语法部分等所有者定 spec；两部分都合并后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗设计稿 #1616 已贴回，查外部 PR 与语法裁定，合并后关；屋架不进核心（社区包） |
