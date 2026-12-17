@@ -66,6 +66,8 @@ import { AUTO_SCALE_DENOMINATORS, PAPER_ORIENTATIONS, PAPER_SIZES } from "../src
 import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "../src/datum.js";
 import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
 import { COMPASS_DATUM_ALIASES, DATUM_WORDS } from "../src/room-datums.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { type SpecTopicTable, joinSpecTopics, splitSpecTopics, topicNames } from "../src/spec-slice.js";
 import { isDirectRun } from "./direct-run.js";
 
 /** The auto-fit scale ladder as the spec prints it (`1:50 / 1:100 / …`). */
@@ -662,6 +664,136 @@ export function clauseAtoms(line: string, keyword: string): string[] {
 }
 
 /**
+ * The Elements block's keywords, in the order its lines print: every element keyword
+ * (`KEYWORDS.element`), then each `KEYWORDS.control` statement that draws something
+ * ({@link STATEMENT_GRAMMAR}). Each line leads with its keyword, so each is one reference topic.
+ */
+export function elementBlockKeywords(): string[] {
+  return [...KEYWORDS.element, ...KEYWORDS.control.filter((k) => k in STATEMENT_GRAMMAR)];
+}
+
+/**
+ * The page's `## ` sections as reference topics (card AF43), in page order: the topic name and
+ * the heading its text starts at. The first also carries the H1 and the lead paragraph above its
+ * heading; `clauses` (the Elements heading and its clause-order sentence) ends where the Elements
+ * block begins, whose lines are topics of their own ({@link elementBlockKeywords}). The headings
+ * are the template's own: {@link assertTopicsCutSpec} fails generation when a `## ` heading on the
+ * page has no row here, or a row's heading is not on the page.
+ */
+export const SECTION_TOPICS: readonly (readonly [string, string])[] = [
+  ["rules", "## The 7 rules that matter"],
+  ["start", "## Start here: rooms first"],
+  ["structure", "## Structure"],
+  ["clauses", "## Elements"],
+  ["scripting", "## Scripting"],
+  ["keywords", "## Keyword reference"],
+  ["cli", "## CLI loop"],
+  ["examples", "## Worked examples"],
+];
+
+/** The reference topic table: {@link SECTION_TOPICS} and the Elements block's keywords. */
+export function specTopicTable(): SpecTopicTable {
+  return { sections: SECTION_TOPICS, elements: elementBlockKeywords() };
+}
+
+/**
+ * Catalogue code subjects that are not an element keyword themselves, with the topics that teach
+ * them. Every other code's subject (the word after `E_`/`W_`, lower-cased) maps to the element topic
+ * of that name, when there is one (`E_DOOR_WIDTH` → `door`, `W_STAIR_NO_VOID` → `stair`); a subject
+ * neither here nor a topic gets no `see`.
+ */
+export const CODE_SUBJECT_TOPICS: Readonly<Record<string, readonly string[]>> = {
+  // `FURN` abbreviates the element keyword.
+  FURN: ["furniture"],
+  // Every opening kind is placed by the door line's placement forms; the window and opening lines refer to it.
+  OPENING: ["door", "window", "opening"],
+  // A door leaf's swing is a door clause.
+  SWING: ["door"],
+};
+
+/**
+ * Each catalogued code with the element topics that teach it, sorted by code: `validate`'s
+ * `next.see`. Derived from the code's subject word ({@link CODE_SUBJECT_TOPICS}); fails when an
+ * alias names a topic the table has not.
+ */
+export function codeTopics(table: SpecTopicTable = specTopicTable()): Record<string, readonly string[]> {
+  for (const [subject, topics] of Object.entries(CODE_SUBJECT_TOPICS))
+    for (const t of topics)
+      if (!table.elements.includes(t))
+        throw new Error(`CODE_SUBJECT_TOPICS.${subject} names "${t}", not an element topic`);
+  const out: Record<string, readonly string[]> = {};
+  for (const code of Object.keys(ERROR_CATALOG).sort()) {
+    const subject = code.split("_")[1] ?? "";
+    const topics =
+      CODE_SUBJECT_TOPICS[subject] ??
+      (table.elements.includes(subject.toLowerCase()) ? [subject.toLowerCase()] : undefined);
+    if (topics !== undefined) out[code] = topics;
+  }
+  return out;
+}
+
+/**
+ * Drift guard #7 (AF43): every `## ` heading on the page is a {@link SECTION_TOPICS} row, in order;
+ * the table cuts the page; and the topics, joined back, are the page byte for byte, with nothing
+ * before the first topic but the GENERATED comment line and the blank line after it.
+ */
+export function assertTopicsCutSpec(doc: string): void {
+  const table = specTopicTable();
+  const headings = doc.split("\n").filter((l) => l.startsWith("## "));
+  const rows = SECTION_TOPICS.map(([, h]) => h);
+  if (JSON.stringify(headings) !== JSON.stringify(rows))
+    throw new Error(
+      `SECTION_TOPICS is out of sync with the page's \`## \` headings.\n  page:  ${headings.join(" | ")}\n  table: ${rows.join(" | ")}`,
+    );
+  const cut = splitSpecTopics(doc, table);
+  if (cut === null) throw new Error("the reference topic table does not cut spec.llm.md (src/spec-slice.ts)");
+  if (!/^<!-- GENERATED [^\n]*-->\n\n$/.test(cut.header))
+    throw new Error(
+      `text before the first reference topic is not just the GENERATED line: ${JSON.stringify(cut.header)}`,
+    );
+  if (joinSpecTopics(cut.header, cut.topics, table) !== doc)
+    throw new Error("the reference topics, joined, are not spec.llm.md");
+  const names = cut.topics.map((t) => t.topic);
+  if (JSON.stringify(names) !== JSON.stringify(topicNames(table)) || new Set(names).size !== names.length)
+    throw new Error(`reference topics out of order or repeated: ${names.join(", ")}`);
+}
+
+/** Where `gen:spec` writes the topic table. */
+export const SPEC_TOPICS_PATH = "src/spec-topics.ts";
+
+/** Render {@link SPEC_TOPICS_PATH}: the topic table and the code → topics map. Pure. */
+export function renderSpecTopicsModule(): string {
+  const table = specTopicTable();
+  const sections = table.sections.map(([t, h]) => `  [${JSON.stringify(t)}, ${JSON.stringify(h)}],`).join("\n");
+  const elements = table.elements.map((k) => JSON.stringify(k)).join(", ");
+  const codes = Object.entries(codeTopics(table))
+    .map(([c, ts]) => `  ${c}: [${ts.map((t) => JSON.stringify(t)).join(", ")}],`)
+    .join("\n");
+  return `// GENERATED by scripts/gen-llm-spec.ts (\`gen:spec\`) — do not edit by hand.
+
+/**
+ * The reference topics of \`spec.llm.md\` (card AF43), from the data that renders the page: each
+ * \`## \` section's topic and the heading its text starts at, in page order, and the Elements
+ * block's lines by leading keyword. \`src/spec-reference.ts\` cuts the page with it.
+ */
+export const SPEC_SECTION_TOPICS: readonly (readonly [string, string])[] = [
+${sections}
+];
+
+/** The Elements block's lines, by leading keyword, in page order: one topic each. */
+export const SPEC_ELEMENT_TOPICS: readonly string[] = [${elements}];
+
+/**
+ * Each catalogued code with the element topics that teach it (\`validate\`'s \`next.see\`), from the
+ * code's subject word; a code not listed has none.
+ */
+export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
+${codes}
+};
+`;
+}
+
+/**
  * Render `spec.llm.md` from the token source + the given example file contents
  * (a map of filename → source). Pure: no fs, no clock — safe for the drift test.
  */
@@ -768,10 +900,14 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   // prints two spaces before the `#`, the CLI blocks' convention, since every extra space on
   // ~40 lines is paid for on every request (PS7.9).
   const printed = (line: string | undefined): string => (line ?? "").replace(/\s{3,}#/, "  #");
-  const statementLines = KEYWORDS.control.filter((k) => k in STATEMENT_GRAMMAR).map((k) => STATEMENT_GRAMMAR[k]);
+  // The Elements block: one line per element keyword, then each drawing statement, in
+  // `elementBlockKeywords()` order, which is also the order of the reference topics (AF43).
   const elementLines =
     "```text\n" +
-    [...KEYWORDS.element.map((k) => ELEMENT_GRAMMAR[k]), ...statementLines].map(printed).join("\n") +
+    elementBlockKeywords()
+      .map((k) => (k in ELEMENT_GRAMMAR ? ELEMENT_GRAMMAR[k] : STATEMENT_GRAMMAR[k]))
+      .map(printed)
+      .join("\n") +
     "\n```";
 
   // The Structure block's settings, rendered FROM `SETTING_GRAMMAR` in `KEYWORDS.attribute`
@@ -994,6 +1130,8 @@ ${exampleBlocks}
     "Render the clause in the grammar line of the element that takes it — or, if it now leads a " +
       "statement, move it to SETTING_GRAMMAR.",
   );
+  // Drift guard #7 (AF43): the reference topics cut this page back into itself, byte for byte.
+  assertTopicsCutSpec(doc);
   return doc;
 }
 
@@ -1008,7 +1146,8 @@ function readExamples(): Record<string, string> {
 
 export function main(): void {
   writeFileSync(resolve(ROOT, "spec.llm.md"), renderLlmSpec(readExamples()));
-  process.stdout.write("✓ generated spec.llm.md from src/grammar/tokens.ts + examples/\n");
+  writeFileSync(resolve(ROOT, SPEC_TOPICS_PATH), renderSpecTopicsModule());
+  process.stdout.write(`✓ generated spec.llm.md and ${SPEC_TOPICS_PATH} from src/grammar/tokens.ts + examples/\n`);
 }
 
 if (isDirectRun(import.meta.url)) main();
