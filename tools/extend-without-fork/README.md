@@ -1,6 +1,6 @@
 # extend-without-fork
 
-Two small programs that build on ArchLang from outside the repository: no fork, no edit to the
+Three small programs that build on ArchLang from outside the repository: no fork, no edit to the
 compiler, and no import from anywhere but the package root. The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
@@ -11,18 +11,69 @@ package beside it:
 npm install @chanmeng666/archlang
 node room_stats.mjs example/flat.arch
 node survey_marker.mjs example/markers.arch > markers.svg
+node engine_facts.mjs example/engine.arch > facts.json
 ```
 
 | File | What it does |
 |---|---|
 | `room_stats.mjs` | Room statistics: rooms and area per use over every storey, read from `describe()`. A room with several uses counts toward each, so the rows can add up to more than the total line |
 | `survey_marker.mjs` | A drawing element, `marker (x, y) r <mm>`, passed to one `compile()` through `plugins` |
+| `engine_facts.mjs` | The facts a layout engine reads, per storey, as JSON: rooms, walls, doors with their swing, windows with their sill, furniture footprints and the fixed points the language has, from `describe()` and `resolvePlan()` |
 | `example/flat.arch` | the plan `room_stats.mjs` reads |
 | `example/flat.txt` | what `room_stats.mjs` prints for it |
 | `example/markers.arch` | a plan that uses `marker`; it compiles only with the plugin |
+| `example/engine.arch` | the plan `engine_facts.mjs` reads |
+| `example/engine.json` | what `engine_facts.mjs` prints for it |
 
 A plan with an error gives its diagnostics (a code, a message and a byte span), printed with
-`formatDiagnostic`, and the command exits 1: neither program throws on a bad plan.
+`formatDiagnostic`, and the command exits 1: no program here throws on a bad plan.
+
+## Facts for a layout engine
+
+Issue [#1682](https://github.com/ChanMeng666/archlang/issues/1682) lists the facts an engine
+that proposes furniture, kitchen, bath or services layouts needs. Each row says where a program
+reads it today, through the package root only, or that no public output has it. `engine_facts.mjs`
+prints the rows it can read from those two calls alone; the joined outline, `perimeter_net_mm`,
+the measured clearances and `vertical.connections` need the extra call or option their row names. `ir` is `resolvePlan(source).ir` for a one-storey plan and
+`resolvePlan(source).levels[i].ir` for each storey of a multi-storey one; `describe()`'s storeys
+are `describe(source).levels[i]` the same way. Fields whose names start with `_` are internal and
+are not listed. A plan that uses `import` needs `engineFacts(source, { world })`, as `compile()`
+takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` command passes none.
+
+| Fact | Where to read it | Status |
+|---|---|---|
+| Storeys | `describe().levels[].level`, `.name`; `resolvePlan().levels[].level`, `.ir` | has it |
+| Room floor, to wall centrelines | `describe().rooms[].floor_polygon`; a round room has `[]` there and its circle in `.floor_circle`; curved edges are in `.floor_arcs`; also `.uses`, `.area_m2` | has it |
+| Room clear floor area | `describe().rooms[].net_area_m2`; `describe(src, { facts: ["quantities"] }).quantities.rooms[].perimeter_net_mm` | has it |
+| Room clear floor ring (inside the wall faces) | none | gap: no field gives the ring |
+| Walls: centreline, thickness, height | `ir.walls[].points`, `.closed`, `.thickness`, `.height`; a curved segment's arc in `ir.walls[].arcs[k]` (`center`, `r`, `sweep`) | has it, `walls from rooms` included; the id of a wall `walls from rooms` derived (`exterior`, `living\|bed`) is an internal name no `.arch` text can spell |
+| Walls: type | `ir.walls[].category`: the author's word (`walls from rooms` writes `exterior` and `partition`; a `wall` takes any word) | has it as a word; the core gives no word a structural meaning |
+| Walls: joined outline | `joinWallSet(ir.walls, [])?.result.outline` (`null` when no wall), as polygons through `loopsToPolygons()` | has it (ADR 0031) for the standing walls; doorways are cut through it, so its holes are not one per room |
+| What each wall hosts | `ir.walls[].openings[]`: `ownerId`, `kind`, `at`, `width`, `sill`, `head` | has it |
+| Doors: rooms joined, width | `describe().doors[].between`, `.width` | has it |
+| Doors: swing | `ir.elements` with `kind: "door"`: `hinge`, `swing`, `doorKind`, `host.wallId`; `doorLeaves(door)` gives each leaf's `hinge`, `farJamb`, `leafEnd` and `radius` | has it |
+| Windows: sill and head | `ir.elements` with `kind: "window"`: `sill`, `head` (always resolved); `describe().windows[].sill` only when the plan writes a height, sill or head somewhere | has it |
+| Windows: room and facing | `describe().windows[].room`, `.facing` | has it |
+| Cased openings | `describe().openings[].between`; `ir.elements` with `kind: "opening"` | has it |
+| Furniture: footprint | `ir.elements` with `kind: "furniture"`: `at` and `size` (plan axes, already turned), `rotate`, `category`, `room` | has it (`describe().furniture[]` has no footprint) |
+| Furniture: declared clearance | `describe().furniture[].clear` (`clear front\|sides`, declared and measured) | has it |
+| Furniture: measured clearances | `describe(src, { facts: ["clearances"] }).clearances`: `wcs`, `tall_units`, `hobs`, `doorways`, `stairs` | has it, for those rules |
+| Furniture: the catalogue's clearance in front of each fixture | none (only as prose: the editor hover text and the `W_FURN_CLEARANCE` message) | gap: no field gives it |
+| Voids | `describe().voids[]`: `at`, `size`, `room`; a polygon void's ring in `.polygon` (its `at`/`size` are the ring's bounding box) | has it |
+| Stairs and lifts | `describe().verticals[]`; a turning stair's `.flights[]` and `.landings[]` (its `.bbox` holds floor that is no stair); across storeys `describe().vertical.connections[]` | has it |
+| Columns | `ir.elements` with `kind: "column"`: `at`, `size` | has it |
+| Fireplaces | a `fireplace` furniture piece | has it as furniture |
+| Shafts, chimneys, drain stacks, water and drain points | none | gap: the language has no element for them; a field cannot report what a plan cannot say |
+
+The two field gaps (the clear ring, and each fixture's catalogued front clearance) are core work
+that only adds fields: roadmap cards RM9.192 and RM9.193. The last row would
+need a new language form, which is a decision for the project's owner, not a field. `describe
+--facts walls` (#681) is a separate, older card; until it lands, `ir.walls` is the wall geometry.
+
+**Suggestions back, without new syntax.** An engine can return what it proposes the way `reroll()`
+does: a byte span and the replacement text (`{ span, replacement }`), which the user applies or
+not. Or it can write each alternative as its own `.arch` file, compile each, and compare them side
+by side, with `diffPlans()` for what moved.
 
 ## What this does not do
 
@@ -45,5 +96,5 @@ A plan with an error gives its diagnostics (a code, a message and a byte span), 
 - A plugin's own diagnostic codes (`MARKER_R` here) are not in ArchLang's error catalogue, so no
   catalogued fix or documentation page comes with them.
 
-`test/tools-extend-without-fork.test.ts` holds both programs' output, diagnostics, per-call plugin and root-only imports; the CLI's refusal of `marker` is not tested there. Nothing here is part
+`test/tools-extend-without-fork.test.ts` holds the programs' output, diagnostics, per-call plugin, the facts table's paths and root-only imports; the CLI's refusal of `marker` is not tested there. Nothing here is part
 of the npm package, and the core never reads it.
