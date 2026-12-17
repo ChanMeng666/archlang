@@ -20,6 +20,7 @@ paths:
   `site-shared/doors.json`; `npm run gen:doors` writes the "Try it" blocks into the READMEs and
   `llms.txt`, and `test/site-doors.test.ts` fails on any retyped URL. Copy rules and the plan:
   `docs/plans/public-surfaces/`.
+- The package list lives once in `site-shared/community.json`; `gen:doors` writes it out.
 - The playground opens in view mode: the drawing first, the header at ≤ 5 controls (the brand's
   two links are its name, not controls), the editor and compiler lazy
   (`e2e/startup-chunks.baseline.json`). A plain visit compiles nothing at boot (the drawing and
