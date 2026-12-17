@@ -50,7 +50,7 @@
 import type { Point, UseKind } from "../ast.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabReads } from "../geometry/slab-area.js";
@@ -119,12 +119,6 @@ const m2 = (mm2: number): number => r2(mm2 / 1e6);
  */
 export const isFloorMm2 = (mm2: number): boolean => m2(mm2) > 0;
 const charge = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-const box = (r: BBox): Point[] => [
-  { x: r.x, y: r.y },
-  { x: r.x + r.w, y: r.y },
-  { x: r.x + r.w, y: r.y + r.h },
-  { x: r.x, y: r.y + r.h },
-];
 
 /** What the deduction test reads of a storey: each candidate's footprint pieces and what the bands leave out. */
 interface Storey {
@@ -149,8 +143,7 @@ function storeyOf(ir: ResolvedPlan): Storey {
     else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
       candidates.push({ id: e.id, pieces: [rectOf(e)] });
     else if (e.kind === "void")
-      for (const p of (e as RVoid).parts ?? [e as RVoid])
-        voids.push({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
+      for (const p of (e as RVoid).parts ?? [e as RVoid]) voids.push(rectOf(p));
   }
   const cutters: Storey["cutters"] = [];
   if (candidates.length === 0) return { candidates, cutters };
@@ -165,7 +158,7 @@ function storeyOf(ir: ResolvedPlan): Storey {
         rings: b.loops.map((l) => l.map((e) => (e.t === "line" ? e.a : e.arc.a))),
         box: { x: b.box.minX, y: b.box.minY, w: b.box.maxX - b.box.minX, h: b.box.maxY - b.box.minY },
       });
-  for (const v of voids) cutters.push({ rings: [box(v)], box: v });
+  for (const v of voids) cutters.push({ rings: [rectRing(v)], box: v });
   return { candidates, cutters };
 }
 

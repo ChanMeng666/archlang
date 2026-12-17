@@ -30,7 +30,7 @@
 
 import type { Point } from "../ast.js";
 import { chargeSteps, StepLimitSignal, withStepMeter } from "../expr.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, rectRing } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import {
   clipToBox,
@@ -48,6 +48,7 @@ import { ceilingOf, type ResolvedPlan, type RRoof, type RRoom, type RVoid } from
 import { fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
+import { rectOf } from "./rooms.js";
 import { isFloorMm2 } from "./woflv.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */
@@ -209,20 +210,9 @@ function storeyOf(ir: ResolvedPlan, cap: number): Storey {
       curved: b.loops.some((l) => l.some((e) => e.t === "arc")),
     });
   for (const v of voids)
-    for (const r of v.parts ?? [{ at: v.at, size: v.size }]) {
-      const [x, y, w, h] = [r.at.x, r.at.y, r.size.w, r.size.h];
-      cutters.push({
-        rings: [
-          [
-            { x, y },
-            { x: x + w, y },
-            { x: x + w, y: y + h },
-            { x, y: y + h },
-          ],
-        ],
-        box: [x, y, x + w, y + h],
-        curved: false,
-      });
+    for (const r of v.parts ?? [v]) {
+      const b = rectOf(r);
+      cutters.push({ rings: [rectRing(b)], box: [b.x, b.y, b.x + b.w, b.y + b.h], curved: false });
     }
   return { cap, patches, overlaps, cutters };
 }
