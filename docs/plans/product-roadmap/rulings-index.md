@@ -302,3 +302,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D291 | #1731：RM9.77 设计稿 §4 把所有高出屋面的墙截到屋面下并报 `W3D_WALL_ABOVE_ROOF`，报告人用写了… | 写了 `height` 的墙保持全高穿出屋面，入台账，不报警告；屋面开洞归 RM9.78。 | §6.105 |  |  | [↗](rulings.md#rm-d291) |
 | RM-D292 | #1732：双坡两侧不同的衬面、檐高、坡度与山墙挑出 `verge` 是新语法 | 开设计卡 RM9.207（先每侧衬面，后 `verge`），语法与 spec 字节回所有者定。 | §6.105 |  |  | [↗](rulings.md#rm-d292) |
 | RM-D293 | #1734：从声明坡面画屋顶平面图，作为 `packages/archlang-3d` 的新图，与 DS13 的剖面立面并列 | 开 DS23，排在 DS13 之后，先双坡单坡，天沟等 RM9.78； | §6.105 |  |  | [↗](rulings.md#rm-d293) |
+| RM-D294 | #1733：阁楼房间到屋面交线为止、面积随屋面变、交线算围合，要不要为此修改"高度只画选用的等高线"的铁律 | 不改铁律。 | §6.106 |  |  | [↗](rulings.md#rm-d294) |
+| RM-D295 | #1732：RM9.207 的语法与 spec 字节 | 采用报告人的写法 | §6.106 |  |  | [↗](rulings.md#rm-d295) |
