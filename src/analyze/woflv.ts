@@ -25,6 +25,10 @@
  *   room is withheld on any of them. A stair is its pieces (`piecesOf`), never the box round them, and
  *   floor a `void` already takes out of the bands (a stairwell) deducts nothing.
  *
+ * Both floor tests, the uncovered floor and the floor a deduction stands on, take one threshold, the one
+ * the headroom fact prints `uncovered_m2` by (`isFloorMm2`): floor is 0.005 m² or more, what prints as
+ * 0.01 m²; less is a sliver, not floor, so an object on less withholds nothing.
+ *
  * A total is the unrounded sum over the storey's rooms, rounded once, and is absent when a room it
  * needs is missing: the band totals when a room has no bands, the counted total when a room's counted
  * area is withheld; `withheld_rooms` then names those rooms, never a sum over a subset. When rooms of the
@@ -54,7 +58,7 @@ import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
 import { isVertical, piecesOf, type RBlockStair } from "../vertical.js";
-import type { HeadroomMeasure } from "./headroom.js";
+import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 
@@ -165,14 +169,14 @@ const meets = (a: BBox, b: BBox): boolean =>
 
 /**
  * Does `piece` hold floor of `ring` that the headroom bands hold, that is, floor no wall band and no void
- * takes out? Exact (slab areas), charged before each step.
+ * takes out, as much as {@link isFloorMm2} calls floor? Exact (slab areas), charged before each step.
  */
 function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): boolean {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
   charge(4 * (ring.length + 4));
   const floor = clipToBox(ring, x0, y0, x1, y1);
   const whole = Math.abs(ringArea2(floor)) / 2;
-  if (floor.length < 3 || whole === 0) return false;
+  if (floor.length < 3 || !isFloorMm2(whole)) return false;
   charge(cutters.length);
   const cut: Point[][][] = [];
   for (const c of cutters) {
@@ -193,15 +197,13 @@ function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cut
   charge(slabReads(xs.length, edges.length));
   const left = [0];
   slabAreas(edges, cut.length + 1, xs, () => 0, left);
-  // Below a millionth of the piece's floor the difference is float noise, not floor.
-  return left[0]! > 1e-6 * whole;
+  return isFloorMm2(left[0]!);
 }
 
 /** Why `room`, measured as `m`, has no counted area; empty when it has one. */
 function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom, "withheld" | "withheld_by"> {
   if (m.omitted) return { withheld: "coverage", withheld_by: [m.omitted] };
-  // As the headroom fact prints it: a sliver under 0.005 m² is not floor.
-  if (m2(m.uncoveredMm2!) > 0) return { withheld: "coverage", withheld_by: ["uncovered"] };
+  if (isFloorMm2(m.uncoveredMm2!)) return { withheld: "coverage", withheld_by: ["uncovered"] };
   if (isOpenAir(room)) return { withheld: "use", withheld_by: ["open-air"] };
   const uses = [...roomUses(room)];
   const other = uses.filter((u) => !WOFLV_ORDINARY_USES.has(u)).sort();

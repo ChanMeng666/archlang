@@ -454,6 +454,11 @@ export function measureHeadroom(
 }
 
 const m2 = (mm2: number): number => r2(mm2 / 1e6);
+/**
+ * Whether `mm2` of floor is floor: what prints as at least 0.01 m², so 0.005 m² or more. The one threshold
+ * of `uncovered_m2` here and of both floor tests of the WoFlV fact (`src/analyze/woflv.ts`).
+ */
+export const isFloorMm2 = (mm2: number): boolean => m2(mm2) > 0;
 const at = (p: Point): Point => ({
   x: Number(fmt2(p.x)),
   y: Number(fmt2(p.y)),
@@ -475,7 +480,7 @@ export function headroomFacts(measured: readonly HeadroomMeasure[][]): HeadroomF
           under_1_m2: m2(b[0]!),
         },
         // Present only when it prints as floor: a sliver under 0.005 m² is not reported as 0 with a reason.
-        ...(m2(r.uncoveredMm2!) > 0
+        ...(isFloorMm2(r.uncoveredMm2!)
           ? {
               uncovered_m2: m2(r.uncoveredMm2!),
               uncovered_reason: "no-lining" as const,
