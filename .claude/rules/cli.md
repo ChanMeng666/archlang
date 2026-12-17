@@ -28,6 +28,8 @@ paths:
   unconditionally moves every PDF golden — a finding, not a re-pin.
 - A new flag: the checklist is `.claude/commands/new-cli-flag.md` (MCP parity included).
 - **Output files go through `src/cli/artifact.ts`**, which never writes through a symbolic link at
-  the output path (exit 1, the link left alone; Linux `O_NOFOLLOW`). The one exception: the user's
-  own `-o`, typed exactly as `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`. A derived output (batch,
-  storey pages, `.bak`, write-back) never qualifies (`test/cli-output-paths.test.ts`, Linux-only).
+  the output path (exit 1, the link left alone; `O_NOFOLLOW`, an `lstat` check on Windows). The one
+  exception: the `-o` of `compile`, `preview` (one page), `md`, `import` and `archlang3d build`/`view`,
+  typed exactly as `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`. A derived output (batch, storey
+  pages, `.bak`) and every other command's `-o` or write-back never qualify
+  (`test/cli-output-paths.test.ts`; the stream cases run on Linux only).

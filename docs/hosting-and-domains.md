@@ -303,8 +303,8 @@ version bump reaches `main` before its tag publishes it, and the docs site pins 
 jsDelivr), the docs deploy is held and the live site keeps the previous version; the hold turns into
 a red run after 6 hours. The release workflow's `redeploy` job deploys `main` again once the version
 is published, by sending the `deploy-main` repository dispatch. The workflow has no manual run and
-no `sha` input: its `authorize` job deploys only `main`'s tip, and only once that commit's push CI
-run has passed.
+no `sha` input: its `authorize` job deploys only a commit on `main` whose push CI run passed (for a
+`deploy-main` dispatch, `main`'s tip at that moment).
 
 Three things about it that are load-bearing:
 
