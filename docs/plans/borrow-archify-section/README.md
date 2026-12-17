@@ -130,7 +130,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 7. **错误。** `E_DATUM_LEVEL`：`datum level <n>` 指向计划没有声明的层（消息列出已有层号），或计划根本没有 `level` 块；span 落在整行 `datum level <n>` 上。`E_GROUND_RANGE`：`|ground|` 超过 100 m（`MAX_HEIGHT`，即 100 000 mm），span 落在 `ground <mm>` 子句上。两者都在解析阶段返回诊断，不抛出；和其他错误一样，编译停在修好之前。重复的 `datum level` 不报错，后写的生效，与 `height` 一致（`site` 是块，重复报 `E_SITE_DUP`；`datum` 是单行设置）。小数层号沿用 `level` 的解析错误。
 8. **其他表面。** `fmt` 把 `datum level <n>` 印在 `height` 之后、`north` 之前，把 `ground` 印在 `site` 块最后一行，二次格式化不变。Plan JSON 没有这两个字段：`dropped` 新增 `datum`（全计划一行，`text: "datum level <n>"`）与 `site ground`（`text: "ground <mm>"`）两类。语法 GBNF、`spec.llm.md`、编辑器高亮由生成器从源头生成。
 
-**BW12 · 楼板分层的设计稿（不写代码）** — 0.5 日 · opus
+**BW12 · 楼板分层的设计稿（不写代码）** — 0.5 日 · opus · 排进剖面车道，与 RM6.1b 并行（RM-D286）
 回答 `slab-and-section.md` 留下的问题：一个总数够不够？证据是 archlang-section 的 `@floor` 用到了逐层材料、OK RFB（结构层顶）和按材料的填充。候选有三种：(a) `slab <mm> finish <mm>`；(b) `slab { <material> <mm> … }`，材料词沿用 `wall material` 的封闭集合；(c) 保持一个数，分层留在下游。每种都要说清字节恒等、spec 增量和 3D（RM6.1b）怎么读。推荐和理由写进稿，由所有者定。
 
 **BW13 · 楼梯踢面/踏步事实** — 1 日 · opus
@@ -148,7 +148,7 @@ spec 第 54 行补上方位角写法与 `northQuarterTurns` 的取整规则（�
 **BW21 · 同一个 `theme { }` 或 `style` 块里重复的键** — `todo`（RM-D146）· 0.5 日 · opus · BW20 已合并（#1164），可以开工
 BW20 的评审发现：同一块里重复的键一字不报（`theme { wall: "#111111" wall: "#222222" }`、`style wall { stroke: … stroke: … }`，后写的生效），而 BW20 之后 `title { project "A" project "B" }` 会报 `W_SETTING_REPEATED`。RM-D146（`../product-roadmap/rulings.md` §6.57，同一委托）定为也报：同一块里重复的键报 `W_SETTING_REPEATED`（不新开代码，后写的照旧生效）；两个块之间的合并照旧不报。要改的地方：`src/ast.ts` 里 `REPEATED_SETTING_SLOTS` 的说明（今天写着"会合并的键表"不在名单里）；`test/tables/setting-repeats.ts` 里加同一块重复键的行（`theme`/`style` 已有的 `notRepeat` 行测的是两个块之间的合并，照旧保留）；`style <kind> { <prop> }` 的槽位在这个导出、被测试钉住的封闭名单里怎么命名。门禁同 BW20：没有这种重复的图字节不变，语料里有的逐个列出。
 
-**BW14 · 剖面车道重新排期的建议** — 0 日（只写建议）
+**BW14 · 剖面车道重新排期的建议** — 0 日（只写建议） · `done`：所有者按此开工（RM-D286），DS12 已合并（#1724）
 DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `archlang3d section`）→ DS15（楼梯进剖面）。这条车道在等"有没有人要剖面"的证据。archlang-section 加 #1106 就是证据：真实用户，真实房子，跑了一个月。验收夹具用 `haus_winders.arch`（作者已同意，见 §5 Q3 之后的答复）。排期由所有者定。
 
 ### 波次 D · 大件，先出设计稿

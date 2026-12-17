@@ -99,6 +99,9 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 - `scripts/risk-tier.mjs` puts `docs/agents/commands.md`, `docs-site/public/_headers`, `_redirects`, any
   `server.json` and the root `package.json` in the high tier: keep such a line out of an otherwise
   medium PR and land it separately.
+- **A closing keyword (`close`, `fix`, `resolve` and their forms, then `#<n>`) in a PR's title, body or
+  commits closes that issue when the PR merges.** Post the issue's reply before merging, and write
+  "for #<n>" when the merge should not close it.
 
 ## Releases, registries and hosting
 
