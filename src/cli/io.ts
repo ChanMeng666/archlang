@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDiagnostic, EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -18,6 +18,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
 import type { GuardedSource } from "./source-hash.js";
+import { isNamedStream, writeArtifact } from "./artifact.js";
 
 export type Format = ExportFormat;
 /** Known `-f` ids and the "svg, dxf, pdf, or png" usage phrasing, from the one table. */
@@ -188,6 +189,8 @@ export interface Args {
   contextLevel?: string;
   /** `--section <spec|workflow|cli|errors>`: (context) print one section of the bundle, not all of it. */
   section?: string;
+  /** `--for <topic,…>`: (context) print these topics of the spec (AF43); `""` when no value follows the flag. */
+  contextFor?: string;
   /** `--level <n>`: (compile/watch/preview/describe) narrow a multi-storey plan to one storey. */
   level?: number;
   /** `--view <iso|axon>`: (compile/preview) render the illustrative axonometric instead of the plan. */
@@ -208,6 +211,9 @@ export interface FlagSpec {
   kind: "string" | "number" | "boolean";
   /** A command that reads this flag differently (`context --level starter` vs `describe --level 2`). */
   perCommand?: Record<string, { key: keyof Args; kind: "string" | "number" | "boolean" }>;
+  /** A string flag whose missing value is "", never undefined, so the command refuses it instead of
+   * reading the flag as absent (`context --for` must not fall back to printing the full bundle). */
+  valueRequired?: true;
 }
 
 /**
@@ -248,6 +254,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--code": { key: "code", kind: "string" },
   "--severity": { key: "severity", kind: "string" },
   "--section": { key: "section", kind: "string" },
+  "--for": { key: "contextFor", kind: "string", valueRequired: true },
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },
@@ -330,9 +337,11 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
           res.unknownFlags = [...(res.unknownFlags ?? []), `${name}=`];
           continue;
         }
-        // A per-command string flag with no value after it is "", never undefined: the command
-        // can then refuse it (`context --level` must not fall back to printing the full bundle).
-        bag[spec.key] = spec.kind === "number" ? Number(raw) : spec === base ? raw : (raw ?? "");
+        // A per-command or value-required string flag with no value after it is "", never
+        // undefined: the command can then refuse it (`context --level` and `context --for` must
+        // not fall back to printing the full bundle).
+        const refusable = spec !== base || base?.valueRequired === true;
+        bag[spec.key] = spec.kind === "number" ? Number(raw) : refusable ? (raw ?? "") : raw;
       }
       continue;
     }
@@ -856,14 +865,20 @@ export function ensureOutputDir(target: string): string | undefined {
 }
 
 /**
- * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}).
+ * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}). Pass the
+ * user's own `-o` argument as `named` where the target is that argument (not a derived path).
  * Throws an `Error` whose message is the one line to report; every caller already
  * turns a write failure into {@link ioError}.
  */
-export function writeOutput(target: string, data: string | Uint8Array): void {
+export function writeOutput(target: string, data: string | Uint8Array, named?: string): void {
   const why = ensureOutputDir(target);
   if (why !== undefined) throw new Error(why);
-  writeFileSync(resolvePath(target), data);
+  const path = resolvePath(target);
+  // `named` is the `-o` argument as typed. Only when the target IS that argument, unresolved and
+  // exactly `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`, is its link opened (src/cli/artifact.ts).
+  // On Windows the resolved path never equals it, so the exception does not arise there.
+  const stream = named !== undefined && isNamedStream(named) && path === named;
+  writeArtifact(path, data, stream);
 }
 
 /**
@@ -888,7 +903,7 @@ export function writeBack(o: {
     const path = resolvePath(o.target);
     if (existsSync(path)) {
       try {
-        writeFileSync(`${path}.bak`, readFileSync(path, "utf8"), "utf8");
+        writeOutput(`${path}.bak`, readFileSync(path, "utf8"));
         backup = `${o.target}.bak`;
       } catch (e) {
         return { code: ioError(o.io, (e as Error).message, o.args.json) };

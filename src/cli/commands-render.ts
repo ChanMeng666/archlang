@@ -247,7 +247,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       io.stdout.write(bytes);
     } else {
       try {
-        writeOutput(target, bytes);
+        writeOutput(target, bytes, args.o);
       } catch (e) {
         return ioError(io, (e as Error).message, args.json, failureFields);
       }
@@ -283,7 +283,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       return noted(EXIT.OK);
     }
     try {
-      writeOutput(target, bytes);
+      writeOutput(target, bytes, args.o);
     } catch (e) {
       return ioError(io, (e as Error).message, args.json, failureFields);
     }
@@ -656,7 +656,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
       io.stdout.write(r.bytes);
     } else {
       try {
-        writeOutput(target, r.bytes);
+        writeOutput(target, r.bytes, args.o);
       } catch (e) {
         return ioError(io, (e as Error).message, args.json, { format });
       }
@@ -684,7 +684,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
     return EXIT.OK;
   }
   try {
-    writeOutput(target, r.bytes);
+    writeOutput(target, r.bytes, args.o);
   } catch (e) {
     return ioError(io, (e as Error).message, args.json, { format });
   }
@@ -772,7 +772,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
     return EXIT.OK;
   }
   try {
-    writeOutput(target, bytes);
+    writeOutput(target, bytes, args.o);
   } catch (e) {
     return ioError(io, (e as Error).message, args.json, { format });
   }
@@ -969,7 +969,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
     io.stdout.write(rewritten);
   } else {
     try {
-      writeOutput(outAbs, rewritten);
+      writeOutput(outAbs, rewritten, args.o);
     } catch (e) {
       return ioError(io, (e as Error).message, args.json);
     }
