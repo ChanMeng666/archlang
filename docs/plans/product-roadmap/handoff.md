@@ -54,6 +54,7 @@
 | [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | 设计稿 #1616 已贴回，查外部 PR 与语法裁定，实现合并后关 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 3D 部分由报告人开 PR、评审后合并；设计稿 #1616 已贴回，语法部分等所有者定 spec；两部分都合并后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗设计稿 #1616 已贴回，查外部 PR 与语法裁定，合并后关；屋架不进核心（社区包） |
+| #1731–#1734 屋面 | RM-D291–D293 | 各卡合并后关 |
 
 ## 3. 日历
 

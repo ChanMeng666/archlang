@@ -299,3 +299,6 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D288 | 文档站只列已上 npm 的 `archlang-mep`；`gerontec/archlang-section`（剖面）、… | 完整展示所有基于 ArchLang 的外部包与工具（RM9.205）。 | §6.103 |  |  | [↗](rulings.md#rm-d288) |
 | RM-D289 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18… | 保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮 | §6.104 |  |  | [↗](rulings.md#rm-d289) |
 | RM-D290 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有… | 四个工具的每个回答（成功与失败；`internal` 故障与托管服务器自己的拒绝除外，同 `ast`）都改为紧凑 JSON，值与键序不变，… | §6.104 |  |  | [↗](rulings.md#rm-d290) |
+| RM-D291 | #1731：RM9.77 设计稿 §4 把所有高出屋面的墙截到屋面下并报 `W3D_WALL_ABOVE_ROOF`，报告人用写了… | 写了 `height` 的墙保持全高穿出屋面，入台账，不报警告；屋面开洞归 RM9.78。 | §6.105 |  |  | [↗](rulings.md#rm-d291) |
+| RM-D292 | #1732：双坡两侧不同的衬面、檐高、坡度与山墙挑出 `verge` 是新语法 | 开设计卡 RM9.207（先每侧衬面，后 `verge`），语法与 spec 字节回所有者定。 | §6.105 |  |  | [↗](rulings.md#rm-d292) |
+| RM-D293 | #1734：从声明坡面画屋顶平面图，作为 `packages/archlang-3d` 的新图，与 DS13 的剖面立面并列 | 开 DS23，排在 DS13 之后，先双坡单坡，天沟等 RM9.78； | §6.105 |  |  | [↗](rulings.md#rm-d293) |
