@@ -723,7 +723,6 @@ const knobsPanel = mountKnobsPanel({
  * saves the draft, moves the hash and renames the plan.
  */
 function keepKnob(source: string, final: boolean) {
-  performance.mark("rm9198:keep", { detail: final }); // RM9198-TEMP
   // The knob's source is the document now: a plan switch's debounced render (`onDocChanged`) of the
   // plan before it must neither redraw nor save over it.
   clearTimeout(debounce);
@@ -999,14 +998,6 @@ function renderState(): unknown[] {
  * not remembered as the drawing on screen (`onScreen`).
  */
 function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, key: string): boolean {
-  performance.mark("rm9198:show", { detail: req.seq }); // RM9198-TEMP
-  try {
-    return showInner(req, result, knobMoving, key);
-  } finally {
-    performance.mark("rm9198:shown", { detail: req.seq }); // RM9198-TEMP
-  }
-}
-function showInner(req: CompileRequest, result: CompileResult, knobMoving: boolean, key: string): boolean {
   const { source } = req;
   const refit = refitPending;
   refitPending = false;
@@ -1103,9 +1094,7 @@ function showInner(req: CompileRequest, result: CompileResult, knobMoving: boole
   // the one built into the page) and every recompile of the plan on screen never do.
   const fade =
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
-  performance.mark("rm9198:svg", { detail: req.seq }); // RM9198-TEMP
   previewCtl.show(displaySvg, refit, fade);
-  performance.mark("rm9198:svgdone", { detail: req.seq }); // RM9198-TEMP
   shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;

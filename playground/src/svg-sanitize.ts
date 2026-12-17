@@ -168,12 +168,9 @@ export function sanitizeSvg(
   text: string,
   env: SvgEnv = { parser: new DOMParser(), doc: document },
 ): SVGSVGElement | undefined {
-  performance.mark("rm9198:plain0"); // RM9198-TEMP
   if (isPlainSvg(text)) {
-    performance.mark("rm9198:plain1"); // RM9198-TEMP
     const holder = env.doc.createElement("template");
     holder.innerHTML = text;
-    performance.mark("rm9198:parsed"); // RM9198-TEMP
     const first = holder.content.firstElementChild;
     return first && first.localName === "svg" && first.namespaceURI === SVG_NS
       ? (first as unknown as SVGSVGElement)

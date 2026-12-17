@@ -126,9 +126,10 @@ describe("sanitizeSvg removes what could run", () => {
 
   it("sees a URL through whitespace and control characters, and an astral character beside it hides nothing", () => {
     for (const gap of [" ", "\t", "\n", "\f", "\r", "\u0000", "\u0001", "\u001f", "\u007f", " \t\u0000\u007f"]) {
-      expect(isPlainSvg(`<svg ${NS}><rect fill="url${gap}(https://attacker.example/x)"/></svg>`), JSON.stringify(gap)).toBe(
-        false,
-      );
+      expect(
+        isPlainSvg(`<svg ${NS}><rect fill="url${gap}(https://attacker.example/x)"/></svg>`),
+        JSON.stringify(gap),
+      ).toBe(false);
       expect(isPlainSvg(`<svg ${NS}><rect fill="u${gap}rl(//attacker.example/x)"/></svg>`), JSON.stringify(gap)).toBe(
         false,
       );

@@ -483,7 +483,6 @@ export function createCompileClient(
     }
     worker.addEventListener("message", (e: MessageEvent<Reply>) => {
       const reply = e.data;
-      performance.mark("rm9198:reply", { detail: reply.seq }); // RM9198-TEMP
       // A drawing's box, sent after its render's reply (card SR4c): the page decides what to do with it.
       if ("frames" in reply) {
         onFrames?.(reply.seq, reply.frames);
