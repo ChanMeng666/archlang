@@ -1854,3 +1854,82 @@ describe("fmt and ast tools (AF25)", () => {
       }
   });
 });
+
+describe("compile tool: diagnostics_only (AF44)", () => {
+  /** The same call's result with the drawing taken out: no `output`, and `pages[]` without theirs. */
+  const withoutDrawing = (out: Record<string, unknown>): Record<string, unknown> => {
+    const { output: _output, ...rest } = out;
+    const pages = rest.pages as Array<Record<string, unknown>> | undefined;
+    return pages ? { ...rest, pages: pages.map(({ output: _o, ...p }) => p) } : rest;
+  };
+  /** A plan whose clean compile carries a warning, so a branch that dropped diagnostics would show. */
+  const EMPTY = 'plan "E" { }';
+  /** What Plan JSON leaves out (`dropped`), on one storey and on two. */
+  const LOSSY = `plan "a legend" {
+  units mm
+  legend
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+}`;
+
+  it("answers exactly the default result without the drawing, in every format and shape", async () => {
+    const client = await connect();
+    const cases: Record<string, unknown>[] = [
+      { source: EMPTY },
+      { source: NARROW_DOOR },
+      { source: TWO_STOREY },
+      { source: TWO_STOREY, level: 2 },
+      { source: EMPTY, format: "txt" },
+      { source: TWO_STOREY, format: "txt" },
+      { source: LOSSY, format: "json" },
+      { source: TWO_STOREY, format: "json", level: 1 },
+      { plan_json: planToJson(CLEAN).json as unknown as Record<string, unknown> },
+    ];
+    for (const args of cases) {
+      const full = await call(client, "compile", args);
+      const bare = await call(client, "compile", { ...args, diagnostics_only: true });
+      expect(full.ok, JSON.stringify(args)).toBe(true);
+      expect(full.output, "the default answer still draws").toBeDefined();
+      expect("output" in bare).toBe(false);
+      expect(bare, JSON.stringify(args)).toEqual(withoutDrawing(full));
+      expect(Object.keys(bare)).toEqual(Object.keys(withoutDrawing(full)));
+      expect(await call(client, "compile", { ...args, diagnostics_only: false })).toEqual(full);
+    }
+    // The controls: these cases carry what a careless branch could drop.
+    expect(codes(await call(client, "compile", { source: EMPTY, diagnostics_only: true }))).toEqual(["W_EMPTY_PLAN"]);
+    const lossy = await call(client, "compile", { source: LOSSY, format: "json", diagnostics_only: true });
+    expect(lossy.dropped).toEqual(expect.any(Array));
+    expect(lossy.schema).toEqual(expect.any(String));
+    expect(await call(client, "compile", { source: TWO_STOREY, level: 2, diagnostics_only: true })).toMatchObject({
+      level: 2,
+      levels: [1, 2],
+    });
+  });
+
+  it("keeps the failures: a level the plan lacks, a strict warning, a source error", async () => {
+    const client = await connect();
+    for (const args of [
+      { source: TWO_STOREY, level: 9 },
+      { source: TINY, strict: true },
+      { source: 'plan "Bad" { room at (0,0) size 0x0 }' },
+    ]) {
+      const full = await call(client, "compile", args);
+      expect(full.ok, JSON.stringify(args)).toBe(false);
+      expect(await call(client, "compile", { ...args, diagnostics_only: true })).toEqual(full);
+    }
+  });
+
+  it("refuses format png, whose answer is the drawing", async () => {
+    const client = await connect();
+    const out = await call(client, "compile", { source: TINY, format: "png", diagnostics_only: true });
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments", format: "png" });
+    expect(String(out.error)).toMatch(/diagnostics_only does not apply to format "png"/);
+  });
+
+  it("its description names validate as the check that returns no drawing", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const compile = tools.find((t) => t.name === "compile");
+    expect(compile?.description).toContain("`validate`, the check that returns no drawing");
+    expect(Object.keys(compile?.inputSchema.properties ?? {})).toContain("diagnostics_only");
+  });
+});
