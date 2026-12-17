@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDiagnostic, EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -18,6 +18,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
 import type { GuardedSource } from "./source-hash.js";
+import { isNamedStream, writeArtifact } from "./artifact.js";
 
 export type Format = ExportFormat;
 /** Known `-f` ids and the "svg, dxf, pdf, or png" usage phrasing, from the one table. */
@@ -856,14 +857,20 @@ export function ensureOutputDir(target: string): string | undefined {
 }
 
 /**
- * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}).
+ * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}). Pass the
+ * user's own `-o` argument as `named` where the target is that argument (not a derived path).
  * Throws an `Error` whose message is the one line to report; every caller already
  * turns a write failure into {@link ioError}.
  */
-export function writeOutput(target: string, data: string | Uint8Array): void {
+export function writeOutput(target: string, data: string | Uint8Array, named?: string): void {
   const why = ensureOutputDir(target);
   if (why !== undefined) throw new Error(why);
-  writeFileSync(resolvePath(target), data);
+  const path = resolvePath(target);
+  // `named` is the `-o` argument as typed. Only when the target IS that argument, unresolved and
+  // exactly `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`, is its link opened (src/cli/artifact.ts).
+  // On Windows the resolved path never equals it, so the exception does not arise there.
+  const stream = named !== undefined && isNamedStream(named) && path === named;
+  writeArtifact(path, data, stream);
 }
 
 /**
@@ -888,7 +895,7 @@ export function writeBack(o: {
     const path = resolvePath(o.target);
     if (existsSync(path)) {
       try {
-        writeFileSync(`${path}.bak`, readFileSync(path, "utf8"), "utf8");
+        writeOutput(`${path}.bak`, readFileSync(path, "utf8"));
         backup = `${o.target}.bak`;
       } catch (e) {
         return { code: ioError(o.io, (e as Error).message, o.args.json) };

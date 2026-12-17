@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser } from "playwright-core";
+import { stageArtifact } from "../artifact.js";
 import { loadChromium } from "./chromium.js";
 import { SWIFTSHADER_ARGS } from "./swiftshader.js";
 import { keyFrames, type ReplayEvent } from "./timeline.js";
@@ -146,34 +147,42 @@ export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
 
     let mp4: string | undefined;
     if (o.mp4) {
+      const staged = stageArtifact(o.mp4);
       // The stage holds the canvas and, when the replay carries facts, the strip laid over it.
       const canvas = page.locator("#archlang-replay-stage");
-      const ff = spawn(
-        o.ffmpeg ?? "ffmpeg",
-        [
-          "-y",
-          "-loglevel",
-          "error",
-          "-f",
-          "image2pipe",
-          "-framerate",
-          String(fps),
-          "-c:v",
-          "png",
-          "-i",
-          "-",
-          "-c:v",
-          "libx264",
-          "-pix_fmt",
-          "yuv420p",
-          "-crf",
-          String(o.crf ?? 18),
-          "-movflags",
-          "+faststart",
-          o.mp4,
-        ],
-        { stdio: ["pipe", "ignore", "pipe"] },
-      );
+      const ff = (() => {
+        try {
+          return spawn(
+            o.ffmpeg ?? "ffmpeg",
+            [
+              "-y",
+              "-loglevel",
+              "error",
+              "-f",
+              "image2pipe",
+              "-framerate",
+              String(fps),
+              "-c:v",
+              "png",
+              "-i",
+              "-",
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-crf",
+              String(o.crf ?? 18),
+              "-movflags",
+              "+faststart",
+              staged.path,
+            ],
+            { stdio: ["pipe", "ignore", "pipe"] },
+          );
+        } catch (e) {
+          staged.discard();
+          throw e;
+        }
+      })();
       let err = "";
       ff.stderr.on("data", (d: Buffer) => {
         err += d.toString();
@@ -210,11 +219,12 @@ export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
         ff.stdin.end();
         await done;
         if (failure) throw failure;
+        staged.commit();
       } catch (e) {
-        // Never leave a partial MP4 at the caller's path.
+        // Never replace the caller's path with a partial MP4.
         ff.kill();
         await done;
-        rmSync(o.mp4, { force: true });
+        staged.discard();
         throw e;
       }
       mp4 = o.mp4;
