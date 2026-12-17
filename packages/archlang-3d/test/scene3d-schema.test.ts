@@ -60,6 +60,15 @@ describe("Scene3D v0: the schema and the validator agree", () => {
     // `mirror` is recorded only as `true` (cards V5/V6): never a string, never `false`.
     ["a non-boolean mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: "yes" })), true],
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
+    // Card DS12: `meta.groundZ` and a level's `axes`.
+    ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
+    ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
+    ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],
+    [
+      "a millimetre float axis",
+      set((s) => Object.assign(s.levels[0], { axes: [{ axis: "y", pos: 0.5, label: "A" }] })),
+      true,
+    ],
     // What a JSON Schema cannot state, the validator still catches.
     [
       "an opening hosted by no wall",

@@ -155,7 +155,7 @@
         },
         "groundZ": {
           "$ref": "#/$defs/um",
-          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation; 0 (ledgered ground-z-default-0) when the plan writes none. Absent only on a scene written before it."
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
         },
         "params": {
           "type": "object"

@@ -338,6 +338,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.196 | `headroom` 的 `storeyOf` 先建后计（RM9.158 余项） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-196) |
 | RM9.197 | CLI 拒绝的回答不一致（RM9.179 余项） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-197) |
 | RM9.198 | 演练场旋钮拖动的长任务端到端测试时红时绿 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-198) |
+| RM9.206 | 3D 网格：部分在上层楼板下的墙不截短，与楼板重叠（DS12 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-206) |
 
 ## Closed cards (tombstones)
 

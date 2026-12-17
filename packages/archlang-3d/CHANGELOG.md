@@ -7,9 +7,11 @@
 - The Scene3D carries two facts a section reader needs (card DS12), both read from the
   core's public resolved plan and neither read by the mesh. `meta.groundZ`: the plan's
   `site { ground <mm> }` on the levels' z: measured from the floor of its `datum level`
-  storey (else the lowest storey) plus that storey's elevation; 0 when the plan writes no `ground`,
-  ledgered `ground-z-default-0` (`GROUND_Z_DEFAULT_RULE`). The row stays in the Scene3D's ledger and
-  never reaches the Mesh3D's, which builds no ground. `Level.axes`: the storey's declared
+  storey (else the lowest storey) plus that storey's elevation. A plan that writes no `ground` reads
+  as `ground 0`, that storey's floor, ledgered `ground-z-default-0` (field `ground_above_datum_mm`),
+  or `ground-z-terrain-not-read` when its `site` writes a `terrain`, which the Scene3D does not read
+  yet (`GROUND_Z_RULES`). The rows stay in the Scene3D's ledger and never reach the Mesh3D's, which
+  builds no ground. `Level.axes`: the storey's declared
   positioning axes (`axis`, `pos` in µm, the core's `label`), absent when the plan declares none.
   `BuildOptions.datumLevel` names the datum storey; `adaptPlan` fills it. No corpus plan's Mesh3D or
   GLB moves; each corpus Scene3D gains only `groundZ` 0, the one ledger row and, on the five plans

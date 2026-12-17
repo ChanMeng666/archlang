@@ -161,9 +161,13 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 **2026-11-12（RM6.1，PR #721）：对 DS5 的依赖作废。** 剖切符号由 RM6.1 提前落地，按 `../product-roadmap/design/slab-and-section.md` §2：`section` 只能写在 plan 层，任何 `level` 体内（含 DS5 日后的区间层）都报 `E_SECTION_SCOPE`，区间展开碰不到它，编号由 `E_SECTION_DUP` 全图查重。DS5 落地时只需在它的测试里加一例"区间层体内的 `section` 照样报 `E_SECTION_SCOPE`"。另：`sections` 进了 `describe` 主体（只在写了时出现），不是 opt-in 事实（设计稿 §2.2）。本卡余下的只有 3D 包读同一声明。
 
-### DS12 · Scene3D 补缺 — `todo` · 3 日 · opus
+### DS12 · Scene3D 补缺 — `done` · PR #1724（余项转 RM9.206）· 3 日 · opus
 
 经 additive 导出（ADR 0031）：`axes`（`RAxis`，只画声明过的，不猜）、`meta.groundZ` 默认 0 入台账、`flights/landings`。修 `slab-below-floor`，或明确放弃并改 `V-GEO-08`。必须先判断它是否动 laneway 的 Mesh3D/GLB 固定哈希，动了要写原因。
+
+**2026-12-17 状态。** 四项逐一核对 `main`：`flights/landings` 早已进 Scene3D（`Stair.flights`/`landings`）；`slab-below-floor` 早已在网格里做（`mesh/build.ts` 的楼层接缝，台账 `stops-under-slab-above`，提交 `31739be3d`），`V-GEO-08` 不在本仓库，无可改；`axes` 与 `meta.groundZ` 由 #1724 补上，只动 3D 包，核心不动。`Level.axes` 取核心的 `ResolvedPlan.axes`（位置换成 µm，标签照核心），没声明就没有该键。`meta.groundZ` 是 `site { ground }` 加 `datum level` 那层（没写则最低层）的标高；没写 `ground` 按 `ground 0` 算，即基准层地面，入台账 `ground-z-default-0`（字段 `ground_above_datum_mm`）；写了 `terrain` 而没写 `ground` 另记 `ground-z-terrain-not-read`，地形尚未读进 Scene3D。这两行只留在 Scene3D 的台账里，不进 Mesh3D，所以 laneway 的 Mesh3D 与 GLB 固定哈希不动：语料 38 个示例加 11 个压力方案，Mesh3D 与 GLB 前后逐字节相同。
+
+**余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。修它会动这些方案的 Mesh3D 摘要，见 RM9.206。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
 
 ### DS13 · Band Envelope：`archlang3d section|elevation` — `todo` · 6–8 日 · opus · 依赖 DS12
 

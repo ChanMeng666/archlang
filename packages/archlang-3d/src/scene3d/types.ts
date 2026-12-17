@@ -46,9 +46,10 @@ export interface Meta {
   /**
    * The outdoor ground level, on the same z as every `Level.elevation` (above the lowest storey's
    * floor): the plan's `site { ground <mm> }`, which is measured from ±0 (the floor of its
-   * `datum level` storey, else the lowest storey), plus that storey's elevation. 0 when the plan
-   * writes no `ground` (ledgered `ground-z-default-0`). Written by every build; absent only on a
-   * Scene3D written before it, which reads as 0. Nothing in the mesh reads it.
+   * `datum level` storey, else the lowest storey), plus that storey's elevation. A plan that writes no
+   * `ground` reads as `ground 0`: the datum storey's elevation (ledgered `ground-z-default-0`, or
+   * `ground-z-terrain-not-read` when its `site` writes a `terrain`, which is not read here yet).
+   * Written by every build; absent only on a Scene3D written before it. Nothing in the mesh reads it.
    */
   groundZ?: Um;
   params?: Record<string, unknown>;

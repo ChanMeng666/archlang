@@ -38,7 +38,7 @@
 
 **成熟工具的教训。** IfcOpenShell、Bonsai、FreeCAD 都靠 OCCT 加脆弱布尔，再做后处理补救；没有一个钉输出字节，也没有独立预言机。值得抄的是结构：投影在下、截面在上、注释最后，以及同类同材质才合并。代码全部不能用（LGPL、GPL、AGPL 或随机序）。
 
-**真正的难点在 Scene3D 和图面规范，不在几何。** 楼梯没有几何（`stairOf` 丢弃 `flights`/`landings`），没有室外地坪，没有轴线，没有女儿墙。计划里的 `slab-below-floor` 规则没有实现，7 个示例的墙和板在剖切线上重叠。
+**真正的难点在 Scene3D 和图面规范，不在几何。** 调研时（2026-11-02）楼梯没有几何，没有室外地坪，没有轴线，没有女儿墙，`slab-below-floor` 没有实现，7 个示例的墙和板在剖切线上重叠。现状（DS12，#1724）：Scene3D 已有 `flights`/`landings`、`meta.groundZ` 与各层 `axes`；网格的楼层接缝截短整段在上层楼板下的墙，部分在楼板下的墙仍与楼板重叠（`garden-house`、`hillside-villa`，RM9.206）。女儿墙仍没有。
 
 **总图（`research/2026-11-02-repo-feasibility.md` §B，`research/2026-11-02-site-metrics-sun-standards.md` §1）。** IFC、Elements、CityJSON 都用“一份定义 + 引用处的变换”表达重复。ArchLang 不开新顶层形式，不放宽 `Frame`：`fromMatrix` 对非 D4 矩阵返回 `null`，`composeFrame` 会静默回退到恒等。任意角度只是把点算好写进多边形，渲染器不需要旋转。
 
