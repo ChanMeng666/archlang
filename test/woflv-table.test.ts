@@ -722,4 +722,36 @@ suite("the CLI", () => {
     expect(off.stdout).not.toContain(WOFLV_TABLE_LAYER);
     expect(groups(on.stdout).get("A-WALL")).toBe(groups(off.stdout).get("A-WALL"));
   });
+
+  it("`--overlay headroom,woflv` draws both, as does the flag given twice, in either order", async () => {
+    const run = (...flags: string[]) => runArch(["compile", "-", ...flags, "-o", "-"], { input: GABLE });
+    const list = await run("--overlay", "headroom,woflv");
+    const twice = await run("--overlay", "woflv", "--overlay", "headroom");
+    const swapped = await run("--overlay", " woflv , headroom,woflv");
+    const lines = await run("--overlay", "headroom");
+    expect(list.status).toBe(0);
+    expect(list.stdout).toContain(HEADROOM_LAYER);
+    expect(list.stdout).toContain(WOFLV_TABLE_LAYER);
+    expect(lines.stdout).not.toContain(WOFLV_TABLE_LAYER);
+    expect(twice.stdout).toBe(list.stdout);
+    expect(swapped.stdout).toBe(list.stdout);
+  });
+
+  it("an unknown, empty or missing `--overlay` name exits 3, also beside a valid one", async () => {
+    const typo = await runArch(["compile", "-", "--overlay", "headroom,headrom", "-o", "-"], { input: GABLE });
+    expect(typo.status).toBe(3);
+    expect(typo.stdout).toBe("");
+    expect(typo.stderr).toContain('unknown --overlay name "headrom" (did you mean "headroom"?)');
+    for (const argv of [
+      ["compile", "-", "--overlay", "", "-o", "-"],
+      ["compile", "-", "-o", "-", "--overlay"],
+      ["compile", "-", "-o", "-", "--overlay", "woflv", "--overlay"],
+      ["compile", "-", "--overlay", "woflv,", "-o", "-"],
+      ["compile", "-", "--overlay", "woflv,,headroom", "-o", "-"],
+    ]) {
+      const r = await runArch(argv, { input: GABLE });
+      expect(r.status).toBe(3);
+      expect(r.stderr).toContain("--overlay needs a name");
+    }
+  });
 });

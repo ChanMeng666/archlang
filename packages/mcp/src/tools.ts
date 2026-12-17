@@ -647,6 +647,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
       ),
     accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
+    diagnostics_only: z
+      .boolean()
+      .optional()
+      .describe(
+        "Return the same result without the drawing: no `output`, and `pages[]` without `output`. Defaults to false.",
+      ),
     overlay: z
       .enum(["circulation", "headroom", "woflv"])
       .optional()
@@ -691,7 +697,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       annotations: { ...TOOL_ANNOTATIONS, title: "Compile a floor plan to a drawing" },
       description:
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
-        "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`. " +
+        "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. By default a plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
@@ -711,6 +717,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         return failed("arguments", {
           format,
           error: `width applies only to format "png"; drop it for format "${format}"`,
+          diagnostics: [],
+        });
+      // `diagnostics_only` leaves the drawing out; a png is nothing but the drawing, and its render-time
+      // checks (the renderer, missing glyphs) would go unrun, so the pair is refused, not answered.
+      if (a.diagnostics_only && format === "png")
+        return failed("arguments", {
+          format,
+          error: 'diagnostics_only does not apply to format "png"; drop one of them',
           diagnostics: [],
         });
       const { svg, diagnostics, scene, pages } = compile(r.source, {
@@ -776,6 +790,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         );
         return rows.length > 0 ? { dropped: rows } : {};
       };
+      // `diagnostics_only`: the same verdict and diagnostics, every drawing left out (no render, no image).
+      if (a.diagnostics_only) {
+        const pageList = pages?.map((p) => ({ level: p.level, ...(p.name !== undefined ? { name: p.name } : {}) }));
+        return json({
+          ok: true,
+          format,
+          ...schema,
+          ...(a.level !== undefined ? { level: a.level, levels: levelSet } : pageList ? { pages: pageList } : {}),
+          ...droppedField(a.level),
+          diagnostics: diags,
+        });
+      }
       if (a.level !== undefined) {
         const levels = levelSet;
         const want = wantedPage!;

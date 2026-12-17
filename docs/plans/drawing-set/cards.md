@@ -186,6 +186,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 不许：`src/view/` 取代码；三角形反推棱柱；新依赖；像素外的“看起来对”。
 
+**RM-D286 加：** 验收夹具用已入库的 `test/stair-facts-fixtures/haus_winders.arch`（BW13 时取自 `gerontec/archlang-section` 提交 `2c5a72a1`，作者已同意，MIT；见 `../borrow-archify-section/README.md` §5）。楼板按 BW12 定下的分层画；BW12 未定时画一个总厚并标注。剖面里的屋顶线等 RM9.77 接收声明的屋面，此卡不画坡屋顶。只借思路，不搬代码。
+
 ### DS14 · 打印派生高度 — `todo` · 2 日 · opus · 依赖 DS7、DS8
 
 D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
@@ -193,6 +195,8 @@ D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者
 ### DS15 · 楼梯进剖面 — `todo` · 4–5 日 · opus · 依赖 DS12、DS13
 
 横向棱柱：沿梯宽拉伸的侧面轮廓。踏步高按层高推导，入台账。只支持轴对齐两种情形。T1 明确放宽。
+
+**RM-D286 加（借 `archlang-section` 的画法，不搬代码）：** 按工匠作图：踢面全部等高（层高除以不超过 180 mm 的踢面数，入台账）；每个踏步在平面上是一块面积，剖切线穿过的踏步从底面画到踏面并填充；扇步按实际不等的进深画，底面随之弯曲；剖切面后的楼梯只画朝向观者的边并消隐。验收夹具同 DS13（`haus_winders.arch`），并用该仓库的 `stair_quarter_turn.py` 输出作独立对照（只作说明，不进测试）。
 
 **没有这张卡，剖面穿不过楼梯间，不能宣称完成。**
 
