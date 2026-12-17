@@ -70,7 +70,8 @@ export type ReferenceLookup =
  * comes inside the Elements fence, so it reads as on the page. Names are trimmed and lower-cased;
  * empty names are dropped. Refused as data, never thrown, each with every topic listed: no name, a
  * name that is not a topic (with the nearest spelling), or more than {@link MAX_REFERENCE_TOPICS}
- * names. `whole` is how the caller's host names the whole spec, for the refusal's hint.
+ * distinct names (refused first, so no more than that many are ever spelled or echoed). `whole`
+ * is how the caller's host names the whole spec, for the refusal's hint.
  */
 export function lookupReference(
   spec: string,
@@ -83,6 +84,15 @@ export function lookupReference(
   const names = [...new Set(requested.map((r) => r.trim().toLowerCase()).filter((r) => r !== ""))];
   if (names.length === 0)
     return { ok: false, reason: "empty", topics_available: available, hint: `name at least one topic: ${list}` };
+  // Counted before any name is spelled against the list: a long request costs one pass, and the
+  // `unknown` names a refusal echoes are then at most MAX_REFERENCE_TOPICS.
+  if (names.length > MAX_REFERENCE_TOPICS)
+    return {
+      ok: false,
+      reason: "too_many",
+      topics_available: available,
+      hint: `${names.length} topics named, at most ${MAX_REFERENCE_TOPICS} a call: name fewer of ${list}, or read the whole spec (${whole})`,
+    };
   const unknown: UnknownTopic[] = names
     .filter((n) => !available.includes(n))
     .map((n) => {
@@ -102,13 +112,6 @@ export function lookupReference(
       hint: `not a topic: ${named}; the topics are ${list}`,
     };
   }
-  if (names.length > MAX_REFERENCE_TOPICS)
-    return {
-      ok: false,
-      reason: "too_many",
-      topics_available: available,
-      hint: `${names.length} topics named, at most ${MAX_REFERENCE_TOPICS} a call: name fewer of ${list}, or read the whole spec (${whole})`,
-    };
   const split = splitSpecTopics(spec, table);
   if (split === null)
     return {

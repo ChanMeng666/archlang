@@ -58,10 +58,12 @@ export const withoutRuleKeys = (stdout: string): string => withoutObjectKeys(std
 export const withoutOverprintKeys = (stdout: string): string => withoutObjectKeys(stdout, "overprint");
 
 /**
- * `stdout` without the `"see": [ … ]` list AF43 appends LAST to `validate --json`'s `next` (the spec
- * topics that teach its code), byte for byte: the key, its value and the comma before it. Only a
- * list of strings is removed, and only where `next` carries it; held by `../spec-reference.test.ts`
- * ("validate --json: next.see is the code's topics, last") over the same corpus.
+ * `stdout` without every `"see": [ … ]` member, byte for byte: the key, its multi-line list and
+ * the comma before it, wherever it stands (a `"see": []` written on one line is not matched).
+ * Sound for the digest view because AF43's `withSee` (`src/spec-reference.ts`) is the only writer
+ * of a `see` key in `validate --json`: it appends a non-empty topic list LAST to `next`, so what
+ * is removed is exactly what AF43 added. `../spec-reference.test.ts` ("validate --json: next.see
+ * is the code's topics, last") holds that over the defect corpus.
  */
 export const withoutSeeKeys = (stdout: string): string => withoutObjectKeys(stdout, "see", "[");
 
@@ -87,8 +89,8 @@ function withoutObjectKeys(stdout: string, key: string, open: "{" | "[" = "{"): 
 /**
  * What the digest laws that hash `validate --json` (`keep-byte-identity` K1, `keep-digests` K3)
  * measure: the output without the keys added after their pins (PS7.6's `summary`, PS7.1's
- * `stage`, RM1.6b's `rule`, AL6's `overprint`, AF43's `next.see`), so no pin is re-blessed. `summary` is held by
- * `../lint-summary.test.ts` (the corpus, cut at 200 bytes); `rule`, `overprint` and `stage` in
+ * `stage`, RM1.6b's `rule`, AL6's `overprint`, AF43's `next.see`), so no pin is re-blessed.
+ * `summary` is held by `../lint-summary.test.ts` (the corpus, cut at 200 bytes); `rule`, `overprint` and `stage` in
  * `validate --json` by its corpus test "the lint diagnostics equal lint()'s with their rule and
  * overprint, then a stage", which compares every lint diagnostic with
  * `diagnosticToJson(src, d, { rule: diagnosticRule, overprint: diagnosticOverprint })` and needs a

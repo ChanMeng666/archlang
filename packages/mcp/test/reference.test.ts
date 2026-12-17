@@ -61,6 +61,12 @@ describe("reference tool", () => {
     const out = await call(await connect(), "reference", { topics: [long] });
     expect((out.unknown as Array<{ topic: string }>)[0]!.topic.length).toBeLessThanOrEqual(65);
     expect(JSON.stringify(out).length).toBeLessThan(2_000);
+    // Many names, none a topic: refused on the count before any is spelled or echoed back.
+    const many = Array.from({ length: 10_000 }, (_, i) => `nope${i}`);
+    const refused = await call(await connect(), "reference", { topics: many });
+    expect(refused.reason).toBe("too_many");
+    expect(refused.unknown).toBeUndefined();
+    expect(JSON.stringify(refused).length).toBeLessThan(2_000);
   });
 
   it("lists every topic in its argument's description", async () => {
@@ -85,6 +91,13 @@ describe("archlang://reference/{topic}", () => {
     const text = String((read.contents[0] as { text?: string }).text);
     expect(text).toContain('did you mean "furniture"');
     for (const t of REFERENCE_TOPICS) expect(text).toContain(t);
+  });
+
+  it("decodes a topic's escapes once: %6F reads as o, %256F stays %6F", async () => {
+    const client = await connect();
+    const text = async (uri: string) => String(((await client.readResource({ uri })).contents[0] as { text?: string }).text);
+    expect(await text("archlang://reference/d%6For")).toBe(await text("archlang://reference/door"));
+    expect(await text("archlang://reference/d%256For")).toContain('not a topic: "d%6for"');
   });
 });
 
