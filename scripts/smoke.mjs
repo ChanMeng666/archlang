@@ -4,7 +4,7 @@
  *
  *   node scripts/smoke.mjs --site docs       --base https://archlang.uk
  *   node scripts/smoke.mjs --site playground --base https://playground.archlang.uk
- *   node scripts/smoke.mjs --site mcp        --base https://archlang-mcp.<account>.workers.dev
+ *   node scripts/smoke.mjs --site mcp        --base https://mcp.archlang.uk
  *
  * Why more than `curl -o /dev/null`: a deploy can serve a 200 on `/` while the
  * things machines actually consume are gone — the raw `/<page>.md` copies, `/llms-full.txt`,

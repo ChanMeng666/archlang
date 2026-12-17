@@ -960,11 +960,11 @@ describe("configuration laws", () => {
     expect(w.main).toBe("dist/worker.js");
   });
 
-  it("carries no account id and no route: DNS and the custom domain are the owner's", () => {
+  it("carries no account id or route and disables the alternate workers.dev hostname", () => {
     expect(w.account_id).toBeUndefined();
     expect(w.routes).toBeUndefined();
     expect(w.route).toBeUndefined();
-    expect(w.workers_dev).toBe(true);
+    expect(w.workers_dev).toBe(false);
     expect(w.observability).toEqual({ enabled: false });
   });
 
