@@ -297,3 +297,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D286 | 剖面车道 DS12 → RM6.1b → DS13 → DS15 按 BW 计划 §5 Q4 第 5 条"不提前"，排在 v3 阶段 4 | 剖面车道现在开工，取代"不提前"。 | §6.103 |  |  | [↗](rulings.md#rm-d286) |
 | RM-D287 | RM9.146 屋面窗的实现卡住：语法与 spec 删减已由 RM-D248、RM-D249 批准；#1608 公开说过先由维护者合 sp… | 受托裁定（一次性）：先做维护者 spec PR（RM9.204），一次合入 RM9.140、RM9.144、RM9.146 三份设计的 s… | §6.103 |  |  | [↗](rulings.md#rm-d287) |
 | RM-D288 | 文档站只列已上 npm 的 `archlang-mep`；`gerontec/archlang-section`（剖面）、… | 完整展示所有基于 ArchLang 的外部包与工具（RM9.205）。 | §6.103 |  |  | [↗](rulings.md#rm-d288) |
+| RM-D289 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18… | 保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮 | §6.104 |  |  | [↗](rulings.md#rm-d289) |
+| RM-D290 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有… | 四个工具的每个回答（成功与失败；`internal` 故障与托管服务器自己的拒绝除外，同 `ast`）都改为紧凑 JSON，值与键序不变，… | §6.104 |  |  | [↗](rulings.md#rm-d290) |
