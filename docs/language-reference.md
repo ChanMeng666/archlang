@@ -5363,10 +5363,19 @@ replacement whose `resolve` returns a different shape must provide its own
 
 ### Community packages
 
-The [community package list](../docs-site/extend.md#community-packages) includes `archlang-mep`, an independent package for preliminary electrical and plumbing sheets. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
-Listing is not an endorsement.
-A package must be published on npm. It must use an OSI-approved licence. Any ArchLang imports
-must use the package root or a documented subpath export. Its README must say that the package is independent
-of ArchLang and that ArchLang's maintainers have not reviewed it. For rules or standards, the README
-must also say that the package does not check compliance.
+The [package list](../docs-site/extend.md#community-packages) names the packages and tools built on
+ArchLang that we know of, also as [`community.json`](https://archlang.uk/community.json). Community entries are
+independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an
+endorsement, and none of them is a compliance check.
+
+A community entry is listed in one of two tiers:
+
+- **package**: published on npm under an OSI-approved licence. Any ArchLang imports use the package
+  root or a documented subpath export. Its README says that the package is independent of ArchLang
+  and that ArchLang's maintainers have not reviewed it; for rules or standards, also that it does not
+  check compliance.
+- **tool**: a public source repository under an OSI-approved licence that reads or writes ArchLang
+  plans or their exports, whether or not it is also on npm. The list itself carries the independence
+  and no-compliance marking.
+
 We remove entries that stop meeting these conditions.
