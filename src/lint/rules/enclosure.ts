@@ -576,7 +576,7 @@ export function boundaryNoWallMetered(ctx: LintContext, used: number): Diagnosti
 /** {@link boundaryNoWall}'s pairs, each warning pushed onto `out` as it is found, so a step-limit
  *  crossing (the meter's `StepLimitSignal`, thrown through) leaves every finished pair's. Outside
  *  a meter it charges nothing and compares every pair. `phase.indexing` is true while the wall
- *  index is being built, so a crossing there is told from one while comparing.
+ *  index is built or queried, so a crossing there is told from one while comparing.
  *
  *  @internal Exported for `test/analysis-meter-byte-identity.test.ts`. */
 export function boundaryNoWallPairs(
@@ -613,10 +613,21 @@ export function boundaryNoWallPairs(
         BOUNDARY_PAIR_READS + ringLength(rects[i]!) * ringLength(rects[j]!) * BOUNDARY_EDGE_PAIR_READS,
       );
       if (!near) {
-        // Left set if the build crosses the limit; the caller reads it.
+        // Left set if the build or a query crosses the limit; the caller reads it.
         phase.indexing = true;
-        near = runCandidates(ctx);
+        const built = runCandidates(ctx);
         phase.indexing = false;
+        // Each query of the index is its work too: it charges itself (the cells it walks and the
+        // matches it sorts), and a crossing inside it stays marked.
+        near = {
+          ...built,
+          hits: (run) => {
+            phase.indexing = true;
+            const found = built.hits(run);
+            phase.indexing = false;
+            return found;
+          },
+        };
       }
       // A run along an arc edge's tessellation (card ARC2) is a chord, which no wall backs: the
       // curve is a curved boundary, judged as a circle room's is (not at all), and only the

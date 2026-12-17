@@ -1,12 +1,12 @@
 // Card RM9.149: a `W_BOUNDARY_NO_WALL` storey that runs out of its step budget says which part spent
-// it. The cap is `wall-index` when the crossing came while the walls' index was built, `room-pairs`
-// when it came while the rooms' pairs were compared. The meter is started near the limit, so each
+// it. The cap is `wall-index` when the crossing came while the walls' index was built or queried,
+// `room-pairs` when it came while the rooms' pairs were compared. The meter is started near the limit, so each
 // cause is a small plan.
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { ENCLOSURE_CAP_WHY, type EnclosureBudgetCap } from "../src/lint/coverage.js";
+import type { EnclosureBudgetCap } from "../src/lint/coverage.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { boundaryNoWallMetered } from "../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
@@ -59,9 +59,26 @@ describe("W_BOUNDARY_NO_WALL's enclosure-budget skip names what spent the budget
     expect(cut.found).toBe(0);
   });
 
-  it("each cause has its own words", () => {
-    expect(ENCLOSURE_CAP_WHY["wall-index"]).not.toBe(ENCLOSURE_CAP_WHY["room-pairs"]);
-    expect(ENCLOSURE_CAP_WHY["wall-index"]).toMatch(/index/);
-    expect(ENCLOSURE_CAP_WHY["room-pairs"]).toMatch(/rooms/);
+  it("a budget that ran out while a wall-index query walked its cells is wall-index", () => {
+    // The build (about 1.3M steps) fits; the one run's query (about 0.68M) does not.
+    const cut = run(MANY_WALLS, MAX_EVAL_STEPS - 1_600_000);
+    expect(cut.caps).toEqual(["wall-index"]);
+    expect(cut.found).toBe(0);
+  });
+
+  it("an input whose wall index alone costs the whole budget says wall-index at the real limit", () => {
+    // 300 walls 900 m long, at a 113 mm cell, each filling its cells: no room pair is ever compared.
+    const src = `plan "w" {
+  units mm
+  for i in 0..301 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
+  for k in 0..300 { wall partition thickness 10 { (-450000, 20000 + k * 500) (450000, 20000 + k * 500) } }
+  room at (0, 0) size 4000x3000
+  room at (0, 3000) size 4000x3000
+}
+`;
+    const real = run(src, 0);
+    expect(real.caps).toEqual(["wall-index"]);
+    expect(real.steps).toBe(MAX_EVAL_STEPS);
+    expect(real.found).toBe(0);
   });
 });

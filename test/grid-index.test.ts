@@ -444,7 +444,8 @@ describe("W_BOUNDARY_NO_WALL storey whose queries walk many small cells (RM9.147
     try {
       const { value, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
       expect(value.length).toBeGreaterThan(0);
-      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "room-pairs" }]);
+      // The crossing is inside a run's wall-index query (its cell walk), so the cap is the index's (RM9.149).
+      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "wall-index" }]);
       expect(steps).toBe(MAX_EVAL_STEPS);
     } finally {
       GridIndex.prototype.forEach = forEach;

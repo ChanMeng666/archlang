@@ -86,7 +86,8 @@ export type LintSkipReason =
   /** The storey's walls enclose more regions, or more nested or crowded ones, than the face
    *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
    *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
-   *  `room-pairs`). */
+   *  `room-pairs`), or its walls, openings and furniture cost that budget to index and query
+   *  (cap `wall-index`). */
   | "enclosure-budget"
   /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
   | "open-exterior-run"
@@ -221,9 +222,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
 /**
  * Which of the enclosure rules' counted caps refused a storey, for an `enclosure-budget` skip
  * (`src/analyze/wall-faces.ts`; `room-pairs`: `W_BOUNDARY_NO_WALL`'s step budget, the pairs of
- * rooms it had not compared when it ran out; `wall-index`: the same budget, spent before the first pair
- * was compared, on building the index of the walls, openings and furniture the pairs are read
- * against). One reason id, with the cap as a typed detail, so
+ * rooms it had not compared when it ran out; `wall-index`: the same budget, ran out while the index of
+ * the walls, openings and furniture the pairs are read against was built or queried). One reason id, with the cap as a typed detail, so
  * the words name the cap that tripped and no new id appears in any text.
  */
 export type EnclosureBudgetCap =
