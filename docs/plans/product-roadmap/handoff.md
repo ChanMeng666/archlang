@@ -17,7 +17,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | 云 M 取 [RM9.203](cards.md#rm9-203)（#1718 已合并）；云 D 空闲（RM9.191、AF46、AF45、AF44 已合并，AF44 第 3 步按受托的 RM-D290）。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | 云 M 取 [RM9.203](cards.md#rm9-203)（#1718 已合并）；云 D 取 [AF47](cards.md#af47) → [AF48](cards.md#af48)（[宿主用例](design/agent-design.md#editor-host)，AF44 第 3 步按 RM-D290）。其余按依赖取：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
@@ -38,7 +38,7 @@
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。[RM9.49](cards.md#rm9-49) 可直接复用 RM9.46 的结构化面积，不等 AF25 或 RM2.2；RM9.49a 需读者误判的证据；反例归 RM2.2。
 - **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`，等 PS4.10；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。核对所选版本与原约定，不能只看当前图是否通过检查。
-- **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · 相邻库 `archlang-lab/index.json` 搜 `agent-design`。产品测试自带夹具。
+- **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · 相邻库 `archlang-lab/index.json` 搜 `agent-design`、`webwriter`。产品测试自带夹具。
 - 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。
 
 **常设做法：**
