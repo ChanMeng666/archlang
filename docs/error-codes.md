@@ -5365,9 +5365,9 @@ route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 
 *warning* — A disallowed config value was stripped.
 
-**Cause.** A theme/style value contained markup or a `data:` URL and was blanked for safety.
+**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.
 
-**Fix.** Use a plain colour/string value (no `<`, `>`, or `url(data:…)`).
+**Fix.** Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).
 
 ```arch static
 theme { wall: "<script>" }   # warning: stripped

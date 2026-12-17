@@ -163,8 +163,9 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
   fails "Guard the release" and publishes nothing: wait for the CI run, then
   `gh run rerun <id> --failed`. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
-  (a warning, an error after 6 hours); the tag's `redeploy` job dispatches `deploy.yml` once the core
-  is on npm (by hand: `gh workflow run deploy.yml --ref main`). When that Deploy run has finished
+  (a warning, an error after 6 hours); the tag's `redeploy` job requests a trusted-main deploy once
+  the core is on npm. By hand, run
+  `gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main`. When that Deploy run has finished
   (before it, the live page proves nothing):
 
   ```bash

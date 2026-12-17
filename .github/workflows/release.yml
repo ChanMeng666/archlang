@@ -46,6 +46,11 @@
 #   minted before that wait, which took 6m27s and allows up to 10 min, and outlived the registry
 #   JWT (< ~6.5 min); all six attempts got 401).
 #
+# RELEASE AUTHORIZATION
+#   Repository policy makes tags and production publication owner-only. Every job below that can
+#   mint an OIDC token or write a GitHub Release enforces that policy before a runner starts. Keep
+#   those permissions job-local so a new, ungated job cannot inherit production authority.
+#
 # House style mirrors ci.yml / deploy.yml (actions/checkout@v7.0.1, actions/setup-node@v7.0.0).
 
 name: Release (npm + MCP registry via OIDC)
@@ -55,13 +60,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
-  contents: write # create the GitHub Release for the pushed v* tag (read is not enough)
-
 jobs:
   publish:
     name: Publish (npm + MCP registry)
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
@@ -335,6 +337,7 @@ jobs:
   publish-arch-plan:
     name: Publish arch-plan (npm)
     needs: publish
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing
@@ -392,6 +395,7 @@ jobs:
   publish-archlang-3d:
     name: Publish archlang-3d (npm)
     needs: publish
+    if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC token exchange for npm trusted publishing
@@ -512,21 +516,26 @@ jobs:
   # failure in a later package (the MCP registry, the 3D package) does not keep the docs on the old
   # version; and it runs on a manual dispatch too, the documented recovery for a failed release.
   # It deploys `main`'s tip only when that commit's push run of CI is green, the gate a push deploy
-  # has, and passes that SHA so the deploy builds exactly it; otherwise the tip's own deploy follows
-  # when its CI goes green. A dispatch by GITHUB_TOKEN still starts a run (workflow_dispatch is
-  # exempt from the no-recursion rule). It also re-deploys the playground and the MCP Worker
-  # (idempotent).
+  # has, and requests a default-branch deploy; otherwise the tip's own deploy follows when its CI
+  # goes green. The repository dispatch carries no ref or SHA; deploy.yml resolves and revalidates
+  # GitHub's default-branch event SHA before checkout. A dispatch by GITHUB_TOKEN still starts a run
+  # (repository_dispatch is exempt from the no-recursion rule). It also re-deploys the playground
+  # and the MCP Worker (idempotent).
   # ---------------------------------------------------------------------------
   redeploy:
     name: Deploy the sites at the published version
     needs: publish
-    if: ${{ always() && needs.publish.result != 'cancelled' }}
+    # `always()` keeps the redeploy after a failed later package; the owner check keeps it from
+    # running when `publish` was skipped because someone else started the release.
+    if: ${{ always() && needs.publish.result != 'cancelled' && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
-      actions: write # dispatch deploy.yml
-      contents: read
+      actions: read # confirm main's current tip has successful push CI before requesting a deploy
+      contents: write # send deploy-main repository_dispatch; deploy.yml independently authorizes main + CI
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token goes to `gh` via GH_TOKEN only, never into .git/config
 
       - name: Wait for the core on npm, then dispatch deploy.yml on main when main's CI is green
         env:
@@ -547,8 +556,8 @@ jobs:
           tip=$(gh api "repos/$REPO/commits/main" --jq .sha)
           ci=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event push --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
           if [ "$ci" = "success" ]; then
-            gh workflow run deploy.yml -R "$REPO" --ref main -f sha="$tip"
-            echo "::notice::dispatched deploy.yml for main at $tip."
+            gh api --method POST "repos/$REPO/dispatches" -f event_type=deploy-main
+            echo "::notice::requested an authorized deploy of main (currently $tip)."
           else
             echo "::notice::main's tip $tip has no green push run of CI yet (${ci:-none}); its own deploy follows if it goes green, else the next green push deploys."
           fi
