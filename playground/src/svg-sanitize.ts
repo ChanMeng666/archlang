@@ -92,15 +92,14 @@ const stripCssComments = (value: string): string => {
   }
 };
 
-/** Drop whitespace and control characters (U+0000–U+0020, U+007F), which CSS can put inside `url (`. */
-const stripControls = (value: string): string => {
-  let out = "";
-  for (const ch of value) {
-    const code = ch.charCodeAt(0);
-    if (code > 0x20 && code !== 0x7f) out += ch;
-  }
-  return out;
-};
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point
+const CONTROLS = /[\u0000-\u0020\u007f]/g;
+/**
+ * Drop whitespace and control characters (U+0000–U+0020, U+007F), which CSS can put inside `url (`.
+ * One regex pass by UTF-16 unit (no surrogate is in the range, so no pair is split), not a string
+ * built a character at a time: the fast path reads a whole drawing twice on every swap (card RM9.198).
+ */
+const stripControls = (value: string): string => value.replace(CONTROLS, "");
 
 /** Undo CSS escapes and drop whitespace and control characters, optionally comments first. */
 const normalizeCss = (value: string, dropComments: boolean): string =>

@@ -124,6 +124,20 @@ describe("sanitizeSvg removes what could run", () => {
     expect(isPlainSvg(`<svg ${NS}><rect fill="url(#poche)" mask="url(#1plan-knockout-0)"/></svg>`)).toBe(true);
   });
 
+  it("sees a URL through whitespace and control characters, and an astral character beside it hides nothing", () => {
+    for (const gap of [" ", "\t", "\n", "\f", "\r", "\u0000", "\u0001", "\u001f", "\u007f", " \t\u0000\u007f"]) {
+      expect(isPlainSvg(`<svg ${NS}><rect fill="url${gap}(https://attacker.example/x)"/></svg>`), JSON.stringify(gap)).toBe(
+        false,
+      );
+      expect(isPlainSvg(`<svg ${NS}><rect fill="u${gap}rl(//attacker.example/x)"/></svg>`), JSON.stringify(gap)).toBe(
+        false,
+      );
+    }
+    expect(isPlainSvg(`<svg ${NS}><rect fill="url\u{1F3E0}(x)"/></svg>`)).toBe(true);
+    expect(isPlainSvg(`<svg ${NS}><rect fill="\u{1F3E0}url\t(x)"/></svg>`)).toBe(false);
+    expect(isPlainSvg(`<svg ${NS}><text>\u{1F3E0} Lounge \u00A0 2</text></svg>`)).toBe(true);
+  });
+
   it("drops a URL hidden behind comment markers in CSS strings, and an image-set() style", () => {
     const out = clean(
       `<svg ${NS}><rect id="a" style="--a:'/*';fill:url(https://attacker.example/x);--b:'*/'"/>` +
