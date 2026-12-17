@@ -2,8 +2,9 @@
 // (docs/adr/0026-hosted-mcp-worker.md). The docs Worker has no script; the playground's runs only
 // for its short-link paths (ADR 0034). Nothing here touches either.
 //
-// No `routes` and no `account_id` on purpose: the owner attaches `mcp.archlang.uk` by hand once
-// the workers.dev measurement is in, and CI supplies the account through CLOUDFLARE_ACCOUNT_ID.
+// No `routes` and no `account_id` on purpose: the owner attached `mcp.archlang.uk` in the dashboard.
+// workers.dev stays disabled so that custom domain is the only public hostname; CI supplies the
+// account through CLOUDFLARE_ACCOUNT_ID.
 {
   "name": "archlang-mcp",
   // Bundled by scripts/build.mjs (the core, the MCP SDK, the viewer and the six resources in
@@ -18,7 +19,7 @@
   "compatibility_date": "2026-07-06",
   // `link` mints share URLs with the same zlib encoder `archlang link` uses (node:zlib).
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   // One data point per MCP call: the method and the tool name, nothing else (src/app.ts).
   "analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "archlang_mcp" }],

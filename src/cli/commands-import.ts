@@ -67,7 +67,7 @@ export function cmdImport(args: Args, io: CliIo): number {
   let written: string | undefined;
   if (result.source !== undefined && target !== undefined && target !== "-") {
     try {
-      writeOutput(target, result.source);
+      writeOutput(target, result.source, args.o);
       written = target;
     } catch (e) {
       return ioError(io, (e as Error).message, args.json);

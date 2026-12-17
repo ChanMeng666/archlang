@@ -6,7 +6,7 @@
  * behavior unchanged).
  */
 
-import { writeFileSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
@@ -32,11 +32,11 @@ import {
   EXIT,
   asciiCharset,
   baseDirOf,
-  ensureOutputDir,
   hasErrors,
   makeNodeWorld,
   nodeIo,
   readInput,
+  writeOutput,
 } from "./io.js";
 
 /** Pick the package manager from the environment (lockfiles / npm_config_user_agent). */
@@ -509,11 +509,9 @@ export async function compileToFile(
   if (r.error || r.bytes === undefined) {
     return { input, ok: false, format, error: r.error, errorCode: r.errorCode, diagnostics: r.diagnostics, source };
   }
-  // Only now, so a plan that does not compile leaves no empty directory behind.
-  const error = ensureOutputDir(targetPath);
-  if (error !== undefined) return { input, ok: false, format, error, diagnostics: r.diagnostics, source };
   try {
-    writeFileSync(resolvePath(targetPath), r.bytes);
+    // Only now, so a plan that does not compile leaves no empty directory behind.
+    writeOutput(targetPath, r.bytes);
   } catch (e) {
     return { input, ok: false, format, error: (e as Error).message, diagnostics: r.diagnostics, source };
   }

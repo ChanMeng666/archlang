@@ -630,25 +630,6 @@ comment on one named room's net area and a read-only check that prints the recor
 
 - CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
 
-## Found by Codex Security (2026-12-16)
-
-### CS.1 · Merge the Codex Security draft PRs — `done` by #1695
-
-OpenAI's Codex Security scan opened eight drafts on `codex-security/arp_*` branches. On
-2026-12-17 each was reworked, gated with `check:quick` and green in CI; #1670 was closed as
-superseded by #1671. Each then had a fresh-context review; it fixed #1671's docs (they claimed
-required reviewers and an Environment secret that do not exist) and #1678's sanitiser (a `/*`
-inside a CSS string hid a real `url(`, and `image-set()` fetches with no `url(`), plus doc nits on
-#1680 and #1681. They landed by merge train: #1671 (#1698), #1672 with #1673 (#1699), #1681
-(#1700), #1680 (#1701), #1678 (#1702), #1679 (#1703). The first deploy after #1699 started its
-`production` jobs at once and succeeded. After #1701, `scripts/smoke.mjs --site mcp --base
-https://mcp.archlang.uk` passed 4/4 and the `workers.dev` hostname answers 404. What stays true
-is recorded where it is read: the Environments and the repository-level secrets in
-`docs/hosting-and-domains.md` § Deploy pipeline, #1679's output-symlink rule and its stream
-exception in `.claude/rules/cli.md`, the user-facing changes in `CHANGELOG.md` § Security.
-
----
-
 ## Found in cloud lane A (2026-12-11)
 
 ### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`

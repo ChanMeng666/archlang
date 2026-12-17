@@ -29,8 +29,8 @@ justification, and it keeps the rule intact for the two sites.
 job. It is the only scripted Worker in the repository; `archlang-docs` and `archlang-playground`
 keep no `main`.**
 
-- **Where:** `packages/mcp-worker/wrangler.jsonc`, `workers_dev: true`, no `routes` and no
-  `account_id`. The owner attaches `mcp.archlang.uk` by hand once the measurement below is in.
+- **Where:** `packages/mcp-worker/wrangler.jsonc`, `workers_dev: false`, no `routes` and no
+  `account_id`. The owner-attached `mcp.archlang.uk` custom domain is the only public hostname.
 - **What it serves:**
   - `POST /mcp` — Streamable HTTP, **stateless**: no sign-in, no session id, a fresh `McpServer`
     per request, one JSON reply per POST. `GET` and `DELETE` answer 405, because there is no
@@ -48,8 +48,8 @@ keep no `main`.**
     new spend bound.
 - **How it is deployed:** `deploy.yml` job `deploy-mcp`, separate from the site matrix so the site
   job is byte-identical. It runs on a push to `main` only when something the Worker bundles changed
-  (its package, the MCP tool set, the core, the served resources), or on a manual run, and
-  smoke-checks the workers.dev URL `wrangler deploy` prints (`scripts/smoke.mjs --site mcp`).
+  (its package, the MCP tool set, the core, the served resources), or on a requested redeploy
+  (the `deploy-main` repository dispatch), and smoke-checks `https://mcp.archlang.uk` (`scripts/smoke.mjs --site mcp`).
 
 ### The transport: the SDK's own Web-standard transport
 
@@ -247,21 +247,19 @@ milliseconds a month, for a $5 monthly minimum; the slowest 60 KB
 case measured here (`finish`, about 2.1 s) sits more than 10× inside the default. That headroom is
 what the interim 64 KiB cap is chosen against.
 
-### The measurement plan, on Cloudflare
+### Measuring on Cloudflare
 
-1. Upgrade the account to Workers Paid (the `limits` setting needs it; see "The spend bound").
-2. Merge, so `deploy-mcp` deploys to workers.dev (or run the workflow by hand).
-3. Run `node packages/mcp-worker/scripts/measure-cpu.mjs --base https://archlang-mcp.<subdomain>.workers.dev`
-   (`MEASURE_CPU` is not set in production, so the script falls back to client wall time; the
-   number that matters is the dashboard's **CPU time** percentiles for the Worker over the run).
-4. Set the byte cap from the measured ms-per-KB of the slowest tool, and `cpu_ms` from the measured
-   p99, before attaching the custom domain.
+`wrangler.jsonc` sets `workers_dev: false`, so the Worker answers only on `mcp.archlang.uk`. A
+`*.workers.dev` hostname does not pass through the `archlang.uk` zone, so it would skip the
+zone's WAF rules; turning it off closes that bypass. A CPU measurement therefore
+runs against the custom domain, as any caller does:
+`node packages/mcp-worker/scripts/measure-cpu.mjs --base https://mcp.archlang.uk`. (`MEASURE_CPU`
+is not set in production, so the script falls back to client wall time; the number that matters
+is the dashboard's **CPU time** percentiles for the Worker over the run.) Set the byte cap from
+the measured ms-per-KB of the slowest tool, and `cpu_ms` from the measured p99.
 
-The Cache API's effect on `*.workers.dev` is not verified here (Cloudflare documents cache
-behaviour for custom domains), so a workers.dev run may see every `/svg/` request as a miss. That
-only makes the measurement an upper bound. The one `CF-Cache-Status: HIT` observed so far came
-from `wrangler dev`'s local cache simulation, not from Cloudflare; the unit tests exercise the
-version-keyed cache with an in-memory stand-in.
+The one `CF-Cache-Status: HIT` observed so far came from `wrangler dev`'s local cache simulation,
+not from Cloudflare; the unit tests exercise the version-keyed cache with an in-memory stand-in.
 
 ## Privacy and telemetry
 
@@ -316,8 +314,8 @@ version-keyed cache with an in-memory stand-in.
   yet observed.
 - **Connector traffic:** before a connector listing or the open proof below, look at the `refused`
   data points; if connector users share an address and meet the guard, raise it or re-key it.
-- **Domain:** attach `mcp.archlang.uk` to `archlang-mcp` (a `routes` entry with
-  `custom_domain: true`, or the dashboard) — DNS and certificate changes are owner-only.
+- **Domain (done):** keep `mcp.archlang.uk` attached to `archlang-mcp` in the dashboard and keep
+  `workers_dev: false` — DNS and certificate changes are owner-only.
 - **Analytics:** query the `archlang_mcp` dataset (SQL API: `SELECT blob1 AS method, blob2 AS tool,
   count() FROM archlang_mcp GROUP BY method, tool`); refusals are `method = 'refused'`, with the
   reason in `tool`.
@@ -329,7 +327,9 @@ version-keyed cache with an in-memory stand-in.
 
 - **Deploy and domain.** `deploy.yml`'s `deploy-mcp` job deploys `archlang-mcp` on every `main`
   push. The custom domain `https://mcp.archlang.uk` (Production, zone `archlang.uk`) is attached in
-  the dashboard; `https://archlang-mcp.chanmeng-dev.workers.dev` also answers.
+  the dashboard and is smoke-checked after deployment. `workers_dev: false` disables the former
+  `https://archlang-mcp.chanmeng-dev.workers.dev` route, so callers cannot bypass the zone WAF by
+  changing hostnames.
 - **The Worker's rate-limit bindings are best-effort.** Measured from one address: 700 POSTs in
   60 s, 800 in 69 s and 1500 in 100 s to `/mcp` all returned 200, because a Cloudflare rate-limit
   binding counts per server, not globally (`RATE_MCP` 600/60 s and `RATE_SVG` 3000/60 s above).
