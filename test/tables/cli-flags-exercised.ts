@@ -211,6 +211,7 @@ export const EXERCISED: Record<string, string> = {
   "spec --json": "test/cli-flag-matrix.test.ts",
   "context --level": "test/context-starter.test.ts",
   "context --section": "test/cli-context.test.ts",
+  "context --for": "test/spec-reference.test.ts",
   "context --json": "test/cli-context.test.ts",
   "new --out": "test/cli-flag-matrix.test.ts",
   "new --force": "test/cli-flag-matrix.test.ts",

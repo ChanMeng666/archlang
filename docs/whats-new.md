@@ -695,7 +695,7 @@ The playground, the MCP servers and the `<arch-plan>` element read no files, so 
 
 ## Impact on a broken plan
 
-`archlang impact` exits 2 on a plan that does not parse, with `{ ok: false, diagnostics }` under `--json`; it used to exit 0. A script that runs `impact` and reads exit 0 as "nothing broke" now sees the parse failure. `fmt`, `repair`, `reroll`, `suggest`, `complete` and `link` still exit 0 on such a plan, as [the CLI reference](cli-reference.md) says.
+`archlang impact` exits 2 on a plan that does not parse, with `{ ok: false, diagnostics }` under `--json`; it used to exit 0. A script that runs `impact` and reads exit 0 as "nothing broke" now sees the parse failure. `fmt` and `reroll` (since RM9.179) exit 2 too; `repair`, `suggest`, `complete` and `link` still exit 0 on such a plan, as [the CLI reference](cli-reference.md) says.
 
 ```bash
 archlang impact plan.arch --set W=4500 --json   # exit 2 when plan.arch does not parse

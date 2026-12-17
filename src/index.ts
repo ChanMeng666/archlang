@@ -524,6 +524,16 @@ export type {
 // compile warnings, validity, drafting, intent, profile, taste, info. Pure; reads results only.
 export { nextDiagnostic, NEXT_TIERS } from "./next.js";
 export type { NextInput, NextItem, NextTier } from "./next.js";
+// The language reference by topic (AF43): one slice of `spec.llm.md` (a section, or an Elements line)
+// per topic, cut from the spec text the caller passes; and the topics `next.see` names for a code.
+export {
+  lookupReference,
+  MAX_REFERENCE_TOPICS,
+  REFERENCE_TOPICS,
+  topicsForCode,
+  withSee,
+} from "./spec-reference.js";
+export type { ReferenceLookup, SpecTopic, UnknownTopic } from "./spec-reference.js";
 // Explicit opt-in source-to-source corrector (ADR 0006): never part of compile().
 export { repair } from "./repair.js";
 export type { RepairResult, RepairChange, RepairNote } from "./repair.js";

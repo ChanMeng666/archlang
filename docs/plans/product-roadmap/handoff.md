@@ -17,11 +17,11 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | 云 D 取 [RM9.191](cards.md#rm9-191) → AF46（所有者要本地与云端同时开发；不碰 AF43 独占的 `packages/mcp*/`）；云 M 等 AF43 合并（RM-D259），再取 AF45 → AF44 第 1、2 步。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | 云 D 取 [RM9.191](cards.md#rm9-191) → AF46（所有者要本地与云端同时开发；不碰 AF43 独占的 `packages/mcp*/`）；云 M 取 AF45 → AF44 第 1、2 步（AF43 已合并，#1706）。余下都在等依赖：AF32 等 AF29（本地核心）→ AF33 → AF34（另等 AF18），EMB.3 等外部触发（RM-D201，新建仓库、发新包前问所有者）；依赖满足再开 thread | `editors/vscode/README.md`、`skills/`、公开文档、`playground/`、`packages/web-component/`；`.github/workflows/`、`spec.llm.md`、`packages/mcp*/` | low 绿即合；medium 先评审，按 `cloud.md` 用 REST 合；high 交本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心车道（按序）：** 上一轮已收口（RM-D271）：RM9.147、152、154、156、157、161、162、167、168、177、178 与 AF25（#1615）已合并；RM9.159 余半见卡。下一阶段：AF43（RM-D259）与 RM9.176（RM-D262，单独列车）并行（协调者排序） → RM9.148–151、153、155、158、173–175 与新卡 RM9.179–190 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心车道（按序）：** 上一轮（12-17 第二轮，RM-D280–RM-D283）：AF43（第 4 步按 RM-D280 等插件审核）、RM9.148、149、150、158、179、187 已合并；RM9.155 由 #1638 已做；RM9.176 暂停（RM-D283）。下一阶段：RM9.176 重做（单独列车）与 RM9.195 并行 → RM9.151、153、173–175、180–186、188–190、194、196–198 按依赖 → RM9.76、RM9.77、RM9.146（RM-D263；spec 余量不够先问）→ RM9.159（余半；stdio 源码上限归所有者）、RM9.169–172 按依赖；然后 [AF27](cards.md#af27) → AF28 → AF29 → AF30 → AF31 → RM9.135–RM9.139、RM9.141（RM9.136 (2)、RM9.138 (1) 归所有者）；RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** 空闲；EMB.8、EMB.10–13 与 RM9.163–166 按依赖开；合并即部署托管 worker。
 

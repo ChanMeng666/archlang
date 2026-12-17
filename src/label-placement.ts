@@ -408,7 +408,8 @@ export function primBBox(prim: ScenePrim): BBox | null {
  *
  * `pay`, when given, is told the reads each step costs before it is taken (card RM9.152): a box pushed,
  * each grid cell a box fills ({@link CELL_FILL_READS}), each cell a query walks
- * ({@link CELL_WALK_READS}, as `costedOverlapIndex` pays one), each bucket's entries before they are
+ * ({@link CELL_WALK_READS}, as `costedOverlapIndex` pays one off the fallback; on the fallback, what the
+ * unpriced index reports), each bucket's entries before they are
  * visited, and each term summed and the sort of the hits ({@link SUM_TERM_READS}). A `pay` that throws
  * stops the work there, before anything unpaid is read or allocated. Without it nothing is counted.
  *

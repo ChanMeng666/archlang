@@ -1336,7 +1336,7 @@ never guessed, with the reason in `withheld` and what it rests on in `withheld_b
 |-----|-------|-------|
 | `coverage` | the room is not measured, or some of its floor has no lining over it (where `headroom` prints `uncovered_m2`) | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
-| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing | their ids |
+| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing. An object stands on floor when what it covers of it, summed over its pieces, is 0.005 m² or more, the line `headroom` prints `uncovered_m2` by; on less it deducts nothing | their ids |
 
 `totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
 total a missing room would change is absent (the band totals when a room has no bands, the counted
@@ -1520,9 +1520,12 @@ The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it; two rooms that are each kitchen, dining or living are an
 open-plan pair and are exempt. The pairs are compared in source order under a count of the
-storey's own (the evaluator's 5,000,000 steps); past it, which only hundreds of rooms that overlap
-one another reach, the warnings already found stand and the pairs left are not judged: the
-coverage report records `enclosure-budget` with the cap `room-pairs`. The count is per storey, so
+storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
+one another reach, or a storey whose walls, openings and furniture cost that much to index, the
+warnings already found stand and the pairs left are not judged: the coverage report records
+`enclosure-budget` with the cap `room-pairs` when the count ran out comparing the pairs, and
+`wall-index` when it ran out building the index of the walls, openings and furniture those
+comparisons read, or when building and querying that index had spent more than half of the count. The count is per storey, so
 a plan's total grows with its storeys: ten storeys of 600 overlapping rooms each spend ten
 budgets, about 10 s of `lint()`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void` or a stair

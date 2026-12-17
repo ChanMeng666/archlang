@@ -1401,7 +1401,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af43"></a>
 
-### AF43 · 按主题查阅语言参考（AF18 的先行切片） — `todo`（RM-D259：先于 AF18，核心车道合 #1615 之后） · 1.5 日 · opus · 依赖无
+### AF43 · 按主题查阅语言参考（AF18 的先行切片） — `done`（#1697，列车 #1706；设计稿第 4 步技能那句按 RM-D280 等插件审核结束；AF22 口径的成本对照未做，归 RM9.194） · 1.5 日 · opus · 依赖无
 
 **内容**　设计稿见 [design/reference-on-demand.md](design/reference-on-demand.md)。`gen:spec` 同时产出主题表；CLI `context --for <topics>`、MCP `reference` 工具与 `archlang://reference/{topic}` 按主题给规格书切片。MCP 说明与技能第 1 步改为入门版优先、按需取主题，完整规格书留作回退。`validate` 的 `next` 按错误目录的元素映射加 `see`。
 
@@ -2977,17 +2977,17 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心（第 1 位）。类别：核心计量。观察：遍历每个格子只计 1 次读取，约少计 20 倍；319 字节的方案每层要 8.5 s。要做：按 `rangeCells × 约 16` 计，与建索引一致。证明：该方案在步数上限内返回；语料 `describe()`/`lint()`/SVG 摘要不动。
 
 <a id="rm9-148"></a>
-### RM9.148 · 回退路径的列、行键排序未计步 — `todo` · 0.5 日 · opus · 依赖RM9.147
+### RM9.148 · 回退路径的列、行键排序未计步 — `done`（#1705，列车 #1708；余项并入 RM9.183） · 0.5 日 · opus · 依赖RM9.147
 
 车道：本地核心。类别：核心计量。观察：回退路径对列键、行键排序（c·log c）不付步数。要做：排序前按 c·log c 计步；另（RM9.147 评审）回退路径 `populated` 对每列的键复制加排序约少计 10 倍，一并按实测计。证明：构造输入在步数上限内返回。
 
 <a id="rm9-149"></a>
-### RM9.149 · `room-pairs` 的跳过措辞把预算耗在墙索引上算成房间的错 — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.149 · `room-pairs` 的跳过措辞把预算耗在墙索引上算成房间的错 — `done`（#1704，列车 #1710） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心。类别：核心计量。观察：墙索引已花光预算时，跳过原因仍写成房间的问题。要做：另设一个原因词，或改措辞。证明：两种原因的构造输入各得其词。
 
 <a id="rm9-150"></a>
-### RM9.150 · 前缀与截断测试抓不到"计在工作之后"的计步 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.150 · 前缀与截断测试抓不到"计在工作之后"的计步 — `done`（#1712，列车 #1715；查到的晚计步并入 RM9.184） · 0.5 日 · opus · 依赖无
 
 车道：本地核心。类别：核心计量。观察：前缀/截断测试只证明工作被计了，不证明先计后做。要做：加一个植入顺序的测试，故意把计步放在工作之后必须失败。证明：该测试对错误顺序红、对现状绿。
 
@@ -3012,7 +3012,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心（第 3 位）。类别：核心计量。裁定：RM-D256（作废 RM-D255 的只降选项）。观察（#1615 接手时走 MCP 工具路径实测，同一台机器）：riverside-house 用约 2,400 万步、0.94 s（约 40 ns/步）；300 个重叠圆 12.5 s、3,000 个矩形 7.5 s、2,000 个带标签小房间 4.4 s，都在 4,000 万步内跑完（圆约 300 ns/步）；#1643 在 Node 里直接调 `reroll()` 量得 3,000 个矩形 9.6 s。托管 `cpu_ms` 5000。所有者 2026-12-15 定 AF25：不加 MCP 上限、不做仅 stdio，所以界限只能来自核心。要做：把圆、弧与其余偏低的计费按实测调高，使 `MAX_REROLL_PROOF_STEPS` 用满时各形状都在约 4 s 内；不给 MCP 另设上限。核心上限的步数预算不在 RM-D83（只管三项体积预算）之内：降到约 2,400 万步以下会删掉 riverside-house 的建议、动 68 行 reroll 律，须所有者另定，不许重签金样。证明：走工具路径实测上述四种形状、RM9.147 的格子遍历形状（319 字节，每层 8.5 s）与语料最大值，都在约 4 s 内；riverside-house 仍 `complete`、建议不变；语料摘要不动。此项与 RM9.152 完成后合 #1615。
 
 <a id="rm9-155"></a>
-### RM9.155 · 无障碍图注里的房间邻接不计步 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.155 · 无障碍图注里的房间邻接不计步 — `done`（#1638 已做：图注与 `describe()` 同走 `meteredAdjacency`；图注不读邻接却付步数，归 RM9.195） · 0.5 日 · opus · 依赖无
 
 车道：本地核心。类别：核心计量。观察：可访问图注运行房间邻接而不计步。要做：计入步数预算，与 `describe` 的邻接计量（#1638）一致。证明：构造输入在界内返回，语料摘要不动。
 
@@ -3027,7 +3027,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：CLI。观察：核心 `reroll` 已带预算（#1636），CLI 没报是否跑完。要做：输出 `complete`，与核心 `reroll` 的返回一致。证明：触顶的输入得 `complete: false`。
 
 <a id="rm9-158"></a>
-### RM9.158 · #1624 的余项：N1、N3 — `todo` · 0.5 日 · opus · 依赖无
+### RM9.158 · #1624 的余项：N1、N3 — `done`（#1709，列车 #1715；N3 取 0.005 m²、按物件各片求和；余项 RM9.196） · 0.5 日 · opus · 依赖无
 
 车道：本地核心。类别：核心计量。观察：(N1) `storeyOf` 为 `piecesOf` 与洞部分的分配不计步；(N3) 同一处有两个不同的阈值。要做：先计后分配；统一阈值并写明取哪个。证明：语料摘要不动。
 
@@ -3117,9 +3117,11 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：绘图。观察：表的坐标越过范围时不印也不报。要做：按 `E_OUT_OF_RANGE` 的规矩报告。证明：构造输入得到诊断。
 
 <a id="rm9-176"></a>
-### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `todo` · M · opus · 依赖无
+### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `parked`（RM-D283 暂停；#1694 草稿，vitest 3 下 CI 红，见卡末） · M · opus · 依赖无
 
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
+
+**2026-12-17 一轮（RM-D281–RM-D283）：** #1694（草稿）把 vitest 2.1.9 升到 3.2.7、vite 6.4.6，`publish-tools` 的 minimatch 用 11 覆盖，并改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较以对齐 vitest 3（RM-D281）。CI 红，暂停（RM-D283）：vitest 3 让跑过 5 s 的同步测试失败（42 个，要逐个给超时，不许抬全局 `testTimeout`）；Linux 上从 `/tmp` 导入模块失败（`test/helpers/tmp.ts:49`）。另：垫片的 Error 规则缺测试，符号键、自引用 `cause` 未处理；仍开 8 条告警（#6–#9、#15、#16、#18、#20）。保留 Node 18（RM-D282）；去掉 Node 18 或上 vitest 4 归所有者。重做时按 7 天冷却重取版本，单独一趟列车。
 
 <a id="rm9-177"></a>
 ### RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） — `done`（#1683） · 0.5 日 · sonnet · 依赖无
@@ -3132,7 +3134,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心计量。观察（#1663 评审）：RM9.152 只给 `lint` 与 `reroll` 的标签挪位设了上限，`compile()` 仍无界：2,000 个带标签房间要约 5 s，让 `reroll` 的基线也要 7.6 s。要做：`compile()` 与 `lint()` 用同一个上限（RM-D264），`compile()` 超限后其余标签留在默认位置并给 `W_LABEL_LIMIT` 提示，不拒绝。证明：该输入约 2 s 内返回、恰一条提示；未超限的语料 SVG、`describe()`、`lint()` 摘要逐字节不变。已知：六层各塞满的方案 `compile` 仍约 8 s，其中约 6 s 是上限（RM-D264）之内的标签挪位（#1666 实测：运行总量 742,112,000 时 8.2 s，147,002,000 时 2.1 s）；只有 `lint` 13 s、`reroll` 25 s 的余量归 RM9.151。
 
 <a id="rm9-179"></a>
-### RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` — `done`（#1711，列车 #1713；不加 `error_kind`，同 `fmt`；余项 RM9.197） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心。类别：CLI。观察：MCP `reroll` 对带错误的方案答 `ok:false`、`error_kind` "source"（RM-D270 批准的例外），CLI 同一输入答 `ok:true` 与 `[]`，像"没有可压缩的重复"。要做：CLI 对齐，改 JSON 信封的约定，先查有没有依赖旧形状的调用方，`docs/cli-reference.md` 与清单随之重生成。证明：带错误的方案在 CLI 与 MCP 得同一结论；无错误的方案逐字节不变。
 
@@ -3156,10 +3158,14 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 车道：本地核心。类别：核心计量。观察：单轴反向的查询会走未付费的列（现不可达）；`joinery.ts:403` 的 `rangeCells` 每格只计一次；建索引对长而一行的盒子少计（每桶 261–880 ns，假定 160）。要做：三处按实测计，先计后做。证明：构造输入在界内返回；索引相关摘要不动。
 
+RM9.148 评审另记：榫接 `splitAll` 的回退不计价（3.9 KB 的输入跑 5.6 s，无上限；可让键保持有序再二分，或按切分单位计价，抬上限归所有者）；回退最多可比格走贵约 9 倍；`src/geometry/grid-index.ts` 文档两处小项（N1、N2）。
+
 <a id="rm9-184"></a>
 ### RM9.184 · 未付费的前置工作与偏慢的标签锚点（RM9.152 评审） — `todo` · 1 日 · opus · 依赖RM9.152
 
 车道：本地核心。类别：核心计量。观察：`strokeLines`、`wallBands`、`meanExtent`、`BoxSums` 的建立不计步；`outdoorLabelAnchor`/`polygonLabelPoint` 在 65,000 顶点的室外多边形上，每次 `lint` 图要 2.3–4.5 s；`test/drawing-meter.test.ts` 单文件约 154 s。要做：逐项计步，必要时降复杂度；测试按需拆开。证明：前后读数对照；摘要不动。
+
+RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-placement.ts` 的 `BoxSums.sum`（:484–485）、`relocate`（:1061–1062）、`meanExtent`（:1085、:1097）、`wallBands`（:1071）。做时给 `test/charge-order.test.ts` 各加一处植入，证明先计后做。
 
 <a id="rm9-185"></a>
 ### RM9.185 · 托管面仍留着只有 CLI 才有的步骤与 shell 修复（RM9.161、RM9.162 余项） — `todo` · 0.5–1 日 · sonnet · 依赖无
@@ -3172,7 +3178,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：文档。观察：`docs/language-reference.md` 约 5036、5058 行与 `src/diagnostics.ts` 约 322、436、444 行说"byte offsets"，span 实为 UTF-16 单位，`offsetToLineCol` 的第 1 行规则也要写明；`diagnostics-volume` 生成器从不产出 U+FEFF；CHANGELOG 里 RM9.168 一句"同一幅图"与 `annotate` 的 `data-span` 平移不符。要做：三处按事实改；生成器加一条带 BOM 的输入。证明：文档与代码的单位一致；漂移绿。backlog NR.8（#946）的正文已记 #1656 完成；标题仍是 `todo`，因为 `gen:backlog-index` 不收 `done` 标题，要先跑 `backlog:archive`（需要相邻库）再搬走。
 
 <a id="rm9-187"></a>
-### RM9.187 · `W_LABEL_LIMIT` 的整方案提示没有 `compile()` 层测试 — `todo` · 0.5 日 · opus · 依赖RM9.178
+### RM9.187 · `W_LABEL_LIMIT` 的整方案提示没有 `compile()` 层测试 — `done`（#1714，列车 #1716） · 0.5 日 · opus · 依赖RM9.178
 
 车道：本地核心。类别：测试。观察：整方案（运行总量）停下的那条提示只有 meter 层测试；`compile()` 层要约 5 层塞满的楼层、约 8 s。要做：量出最小输入，放进只在 CI 跑的慢测试，或用注入的小上限。证明：测试对"整方案不提示"的错实现红。
 
@@ -3205,3 +3211,28 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 ### RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） — `todo` · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：目录里每种器具的前方活动净空（`FixtureSpec.clearanceMm`，`src/fixtures-catalog.ts`）只以文字出现：编辑器悬停（`src/lsp.ts`）与 `W_FURN_CLEARANCE` 的消息（`src/lint/rules/furniture.ts`，经 `frontClearanceMm`）；没有结构化字段，引擎排家具要它。要做：只加字段，放在 `describe --facts clearances` 之下（如每件家具一行 `catalogue_front_mm`，目录没有时不写），默认 `describe()` 字节不动；值取 lint 所读的同一个 `frontClearanceMm`。不许：新命令、新语法；改目录数值。证明：字段值等于 lint 规则所用的值；没有该值的家具不多出字段；默认 `describe()` 语料字节不变（RM-D56）。
+
+<a id="rm9-194"></a>
+### RM9.194 · AF43 的余项 — `todo` · 1 日 · opus · 依赖AF43
+
+车道：本地核心；(2)(3) 动 `packages/mcp*/`，归云 M 或与之协调。观察：(1) AF43 证明里按 AF22 离线口径的成本对照没做；(2) 资源模板 `archlang://reference/{topic}` 的主题含字面 `/` 时要 `{+topic}`；(3) stdio 垫片的主题表与更新的核心不一致时怎么答；(4) `context --for --json` 的拒绝写到 stdout 还是 stderr，与 `usageErrorFor` 是否一致；(5) 措辞：CHANGELOG 的 "too long"、`withoutSeeKeys` 注释的 "wherever it stands"、`too_many` 原因文档缺 "distinct"。设计稿第 4 步（技能第 1 步那句）不在此卡，等插件审核结束（RM-D280）。证明：(1) 只报数，不宣称模型收益；其余各带一条会红的测试。
+
+<a id="rm9-195"></a>
+### RM9.195 · 无障碍图注为它不读的邻接付步数（RM9.155 查到） — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：`compile({ accessible })` 经 `summarizeStorey` 跑 `meteredAdjacency`，而 `buildCaption` 不读邻接；300 个重叠圆形房间上带图注的 `compile` 约 3.4 s，不带约 1.9 s。原型：`summarizeStorey` 在图注路径（`withGrossArea === false`）跳过邻接，开销消失、SVG 字节不变，嵌入路径多约 17 B。要做：跳过，先确认嵌入余量（腾字节优先，抬上限归所有者）。证明：构造输入的步数前后对照；语料 SVG、`describe()`、`lint()` 字节不变，并用植入证明摘要会红。
+
+<a id="rm9-196"></a>
+### RM9.196 · `headroom` 的 `storeyOf` 先建后计（RM9.158 余项） — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：核心计量。观察：`src/analyze/headroom.ts` 的 `storeyOf` 为空洞各片建矩形与环（:211–214）、为屋面 `surfaces` 建 `patchOf`，都不先计步；RM9.158 只改了 woflv 那一处。另：RM9.158 的 CHANGELOG 一条漏了电梯、扶梯也是扣除候选（`docs/analysis.md` 写对了）。要做：先计后做，率与 woflv 一致；改 CHANGELOG 措辞。证明：计在工作之后的植入会红；语料字节不变。
+
+<a id="rm9-197"></a>
+### RM9.197 · CLI 拒绝的回答不一致（RM9.179 余项） — `todo` · 0.5 日 · sonnet · 依赖无
+
+车道：本地核心。类别：CLI 合约。观察：(1) CLI `suggest --json` 在有错误的方案上答 `ok:true`，MCP 答 `ok:false`；(2) `error_kind` 只在部分 CLI 拒绝里出现（RM9.179 的 `reroll` 按 `fmt` 先例不加）；(3) `docs/whats-new.md` 说 `repair` 在坏方案上退出码 0，只有带 `--json` 时才对。要做：(1) 与 MCP 对齐；(2) 定一个规则（全加或全不加）再改；(3) 改文字。改 CLI 信封字节要按 `test/tables/cli-envelopes.json` 的规矩走，不替金样本开绿灯。证明：合约表每条各一例。
+
+<a id="rm9-198"></a>
+### RM9.198 · 演练场旋钮拖动的长任务端到端测试时红时绿 — `todo` · 0.5 日 · opus · 依赖无
+
+车道：本地核心。类别：CI 稳定。观察：`playground/e2e/knobs.spec.ts:183`（Hillside Villa、4 倍 CPU 节流、单个长任务不超过 100 ms）2026-12-17 一天在四次运行里红：RM9.149 分支（124 ms）、列车 #1708（108、126 ms）、只加测试的 #1714（102 ms）、列车 #1715（108、119 ms）；重跑失败的作业即绿。只加测试的 PR 也红，所以不是被测改动造成的。要做：先量（同一提交多次运行的长任务分布，与 `main` 的推送运行对照），再定是 CI 机器的噪声还是编译变慢；修测试的取样方式而不放宽检查。不许：抬 100 ms 门槛、降节流倍数或加重试，这些是更弱的检查，归所有者。证明：同一提交连跑多次的分布表，改后不再偶发红。
