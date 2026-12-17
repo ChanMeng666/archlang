@@ -7,10 +7,23 @@
  * `batch -o` used to write two inputs that share a file name onto one output, the second
  * silently replacing the first; that is now a usage error before anything is written.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isNamedStream } from "../src/cli/artifact.js";
+import { writeOutput } from "../src/cli/io.js";
 import { runArch } from "./helpers/cli.js";
 
 function run(args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
@@ -111,6 +124,127 @@ describe("-o <file> creates its directory, as batch -o does", () => {
     expect(r.status).toBe(0);
     expect(existsSync(out)).toBe(true);
   }, 60000);
+});
+
+describe("outputs never write through a symbolic link at the output path", () => {
+  // Creating symlinks is privilege-dependent on Windows.
+  it.skipIf(process.platform === "win32")(
+    "refuses a link for single-page, multi-storey, and batch outputs, leaving its target untouched",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
+      const victim = join(root, "victim.txt");
+      writeFileSync(victim, "sentinel\n");
+
+      const input = join(root, "single.arch");
+      writeFileSync(input, PLAN);
+      const single = join(root, "single.svg");
+      symlinkSync(victim, single);
+      const r1 = await run(["compile", input]);
+      expect(r1.status).toBe(1);
+      expect(r1.stderr).toContain("symbolic link");
+      expect(lstatSync(single).isSymbolicLink()).toBe(true);
+
+      const multi = join(root, "multi.svg");
+      const linkedPage = join(root, "multi.L1.svg");
+      symlinkSync(victim, linkedPage);
+      expect((await run(["compile", "test/fixtures/slab-clear/levels.arch", "-o", multi])).status).not.toBe(0);
+      expect(lstatSync(linkedPage).isSymbolicLink()).toBe(true);
+
+      const batchDir = join(root, "batch");
+      mkdirSync(batchDir);
+      const batchOut = join(batchDir, "studio.svg");
+      symlinkSync(victim, batchOut);
+      expect((await run(["batch", "examples/studio.arch", "-o", batchDir])).status).not.toBe(0);
+      expect(lstatSync(batchOut).isSymbolicLink()).toBe(true);
+      expect(readFileSync(victim, "utf8")).toBe("sentinel\n");
+    },
+    120000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a dangling link without creating its target",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-link-"));
+      const input = join(root, "dangling.arch");
+      const out = join(root, "dangling.svg");
+      const absent = join(root, "outside.txt");
+      writeFileSync(input, PLAN);
+      symlinkSync(absent, out);
+
+      expect((await run(["compile", input])).status).toBe(1);
+      expect(existsSync(absent)).toBe(false);
+      expect(lstatSync(out).isSymbolicLink()).toBe(true);
+    },
+    60000,
+  );
+
+  // A device is not a link: `-o /dev/null` keeps working.
+  it.skipIf(process.platform === "win32" || !existsSync("/dev/null"))(
+    "still writes to a character device such as /dev/null",
+    async () => {
+      expect((await run(["compile", "examples/studio.arch", "-o", "/dev/null"])).status).toBe(0);
+    },
+    60000,
+  );
+
+  // `/dev/fd/<n>` and `/dev/stdout` are links on Linux; an explicit `-o` naming one exactly means the stream.
+  it.skipIf(process.platform !== "linux")(
+    "writes through an explicit `-o /dev/fd/<n>`",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "arch-output-stream-"));
+      const captured = join(root, "captured.svg");
+      const fd = openSync(captured, "w");
+      try {
+        expect((await run(["compile", "examples/studio.arch", "-o", `/dev/fd/${fd}`])).status).toBe(0);
+      } finally {
+        closeSync(fd);
+      }
+      expect(readFileSync(captured, "utf8").startsWith("<svg")).toBe(true);
+    },
+    60000,
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "accepts `-o /dev/stdout` and `-o /dev/stderr`",
+    async () => {
+      const input = join(mkdtempSync(join(tmpdir(), "arch-output-stream-")), "small.arch");
+      writeFileSync(input, PLAN);
+      // The bytes reach this process's real streams, not the captured ones. Whether those can be
+      // opened by path depends on what they are: a test worker's stdio may be a socket, which
+      // /proc refuses (ENXIO) for any writer. So the baseline is a plain open of the same path,
+      // what the CLI did before links were refused: the CLI must do exactly as well, never the refusal.
+      for (const stream of ["/dev/stdout", "/dev/stderr"]) {
+        let openable = true;
+        try {
+          closeSync(openSync(stream, "w"));
+        } catch {
+          openable = false;
+        }
+        const r = await run(["compile", input, "-o", stream, "--quiet"]);
+        expect(r.stderr, stream).not.toContain("symbolic link");
+        expect(r.status, stream).toBe(openable ? 0 : 1);
+      }
+    },
+    60000,
+  );
+
+  it("names a stream only by its exact path as typed", () => {
+    for (const p of ["/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/12"]) expect(isNamedStream(p), p).toBe(true);
+    for (const p of [
+      "/dev/stdout/",
+      "/dev/./stdout",
+      "//dev/stdout",
+      "/dev/fd/x",
+      "/dev/fd/",
+      "dev/stdout",
+      "/dev/null",
+    ])
+      expect(isNamedStream(p), p).toBe(false);
+  });
+
+  it.skipIf(process.platform !== "linux")("a write not named by `-o` refuses /dev/stdout like any other link", () => {
+    expect(() => writeOutput("/dev/stdout", "x")).toThrow(/symbolic link/);
+  });
 });
 
 describe("-o names a file: a directory there, or a trailing separator, is one clear line", () => {
