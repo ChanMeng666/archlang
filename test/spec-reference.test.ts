@@ -123,7 +123,11 @@ describe("lookupReference", () => {
     const many = lookupReference(SPEC, REFERENCE_TOPICS.slice(0, MAX_REFERENCE_TOPICS + 1), "the whole spec");
     expect(many).toMatchObject({ ok: false, reason: "too_many" });
     // The count is refused before any name is spelled, so unknown names are never echoed past the cap.
-    const strays = lookupReference(SPEC, Array.from({ length: MAX_REFERENCE_TOPICS + 1 }, (_, i) => `nope${i}`), "w");
+    const strays = lookupReference(
+      SPEC,
+      Array.from({ length: MAX_REFERENCE_TOPICS + 1 }, (_, i) => `nope${i}`),
+      "w",
+    );
     expect(strays).toMatchObject({ ok: false, reason: "too_many" });
     expect(strays.ok === false && strays.unknown).toBeUndefined();
     expect(!many.ok && many.hint).toContain("the whole spec");

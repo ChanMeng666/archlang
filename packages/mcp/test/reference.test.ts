@@ -95,7 +95,8 @@ describe("archlang://reference/{topic}", () => {
 
   it("decodes a topic's escapes once: %6F reads as o, %256F stays %6F", async () => {
     const client = await connect();
-    const text = async (uri: string) => String(((await client.readResource({ uri })).contents[0] as { text?: string }).text);
+    const text = async (uri: string) =>
+      String(((await client.readResource({ uri })).contents[0] as { text?: string }).text);
     expect(await text("archlang://reference/d%6For")).toBe(await text("archlang://reference/door"));
     expect(await text("archlang://reference/d%256For")).toContain('not a topic: "d%6for"');
   });
