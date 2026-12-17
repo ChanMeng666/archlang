@@ -1854,3 +1854,48 @@ describe("fmt and ast tools (AF25)", () => {
       }
   });
 });
+
+describe("compile tool: diagnostics_only (AF44)", () => {
+  /** The same call's result with the drawing taken out: no `output`, and `pages[]` without theirs. */
+  const withoutDrawing = (out: Record<string, unknown>): Record<string, unknown> => {
+    const { output: _output, source_hash: _hash, ...rest } = out;
+    const pages = rest.pages as Array<Record<string, unknown>> | undefined;
+    return pages ? { ...rest, pages: pages.map(({ output: _o, ...p }) => p) } : rest;
+  };
+
+  it("answers the same result as compile without the drawing, single and multi-storey", async () => {
+    const client = await connect();
+    for (const source of [NARROW_DOOR, TWO_STOREY]) {
+      const full = await call(client, "compile", { source });
+      const bare = await call(client, "compile", { source, diagnostics_only: true });
+      expect(full.output, "the default answer still draws").toEqual(expect.any(String));
+      expect("output" in bare).toBe(false);
+      const { source_hash: _h, ...bareRest } = bare;
+      expect(bareRest).toEqual(withoutDrawing(full));
+    }
+  });
+
+  it("keeps the verdicts: a level the plan lacks, a strict warning, a source error", async () => {
+    const client = await connect();
+    const level = await call(client, "compile", { source: TWO_STOREY, level: 1, diagnostics_only: true });
+    expect(level).toMatchObject({ ok: true, level: 1 });
+    expect("output" in level).toBe(false);
+    const missing = await call(client, "compile", { source: TWO_STOREY, level: 9, diagnostics_only: true });
+    expect(missing).toMatchObject({ ok: false, error_kind: "arguments" });
+    const strict = await call(client, "compile", { source: TINY, strict: true, diagnostics_only: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(strict).toEqual(await call(client, "compile", { source: TINY, strict: true }));
+    const broken = 'plan "Bad" { room at (0,0) size 0x0 }';
+    expect(await call(client, "compile", { source: broken, diagnostics_only: true })).toEqual(
+      await call(client, "compile", { source: broken }),
+    );
+  });
+
+  it("its description names validate as the check that returns no drawing", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const compile = tools.find((t) => t.name === "compile");
+    expect(compile?.description).toContain("`validate`, the check that returns no drawing");
+    expect(Object.keys(compile?.inputSchema.properties ?? {})).toContain("diagnostics_only");
+  });
+});
