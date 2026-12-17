@@ -1055,3 +1055,14 @@ RM-D246–RM-D249、RM-D251、RM-D252 由所有者裁定；RM-D250、RM-D253–R
 | <a id="rm-d277"></a>RM-D277 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 授权，勾选并提交 | **四项都勾，代理提交。** 审核员若问起本地 CLI，回答交所有者定。 |
 | <a id="rm-d278"></a>RM-D278 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 点 Request publishing (Recommended) | **申请发布**；等 Anthropic 审核员。 |
 | <a id="rm-d279"></a>RM-D279 | `claude-plugin` 分支以后怎样跟上 `main` | 开 PR 把改动带回 main + 自动同步 (Recommended) | **#1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在 `plugins/archlang/` 的树变化时推到 `claude-plugin`。** 每次推送都是目录里的一个新版本，可能顶替审核中的版本：审核结束前不改任何会进 `plugins/archlang/` 的源（`skills/`、根 `LICENSE` 与 `SECURITY.md`、`src/manifest.ts`、发版的版本号）。 |
+
+### 6.102 本地核心车道第二轮（RM-D280–RM-D283，2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d280"></a>RM-D280 | AF43 设计稿第 4 步改技能第 1 步那句，会进 `plugins/archlang/`，撞上插件审核期的冻结（RM-D279） | Hold the skill step (Recommended) | **AF43 不做第 4 步，等插件审核结束。** `src/manifest.ts` 可以改，条件是 `gen:all` 之后 `plugins/archlang/` 逐字节不变；RM9.179 同此。AF43 已合并（#1697，列车 #1706）。 |
+| <a id="rm-d281"></a>RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较 | Allow it in the PR (Recommended) | **垫片改动随依赖 PR 一起。** 协调者据此另放行 `test/durations-reporter.ts` 的纯类型改动；规则：不改任何断言、金样本或钉住值。 |
+| <a id="rm-d282"></a>RM-D282 | vitest 4 要求去掉 Node 18 | Keep Node 18, record why (Recommended) | **保留 Node 18，升到 vitest 3；** 只有 vitest 4 能修的告警留开（8 条）。去掉 Node 18 仍归所有者。 |
+| <a id="rm-d283"></a>RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | Pause; plan it next round (Recommended) | **暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。** |

@@ -288,3 +288,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D277 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 四项都勾，代理提交。 | §6.101 |  |  | [↗](rulings.md#rm-d277) |
 | RM-D278 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 申请发布 | §6.101 |  |  | [↗](rulings.md#rm-d278) |
 | RM-D279 | `claude-plugin` 分支以后怎样跟上 `main` | #1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在… | §6.101 |  |  | [↗](rulings.md#rm-d279) |
+| RM-D280 | AF43 设计稿第 4 步改技能第 1 步那句，会进 `plugins/archlang/`，撞上插件审核期的冻结（RM-D279） | AF43 不做第 4 步，等插件审核结束。 | §6.102 |  |  | [↗](rulings.md#rm-d280) |
+| RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改… | 垫片改动随依赖 PR 一起。 | §6.102 |  |  | [↗](rulings.md#rm-d281) |
+| RM-D282 | vitest 4 要求去掉 Node 18 | 保留 Node 18，升到 vitest 3； | §6.102 |  |  | [↗](rulings.md#rm-d282) |
+| RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | 暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。 | §6.102 |  |  | [↗](rulings.md#rm-d283) |
