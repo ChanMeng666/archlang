@@ -58,7 +58,7 @@ import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
 import { isVertical, piecesOf, type RBlockStair } from "../vertical.js";
-import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
+import type { HeadroomMeasure } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 
@@ -113,6 +113,11 @@ export interface WoflvFacts {
 }
 
 const m2 = (mm2: number): number => r2(mm2 / 1e6);
+/**
+ * Whether `mm2` of floor is floor: what prints as at least 0.01 m², so 0.005 m² or more. The one threshold
+ * of both floor tests here and of the headroom fact's `uncovered_m2` (`src/analyze/headroom.ts`).
+ */
+export const isFloorMm2 = (mm2: number): boolean => m2(mm2) > 0;
 const charge = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
 const box = (r: BBox): Point[] => [
   { x: r.x, y: r.y },
@@ -176,7 +181,8 @@ function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cut
   charge(4 * (ring.length + 4));
   const floor = clipToBox(ring, x0, y0, x1, y1);
   const whole = Math.abs(ringArea2(floor)) / 2;
-  if (floor.length < 3 || !isFloorMm2(whole)) return false;
+  // A clip of fewer than three points has an area of exactly 0, so it is no floor either.
+  if (!isFloorMm2(whole)) return false;
   charge(cutters.length);
   const cut: Point[][][] = [];
   for (const c of cutters) {
@@ -185,7 +191,8 @@ function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cut
     for (const r of c.rings) {
       charge(4 * (r.length + 4));
       const k = clipToBox(r, x0, y0, x1, y1);
-      if (k.length >= 3 && ringArea2(k) !== 0) rings.push(k);
+      // Fewer than three points have an area of exactly 0 (`ringArea2`), so they are dropped here too.
+      if (ringArea2(k) !== 0) rings.push(k);
     }
     if (rings.length > 0) cut.push(rings);
   }

@@ -48,6 +48,7 @@ import { ceilingOf, type ResolvedPlan, type RRoof, type RRoom, type RVoid } from
 import { fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
+import { isFloorMm2 } from "./woflv.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */
 export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
@@ -454,11 +455,6 @@ export function measureHeadroom(
 }
 
 const m2 = (mm2: number): number => r2(mm2 / 1e6);
-/**
- * Whether `mm2` of floor is floor: what prints as at least 0.01 m², so 0.005 m² or more. The one threshold
- * of `uncovered_m2` here and of both floor tests of the WoFlV fact (`src/analyze/woflv.ts`).
- */
-export const isFloorMm2 = (mm2: number): boolean => m2(mm2) > 0;
 const at = (p: Point): Point => ({
   x: Number(fmt2(p.x)),
   y: Number(fmt2(p.y)),

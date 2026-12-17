@@ -1,6 +1,6 @@
 /**
  * `describe --facts woflv` (card RM9.158): one floor threshold. The deduction test calls floor what the
- * uncovered test and the headroom fact's `uncovered_m2` call floor (`isFloorMm2`, `src/analyze/headroom.ts`):
+ * uncovered test and the headroom fact's `uncovered_m2` call floor (`isFloorMm2`, `src/analyze/woflv.ts`):
  * 0.005 m² or more. A column reaching 50 mm past the gable room's east wall face, onto the floor the
  * bands hold, stands on 50 mm times its depth of it: under 0.005 m² it withholds nothing, from 0.005 m² on
  * it withholds the room as `deduction`.
@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { isFloorMm2 } from "../src/analyze/headroom.js";
+import { isFloorMm2 } from "../src/analyze/woflv.js";
 import { describe } from "../src/index.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
