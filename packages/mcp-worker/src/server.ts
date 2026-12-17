@@ -90,6 +90,8 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
     loadLinks: () => import("@chanmeng666/archlang/link"),
     pngUnavailable: true,
     explainEntry: hostedEntry,
+    // `reference` cuts the bundled spec, the text `archlang://spec` serves.
+    spec: assets.resources.spec,
     // As `registerAppTool` (ext-apps) writes it: the current key and the deprecated flat one.
     compileMeta: { ui: { resourceUri: VIEWER_URI }, [RESOURCE_URI_META_KEY]: VIEWER_URI },
   });
