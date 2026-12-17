@@ -31,7 +31,8 @@
   "limits": { "cpu_ms": 5000 },
   // Per-address abuse guard, keyed on CF-Connecting-IP (never stored or logged), set HIGH because
   // connector platforms share egress addresses across their users; held to src/limits.ts by test.
-  // RATE_SVG meters only /svg/ cache misses (a hit compiles nothing); RATE_CHECK meters POST /check.
+  // RATE_MCP is charged once per accepted JSON-RPC message; RATE_SVG meters only /svg/ cache misses
+  // (a hit compiles nothing), and RATE_CHECK meters POST /check.
   // 2603 and 2604 are the playground Worker's (playground/test/share-worker.test.ts keeps them apart).
   "ratelimits": [
     { "name": "RATE_MCP", "namespace_id": "2601", "simple": { "limit": 600, "period": 60 } },

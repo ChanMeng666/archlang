@@ -28,8 +28,8 @@ Streamable-HTTP server at `mcp.archlang.uk` (ADR 0026). A new tool, and every li
 - **Registry identity**: the `io.github.ChanMeng666/*` namespace is case-sensitive and identity-checked against the
   npm package's `mcpName`, and `server.json`'s `description` is capped at 100 characters
   (`packages/mcp/test/lockstep.test.ts`).
-- **The hosted caps count bytes and requests, never a clock**, and are checked before any compile work
-  (`packages/mcp-worker/src/limits.ts`): `SOURCE_CAP_BYTES` per argument, a body cap, the `/svg/<payload>`
+- **The hosted caps count bytes, messages and requests, never a clock**, and are checked before any compile work
+  (`packages/mcp-worker/src/limits.ts`): `SOURCE_CAP_BYTES` per argument, a body cap, `MAX_BATCH_MESSAGES` per JSON-RPC batch, the `/svg/<payload>`
   cap, per-address rate bindings that `wrangler.jsonc` and a test hold to the same numbers. The precise
   abuse guard is a zone WAF rule in the Cloudflare dashboard that the repository cannot show
   (`docs/agents/orchestration.md`). A new argument that carries text is capped like `source`.

@@ -1,5 +1,5 @@
 /**
- * The hosted server's caps — byte counts and request counts, checked BEFORE any compile work,
+ * The hosted server's caps — byte and work counts, checked BEFORE any compile work,
  * never a clock (docs/adr/0026-hosted-mcp-worker.md).
  *
  * INTERIM: 64 KiB of source is a placeholder until the per-tool CPU measurement on Cloudflare
@@ -24,15 +24,23 @@ export { SOURCE_CAP_BYTES };
 export const BODY_CAP_BYTES = 4 * SOURCE_CAP_BYTES;
 
 /**
+ * The most JSON-RPC messages one `/mcp` request may contain. This bounds aggregate tool/resource
+ * work, response expansion and telemetry before the server is constructed; each accepted message
+ * is also charged separately to {@link MCP_PER_PERIOD}.
+ */
+export const MAX_BATCH_MESSAGES = 8;
+
+/**
  * The longest `/svg/<payload>` accepted (`MCP_PAYLOAD_CAP_CHARS`, derived in the core from
  * {@link SOURCE_CAP_BYTES}): a cap-sized source that does not compress stays under it.
  */
 export { MCP_PAYLOAD_CAP_CHARS } from "@chanmeng666/archlang/share";
 
 /**
- * Per-address request rates, enforced by the Workers rate-limiting bindings declared in
- * wrangler.jsonc (`ratelimits`), whose `simple` blocks a test holds to these numbers. The period
- * is one of the two the binding allows (10 or 60 s).
+ * Per-address work rates, enforced by the Workers rate-limiting bindings declared in
+ * wrangler.jsonc (`ratelimits`), whose `simple` blocks a test holds to these numbers. `/mcp`
+ * explicitly charges its binding once per accepted JSON-RPC message; the other endpoints charge
+ * once per request. The period is one of the two the binding allows (10 or 60 s).
  *
  * An ABUSE GUARD, not the spend bound, and set high on purpose: a connector platform (a chat
  * product calling this server for its users) reaches it from a few shared cloud egress addresses,
@@ -40,7 +48,7 @@ export { MCP_PAYLOAD_CAP_CHARS } from "@chanmeng666/archlang/share";
  * `limits.cpu_ms` plus the owner's billing alert (ADR 0026).
  */
 export const RATE_PERIOD_SECONDS = 60;
-/** `POST /mcp` requests per address per period. */
+/** Accepted `/mcp` JSON-RPC messages per address per period. */
 export const MCP_PER_PERIOD = 600;
 /** `/svg/` cache MISSES per address per period (a hit compiles nothing and is not counted). */
 export const SVG_PER_PERIOD = 3000;

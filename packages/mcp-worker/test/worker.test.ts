@@ -32,6 +32,7 @@ import {
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
   MCP_PER_PERIOD,
   MCP_PAYLOAD_CAP_CHARS,
   RATE_PERIOD_SECONDS,
@@ -482,6 +483,66 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
     };
     const res = await post({ jsonrpc: "2.0", id: 2, method: "ping", params: {} }, worker, { RATE_MCP: broken });
     expect(res.status).toBe(200);
+  });
+
+  it("rejects an over-cap batch before per-message accounting, telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const recording: RateLimit = {
+      limit: async () => {
+        charges += 1;
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES + 1 }, (_, i) => i);
+    const res = await post(batch, worker, { ...env, RATE_MCP: recording });
+    expect(res.status).toBe(400);
+    expect((await res.json()) as Record<string, unknown>).toMatchObject({
+      error: {
+        code: -32600,
+        message: `Batch has ${MAX_BATCH_MESSAGES + 1} messages; this host accepts at most ${MAX_BATCH_MESSAGES} per request`,
+      },
+    });
+    expect(charges).toBe(1);
+    expect(points).toEqual([{ blobs: ["refused", "too-many messages"], indexes: ["refused"] }]);
+  });
+
+  it("accepts the batch boundary and charges every message to the same address", async () => {
+    const keys: string[] = [];
+    const recording: RateLimit = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i,
+      method: "ping",
+      params: {},
+    }));
+    const res = await post(batch, worker, { RATE_MCP: recording });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Array<{ id: number }>).map((reply) => reply.id)).toEqual(
+      Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => i),
+    );
+    expect(keys).toEqual(Array.from({ length: MAX_BATCH_MESSAGES }, () => "unknown"));
+  });
+
+  it("stops a batch at a failed message charge before telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const limited: RateLimit = {
+      limit: async () => ({ success: ++charges < 3 }),
+    };
+    const res = await post(
+      Array.from({ length: 3 }, (_, i) => ({ jsonrpc: "2.0", id: i, method: "ping", params: {} })),
+      worker,
+      { ...env, RATE_MCP: limited },
+    );
+    expect(res.status).toBe(429);
+    expect(charges).toBe(3);
+    expect(points).toEqual([{ blobs: ["refused", "rate-limited /mcp"], indexes: ["refused"] }]);
   });
 });
 
