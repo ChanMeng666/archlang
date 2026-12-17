@@ -186,64 +186,7 @@ test.describe("knobs", () => {
   }) => {
     // Card MP8: a moving knob's compile runs in the worker, as an edit's does (card MP6).
     test.setTimeout(180_000);
-    // Hillside Villa names no number of its own: one `let` for its front door's width makes a knob
-    // whose every move compiles the whole two-storey sheet.
-    const villa = example("hillside-villa");
-    const door = "door id=d_front         at (6000,0) width 1200";
-    expect(villa).toContain(door);
-    const src = villa
-      .replace("  legend\n", "  legend\n  let FRONT = 1200 # front door width\n")
-      .replace(door, door.replace("width 1200", "width FRONT"));
-    const compiles = await countCompiles(page);
-    await page.goto(`/${await shareHash(src)}`);
-    await waitForPlan(page);
-    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
-    const slider = knob(page, "FRONT");
-    await expect(slider).toBeVisible();
-    const box = (await slider.boundingBox())!;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    await page.evaluate(() => {
-      const w = window as unknown as { __longTasks: number[] };
-      w.__longTasks = [];
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) w.__longTasks.push(e.duration);
-      }).observe({ type: "longtask" });
-    });
-    // Press at the middle and drag right in steps slower than the panel's 120 ms debounce, so the
-    // moving slider asks for a compile at most of its steps, then let go.
-    await compiles.reset();
-    const y = box.y + box.height / 2;
-    await page.mouse.move(box.x + box.width / 2, y);
-    await page.mouse.down();
-    for (let i = 1; i <= 8; i++) {
-      await page.mouse.move(box.x + box.width / 2 + (i * box.width) / 20, y);
-      await page.waitForTimeout(200);
-    }
-    // The moving slider's compiles are posted to the worker, not run on the page: one at a time,
-    // the newest waiting move sent when the one in the worker answers, all before the release.
-    await expect
-      .poll(compiles, { message: "the drag compiled in the worker", timeout: 30_000 })
-      .toBeGreaterThanOrEqual(2);
-    await page.mouse.up();
-    const last = Number(await slider.inputValue());
-    expect(last, "the drag moved the knob").toBeGreaterThan(1200);
-    const want = src.replace("let FRONT = 1200", `let FRONT = ${last}`);
-    // Let go, the plan the knob left is kept: the hash holds the last value's source.
-    await expect.poll(() => hashSource(page), { timeout: 60_000 }).toBe(want);
-    await expect(page.locator("html[data-rendering]")).toHaveCount(0, { timeout: 30_000 });
-    await expect(slider).toHaveValue(String(last));
-    const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-    // The drawing on screen is the one the last value's source makes, as a fresh visit draws it.
-    const drawn = await page.locator(".pz-stage svg").innerHTML();
-    const fresh = await browser.newPage();
-    await fresh.goto(`/${await shareHash(want)}`);
-    await waitForPlan(fresh);
-    expect(drawn === (await fresh.locator(".pz-stage svg").innerHTML()), "the last value's drawing is on screen").toBe(
-      true,
-    );
-    await fresh.close();
+    const longTasks = await villaDrag(page, browser, "main");
     expect(
       Math.max(0, ...longTasks),
       `main-thread long tasks while dragging: ${longTasks.map(Math.round).join(", ")} ms`,
@@ -466,4 +409,156 @@ test.describe("knobs: exact value and area readout", () => {
     await expect(readout(page)).toContainText("62.25");
     test.info().annotations.push({ type: "release-to-readout-ms", description: String(Date.now() - t0) });
   });
+});
+
+// RM9198-TEMP: the drag, traced. Logs one `RM9198 {json}` line per run.
+async function villaDrag(page: Page, browser: import("@playwright/test").Browser, tag: string): Promise<number[]> {
+  // Hillside Villa names no number of its own: one `let` for its front door's width makes a knob
+  // whose every move compiles the whole two-storey sheet.
+  const villa = example("hillside-villa");
+  const door = "door id=d_front         at (6000,0) width 1200";
+  expect(villa).toContain(door);
+  const src = villa
+    .replace("  legend\n", "  legend\n  let FRONT = 1200 # front door width\n")
+    .replace(door, door.replace("width 1200", "width FRONT"));
+  const compiles = await countCompiles(page);
+  await page.goto(`/${await shareHash(src)}`);
+  await waitForPlan(page);
+  await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+  const slider = knob(page, "FRONT");
+  await expect(slider).toBeVisible();
+  const box = (await slider.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.evaluate(() => {
+    const w = window as unknown as { __longTasks: number[]; __lt: unknown[]; __loaf: unknown[]; __comp: unknown[] };
+    w.__longTasks = [];
+    w.__lt = [];
+    w.__loaf = [];
+    w.__comp = [];
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        w.__longTasks.push(e.duration);
+        w.__lt.push([Math.round(e.startTime), Math.round(e.duration)]);
+      }
+    }).observe({ type: "longtask" });
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as {
+          startTime: number;
+          duration: number;
+          blockingDuration: number;
+          renderStart: number;
+          styleAndLayoutStart: number;
+          scripts: {
+            invoker: string;
+            invokerType: string;
+            duration: number;
+            startTime: number;
+            sourceFunctionName: string;
+            sourceURL: string;
+            forcedStyleAndLayoutDuration: number;
+            pauseDuration: number;
+          }[];
+        }[]) {
+          if (e.duration < 50) continue;
+          w.__loaf.push({
+            s: Math.round(e.startTime),
+            d: Math.round(e.duration),
+            b: Math.round(e.blockingDuration),
+            r: Math.round(e.renderStart),
+            sl: Math.round(e.styleAndLayoutStart),
+            sc: e.scripts.map((x) => [
+              x.invokerType,
+              x.invoker.slice(0, 60),
+              Math.round(x.startTime),
+              Math.round(x.duration),
+              x.sourceFunctionName,
+              x.sourceURL.split("/").pop(),
+              Math.round(x.forcedStyleAndLayoutDuration),
+            ]),
+          });
+        }
+      }).observe({ type: "long-animation-frame" });
+    } catch {
+      /* no LoAF */
+    }
+    new MutationObserver(() => {
+      w.__comp.push([Math.round(performance.now()), document.documentElement.dataset.compiler]);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-compiler"] });
+    performance.clearMarks();
+  });
+  // Press at the middle and drag right in steps slower than the panel's 120 ms debounce, so the
+  // moving slider asks for a compile at most of its steps, then let go.
+  await compiles.reset();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  const t0 = await page.evaluate(() => performance.now());
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(box.x + box.width / 2 + (i * box.width) / 20, y);
+    await page.waitForTimeout(200);
+  }
+  // The moving slider's compiles are posted to the worker, not run on the page: one at a time,
+  // the newest waiting move sent when the one in the worker answers, all before the release.
+  await expect
+    .poll(compiles, { message: "the drag compiled in the worker", timeout: 30_000 })
+    .toBeGreaterThanOrEqual(2);
+  const tUp0 = await page.evaluate(() => performance.now());
+  await page.mouse.up();
+  const tUp = await page.evaluate(() => performance.now());
+  const last = Number(await slider.inputValue());
+  expect(last, "the drag moved the knob").toBeGreaterThan(1200);
+  const want = src.replace("let FRONT = 1200", `let FRONT = ${last}`);
+  // Let go, the plan the knob left is kept: the hash holds the last value's source.
+  await expect.poll(() => hashSource(page), { timeout: 60_000 }).toBe(want);
+  await expect(page.locator("html[data-rendering]")).toHaveCount(0, { timeout: 30_000 });
+  await expect(slider).toHaveValue(String(last));
+  const trace = await page.evaluate(() => {
+    const w = window as unknown as { __longTasks: number[]; __lt: unknown[]; __loaf: unknown[]; __comp: unknown[] };
+    const marks = performance
+      .getEntriesByType("mark")
+      .filter((m) => m.name.startsWith("rm9198:"))
+      .map((m) => [m.name.slice(7), Math.round(m.startTime), (m as PerformanceMark).detail]);
+    return { longTasks: w.__longTasks, lt: w.__lt, loaf: w.__loaf, comp: w.__comp, marks, end: Math.round(performance.now()) };
+  });
+  const compileCount = await compiles();
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  // The drawing on screen is the one the last value's source makes, as a fresh visit draws it.
+  const drawn = await page.locator(".pz-stage svg").innerHTML();
+  const fresh = await browser.newPage();
+  await fresh.goto(`/${await shareHash(want)}`);
+  await waitForPlan(fresh);
+  expect(drawn === (await fresh.locator(".pz-stage svg").innerHTML()), "the last value's drawing is on screen").toBe(
+    true,
+  );
+  await fresh.close();
+  const rel = (t: number) => t - Math.round(t0);
+  console.log(
+    `RM9198 ${JSON.stringify({
+      tag,
+      max: Math.round(Math.max(0, ...trace.longTasks)),
+      t0: Math.round(t0),
+      up0: rel(Math.round(tUp0)),
+      up: rel(Math.round(tUp)),
+      end: rel(trace.end),
+      compiles: compileCount,
+      lt: (trace.lt as number[][]).map(([s, d]) => [rel(s!), d]),
+      marks: (trace.marks as [string, number, unknown][]).map(([n, t, d]) => [n, rel(t), d]),
+      loaf: (trace.loaf as { s: number }[]).map((l) => ({ ...l, s: rel(l.s) })),
+      comp: trace.comp,
+    })}`,
+  );
+  return trace.longTasks;
+}
+
+// RM9198-TEMP: the same drag, repeated, for a distribution of one commit (no threshold asserted here).
+test.describe("RM9198 repeat", () => {
+  test.describe.configure({ mode: "serial", retries: 0 });
+  for (let i = 0; i < 24; i++) {
+    test(`villa drag repeat ${i}`, async ({ page, browser }) => {
+      test.setTimeout(180_000);
+      await villaDrag(page, browser, `rep${i}`);
+    });
+  }
 });

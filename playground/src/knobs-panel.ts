@@ -153,6 +153,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       out.textContent = knobReadout(k, k.value);
       input.setAttribute("aria-valuetext", out.textContent);
       input.addEventListener("input", () => {
+        performance.mark("rm9198:input"); // RM9198-TEMP
         show(k.name, Number(input.value));
         clearTimeout(timer);
         timer = setTimeout(() => apply(k.name, Number(input.value), false), DRAG_DEBOUNCE_MS);
@@ -225,6 +226,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   });
 
   function apply(name: string, value: number, final: boolean) {
+    performance.mark("rm9198:apply", { detail: final }); // RM9198-TEMP
     const k = knobs.find((x) => x.name === name);
     if (!k) return;
     clearTimeout(timer); // a move still waiting to be compiled is this one's predecessor
