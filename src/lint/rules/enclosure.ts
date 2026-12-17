@@ -552,24 +552,38 @@ export const boundaryNoWall: LintRule = {
   stage: "walls",
   codes: ["W_BOUNDARY_NO_WALL"],
   check(ctx: LintContext): Diagnostic[] {
-    // Under a step meter of the storey's own (lint runs after the resolution, where the meter is
-    // off), charged before each piece of work. Past it the pairs not yet compared are not judged:
-    // the warnings already found stand, and the coverage report says the rest were skipped.
-    const out: Diagnostic[] = [];
-    const run = withStepMeter(0, () => boundaryNoWallPairs(ctx, out));
-    // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
-    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-    if ("signal" in run) ctx.skip("enclosure-budget", undefined, "room-pairs");
-    return out;
+    return boundaryNoWallMetered(ctx, 0);
   },
 };
 
+/** {@link boundaryNoWall}'s check, the storey's meter starting at `used` steps.
+ *
+ *  @internal Exported for the skip-reason tests, which start it near the limit. */
+export function boundaryNoWallMetered(ctx: LintContext, used: number): Diagnostic[] {
+  // Under a step meter of the storey's own (lint runs after the resolution, where the meter is
+  // off), charged before each piece of work. Past it the pairs not yet compared are not judged:
+  // the warnings already found stand, and the coverage report says the rest were skipped.
+  const out: Diagnostic[] = [];
+  // Whether the budget ran out building the wall index or comparing the pairs is told apart.
+  const phase = { indexing: false };
+  const run = withStepMeter(used, () => boundaryNoWallPairs(ctx, out, phase));
+  // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
+  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+  if ("signal" in run) ctx.skip("enclosure-budget", undefined, phase.indexing ? "wall-index" : "room-pairs");
+  return out;
+}
+
 /** {@link boundaryNoWall}'s pairs, each warning pushed onto `out` as it is found, so a step-limit
  *  crossing (the meter's `StepLimitSignal`, thrown through) leaves every finished pair's. Outside
- *  a meter it charges nothing and compares every pair.
+ *  a meter it charges nothing and compares every pair. `phase.indexing` is true while the wall
+ *  index is being built, so a crossing there is told from one while comparing.
  *
  *  @internal Exported for `test/analysis-meter-byte-identity.test.ts`. */
-export function boundaryNoWallPairs(ctx: LintContext, out: Diagnostic[]): void {
+export function boundaryNoWallPairs(
+  ctx: LintContext,
+  out: Diagnostic[],
+  phase: { indexing: boolean } = { indexing: false },
+): void {
   const max = ctx.rules.maxBoundaryGapMm;
   const tol = ctx.rules.tolMm;
   const rooms = ctx.rooms;
@@ -598,7 +612,12 @@ export function boundaryNoWallPairs(ctx: LintContext, out: Diagnostic[]): void {
       chargeBoundaryReads(
         BOUNDARY_PAIR_READS + ringLength(rects[i]!) * ringLength(rects[j]!) * BOUNDARY_EDGE_PAIR_READS,
       );
-      near ??= runCandidates(ctx);
+      if (!near) {
+        // Left set if the build crosses the limit; the caller reads it.
+        phase.indexing = true;
+        near = runCandidates(ctx);
+        phase.indexing = false;
+      }
       // A run along an arc edge's tessellation (card ARC2) is a chord, which no wall backs: the
       // curve is a curved boundary, judged as a circle room's is (not at all), and only the
       // ring's straight edges share a run.

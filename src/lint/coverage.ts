@@ -221,10 +221,18 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
 /**
  * Which of the enclosure rules' counted caps refused a storey, for an `enclosure-budget` skip
  * (`src/analyze/wall-faces.ts`; `room-pairs`: `W_BOUNDARY_NO_WALL`'s step budget, the pairs of
- * rooms it had not compared when it ran out). One reason id, with the cap as a typed detail, so
+ * rooms it had not compared when it ran out; `wall-index`: the same budget, spent before the first pair
+ * was compared, on building the index of the walls, openings and furniture the pairs are read
+ * against). One reason id, with the cap as a typed detail, so
  * the words name the cap that tripped and no new id appears in any text.
  */
-export type EnclosureBudgetCap = "regions" | "nested-regions" | "room-region-pairs" | "point-tests" | "room-pairs";
+export type EnclosureBudgetCap =
+  | "regions"
+  | "nested-regions"
+  | "room-region-pairs"
+  | "point-tests"
+  | "room-pairs"
+  | "wall-index";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
@@ -233,6 +241,7 @@ export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
   "room-region-pairs": "too many room–region pairs to measure",
   "point-tests": "too many point tests to measure",
   "room-pairs": "too many rooms meeting one another to compare every shared boundary",
+  "wall-index": "too many walls, openings and furniture pieces to index for comparing the rooms' shared boundaries",
 };
 
 /** One recorded skip, as the fold collects it. */
