@@ -11,6 +11,7 @@ import { buildManifest, ERROR_CATALOG, explain } from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { CLI_NAME } from "../manifest.js";
+import { lookupReference } from "../spec-reference.js";
 import { CONTEXT_LEVELS, leadExampleFromSpec, renderStarter } from "./context-starter.js";
 import { type Args, type CliIo, EXIT, HERE, VERSION, emitJson, ioError, usageError, writeOutput } from "./io.js";
 
@@ -167,7 +168,33 @@ function cmdContextStarter(io: CliIo, args: Args): number {
   return EXIT.OK;
 }
 
+/**
+ * `context --for <topic,…>` (AF43): the named topics of the shipped spec, each once, in the order
+ * named (`src/spec-reference.ts`). An empty, unknown or too long list is a usage error (exit 3) that
+ * lists every topic and the nearest spelling, in JSON as `{ ok: false, reason, topics_available, hint }`.
+ */
+function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
+  if (args.section !== undefined || args.contextLevel !== undefined) {
+    return usageError(io, "--for picks topics of the spec; --section and --level pick other views — drop one of them");
+  }
+  const spec = readSpec();
+  if (spec === null) return ioError(io, "spec.llm.md not found", args.json);
+  const found = lookupReference(spec, wanted.split(","), `\`${CLI_NAME} spec\``);
+  if (!found.ok) {
+    if (found.reason === "layout") return ioError(io, found.hint, args.json);
+    if (args.json) {
+      emitJson(io, found);
+      return EXIT.USAGE;
+    }
+    return usageError(io, found.hint);
+  }
+  if (args.json) emitJson(io, { ok: true, topics: found.topics });
+  else io.stdout.write(found.topics.map((t) => `${t.text.replace(/\n+$/, "")}\n`).join("\n"));
+  return EXIT.OK;
+}
+
 export function cmdContext(args: Args, io: CliIo): number {
+  if (args.contextFor !== undefined) return cmdContextFor(io, args, args.contextFor);
   const level = args.contextLevel;
   if (level !== undefined) {
     if (level === "") return usageError(io, `--level needs a value: ${CONTEXT_LEVELS.join(" or ")}`);

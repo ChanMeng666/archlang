@@ -38,7 +38,8 @@ export const GENERATORS: readonly {
     ],
   },
   { script: "gen:errors", artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH] },
-  { script: "gen:spec", artifacts: ["spec.llm.md"] },
+  // The spec and its reference-topic table (card AF43), cut from the same render.
+  { script: "gen:spec", artifacts: ["spec.llm.md", "src/spec-topics.ts"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
   { script: "gen:llms", artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"] },

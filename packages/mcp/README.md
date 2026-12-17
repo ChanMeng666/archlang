@@ -56,7 +56,8 @@ replacement. See [ADR 0012](https://github.com/chanmeng666/archlang/blob/main/do
 ## Server instructions
 
 At `initialize` the server sends a short `instructions` string, which hosts that support it
-add to the model's context: read the `archlang://spec` resource first, then write `.arch` →
+add to the model's context: read the spec's `rules` and `start` topics with `reference` first
+(other topics when the plan needs them; the whole `archlang://spec` resource as a fallback), then write `.arch` →
 `compile` (and `fix`) → `describe` → `validate` with `strict:true` → `finish` before export.
 It is `SKILL.md`'s loop, condensed, and a test holds the commands it names to the CLI manifest
 and to that loop's order.
@@ -96,6 +97,7 @@ returns, what an empty answer means, and gives an example call.
 | `suggest` | Advisory door/window statements (each referencing its wall by a stable ref — an authored id or a unique category — or absolute coordinates, never a re-bindable positional id) to resolve unreachable rooms / windowless bedrooms — data, never applied. |
 | `complete` | LSP completion items in scope at a source byte offset. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |
+| `reference` | Part of the language spec by topic instead of the whole page: a section (`rules`, `start`, …) or one statement's grammar line by its keyword (`door`, `furniture`, …), at most 8 a call; the CLI's `context --for`. Each topic is also the `archlang://reference/{topic}` resource. An empty, unknown or too long list is `ok:false` with every topic and the nearest spelling. |
 | `link` | Two URLs that show the plan in a browser with nothing to install: `playground` (the hosted editor, rendered) and `embed` (the plan alone, for an iframe), plus `bytes`, the compressed plan's size, and `ok` (with an `errors` count when the plan does not compile; it still links and the page shows the diagnostics). The plan rides in the URL fragment. Needs a core that exports `./link`; an older one gets `ok:false` and the version it needs. |
 | `impact` | What an edit changes, before it is kept: `against` (the plan before) or `set` (`NAME=value`, one top-level `let` changed) against `source`; returns the CLI's `impact --json` report: changed `let`s, what moved and why, what held, diagnostics broken or healed, each changed room's `area_m2` (and `net_area_m2` where computable) { before, after, delta } and, when both sides resolve, the lowest storey's totals; `lock` (ids) adds a `lock` verdict naming each locked element that changed or id that names none. A side that does not resolve is listed in `unresolved` with its errors; nothing reads files, so `import` does not resolve. |
 | `reroll` | For each run of three or more consecutive statements that differ by a constant step, a `for` loop proven to draw the same plan (the CLI's `reroll --json`): `{ span, replacement, count, loopVar, tokensBefore, tokensAfter }`, never applied; a plan with errors is `ok:false` with `error_kind` "source" and its errors. |
@@ -128,6 +130,7 @@ the [language reference](https://archlang.uk/reference#keyboard-and-screen-reade
 | URI | Content |
 |-----|---------|
 | `archlang://spec` | The whole language in one page (`spec.llm.md`). |
+| `archlang://reference/{topic}` | One topic of the spec, as the `reference` tool returns it (a template: `archlang://reference/door`). A name that is not a topic reads as the topic list and the nearest spelling. |
 | `archlang://context` | Full agent context: spec + workflow + CLI reference + error catalog (`llms-full.mcp.txt`: `llms-full.txt` with the CLI steps worded as these tools). |
 | `archlang://schema` | JSON Schema (2020-12) for the Plan-JSON compile input. |
 | `archlang://grammar` | GBNF constrained-decoding grammar for guaranteed-parseable generation. |

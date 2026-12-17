@@ -48,6 +48,7 @@ import type {
   NextItem,
 } from "../index.js";
 import { keepResultsOf } from "../ir.js";
+import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
 import type { QuantityFacts } from "../index.js";
@@ -781,8 +782,9 @@ function report(
       ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
       // ADR 0033: the plan's keeps, only when it declares one, before `next`.
       ...(keeps ? { keeps: keeps.map(keepValidateRow) } : {}),
-      // `validate` only (PS5.3): appended LAST, so every byte before it is what it was.
-      ...(next !== undefined ? { next } : {}),
+      // `validate` only (PS5.3): appended LAST, so every byte before it is what it was; its own
+      // `see` (AF43), the spec topics that teach its code, is last inside it.
+      ...(next !== undefined ? { next: withSee(next) } : {}),
     });
   } else {
     // PS7.6: the first line of the report, only when there is something to count. The filter
@@ -1201,8 +1203,8 @@ function reportWithChecks(
     }
     if (at) o.at_stage = atStageJson(at);
     if (keeps) o.keeps = keeps.map(keepValidateRow);
-    // PS5.3: appended LAST, so every byte before it is what it was.
-    o.next = next;
+    // PS5.3: appended LAST, so every byte before it is what it was; `see` (AF43) last inside it.
+    o.next = withSee(next);
     emitJson(io, o);
   } else {
     // As in `report`: under `--stage` the summary line is always printed, so the stage is said.
