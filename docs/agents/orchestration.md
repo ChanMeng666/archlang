@@ -65,6 +65,11 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
   snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
   it separately with what moved and why.
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
+- **Take new card and ruling ids from `origin/main`**, never from the primary checkout, which lags. When
+  another session is live (ListAgents), claim the ids by message before writing them. A rebase that
+  conflicts in `cards-index.md` or `rulings-index.md` takes main's side and reruns `npm run gen:roadmap-index`.
+- **Reproduce a reporter's claim on a fresh build**: a worktree's own `npm run build`, not the primary's
+  `dist/`, which can predate the syntax the issue uses.
 - **How a day's work continues**: take the first `todo` card of the lowest open wave, honour
   `depends`, dispatch one executor into a worktree from `main` with the card text plus the finding's
   section from the audit report. Merge by tier (`scripts/risk-tier.mjs`; `commands.md` § Merging a PR).
