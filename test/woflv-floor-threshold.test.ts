@@ -1,9 +1,9 @@
 /**
  * `describe --facts woflv` (card RM9.158): one floor threshold. The deduction test calls floor what the
- * uncovered test and the headroom fact's `uncovered_m2` call floor (`isFloorMm2`, `src/analyze/woflv.ts`):
- * 0.005 m² or more. A column reaching 50 mm past the gable room's east wall face, onto the floor the
- * bands hold, stands on 50 mm times its depth of it: under 0.005 m² it withholds nothing, from 0.005 m² on
- * it withholds the room as `deduction`.
+ * uncovered test and the headroom fact's `uncovered_m2` call floor (`isFloorMm2`, `src/analyze/headroom.ts`):
+ * 0.005 m² or more, summed over an object's pieces (a stair's flights and landings). A column reaching
+ * 50 mm past the gable room's east wall face, onto the floor the bands hold, stands on 50 mm times its depth
+ * of it: under 0.005 m² it withholds nothing, from 0.005 m² on it withholds the room as `deduction`.
  *
  * Before the card the deduction test called floor anything above a millionth of the piece's floor, so the
  * 90 mm column (0.0045 m²) withheld the room.
@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { isFloorMm2 } from "../src/analyze/woflv.js";
+import { isFloorMm2 } from "../src/analyze/headroom.js";
 import { describe } from "../src/index.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
@@ -32,6 +32,15 @@ suite("woflv — one floor threshold, 0.005 m²", () => {
   it("a column on 0.005 m² or 0.0055 m² of floor withholds the room as `deduction`", () => {
     for (const h of [100, 110])
       expect(withColumn(h).rooms[0]).toMatchObject({ id: "attic", withheld: "deduction", withheld_by: ["c1"] });
+  });
+
+  it("an object's floor is summed over its pieces: a stair whose flight and landing each reach under 0.005 m² withholds", () => {
+    // The flight reaches 2 mm past the east wall's inner face (x = 6000) along 2,400 mm, the landing along
+    // 1,000 mm: 0.0048 + 0.002 = 0.0068 m² of floor, though neither piece alone holds 0.005 m².
+    const stair =
+      "  stair id=s dir up width 1000 {\n    flight at (5998,0) size 1000x2400\n    landing at (5998,2400) size 1000x1000\n    flight at (6998,2400) size 2000x1000\n  }\n  roof";
+    const f = describe(GABLE.replace("  roof", stair), { facts: ["woflv"] }).woflv!;
+    expect(f.rooms[0]).toMatchObject({ id: "attic", withheld: "deduction", withheld_by: ["s"] });
   });
 
   it("uncovered floor keeps the same line: the headroom fact's sliver is not floor", () => {

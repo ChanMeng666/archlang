@@ -1,11 +1,13 @@
 /**
  * The storey scan of `describe --facts woflv` (card RM9.158, `storeyOf` in `src/analyze/woflv.ts`) charges
  * the step meter for every rectangle it allocates BEFORE it allocates it: a block stair's pieces
- * (`piecesOf`) and a void's parts.
+ * (`piecesOf`) and a void's parts (each copied by `rectOf`). It reads `flights` and `parts` only on a
+ * block stair and a void: another element's fields of those names are not counted, so they can never
+ * turn the charge into `NaN` and disarm the meter.
  *
- * `piecesOf` and the wall-band read are wrapped to note the meter (`currentSteps`) as each call starts,
- * and the storey's meter can be started part-spent (`withStepMeter`'s `used`, here `spy.preset`), so a
- * small budget is left. On the code before the card the pieces were charged nothing, so a 399-piece stair
+ * `piecesOf` and `rectOf` are wrapped to note the meter (`currentSteps`) as each call starts, and the
+ * storey's meter can be started part-spent (`withStepMeter`'s `used`, here `spy.preset`), so a small
+ * budget is left. On the code before the card the pieces were charged nothing, so a 399-piece stair
  * reached `piecesOf` with the same count spent as a 3-piece one, and a budget that stops the large stair's
  * charge did not stop its allocation.
  */
@@ -16,7 +18,7 @@ import { describe as suite, expect, it, vi } from "vitest";
 const spy = vi.hoisted(() => ({
   preset: 0,
   pieces: [] as { id: string; at: number }[],
-  bands: [] as number[],
+  rects: [] as { arg: unknown; at: number }[],
 }));
 vi.mock("../src/expr.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/expr.js")>();
@@ -37,14 +39,14 @@ vi.mock("../src/vertical.js", async (importOriginal) => {
     },
   };
 });
-vi.mock("../src/analyze/net-area-memo.js", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/analyze/net-area-memo.js")>();
+vi.mock("../src/analyze/rooms.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/analyze/rooms.js")>();
   const { currentSteps } = await import("../src/expr.js");
   return {
     ...real,
-    storeyNetAreaBands: (...a: Parameters<typeof real.storeyNetAreaBands>) => {
-      spy.bands.push(currentSteps());
-      return real.storeyNetAreaBands(...a);
+    rectOf: (e: Parameters<typeof real.rectOf>[0]) => {
+      spy.rects.push({ arg: e, at: currentSteps() });
+      return real.rectOf(e);
     },
   };
 });
@@ -100,8 +102,9 @@ suite("woflv — the storey scan charges its rectangles before it allocates them
     spy.preset = 0;
     const small = stepsAtPieces(BLOCK)!;
     const large = stepsAtPieces(blockOf(200))!;
-    // Everything else the storey charges before the scan is the same for both.
-    expect(large - small).toBeGreaterThanOrEqual(Math.floor((4 * (399 - 3)) / RING_READS_PER_STEP));
+    // Everything else the storey charges before the scan is the same for both; half the pieces' reads
+    // (two per piece) is the bound, so it holds with room to spare and fails on no charge at all.
+    expect(large - small).toBeGreaterThanOrEqual(Math.floor((2 * (399 - 3)) / RING_READS_PER_STEP));
   });
 
   it("a budget the large stair's pieces would cross stops the scan before piecesOf allocates them", () => {
@@ -120,14 +123,35 @@ suite("woflv — the storey scan charges its rectangles before it allocates them
     }
   });
 
-  it("a void's parts are charged in the scan, before the wall bands are read", () => {
+  it("a void's parts are charged before the first of them is copied", () => {
     spy.preset = 0;
     const at = (n: number): number => {
-      spy.bands = [];
-      woflvFacts([storey([column, voidOf(n)])], [[BANDS]]);
-      expect(spy.bands).toHaveLength(1);
-      return spy.bands[0]!;
+      const v = voidOf(n);
+      spy.rects = [];
+      woflvFacts([storey([column, v])], [[BANDS]]);
+      const parts = new Set<unknown>(v.parts);
+      const first = spy.rects.find((r) => parts.has(r.arg));
+      expect(first).toBeDefined();
+      return first!.at;
     };
-    expect(at(400) - at(1)).toBeGreaterThanOrEqual(Math.floor((4 * 399) / RING_READS_PER_STEP));
+    expect(at(400) - at(1)).toBeGreaterThanOrEqual(Math.floor((2 * 399) / RING_READS_PER_STEP));
+  });
+
+  it("another element's `flights` or `parts` never disarms the meter: the budget still stops the stair", () => {
+    spy.preset = 0;
+    const small = stepsAtPieces(BLOCK)!;
+    spy.preset = MAX_EVAL_STEPS - small - 10;
+    try {
+      // A plugin element may carry fields of these names that are no list: their `length` is undefined.
+      for (const odd of [{ flights: 2 }, { parts: {} }]) {
+        const gizmo = { kind: "gizmo", id: "g", at: { x: 0, y: 0 }, size: { w: 10, h: 10 }, ...odd };
+        spy.pieces = [];
+        const [f] = woflvFacts([storey([gizmo as unknown as ResolvedElement, blockOf(200)])], [[BANDS]]);
+        expect(spy.pieces.filter((p) => p.id === "s")).toEqual([]);
+        expect(f!.rooms[0]).toMatchObject({ withheld: "coverage", withheld_by: ["budget"] });
+      }
+    } finally {
+      spy.preset = 0;
+    }
   });
 });

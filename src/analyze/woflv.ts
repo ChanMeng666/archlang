@@ -25,9 +25,10 @@
  *   room is withheld on any of them. A stair is its pieces (`piecesOf`), never the box round them, and
  *   floor a `void` already takes out of the bands (a stairwell) deducts nothing.
  *
- * Both floor tests, the uncovered floor and the floor a deduction stands on, take one threshold, the one
- * the headroom fact prints `uncovered_m2` by (`isFloorMm2`): floor is 0.005 m² or more, what prints as
- * 0.01 m²; less is a sliver, not floor, so an object on less withholds nothing.
+ * Both floor tests, the room's uncovered floor and the floor an object stands on (summed over its pieces,
+ * a stair's flights and landings), take one threshold, the one the headroom fact prints `uncovered_m2` by
+ * (`isFloorMm2`): floor is 0.005 m² or more, what prints as 0.01 m²; less is a sliver, not floor, so an
+ * object on less withholds nothing.
  *
  * A total is the unrounded sum over the storey's rooms, rounded once, and is absent when a room it
  * needs is missing: the band totals when a room has no bands, the counted total when a room's counted
@@ -57,8 +58,8 @@ import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabRe
 import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
-import { isVertical, piecesOf, type RBlockStair } from "../vertical.js";
-import type { HeadroomMeasure } from "./headroom.js";
+import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
+import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 
@@ -113,11 +114,6 @@ export interface WoflvFacts {
 }
 
 const m2 = (mm2: number): number => r2(mm2 / 1e6);
-/**
- * Whether `mm2` of floor is floor: what prints as at least 0.01 m², so 0.005 m² or more. The one threshold
- * of both floor tests here and of the headroom fact's `uncovered_m2` (`src/analyze/headroom.ts`).
- */
-export const isFloorMm2 = (mm2: number): boolean => m2(mm2) > 0;
 const charge = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
 
 /** What the deduction test reads of a storey: each candidate's footprint pieces and what the bands leave out. */
@@ -137,12 +133,18 @@ function storeyOf(ir: ResolvedPlan): Storey {
   charge(ir.elements.length);
   for (const e of ir.elements) {
     // An element's one rectangle is its read above. A block stair's pieces (at most two per flight) and a
-    // polygon void's parts (each a rectangle and, as a cutter, its four corners) are charged before they are built.
-    charge(8 * ((e as RVoid).parts ?? (e as RBlockStair).flights ?? []).length);
-    if (isVertical(e)) candidates.push({ id: e.id, pieces: piecesOf(e) });
-    else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
+    // void's rectangles (each, as a cutter, also its four corners) are charged before they are built, read
+    // only on those kinds: another element's `flights` or `parts` is not theirs to count.
+    if (isVertical(e)) {
+      if (isBlockStair(e)) charge(8 * e.flights.length);
+      candidates.push({ id: e.id, pieces: piecesOf(e) });
+    } else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
       candidates.push({ id: e.id, pieces: [rectOf(e)] });
-    else if (e.kind === "void") for (const p of (e as RVoid).parts ?? [e as RVoid]) voids.push(rectOf(p));
+    else if (e.kind === "void") {
+      const parts = (e as RVoid).parts ?? [e as RVoid];
+      charge(8 * parts.length);
+      for (const p of parts) voids.push(rectOf(p));
+    }
   }
   const cutters: Storey["cutters"] = [];
   if (candidates.length === 0) return { candidates, cutters };
@@ -165,16 +167,17 @@ const meets = (a: BBox, b: BBox): boolean =>
   a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 
 /**
- * Does `piece` hold floor of `ring` that the headroom bands hold, that is, floor no wall band and no void
- * takes out, as much as {@link isFloorMm2} calls floor? Exact (slab areas), charged before each step.
+ * The floor of `ring` under `piece` that the headroom bands hold, mm²: floor no wall band and no void takes
+ * out. Exact (slab areas), charged before each step. A candidate stands on floor when its pieces' sum is
+ * floor by {@link isFloorMm2}.
  */
-function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): boolean {
+function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): number {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
   charge(4 * (ring.length + 4));
   const floor = clipToBox(ring, x0, y0, x1, y1);
   const whole = Math.abs(ringArea2(floor)) / 2;
-  // A clip of fewer than three points has an area of exactly 0, so it is no floor either.
-  if (!isFloorMm2(whole)) return false;
+  // A clip of fewer than three points has an area of exactly 0.
+  if (!whole) return 0;
   charge(cutters.length);
   const cut: Point[][][] = [];
   for (const c of cutters) {
@@ -188,7 +191,7 @@ function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cut
     }
     if (rings.length > 0) cut.push(rings);
   }
-  if (cut.length === 0) return true;
+  if (cut.length === 0) return whole;
   charge(floor.length + cut.reduce((n, c) => n + c.reduce((m, k) => m + k.length, 0), 0));
   const edges = edgesOf(floor, cut, false);
   charge(pairReads(edges.length));
@@ -196,7 +199,7 @@ function standsOnFloor(ring: readonly Point[], piece: BBox, cutters: Storey["cut
   charge(slabReads(xs.length, edges.length));
   const left = [0];
   slabAreas(edges, cut.length + 1, xs, () => 0, left);
-  return isFloorMm2(left[0]!);
+  return left[0]!;
 }
 
 /** Why `room`, measured as `m`, has no counted area; empty when it has one. */
@@ -210,7 +213,9 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   charge(3 * (room.poly?.length ?? 4));
   const ring = roomRing(room);
   charge(st.candidates.length);
-  const by = st.candidates.filter((c) => c.pieces.some((p) => standsOnFloor(ring, p, st.cutters))).map((c) => c.id);
+  const by = st.candidates
+    .filter((c) => isFloorMm2(c.pieces.reduce((n, p) => n + floorUnder(ring, p, st.cutters), 0)))
+    .map((c) => c.id);
   return by.length > 0 ? { withheld: "deduction", withheld_by: by } : {};
 }
 
