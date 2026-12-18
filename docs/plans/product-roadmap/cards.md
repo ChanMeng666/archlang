@@ -2786,7 +2786,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 车道：云 M（动 `packages/mcp*/`）。类别：MCP 与 CLI 对齐。观察：#1718 之后 CLI 的 `--overlay` 可以列多个；MCP `compile` 的 `overlay` 仍是单值枚举（`packages/mcp/src/tools.ts`），改它的类型算破坏性变更。另：`--view` 拒绝 `--overlay` 时原样回显用户写的值，措辞漏了 `woflv`（`src/cli/io.ts`）。要做：加一个可选的 `overlays` 数组参数（只增不改），两者都给时以拒绝作答；重生成能力清单（`gen:mcp-capabilities`）；`--view` 的拒绝回显解析后的名字并列全三种。证明：工具带 `overlays: ["headroom","woflv"]` 的 SVG 与 CLI 的列表写法逐字节相同；生成后无漂移。
 
 <a id="rm9-204"></a>
-### RM9.204 · 维护者 spec PR：屋面坡面、双扇推拉门、屋面窗的 spec 文字与已批删减 — `todo` · 0.5–1 日 · opus · 依赖 RM-D247、RM-D248、RM-D249（都已批）
+### RM9.204 · 维护者 spec PR：屋面坡面、双扇推拉门、屋面窗的 spec 文字与已批删减 — `done`（RM-D303：删减已随 #1630 合入，三段文字随各贡献 PR） · 0.5–1 日 · opus · 依赖 RM-D247、RM-D248、RM-D249（都已批）
 
 车道：本地核心，排最前（RM-D287）。类别：spec 字节。观察：RM9.140、RM9.144、RM9.146 的设计稿都写"先由维护者合 spec 文字与删减"，#1608 与 #1603 已公开这样说；这张 PR 没做，#1657（RM9.140，gerontec）在等它，屋面窗的贡献 PR 也开不了。要做：照三份设计稿的原文加 `edges`、`slide both`、`roof_window` 的 spec 行，并只用已批的删减 C1、C2、C3、C6a–c（`design/roof-window.md` 按卡序量得余 13 个码元）；不改已批的语法与删减；spec 加了尚未实现的形式时，`test/spec-forms.test.ts` 的处理照设计稿。证明：`spec.llm.md` 渲染量不超上限，按卡序的余量与设计稿的测量一致；语料字节不变。合并后在 #1603、#1605、#1608 各留一次言。
 
