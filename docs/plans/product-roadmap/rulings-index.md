@@ -320,3 +320,8 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D309 | RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬 | stdio 与托管两份基线各 +180 B | §6.110 |  |  | [↗](rulings.md#rm-d309) |
 | RM-D310 | RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、f… | 批准这几处回显摘要重钉。 | §6.110 |  |  | [↗](rulings.md#rm-d310) |
 | RM-D311 | 外部 PR #1657 嵌入路径约超上限 533 B，抬上限归所有者 | 暂不抬上限 | §6.110 |  |  | [↗](rulings.md#rm-d311) |
+| RM-D312 | PS-F2 与 RM-D306 规定页面只按 PS-F1 定位的阻塞改，而真人样本仍为 0 | 只为这一次改版解除门槛。 | §6.111 |  |  | [↗](rulings.md#rm-d312) |
+| RM-D313 | 是否加一句大白话作为第二条公开口号 | 不设第二条口号。 | §6.111 |  |  | [↗](rulings.md#rm-d313) |
+| RM-D314 | 页面是否改为面向零基础访客 | 受众不变，阅读难度降到最低。 | §6.111 |  |  | [↗](rulings.md#rm-d314) |
+| RM-D315 | 成就与外部采用怎么展示 | 只放能点开核对的收录与报道，只点名 `site-shared/community.json` 里的包。 | §6.111 |  |  | [↗](rulings.md#rm-d315) |
+| RM-D316 | 所有者个人频道上的教程与入门短片能否放进公共页面 | 可以。 | §6.111 |  |  | [↗](rulings.md#rm-d316) |
