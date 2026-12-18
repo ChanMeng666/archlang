@@ -55,6 +55,7 @@ import type {
   Stair,
   StairFlight,
   VoidRail,
+  Um,
   Wall,
 } from "./types.js";
 
@@ -502,6 +503,25 @@ function jambsOf(at: Point, width: number, host: RDoor["host"]): [Pt, Pt] {
   return s ? [umPoint(s.hinge), umPoint(s.farJamb)] : [umPoint(at), umPoint(at)];
 }
 
+/**
+ * A written `level … slab` (mm) in micrometres (card RM6.1b). The core takes any positive value, so
+ * one under half a micrometre rounds to 0: it is laid 1 µm thick, the least the Scene3D holds, and
+ * ledgered `slab-rounded-up`, never replaced by the 200 mm default (that would guess).
+ */
+function slabOf(level: number, slab: number, ledger: Assumption[]): Um {
+  const v = um(slab);
+  if (v >= 1) return v;
+  ledger.push({
+    kind: "slab",
+    id: "slab",
+    field: `slab_um(L${level})`,
+    value: { written_mm: slab, built_um: 1 },
+    provenance: "derived",
+    rule: "slab-rounded-up",
+  });
+  return 1;
+}
+
 function levelOf(
   s: Storey,
   ledger: Assumption[],
@@ -577,7 +597,7 @@ function levelOf(
     elevation: um(ir.elevation),
     storeyHeight: um(ir.storeyHeight),
     // The storey's own `level … slab` (card RM6.1b); not written, no key.
-    ...(slab !== undefined ? { slab: um(slab) } : {}),
+    ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
     floors,
     walls,

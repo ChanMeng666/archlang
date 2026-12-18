@@ -7,8 +7,10 @@
  * writes none keeps the 200 mm default, ledgered `slab-default-200`; a plan that writes none anywhere
  * has no `slab` key, and so the Mesh3D and GLB it always had (the laneway pins in `mesh.test.ts` and
  * `pins.ts` hold that for one plan; the corpus test below holds the default path for every one).
- * A planted `slab` fault is in `scene3d-schema.test.ts`, where the schema and the validator must
- * agree on it.
+ * A slab as thick as the storey below, or thicker, is laid down to that storey's floor
+ * (`slab-above-too-thick`); one that rounds to 0 µm is laid 1 µm thick (`slab-rounded-up`); a
+ * basement's is read by its negative level number. Planted `slab` faults are in
+ * `scene3d-schema.test.ts`, where the schema and the validator must agree on them.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -126,6 +128,115 @@ describe("a storey's `slab` in 3D (RM6.1b)", () => {
       mesh.assumptions.filter((a) => a.rule === "stops-under-slab-above").map((a) => [a.id, a.field, a.value]),
     ).toEqual([["a", "top_mm(L0)", 2749.5]]);
     expect(mesh.assumptions.filter((a) => a.rule === DEFAULT_RULE)).toHaveLength(1);
+  });
+
+  // The core accepts a slab as thick as the storey below, or thicker (its clear height is omitted,
+  // `slab-above-too-thick`); so does the preview. The slab is laid down to that storey's floor and
+  // no further, ledgered under the core's name, and what stood under it stops at no height.
+  for (const slab of [3500, 3000]) {
+    it(`laid down to the storey below's floor when it is ${slab} mm over a 3000 mm storey`, () => {
+      const room = (id: string) =>
+        `{ wall id=${id} exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+           room id=r${id} at (0,0) size 6000x4000 label "R"
+           door id=d${id} at (3000,4000) width 900 wall ${id}
+           column id=c${id} at (2900,1900) size 200x200 }`;
+      const src = `plan "T" {
+  units mm
+  level 0 height 3000 ${room("a")}
+  level 1 height 3000 slab ${slab} ${room("b")}
+}
+`;
+      expect(describePlan(src).levels?.[0]?.heights?.clear_height_omitted).toBe("slab-above-too-thick");
+      const sc = sceneOf(src);
+      expect(validateScene3D(sc)).toEqual([]);
+      expect(sc.levels.map((l) => l.slab)).toEqual([undefined, slab * 1000]);
+      const mesh = buildMesh(sc);
+      const slabs = mesh.nodes.filter((n) => n.kind === "slab");
+      expect(slabs.map((n) => [n.key, zRange(n), n.extras])).toEqual([
+        ["L0/slab:slab", [-200_000, 0], { thickness_mm: 200 }],
+        ["L1/slab:slab", [0, 3_000_000], { thickness_mm: 3000 }],
+      ]);
+      expect(mesh.assumptions.filter((a) => a.rule === "slab-above-too-thick")).toEqual([
+        {
+          kind: "slab",
+          id: "slab",
+          field: "bottom_mm(L1)",
+          value: { storey_below: 0, slab_mm: slab, storey_below_height_mm: 3000, bottom_mm: 0 },
+          provenance: "derived",
+          rule: "slab-above-too-thick",
+        },
+      ]);
+      // Under it, the wall and the column stop at the floor: nothing of them stands inside the slab.
+      expect(
+        mesh.assumptions
+          .filter((a) => a.rule === "stops-under-slab-above")
+          .map((a) => [a.kind, a.id, a.field, a.value]),
+      ).toEqual([
+        ["column", "ca", "top_mm(L0)", 0],
+        ["wall", "a", "top_mm(L0)", 0],
+      ]);
+      expect(mesh.nodes.filter((n) => n.level === 0 && ["wall", "column", "door"].includes(n.kind))).toEqual([]);
+      // The storey above is built as before.
+      expect(mesh.nodes.filter((n) => n.level === 1 && n.kind === "wall").map((n) => [n.key, zRange(n)])).toEqual([
+        ["L1/wall:b", [3_000_000, 6_000_000]],
+      ]);
+    });
+  }
+
+  it("a slab that rounds to 0 µm is laid 1 µm thick and ledgered, never the 200 mm default", () => {
+    const sc = sceneOf(twoStoreys(UNWRITTEN, " slab 0.0004"));
+    expect(validateScene3D(sc)).toEqual([]);
+    expect(sc.levels.map((l) => l.slab)).toEqual([undefined, 1]);
+    const row = {
+      kind: "slab",
+      id: "slab",
+      field: "slab_um(L1)",
+      value: { written_mm: 0.0004, built_um: 1 },
+      provenance: "derived",
+      rule: "slab-rounded-up",
+    };
+    expect(sc.meta.assumptions.filter((a) => a.rule === "slab-rounded-up")).toEqual([row]);
+    const mesh = buildMesh(sc);
+    expect(mesh.assumptions.filter((a) => a.rule === "slab-rounded-up")).toEqual([row]);
+    const upper = mesh.nodes.find((n) => n.key === "L1/slab:slab");
+    expect(upper && [zRange(upper), upper.extras]).toEqual([[2_999_999, 3_000_000], { thickness_mm: 0.001 }]);
+  });
+
+  it("is read by level number on a basement storey (negative level, `datum level 0`)", () => {
+    const src = `plan "B" {
+  units mm
+  datum level 0
+  level -1 height 2600 slab 400 ${storey("a")}
+  level 0 height 3000 slab 250 ${storey("b")}
+}
+`;
+    const core = describePlan(src);
+    // The core measures the basement from the datum storey's floor; the Scene3D from the lowest.
+    expect(core.levels?.map((l) => [l.level, l.heights?.elevation, l.heights?.slab])).toEqual([
+      [-1, -2600, 400],
+      [0, 0, 250],
+    ]);
+    const sc = sceneOf(src);
+    expect(sc.levels.map((l) => [l.level, l.elevation, l.slab])).toEqual([
+      [-1, 0, 400_000],
+      [0, 2_600_000, 250_000],
+    ]);
+    const mesh = buildMesh(sc);
+    expect(
+      mesh.nodes.filter((n) => n.kind === "slab" || n.kind === "wall").map((n) => [n.key, zRange(n), n.extras]),
+    ).toEqual([
+      ["L-1/slab:slab", [-400_000, 0], { thickness_mm: 400 }],
+      ["L-1/wall:a", [0, 2_350_000], { category: "exterior", height_mm: 2600, thickness_mm: 200 }],
+      ["L0/slab:slab", [2_350_000, 2_600_000], { thickness_mm: 250 }],
+      ["L0/wall:b", [2_600_000, 5_600_000], { category: "exterior", height_mm: 3000, thickness_mm: 200 }],
+    ]);
+    // The basement's wall stops at the core's clear height; every storey writes its slab: no default.
+    const clear = core.levels?.find((l) => l.level === -1)?.heights?.clear_height;
+    expect(clear).toBe(2350);
+    expect(
+      mesh.assumptions.filter((a) => a.rule === "stops-under-slab-above").map((a) => [a.id, a.field, a.value]),
+    ).toEqual([["a", "top_mm(L-1)", clear]]);
+    expect(mesh.assumptions.some((a) => a.rule === DEFAULT_RULE)).toBe(false);
   });
 
   it("on the corpus: no plan writes a `slab`, so every storey lays the ledgered 200 mm default", () => {

@@ -79,6 +79,10 @@ const object =
   };
 
 /** A flight's tread divisions: a whole number, at least 1 (the core draws at least 2). */
+/** A level's `slab` (card RM6.1b): integer micrometres, at least 1 (a written slab is never 0). */
+const slabUm: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1 (micrometres)");
+};
 const treadCount: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
 };
@@ -163,7 +167,7 @@ const level = object(
   { level: integer, elevation: integer, storeyHeight: integer, footprint: array(ring), ...LEVEL_COLLECTIONS },
   {
     name: string,
-    slab: integer,
+    slab: slabUm,
     demolished: array(wall),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),

@@ -7,7 +7,8 @@
  * Per storey, at its elevation `e` (µm):
  * - slab: the rooms ∪ the storey's wall outline, less its voids, [e − t, e] (Q6, `slab.ts`), `t` the
  *   storey's own `level … slab` when the plan writes one (`Level.slab`, card RM6.1b), else 200 mm
- *   (ledgered `slab-default-200`);
+ *   (ledgered `slab-default-200`); an authored slab that reaches the floor of the storey below is laid
+ *   down to that floor (ledgered `slab-above-too-thick`);
  * - floor: each room, a 5 mm finish [e, e + 5 mm], a void inside it as a hole; a room overlapping
  *   an earlier one is lifted 0.5 mm per step (V-GEO-05, `Floor.lift`); laid in the finish its author
  *   wrote (`room … floor <word>`, `Floor.pattern`, `wordFinish`, card RM8.7), else the one its `uses`
@@ -123,6 +124,24 @@ export const FLOOR_FINISH_MM = 5;
  * card RM6.1b), else {@link SLAB_MM}, ledgered `slab-default-200`. Never guessed from anything else.
  */
 const slabUm = (lv: Pick<Level, "slab">): number => lv.slab ?? SLAB_MM * MM;
+
+type SlabLevel = Pick<Level, "slab" | "elevation">;
+
+/**
+ * Whether a storey's authored slab reaches the floor of the storey below it (the core's
+ * `slab-above-too-thick`: the storey below's height less this slab is not positive). Only an
+ * authored slab: the default's 200 mm keeps the build it always had.
+ */
+const slabTooThick = (lv: SlabLevel, below: SlabLevel | undefined): boolean =>
+  below !== undefined && lv.slab !== undefined && lv.elevation - lv.slab - below.elevation <= 0;
+
+/**
+ * A storey's slab underside (µm): `elevation − thickness`, except an authored slab that reaches the
+ * storey below's floor ({@link slabTooThick}), which is laid down to that floor and no further
+ * (ledgered `slab-above-too-thick`), so it never passes into the slab and storey below.
+ */
+const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number =>
+  slabTooThick(lv, below) ? (below as SlabLevel).elevation : lv.elevation - slabUm(lv);
 
 /**
  * How far (µm) a void's railing band is shrunk on every side before a stair's solid is looked for in
@@ -480,15 +499,33 @@ function levelNodes(
   };
 
   // Slab: the rooms ∪ the storey's wall outline, less its voids, below the floor level (§4.2), as
-  // thick as the storey's own `level … slab` when the plan writes one (card RM6.1b), else 200 mm.
+  // thick as the storey's own `level … slab` when the plan writes one (card RM6.1b), else 200 mm. An
+  // authored slab that reaches the floor of the storey below stops at that floor: the core accepts
+  // the plan (its clear height below is omitted, `slab-above-too-thick`), and so does the preview.
+  const bottom = slabBottom(lv, below);
+  if (below && slabTooThick(lv, below)) {
+    ledger.push({
+      kind: "slab",
+      id: "slab",
+      field: `bottom_mm(L${lv.level})`,
+      value: {
+        storey_below: below.level,
+        slab_mm: (lv.slab as number) / MM,
+        storey_below_height_mm: (e - below.elevation) / MM,
+        bottom_mm: bottom / MM,
+      },
+      provenance: "derived",
+      rule: "slab-above-too-thick",
+    });
+  }
   node(
     "slab",
     "slab",
     0,
     slabRegion(lv.footprint, lv.floors, ledger)
       .flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger))
-      .map((p) => prism(p, e - slabUm(lv), e)),
-    { thickness_mm: lv.slab === undefined ? SLAB_MM : lv.slab / MM },
+      .map((p) => prism(p, bottom, e)),
+    { thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM },
   );
 
   // Floors: each room less the voids that fall in it.
@@ -534,14 +571,17 @@ function levelNodes(
   // opening whose head reaches past the underside is cut there too: the slab is its lintel (ledgered
   // `head-at-slab-above`). A wall declared taller than its storey is cut at the underside all the
   // same: what the plan declares above it would stand inside the slab and the storey above. With no
-  // storey above (one storey, or the top one), nothing is stopped.
-  const ceiling = above ? above.elevation - slabUm(above) - e : 0;
+  // storey above (one storey, or the top one), nothing is stopped. An authored slab above that
+  // reaches this storey's floor (`slab-above-too-thick`) is laid down to it, so the underside is the
+  // floor itself and what stands under that slab stops there, at no height, inside nothing.
+  const ceiling = above ? slabBottom(above, lv) - e : 0;
+  const filled = above !== undefined && slabTooThick(above, lv);
   const slabAbove =
-    above && ceiling > 0
+    above && (ceiling > 0 || filled)
       ? slabRegion(above.footprint, above.floors, []).flatMap((r) => lessVoids(r.outer, above.voids, "slab", []))
       : [];
   const stopped = (height: number, rings: ReadonlyArray<readonly Pt[]>): boolean =>
-    height > ceiling && ceiling > 0 && rings.every((r) => coveredBy(r, slabAbove));
+    height > ceiling && (ceiling > 0 || filled) && rings.every((r) => coveredBy(r, slabAbove));
   // The storey is in the field: an id may stand on several storeys.
   const stopLedger = (kind: string, id: string): void => {
     ledger.push({

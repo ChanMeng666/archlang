@@ -201,8 +201,9 @@
           "$ref": "#/$defs/um"
         },
         "slab": {
-          "$ref": "#/$defs/um",
-          "description": "The storey's own level ... slab: the floor construction under its floor, the slab's thickness below the elevation and the band a wall of the storey below stops under. Absent when the plan does not write one for this storey: the default slab is ledgered, never guessed."
+          "type": "integer",
+          "minimum": 1,
+          "description": "The storey's own level ... slab: the floor construction under its floor, the slab's thickness below the elevation and the band a wall of the storey below stops under. At least 1 um: a written slab that rounds to 0 is 1 (ledgered slab-rounded-up). Absent when the plan does not write one for this storey: the default slab is ledgered, never guessed."
         },
         "footprint": {
           "type": "array",
