@@ -108,7 +108,7 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 
 <style scoped>
 .home-gallery {
-  padding-block: clamp(48px, 7vw, 88px) 0;
+  padding-block: clamp(72px, 10vw, 128px) 0;
 }
 .home-gallery__inner {
   max-width: 1152px;
@@ -126,7 +126,8 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
   color: var(--ink);
 }
 .home-gallery__note {
-  margin: 8px 0 20px;
+  max-width: 68ch;
+  margin: 8px 0 clamp(20px, 3vw, 28px);
   font-size: 14px;
   color: var(--ink-muted);
 }
@@ -177,7 +178,7 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 .home-gallery__art > img {
   display: block;
   width: 100%;
-  height: 240px;
+  height: 180px;
   padding: 10px;
   object-fit: contain;
 }
@@ -244,9 +245,9 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 }
 .home-gallery__cap {
   margin: 8px 0 0;
-  font-size: 14.5px;
+  font-size: 13px;
   line-height: 1.45;
-  color: var(--ink);
+  color: var(--ink-muted);
 }
 .home-gallery__limits {
   margin: 16px 0 0;
@@ -257,12 +258,12 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 .home-gallery__facts {
   margin: 2px 0 0;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ink-muted);
 }
 .home-gallery__page {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 @media (prefers-reduced-motion: reduce) {
   .home-gallery__open,

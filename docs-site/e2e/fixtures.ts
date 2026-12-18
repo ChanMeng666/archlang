@@ -89,10 +89,29 @@ export interface HomeHero {
  * suite compares the page with what the build emitted, never with the gallery's own files.
  */
 export function homeHero(): HomeHero {
+  return homeData<{ hero: HomeHero }>().hero;
+}
+
+/**
+ * Wait until Vue has taken over the server-rendered page. A control pressed before that does
+ * nothing (a button) or is reset when the app mounts (a range input), and an assertion that already
+ * holds on the server's HTML does not wait for it.
+ */
+export async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => !!(document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null)?.__vue_app__,
+  );
+}
+
+/**
+ * The whole `HOME` out of the GENERATED `docs-site/.vitepress/theme/home-data.js` (HOME_PROOFS in
+ * sync-docs.mjs): what the Why cards' demos show, so a spec checks the page against the build.
+ */
+export function homeData<T>(): T {
   const file = join(ROOT, "docs-site", ".vitepress", "theme", "home-data.js");
   const m = /export const HOME = (\{[\s\S]*?\n\});\n/.exec(readFileSync(file, "utf8"));
   if (!m) throw new Error(`could not find \`export const HOME = { … };\` in ${file} — run the docs build first`);
-  return (JSON.parse(m[1]!) as { hero: HomeHero }).hero;
+  return JSON.parse(m[1]!) as T;
 }
 
 /**
