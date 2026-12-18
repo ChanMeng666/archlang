@@ -18,8 +18,8 @@ To follow along, save each step's plan in a folder and run the same commands the
 
 ## Step 1: give the scale a sheet
 
-Add `paper A3` under the scale. At 1:50 the 7 m by 6 m studio is 140 mm by 120 mm on paper, which
-fits an A3 sheet.
+Add `paper A3` under the scale. At 1:50 the studio, 7.2 m by 6.2 m to the outer faces of its walls, is 144 mm by 124 mm
+on paper, which fits an A3 sheet.
 
 <!-- repair-a-room:step-1:start -->
 
@@ -188,6 +188,26 @@ archlang describe step-2.arch --json
 }
 ```
 
+What `suggest` offers for the bedroom (its first candidate; `suggest` files the room under `W_ROOM_UNREACHABLE`):
+
+```bash
+archlang suggest step-2.arch --json
+```
+
+```json
+{
+  "problem": "Room \"Bedroom\" can't be reached from the entrance.",
+  "code": "W_ROOM_UNREACHABLE",
+  "roomId": "r_bed",
+  "candidates": [
+    {
+      "insertText": "door at (6400, 3000) width 900",
+      "rationale": "A door on wall \"partition_3\" connects \"Bedroom\" to \"r_hall\" (which reaches the entrance)."
+    }
+  ]
+}
+```
+
 The plan, `step-2.arch`:
 
 ```arch
@@ -271,8 +291,9 @@ line and column, and `describe` agrees: the bedroom has no way in and is not rea
 entrance.
 
 **Next:** put a door back between the bedroom and the hall. Deleting the bedroom would also silence
-the warning, but the plan would no longer be the studio. `archlang suggest step-2.arch --json` lists
-candidate statements for the warning; here the door that was lost is known, so restore its line.
+the warning, but the plan would no longer be the studio. `suggest` (shown above) proposes a door on
+the same partition; here the door that was lost is known, so restore its own line, with its id, hinge
+and swing.
 
 ## Step 3: put the door back
 
@@ -410,7 +431,7 @@ plan "Studio 1BR" {
 <!-- repair-a-room:step-3:end -->
 
 `lint` is quiet again, and `describe` shows the bedroom reachable through `d_bed` from the hall, three
-doors deep from the entrance, as in step 1. The plan is step 1's plan again, line for line.
+steps in from the entrance (front door, cased opening, bedroom door), as in step 1. The plan is step 1's plan again, line for line.
 
 ## What a quiet lint does and does not mean
 

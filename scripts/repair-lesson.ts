@@ -6,7 +6,8 @@
  *
  * Between `<!-- repair-a-room:step-N:start -->` and `<!-- repair-a-room:step-N:end -->` the page holds,
  * for step N: the diff from the step before (the studio for step 1), the `archlang lint` report as the
- * CLI prints it, for steps 2 and 3 the bedroom's part of `describe`'s access graph, and the input
+ * CLI prints it, for steps 2 and 3 the bedroom's part of `describe`'s access graph, for step 2
+ * `suggest`'s first candidate for the bedroom, and the input
  * itself as a live `arch` fence (the docs site draws it in the reader's browser). Each command runs
  * in-process (`runCli`, the dispatch the binary runs) in the lesson's directory, so the command on the
  * page is the one a reader types there. The diff leaves out each file's leading `#` comment header,
@@ -166,6 +167,16 @@ export async function bedroomAccess(file: string): Promise<{ room: unknown; ways
   };
 }
 
+/** `suggest`'s entry for the bedroom, reduced to its first candidate. */
+export async function firstSuggestion(file: string): Promise<unknown> {
+  const run = await runArchlang(["suggest", file.split("/").pop()!, "--json"], join(REPO, LESSON_DIR));
+  const all = (JSON.parse(run.stdout) as { suggestions: Array<{ roomId?: string; candidates: unknown[] }> })
+    .suggestions;
+  const s = all.find((x) => x.roomId === BEDROOM);
+  if (!s) throw new Error(`repair-lesson: suggest offers nothing for ${BEDROOM} in ${file}`);
+  return { ...s, candidates: s.candidates.slice(0, 1) };
+}
+
 /** Everything between step `n`'s markers. */
 export async function renderStep(n: number): Promise<string> {
   const step = STEPS.find((s) => s.n === n)!;
@@ -199,6 +210,20 @@ export async function renderStep(n: number): Promise<string> {
       "",
       "```json",
       JSON.stringify(await bedroomAccess(step.file), null, 2),
+      "```",
+    );
+  }
+  if (n === 2) {
+    parts.push(
+      "",
+      "What `suggest` offers for the bedroom (its first candidate; `suggest` files the room under `W_ROOM_UNREACHABLE`):",
+      "",
+      "```bash",
+      `archlang suggest ${name} --json`,
+      "```",
+      "",
+      "```json",
+      JSON.stringify(await firstSuggestion(step.file), null, 2),
       "```",
     );
   }

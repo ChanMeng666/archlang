@@ -43,6 +43,7 @@ describe("docs/repair-a-room.md", () => {
     const out = compile(step2);
     expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(out.svg).toContain("<svg");
+    expect(out.svg).toContain("Bedroom");
     expect(roomIds(step2)).toEqual(roomIds(step1));
     const bed = describePlan(step2).access.rooms.find((r) => r.id === BEDROOM);
     expect(bed?.reachable).toBe(false);
