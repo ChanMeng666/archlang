@@ -9,7 +9,7 @@ import FeatureCards from "./.vitepress/theme/components/FeatureCards.vue";
 
 # What it can do, in pictures
 
-One thing on each card. ArchLang drew every picture here from a real plan when this site was built.
+One thing on each card. ArchLang made every drawing here from a real plan when this site was built; the 3D picture comes from the 3D add-on.
 
 <FeatureCards />
 

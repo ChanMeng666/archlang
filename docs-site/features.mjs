@@ -1,6 +1,6 @@
 // The /features page ("What it can do, in pictures", card RM9.243): every feature one tile, with the
-// picture(s) the compiler draws at build time, one plain sentence and one link to the page that
-// explains it. The method is the /words page's (words.mjs): the tiles are the one hand-written table
+// drawing(s) the compiler makes at build time (the 3D preview's tile adds the poster the 3D add-on
+// made, which the site already serves), one plain sentence and one link to the page that explains it. The method is the /words page's (words.mjs): the tiles are the one hand-written table
 // (`FEATURES`), and everything a picture shows is the compiler's own output, read from a plan in the
 // repository; a part is emphasised by copying the elements the compiled drawing labels
 // (`compile(…, { annotate: true })`) or the layer group it draws them in onto the top of the
@@ -47,7 +47,10 @@ export const PICTURE_ROUTE = "/feature-pictures";
 /** The page that shows the `<arch-plan>` element's lines of HTML (the "On a web page" tile reads them there). */
 export const EMBED_PAGE = "docs-site/embed.md";
 
-/** Words a tile's sentence never uses (ruling RM-D314), matched as the start of a word. */
+/**
+ * Words no text on a tile uses (ruling RM-D314), matched as the start of a word: its title, sentence,
+ * link, alt texts, captions, format words, the finding it quotes, the room names and the 3D lines.
+ */
 export const FORBIDDEN_WORDS = ["design", "layout", "arrang"];
 
 /** An `<img>`'s intrinsic width for a compiled picture; the height keeps the drawing's proportions. */
@@ -64,12 +67,16 @@ const PICTURE_WIDTH = 800;
  * - `{ sheet }`: the whole sheet of a plan with `paper` and a `title`;
  * - `{ check, drop, code }`: the plan without the line `drop`, with what `lint()`'s one finding
  *   `code` points at marked, then the plan as written with the dropped element on top;
- * - `{ facts }`: the drawing beside the areas and counts `describe()` reports;
+ * - `{ facts }`: the drawing beside the areas and counts `describe()` reports, each room's area as the
+ *   drawing labels it (one decimal), checked against `describe()`; `{rooms}` in its alt is the count;
  * - `{ repair, code }`: the plan with `lint()`'s finding `code` marked, then the plan `repair()`
- *   returns with the moved pieces on top;
- * - `{ export }`: the drawing, then a chip for each of the core's `EXPORT_FORMATS`;
+ *   returns with the moved pieces on top, both in one frame (the larger, which holds the other) so
+ *   they are drawn at the same scale;
+ * - `{ export, said }`: the drawing, then a chip for each of the core's `EXPORT_FORMATS`; `said` names
+ *   the formats the sentence speaks of, each of which must be one of them;
  * - `{ embed }`: the `<arch-plan>` lines of HTML on `EMBED_PAGE`, and the drawing the element draws;
- * - `{ markdown }`: a fenced `arch` block of the plan, and the drawing `archlang md` puts in its place;
+ * - `{ markdown }`: a fenced `arch` block of the plan, and the drawing the Markdown plugin
+ *   (packages/markdown, its default `output: "svg"`) puts in its place: `compile(fence.source)`;
  * - `{ preview3d }`: the plan beside its 3D preview (public/3d/manifest.json), with the package's
  *   two lines.
  * `alt` is one text per picture, in order; for `themes`, one text in which `{theme}` is replaced by
@@ -105,20 +112,29 @@ export const FEATURES = [
     show: { levels: "examples/two-storey.arch", stairs: "A-FLOR-STRS" },
   },
   {
-    key: "relations",
-    title: "Place by relation",
-    sentence: "Say which room a room sits next to, and ArchLang works out where it goes.",
-    link: { href: "/relational", text: "How to place rooms" },
-    alt: ["A floor plan of a flat with its bath coloured purple, placed next to the bedroom by that one line."],
-    show: { relation: "examples/relational.arch", room: "bath" },
-  },
-  {
     key: "facts",
     title: "Facts",
     sentence: "ArchLang adds up the floor of every room and counts the doors and windows.",
     link: { href: "/analysis", text: "Every fact it reports" },
-    alt: ["The floor plan of a small flat with four rooms, each labelled with its name and floor area."],
+    alt: ["The floor plan of a flat with {rooms}, each labelled with its name and floor area."],
     show: { facts: "examples/studio.arch" },
+  },
+  {
+    key: "relations",
+    title: "Place by relation",
+    sentence: "Say which room a room sits next to, and ArchLang works out where it goes.",
+    link: { href: "/relational", text: "How to place rooms" },
+    alt: ["A floor plan of a flat, with the room that one line places coloured purple."],
+    show: { relation: "examples/relational.arch", room: "bath" },
+  },
+  {
+    key: "export",
+    title: "Export",
+    sentence: "Save the same plan as a picture, a page to print, a file for drawing programs and more.",
+    link: { href: "/reference#output-formats", text: "Every kind of file" },
+    alt: ["The floor plan of a two-bedroom flat."],
+    // The sentence speaks of a picture, a page to print and a file for drawing programs.
+    show: { export: "examples/two-bed.arch", said: ["svg", "png", "pdf", "dxf"] },
   },
   {
     key: "themes",
@@ -142,8 +158,8 @@ export const FEATURES = [
   },
   {
     key: "repair",
-    title: "Automatic repair",
-    sentence: "Furniture drawn through a wall can be moved back into its room for you.",
+    title: "Repair",
+    sentence: "Ask, and ArchLang moves furniture that pokes through a wall back into its room.",
     link: { href: "/reference#correcting-a-plan-—-archlang-repair", text: "How repair works" },
     alt: [
       "A small house whose bed pokes out through the outside wall, the bed marked in red.",
@@ -163,19 +179,11 @@ export const FEATURES = [
     show: { sheet: "examples/sheet-notes.arch" },
   },
   {
-    key: "export",
-    title: "Export",
-    sentence: "Save the same plan as a picture, a page to print, a file for drawing programs and more.",
-    link: { href: "/reference#output-formats", text: "Every kind of file" },
-    alt: ["The floor plan of a two-bedroom flat."],
-    show: { export: "examples/two-bed.arch" },
-  },
-  {
     key: "web-page",
     title: "On a web page",
     sentence: "Add a few lines to a web page, and the plan appears on it.",
     link: { href: "/embed#the-arch-plan-element", text: "Put a plan on your page" },
-    alt: ["The drawing those lines put on the page: a bedroom with its furniture, on a sheet with its name."],
+    alt: ["The drawing those lines put on the page: a bedroom with its furniture."],
     show: { embed: EMBED_PAGE },
   },
   {
@@ -191,23 +199,71 @@ export const FEATURES = [
     title: "The 3D preview",
     sentence: "A separate add-on raises the same plan into a 3D preview you can turn around.",
     link: { href: "/3d", text: "About the 3D preview" },
-    alt: [
-      "The floor plan of a furnished flat.",
-      "The same flat as a 3D preview seen from above, with its walls, doors, windows and furniture.",
-    ],
+    alt: ["The floor plan of a furnished flat.", "The same flat as a 3D preview."],
     captions: ["The plan", "The 3D preview"],
     show: { preview3d: "furnished-flat" },
   },
 ];
 
 /**
- * An area as the docs site states it, net when describe() has it, else centreline, and saying which
- * (`areaText` in theme/facts-text.ts, the playground's rule); a count agreeing with its noun (`count`
- * there). This plain module cannot import that TypeScript, so test/docs-features.test.ts holds the
- * two equal on the tile's plan.
+ * A count agreeing with its noun (`count` in theme/facts-text.ts; this plain module cannot import that
+ * TypeScript, so test/docs-features.test.ts holds the two equal on the tile's plan).
  */
-const areaText = (net, centreline) => (net !== undefined ? `${net} m² (net)` : `${centreline} m² (centreline)`);
 const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/**
+ * An area in m² to one decimal, as the drawing labels a room (`fmtTenthsOf2dp` in src/num-format.ts,
+ * which the core does not export; the same integer steps, so a tie rounds the same way).
+ * test/docs-features.test.ts holds the two equal on the tile's plan.
+ */
+const tenths = (n) => {
+  const t = Math.floor((Math.round(n * 100) + 5) / 10);
+  return `${Math.floor(t / 10)}.${t % 10}`;
+};
+
+/** What a screen reader calls a tile's block of text, by its language. */
+const CODE_LABELS = {
+  arch: "The line of the plan's text",
+  html: "The lines to add to a web page",
+  markdown: "The plan's text inside a note",
+};
+
+/** Every text a tile shows a reader, for the word rule (RM-D314). */
+const shownText = (card) => [
+  card.title,
+  card.sentence,
+  card.link.text,
+  ...card.pictures.flatMap((p) => [p.alt ?? "", p.caption ?? ""]),
+  ...(card.formats ?? []).map((f) => f.name),
+  card.message ?? "",
+  ...(card.facts ? [...card.facts.rooms.map((r) => r.label), card.facts.counts] : []),
+  ...(card.lines ? [card.lines.lead, card.lines.rest, card.lines.limits] : []),
+];
+
+/** `[x, y, width, height]` of a root `viewBox`, or undefined. */
+const boxOf = (svg) => viewBoxOf(svg);
+/** Whether frame `a` holds frame `b`. */
+const holds = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[0] + a[2] >= b[0] + b[2] && a[1] + a[3] >= b[1] + b[3];
+
+/**
+ * `svg` framed by `frame` (another drawing's root `viewBox` value, verbatim): the root's `viewBox`
+ * and the paper rectangle drawn over the old frame, if any, both take the new one. Nothing else moves.
+ */
+export function reframe(svg, frame) {
+  const at = svg.indexOf('viewBox="') + 9;
+  const old = svg.slice(at, svg.indexOf('"', at));
+  const [x, y, w, h] = frame.split(" ");
+  const [ox, oy, ow, oh] = old.split(" ");
+  return (svg.slice(0, at) + frame + svg.slice(at + old.length)).replace(
+    `<rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" `,
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" `,
+  );
+}
+/** A root's `viewBox` value, verbatim. */
+const frameOf = (svg) => {
+  const at = svg.indexOf('viewBox="') + 9;
+  return svg.slice(at, svg.indexOf('"', at));
+};
 
 /** Text as it is written inside an SVG `<text>`: `&`, `<`, `>`, quotes escaped. */
 const xmlText = (s) =>
@@ -228,8 +284,9 @@ const xmlText = (s) =>
  *   THEMES: Record<string, object>,
  *   REL_DIRS: ReadonlyArray<string>,
  * }} core the compiler, as the caller has it built
+ * @param {typeof FEATURES} [table] the tiles (the tests plant broken ones)
  */
-export function featuresPage(repo, core) {
+export function featuresPage(repo, core, table = FEATURES) {
   const { compile, describe, lint, parse, repair, extractArchBlocks, EXPORT_FORMATS, THEMES, REL_DIRS } = core;
   const failures = [];
   const fail = (why) => failures.push(why);
@@ -247,8 +304,9 @@ export function featuresPage(repo, core) {
     if (err || !out.svg) fail(`${what} does not compile: ${err ? `${err.code ?? ""} ${err.message}` : "no SVG"}`);
     return out;
   };
-  /** The drawing alone, its elements labelled (`annotate`), as the /words pictures are drawn. */
-  const drawing = (text, what) => compiled(text, what, { noCache: true, annotate: true, drawingOnly: true }).svg ?? "";
+  /** The drawing alone; its elements labelled (`annotate`) only for a tile that reads the labels. */
+  const drawing = (text, what, annotate = false) =>
+    compiled(text, what, { noCache: true, drawingOnly: true, ...(annotate ? { annotate: true } : {}) }).svg ?? "";
   /** Every leaf of a drawing, in drawing order; a layer that draws more than leaves is refused. */
   const leavesOf = (svg, what) => {
     const groups = layers(svg);
@@ -272,7 +330,7 @@ export function featuresPage(repo, core) {
 
   const files = {};
   const cards = [];
-  for (const f of FEATURES) {
+  for (const f of table) {
     const { key, title, sentence, link, show } = f;
     const alts = Array.isArray(f.alt) ? f.alt : [];
     const captions = f.captions ?? [];
@@ -295,7 +353,7 @@ export function featuresPage(repo, core) {
       add(faded(svg, picked), show.plan);
     } else if (show.levels) {
       card.show = "levels";
-      const { pages } = compiled(read(show.levels), show.levels, { noCache: true, annotate: true, drawingOnly: true });
+      const { pages } = compiled(read(show.levels), show.levels, { noCache: true, drawingOnly: true });
       if (!pages || pages.length < 2) fail(`${key}: ${show.levels} draws ${pages?.length ?? 0} storeys, not several`);
       for (const p of pages ?? []) {
         const what = `${show.levels} level ${p.level}`;
@@ -318,8 +376,8 @@ export function featuresPage(repo, core) {
         .filter((l) => l.startsWith(`room id=${show.room} `) && REL_DIRS.some((d) => l.includes(` ${d} `)));
       if (lines.length !== 1)
         fail(`${key}: ${show.relation} has ${lines.length} lines placing ${show.room} by relation`);
-      card.code = { lang: "arch", text: lines[0] ?? "" };
-      const svg = drawing(source, show.relation);
+      card.code = { lang: "arch", text: lines[0] ?? "", label: CODE_LABELS.arch };
+      const svg = drawing(source, show.relation, true);
       const label = ` data-arch-id="${show.room}" data-arch-kind="room"`;
       const picked = leavesOf(svg, show.relation).all.filter((l) => l.includes(label));
       if (picked.length === 0) fail(`${key}: ${show.relation}'s drawing labels no room ${show.room}`);
@@ -340,16 +398,21 @@ export function featuresPage(repo, core) {
       card.show = "sheet";
       const source = read(show.sheet);
       const { svg = "" } = compiled(source, show.sheet, { noCache: true });
-      const project = parse(source).plan?.title?.project;
       if (!describe(source).sheet) fail(`${key}: ${show.sheet} declares no paper`);
       // The root's `width="<n>mm"`: the paper's size, which a drawing with no `paper` does not carry.
       const root = svg.slice(0, svg.indexOf(">"));
       const w = root.indexOf(' width="');
       if (w < 0 || !root.slice(w + 8, root.indexOf('"', w + 8)).endsWith("mm"))
         fail(`${key}: ${show.sheet}'s sheet has no size in millimetres`);
-      if (!project) fail(`${key}: ${show.sheet} has no title block with a project name`);
-      else if (!svg.includes(`>${xmlText(project)}</text>`))
-        fail(`${key}: ${show.sheet}'s sheet does not draw its title block's project name`);
+      // The sentence speaks of a box for its name and date: the title block draws both.
+      const { project, date } = parse(source).plan?.title ?? {};
+      for (const [what, text] of [
+        ["project name", project],
+        ["date", date],
+      ])
+        if (!text) fail(`${key}: ${show.sheet}'s title block has no ${what}`);
+        else if (!svg.includes(`>${xmlText(text)}</text>`))
+          fail(`${key}: ${show.sheet}'s sheet does not draw its title block's ${what}`);
       add(svg, show.sheet);
     } else if (show.check) {
       card.show = "check";
@@ -368,14 +431,15 @@ export function featuresPage(repo, core) {
         );
       else if (!raised.span) fail(`${key}: ${code} points at no element (no span)`);
       else {
-        const before = drawing(variant, `${show.check} without \`${drop}\``);
+        const before = drawing(variant, `${show.check} without \`${drop}\``, true);
         const span = ` data-span="${raised.span.start}:${raised.span.end}"`;
         const picked = leavesOf(before, key).all.filter((l) => l.includes(span));
         if (picked.length === 0) fail(`${key}: the drawing has no element at ${code}'s span`);
         add(marked(before, picked, redline, redlineInk), show.check, undefined, captions[0]);
         card.message = raised.message;
         // The plan as written, the dropped statement's elements on top: they carry its span.
-        const after = drawing(source, show.check);
+        const after = drawing(source, show.check, true);
+        if (frameOf(after) !== frameOf(before)) fail(`${key}: the two drawings are not in one frame`);
         const start =
           lines.slice(0, at).reduce((n, l) => n + l.length + 1, 0) + (lines[at].length - lines[at].trimStart().length);
         const back = leavesOf(after, key).all.filter((l) => l.includes(` data-span="${start}:`));
@@ -388,15 +452,32 @@ export function featuresPage(repo, core) {
       const d = describe(source);
       if (!d.rooms?.length || !d.totals) fail(`${key}: describe() reports no rooms for ${show.facts}`);
       const t = d.totals ?? {};
+      const svg = drawing(source, show.facts, true);
+      // Each room's area as the drawing labels it, so the table and the picture say one number; the
+      // label must be describe()'s net area to one decimal (a room with no net area is refused).
+      const texts = leavesOf(svg, show.facts).all.filter((l) => l.startsWith("<text"));
+      const drawn = (id, ends) =>
+        texts
+          .filter((l) => l.includes(` data-arch-id="${id}" `))
+          .map((l) => l.slice(l.indexOf(">") + 1, l.lastIndexOf("</text>")))
+          .filter((x) => x.endsWith(ends));
       card.facts = {
-        rooms: (d.rooms ?? []).map((r) => ({ label: r.label, area: areaText(r.net_area_m2, r.area_m2) })),
-        total: areaText(t.net_floor_area_m2, t.floor_area_m2),
+        rooms: (d.rooms ?? []).map((r) => {
+          const [area] = drawn(r.id, " m²");
+          if (r.net_area_m2 === undefined) fail(`${key}: describe() gives ${r.label} no net area`);
+          else if (area !== `${tenths(r.net_area_m2)} m²`)
+            fail(`${key}: the drawing labels ${r.label} ${area ?? "with no area"}, not ${tenths(r.net_area_m2)} m²`);
+          if (!drawn(r.id, xmlText(r.label)).includes(xmlText(r.label)))
+            fail(`${key}: the drawing does not name ${r.label}`);
+          return { label: r.label, area: `${area} (net)` };
+        }),
+        total: t.net_floor_area_m2 === undefined ? "" : `${tenths(t.net_floor_area_m2)} m² (net)`,
         counts: [count(t.rooms, "room"), count(t.doors, "door"), count(t.windows, "window")].join(" · "),
       };
-      for (const r of d.rooms ?? [])
-        if (typeof r.area_m2 !== "number" || !r.label)
-          fail(`${key}: describe() gives no area for a room of ${show.facts}`);
-      add(drawing(source, show.facts), show.facts);
+      if (t.net_floor_area_m2 === undefined) fail(`${key}: describe() gives ${show.facts} no net floor area`);
+      add(svg, show.facts);
+      if (typeof f.alt?.[0] !== "string" || !f.alt[0].includes("{rooms}")) fail(`${key}: alt must say {rooms}`);
+      else pictures[0].alt = f.alt[0].replace("{rooms}", count(t.rooms, "room"));
     } else if (show.repair) {
       card.show = "repair";
       const source = read(show.repair);
@@ -412,17 +493,31 @@ export function featuresPage(repo, core) {
       const left = lint(fixed.source);
       if (left.length > 0) fail(`${key}: after repair(), lint still reports ${left.map((d) => d.code).join(", ")}`);
       if (raised?.span) {
-        const before = drawing(source, show.repair);
+        const before = drawing(source, show.repair, true);
         const span = ` data-span="${raised.span.start}:${raised.span.end}"`;
         const picked = leavesOf(before, key).all.filter((l) => l.includes(span));
         if (picked.length === 0) fail(`${key}: the drawing has no element at ${show.code}'s span`);
-        add(marked(before, picked, redline, redlineInk), show.repair, undefined, captions[0]);
         // The same pieces after the repair, found by their id: a move rewrites the position only.
         const ids = new Set(picked.map((l) => / data-arch-id="([^"]+)"/.exec(l)?.[1]).filter(Boolean));
-        const after = drawing(fixed.source, `${show.repair} after repair()`);
+        const after = drawing(fixed.source, `${show.repair} after repair()`, true);
         const moved = leavesOf(after, key).all.filter((l) => ids.has(/ data-arch-id="([^"]+)"/.exec(l)?.[1]));
         if (moved.length === 0) fail(`${key}: the repaired drawing has no element with the id ${[...ids].join(", ")}`);
-        add(marked(after, moved, plum, plumDeep), show.repair, "repaired", captions[1]);
+        // Both in the frame that holds the other, so before and after are at one scale.
+        const [a, b] = [boxOf(before), boxOf(after)];
+        const frame = a && b && holds(a, b) ? frameOf(before) : a && b && holds(b, a) ? frameOf(after) : "";
+        if (!frame) fail(`${key}: neither drawing's frame holds the other's`);
+        add(
+          marked(reframe(before, frame || frameOf(before)), picked, redline, redlineInk),
+          show.repair,
+          undefined,
+          captions[0],
+        );
+        add(
+          marked(reframe(after, frame || frameOf(after)), moved, plum, plumDeep),
+          show.repair,
+          "repaired",
+          captions[1],
+        );
       } else if (raised) fail(`${key}: ${show.code} points at no element (no span)`);
     } else if (show.export) {
       card.show = "export";
@@ -433,6 +528,8 @@ export function featuresPage(repo, core) {
       for (const id of named)
         if (!ids.includes(id)) fail(`${key}: FORMAT_WORDS names ${id}, which EXPORT_FORMATS lacks`);
       card.formats = ids.map((id) => ({ id, name: FORMAT_WORDS[id] ?? id }));
+      for (const id of show.said ?? [])
+        if (!ids.includes(id)) fail(`${key}: the sentence speaks of ${id}, which EXPORT_FORMATS lacks`);
       add(drawing(read(show.export), show.export), show.export);
     } else if (show.embed) {
       card.show = "embed";
@@ -444,7 +541,7 @@ export function featuresPage(repo, core) {
         if (body.includes("<arch-plan src=")) snippet = body;
       }
       if (!snippet) fail(`${key}: ${show.embed} has no html fence with an <arch-plan src=…> element`);
-      card.code = { lang: "html", text: snippet };
+      card.code = { lang: "html", text: snippet, label: CODE_LABELS.html };
       // The plan it names: `/examples/<name>.arch`, served from examples/ or examples/showcase/.
       const url = snippet.slice(snippet.indexOf("<arch-plan src=") + 16);
       const name = url.slice(url.indexOf("/examples/") + 10, url.indexOf(".arch"));
@@ -465,8 +562,9 @@ export function featuresPage(repo, core) {
       const fences = extractArchBlocks(md);
       if (fences.length !== 1 || fences[0].source.trimEnd() !== source.trimEnd())
         fail(`${key}: the fence around ${show.markdown} does not read back as its plan`);
-      card.code = { lang: "markdown", text: md.trimEnd() };
-      // What `archlang md -f svg` writes in place of the fence: its compile, as one image.
+      card.code = { lang: "markdown", text: md.trimEnd(), label: CODE_LABELS.markdown };
+      // What the Markdown plugin (packages/markdown, `output: "svg"`) puts in place of the fence:
+      // `compile(fence.source)`, before it prefixes the ids for a page with several plans.
       add(compiled(fences[0]?.source ?? source, show.markdown, { noCache: true }).svg ?? "", show.markdown);
     } else if (show.preview3d) {
       card.show = "preview3d";
@@ -495,9 +593,11 @@ export function featuresPage(repo, core) {
     if (Array.isArray(f.alt) && f.alt.length !== pictures.length)
       fail(`${key}: ${f.alt.length} alt texts for ${pictures.length} pictures`);
     if (wordCount(sentence) > MAX_SENTENCE_WORDS) fail(`${key}: the sentence has ${wordCount(sentence)} words`);
-    const lower = sentence.toLowerCase();
-    for (const w of FORBIDDEN_WORDS)
-      if (lower.split(/[^a-z]+/).some((x) => x.startsWith(w))) fail(`${key}: the sentence says "${w}…" (RM-D314)`);
+    for (const text of shownText(card)) {
+      const words = text.toLowerCase().split(/[^a-z]+/);
+      for (const w of FORBIDDEN_WORDS)
+        if (words.some((x) => x.startsWith(w))) fail(`${key}: "${text}" says "${w}…" (RM-D314)`);
+    }
     cards.push(card);
   }
   if (failures.length > 0) throw new Error(`features: ${failures.join("; ")}`);

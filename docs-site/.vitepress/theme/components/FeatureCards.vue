@@ -13,14 +13,24 @@ import { FEATURES_PAGE } from "../features-data.js";
 /** One picture of a tile: a drawing in /feature-pictures, or the 3D poster with its WebP. */
 type Picture = { src: string; width: number; height: number; alt: string; caption?: string; webp?: string };
 const CARDS = FEATURES_PAGE.cards.map((c) => ({ ...c, pictures: c.pictures as Picture[] }));
-/** The tiles that take the whole row: their pictures are compared side by side, or there are many. */
-const FULL = new Set(["levels", "themes", "check", "repair", "preview3d"]);
+/**
+ * The tiles that take the whole row: their pictures are compared side by side or there are many, the
+ * sheet is a whole page, and the facts table sits beside its drawing.
+ */
+const FULL = new Set(["levels", "facts", "themes", "check", "repair", "sheet", "preview3d"]);
+/** The tiles of the first row, whose pictures load at once; every later picture loads lazily. */
+const EAGER = FULL.has(CARDS[0]?.show ?? "") ? 1 : 2;
+/**
+ * The columns of pictures shown side by side, each as wide as its proportions ask, so that all of them
+ * are drawn at one height: a tall plan beside a wide 3D picture, or two floors.
+ */
+const columns = (ps: Picture[]): string => ps.map((p) => `minmax(0, ${(p.width / p.height).toFixed(4)}fr)`).join(" ");
 </script>
 
 <template>
   <ol class="features">
     <li
-      v-for="c in CARDS"
+      v-for="(c, ci) in CARDS"
       :id="c.key"
       :key="c.key"
       class="feature"
@@ -28,11 +38,12 @@ const FULL = new Set(["levels", "themes", "check", "repair", "preview3d"]);
     >
       <h2 class="feature__title">{{ c.title }}</h2>
       <figure class="feature__pic">
+        <!-- A block of text can scroll, so it takes the focus and says what it holds. -->
         <!-- Everything highlightArch emits is escaped. -->
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <pre v-if="c.code && c.code.lang === 'arch'" class="feature__src"><code v-html="highlightArch(c.code.text)"></code></pre>
-        <pre v-else-if="c.code" class="feature__src"><code>{{ c.code.text }}</code></pre>
-        <div class="feature__pics" :style="{ '--n': c.pictures.length }">
+        <pre v-if="c.code && c.code.lang === 'arch'" class="feature__src" tabindex="0" role="region" :aria-label="c.code.label"><code v-html="highlightArch(c.code.text)"></code></pre>
+        <pre v-else-if="c.code" class="feature__src" tabindex="0" role="region" :aria-label="c.code.label"><code>{{ c.code.text }}</code></pre>
+        <div class="feature__pics" :style="{ '--cols': columns(c.pictures) }">
           <div v-for="p in c.pictures" :key="p.src" class="feature__one">
             <picture v-if="p.webp">
               <source :srcset="p.webp" type="image/webp" />
@@ -42,7 +53,7 @@ const FULL = new Set(["levels", "themes", "check", "repair", "preview3d"]);
                 :alt="p.alt"
                 :width="p.width"
                 :height="p.height"
-                loading="lazy"
+                :loading="ci < EAGER ? 'eager' : 'lazy'"
                 decoding="async"
               />
             </picture>
@@ -53,7 +64,7 @@ const FULL = new Set(["levels", "themes", "check", "repair", "preview3d"]);
               :alt="p.alt"
               :width="p.width"
               :height="p.height"
-              loading="lazy"
+              :loading="ci < EAGER ? 'eager' : 'lazy'"
               decoding="async"
             />
             <span v-if="p.caption" class="feature__cap">{{ p.caption }}</span>
@@ -136,16 +147,34 @@ const FULL = new Set(["levels", "themes", "check", "repair", "preview3d"]);
   border-radius: 4px;
   background: var(--paper-panel);
 }
-/* Two pictures to compare sit side by side at every width; five themes wrap. */
+/* Pictures to compare sit side by side at every width, at one height; the themes fill their row. */
 .feature__pics {
   display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-columns: var(--cols);
   gap: 12px;
   /* Side by side pictures share the row's height, so their captions line up at the bottom. */
   align-items: stretch;
 }
 .feature--themes .feature__pics {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 110px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+}
+/* On a phone the 3D tile's plan and picture stack, each the full width. */
+@media (max-width: 559px) {
+  .feature--preview3d .feature__pics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* On a wide screen the facts table sits beside the drawing it describes. */
+@media (min-width: 720px) {
+  .feature--facts .feature__pic {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px 24px;
+    align-content: start;
+  }
+  .feature--facts .feature__pics {
+    grid-row: 1 / span 2;
+  }
 }
 .feature__one {
   display: flex;

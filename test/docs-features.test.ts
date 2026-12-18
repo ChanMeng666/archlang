@@ -1,7 +1,7 @@
 /**
- * The /features page (card RM9.243): every feature one tile, with the picture(s) the compiler draws
- * at build time from a plan in the repository, ONE plain sentence and ONE link to the page that
- * explains it. `docs-site/features.mjs` derives the tiles and their pictures (sync-docs.mjs writes
+ * The /features page (card RM9.243): every feature one tile, with the drawing(s) the compiler makes
+ * at build time from a plan in the repository (and, on the 3D tile, the 3D add-on's poster), ONE
+ * plain sentence and ONE link to the page that explains it. `docs-site/features.mjs` derives the tiles and their pictures (sync-docs.mjs writes
  * them, site-markdown.mjs copies them into `/features.md`); this runs that derivation on the real
  * compiler and holds what the card asks:
  *
@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { areaText, count } from "../docs-site/.vitepress/theme/facts-text.js";
+import { count } from "../docs-site/.vitepress/theme/facts-text.js";
 import {
   compile,
   describe,
@@ -32,6 +32,7 @@ import {
   repair,
   THEMES,
 } from "../src/index.js";
+import { fmtTenthsOf2dp } from "../src/num-format.js";
 // Imported statically (as test/docs-words.test.ts does) so that the local gate's import graph runs
 // this file when features.mjs changes; its exports are typed below.
 // @ts-expect-error plain .mjs module without declarations
@@ -56,7 +57,7 @@ interface Card {
   link: { href: string; text: string };
   show: string;
   pictures: Picture[];
-  code?: { lang: string; text: string };
+  code?: { lang: string; text: string; label: string };
   message?: string;
   facts?: { rooms: Array<{ label: string; area: string }>; total: string; counts: string };
   formats?: Array<{ id: string; name: string }>;
@@ -75,14 +76,16 @@ type Core = {
   REL_DIRS: typeof REL_DIRS;
 };
 type Show = Record<string, string>;
-const { EMBED_PAGE, FEATURES, FORBIDDEN_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, featuresPage, wordCount } =
+type Tile = { key: string; title: string; sentence: string; alt: string | string[]; show: Show };
+const { EMBED_PAGE, FEATURES, FORBIDDEN_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, featuresPage, reframe, wordCount } =
   featuresModule as unknown as {
     EMBED_PAGE: string;
-    FEATURES: Array<{ key: string; show: Show }>;
+    FEATURES: Tile[];
     FORBIDDEN_WORDS: string[];
     MAX_SENTENCE_WORDS: number;
     PICTURE_ROUTE: string;
-    featuresPage: (repo: string, core: Core) => { files: Record<string, string>; cards: Card[] };
+    featuresPage: (repo: string, core: Core, table?: Tile[]) => { files: Record<string, string>; cards: Card[] };
+    reframe: (svg: string, frame: string) => string;
     wordCount: (s: string) => number;
   };
 const { previewLines, threeDAssets, PAYLOAD } = threeDModule as unknown as {
@@ -112,8 +115,25 @@ const card = (key: string): Card => page.cards.find((c) => c.key === key)!;
 const show = (key: string): Show => FEATURES.find((f) => f.key === key)!.show;
 const fileOf = (p: Picture): string => p.src.slice(`${PICTURE_ROUTE}/`.length);
 const svgOf = (p: Picture): string => page.files[fileOf(p)]!;
-/** The labelled drawing alone, as features.mjs draws a plan. */
-const drawing = (source: string): string => compile(source, { noCache: true, annotate: true, drawingOnly: true }).svg;
+/** The drawing alone, as features.mjs draws a plan: labelled only for a tile that reads the labels. */
+const drawing = (source: string, annotate = false): string =>
+  compile(source, { noCache: true, drawingOnly: true, ...(annotate ? { annotate: true } : {}) }).svg;
+/** A root's `viewBox` value, verbatim. */
+const frameOf = (svg: string): string => {
+  const at = svg.indexOf('viewBox="') + 9;
+  return svg.slice(at, svg.indexOf('"', at));
+};
+/** Every text a tile shows a reader. */
+const shown = (c: Card): string[] => [
+  c.title,
+  c.sentence,
+  c.link.text,
+  ...c.pictures.flatMap((p) => [p.alt, p.caption ?? ""]),
+  ...(c.formats ?? []).map((f) => f.name),
+  c.message ?? "",
+  ...(c.facts ? [...c.facts.rooms.map((r) => r.label), c.facts.counts] : []),
+  ...(c.lines ? [c.lines.lead, c.lines.rest, c.lines.limits] : []),
+];
 /** `svg` without the one `<style>` a picture adds after the root tag. */
 const unstyled = (svg: string): string => {
   const at = svg.indexOf("<style>");
@@ -158,36 +178,37 @@ const KEYS = [
   "dimensions",
   "furniture",
   "floors",
-  "relations",
   "facts",
+  "relations",
+  "export",
   "themes",
   "checks",
   "repair",
   "sheets",
-  "export",
   "web-page",
   "markdown",
   "3d-preview",
 ];
 
 suite("the /features page", () => {
-  it("has the card's thirteen tiles, keys pinned: other pages link to their pictures", () => {
+  it("pins the tiles' keys, in order, and every picture's file name: other pages link to them", () => {
     expect(page.cards.map((c) => c.key)).toEqual(KEYS);
     expect(FEATURES.map((f) => f.key)).toEqual(KEYS);
     expect(PICTURE_ROUTE).toBe("/feature-pictures");
     // The picture URLs are a contract: `<key>.svg` is each tile's first picture.
     for (const c of page.cards) expect(c.pictures[0]!.src, c.key).toBe(`${PICTURE_ROUTE}/${c.key}.svg`);
-    expect(Object.keys(page.files).sort()).toEqual(
-      [
-        ...KEYS.map((k) => `${k}.svg`),
-        "floors.L2.svg",
-        ...Object.keys(THEMES)
-          .slice(1)
-          .map((t) => `themes.${t}.svg`),
-        "checks.fixed.svg",
-        "repair.repaired.svg",
-      ].sort(),
-    );
+    // Every file name written out, the themes' too: a renamed or reordered theme fails here.
+    const FILES = [
+      ...["dimensions.svg", "furniture.svg", "floors.svg", "floors.L2.svg", "facts.svg", "relations.svg"],
+      ...["export.svg", "themes.svg", "themes.mono.svg", "themes.dark.svg", "themes.presentation.svg"],
+      ...["themes.rendered.svg", "checks.svg", "checks.fixed.svg", "repair.svg", "repair.repaired.svg"],
+      ...["sheets.svg", "web-page.svg", "markdown.svg", "3d-preview.svg"],
+    ];
+    const ours = page.cards
+      .flatMap((c) => c.pictures.map((p) => p.src))
+      .filter((src) => src.startsWith(`${PICTURE_ROUTE}/`));
+    expect(ours).toEqual(FILES.map((f) => `${PICTURE_ROUTE}/${f}`));
+    expect(Object.keys(page.files).sort()).toEqual([...FILES].sort());
   });
 
   it("gives every tile its pictures with alt text and a size, one sentence and one link", () => {
@@ -204,17 +225,26 @@ suite("the /features page", () => {
     }
     const alts = page.cards.flatMap((c) => c.pictures.map((p) => p.alt));
     expect(new Set(alts).size).toBe(alts.length);
-    // The component draws one tile per card: its figure, each picture lazy with its size, the
-    // sentence once and the link once.
+    // The component draws one tile per card: its figure, each picture with its size (lazy after the
+    // first row), each block of text focusable and named, the sentence once and the link once.
     const vue = read("docs-site/.vitepress/theme/components/FeatureCards.vue");
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
-    expect(template.match(/<li\s+v-for="c in CARDS"/g)).toHaveLength(1);
+    expect(template.match(/<li\s+v-for="\(c, ci\) in CARDS"/g)).toHaveLength(1);
+    expect(vue).toContain('const EAGER = FULL.has(CARDS[0]?.show ?? "") ? 1 : 2;');
+    const pres = template.match(/<pre\b[^>]*>/g) ?? [];
+    expect(pres.length).toBeGreaterThan(0);
+    for (const pre of pres) {
+      expect(pre).toContain('tabindex="0"');
+      expect(pre).toContain('role="region"');
+      expect(pre).toContain(':aria-label="c.code.label"');
+    }
+    for (const c of page.cards) if (c.code) expect(c.code.label.length, c.key).toBeGreaterThan(10);
     expect(template.match(/<figure\b/g)).toHaveLength(1);
     expect(template.match(/v-for="p in c\.pictures"/g)).toHaveLength(1);
     const imgs = template.match(/<img\b[^>]*>/g) ?? [];
     expect(imgs.length).toBeGreaterThan(0);
     for (const img of imgs) {
-      expect(img).toContain('loading="lazy"');
+      expect(img).toContain(`:loading="ci < EAGER ? 'eager' : 'lazy'"`);
       expect(img).toContain(':width="p.width"');
       expect(img).toContain(':height="p.height"');
       expect(img).toContain(':alt="p.alt"');
@@ -234,21 +264,19 @@ suite("the /features page", () => {
       expect(JARGON.exec(s)?.[0], `${c.key}: a word to look up`).toBeUndefined();
       expect(CODE_LIKE.exec(s)?.[0], `${c.key}: code in the sentence`).toBeUndefined();
       expect(/\b[EW]_[A-Z_]+\b/.exec(s)?.[0], `${c.key}: an error code`).toBeUndefined();
-      expect(/\b(design|layout|arrang)\w*/i.exec(s)?.[0], `${c.key}: RM-D314`).toBeUndefined();
     }
     expect(new Set(page.cards.map((c) => c.sentence)).size).toBe(page.cards.length);
   });
 
+  it("uses none of the words RM-D314 rules out, in any text a tile shows", () => {
+    for (const c of page.cards)
+      for (const text of shown(c))
+        expect(/\b(design|layout|lay out|arrang)\w*/i.exec(text)?.[0], `${c.key}: "${text}"`).toBeUndefined();
+  });
+
   it("claims nothing first or only, and shows no count of stars, downloads or a score", () => {
     for (const c of page.cards) {
-      const text = [
-        c.title,
-        c.sentence,
-        c.link.text,
-        c.message ?? "",
-        ...c.pictures.flatMap((p) => [p.alt, p.caption ?? ""]),
-        ...(c.formats ?? []).map((f) => f.name),
-      ].join("\n");
+      const text = shown(c).join("\n");
       for (const [re, why] of CLAIMS) expect(re.exec(text)?.[0], `${c.key}: ${why}`).toBeUndefined();
     }
     const md = read("docs-site/features.md");
@@ -269,7 +297,7 @@ suite("the /features page", () => {
 
   it("draws each storey of the floors tile as its own drawing, its stairs on top", () => {
     const s = show("floors");
-    const { pages } = compile(read(s.levels!), { noCache: true, annotate: true, drawingOnly: true });
+    const { pages } = compile(read(s.levels!), { noCache: true, drawingOnly: true });
     const c = card("floors");
     expect(pages!.length).toBeGreaterThan(1);
     expect(c.pictures.map((p) => p.caption)).toEqual(pages!.map((p) => `Floor ${p.level}`));
@@ -289,30 +317,40 @@ suite("the /features page", () => {
     expect(c.code!.text.startsWith(`room id=${s.room} `)).toBe(true);
     expect(REL_DIRS.some((d) => c.code!.text.includes(` ${d} `))).toBe(true);
     const svg = svgOf(c.pictures[0]!);
-    expect(bare(svg)).toBe(drawing(source));
+    expect(bare(svg)).toBe(drawing(source, true));
     const label = ` data-arch-id="${s.room}" data-arch-kind="room"`;
     expect(copies(svg).length).toBeGreaterThan(0);
     expect(copies(svg).every((el) => el.includes(label))).toBe(true);
   });
 
-  it("lists the areas and counts describe() reports for the facts tile", () => {
+  it("lists each room's area as the drawing beside it labels it: describe()'s net area to one decimal", () => {
     const source = read(show("facts").facts!);
     const d = describe(source);
     const c = card("facts");
-    // In the docs site's words for an area and a count (theme/facts-text.ts, the playground's rule).
-    expect(c.facts!.rooms).toEqual(d.rooms.map((r) => ({ label: r.label, area: areaText(r.net_area_m2, r.area_m2) })));
-    expect(c.facts!.total).toBe(areaText(d.totals.net_floor_area_m2, d.totals.floor_area_m2));
+    const svg = svgOf(c.pictures[0]!);
+    expect(svg).toBe(drawing(source, true));
+    // One number per room on the tile: the table's equals the drawing's label, and both are the
+    // core's own one-decimal rounding (src/num-format.ts) of describe()'s net area.
+    expect(c.facts!.rooms).toEqual(
+      d.rooms.map((r) => ({ label: r.label, area: `${fmtTenthsOf2dp(r.net_area_m2!)} m² (net)` })),
+    );
+    for (const r of d.rooms) {
+      expect(svg, r.label).toContain(` data-arch-id="${r.id}" `);
+      expect(svg, r.label).toContain(`>${fmtTenthsOf2dp(r.net_area_m2!)} m²</text>`);
+      expect(svg, r.label).toContain(`>${r.label}</text>`);
+    }
+    expect(c.facts!.total).toBe(`${fmtTenthsOf2dp(d.totals.net_floor_area_m2!)} m² (net)`);
+    // Counts in the site's words (theme/facts-text.ts), and the alt's room count from describe().
     expect(c.facts!.counts).toBe(
       [count(d.totals.rooms, "room"), count(d.totals.doors, "door"), count(d.totals.windows, "window")].join(" · "),
     );
-    // Net areas, as the drawing labels its rooms.
-    for (const r of d.rooms) expect(r.net_area_m2, r.label).toBeDefined();
-    expect(svgOf(c.pictures[0]!)).toBe(drawing(source));
+    expect(c.pictures[0]!.alt).toContain(` ${count(d.totals.rooms, "room")}, `);
   });
 
   it("draws the plan in every theme the core names, in its order", () => {
     const source = read(show("themes").themes!);
     const c = card("themes");
+    expect(c.pictures.map((p) => p.caption)).toEqual(["blueprint", "mono", "dark", "presentation", "rendered"]);
     expect(c.pictures.map((p) => p.caption)).toEqual(Object.keys(THEMES));
     for (const [i, name] of Object.keys(THEMES).entries()) {
       expect(svgOf(c.pictures[i]!), name).toBe(
@@ -335,11 +373,12 @@ suite("the /features page", () => {
     expect(c.message).toBe(found[0]!.message);
     expect(JARGON.exec(c.message!)?.[0], c.message).toBeUndefined();
     const [before, after] = c.pictures.map(svgOf);
-    expect(bare(before!)).toBe(drawing(variant));
+    expect(bare(before!)).toBe(drawing(variant, true));
+    expect(frameOf(after!), "one frame, one scale").toBe(frameOf(before!));
     const span = found[0]!.span!;
     expect(copies(before!).length).toBeGreaterThan(0);
     expect(copies(before!).every((el) => el.includes(` data-span="${span.start}:${span.end}"`))).toBe(true);
-    expect(bare(after!)).toBe(drawing(source));
+    expect(bare(after!)).toBe(drawing(source, true));
     expect(copies(after!).length, "the element put back, on top").toBeGreaterThan(0);
   });
 
@@ -352,23 +391,41 @@ suite("the /features page", () => {
     expect(fixed.unresolved).toEqual([]);
     expect(lint(fixed.source)).toEqual([]);
     const [before, after] = card("repair").pictures.map(svgOf);
-    expect(bare(before!)).toBe(drawing(source));
-    expect(bare(after!)).toBe(drawing(fixed.source));
+    const [own, ownAfter] = [drawing(source, true), drawing(fixed.source, true)];
+    // One frame for both, so they are drawn at one scale: the frame of the one that holds the other.
+    const frame = frameOf(before!);
+    expect(frameOf(after!)).toBe(frame);
+    expect([frameOf(own), frameOf(ownAfter)]).toContain(frame);
+    const box = (f: string) => f.split(" ").map(Number) as [number, number, number, number];
+    const [fx, fy, fw, fh] = box(frame);
+    for (const [x, y, w, h] of [box(frameOf(own)), box(frameOf(ownAfter))])
+      expect(fx <= x && fy <= y && fx + fw >= x + w && fy + fh >= y + h, frame).toBe(true);
+    // Only the frame moved: each drawing as compiled, reframed, is the picture under its marks.
+    expect(bare(before!)).toBe(reframe(own, frame));
+    expect(bare(after!)).toBe(reframe(ownAfter, frame));
+    expect(reframe(own, frameOf(own))).toBe(own);
     expect(copies(before!).length).toBeGreaterThan(0);
     expect(copies(after!).length).toBeGreaterThan(0);
   });
 
-  it("shows a whole sheet with its title block", () => {
+  it("shows a whole sheet with its title block: its name and its date", () => {
     const source = read(show("sheets").sheet!);
     const svg = svgOf(card("sheets").pictures[0]!);
     expect(svg).toBe(compile(source, { noCache: true }).svg);
-    expect(svg).toContain(`>${parse(source).plan!.title!.project}</text>`);
+    const title = parse(source).plan!.title!;
+    expect(svg).toContain(`>${title.project}</text>`);
+    expect(title.date).toBeTruthy();
+    expect(svg).toContain(`>${title.date}</text>`);
   });
 
   it("lists the core's export formats, each in plain words", () => {
     const c = card("export");
     expect(c.formats!.map((f) => f.id)).toEqual(EXPORT_FORMATS.map((f) => f.id));
     for (const f of c.formats!) expect(f.name).toBe(FORMAT_WORDS[f.id]);
+    // The formats the sentence speaks of (a picture, a page to print, a file for drawing programs).
+    const said = (show("export") as unknown as { said: string[] }).said;
+    expect(said).toEqual(["svg", "png", "pdf", "dxf"]);
+    for (const id of said) expect(c.formats!.map((f) => f.id)).toContain(id);
     expect(svgOf(c.pictures[0]!)).toBe(drawing(read(show("export").export!)));
   });
 
@@ -443,6 +500,57 @@ suite("the /features page", () => {
     expect(run({ ...core, extractArchBlocks: (() => []) as unknown as typeof extractArchBlocks })).toThrow(
       /does not read back as its plan/,
     );
+    // The sheet's title block, its name and its date each gone from what is drawn.
+    expect(run(withSvg((svg) => svg.replace(">Sheet Notes Flat</text>", "></text>")))).toThrow(
+      /does not draw its title block's project name/,
+    );
+    expect(run(withSvg((svg) => svg.replace(">2026-10-13</text>", "></text>")))).toThrow(
+      /does not draw its title block's date/,
+    );
+    // A drawing's room area no longer the one-decimal net area.
+    expect(run(withSvg((svg) => svg.replace(">22.3 m²</text>", ">22.4 m²</text>")))).toThrow(
+      /labels Living \/ Kitchen 22\.4 m², not 22\.3 m²/,
+    );
+  });
+
+  it("fails the build when the table asks for what is not there, or breaks its word rules", {
+    timeout: 120_000,
+  }, () => {
+    /** The table with tile `key` changed by `patch` (its `show` merged). */
+    const tableWith = (key: string, patch: Partial<Tile>): Tile[] =>
+      FEATURES.map((f) => (f.key === key ? { ...f, ...patch, show: { ...f.show, ...(patch.show ?? {}) } } : f));
+    const run = (table: Tile[]) => () => featuresPage(process.cwd(), core, table);
+    // A page with no `<arch-plan src=…>` fence for the web-page tile.
+    expect(run(tableWith("web-page", { show: { embed: "docs-site/features.md" } }))).toThrow(
+      /docs-site\/features\.md has no html fence with an <arch-plan src=…> element/,
+    );
+    // A 3D asset the manifest does not list.
+    expect(run(tableWith("3d-preview", { show: { preview3d: "no-such-plan" } }))).toThrow(
+      /public\/3d\/manifest\.json lists no plan no-such-plan/,
+    );
+    // A room no line places by relation.
+    expect(run(tableWith("relations", { show: { room: "living" } }))).toThrow(/has 0 lines placing living by relation/);
+    // A format the sentence speaks of that the core does not write.
+    expect(run(tableWith("export", { show: { said: ["svg", "obj"] } as unknown as Show }))).toThrow(
+      /the sentence speaks of obj, which EXPORT_FORMATS lacks/,
+    );
+    // The word rules, on the sentence and on every other text a tile shows.
+    expect(
+      run(tableWith("furniture", { sentence: "Beds and sofas, each drawn to its real size in the layout." })),
+    ).toThrow(/says "layout…" \(RM-D314\)/);
+    expect(run(tableWith("furniture", { title: "Furniture to arrange" }))).toThrow(
+      /"Furniture to arrange" says "arrang…"/,
+    );
+    expect(
+      run(tableWith("dimensions", { alt: ["A designed bungalow with every measurement line coloured purple."] })),
+    ).toThrow(/says "design…" \(RM-D314\)/);
+    expect(
+      run(
+        tableWith("dimensions", {
+          sentence: "The lengths of all the walls and all of the rooms are written all around the whole plan for you.",
+        }),
+      ),
+    ).toThrow(/dimensions: the sentence has 20 words/);
   });
 
   it("is linked once from the docs home's steps and once from /start, and ends with two links on", () => {
