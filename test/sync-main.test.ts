@@ -258,20 +258,21 @@ describe("partial artifacts in the real generator table", () => {
     expect(partial).toEqual([
       "plugins/archlang/.claude-plugin/plugin.json",
       "docs-site/public/_headers",
-      "README.md",
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
-      // Not docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
+      // Not README.md (written whole from scripts/templates/README.md since card RM9.241), not
+      // docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
       // not docs-site/public/community.json (written whole from site-shared/community.json).
     ]);
   });
 
   it("places gen:doors' loop reads, its own and scripts/community-list.ts's: block surfaces, not the files it writes whole", () => {
     const selfRead = selfReadArtifacts(ROOT);
-    for (const f of ["README.md", "packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
+    for (const f of ["packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
       expect(selfRead, f).toContain(f);
-    for (const f of ["docs-site/extend.md", "docs-site/public/community.json"]) expect(selfRead, f).not.toContain(f);
+    for (const f of ["README.md", "docs-site/extend.md", "docs-site/public/community.json"])
+      expect(selfRead, f).not.toContain(f);
   });
 
   it("scans the modules a generator imports, and flags a read of its artifact there", () => {
@@ -341,6 +342,32 @@ describe("partial artifacts in the real generator table", () => {
         "out/b.md",
         "out/b2.md",
       ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("would flag a read of the README gen:doors writes whole, through README_SURFACE (card RM9.241)", () => {
+    const root = mkTmp("archlang-self-read-readme-");
+    try {
+      const source = readFileSync(join(ROOT, "scripts/gen-doors.ts"), "utf8");
+      const table = [{ script: "gen:doors", artifacts: ["README.md", "llms.txt"] }];
+      const plant = (text: string) => {
+        mkdirSync(join(root, "scripts"), { recursive: true });
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ scripts: { "gen:doors": "tsx scripts/gen-doors.ts" } }),
+        );
+        writeFileSync(join(root, "scripts/gen-doors.ts"), text);
+      };
+      // The module as it is reads its block surfaces back, never the README.
+      plant(source);
+      expect(selfReadArtifacts(root, table)).toEqual(["llms.txt"]);
+      // A read of the README through its surface row is placed and flagged.
+      plant(
+        `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

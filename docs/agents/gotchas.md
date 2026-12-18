@@ -188,7 +188,8 @@ repository, in `archlang-lab/agents/local-machine.md`.
 - **The local-gate hook reads the command line, not what a script or a run-time string does**; its header
   lists what it cannot see. A blocked call is never routed through a wrapper.
 - **`check:drift` diffs against the index**: freshly regenerated output, an uncommitted edit to a file with a
-  generated block (`README.md`, `llms.txt`, the MCP and VS Code READMEs), a new docs page (`_headers`) or an
+  generated block (`llms.txt`, the MCP and VS Code READMEs) or to the root `README.md` (written whole from
+  `scripts/templates/README.md`), a new docs page (`_headers`) or an
   uncommitted release bump all read as drift. `git add` or commit, then run it. The local `check:quick`
   regenerates in place and leaves the artifacts (`examples/*.svg` after a rendering change) modified: read
   the diff, then commit them or `git checkout --` them.
