@@ -14,20 +14,36 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, lint, lintWithCoverage } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { LABELS, STATES, main, present, runRevision, viewOf } from "../tools/editor-host/host.mjs";
 
-type Kept = { stage: string; code: string | null; severity: string; span: { start: number; end: number } | null };
+type Span = { start: number; end: number };
+type Kept = {
+  stage: string;
+  code: string | null;
+  severity: string;
+  span: Span | null;
+  level: number | null;
+  file: string | null;
+};
 type Rec = {
   revision: number;
   source: string;
-  compile: { ran: boolean; diagnostics: (Kept & { message: string })[] };
+  compile: { ran: boolean; diagnostics: Diag[] };
   drawing: { drawn: boolean; svg: string | null };
-  check: { ran: boolean; reason: string | null; diagnostics: Kept[] | null };
+  check: { ran: boolean; reason: string | null; diagnostics: Diag[] | null };
   verdict: { state: string; canDisplay: boolean; checkComplete: boolean; toHandle: Kept[] };
 };
-type Diag = { severity: string; code?: string; span?: { start: number; end: number }; message: string };
+type Diag = {
+  severity: string;
+  code?: string;
+  span?: Span;
+  message: string;
+  level?: number;
+  file?: string;
+  fixes?: unknown[];
+};
 type Compiled = { svg: string; diagnostics: Diag[] };
 
 const dir = new URL("../tools/editor-host/", import.meta.url);
@@ -39,7 +55,16 @@ const emptyPlan = read("example/3-empty.arch");
 const noted = read("example/4-notes.arch");
 const run = (rev: number, src: string, opts?: object): Rec => runRevision(rev, src, opts);
 const codes = (ds: { code: string | null }[] | null): (string | null)[] => (ds ?? []).map((d) => d.code);
-const brief = (ds: Diag[]) => ds.map((d) => ({ code: d.code ?? null, severity: d.severity, span: d.span ?? null }));
+const brief = (ds: Diag[]) =>
+  ds.map((d) => ({
+    code: d.code ?? null,
+    severity: d.severity,
+    span: d.span ?? null,
+    level: d.level ?? null,
+    file: d.file ?? null,
+  }));
+/** A kept diagnostic is the returned one, whole, tagged with its step. */
+const as = (stage: string, ds: Diag[]) => ds.map((d) => ({ stage, ...d }));
 
 /**
  * The record agrees with an independent run of the public calls on its own source: the same
@@ -49,12 +74,30 @@ const brief = (ds: Diag[]) => ds.map((d) => ({ code: d.code ?? null, severity: d
 function honest(r: Rec): boolean {
   const c = compile(r.source, { noCache: true });
   const errors = c.diagnostics.some((d) => d.severity === "error");
-  const same = JSON.stringify(brief(c.diagnostics)) === JSON.stringify(brief(r.compile.diagnostics as Diag[]));
   const drawn = !errors && c.svg !== "";
-  const kept = r.verdict.toHandle.filter((d) => d.stage === "compile").length === c.diagnostics.length;
-  const cleanOk =
-    r.verdict.state !== "clean" || (drawn && r.check.ran && c.diagnostics.length === 0 && lint(r.source).length === 0);
-  return same && kept && cleanOk && r.drawing.drawn === drawn && r.verdict.canDisplay === drawn;
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const compiled = same(as("compile", c.diagnostics as Diag[]), r.compile.diagnostics);
+  const checked = !r.check.ran || same(as("lint", lint(r.source) as Diag[]), r.check.diagnostics);
+  const listed = same(
+    [...brief(c.diagnostics as Diag[]), ...brief(r.check.ran ? (lint(r.source) as Diag[]) : [])],
+    r.verdict.toHandle.map(({ stage: _stage, ...d }) => d),
+  );
+  const state = !drawn
+    ? "cannot-draw"
+    : !r.check.ran
+      ? "unchecked"
+      : r.verdict.toHandle.length > 0
+        ? "needs-attention"
+        : "clean";
+  return (
+    compiled &&
+    checked &&
+    listed &&
+    r.drawing.drawn === drawn &&
+    r.verdict.canDisplay === drawn &&
+    r.verdict.checkComplete === r.check.ran &&
+    r.verdict.state === state
+  );
 }
 
 suite("one document, four revisions", () => {
@@ -101,6 +144,7 @@ suite("one document, four revisions", () => {
     const own = compile(unclosed).diagnostics;
     expect(own.some((d) => d.severity === "error")).toBe(true);
     expect(records[1]!.verdict.toHandle).toEqual(own.map((d) => ({ stage: "compile", ...brief([d])[0] })));
+    expect(records[1]!.compile.diagnostics).toEqual(as("compile", own as Diag[]));
   });
 });
 
@@ -108,6 +152,7 @@ suite("a broken source never reads as a success", () => {
   const broken = {
     unclosed,
     "a misspelt keyword": valid.replace("door between", "dor between"),
+    "a door to a room that is not there": valid.replace("between hall and main", "between hall and nowhere"),
     "an empty file": "",
     "only whitespace": "  \n",
   };
@@ -158,13 +203,25 @@ suite("an empty plan and a plan with notes", () => {
     expect(r.check.ran).toBe(true);
     expect(r.check.diagnostics).toEqual([]);
     expect(r.verdict.state).toBe("needs-attention");
-    expect(r.verdict.toHandle).toEqual([{ stage: "compile", code: "W_EMPTY_PLAN", severity: "warning", span: null }]);
+    expect(r.verdict.toHandle).toEqual([
+      { stage: "compile", code: "W_EMPTY_PLAN", severity: "warning", span: null, level: null, file: null },
+    ]);
   });
 
   it("a plan with notes draws, checks, and lists the check's codes", () => {
     const r = run(1, noted);
     expect(r.verdict).toMatchObject({ state: "needs-attention", canDisplay: true, checkComplete: true });
     expect(r.verdict.toHandle).toEqual(lint(noted).map((d) => ({ stage: "lint", ...brief([d])[0] })));
+  });
+
+  it("a storey's copy of a diagnostic keeps its level, and the host's line names it", () => {
+    const src = read("example/names/habitacion.arch");
+    const body = src.slice(src.indexOf("  room id=hall"), src.lastIndexOf("}"));
+    const two = `plan "Two" {\n  units mm\n  level 1 {\n${body}  }\n  level 2 {\n${body}  }\n}\n`;
+    const r = run(1, two);
+    expect(honest(r)).toBe(true);
+    expect(r.verdict.toHandle.map((d) => d.level)).toEqual([1, 1, 2, 2]);
+    expect(present(viewOf([r]))).toMatch(/W_ALIAS_MATCH@\d+-\d+\/L2$/);
   });
 });
 
@@ -189,6 +246,30 @@ suite("a check that did not finish never shows as passed", () => {
     expect(r.verdict.state).toBe("unchecked");
     expect(r.check.reason).toBe("failed");
     expect(r.verdict.toHandle).toEqual([]);
+  });
+
+  it("the command's --locale picks the host's words, and refuses one it does not have", () => {
+    const say = (args: string[]) => {
+      let out = "";
+      let err = "";
+      const code = main(
+        args,
+        (t: string) => {
+          out += t;
+        },
+        (t: string) => {
+          err += t;
+        },
+      );
+      return { code, out, err };
+    };
+    expect(say(["--locale", "zh", "tools/editor-host/example/1-valid.arch"]).out).toBe(`r1 · ${LABELS.zh.clean}\n`);
+    for (const bad of [["--locale", "fr", "x.arch"], ["--locale"]]) {
+      const r = say(bad);
+      expect(r.code).toBe(2);
+      expect(r.out).toBe("");
+      expect(r.err).toMatch(/^unknown --locale/);
+    }
   });
 
   it("the command's --no-check prints the unchecked state", () => {
@@ -264,6 +345,19 @@ suite("a window-less room under different names", () => {
       expect(honest(r)).toBe(true);
     });
   }
+
+  it("the guessed use is kept: W_ALIAS_MATCH's own fix writes it", () => {
+    const alias = run(1, names("habitacion.arch")).check.diagnostics!.find((d) => d.code === "W_ALIAS_MATCH")!;
+    expect(JSON.stringify(alias.fixes)).toContain('"newText":" uses bedroom"');
+  });
+
+  it("clean is what lint() returned, not that every rule applied: a room with no use is outside the use rules", () => {
+    for (const f of ["room.arch", "estancia.arch"]) {
+      expect(run(1, names(f)).verdict.state).toBe("clean");
+      expect(lintWithCoverage(names(f)).coverage?.unclassifiedRooms.map((u) => u.id)).toEqual(["main"]);
+    }
+    expect(lintWithCoverage(names("estancia-uses-bedroom.arch")).coverage?.unclassifiedRooms).toEqual([]);
+  });
 
   it("a room with no label reads like the neutral name", () => {
     const src = names("room.arch").replace(' label "Room"', "");

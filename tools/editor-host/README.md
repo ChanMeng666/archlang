@@ -7,8 +7,8 @@ revision, and it must not answer them wrong: **can it be drawn**, **did the chec
 and keeps each revision's source, compile, drawing and check results together. The design case it
 follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
 
-Checked against `@chanmeng666/archlang` 1.74.1. Copy `host.mjs` into your own project and install
-the package beside it:
+Written against this repository's source after `@chanmeng666/archlang` 1.74.1; it uses only
+`compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
 
 ```sh
 npm install @chanmeng666/archlang
@@ -31,8 +31,16 @@ Each file is the next revision of one document. The command prints one line per 
 | `clean` | Drawn and checked, and neither returned anything | The drawing |
 
 The state is read from each diagnostic's `severity` and from whether a step ran, never from a
-message's words: messages are prose and change between releases. A host keeps `code` and `span`
-exactly as returned.
+message's words: messages are prose and change between releases. The host keeps each diagnostic
+whole, as returned. Its list of what to handle names the `code`, `severity`, byte `span`, `level`
+(a multi-storey plan reports a shared problem once per storey) and `file` (set when the span is in
+an imported file, not in the editor's buffer: never paint it over the editor's text).
+
+**`clean` means `lint()` returned nothing, not that every rule applied.** A rule about bedrooms
+judges only a room whose use is known. A room whose label names no use, and that writes no `uses`,
+is outside those rules, and `lint()` says nothing about it (see the name table below). `lint()`
+does not report what it skipped; `lintWithCoverage()` does, but this example keeps to `compile()`
+and `lint()`.
 
 ## Traps this host avoids
 
@@ -44,8 +52,9 @@ exactly as returned.
   it. An empty file cannot be drawn (`E_PARSE`), and it keeps its `W_EMPTY_PLAN` too.
 - **A stale drawing is not the new draft.** When a revision cannot be drawn, `viewOf()` still
   returns the last drawing, with `fromRevision` and `current: false`, so the screen can say so.
-- **Nothing throws a draft away.** A broken or empty source, a check that throws, even a compiler
-  that fails to load, each give a record with the source kept as it was typed.
+- **Nothing throws a draft away.** A broken or empty source, a check that throws, or a `compile`
+  the host passes in that throws, each give a record with the source kept as it was typed. (The
+  command itself still fails on a file it cannot read, or a package that does not load.)
 
 ## A room with no window, under different names
 
@@ -59,8 +68,11 @@ name changes in `example/names/`; the room has no window in all four.
 | `estancia.arch` | `Estancia` | nothing: no use is read from the name |
 | `estancia-uses-bedroom.arch` | `Estancia`, `uses bedroom` | `W_BEDROOM_NO_WINDOW` only |
 
-The host shows the difference as returned. To get the same answer for every name, the author
-writes the use (`uses bedroom`); the host does not hide the bedroom warnings to make the rows agree.
+The host shows the difference as returned. `Room` and `Estancia` read `clean` because no rule
+about bedrooms looked at them, not because the room passed one. The use guessed for `Habitación`
+is kept: `W_ALIAS_MATCH` carries a fix that writes `uses bedroom`. To get the same answer for every
+name, the author writes the use; the host does not hide the bedroom warnings to make the rows
+agree.
 Switching the host's own language (`--locale`) changes only its state words: the source, the codes,
 the spans and the state are the same in every language.
 
@@ -71,6 +83,8 @@ the spans and the state are the same in every language.
 - Imports come from `@chanmeng666/archlang` only, and from it only `compile` and `lint`.
 
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
-reference, the traps above, a host that drops a failure (the test turns red), messages that are
-never read, the name table and the language switch. Nothing here is part of the npm package, and
+reference, the traps above, records with a failure cleared (each caught by an independent run of
+`compile()` and `lint()`), messages that are never read, storey levels, the name table and the
+language switch. Under vitest the package name resolves to `src/index.ts`; the one case that runs
+`host.mjs` as a process needs a build (`dist/`) and is skipped without one. Nothing here is part of the npm package, and
 the core never reads it.

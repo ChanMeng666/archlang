@@ -20,14 +20,27 @@ import { compile as publicCompile, lint as publicLint } from "@chanmeng666/archl
  */
 export const STATES = Object.freeze(["cannot-draw", "unchecked", "needs-attention", "clean"]);
 
-/** A diagnostic as the host keeps it: the code, severity and byte span exactly as returned. */
+/**
+ * A diagnostic as the host keeps it: the whole object as returned (code, severity, byte span, and
+ * `level`, `file`, `relatedSpans`, `hints` and `fixes` when present), tagged with the step that
+ * returned it.
+ */
 function keep(stage, d) {
-  return { stage, code: d.code ?? null, severity: d.severity, span: d.span ?? null, message: d.message };
+  return { stage, ...structuredClone(d) };
 }
 
 /**
- * Run one revision through the compiler and the check. Never throws on a plan: a broken, empty
- * or unreadable plan is a record with its source kept verbatim, so the author can copy it out.
+ * Where a diagnostic points, as the host lists it. `file` set means the span is in that imported
+ * file, not in the editor's buffer; `level` tells apart the same span reported once per storey.
+ */
+function locate({ stage, code, severity, span, level, file }) {
+  return { stage, code: code ?? null, severity, span: span ?? null, level: level ?? null, file: file ?? null };
+}
+
+/**
+ * Run one revision through the compiler and the check. Never throws on a plan: a broken or empty
+ * plan, a check that throws, or an injected compiler that throws, each give a record with its
+ * source kept verbatim, so the author can copy it out.
  *
  * `opts.lint` is the check: `null` means the host has none to run (it is unavailable here).
  * `opts.compile` and `opts.lint` default to the package's own; a test passes others.
@@ -72,9 +85,7 @@ function verdict(record) {
   const canDisplay = record.drawing.drawn;
   const checkComplete = record.check.ran;
   // A compile warning (W_EMPTY_PLAN on an empty plan) stays, whatever the check returns.
-  const toHandle = [...record.compile.diagnostics, ...(record.check.diagnostics ?? [])].map(
-    ({ stage, code, severity, span }) => ({ stage, code, severity, span }),
-  );
+  const toHandle = [...record.compile.diagnostics, ...(record.check.diagnostics ?? [])].map(locate);
   const state = !canDisplay
     ? "cannot-draw"
     : !checkComplete
@@ -135,7 +146,10 @@ export function present(view, locale = "en") {
   const parts = [`r${view.revision}`, words[view.state]];
   if (view.drawing && !view.drawing.current)
     parts.push(words.reference.replace("{n}", String(view.drawing.fromRevision)));
-  const codes = view.toHandle.map((d) => `${d.code ?? d.severity}@${d.span ? `${d.span.start}-${d.span.end}` : "-"}`);
+  const codes = view.toHandle.map((d) => {
+    const where = `${d.file ? `${d.file}:` : ""}${d.span ? `${d.span.start}-${d.span.end}` : "-"}`;
+    return `${d.code ?? d.severity}@${where}${d.level === null ? "" : `/L${d.level}`}`;
+  });
   if (codes.length > 0) parts.push(codes.join(" "));
   return parts.join(" · ");
 }
@@ -149,6 +163,10 @@ export function main(args, out, err) {
     if (args[i] === "--no-check") lint = null;
     else if (args[i] === "--locale") locale = args[++i];
     else files.push(args[i]);
+  }
+  if (!Object.hasOwn(LABELS, locale)) {
+    err(`unknown --locale ${locale ?? "(none)"}: one of ${Object.keys(LABELS).join(", ")}\n`);
+    return 2;
   }
   if (files.length === 0) {
     err("usage: node host.mjs [--no-check] [--locale en|es|zh] <rev1.arch> [rev2.arch …]\n");
