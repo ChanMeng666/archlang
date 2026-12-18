@@ -129,6 +129,13 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
   // start, `slide right` toward its end — the same convention `hinge left|right` uses,
   // which is why neither needs a flip under a mirrored `place`.
   const sd = dr.slide === "right" ? 1 : -1;
+  // `slide both` (card RM9.144) on a `barn` or `pocket` door: each leaf is the kind's one-leaf drawing
+  // for a door `w/2` wide centred `w/4` off the centre, sliding away from it. A barn pair's two tracks
+  // meet at the centre and run one leaf past each jamb; a pocket pair's cavities run `w/2` past each.
+  if (dr.slide === "both")
+    return ([-1, 1] as const).flatMap((s) =>
+      renderDoorPanels({ ...dr, at: add(dr.at, mul(d, (s * w) / 4)), width: hw, slide: s < 0 ? "left" : "right" }, ctx),
+    );
   // Which face a hung/folded panel sits on. `swing in` is the wall's +normal side,
   // matching `doorSwing`'s own leaf direction, so the two words never disagree.
   const face = dr.swing === "in" ? n : mul(n, -1);
@@ -227,17 +234,6 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
     case "barn": {
       const pt = 0.35 * t;
       const off = t / 2 + 0.1 * t + pt / 2;
-      // `slide both` (card RM9.144): each leaf is the one-leaf drawing of a door `w/2` wide centred
-      // `w/4` off the centre, sliding away from it. Their two tracks meet at the centre, so they are
-      // one dashed track from `at − w` to `at + w` (each jamb plus one leaf), drawn first.
-      if (dr.slide === "both") {
-        const leafAt = (s: 1 | -1): Point => add(add(dr.at, mul(face, off)), mul(d, s * (w / 4 + hw * open)));
-        return [
-          unseen(add(add(dr.at, mul(d, -w)), mul(face, off)), add(add(dr.at, mul(d, w)), mul(face, off))),
-          leaf(orientedRect(leafAt(-1), d, (1.1 * hw) / 2, pt / 2)),
-          leaf(orientedRect(leafAt(1), d, (1.1 * hw) / 2, pt / 2)),
-        ];
-      }
       const panelC = add(add(dr.at, mul(face, off)), mul(d, sd * w * open));
       return [
         unseen(
@@ -285,19 +281,6 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx): SceneNode[] {
     case "pocket": {
       const pt = 0.25 * t;
       const inset = 0.05 * t;
-      // `slide both`: a cavity `w/2` long past each jamb, and a leaf of `w/2` running into each.
-      if (dr.slide === "both") {
-        const nodes: SceneNode[] = [];
-        for (const s of [-1, 1] as const) {
-          const jamb = add(dr.at, mul(d, s * hw));
-          const far = add(jamb, mul(d, s * hw));
-          nodes.push(unseen(add(jamb, mul(n, pt / 2)), add(far, mul(n, pt / 2))));
-          nodes.push(unseen(add(jamb, mul(n, -pt / 2)), add(far, mul(n, -pt / 2))));
-        }
-        for (const s of [-1, 1] as const)
-          nodes.push(leaf(orientedRect(add(dr.at, mul(d, s * (w / 4 + hw * open))), d, hw / 2 - inset, pt / 2)));
-        return nodes;
-      }
       const jamb = add(dr.at, mul(d, sd * hw));
       const far = add(jamb, mul(d, sd * w));
       const panelC = add(dr.at, mul(d, sd * w * open));

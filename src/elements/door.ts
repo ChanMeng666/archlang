@@ -646,12 +646,11 @@ export const door: ElementDef = {
       const end = n.slideSpan?.end;
       ctx.diag({
         severity: "error",
-        message: `Door "${id}" is a "${named}" door, which has no \`slide both\`: only a \`barn\` or \`pocket\` door parks a leaf past each jamb`,
+        message: `Door "${id}" is a "${named}" door, which has no \`slide both\` clause`,
         code: "E_DOOR_KIND_CLAUSE",
         span: end !== undefined ? { start: end - "both".length, end } : n.span,
         hints: [
-          "Make it a `barn` door to hang the two leaves on a face of the wall (`swing` picks the face), or a `pocket` door to run them into the wall.",
-          `Or write \`slide left\` or \`slide right\` for the one ${named === "bifold" ? "folding pair" : "moving panel"}.`,
+          `Or make it one of the kinds that takes it: ${DOOR_SLIDE_BOTH_KINDS.map((k) => `\`${k}\``).join(", ")}.`,
         ],
       });
     }

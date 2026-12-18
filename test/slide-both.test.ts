@@ -49,28 +49,34 @@ const along = (n: SceneNode): { c: number; half: number; y: number } => {
 const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 
 suite("1. the drawing, by coordinate", () => {
-  it.each([0, 0.5, 1])("a barn pair at `open %s`: one track at ±w, two panels of 0.55·w", (open) => {
-    const nodes = doorNodes(plan(`door id=d barn at (4000,0) width 2000 wall w slide both swing in open ${open}`));
-    // cover + track + 2 panels
-    expect(nodes.length).toBe(4);
-    const [, track, p1, p2] = nodes;
-    expect(track!.prim.t).toBe("line");
-    expect(track!.lineType).toBe("dashed");
-    if (track!.prim.t !== "line") return;
-    const xs = [track!.prim.a.x, track!.prim.b.x].sort((a, b) => a - b);
-    expect(xs).toEqual([2000, 6000]);
-    // Off the face: half the wall, a 10 % gap, half the panel (0.35 t).
-    close(Math.abs(track!.prim.a.y), 100 + 20 + 35);
-    const a = along(p1!);
-    const b = along(p2!);
-    close(a.half, 550);
-    close(b.half, 550);
-    close(a.c, 4000 - (500 + 1000 * open));
-    close(b.c, 4000 + (500 + 1000 * open));
-    // Both panels hang on the track's face.
-    close(a.y, track!.prim.a.y);
-    close(b.y, track!.prim.a.y);
-  });
+  it.each([0, 0.5, 1])(
+    "a barn pair at `open %s`: a track from the centre past each jamb, two panels of 0.55·w",
+    (open) => {
+      const nodes = doorNodes(plan(`door id=d barn at (4000,0) width 2000 wall w slide both swing in open ${open}`));
+      // cover, then per leaf its track and its panel
+      expect(nodes.length).toBe(5);
+      const [, t1, p1, t2, p2] = nodes;
+      for (const t of [t1!, t2!]) {
+        expect(t.prim.t).toBe("line");
+        expect(t.lineType).toBe("dashed");
+      }
+      if (t1!.prim.t !== "line" || t2!.prim.t !== "line") return;
+      // Each track starts at the centre, so the two dash outward alike: together `at − w` to `at + w`.
+      expect([t1!.prim.a.x, t1!.prim.b.x]).toEqual([4000, 2000]);
+      expect([t2!.prim.a.x, t2!.prim.b.x]).toEqual([4000, 6000]);
+      // Off the face: half the wall, a 10 % gap, half the panel (0.35 t).
+      close(Math.abs(t1!.prim.a.y), 100 + 20 + 35);
+      const a = along(p1!);
+      const b = along(p2!);
+      close(a.half, 550);
+      close(b.half, 550);
+      close(a.c, 4000 - (500 + 1000 * open));
+      close(b.c, 4000 + (500 + 1000 * open));
+      // Both panels hang on the tracks' face.
+      close(a.y, t1!.prim.a.y);
+      close(b.y, t2!.prim.a.y);
+    },
+  );
 
   it("`swing` picks the face: `in` and `out` put the pair on opposite faces", () => {
     const y = (sw: string) =>
@@ -90,7 +96,8 @@ suite("1. the drawing, by coordinate", () => {
       .sort();
     expect(spans).toEqual(["2000-3000", "2000-3000", "5000-6000", "5000-6000"]);
     for (const n of lines) expect(n.lineType).toBe("dashed");
-    const leaves = nodes.slice(5).map(along);
+    // cover, then per leaf its two cavity lines and its leaf
+    const leaves = [nodes[3]!, nodes[6]!].map(along);
     // Each leaf w/2 long less the 5 % t inset at each end, centred w/4 + open·w/2 off the centre.
     for (const l of leaves) close(l.half, 500 - 10);
     close(leaves[0]!.c, 4000 - (500 + 1000 * open));
