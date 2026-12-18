@@ -3,7 +3,7 @@
 // play the page loads nothing from YouTube. The poster is a frame of the film that this site
 // serves, and the player is the privacy-enhanced youtube-nocookie.com embed, inserted on click.
 // With no JavaScript the button is a plain link to the video. `privacy.md` says the same.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { clock, type Film } from "../films";
 
 const props = defineProps<{
@@ -24,20 +24,20 @@ const embed = computed(
   () =>
     `https://www.youtube-nocookie.com/embed/${props.film.id}?autoplay=1&rel=0${at.value ? `&start=${at.value}` : ""}`,
 );
-watch(at, () => {
-  loaded.value = false;
-});
 
 /** Counts presses, so a second press on the same chapter starts the player there again. */
 const run = ref(0);
 const frame = ref<HTMLIFrameElement | null>(null);
 
-/** Start the player (a chapter list calls this after it sets `start`). */
-async function play() {
+/** Start the player (a chapter list calls this after it sets `start`); focus stays where it is. */
+function play() {
   playing.value = true;
   run.value++;
   loaded.value = false;
-  // The pressed link is gone once the player replaces it: hand the focus to the player.
+}
+/** The poster's own play button: it is gone once the player replaces it, so the focus goes to the player. */
+async function press() {
+  play();
   await nextTick();
   frame.value?.focus();
 }
@@ -69,7 +69,7 @@ defineExpose({ play });
         target="_blank"
         rel="noopener"
         :aria-label="`Play the film: ${film.title} (${clock(film.seconds)}, YouTube)`"
-        @click.prevent="play"
+        @click.prevent="press"
       >
         <span class="clip__play" aria-hidden="true">▶</span>
         <span class="clip__len" aria-hidden="true">{{ clock(film.seconds) }}</span>

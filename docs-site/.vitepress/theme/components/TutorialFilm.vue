@@ -15,7 +15,7 @@ const player = ref<InstanceType<typeof ClipFacade> | null>(null);
 function jump(at: number) {
   start.value = at;
   started.value = at;
-  void player.value?.play();
+  player.value?.play();
 }
 </script>
 

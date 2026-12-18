@@ -69,14 +69,13 @@ describe("films.json", () => {
   });
 
   it("points a film's page at a page the site publishes", () => {
-    // A route is a hand-written docs-site page or a destination in sync-docs.mjs's own table.
+    // Every route, hand-written or synced, is a destination in sync-docs.mjs's own tables. A file on
+    // disk proves nothing: a synced page is a gitignored copy that outlives its source.
     const sync = read("docs-site/sync-docs.mjs");
     for (const f of ALL) {
       if (f.page === undefined) continue;
       expect(f.page, f.id).toMatch(/^\/[a-z0-9-]+$/);
-      const hand = existsSync(`docs-site${f.page}.md`);
-      const synced = sync.includes(`, "${f.page.slice(1)}.md"]`);
-      expect(hand || synced, `${f.id}: the site publishes no ${f.page}`).toBe(true);
+      expect(sync.includes(`, "${f.page.slice(1)}.md"]`), `${f.id}: the site publishes no ${f.page}`).toBe(true);
     }
   });
 });
