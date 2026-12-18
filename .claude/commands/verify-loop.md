@@ -1,26 +1,18 @@
 ---
-description: Verify a change — check:quick locally, then the PR's CI as the full gate
+description: Collect local gate and PR evidence for a named tree.
 disable-model-invocation: true
 ---
 
-# Verify loop
+Follow `AGENTS.md` § How to work and `docs/agents/orchestration.md` § Executor contract.
+For verification alone, never edit, fix or publish. Run applicable checks serially on
+the named tree. Keep independent results even after a failure. Allow up to 600000 ms
+per command. Keep long logs in the assigned scratch directory.
 
-1. `npm run check:quick` (what it runs: the header of `scripts/check-quick.mjs`; `--list` prints the
-   plan). After a `docs/*.md` or `docs-site/` edit, also `npm run docs:build`.
-2. A drift failure: run the matching `npm run gen:*` (or `npm run gen:all`) from its source, never a
-   hand edit (`.claude/rules/generated-artifacts.md`). A CLI change always rewrites
-   `docs/cli-reference.md`: read that diff.
-3. Push, then read the PR's checks (`gh pr checks <n>`); fix a red from CI's log. CI runs the rest:
-   `check`'s parts, `check:drift`, `typecheck:all`, the e2e for `playground/` and `docs-site/`, the
-   MCP dist resources, the VS Code bundle tests. A red guard: its row in `docs/testing.md` § 3
-   says whether to fix the source, regenerate or consciously update the pin.
+| Evidence | Report |
+| --- | --- |
+| Local gate | Command, exit, elapsed time, pass/fail/skip counts, raw tail and every FAIL/Error with test name |
+| Tree | `git status --short`, `git log --oneline -3` |
+| After authorized push | `gh pr checks <n>` on the exact head, each required check and steps actually run |
 
-## Report
-
-| Gate | Result |
-|------|--------|
-| check:quick (Biome, typecheck, drift, nearest tests) | pass/fail |
-| docs:build | pass/fail or `n/a — <reason>` |
-| PR CI (each required check) | pass/fail/pending |
-
-Never report a gate you skipped as `pass`.
+Mark missing, pending or skipped evidence explicitly. For a red guard consult
+`docs/testing.md` § 3 and `.claude/rules/generated-artifacts.md`.
