@@ -163,6 +163,7 @@ const level = object(
   { level: integer, elevation: integer, storeyHeight: integer, footprint: array(ring), ...LEVEL_COLLECTIONS },
   {
     name: string,
+    slab: integer,
     demolished: array(wall),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),

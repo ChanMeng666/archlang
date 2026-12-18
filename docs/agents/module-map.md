@@ -35,7 +35,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. A plan the core does not resolve, or one with… | none |
+| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. Two facts the resolved plan keeps only in… | none |
 
 ## `packages/archlang-3d/src/check/`
 

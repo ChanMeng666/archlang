@@ -250,6 +250,13 @@ export interface Level {
   /** Top of this storey's floor above the lowest storey's floor. */
   elevation: Um;
   storeyHeight: Um;
+  /**
+   * The storey's own `level … slab` (card RM6.1b): the floor construction under its floor, the
+   * thickness of its slab, [elevation − slab, elevation], and the band a wall of the storey below
+   * stops under. Read from the core's `describe().heights.slab`. Absent when the plan does not write
+   * one for this storey: the mesh then lays its default slab (`slab-default-200`), never a guess.
+   */
+  slab?: Um;
   /** The outer rings of the storey's joined wall solid: the building's wall footprint. */
   footprint: Ring3[];
   floors: Floor[];

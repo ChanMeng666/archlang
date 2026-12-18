@@ -5,7 +5,9 @@
  * not state is a labelled default in the ledger (ADR 0005).
  *
  * Per storey, at its elevation `e` (µm):
- * - slab: the rooms ∪ the storey's wall outline, less its voids, [e − 200 mm, e] (Q6, `slab.ts`);
+ * - slab: the rooms ∪ the storey's wall outline, less its voids, [e − t, e] (Q6, `slab.ts`), `t` the
+ *   storey's own `level … slab` when the plan writes one (`Level.slab`, card RM6.1b), else 200 mm
+ *   (ledgered `slab-default-200`);
  * - floor: each room, a 5 mm finish [e, e + 5 mm], a void inside it as a hole; a room overlapping
  *   an earlier one is lifted 0.5 mm per step (V-GEO-05, `Floor.lift`); laid in the finish its author
  *   wrote (`room … floor <word>`, `Floor.pattern`, `wordFinish`, card RM8.7), else the one its `uses`
@@ -115,6 +117,12 @@ const MM = 1000;
 
 export const SLAB_MM = 200;
 export const FLOOR_FINISH_MM = 5;
+
+/**
+ * A storey's slab thickness (µm): its own `level … slab` when the plan writes one (`Level.slab`,
+ * card RM6.1b), else {@link SLAB_MM}, ledgered `slab-default-200`. Never guessed from anything else.
+ */
+const slabUm = (lv: Pick<Level, "slab">): number => lv.slab ?? SLAB_MM * MM;
 
 /**
  * How far (µm) a void's railing band is shrunk on every side before a stair's solid is looked for in
@@ -471,15 +479,16 @@ function levelNodes(
     });
   };
 
-  // Slab: the rooms ∪ the storey's wall outline, less its voids, below the floor level (§4.2).
+  // Slab: the rooms ∪ the storey's wall outline, less its voids, below the floor level (§4.2), as
+  // thick as the storey's own `level … slab` when the plan writes one (card RM6.1b), else 200 mm.
   node(
     "slab",
     "slab",
     0,
     slabRegion(lv.footprint, lv.floors, ledger)
       .flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger))
-      .map((p) => prism(p, e - SLAB_MM * MM, e)),
-    { thickness_mm: SLAB_MM },
+      .map((p) => prism(p, e - slabUm(lv), e)),
+    { thickness_mm: lv.slab === undefined ? SLAB_MM : lv.slab / MM },
   );
 
   // Floors: each room less the voids that fall in it.
@@ -516,16 +525,17 @@ function levelNodes(
   });
 
   // Under the storey above's slab, a wall or a column stops at the slab's underside (public-surfaces
-  // X4 follow-up): the slab, [above − 200 mm, above], would otherwise share its outer face over
-  // those 200 mm, two coplanar faces that fight in depth (a sliver along the storey joint in the
-  // assembled view), and the two solids would overlap. It is stopped when its whole plan (a wall's
+  // X4 follow-up): the slab, [above − its thickness, above] (the storey above's own `slab` when
+  // written, card RM6.1b, else 200 mm), would otherwise share its outer face over that band, two
+  // coplanar faces that fight in depth (a sliver along the storey joint in the assembled view), and
+  // the two solids would overlap. It is stopped when its whole plan (a wall's
   // body pieces and its openings' cuts) lies in or on the slab above, less its voids (`coveredBy`:
   // a wall across a notch of the storey above, or under a stair's void, keeps its height). An
   // opening whose head reaches past the underside is cut there too: the slab is its lintel (ledgered
   // `head-at-slab-above`). A wall declared taller than its storey is cut at the underside all the
   // same: what the plan declares above it would stand inside the slab and the storey above. With no
   // storey above (one storey, or the top one), nothing is stopped.
-  const ceiling = above ? above.elevation - SLAB_MM * MM - e : 0;
+  const ceiling = above ? above.elevation - slabUm(above) - e : 0;
   const slabAbove =
     above && ceiling > 0
       ? slabRegion(above.footprint, above.floors, []).flatMap((r) => lessVoids(r.outer, above.voids, "slab", []))
@@ -1545,7 +1555,19 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
-    { kind: "slab", field: "thickness_mm", value: SLAB_MM, provenance: "default", rule: "slab-default-200" },
+    // The default slab, while a storey lays it: a storey that writes its `slab` lays the author's
+    // (card RM6.1b), a stated fact and so not ledgered.
+    ...(scene.levels.some((l) => l.slab === undefined)
+      ? [
+          {
+            kind: "slab",
+            field: "thickness_mm",
+            value: SLAB_MM,
+            provenance: "default" as const,
+            rule: "slab-default-200",
+          },
+        ]
+      : []),
     { kind: "floor", field: "finish_mm", value: FLOOR_FINISH_MM, provenance: "default", rule: "floor-finish-5" },
     {
       kind: "window",

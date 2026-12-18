@@ -69,6 +69,8 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       set((s) => Object.assign(s.levels[0], { axes: [{ axis: "y", pos: 0.5, label: "A" }] })),
       true,
     ],
+    // Card RM6.1b: a level's `slab`, integer µm like every length.
+    ["a millimetre float slab", set((s) => Object.assign(s.levels[0], { slab: 320.5 })), true],
     // What a JSON Schema cannot state, the validator still catches.
     [
       "an opening hosted by no wall",
