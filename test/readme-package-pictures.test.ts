@@ -44,8 +44,7 @@ interface Img {
 /** Every `<img …>` and `![alt](src)` in `text`, in order, found by scanning (no tag-matching regex). */
 function images(text: string): Img[] {
   const out: Img[] = [];
-  let i = 0;
-  while ((i = text.indexOf("<img ", i)) >= 0) {
+  for (let i = text.indexOf("<img "); i >= 0; i = text.indexOf("<img ", i)) {
     const end = text.indexOf(">", i);
     const tag = text.slice(i, end);
     const attr = (name: string): string => {
@@ -57,8 +56,7 @@ function images(text: string): Img[] {
     out.push({ at: i, src: attr("src"), alt: attr("alt"), width: attr("width") });
     i = end;
   }
-  i = 0;
-  while ((i = text.indexOf("![", i)) >= 0) {
+  for (let i = text.indexOf("!["); i >= 0; i = text.indexOf("![", i)) {
     const mid = text.indexOf("](", i);
     const end = text.indexOf(")", mid);
     out.push({ at: i, src: text.slice(mid + 2, end), alt: text.slice(i + 2, mid), width: "" });
@@ -129,7 +127,9 @@ describe("the 3D package shows its preview beside its plan", () => {
   it("puts the plan first and the 3D preview next, in one block", () => {
     expect(before[0]?.src, `${file}: first picture`).toBe(`${SITE}/feature-pictures/3d-preview.svg`);
     expect(before[1]?.src, `${file}: second picture`).toMatch(/^https:\/\/archlang\.uk\/3d\/[a-z-]+\.poster\.png$/);
-    expect(text.slice(before[0]!.at, before[1]!.at), `${file}: the pictures are not side by side`).not.toContain("\n\n");
+    expect(text.slice(before[0]!.at, before[1]!.at), `${file}: the pictures are not side by side`).not.toContain(
+      "\n\n",
+    );
   });
   it("carries PREVIEW_LABEL and PREVIEW_LIMITS before the first code block", () => {
     // The README wraps its lines; the words are what must match.
