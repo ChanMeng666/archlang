@@ -33,6 +33,10 @@ kind is named, with the `tsc` error or test that catches it, is "The checklist" 
 6. **Keep `examples/studio.arch` lint-clean and import-free** (`test/world.test.ts`): use inline
    `furniture <fixture>` there, not imports.
 
+7. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`. **Prove it through the CLI**
+   (`arch compile`, `arch describe --json` and `arch lint --json` on a plan that uses the kind and on
+   the examples, which must not move), then `npm run check:quick`, push, and read the PR's CI.
+
 ## The checklist
 
 Each row is a place a new kind is named and what fails when it is forgotten. A row with no failing

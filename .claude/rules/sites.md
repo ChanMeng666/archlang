@@ -34,7 +34,8 @@ paths:
 
 - Derive example data and links together in `sync-docs.mjs`. Keep SSR links and Markdown. Deferred
   hydration still downloads static imports.
-- Measure loading and editing by [the measurement guide](docs-perf.md).
+- Count preload and prefetch hints through restore, and check cold and warm mobile `/javascript`
+  paint; the steps are in [the measurement guide](docs-perf.md).
 - See [first use](../../docs/plans/public-surfaces/first-use.md) and sibling `archlang-lab/README.md`.
   Rehearsals cannot prove unaided comprehension or design preference.
 

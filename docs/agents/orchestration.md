@@ -39,8 +39,11 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - Commit or push only with explicit authority for each. Use Conventional Commits and the
   supplied attribution. Never merge or tag. Return files, findings, omissions, commit log and
   `git diff --stat` against the named tip, plus raw evidence: the gate's command, exit, pass/fail/skip
-  counts and every failing test by name; `git status --short`; after a push, `gh pr checks` on the
-  exact head. Mark missing, pending or skipped evidence as such.
+  counts, every FAIL and every vitest Error by name (an unhandled error can fail a run with zero
+  failed tests); `git status --short`; after a push, `gh pr checks` on the exact head and, per
+  required check, which steps actually ran (job log or check-runs), not just the conclusion. Keep
+  independent results after a failure and mark missing, pending or skipped evidence as such.
+  Verification alone never edits, fixes or publishes.
 
 ## Dispatching an executor
 
