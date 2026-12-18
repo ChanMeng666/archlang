@@ -333,6 +333,11 @@ describe("4. E_ROOF_EDGES, at the `edges` clause", () => {
       /doubles back on itself at point 3/,
     ],
     [
+      "a spike along a wall, wall on wall (no eave at the corner)",
+      "roof polygon (0,0) (8000,0) (8000,5000) (2000,5000) (4000,5000) (0,5000) edges eave eave wall wall wall wall pitch 30",
+      /doubles back on itself at point 3/,
+    ],
+    [
       "an edge of no length",
       "roof polygon (0,0) (8000,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave eave eave pitch 30",
       /point 1 repeats point 2/,
@@ -527,6 +532,18 @@ describe("6. the step meter", () => {
     const src = plan(`  roof polygon ${ngon(700, 300000)} edges ${"eave ".repeat(700)}pitch 10`);
     expect(Math.ceil((700 * 699 * 700) / RING_READS_PER_STEP)).toBeGreaterThan(MAX_EVAL_STEPS);
     expect(errors(src).map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  });
+
+  it("a long zig-zag along a wall, walls only, stops at one diagnostic: no walk of its spike tips", () => {
+    const zig: string[] = [];
+    for (let i = 0; zig.length < 3000; i++) zig.push(`(${110 + 2 * i},5000)`, `(${7880 - 2 * i},5000)`);
+    const points = 3 + zig.length + 1;
+    const src = plan(
+      `  roof polygon (0,0) (8000,0) (8000,5000) ${zig.join(" ")} (0,5000) edges eave ${"wall ".repeat(points - 1)}pitch 30`,
+    );
+    const found = errors(src);
+    expect(found).toHaveLength(1);
+    expect(["E_ROOF_EDGES", "E_STEP_LIMIT"]).toContain(found[0]!.code);
   });
 });
 

@@ -32,7 +32,8 @@
  * touches itself) is refused rather than drawn.
  *
  * Step meter: `ceil(E · (E − 1) · n / RING_READS_PER_STEP)` (`E` eaves, `n` points, at least one step)
- * before the checks and the clipping, then each face's simplicity test one step per edge pair, before it runs.
+ * before the checks and the clipping, then each face's two {@link tidy} passes `ceil(m² / RING_READS_PER_STEP)`
+ * on a ring of `m` vertices and its simplicity test one step per edge pair, each before it runs.
  */
 
 import type { Point } from "../ast.js";
@@ -104,14 +105,15 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
     const a = at(i);
     return sign * (dx * (p.y - a.y) - dy * (p.x - a.x));
   };
-  // 1. The corners an eave takes part in.
+  // 1. Every corner: none doubles back, whatever its words (a wall-on-wall spike too, which the clip
+  // and tidy() would otherwise walk tip by tip). Then the corners an eave takes part in.
   for (let i = 0; i < n; i++) {
     const p = (i - 1 + n) % n;
-    if (words[p] !== "eave" && words[i] !== "eave") continue;
     const u = dirOf(p);
     const v = dirOf(i);
     const turn = sign * (u.dx * v.dy - u.dy * v.dx);
     if (turn === 0 && u.dx * v.dx + u.dy * v.dy < 0) return { refused: `doubles back on itself at point ${i}` };
+    if (words[p] !== "eave" && words[i] !== "eave") continue;
     if (turn < 0 && words[p] === "eave" && words[i] === "eave")
       return {
         refused: `turns inward at point ${i}, between eaves ${p} and ${i}: that corner is a valley, and only hips are built`,
@@ -194,8 +196,11 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
     }
     // A clip against a notched outline can leave a zero-area spike: a vertex where the ring runs out
     // along one clip line and straight back. It has no area of its own, so tidy() drops it before the
-    // simplicity test reads the fold-back as two pieces.
+    // simplicity test reads the fold-back as two pieces. tidy() rescans after each vertex it drops, so
+    // each call is charged its worst case, the ring's length squared in reads, before it runs.
+    chargeSteps(tidyCost(poly.length));
     poly = tidy(poly);
+    chargeSteps(tidyCost(poly.length));
     const face = tidy(poly.map((v) => ({ p: { x: atDblDig(v.p.x), y: atDblDig(v.p.y) }, lab: v.lab })));
     const m = face.length;
     if (m < 3) return { refused: `leaves eave ${pk.edges[0]} no face of its own` };
@@ -267,6 +272,9 @@ function folds(ux: number, uy: number, vx: number, vy: number, way: 1 | -1): boo
   const lv = Math.hypot(vx, vy);
   return Math.abs(ux * vy - uy * vx) <= COLLINEAR_SIN * lu * lv && way * (ux * vx + uy * vy) > 0;
 }
+
+/** {@link tidy}'s worst case on a ring of `m` vertices in steps: at most `m` rescans of `m` reads each. */
+const tidyCost = (m: number) => Math.ceil((m * m) / RING_READS_PER_STEP);
 
 /**
  * The clipped ring with its noise taken out: a vertex within {@link SAME_POINT_MM} of the one before is
