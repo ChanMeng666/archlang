@@ -51,7 +51,8 @@ export default defineConfig({
     // Every run's fixtures go under one private temp folder that is deleted afterwards (header of the file).
     globalSetup: ["./test/setup/temp-root.ts"],
     // fast-check run policy: `FC_SCALE` scales every property's run count (header of the file).
-    setupFiles: ["./test/setup/fast-check.ts"],
+    // One event-loop turn after every test, so the worker reads its replies (header of the file).
+    setupFiles: ["./test/setup/fast-check.ts", "./test/setup/yield-between-tests.ts"],
     // `--shard` balances by recorded duration, not by path hash (header of test/sequencer.ts).
     sequence: { sequencer: DurationSequencer },
     // Coverage is REPORT-ONLY and deliberately has NO thresholds: it is a map of

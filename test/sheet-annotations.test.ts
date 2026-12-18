@@ -29,6 +29,7 @@ import { evaluationSteps, extrasKey, openingTagsOf, resolve, resolveAll } from "
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { AUTO_SCALE_DENOMINATORS, sizesAtScale } from "../src/sheet.js";
 import { type codesOf, sheetStage } from "../src/finish.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
@@ -444,12 +445,15 @@ describe("schedule openings sizes", () => {
       expect(bytesOf(src, note)).toBe("paper A3 landscape");
     });
 
-    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", () => {
+    // Synchronous for 60 s on a slow runner: it yields between its runs (`test/helpers/event-loop.ts`).
+    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async () => {
       const src = crowded900("paper A4 portrait\n      scale 1:5");
       const note = limitNote(src, true);
+      await yieldToEventLoop();
       expect(note.reason).toMatch(/at the authored scale crossed .* — the authored `paper` and `scale` were kept$/);
       expect(bytesOf(src, note)).toBe("paper A4 portrait");
       const done = finish(src, { reissue: true });
+      await yieldToEventLoop();
       expect(done.changes.map((c) => c.statement)).toEqual(
         expect.arrayContaining(["dims", "schedule", "legend", "title"]),
       );
