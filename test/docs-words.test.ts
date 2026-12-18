@@ -18,10 +18,10 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, EXPORT_FORMATS, lint } from "../src/index.js";
-
-// A plain `.mjs` module (no declaration file): loaded by a computed specifier so the typechecker
-// does not need to resolve it, as test/site-markdown.test.ts loads site-markdown.mjs.
-const WORDS_MODULE = "../docs-site/words.mjs";
+// Imported statically (as test/docs-sync-list.test.ts does) so that the local gate's import graph
+// runs this file when words.mjs changes; its exports are typed below.
+// @ts-expect-error plain .mjs module without declarations
+import * as wordsModule from "../docs-site/words.mjs";
 
 interface Card {
   key: string;
@@ -40,17 +40,16 @@ type Core = {
   lint: typeof lint;
   EXPORT_FORMATS: typeof EXPORT_FORMATS;
 };
-const { FORMAT_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, WORDS, WORDS_PLAN, wordCount, wordsPage } = (await import(
-  /* @vite-ignore */ WORDS_MODULE
-)) as {
-  FORMAT_WORDS: Record<string, string>;
-  MAX_SENTENCE_WORDS: number;
-  PICTURE_ROUTE: string;
-  WORDS: Array<{ key: string; show: unknown }>;
-  WORDS_PLAN: string;
-  wordCount: (s: string) => number;
-  wordsPage: (repo: string, core: Core) => { source: string; files: Record<string, string>; cards: Card[] };
-};
+const { FORMAT_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, WORDS, WORDS_PLAN, wordCount, wordsPage } =
+  wordsModule as unknown as {
+    FORMAT_WORDS: Record<string, string>;
+    MAX_SENTENCE_WORDS: number;
+    PICTURE_ROUTE: string;
+    WORDS: Array<{ key: string; show: unknown }>;
+    WORDS_PLAN: string;
+    wordCount: (s: string) => number;
+    wordsPage: (repo: string, core: Core) => { source: string; files: Record<string, string>; cards: Card[] };
+  };
 
 const core: Core = { compile, describe, lint, EXPORT_FORMATS };
 const page = wordsPage(process.cwd(), core);
