@@ -115,7 +115,9 @@ test.describe("the marked statement (RM9.64)", () => {
         probe.remove();
         const s = getComputedStyle(el);
         const scale = (el as SVGGraphicsElement).ownerSVGElement?.getScreenCTM()?.a ?? Number.NaN;
-        return { stroke: s.stroke, plum, px: Number.parseFloat(s.strokeWidth) * scale };
+        // Chromium computes the `calc()` width as `calc(59.8px)`: read the number inside.
+        const width = Number(/[\d.]+/.exec(s.strokeWidth)?.[0] ?? Number.NaN);
+        return { stroke: s.stroke, plum, px: width * scale };
       });
     expect(look.stroke).toBe(look.plum);
     expect(look.px).toBeCloseTo(3, 1);
