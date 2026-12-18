@@ -96,10 +96,11 @@ reference](language-reference.md#keep--declared-invariants-checked-and-never-sol
 
 ## From tape readings to two rooms
 
-<a href="https://archlang.uk/recipes/measured-pair.arch" download>Download the measured pair</a>
-to try moving a shared wall in an existing home. The example uses two adjoining rectangles and straight walls of constant thickness.
-For a sloping wall, a wall that changes thickness along its run or a non-rectangular room, stop
-here. Record the actual faces and corners separately. A single width cannot describe them.
+<a href="https://archlang.uk/recipes/measured-pair.arch" download>Download measured-pair.arch</a>
+to see how far you can move a shared wall while keeping the outside faces in place. The two
+rooms are adjacent rectangles. Each wall is straight and has the same thickness along its run.
+For an angled wall, a wall of varying thickness or a non-rectangular room, measure the faces
+and corners separately. The width calculation below does not apply.
 
 ### Field record
 
@@ -114,7 +115,9 @@ Keep the original sheet alongside the source. These are illustrative readings, a
 | Overall width and depth | Independent outside-face measurements | 7200 and 4200 |
 
 **Unconfirmed.** Opening positions and services have yet to be surveyed. The file leaves them
-out. Expect the entrance and room access warnings until the openings are recorded.
+out. The original `describe --json` has an empty `diagnostics` array. The access checks in
+`impact` count three unchanged warnings when you move the divider. The missing-thickness trial
+below shows their codes, `W_NO_ENTRANCE` and one `W_ROOM_DISCONNECTED` per room.
 
 **Author's datum.** Put the intersection of the west and north wall centrelines at (0, 0),
 with x increasing east and y south. Use the clear readings to place the walls. Reserve the
@@ -125,45 +128,54 @@ independent outside measurements for the two `keep fixed` checks.
 A room's `size` spans wall centrelines. Add half the thickness on each side to the clear distance.
 The west room is **2850 + 200/2 + 100/2 = 3000 mm** wide. The east room is
 3850 + 100/2 + 200/2 = 4000 mm wide. Each is 3800 + 200/2 + 200/2 = 4000 mm deep.
-The divider's two halves count once across the pair. The outside width is
-200 + 2850 + 100 + 3850 + 200 = 7200 mm.
+Both end walls measured 200 mm, so a single `end_t` sets the north and south thicknesses.
+Each room extends to the middle of the divider. Adding the two centreline widths includes
+50 mm of divider from each room, the full 100 mm. From outside face to outside face the
+width is 200 + 2850 + 100 + 3850 + 200 = 7200 mm.
 
-From a repository checkout, run each trial against the original file. The overrides leave it intact.
+Run these commands in the folder where you saved the file. Each trial starts from the
+original readings. The overrides leave the file intact.
 
 ```bash
-plan=docs-site/public/recipes/measured-pair.arch
-npm run cli -- describe "$plan" --json
-npm run cli -- impact "$plan" --set shift=100
-npm run cli -- impact "$plan" --set west_t=240
-npm run cli -- impact "$plan" --set outside_w=7250
+archlang describe measured-pair.arch --json
+archlang impact measured-pair.arch --set shift=100
+archlang impact measured-pair.arch --set west_t=240
+archlang impact measured-pair.arch --set east_t=240
+archlang impact measured-pair.arch --set outside_w=7250
+archlang impact measured-pair.arch --set outside_d=4250
 ```
 
-To read each trial back, change just that `let` in a copy and run `describe` on the copy.
-Read the two `rooms[].bbox.w` values, subtract the corresponding half-thicknesses and
-check the result against `net_area_m2` using the 3.8 m clear depth. Read the outside size
-from `bbox_outer`. The last column below is the width check's `keeps[].residual_mm`,
-modelled minus measured.
+To read a trial back, change just that `let` in a copy and run `archlang describe trial.arch --json`
+on it. Subtract half of each adjoining wall's thickness from each `rooms[].bbox.w`. Multiply
+the resulting clear widths in metres by the clear depth of 3.8 m to check `net_area_m2`.
+Read the outside size from `bbox_outer`. The last column gives `keeps[].residual_mm` for
+width and depth in that order, modelled minus measured.
 
-| Trial | Centreline widths (mm) | Clear widths (mm) | Net areas (m²) | Outside (mm) | Residual (mm) |
+| Trial | Centreline widths (mm) | Clear widths (mm) | Net areas (m²) | Outside (mm) | Width / depth residuals (mm) |
 |---|---|---|---|---|---|
-| Original | 3000 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7200 × 4200 | 0 |
-| Divider 100 mm east | 3100 / 3900 | 2950 / 3750 | 11.21 / 14.25 | 7200 × 4200 | 0 |
-| West wall 240 mm | 3020 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7240 × 4200 | +40 |
-| Outside reading 7250 mm | 3000 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7200 × 4200 | −50 |
+| Original | 3000 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7200 × 4200 | 0 / 0 |
+| Divider 100 mm east | 3100 / 3900 | 2950 / 3750 | 11.21 / 14.25 | 7200 × 4200 | 0 / 0 |
+| West wall 240 mm | 3020 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7240 × 4200 | +40 / 0 |
+| East wall 240 mm | 3000 / 4020 | 2850 / 3850 | 10.83 / 14.63 | 7240 × 4200 | +40 / 0 |
+| Outside width 7250 mm | 3000 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7200 × 4200 | −50 / 0 |
+| Outside depth 4250 mm | 3000 / 4000 | 2850 / 3850 | 10.83 / 14.63 | 7200 × 4200 | 0 / −50 |
 
-- **Move the divider.** `shift` changes the split within a fixed span. Only the divider and
-  the two rooms appear under `Changed`. The outside faces stay at x = −100 and 7100 mm.
-- **Change one thickness.** With the west centreline fixed, 20 mm goes outward and the
-  divider moves 20 mm east. The file allows for each wall's square end caps at the corners.
-  The original tape width now disagrees by 40 mm.
-- **Check a conflicting total.** Changing only `outside_w` moves no geometry. Both conflicting
-  trials report `W_KEEP_VIOLATED`. Check the reveals, the overall reading and each clear width
-  on site. Keep the discrepancy on record and never scale the rooms to make it disappear.
+- **Move the divider.** Under `Changed (3)`, `impact` lists the divider moving right 100 mm
+  and the two rooms resizing. Both keeps hold. The outer faces stay at x = −100 and 7100 mm.
+- **Change one thickness.** The west centreline is fixed. Thickening the west wall moves
+  the divider 20 mm east. Thickening the east wall leaves the divider under `Held (1)`.
+  Either trial adds 40 mm to the outside width. The file adjusts the square ends at the corners.
+- **Check a conflicting total.** Changing either outside reading alone gives `Changed (0): none`
+  and one broken keep. The affected residual goes from 0 to −50 mm. For a broken keep,
+  `describe --json` reports `W_KEEP_VIOLATED`. Recheck the reveals, clear widths and overall
+  measurements on site. Record the discrepancy and never scale the rooms to make it disappear.
 - **Leave a thickness unknown.** Delete `let divider_t = 100` in a copy called `missing.arch`.
-  Run `npm run cli -- describe missing.arch --json` and
-  `npm run cli -- impact missing.arch --against "$plan"`. Expect `ok: false`, `E_UNKNOWN_REF`
-  for `divider_t` and no comparison. Get the missing reading before calculating either width.
-  Zero would describe a different wall.
+  Run `archlang describe missing.arch --json` and
+  `archlang impact missing.arch --against measured-pair.arch`. The first exits 2 with
+  `ok: false` and three `E_UNKNOWN_REF` errors for `divider_t`. The second exits 0 but says
+  `Not compared: a side does not resolve`. Its `Healed` list contains the original access
+  warnings because the new plan could not be checked. The openings are still unconfirmed.
+  Obtain the missing thickness before computing the widths. Never substitute zero.
 
 ## Make the assistant do it this way
 

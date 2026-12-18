@@ -197,6 +197,10 @@
   Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex
 
+/recipes/*.arch
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
+
 /3d/*.glb
   X-Robots-Tag: noindex
 
