@@ -113,3 +113,65 @@ describe("the generated surfaces", () => {
     expect(applyBlock("a\n## X\n", block, "## X")).toBe(`a\n${block}\n\n## X\n`);
   });
 });
+
+/**
+ * The docs home's "Built with ArchLang" band (card RM9.229, RM-D315) shows community.json's entries
+ * and note, and the listings a reader can open, without retyping any of them: a name, an author or a
+ * URL typed into the component would drift from the list every other surface reads. The one
+ * exception is the composed picture's alt, the credit sentence every surface carries word for word
+ * (test/site-markdown.test.ts).
+ */
+describe("the docs home's Built with band", () => {
+  const FILE = "docs-site/.vitepress/theme/components/BuiltWith.vue";
+  const vue = read(FILE);
+  const identity = JSON.parse(read("site-shared/identity.json")) as { softwareSameAs: string[] };
+  /** The component without its one credited picture. */
+  const withoutPicture = (src: string) => src.replace(/<img src="\/community\/furnished-flat-mep\.svg"[^>]*>/, "");
+  /** Every name, author and URL the component would be retyping, found in `src` outside the picture. */
+  const retyped = (src: string): string[] => {
+    const rest = withoutPicture(src);
+    const values = [
+      ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source]),
+      ...c.official.flatMap((e) => [e.name, e.page, e.source]),
+      c.criteria,
+      c.json,
+      c.communityNote,
+      ...identity.softwareSameAs,
+      doors.doors.chatgpt.url,
+    ];
+    return [...new Set(values)].filter((v) => rest.includes(v));
+  };
+
+  it("reads community.json, identity.json and the doors, and shows the note", () => {
+    expect(vue).toMatch(
+      /import \{ community, communityNote, criteria \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
+    );
+    expect(vue).toMatch(/import \{ softwareSameAs \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/identity\.json";/);
+    expect(vue).toMatch(/import \{ doors \} from "\.\.\/doors";/);
+    expect(vue).toContain('v-for="e in community"');
+    expect(vue).toContain("{{ communityNote }}");
+    expect(vue).toContain(':href="criteria"');
+  });
+
+  it("retypes no package name, author or URL outside its one credited picture", () => {
+    expect(withoutPicture(vue)).not.toBe(vue);
+    expect(retyped(vue)).toEqual([]);
+    // Canaries: a retyped entry, author or listing URL is caught.
+    const tail = vue.indexOf("</template>");
+    for (const v of [c.community[0]!.name, c.community[0]!.author, identity.softwareSameAs[0]!, c.criteria]) {
+      expect(retyped(`${vue.slice(0, tail)}${v}${vue.slice(tail)}`), v).toEqual([v]);
+    }
+  });
+
+  it("links only listings identity.json holds, and prints no counts", () => {
+    const hosts = [...vue.matchAll(/\{ host: "([^"]+)", label: "([^"]+)" \}/g)].map((m) => m[1]!);
+    expect(hosts.length).toBeGreaterThan(0);
+    for (const h of hosts) {
+      expect(
+        identity.softwareSameAs.some((u) => new URL(u).host === h),
+        `${h} is not a softwareSameAs host`,
+      ).toBe(true);
+    }
+    expect(withoutPicture(vue)).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
+  });
+});

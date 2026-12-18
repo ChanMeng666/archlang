@@ -44,27 +44,31 @@ const EXAMPLE_COUNT = readExampleRows(process.cwd()).length;
 suite("furnished flat community comparison", () => {
   const svg = readFileSync("docs-site/public/community/furnished-flat-mep.svg", "utf8");
 
-  it.each(["README.md", "docs-site/.vitepress/theme/IsIsntTable.vue", "docs-site/extend.md", "playground/index.html"])(
-    "%s credits the package and states its limits in the image alt text",
-    (path) => {
-      const page = readFileSync(path, "utf8");
-      const img = [...page.matchAll(/<img\b[^>]*>/g)].find(([tag]) =>
-        /src="[^"]*\/furnished-flat-mep\.(svg|webp)"/.test(tag),
-      );
-      const alt = img
-        ? /alt="([^"]+)"/.exec(img[0])?.[1]
-        : /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(page)?.[1];
-      for (const phrase of [
-        "archlang-mep",
-        "bytesCaleb",
-        "independent community package",
-        "not reviewed by ArchLang's maintainers",
-        "not a compliance check",
-      ]) {
-        expect(alt).toContain(phrase);
-      }
-    },
-  );
+  // The docs home shows the picture in its Built with band (components/BuiltWith.vue); it moved there
+  // from the is/isn't table so it appears once.
+  it.each([
+    "README.md",
+    "docs-site/.vitepress/theme/components/BuiltWith.vue",
+    "docs-site/extend.md",
+    "playground/index.html",
+  ])("%s credits the package and states its limits in the image alt text", (path) => {
+    const page = readFileSync(path, "utf8");
+    const img = [...page.matchAll(/<img\b[^>]*>/g)].find(([tag]) =>
+      /src="[^"]*\/furnished-flat-mep\.(svg|webp)"/.test(tag),
+    );
+    const alt = img
+      ? /alt="([^"]+)"/.exec(img[0])?.[1]
+      : /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(page)?.[1];
+    for (const phrase of [
+      "archlang-mep",
+      "bytesCaleb",
+      "independent community package",
+      "not reviewed by ArchLang's maintainers",
+      "not a compliance check",
+    ]) {
+      expect(alt).toContain(phrase);
+    }
+  });
 
   it("prints the service sheet credit and limits inside the SVG", () => {
     const text = [...svg.matchAll(/<text\b[^>]*>([^\n]*)<\/text>/g)].map(([, body]) =>
@@ -188,6 +192,26 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toMatch(
       /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
     );
+    // How: the four step tiles in HowSteps.vue's order, then the formats line with its PNG nuance.
+    const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Built with ArchLang"));
+    const howVue = readFileSync("docs-site/.vitepress/theme/HowSteps.vue", "utf8");
+    const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => m[1]!);
+    expect(steps).toEqual(["You ask", "Your AI writes", "ArchLang draws and checks", "You decide"]);
+    for (const [i, t] of steps.entries()) expect(how).toContain(`${i + 1}. **${t}.** `);
+    expect(how).toContain("or PNG with one optional download");
+    // Built with ArchLang: between How and the gallery, every community.json entry with its author,
+    // the note verbatim, and the listings.
+    const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const built = md.slice(md.indexOf("## Built with ArchLang"), md.indexOf("## Plans written in ArchLang"));
+    expect(built.length).toBeGreaterThan(0);
+    for (const e of community.community) expect(built).toContain(`- [${e.name}](${e.page}) by ${e.author}: `);
+    expect(built).toContain(community.communityNote);
+    expect(built).toContain(`[Add your project](${community.criteria})`);
+    expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
+    expect(built).toMatch(/\[MCP Registry\]\(https:\/\/registry\.modelcontextprotocol\.io\//);
+    // The picture appears once on the home copy: in the Built with band, no longer in is/isn't.
+    expect(md.split("(/community/furnished-flat-mep.svg)").length - 1).toBe(1);
+    expect(built).toContain("(/community/furnished-flat-mep.svg)");
     // The gallery's cards carry 3D posters, so its section ends on the 3D limits line (HomeGallery.vue).
     const gallery = md.slice(
       md.indexOf("## Plans written in ArchLang"),

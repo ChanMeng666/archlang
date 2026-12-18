@@ -395,7 +395,17 @@ test.describe("the landing page does not scroll sideways", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const client = await page.evaluate(() => document.documentElement.clientWidth);
-    for (const sel of [".same-source", ".why", ".how", ".home-gallery", ".isisnt", ".facts", ".agents", ".topics"]) {
+    for (const sel of [
+      ".same-source",
+      ".why",
+      ".how",
+      ".built-with",
+      ".home-gallery",
+      ".isisnt",
+      ".facts",
+      ".agents",
+      ".topics",
+    ]) {
       const box = await page.locator(sel).boundingBox();
       expect(box, `${sel} must render on the home page`).not.toBeNull();
       expect((box as { width: number }).width, `${sel} is no longer full-bleed`).toBeGreaterThanOrEqual(client);

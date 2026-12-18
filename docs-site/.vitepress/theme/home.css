@@ -4,7 +4,8 @@
    Owns: (1) the home nav bar; (2) full-bleed wiring for the landing sections,
    which live inside VitePress's `.vp-doc` markdown container; (3) the inline
    "built for agents" band. The hero itself (CompileSeam.vue) and the section
-   components (WhyCards / HowSteps / HomeGallery / IsIsntTable / FactsSection / TopicsRow)
+   components (WhyCards / HowSteps / BuiltWith / HomeGallery / IsIsntTable / FactsSection /
+   TopicsRow)
    carry their own scoped styles.
 
    Specificity note: `.vp-doc` gives its bare-element rules a `.vp-doc x` prefix
@@ -63,6 +64,7 @@
 .VPHome .vp-doc .same-source,
 .VPHome .vp-doc .why,
 .VPHome .vp-doc .how,
+.VPHome .vp-doc .built-with,
 .VPHome .vp-doc .home-gallery,
 .VPHome .vp-doc .isisnt,
 .VPHome .vp-doc .facts,

@@ -334,8 +334,10 @@ export function siteMarkdown(src, deps) {
     const vue = read(theme, "HowSteps.vue");
     const heading = plain(pull(vue, /<h2 id="how-title"[^>]*>([\s\S]*?)<\/h2>/, "HowSteps' heading")[1]);
     const steps = [...vue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)];
-    if (steps.length !== 3)
-      throw new Error(`site-markdown: parsed ${steps.length} of 3 HowSteps — the STEPS table changed shape`);
+    if (steps.length !== 4)
+      throw new Error(`site-markdown: parsed ${steps.length} of 4 HowSteps — the STEPS table changed shape`);
+    // The formats, in small print under the tiles.
+    const note = pull(vue, /const NOTE =\s*"([^"]+)";/, "HowSteps' NOTE")[1];
     const film = read(theme, "components", "FilmFacade.vue");
     const filmId = pull(film, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
     const filmTitle = pull(film, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
@@ -346,8 +348,46 @@ export function siteMarkdown(src, deps) {
       [
         `## ${heading}`,
         steps.map(([, t, b], i) => `${i + 1}. **${t}.** ${b}`).join("\n"),
+        note,
         ...doors,
         `[${filmTitle} (YouTube)](https://youtu.be/${filmId})`,
+      ].join("\n\n") + "\n\n"
+    );
+  });
+  // Built with ArchLang (components/BuiltWith.vue): its picture as written there, community.json's
+  // entries and note, and the listings it links, read the way it reads them.
+  text = text.replace(/^<BuiltWith \/>\n*/m, () => {
+    const vue = read(theme, "components", "BuiltWith.vue");
+    const heading = plain(pull(vue, /<h2 id="built-with-title"[^>]*>([\s\S]*?)<\/h2>/, "BuiltWith's heading")[1]);
+    const [, picHref, picSrc, picAlt] = pull(
+      vue,
+      /<a class="built-with__picture" href="([^"]+)">\s*<img src="([^"]+)" alt="([^"]+)"/,
+      "BuiltWith's picture",
+    );
+    const c = JSON.parse(read("site-shared", "community.json"));
+    const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
+    const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
+    const listed = [
+      ...pull(vue, /const LISTED = \[([\s\S]*?)\] as const;/, "BuiltWith's LISTED")[1].matchAll(
+        /\{ host: "([^"]+)", label: "([^"]+)" \}/g,
+      ),
+    ].map(([, host, label]) => {
+      const url = softwareSameAs.find((u) => new URL(u).host === host);
+      if (!url) throw new Error(`site-markdown: identity.json's softwareSameAs has no ${host} listing`);
+      return `[${label}](${url})`;
+    });
+    if (listed.length === 0) throw new Error("site-markdown: parsed no BuiltWith listings");
+    const add = plain(pull(vue, /<a :href="criteria">([^<]+)<\/a>/, "BuiltWith's criteria link")[1]);
+    const also = plain(
+      pull(vue, /<span class="built-with__listed-label">([^<]+)<\/span>/, "BuiltWith's listed label")[1],
+    );
+    return (
+      [
+        `## ${heading}`,
+        `[![${picAlt}](${picSrc})](${picHref})`,
+        c.community.map((e) => `- [${e.name}](${e.page}) by ${e.author}: ${e.what}`).join("\n"),
+        `${c.communityNote} [${add}](${c.criteria})`,
+        `${also}: ${[`[${chatgpt}](${doorsFile.doors.chatgpt.url})`, ...listed].join(" · ")}`,
       ].join("\n\n") + "\n\n"
     );
   });

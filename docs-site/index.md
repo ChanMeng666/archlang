@@ -14,6 +14,8 @@ layout: home
 
 <HowSteps />
 
+<BuiltWith />
+
 <HomeGallery />
 
 <IsIsntTable />
@@ -48,4 +50,5 @@ layout: home
 <script setup>
 import SameSource from "./.vitepress/theme/SameSource.vue";
 import HomeGallery from "./.vitepress/theme/HomeGallery.vue";
+import BuiltWith from "./.vitepress/theme/components/BuiltWith.vue";
 </script>
