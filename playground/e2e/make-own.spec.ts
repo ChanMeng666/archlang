@@ -320,6 +320,18 @@ test.describe("make your own", () => {
     await expect(page.locator("#statusText")).not.toHaveText(NUDGE);
   });
 
+  test("opening Source takes a hint on screen down", async ({ page }) => {
+    await page.goto(`/${await shareHash(example("knob-flat"))}`);
+    await waitForPlan(page);
+    const nudge = nudgeShown(page);
+    await page.locator('details.knobs input[type="range"][data-knob="DEPTH"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(nudge).toBeVisible();
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(nudge).toHaveCount(0);
+  });
+
   test("the first knob let go earns the nudge too", async ({ page }) => {
     await page.goto(`/${await shareHash(example("knob-flat"))}`);
     await waitForPlan(page);

@@ -36,6 +36,7 @@ import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
 import { undoable } from "./notice-core.js";
+import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 
 export interface EditCtx {
@@ -60,8 +61,11 @@ export interface EditCtx {
 export interface EditMode {
   /** The editor's whole document. */
   getDoc(): string;
-  /** Replace the document as its own undo step (one Ctrl+Z reverts exactly this). */
-  replaceDoc(src: string): void;
+  /**
+   * Replace the document as its own undo step (one Ctrl+Z reverts exactly this). `newPlan`: another
+   * plan (a gallery pick, a snapshot, the notice's Undo), not a transform of this one (a fix, Format).
+   */
+  replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
   /** Move the caret to a byte offset and reveal it (click-to-source). */
@@ -135,7 +139,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   function paintDrawer(source: string, diagnostics: Diagnostic[]) {
     const before = errorsEl.offsetHeight;
     lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, {
-      undo: lastClean !== undefined && lastClean !== source,
+      undo: restore.offer(source) !== undefined,
     });
     // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
     // in the dialog the offer opens (contribute.ts, ruling RM-D87).
@@ -153,11 +157,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   /** Diagnostics in panel display order — `data-i` on a row indexes into this. */
   let lastDiagRows: Diagnostic[] = [];
-  /**
-   * The last source that compiled without errors in this session (card RM9.232): what "Undo my
-   * last change" puts back. In memory only, never stored or sent; none until a compile is clean.
-   */
-  let lastClean: string | undefined;
+  /** What "Undo my last change" puts back (restore-point.ts, card RM9.232): in memory only. */
+  const restore = restorePoint();
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
   let lastLintRows: Diagnostic[] = [];
 
@@ -316,8 +317,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     // saves the draft and updates the link as any edit does.
     if (target?.closest(".diag-undo")) {
       e.stopPropagation();
-      if (lastClean === undefined || lastClean === currentSource()) return;
-      setDoc(lastClean);
+      const back = restore.offer(currentSource());
+      if (back === undefined) return;
+      setDoc(back);
+      // The button is gone with the drawer: the focus goes where the text is.
+      view.focus();
       flash(undoable("Back to your last version without errors"));
       return;
     }
@@ -372,7 +376,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   return {
     lintUrl: LINT_URL,
     getDoc: currentSource,
-    replaceDoc(src) {
+    replaceDoc(src, newPlan = false) {
+      if (newPlan) restore.planReplaced();
       // Its own undo step: one Ctrl+Z reverts exactly this replacement (Format, Repair,
       // Finish, an applied fix), never merged with the typing just before or after it.
       view.dispatch({
@@ -423,7 +428,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
       const clean = !diagnostics.some((d) => d.severity === "error");
       firsts.compiled(clean, source, currentSource());
-      if (clean) lastClean = source;
+      // A restore point only when the compiled text is the document (not a knob mid-drag).
+      restore.compiled(source, clean, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source

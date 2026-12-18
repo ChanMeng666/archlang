@@ -96,6 +96,7 @@ const where = (await import("../playground/scripts/example-rows.mjs")) as {
   exampleFile(repo: string, name: string): string;
   playgroundLibs(repo: string): Record<string, string>;
   isVariant(name: string): boolean;
+  readDefaultExampleRow(repo: string): Row;
 };
 
 /** The playground's World: the library modules it bundles (card SR8.2), as gen-static.mjs compiles with. */
@@ -528,18 +529,16 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
 describe("the plan a first visit opens", () => {
   // `DEFAULT_EXAMPLE` is the row `DEFAULT_EXAMPLE_NAME` names (card RM9.232): the first thing a
   // visitor and an agent see. It must open clean, or the front door greets them with warnings. The
-  // playground cannot be imported here (`?raw` imports), so the name is read from the file's text
-  // with this test's own pattern, which must be the one example-rows.mjs reads it with.
-  // Its own file, compiled as gen-static.mjs and the playground compile it: against the
-  // playground's library (card SR8.2).
-  const DEFAULT_RE = /\nconst DEFAULT_EXAMPLE_NAME = "([^"]+)";\n/;
-  const name = DEFAULT_RE.exec(readFileSync(EXAMPLES_TS, "utf8"))?.[1];
-  const first = readRows().find((r) => r.name === name);
-  const source = first ? readFileSync(where.exampleFile(".", first.name), "utf8") : "";
+  // playground cannot be imported here (`?raw` imports), so the row is read by the parser the builds
+  // read it with (example-rows.mjs `readDefaultExampleRow`, which throws when the name is gone or
+  // names no row). Its own file, compiled as gen-static.mjs and the playground compile it: against
+  // the playground's library (card SR8.2).
+  const first = where.readDefaultExampleRow(".");
+  const name = first.name;
+  const source = readFileSync(where.exampleFile(".", name), "utf8");
 
-  it("is named once, by a row of the table, with the pattern the builds read it by", () => {
-    expect(first, `${EXAMPLES_TS} declares \`const DEFAULT_EXAMPLE_NAME = "…";\` naming a row`).toBeDefined();
-    expect(readFileSync(ROWS_MJS, "utf8")).toContain(DEFAULT_RE.source);
+  it("is a row of the table, which examples.ts looks up by the same name", () => {
+    expect(readRows().map((r) => r.name)).toContain(name);
     expect(readFileSync(EXAMPLES_TS, "utf8")).toContain("EXAMPLE_ROWS.find(([name]) => name === DEFAULT_EXAMPLE_NAME)");
   });
 

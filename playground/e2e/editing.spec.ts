@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { srcFromHash } from "../src/share.js";
 import {
   ARC_RADIUS_ERROR_PLAN,
   AUTOSAVE_KEY,
@@ -118,9 +119,10 @@ test.describe("editing", () => {
     await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(SIMPLE_PLAN);
     await expect(errors).not.toHaveClass(/show/);
     await expect(page.locator("#status")).not.toHaveClass(/err/);
-    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#z=/);
+    await expect.poll(async () => srcFromHash(await page.evaluate(() => location.hash))).toBe(SIMPLE_PLAN);
+    // The button went with the drawer: the focus is in the editor, not on the page.
+    await expect(page.locator(".cm-content")).toBeFocused();
     // One undo step: Ctrl+Z brings the broken text back.
-    await page.locator(".cm-content").click();
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(broken);
   });
