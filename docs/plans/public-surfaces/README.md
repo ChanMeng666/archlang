@@ -155,6 +155,11 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
 
   Because the README is the npm page, an owner-tagged docs-only patch release follows R1 so npm
   matches on Show HN day.
+
+  Revised 2026-12-18 ([RM-D312](../product-roadmap/rulings.md#rm-d312), card RM9.230). The plan grid
+  (item 6) is two tables: plan and 3D preview pairs, then a row of three. The agent prompt in
+  Try it (item 5) sits in a fold under its lead line. The tutorial, a picture link and its text
+  link, follows Try it; the product film stays at item 10.
 - **PS-D8 · The card: brief → plan → change → check.** Built from a **real** agent-gallery pair,
   with the real compiler, and every typed line real.
   - It opens on a checkable figure (rooms and m², exact area) and keeps the lint ring raised and
