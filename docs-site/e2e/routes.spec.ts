@@ -518,6 +518,28 @@ test.describe("the sidebar opens only the current page's group", () => {
     await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed")).toHaveCount(classes.length - 1);
   });
 
+  test("after a sidebar click to another group's page, only the new page's group is open", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/extend");
+    const groups = page.locator(".VPSidebar .VPSidebarItem.level-0");
+    const from = groups.filter({ has: page.locator('a.link[href="/extend"]') });
+    const to = groups.filter({ has: page.locator('a.link[href="/reference"]') });
+    await expect(to).toHaveClass(/\bcollapsed\b/);
+    // A marker on the window: still there after the move, so the move was client-side, not a reload.
+    await page.evaluate(() => {
+      (window as unknown as { __noReload: number }).__noReload = 1;
+    });
+    await to.locator(":scope > .item").click();
+    await to.locator('a.link[href="/reference"]').click();
+    await expect(page).toHaveURL(/\/reference$/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(1);
+    const open = page.locator(".VPSidebar .VPSidebarItem.level-0:not(.collapsed)");
+    await expect(open).toHaveCount(1);
+    await expect(open.locator('a.link[href="/reference"]')).toBeVisible();
+    await expect(from).toHaveClass(/\bcollapsed\b/);
+    await expect(from.locator('a.link[href="/extend"]')).toBeHidden();
+  });
+
   test("on a page in no group, every group is folded and its heading opens it", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/privacy");

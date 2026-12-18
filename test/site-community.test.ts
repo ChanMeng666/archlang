@@ -11,15 +11,17 @@ import { describe, expect, it } from "vitest";
 import {
   applyBlock,
   END,
+  generatedNote,
   loadCommunity,
+  PAGE_SURFACES,
   renderBlock,
   SERVED,
   SOURCE,
   START,
   servedJson,
   SURFACES,
+  templatedPage,
   templateText,
-  withCommunity,
 } from "../scripts/community-list.js";
 import { loadDoors } from "../scripts/gen-doors.js";
 // @ts-expect-error a plain .mjs module, outside the TypeScript program
@@ -127,18 +129,25 @@ describe("the generated surfaces", () => {
  */
 describe("the /extend page", () => {
   const FILE = "docs-site/extend.md";
-  const surface = SURFACES.find((s) => s.file === FILE)!;
+  const surface = PAGE_SURFACES.find((s) => s.file === FILE)!;
   const page = read(FILE);
   const cardsVue = read("docs-site/.vitepress/theme/components/PackageCards.vue");
   const cardVue = read("docs-site/.vitepress/theme/components/PackageCard.vue");
 
-  it("is its template with the list filled in, written whole", () => {
-    expect(surface.template).toBeDefined();
-    const template = read(surface.template!);
-    expect(withCommunity(FILE, templateText(template, surface.template!), c)).toBe(page);
+  it("is its template with the list filled in, written whole, and says so on its first line", () => {
+    expect(surface).toBeDefined();
+    const template = read(surface.template);
+    expect(templatedPage(surface, template, c)).toBe(page);
+    // The first line tells an editor where the words live and what writes the page.
+    const first = page.slice(0, page.indexOf("\n"));
+    expect(first).toBe(generatedNote(surface.template));
+    expect(first).toMatch(/^<!-- .*-->$/);
+    expect(first).toContain("npm run gen:doors");
+    expect(first).toContain(surface.template);
+    expect(template).not.toContain(first);
     // The template holds the block empty; words there would never be published.
     const filled = template.replace(`${START}\n${END}`, `${START}\nhand-written\n${END}`);
-    expect(() => templateText(filled, surface.template!)).toThrow(/keep the community block empty/);
+    expect(() => templateText(filled, surface.template)).toThrow(/keep the community block empty/);
   });
 
   it("shows the community cards first, then ArchLang's own, the full list, and the code last", () => {
@@ -156,6 +165,8 @@ describe("the /extend page", () => {
     // Nothing before the first card is code or a command.
     const first = page.slice(page.indexOf("# "), at[0]);
     expect(first).not.toMatch(/`|npx |npm /);
+    // …and it says, in plain words, what a package is here (RM-D314).
+    expect(first).toContain("A package is an add-on someone made that does more with your plan");
   });
 
   it("keeps every heading anchor other pages link to", () => {
@@ -189,7 +200,14 @@ describe("the /extend page", () => {
     );
     expect(cardsVue).toContain('v-for="(e, i) in community"');
     expect(cardsVue).toContain('v-for="e in official"');
-    for (const field of ["{{ entryNote }}", "{{ e.on }}", ':href="e.source"', "{{ e.licence }}", "textParts(e.use)"])
+    for (const field of [
+      "{{ entryNote }}",
+      "{{ e.on }}",
+      ':href="e.page"',
+      ':href="e.source"',
+      "Free to use ({{ e.licence }} licence)",
+      "textParts(e.use)",
+    ])
       expect(cardsVue, field).toContain(field);
     const values = [
       ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source, e.use]),

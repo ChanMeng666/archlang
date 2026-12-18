@@ -267,11 +267,78 @@ describe("partial artifacts in the real generator table", () => {
     ]);
   });
 
-  it("places gen:doors' loop read: its block surfaces, not the files it writes whole", () => {
+  it("places gen:doors' loop reads, its own and scripts/community-list.ts's: block surfaces, not the files it writes whole", () => {
     const selfRead = selfReadArtifacts(ROOT);
     for (const f of ["README.md", "packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
       expect(selfRead, f).toContain(f);
     for (const f of ["docs-site/extend.md", "docs-site/public/community.json"]) expect(selfRead, f).not.toContain(f);
+  });
+
+  it("scans the modules a generator imports, and flags a read of its artifact there", () => {
+    const root = mkTmp("archlang-self-read-");
+    try {
+      const plant = (files: Files) => {
+        for (const [p, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(root, p)), { recursive: true });
+          writeFileSync(join(root, p), text);
+        }
+      };
+      plant({
+        "package.json": JSON.stringify({
+          scripts: {
+            "gen:a": "tsx scripts/gen-a.ts",
+            "gen:b": "tsx scripts/gen-b.ts",
+            "gen:c": "tsx scripts/gen-c.ts",
+          },
+        }),
+        // gen:a writes its page through a helper module that reads the page back first.
+        "scripts/gen-a.ts": 'import { writeA } from "./a-helper.js";\nwriteA();\n',
+        "scripts/a-helper.ts":
+          'import { readFileSync, writeFileSync } from "node:fs";\nimport { more } from "./a-deeper.js";\nexport function writeA(): void {\n  writeFileSync("out/a.md", readFileSync("out/a.md", "utf8") + more());\n}\n',
+        "scripts/a-deeper.ts": 'export const more = (): string => "";\n',
+        // gen:b's helper walks a table whose `file:` is an exported constant, two imports down.
+        "scripts/gen-b.ts": 'import "./b-mid.js";\n',
+        "scripts/b-mid.ts": 'import { writeB } from "./b-helper.js";\nwriteB();\n',
+        "scripts/b-helper.ts": [
+          'import { readFileSync, writeFileSync } from "node:fs";',
+          'import { resolve } from "node:path";',
+          'const ROOT = ".";',
+          'export const B_PAGE = "out/b.md";',
+          "const PAGES: readonly { file: string }[] = [",
+          "  { file: B_PAGE },",
+          "];",
+          "export function writeB(): void {",
+          "  for (const s of PAGES) {",
+          "    const path = resolve(ROOT, s.file);",
+          '    writeFileSync(path, readFileSync(path, "utf8"));',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        // gen:c imports nothing; a module it never imports reads its artifact.
+        "scripts/gen-c.ts": 'import { writeFileSync } from "node:fs";\nwriteFileSync("out/c.md", "c");\n',
+        "scripts/not-imported.ts": 'import { readFileSync } from "node:fs";\nreadFileSync("out/c.md", "utf8");\n',
+      });
+      const table = [
+        { script: "gen:a", artifacts: ["out/a.md"] },
+        { script: "gen:b", artifacts: ["out/b.md"] },
+        { script: "gen:c", artifacts: ["out/c.md"] },
+      ];
+      expect(selfReadArtifacts(root, table)).toEqual(["out/a.md", "out/b.md"]);
+      // A table row whose `file:` the scan cannot place: the read counts against every artifact of the row.
+      plant({
+        "scripts/b-helper.ts": readFileSync(join(root, "scripts/b-helper.ts"), "utf8").replace(
+          "{ file: B_PAGE }",
+          '{ file: OUT + "/b.md" }',
+        ),
+      });
+      expect(selfReadArtifacts(root, [{ script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] }])).toEqual([
+        "out/b.md",
+        "out/b2.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 
   /** Read by their own generator only to compare with the new rendering; written whole. */

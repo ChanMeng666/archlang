@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The /extend page's package cards (card RM9.231), read from site-shared/community.json, the one
 // list every surface shares (RM-D288): it names no project that is not there (RM-D315) and prints no
-// count. `list="community"`: one card per community entry, each with its author, where it lives, its
-// licence, community.json's own marking for one entry (`entryNote`, never retyped) and its start line
-// in a fold. The page's one real picture comes in as the default slot (Markdown in extend.md, so the
+// count. `list="community"`: one card per community entry, each with its author, its licence in plain
+// words ("Free to use": every listed project is under an open-source licence, which the criteria
+// require), where to get it and its source (one link when the two are the same page), community.json's
+// own marking for one entry (`entryNote`, never retyped) and its start line in a fold. The page's one real picture comes in as the default slot (Markdown in extend.md, so the
 // credit sentence stays where test/site-markdown.test.ts reads it) and goes on the first entry's
 // card; test/site-community.test.ts holds that picture to the first entry's name and author.
 // `list="official"`: ArchLang's own packages as plain tiles. site-markdown.mjs writes both for
@@ -27,8 +28,11 @@ defineProps<{ list: "community" | "official" }>();
       <div class="package-cards__text">
         <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         <p class="package-cards__where">
-          On {{ e.on }} · <a :href="e.source" target="_blank" rel="noopener">Source ↗</a> ·
-          {{ e.licence }} licence
+          Free to use ({{ e.licence }} licence) ·
+          <template v-if="e.page !== e.source"
+            ><a :href="e.page" target="_blank" rel="noopener">Get it on {{ e.on }} ↗</a> ·
+            <a :href="e.source" target="_blank" rel="noopener">Source code ↗</a></template
+          ><a v-else :href="e.source" target="_blank" rel="noopener">Source code on {{ e.on }} ↗</a>
         </p>
         <p class="package-cards__note">{{ entryNote }}</p>
         <details class="package-cards__start">

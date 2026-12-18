@@ -93,10 +93,11 @@ const AUTHOR_ORCID: string | undefined = /^\s*orcid:\s*"(https:\/\/orcid\.org\/[
 /**
  * The Docs menu's and the sidebar's groups, by what a visitor wants to do, in their order (card
  * RM9.231). One set of words for both, so the menu and the sidebar never name a group differently.
- * "Try it out", not "Try it": the nav's first slot already says that, and leads to /start.
+ * The first group is "Get started", not a variant of "Try it": that is the nav's first slot, which
+ * leads to /start, and a group beside it with nearly the same words would seem to lead there too.
  */
 const TASK_GROUPS = {
-  tryIt: "Try it out",
+  start: "Get started",
   ai: "Have your AI draw a plan",
   change: "Change a plan",
   web: "Put a plan on a website",
@@ -885,7 +886,10 @@ export default defineConfig({
     //
     // The Docs menu and the sidebar are grouped by what a visitor wants to do (card RM9.231), in
     // TASK_GROUPS' order and words; the sidebar adds the contributors' "Design" group last. The menu's
-    // groups hold a subset of the same group's sidebar links (test/docs-nav-groups.test.ts).
+    // groups hold a subset of the same group's sidebar links (test/docs-nav-groups.test.ts): a menu
+    // group leaves out the pages a top slot already opens (/start, /gallery) and the comparison pages
+    // that search brings readers to (/floor-plans-as-code and the like), so it stays short; the
+    // sidebar holds every page.
     nav: [
       { text: "Try it", link: "/start" },
       { text: "Gallery", link: "/gallery" },
@@ -893,7 +897,7 @@ export default defineConfig({
         text: "Docs",
         items: [
           {
-            text: TASK_GROUPS.tryIt,
+            text: TASK_GROUPS.start,
             items: [
               { text: "What is ArchLang?", link: "/guide" },
               { text: "Examples", link: "/examples" },
@@ -951,7 +955,7 @@ export default defineConfig({
       // itself, in the server render too (theme/components/VPSidebarItem.vue), so a page shows its
       // own group open and the others as one line each.
       {
-        text: TASK_GROUPS.tryIt,
+        text: TASK_GROUPS.start,
         collapsed: true,
         items: [
           { text: "Get a plan from your AI", link: "/start" },

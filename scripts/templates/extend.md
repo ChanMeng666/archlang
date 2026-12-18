@@ -4,7 +4,8 @@ import PackageCards from "./.vitepress/theme/components/PackageCards.vue";
 
 # Packages built on ArchLang
 
-Things other people have made with ArchLang come first. ArchLang's own packages follow.
+A package is an add-on someone made that does more with your plan, such as drawing extra sheets
+from it. Packages other people made come first; ArchLang's own follow.
 
 ## Community packages
 

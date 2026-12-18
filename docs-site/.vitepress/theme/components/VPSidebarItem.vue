@@ -12,13 +12,14 @@
   - the caret (a collapsible linked group) answers Space as well as Enter and reports aria-expanded;
   - the caret of a group whose heading is the button is hidden from assistive technology, so the
     heading is the one control (upstream nests a second role="button" inside the first);
-  - the group holding the current page is open in the server render too, not only after hydration.
+  - the group holding the current page is open in the server render too, not only after hydration;
+  - a folded group that held the current page folds again when a client-side move leaves it.
 
   Everything else is the upstream file. Re-copy it when VitePress is upgraded.
 -->
 <script setup lang="ts">
 import { VPLink, type DefaultTheme } from 'vitepress/theme'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useSidebarControl } from 'vitepress/dist/client/theme-default/composables/sidebar.js'
 
 const props = defineProps<{
@@ -40,6 +41,16 @@ const {
 // server render: the static HTML had every group folded and the page's own group sprang open on
 // hydration. Opening it here, during setup, renders it open on the server and on the client alike.
 if (isActiveLink.value || hasActiveLink.value) collapsed.value = false
+
+// Upstream never folds a group again, so after a client-side move to another group's page the old
+// group stayed open beside the new one. A group configured folded folds again when the current page
+// leaves it; a group the reader opened by hand and never held the page stays as they left it.
+watch(
+  () => isActiveLink.value || hasActiveLink.value,
+  (holds, held) => {
+    if (held && !holds && props.item.collapsed) collapsed.value = true
+  }
+)
 
 const sectionTag = computed(() => (hasChildren.value ? 'section' : `div`))
 

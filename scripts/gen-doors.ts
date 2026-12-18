@@ -22,7 +22,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
-import { SERVED as COMMUNITY_JSON, SURFACES as COMMUNITY_SURFACES, writeCommunity } from "./community-list.js";
+import {
+  BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
+  SERVED as COMMUNITY_JSON,
+  SURFACES as COMMUNITY_SURFACES,
+  writeCommunity,
+} from "./community-list.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -197,7 +202,7 @@ export const DOORS_ARTIFACTS: readonly string[] = [
  * served `community.json` are written whole from their sources.
  */
 export const DOORS_PARTIAL: readonly string[] = [
-  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.filter((s) => !s.template).map((s) => s.file)]),
+  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_BLOCK_SURFACES.map((s) => s.file)]),
 ];
 
 if (isDirectRun(import.meta.url)) main();
