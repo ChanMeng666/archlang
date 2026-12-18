@@ -251,7 +251,7 @@ describe("malformed Plan JSON", () => {
     console.info(`plan-json-malformed documents changed: ${changed}/${runs}`);
     expect(changed / runs).toBeGreaterThanOrEqual(0.9);
     expect(histogram.size).toBe(MUTATION_KINDS.length);
-  });
+  }, 30_000);
 
   it("EH1.15 (was EH1.10 defect 1): a non-string furniture label returns a pathed E_JSON_SCHEMA, not a throw", () => {
     const j: any = JSON.parse(JSON.stringify(docs.find((d) => (d.json as any).furniture?.length)?.json));

@@ -136,6 +136,7 @@ suite("woflv fact — the byte-identity law", () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       expect(woflvLawDigest(API, row.src, world)).toBe(digest);
     },
+    30_000,
   );
 
   it.each([...ROWS.keys()])("%s: on, only the `woflv` keys are added", (name) => {

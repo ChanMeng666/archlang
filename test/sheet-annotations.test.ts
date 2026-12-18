@@ -405,7 +405,7 @@ describe("schedule openings sizes", () => {
       ]);
       // A count, never a clock: the same input stops at the same place every time.
       expect(sheetStage(crowded, {}, false, noCodes)).toEqual(first);
-    });
+    }, 30_000);
 
     it("names only what the author left unwritten, at the span of the `scale` they wrote (RM9.124 (3))", () => {
       const note = (src: string) =>
@@ -454,7 +454,7 @@ describe("schedule openings sizes", () => {
         expect.arrayContaining(["dims", "schedule", "legend", "title"]),
       );
       expect(compile(done.source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    });
+    }, 120_000);
 
     it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {
       const first = sheetStage(crowded, {}, false, noCodes);

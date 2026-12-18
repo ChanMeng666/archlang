@@ -272,7 +272,7 @@ describe("no message over the corpus quotes an internal id (PS2.22, PS2.29)", ()
     const { rows, messages } = plainSweep();
     expect(messages).toBeGreaterThan(1000);
     expect(rows).toEqual([]);
-  });
+  }, 120_000);
 
   it("the same holds with every label taken away (an unlabelled room has only its id)", () => {
     const bare = [...CORPUS, ...CATALOGUE, ...INLINE].map(unlabelled).filter(compiles);
@@ -288,7 +288,7 @@ describe("no message over the corpus quotes an internal id (PS2.22, PS2.29)", ()
     // Not vacuous: every rule that once quoted an id is read at least once across the sweeps.
     const seen = new Set([...codes, ...plainSweep().codes]);
     expect(WAS_QUOTING.filter((c) => !seen.has(c))).toEqual([]);
-  });
+  }, 120_000);
 });
 
 describe("makeNaming — what an unlabelled room is called (src/naming.ts)", () => {

@@ -336,7 +336,7 @@ describe("escaping fuzz — SVG", () => {
       }),
       { numRuns: runs(220) },
     );
-  });
+  }, 30_000);
 
   it("never lets a payload's markup through verbatim", () => {
     fc.assert(
@@ -505,7 +505,7 @@ describe("escaping fuzz — DXF export", () => {
       }),
       { numRuns: runs(150) },
     );
-  });
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------

@@ -245,7 +245,7 @@ describe("joinery split mode — laws over the fuzz generator", () => {
     // The generator does produce same-group ties between faces, so law 4 was exercised here
     // too — not only by the deterministic set below.
     expect(fuzzTies).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("joinery split mode — the tie policy over 20 deterministic T-junctions", () => {

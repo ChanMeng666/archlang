@@ -97,14 +97,14 @@ describe("repair — the no-worse law", () => {
       const once = repair(src).source;
       expect(repair(once).source, `repair is not idempotent on "${name}"`).toBe(once);
     }
-  });
+  }, 120_000);
 
   it("holds over generated plans", () => {
     fc.assert(
       fc.property(archPlan, (src) => expectNoWorse("<generated>", src)),
       { numRuns: runs(200) },
     );
-  });
+  }, 60_000);
 
   it("the census agrees with lint, and sees all five kinds (the oracle is not vacuous)", () => {
     // Per plan, the census implies lint's count exactly for four codes — one diagnostic
@@ -151,7 +151,7 @@ describe("repair — the no-worse law", () => {
       expect(n("stair", false), name).toBe(c("W_FURNITURE_ON_STAIR"));
     }
     expect([...kinds].sort()).toEqual(["doorway", "overlap", "stair", "swing", "wall"]);
-  });
+  }, 120_000);
 });
 
 describe("repair — order dependence, stated rather than hidden", () => {

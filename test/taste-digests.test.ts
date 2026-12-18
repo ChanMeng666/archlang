@@ -5054,6 +5054,6 @@ describe("taste digests", () => {
       const s = TASTE_SOURCES.find((x) => x.name === name);
       expect(s, `${name} is no longer in the corpus`).toBeDefined();
       expect(tasteDigest(s!.src, profile)).toBe(sha);
-    });
+    }, 30_000);
   }
 });

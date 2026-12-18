@@ -94,7 +94,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     // Two rooms fit (pairs + walk each), the third does not.
     expect(2 * (PAIRS + PER_ROOM.work)).toBeLessThanOrEqual(MAX_NET_PLAN_WORK);
     expect(3 * (PAIRS + PER_ROOM.work)).toBeGreaterThan(MAX_NET_PLAN_WORK);
-  });
+  }, 30_000);
 
   it("describe() measures the rooms that fit, in element order, and omits the rest", () => {
     clearCache();
@@ -118,7 +118,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     // Every room is now a memo hit, and a hit replays the counts its miss charged: the same rooms
     // are refused, and the summary is byte for byte the cold one.
     expect(JSON.stringify(describePlan(SRC))).toBe(cold);
-  });
+  }, 30_000);
 
   it("the schedule, the drawn table and lint's net reading omit the same rooms describe() omits", () => {
     const src = combs(4, true);

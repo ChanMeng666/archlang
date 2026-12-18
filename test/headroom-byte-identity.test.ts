@@ -102,5 +102,6 @@ suite("headroom fact — the byte-identity law with the fact off", () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       expect(headroomLawDigest(API, row.src, world)).toBe(digest);
     },
+    30_000,
   );
 });

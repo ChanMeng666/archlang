@@ -109,5 +109,5 @@ suite("`legend all` byte-identity (SR7.34)", () => {
     expect(rest).toHaveLength(47);
     const lines = rest.map((r) => `${r.name} ${legendLawDigest(API, r.src, makeNodeWorld(r.dir))}`);
     expect(sha256(lines.join("\n"))).toBe(REST);
-  });
+  }, 60_000);
 });

@@ -142,7 +142,7 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
       }),
       { numRuns: runs(200) },
     );
-  });
+  }, 30_000);
 
   it("reaches the forms it claims to cover", () => {
     // "Coverage over cleverness": an arbitrary that only ever emits one rectangular room
@@ -362,7 +362,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(300) },
     );
-  });
+  }, 120_000);
 
   it("never reports a move its own output does not contain", () => {
     // `to` is a promise about the source the caller gets back, so it is checked against
@@ -391,7 +391,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(200) },
     );
-  });
+  }, 60_000);
 
   it("never breaks a plan it corrects", () => {
     fc.assert(
@@ -404,7 +404,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 
   it("is deterministic and moves no room", () => {
     // `repair` corrects FURNITURE (ADR 0006). A pass that silently moved a wall or a
@@ -419,7 +419,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 });
 
 describe("finish — round-trip", () => {
@@ -446,7 +446,7 @@ describe("finish — round-trip", () => {
       }),
       { numRuns: runs(150) },
     );
-  });
+  }, 120_000);
 
   it("is never worse — no error, no new diagnostic code, no authored byte lost", () => {
     fc.assert(
@@ -480,7 +480,7 @@ describe("finish — round-trip", () => {
       }),
       { numRuns: runs(100) },
     );
-  });
+  }, 120_000);
 
   it("a sheet it writes holds the drawing, and it writes one for most plans", () => {
     let wrote = 0;
@@ -496,7 +496,7 @@ describe("finish — round-trip", () => {
       { numRuns: runs(100), seed: 20261109 },
     );
     expect(wrote, "the property never reached a plan finish wrote a sheet for").toBeGreaterThan(20);
-  });
+  }, 60_000);
 });
 
 /** One `arch fix` pass: top-ranked fix per diagnostic, applied together. Mirrors

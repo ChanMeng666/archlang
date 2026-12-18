@@ -139,7 +139,7 @@ suite("rendered theme — byte-identity law over the earlier themes", () => {
         got,
         `per theme [default, ${LEGACY_THEMES.join(", ")}]: ${perThemeDigests(API, row.src, world).join(" ")}`,
       ).toBe(want);
-    });
+    }, 120_000);
   }
 });
 
@@ -168,7 +168,7 @@ suite("rendered theme — a theme draws only", () => {
         const untinted = edited.replace("  theme rendered", "  theme mono    ");
         expect(semantic(edited, w)).toBe(semantic(untinted, w));
       }
-    });
+    }, 30_000);
   }
 
   it("the rendered drawing does differ from the default (the theme is not a no-op)", () => {

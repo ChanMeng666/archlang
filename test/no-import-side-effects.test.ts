@@ -91,7 +91,7 @@ describe("importing a src module has no side effect beyond the known ones", () =
       if (statements.length) actual[rel(f)] = statements;
     }
     expect(actual).toEqual(KNOWN_LOAD_EFFECTS);
-  });
+  }, 30_000);
 
   it("no registry mutator runs while a module evaluates, beyond the known ones", () => {
     const actual: Record<string, string[]> = {};

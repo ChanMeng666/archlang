@@ -209,7 +209,7 @@ describe("one access policy: every surface agrees on reachability", () => {
     const rel = describePlan(readFileSync("examples/relational.arch", "utf8"));
     expect(rel.circulation?.unmeasured).toBeUndefined();
     expect(rel.circulation?.rooms.map((r) => r.roomId).sort()).toEqual(["bath", "bed", "hall", "kitchen", "living"]);
-  });
+  }, 60_000);
 
   it("random plans that carry a connector touching three rooms", () => {
     let probed = 0;

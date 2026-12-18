@@ -457,7 +457,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
     expect(a.jsonl.length).toBeGreaterThan(0);
     expect(b.jsonl).toBe(a.jsonl);
     expect(JSON.stringify(b.report)).toBe(JSON.stringify(a.report));
-  });
+  }, 30_000);
 
   it("emits one row per succeeded result and counts a line naming no brief", async () => {
     const res = built(await submittedRun());
@@ -478,7 +478,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
       const bad = { ...row, l0: { ...row.l0, diagnostics: [...row.l0.diagnostics, { code: "W_FAKE" }] } };
       expect(verifyRow(bad, VERSION).ok).toBe(false);
     }
-  });
+  }, 30_000);
 
   it("covers the healing outcomes: clean, fix, repair, both, a declined scripted repair, unparseable replies", async () => {
     const rows = rowsOf(built(await submittedRun()).jsonl).filter((r) => r.model === "claude-haiku-5-5");

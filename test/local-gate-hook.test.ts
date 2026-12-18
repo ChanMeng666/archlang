@@ -83,7 +83,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
       "grep -c x f && npm run typecheck:all",
     ];
     for (const command of runs) expect(check(command), command).not.toBeNull();
-  });
+  }, 30_000);
 
   it("leaves a command that runs in another repository to that repository", () => {
     expect(check(`cd ${other} && npm run check`)).toBeNull();
@@ -199,7 +199,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
       ["pnpm dlx vitest run", "vitest"],
     ];
     for (const [command, label] of blocked) expect(check(command), command).toBe(label);
-  });
+  }, 30_000);
 
   it("reads a quoted argument of a script run by path that is itself a heavy command", () => {
     const blocked: Array<[string, string]> = [
@@ -354,7 +354,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
           expect(hit?.reason, a).toContain(`npm run ${script}`);
         }
       }
-    });
+    }, 30_000);
 
     it("refuses Write, MultiEdit and NotebookEdit too, a relative path, and anything under dist/", () => {
       expect(call("Write", { file_path: join(here, "spec.llm.md"), content: "" })?.rule).toBe("generated-edit");

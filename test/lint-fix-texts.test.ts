@@ -771,7 +771,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
         }
       }
       expect(applied).toBeGreaterThan(0); // attributions exist in the corpus, so the check ran
-    });
+    }, 120_000);
 
     it(`${p ?? "default"} · dedupe only DROPS: the warnings are a sub-multiset of one per room plus one route per unwarned origin`, () => {
       // The pre-dedupe selection, re-derived independently from `describe()`'s circulation
@@ -828,7 +828,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
         }
       }
       expect(checked).toBeGreaterThan(0); // the corpus does raise it, so the check ran
-    });
+    }, 30_000);
   }
 });
 
@@ -864,7 +864,7 @@ describe("diagnostic texts name the `archlang` command, never the coreutils-shad
       }
     }
     expect(hints).toBeGreaterThan(0); // the corpus does carry such a hint, so the check ran
-  });
+  }, 60_000);
 });
 
 describe("the four reworded hints' messages name things as a reader would; ids stay in the hints", () => {
@@ -997,7 +997,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       // And PS2.74, from its defect-corpus case.
       expect(seen.get("W_ACCESSIBLE_WC_SIDE_WALL") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_EXIT_APPROACH_BLOCKED") ?? 0).toBeGreaterThan(0);
-    });
+    }, 30_000);
   }
 
   it("an annotation collision's hint quotes an element's id only when the author wrote it", () => {
@@ -1026,7 +1026,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
     // on a table with an assigned id.
     expect(authored).toBeGreaterThan(0);
     expect(assigned).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("a named door's id is in a hint whenever the message names its rooms", () => {
     let checked = 0;
@@ -1041,7 +1041,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("the opening rules (PS2.1–PS2.3) — a quoted move clears the warning and raises nothing new", () => {

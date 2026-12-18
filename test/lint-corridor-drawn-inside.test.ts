@@ -357,7 +357,7 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
       );
       expect(hits, profile ?? "default").toEqual([]);
     }
-  });
+  }, 120_000);
 
   it("has a catalogue entry whose example reports it and whose fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

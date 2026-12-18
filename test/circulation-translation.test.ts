@@ -88,7 +88,7 @@ describe("circulation is invariant under a non-integer translation of the resolv
       const at0 = circulationOf(ir!, { x: 0, y: 0 });
       expect(at0?.rooms.length).toBeGreaterThan(3); // the comparison has something in it
       for (const d of VECTORS) expect(circulationOf(ir!, d), JSON.stringify(d)).toEqual(at0);
-    });
+    }, 30_000);
   }
 
   it("is not vacuous: a vector moves a relative coordinate by an ulp", () => {

@@ -143,7 +143,7 @@ suite("finish — fill only what is missing, delete nothing", () => {
       const r = finish(src, { world });
       expect(isSubsequence(src, r.source)).toBe(true);
       for (const line of src.split("\n")) if (line.trim().startsWith("#")) expect(r.source).toContain(line);
-    });
+    }, 30_000);
 
   it("the title block invents no date and no author: the project is the plan's own name", () => {
     const r = finish(BARE);

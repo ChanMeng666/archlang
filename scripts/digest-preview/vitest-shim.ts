@@ -248,37 +248,86 @@ class Asymmetric {
   }
 }
 
+/**
+ * An object's own enumerable keys as vitest's `toEqual` walks them: string keys, then symbol keys (a key
+ * holding `undefined` counts as absent unless `strict`).
+ */
+function ownKeys(o: Record<PropertyKey, unknown>, strict: boolean): PropertyKey[] {
+  const symbols = Object.getOwnPropertySymbols(o).filter((s) => Object.getOwnPropertyDescriptor(o, s)?.enumerable);
+  return [...Object.keys(o), ...symbols].filter((k) => strict || o[k] !== undefined);
+}
+
 /** vitest's `toEqual`: structural, a key holding `undefined` counts as absent, Sets and Maps by content. */
 export function equals(a: unknown, b: unknown, strict = false): boolean {
+  return eq(a, b, strict, [], []);
+}
+
+/**
+ * `equals` with the objects already entered on each side (`aStack`, `bStack`, one entry per level), so a
+ * cycle ends: as in vitest, a value met again on one side is equal only if the other side met its partner
+ * at the same depth (a self-referential `cause` against a self-referential `cause`).
+ */
+function eq(a: unknown, b: unknown, strict: boolean, aStack: unknown[], bStack: unknown[]): boolean {
   if (b instanceof Asymmetric) return b.asymmetricMatch(a);
   if (a instanceof Asymmetric) return a.asymmetricMatch(b);
-  // vitest 2: two Errors are equal when their messages are, two URLs when their hrefs are.
-  if (a instanceof Error && b instanceof Error) return a.message === b.message;
+  // Two URLs are equal when their hrefs are.
   if (a instanceof URL && b instanceof URL) return a.href === b.href;
   if (Object.is(a, b)) return true;
   if (!isObj(a) || !isObj(b)) return false;
   if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && +a === +b;
   if (a instanceof RegExp || b instanceof RegExp) return String(a) === String(b);
+  for (let i = aStack.length - 1; i >= 0; i--) {
+    if (aStack[i] === a) return bStack[i] === b;
+    if (bStack[i] === b) return false;
+  }
+  aStack.push(a);
+  bStack.push(b);
+  try {
+    return eqEntered(a as Record<PropertyKey, unknown>, b as Record<PropertyKey, unknown>, strict, aStack, bStack);
+  } finally {
+    aStack.pop();
+    bStack.pop();
+  }
+}
+
+function eqEntered(
+  a: Record<PropertyKey, unknown>,
+  b: Record<PropertyKey, unknown>,
+  strict: boolean,
+  aStack: unknown[],
+  bStack: unknown[],
+): boolean {
+  const same = (x: unknown, y: unknown) => eq(x, y, strict, aStack, bStack);
+  // vitest 3 (`isErrorEqual`): two Errors are equal when their prototypes, names and messages are, their
+  // causes when the wanted one has a cause, their `errors` when both are AggregateErrors, and their
+  // enumerable own properties (symbol keys included).
+  if (a instanceof Error && b instanceof Error) {
+    if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b) || a.name !== b.name || a.message !== b.message) {
+      return false;
+    }
+    if (typeof b.cause !== "undefined" && !same(a.cause, b.cause)) return false;
+    if (a instanceof AggregateError && b instanceof AggregateError && !same(a.errors, b.errors)) return false;
+    return same({ ...a }, { ...b });
+  }
   if (a instanceof Set || b instanceof Set) {
     if (!(a instanceof Set && b instanceof Set) || a.size !== b.size) return false;
-    return [...a].every((x) => b.has(x) || [...b].some((y) => equals(x, y, strict)));
+    return [...a].every((x) => b.has(x) || [...b].some((y) => same(x, y)));
   }
   if (a instanceof Map || b instanceof Map) {
     if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;
-    return [...a].every(([k, v]) => b.has(k) && equals(v, b.get(k), strict));
+    return [...a].every(([k, v]) => b.has(k) && same(v, b.get(k)));
   }
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a) && Array.isArray(b)) {
     // An index loop, not `every`: a hole reads as `undefined`, as vitest's iteration sees it.
     if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!equals(a[i], b[i], strict)) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
     return true;
   }
   if (strict && Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
-  const keys = (o: Record<string, unknown>) => Object.keys(o).filter((k) => strict || o[k] !== undefined);
-  const ka = keys(a);
-  const kb = keys(b);
-  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && equals(a[k], b[k], strict));
+  const ka = ownKeys(a, strict);
+  const kb = ownKeys(b, strict);
+  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]));
 }
 
 /** `toMatchObject`: every key of `want` matches in `got`, recursively; arrays element-wise. */

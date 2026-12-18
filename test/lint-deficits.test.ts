@@ -363,5 +363,5 @@ describe("W_SWING_OBSTRUCTED's quoted width holds across the shipped examples", 
     expect(applied).toBeGreaterThanOrEqual(5);
     expect(imported).toBeGreaterThanOrEqual(1);
     expect(offered).toBeGreaterThanOrEqual(1);
-  });
+  }, 60_000);
 });

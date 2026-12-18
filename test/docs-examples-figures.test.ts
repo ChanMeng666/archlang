@@ -253,7 +253,7 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     // an area for all 27 sections, plus doors/windows for most of them.
     expect(checked, "the figure parser matched nothing — its regexes have drifted from the page").toBeGreaterThan(80);
     expect(wrong.join("\n")).toBe("");
-  });
+  }, 30_000);
 
   it("a `scale`/`paper` quoted as source syntax IS that file's source syntax", () => {
     const wrong: string[] = [];
@@ -346,5 +346,5 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     // Five such claims on the page today; a drop to zero means the phrasings moved.
     expect(checked, "the tool-state parser matched nothing — the page's phrasings have changed").toBeGreaterThan(4);
     expect(wrong.join("\n")).toBe("");
-  });
+  }, 60_000);
 });

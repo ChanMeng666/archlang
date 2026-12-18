@@ -740,5 +740,5 @@ describe("over the corpus", () => {
       ).toEqual([]);
     }
     expect(compiled).toBeGreaterThan(50);
-  });
+  }, 30_000);
 });

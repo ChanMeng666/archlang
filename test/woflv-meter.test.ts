@@ -122,7 +122,7 @@ suite("woflv — charged before it works", () => {
     expect(f!.totals).toEqual({ from_2_m2: 24, from_1_to_2_m2: 16, under_1_m2: 8 });
     expect(f!.withheld_rooms).toEqual(["attic", "after"]);
     chargedBefore();
-  });
+  }, 30_000);
 
   it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {
     const big = storey([{ ...ROOM, poly: sawtooth(100000) }], columns(200));

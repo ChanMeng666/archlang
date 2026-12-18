@@ -120,6 +120,24 @@ describe("digest:preview selection", () => {
 describe("digest:preview stand-in: equality agrees with vitest's toEqual", () => {
   const holey: unknown[] = [];
   holey[1] = 1;
+  // The Error rule's inputs (vitest 3's `isErrorEqual`): name, cause, AggregateError, own keys, cycles.
+  const err = (message: string, extra: Record<PropertyKey, unknown> = {}, cause?: unknown): Error =>
+    Object.assign(cause === undefined ? new Error(message) : new Error(message, { cause }), extra);
+  const renamed = Object.assign(new Error("a"), { name: "Renamed" });
+  const tag = Symbol("tag");
+  const hidden = Symbol("hidden");
+  const withHidden = (v: number): Error =>
+    Object.defineProperty(new Error("a"), hidden, { value: v, enumerable: false });
+  const selfCaused = (): Error => {
+    const e = new Error("a");
+    e.cause = e;
+    return e;
+  };
+  const cyclic = (): Record<string, unknown> => {
+    const o: Record<string, unknown> = { a: 1 };
+    o.self = o;
+    return o;
+  };
   const cases: [string, unknown, unknown][] = [
     ["same primitives", 1, 1],
     ["NaN", Number.NaN, Number.NaN],
@@ -138,6 +156,28 @@ describe("digest:preview stand-in: equality agrees with vitest's toEqual", () =>
     ["errors with different messages", new Error("a"), new Error("b")],
     ["errors with one message", new Error("a"), new Error("a")],
     ["error classes with one message", new TypeError("a"), new Error("a")],
+    ["errors with one message and different names", renamed, new Error("a")],
+    ["errors with one cause", err("a", {}, "c"), err("a", {}, "c")],
+    ["errors with different causes", err("a", {}, "c"), err("a", {}, "d")],
+    ["a wanted cause the error lacks", new Error("a"), err("a", {}, "c")],
+    ["a cause the wanted error lacks", err("a", {}, "c"), new Error("a")],
+    ["a nested error cause that differs", err("a", {}, new Error("x")), err("a", {}, new Error("y"))],
+    ["aggregate errors alike", new AggregateError([new Error("x")], "a"), new AggregateError([new Error("x")], "a")],
+    ["aggregate errors differ", new AggregateError([new Error("x")], "a"), new AggregateError([new Error("y")], "a")],
+    ["errors with one own key", err("a", { code: 1 }), err("a", { code: 1 })],
+    ["errors with different own keys", err("a", { code: 1 }), err("a", { code: 2 })],
+    ["errors with an own key against none", err("a", { code: 1 }), new Error("a")],
+    ["errors with one symbol key", err("a", { [tag]: 1 }), err("a", { [tag]: 1 })],
+    ["errors with different symbol keys", err("a", { [tag]: 1 }), err("a", { [tag]: 2 })],
+    ["errors with a symbol key against none", err("a", { [tag]: 1 }), new Error("a")],
+    ["errors with different non-enumerable symbol keys", withHidden(1), withHidden(2)],
+    ["errors each their own cause", selfCaused(), selfCaused()],
+    ["an error its own cause against one caused by its like", selfCaused(), err("a", {}, new Error("a"))],
+    ["objects with one symbol key", { [tag]: 1 }, { [tag]: 1 }],
+    ["objects with different symbol keys", { [tag]: 1 }, { [tag]: 2 }],
+    ["an object with a symbol key against none", { [tag]: 1 }, {}],
+    ["objects that each hold themselves", cyclic(), cyclic()],
+    ["an object holding itself against one holding its like", cyclic(), { a: 1, self: { a: 1, self: {} } }],
     ["string vs number", "1", 1],
     ["null vs undefined", null, undefined],
     ["array vs object", [], {}],

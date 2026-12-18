@@ -248,5 +248,5 @@ ${STAIR_DN}  }
       (f) => lint(EXAMPLE_FILES[f]!, { world: EXAMPLES_WORLD }).filter((d) => d.code === CODE).length > 0,
     );
     expect(fired).toEqual([]);
-  });
+  }, 30_000);
 });

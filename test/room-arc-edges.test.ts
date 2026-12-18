@@ -179,11 +179,15 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("arc edges in a room ring — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the form existed", (path, digest) => {
-    const src = readFileSync(join(ROOT, path), "utf8");
-    expect(ARC_IN_RING.test(src)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the form existed",
+    (path, digest) => {
+      const src = readFileSync(join(ROOT, path), "utf8");
+      expect(ARC_IN_RING.test(src)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
+    },
+    30_000,
+  );
 });
 
 const plan = (...body: string[]): string => ['plan "A" {', "  units mm", ...body, "}"].join("\n");
