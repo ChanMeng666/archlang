@@ -4,7 +4,8 @@
    Owns: (1) the home nav bar; (2) full-bleed wiring for the landing sections,
    which live inside VitePress's `.vp-doc` markdown container; (3) the inline
    "built for agents" band. The hero itself (CompileSeam.vue) and the section
-   components (WhyCards / HowSteps / HomeGallery / IsIsntTable / FactsSection / TopicsRow)
+   components (WhyCards / HowSteps / BuiltWith / HomeGallery / IsIsntTable / FactsSection /
+   TopicsRow)
    carry their own scoped styles.
 
    Specificity note: `.vp-doc` gives its bare-element rules a `.vp-doc x` prefix
@@ -63,6 +64,7 @@
 .VPHome .vp-doc .same-source,
 .VPHome .vp-doc .why,
 .VPHome .vp-doc .how,
+.VPHome .vp-doc .built-with,
 .VPHome .vp-doc .home-gallery,
 .VPHome .vp-doc .isisnt,
 .VPHome .vp-doc .facts,
@@ -138,6 +140,48 @@
   font-size: 1.05rem;
   line-height: 1.65;
   color: var(--src-muted); /* 5.4:1 on --src-bg */
+}
+/* The long sentence and the terminal sample, one layer down (RM-D314): the heading, the one-line
+   lede and the two buttons stay open. */
+.vp-doc .agents__fold {
+  margin: 22px 0 0;
+}
+.vp-doc .agents__fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  color: var(--src-muted);
+}
+.vp-doc .agents__fold > summary::-webkit-details-marker {
+  display: none;
+}
+.vp-doc .agents__fold > summary::before {
+  content: "+";
+  width: 1ch;
+  font-family: var(--font-mono);
+  color: var(--redline-ink);
+}
+.vp-doc .agents__fold[open] > summary::before {
+  content: "−";
+}
+.vp-doc .agents__fold > summary:hover {
+  color: var(--src-fg);
+}
+.vp-doc .agents__fold > summary:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+.vp-doc .agents__detail {
+  margin: 14px 0 0;
+  max-width: 62ch;
+  font-family: var(--font-body);
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--src-muted);
 }
 .vp-doc .agents__code {
   font-family: var(--font-mono);

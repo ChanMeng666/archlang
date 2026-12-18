@@ -231,6 +231,7 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/PreviewLine.vue`,
     `${THEME}/WhyCards.vue`,
     `${THEME}/HowSteps.vue`,
+    `${THEME}/components/BuiltWith.vue`,
     `${THEME}/HomeGallery.vue`,
     `${THEME}/IsIsntTable.vue`,
     `${THEME}/FactsSection.vue`,

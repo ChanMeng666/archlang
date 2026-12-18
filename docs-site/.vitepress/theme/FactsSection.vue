@@ -38,15 +38,19 @@ const allReachable = facts.access.rooms.every((r) => r.reachable);
   <section class="facts">
    <div class="facts__inner">
     <div class="facts__intro">
-      <p class="facts__eyebrow">describe() &amp; lint</p>
+      <p class="facts__eyebrow">Facts from the same text</p>
       <h2 class="facts__title">Reads its own plans</h2>
-      <p class="facts__lede">
-        A plan compiles to a drawing and to <em>facts</em>: <code>describe()</code> returns rooms,
-        areas, adjacency and an access graph, and <code>lint()</code> says what is wrong. An agent reads
-        them without an image.
-      </p>
+      <p class="facts__lede">Every plan comes with its rooms, their areas and how they connect.</p>
     </div>
 
+    <!-- The drawing, its schedule and the long sentence, one layer down (RM-D314). -->
+    <details class="facts__fold">
+    <summary>See a plan and the room schedule it gives</summary>
+    <p class="facts__detail">
+      A plan compiles to a drawing and to <em>facts</em>: <code>describe()</code> returns rooms,
+      areas, adjacency and an access graph, and <code>lint()</code> says what is wrong. An agent reads
+      them without an image.
+    </p>
     <div class="facts__split">
       <!-- The drawing -->
       <figure class="facts__plan">
@@ -98,13 +102,14 @@ const allReachable = facts.access.rooms.every((r) => r.reachable);
         </p>
       </div>
     </div>
+    </details>
    </div>
   </section>
 </template>
 
 <style scoped>
 .facts {
-  padding-block: clamp(56px, 8vw, 104px);
+  padding-block: clamp(72px, 10vw, 128px);
 }
 .facts__inner {
   max-width: 1152px;
@@ -143,6 +148,45 @@ const allReachable = facts.access.rooms.every((r) => r.reachable);
   line-height: 1.65;
   color: var(--ink-muted);
 }
+.facts__fold {
+  margin-top: 18px;
+}
+.facts__fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+.facts__fold > summary::-webkit-details-marker {
+  display: none;
+}
+.facts__fold > summary::before {
+  content: "+";
+  width: 1ch;
+  font-family: var(--font-mono);
+  color: var(--redline-ink);
+}
+.facts__fold[open] > summary::before {
+  content: "−";
+}
+.facts__fold > summary:hover {
+  color: var(--ink);
+}
+.facts__fold > summary:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+.facts__detail {
+  max-width: 62ch;
+  margin: 14px 0 0;
+  font-size: 0.98rem;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+.facts__detail code,
 .facts__lede code {
   /* neutralise the .vp-doc inline-code chip in this branded section */
   font-family: var(--font-mono);

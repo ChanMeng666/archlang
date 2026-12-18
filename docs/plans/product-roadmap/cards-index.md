@@ -278,6 +278,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.231 | 社区包页前置社区包，导航与侧栏按访客的话分组 | `todo` | 依赖 RM9.229 | RM-D288 RM-D297 RM-D312 | 从首次修改到下游复核 | [↗](cards.md#rm9-231) |
 | RM9.232 | 演练场：首次打开、创建面板与出错时先说人话 | `todo` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-232) |
 | RM9.233 | README 动图：故事占满画面，去掉看不懂的编号 | `todo` | 依赖 RM9.230 | RM-D187 RM-D312 | 从首次修改到下游复核 | [↗](cards.md#rm9-233) |
+| RM9.234 | `finish` 的 furnish 阶段在餐厅房间上不收敛（列车 #1771 Windows 分片的反例） | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-234) |
 
 ## Closed cards (tombstones)
 
