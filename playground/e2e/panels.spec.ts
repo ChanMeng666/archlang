@@ -751,7 +751,7 @@ test.describe("preview interactions", () => {
 
   test("the zoom controls change the stage transform", async ({ page }) => {
     // Opened on a plan with no `paper`, whose first view IS the whole-drawing fit. A plan on
-    // `paper` (the default, card SR4c) opens framed on its drawing and FIT fits its whole sheet,
+    // `paper` (Riverside House, card SR4c) opens framed on its drawing and FIT fits its whole sheet,
     // so there FIT does not return to the first view by design (boot.spec covers that case).
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
     await waitForPlan(page);

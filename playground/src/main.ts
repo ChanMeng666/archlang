@@ -522,8 +522,9 @@ function loadSource(src: string, refit = true) {
   lastPages = undefined;
   syncLinkNote();
   // In edit mode the editor takes it as one undo step, and its change listener calls
-  // `onDocChanged`; with no editor, this does.
-  if (edit) edit.replaceDoc(src);
+  // `onDocChanged`; with no editor, this does. A re-fit is another plan (the gallery, a snapshot,
+  // the notice's Undo), which "Undo my last change" never goes back across (restore-point.ts).
+  if (edit) edit.replaceDoc(src, refit);
   else onDocChanged(src);
   void render(src, refit);
 }
@@ -594,6 +595,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
 
 function enterEdit(): Promise<EditMode | undefined> {
   if (!editing) setMode(true);
+  standDownNudge("editor");
   // On a phone, Source is the code screen (the drawing is the other one).
   if (isNarrow()) mobileViews.show("code");
   return ensureEditor();
@@ -629,24 +631,29 @@ const shell = mountShell({
 // Share → Export → GLB's note, from the one home of its words.
 fillGlbNote(document.getElementById("glbNote")!);
 shell.setMode(editing);
-// The one quiet pointer at Make your own (nudge.ts), after the third plan switch or the first knob
-// let go; it stands down once the sheet has been opened.
-// It is the stage notice, with a "Make your own" action; opening the sheet another way takes it down.
+// The one quiet hint (nudge.ts), "Change a number and watch it redraw", after the third plan switch
+// or the first knob let go; it stands down once the sheet or the editor has been opened in this load
+// (a page opened on the editor included), and opening either takes down a hint on screen.
+// It is the stage notice, with an "Edit this plan" action.
 let nudgeAction: NoticeAction | undefined;
 const nudge = mountNudge(
-  () => void shell.openMakeOwn(),
+  () => void enterEdit(),
   (msg, action, ms) => {
     nudgeAction = action;
     flash(msg, { action, ms });
   },
 );
-shell.onMakeOwnOpen(() => {
-  nudge.sheetOpened();
+if (editing) nudge.editorOpened();
+/** The sheet or the editor opened: the hint stands down, and one on screen goes (nudge.ts). */
+function standDownNudge(by: "sheet" | "editor") {
+  if (by === "sheet") nudge.sheetOpened();
+  else nudge.editorOpened();
   if (flashOn && nudgeAction && flashAction === nudgeAction) {
     endFlash();
     paintStatus();
   }
-});
+}
+shell.onMakeOwnOpen(() => standDownNudge("sheet"));
 
 const previewCtl = createPreview({
   viewport: pzViewport,

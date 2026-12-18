@@ -1,7 +1,8 @@
 // Card SR4c (finding M1): the page knows a showcase plan by its fingerprint, before its source chunk
 // has loaded. The fingerprints gen-static writes (example-rows.mjs `showcaseDigests`, Node's crypto)
 // must be what the page computes for the same text (source-digest.js, Web Crypto), whatever its line
-// ends, and must name every showcase row, First Room and the default among them, and nothing else.
+// ends, and must name every showcase row, First Room and the first row among them, and nothing else.
+// The default (card RM9.232: laneway-house) is a top-level example, known by its text, so it has none.
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -16,7 +17,7 @@ const digests = showcaseDigests(".", rows) as Record<string, string>;
 const showcase = rows.filter((r) => (exampleFile(".", r.name) as string).startsWith(`${SHOWCASE_DIR}/`));
 
 describe("built-in plan fingerprints", () => {
-  it("cover every showcase row, the default and First Room among them, and no top-level example", () => {
+  it("cover every showcase row, the first row and First Room among them, and no top-level example", () => {
     expect(Object.keys(digests).sort()).toEqual(showcase.map((r) => r.name).sort());
     expect(digests).toHaveProperty(rows[0]!.name);
     expect(digests).toHaveProperty("first-room");

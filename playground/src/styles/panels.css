@@ -1152,8 +1152,58 @@
   font-size: 12.5px;
   line-height: 1.5;
 }
-.diagrow.open .diag-detail {
+.diagrow.open .diag-detail,
+.diag-more[open] .diag-detail {
   display: block;
+}
+/* Card RM9.232: the row's buttons under its message (Undo my last change, Apply fix), then the
+   parts written for a tool (the code, line:col, the remedy, cause and example) behind "Details". */
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 8px;
+}
+.diag-actions .diag-apply {
+  margin-left: 0;
+}
+.diag-undo {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid var(--redline-ink);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--redline-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.diag-undo:hover {
+  background: color-mix(in srgb, var(--redline) 8%, transparent);
+}
+.diag-more > summary {
+  padding: 0 10px 7px;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  user-select: none;
+}
+.diag-more > summary:hover {
+  color: var(--ink);
+}
+.diag-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 10px 6px;
+}
+.diag-meta code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--redline-ink);
+}
+.diag-warning .diag-meta code {
+  color: var(--warn-ink);
 }
 .diag-detail p {
   margin: 4px 0;
@@ -2437,6 +2487,8 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .lint-controls label,
   .lintrow code,
   .diag-head code,
+  .diag-meta code,
+  .diag-more > summary,
   .diag-loc,
   .diag-toggle,
   .diag-fix b,
@@ -2512,11 +2564,18 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
     height: 44px;
   }
   .diag-apply,
+  .diag-undo,
   .contrib-open,
   .contrib-dialog button {
     min-height: 44px;
     min-width: 44px;
     padding: 0 12px;
+  }
+  .diag-more > summary {
+    min-height: 44px;
+    line-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
   .lint-controls select,
   .repair-btn,

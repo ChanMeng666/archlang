@@ -1,0 +1,64 @@
+/**
+ * The diagnostics drawer as a person meets it (card RM9.232): each row opens on the compiler's own
+ * message, then its buttons ("Undo my last change" on the first error when a source without errors
+ * came before, "Apply fix" where a machine-applicable fix exists), and keeps the parts written for
+ * a tool (the code, line:col, the remedy, cause and example) behind a closed "Details". The
+ * diagnostics themselves are compile()'s, unchanged: only this markup is the person's.
+ */
+import { compile } from "archlang";
+import { describe, expect, it } from "vitest";
+import { diagnosticRows, diagnosticsHtml, UNDO_LABEL } from "../src/diagnostics-panel.js";
+
+/** No circle of radius 100 passes through two points 4000 mm apart: one E_ARC_RADIUS, one machine fix. */
+const ARC = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) arc (4000,0) radius 100 }\n}`;
+/** Two rooms on one spot: a warning (W_ROOM_OVERLAP), no error. */
+const OVERLAP = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=a at (0,0) size 3000x3000 label "A"\n  room id=b at (0,0) size 3000x3000 label "B"\n}`;
+
+const rowsOf = (src: string) => diagnosticRows(compile(src, { noCache: true }).diagnostics);
+const ROW = '<div class="diagrow';
+/** The markup of row `i` (split at the rows' own start tag, never a lazy match over the markup). */
+const rowAt = (html: string, i: number): string => ROW + (html.split(ROW)[i + 1] ?? "");
+/** A row's part before its Details: what a person sees with the row closed. */
+const shown = (row: string): string => row.slice(0, row.indexOf("<details"));
+
+describe("the diagnostics drawer, for a person", () => {
+  it("opens each row on the compiler's own message, and folds the code, place and remedy into a closed Details", () => {
+    const rows = rowsOf(ARC);
+    expect(rows.map((d) => d.code)).toEqual(["E_ARC_RADIUS"]);
+    const r = rowAt(diagnosticsHtml(rows, ARC), 0);
+    // The first line: the message, in plain type, and nothing written for a tool.
+    expect(r).toMatch(/^<div class="diagrow diag-error" data-i="0" data-offset="\d+"><div class="diag-head">/);
+    const head = r.slice(0, r.indexOf("</div>") + "</div>".length);
+    expect(head).toMatch(/<div class="diag-head"><span class="diag-msg">[^<]+<\/span><\/div>$/);
+    // The code, the line:col and the remedy: in Details, which opens closed.
+    const fold = r.slice(r.indexOf("<details"));
+    expect(fold).toMatch(/^<details class="diag-more"><summary>Details<\/summary>/);
+    expect(fold).toContain("<code>E_ARC_RADIUS</code>");
+    expect(fold).toMatch(/<span class="diag-loc">\d+:\d+<\/span>/);
+    expect(fold).toContain(`<div class="diag-fix"><b>Fix</b> `);
+    for (const tool of ["<code>", "diag-loc", "diag-fix", "diag-detail"]) expect(shown(r), tool).not.toContain(tool);
+    // Apply fix stays a button beside the message, titled with the fix `arch fix` would take.
+    expect(shown(r)).toMatch(/<button class="diag-apply" type="button" data-i="0" title="[^"]+">Apply fix<\/button>/);
+  });
+
+  it("offers Undo my last change once, on the first error, and only when a source without errors came before", () => {
+    const rows = rowsOf(ARC);
+    expect(UNDO_LABEL).toBe("Undo my last change");
+    const html = diagnosticsHtml(rows, ARC, { undo: true });
+    expect(html.split('class="diag-undo"').length - 1).toBe(1);
+    expect(shown(rowAt(html, 0))).toContain(`<button class="diag-undo" type="button">${UNDO_LABEL}</button>`);
+    // Nothing to go back to: no button at all.
+    expect(diagnosticsHtml(rows, ARC)).not.toContain("diag-undo");
+    expect(diagnosticsHtml(rows, ARC, { undo: false })).not.toContain("diag-undo");
+  });
+
+  it("offers no Undo for warnings alone (the plan compiled), and still folds their code", () => {
+    const rows = rowsOf(OVERLAP);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((d) => d.severity === "warning")).toBe(true);
+    const html = diagnosticsHtml(rows, OVERLAP, { undo: true });
+    expect(html).not.toContain("diag-undo");
+    expect(shown(rowAt(html, 0))).not.toContain("<code>");
+    expect(rowAt(html, 0)).toContain(`<code>${rows[0]!.code}</code>`);
+  });
+});

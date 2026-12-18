@@ -69,8 +69,9 @@ import materials from "../../examples/materials.arch?raw";
 // Group order and item order are the gallery's order, and the labels are what the
 // gallery opens a plan by (a trailing parenthetical becomes a small tag under the name,
 // `src/plan-label.js`): the Playwright specs pick a plan by label, so a label is a
-// small public surface. Reorder deliberately, if at all. The FIRST row is the plan a first
-// visit opens, so it must be lint-clean (`arch lint --json` returns no diagnostics).
+// small public surface. Reorder deliberately, if at all. The plan a first visit opens is the
+// row `DEFAULT_EXAMPLE_NAME` names (below the table), so it must be lint-clean (`arch lint
+// --json` returns no diagnostics).
 // ───────────────────────────────────────────────────────────────────────────────
 const EXAMPLE_ROWS = [
   [
@@ -526,8 +527,16 @@ export async function exampleSource(label: string): Promise<string | undefined> 
   return LOADED[name];
 }
 
-/** The preset a first, unshared, unsaved visit loads: the table's first row. */
-export const DEFAULT_EXAMPLE: string = EXAMPLE_ROWS[0][1];
+/**
+ * The row a first, unshared, unsaved visit opens, by name (card RM9.232): a small plan of three
+ * rooms that reads top to bottom, not the showcase's first row. A literal on one line, because
+ * gen-static and the e2e read it from this file's text (scripts/example-rows.mjs
+ * `parseDefaultExampleRow`): the built-in drawing is this plan's.
+ */
+const DEFAULT_EXAMPLE_NAME = "laneway-house";
+
+/** The preset a first, unshared, unsaved visit loads: the label of the row {@link DEFAULT_EXAMPLE_NAME} names. */
+export const DEFAULT_EXAMPLE: string = EXAMPLE_ROWS.find(([name]) => name === DEFAULT_EXAMPLE_NAME)![1];
 
 // Dev-time integrity checks. A duplicate label would silently shadow a preset in
 // EXAMPLES (and make a gallery card's label ambiguous), and a row whose basename has
