@@ -36,7 +36,7 @@ import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from 
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
-import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage } from "./levels.js";
+import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
@@ -327,18 +327,14 @@ let lastRooms: RoomSummary[] = [];
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
 let lastSummary: SceneSummary | null = null;
 /**
- * The storey on screen for a multi-storey plan, or `null` for "the lowest one" — which
- * is also what a single-storey plan always has, since `compile().pages` does not exist
- * for it and nothing here ever runs.
- *
- * Deliberately NOT persisted (it is not in `storage.ts`): a saved storey number means
- * nothing once the source has changed, and restoring level 3 onto a plan that now has
- * two floors is a worse first frame than simply starting at the bottom. It resets to
- * `null` whenever the DOCUMENT is replaced — an example picked, a format/repair/fix
- * applied, a snapshot restored — but survives ordinary typing, so editing the top floor
- * does not throw you back to the ground one on every keystroke.
+ * The requested storey, initially from a full link or chosen on this document. Null lets
+ * Plan use the last pick or the lowest page, and 3D show All. Keep the request across typing,
+ * even if an edit temporarily removes that page. Only activeLevel follows the fallback page.
+ * Replacing the document clears the request. No storey is saved in browser storage.
  */
 let selectedLevel: number | null = null;
+/** Report a missing link target just once, on the first successful drawing of that document. */
+let pendingLinkLevel: number | null = null;
 /**
  * The storey last picked, kept when "All" (the 3D preview's combined view) clears the selection,
  * so the drawing, which is always one storey, stays on it (card PG5b). Reset with `selectedLevel`
@@ -521,8 +517,10 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  pendingLinkLevel = null;
+  // Keep the switcher with the last good drawing until the replacement compiles.
   lastPages = undefined;
-  syncStoreys();
+  syncLinkNote();
   // In edit mode the editor takes it as one undo step, and its change listener calls
   // `onDocChanged`; with no editor, this does.
   if (edit) edit.replaceDoc(src);
@@ -808,11 +806,15 @@ function shownLevel(): number | null {
   return showingAll() ? null : activeLevel;
 }
 
+const previewLevel = () => (selectedLevel === null ? null : activeLevel);
 const getLinkLevel = () => linkLevel(lastPages, selectedLevel, lastPicked, in3d());
 function syncStoreys() {
   levelSwitch.set(lastPages, shownLevel(), in3d());
+  syncLinkNote();
+}
+function syncLinkNote() {
   const note = document.getElementById("linkLevel")!;
-  note.textContent = linkLevelNote(getLinkLevel());
+  note.textContent = linkLevelNote(lastPages && lastPages.length > 1 ? shownLevel() : undefined);
   note.hidden = !note.textContent;
 }
 
@@ -1036,9 +1038,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   const page = ok ? selectPage(pages, selectedLevel ?? lastPicked) : undefined;
   if (ok) {
     activeLevel = page?.level ?? null;
-    // Forget a deleted storey before 3D reads it. All keeps the Plan page until that page goes.
-    if (selectedLevel !== null) selectedLevel = activeLevel;
-    if (lastPicked !== null) lastPicked = activeLevel;
     lastPages = pages;
     syncStoreys();
   }
@@ -1049,7 +1048,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
   if (preview3d && in3d() && !knobMoving)
     void preview3d.then((p) =>
-      refit ? p?.show(source, selectedLevel, drawnFor(source)) : p?.update(source, selectedLevel, drawnFor(source)),
+      refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
     );
   analysis = { source, ok, whole: result.whole, lint: result.lint };
   updateAnalysis();
@@ -1081,6 +1080,13 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   delete root.dataset.stale;
   // A plan that compiles is fine: the notice goes, and the live region keeps the verdict.
   setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
+  if (pendingLinkLevel !== null) {
+    if (pendingLinkLevel !== activeLevel)
+      flash(
+        `This link's storey L${pendingLinkLevel} isn't in this plan. Showing ${activeLevel === null ? "the only page" : `L${activeLevel}`}.`,
+      );
+    pendingLinkLevel = null;
+  }
   // The export SVG (lastSvg) is always overlay-free; the "Paths" toggle's drawing is a second
   // compile with the circulation overlay (made with this one) for the on-screen preview only, so
   // downloads/copies never carry it (matching how annotate is stripped for export).
@@ -1217,7 +1223,7 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   // Opened before the first compile, it shows the plan the page boots on (and opening it is a use).
   void up().then(() => {
     const source = currentSource();
-    void shown.then((p) => p?.show(source, selectedLevel, drawnFor(source)));
+    void shown.then((p) => p?.show(source, previewLevel(), drawnFor(source)));
   });
 });
 
@@ -1373,10 +1379,15 @@ interface Choice {
 /** First-load source precedence: shared URL hash → autosaved draft → the default example. */
 async function choose(): Promise<Choice> {
   const hash = location.hash;
+  const requested = levelFromHash(hash);
+  // Consume the link parameter before awaiting decompression. Keep the source and view flags.
+  const plain = withLinkLevel(location.href, null);
+  if (plain !== location.href) window.history.replaceState(window.history.state, "", plain);
   const read = await readHash(hash);
   const sharedSrc = read && "src" in read ? read.src : null;
   if (sharedSrc !== null) {
-    selectedLevel = levelFromHash(hash);
+    pendingLinkLevel = requested;
+    selectedLevel = requested;
     lastPicked = selectedLevel;
   }
   const tooLarge = read !== null && "refused" in read;

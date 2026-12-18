@@ -58,7 +58,7 @@ export function withLinkLevel(href: string, level: number | null | undefined): s
     .split("&")
     .filter((p) => !p.startsWith("level="));
   if (level !== null) params.push(`level=${level}`);
-  return href.slice(0, at + 1) + params.join("&");
+  return params.length ? href.slice(0, at + 1) + params.join("&") : href.slice(0, at);
 }
 
 /** Only a multi-storey full link names a view. In 3D, no selection means the existing All view. */
@@ -70,7 +70,9 @@ export function linkLevel(
 ): number | null | undefined {
   if (!pages || pages.length < 2) return undefined;
   if (view3d && selected === null) return null;
-  return selectPage(pages, selected ?? lastPicked)!.level;
+  // The unpicked Plan already opens at the lowest page without changing the legacy URL.
+  const pick = selected ?? lastPicked;
+  return pick === null ? undefined : selectPage(pages, pick)!.level;
 }
 
 export function linkLevelNote(level: number | null | undefined): string {

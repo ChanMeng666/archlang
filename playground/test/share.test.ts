@@ -240,6 +240,15 @@ describe("full links to a storey", () => {
     }
   });
 
+  it("consumes only the storey parameter and keeps unpicked Plan links byte-identical", () => {
+    const href = "https://p.example/?a=1#z=abc&3d&edit";
+    expect(withLinkLevel(href.replace("&3d", "&level=-1&3d"), null)).toBe(href);
+    expect(withLinkLevel("https://p.example/#level=3", null)).toBe("https://p.example/");
+    const unpicked = linkLevel([{ level: 1 }, { level: 2 }], null, null, false);
+    expect(unpicked).toBeUndefined();
+    expect(withLinkLevel(href, unpicked)).toBe(href);
+  });
+
   it("keeps All distinct from the last Plan page and removes stale levels from full links", () => {
     const pages = [{ level: 1 }, { level: 2 }];
     const all = linkLevel(pages, null, 2, true);
