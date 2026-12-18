@@ -5,7 +5,7 @@
       "name": "studio",
       "source": {
         "path": "examples/studio.arch",
-        "sha256": "ea8d0c55ef9832b31502ad50d128425cb38c28475e8cb30725ee3a0d5d24d8e6"
+        "sha256": "afd9d663cded0bd501669bccacce28357c0c5038e89b32662420836125009664"
       },
       "posters": [
         {
@@ -64,9 +64,9 @@
         },
         {
           "path": "studio.replay.mp4",
-          "bytes": 450077,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 450753,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "studio.glb",

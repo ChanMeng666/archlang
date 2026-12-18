@@ -441,7 +441,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880", // net room stamps and basis note (was 92e5f9d0); CV11-examples (was b64f7234): example source edited (hob landings added)
-    "20c91dd12c75140e451e36f080d1950dfe881b7c8e415452cc12d57cc062dc52", // CV11-examples (was b148bf3f): example source edited (hob landings added)
+    "91a7d52a95cc7a5567218bdc08f6703442e785876ba6b3d098dec1bf20a3f083", // RM9.211 (was 20c91dd1): header comment corrected, comment only at the same byte length (owner approved the re-pin, 2026-12-18); the payload pin above is unchanged; CV11-examples (was b148bf3f): example source edited (hob landings added)
     "examples/studio.arch",
   ],
   [
