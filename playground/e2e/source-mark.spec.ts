@@ -1,0 +1,161 @@
+import { expect, type Page, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { downloadFromShare, gotoEdit, shareHash, waitForPlan } from "./fixtures.js";
+
+/**
+ * Card RM9.64: one marked statement, banded in the source and outlined on the drawing. The caret
+ * names a statement (source → drawing); a click on a shape names the statement that drew it,
+ * banded and scrolled to the editor's middle (drawing → source). The outline is a class on the live
+ * drawing only (`.pg-mark`): no download and no link carries it.
+ */
+
+const SOFA = "furniture sofa at (1000,1000) size 2000x900 in main";
+const BED = "furniture bed at (3500,1500) size 1600x2000 in main";
+const COMMENT = "# the furniture, in the order it was bought";
+/** Lines of comment around the statements, so the editor scrolls and centring is observable. */
+const filler = (n: number, what: string) => Array.from({ length: n }, (_, i) => `  # ${what} ${i + 1}`).join("\n");
+const PLAN = `plan "Mark" {
+  units mm
+  grid 100
+${filler(40, "before")}
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=main at (0,0) size 6000x4000 label "Main"
+  ${COMMENT}
+  ${SOFA}
+  ${BED}
+${filler(40, "after")}
+}`;
+/** The span (`start:end`, the drawing's `data-span`) of a statement of PLAN. */
+const spanOf = (stmt: string) => {
+  const start = PLAN.indexOf(stmt);
+  return `${start}:${start + stmt.length}`;
+};
+
+const marked = (page: Page) => page.locator(".pz-stage svg .pg-mark");
+const band = (page: Page) => page.locator(".cm-line.pg-mark-line");
+
+/** Put the caret on the editor line holding `text` (scrolled into view first). */
+async function caretOn(page: Page, text: string) {
+  const line = page.locator(".cm-line", { hasText: text });
+  await line.scrollIntoViewIfNeeded();
+  await line.click();
+}
+
+/** Every outlined shape is one of `span`'s, and all of them are outlined. */
+async function expectOutlined(page: Page, span: string) {
+  const all = page.locator(`.pz-stage svg [data-span="${span}"]`);
+  await expect(marked(page).first()).toBeVisible();
+  const n = await all.count();
+  expect(n).toBeGreaterThan(0);
+  await expect(marked(page)).toHaveCount(n);
+  for (const el of await marked(page).all()) await expect(el).toHaveAttribute("data-span", span);
+}
+
+test.describe("the marked statement (RM9.64)", () => {
+  test.beforeEach(async ({ page }) => {
+    await gotoEdit(page, await shareHash(PLAN));
+    await expect(page.locator("#status")).not.toHaveClass(/err/);
+  });
+
+  test("a caret on a furniture line outlines that piece, and only it", async ({ page }) => {
+    await expect(marked(page)).toHaveCount(0);
+    await caretOn(page, SOFA);
+    await expectOutlined(page, spanOf(SOFA));
+    await expect(band(page)).toHaveCount(1);
+    await expect(band(page)).toContainText(SOFA);
+    // The caret moved; the focus stayed in the editor (nothing moves it by itself).
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    await caretOn(page, BED);
+    await expectOutlined(page, spanOf(BED));
+    await expect(band(page)).toContainText(BED);
+  });
+
+  test("a caret on a comment outlines nothing", async ({ page }) => {
+    await caretOn(page, SOFA);
+    await expectOutlined(page, spanOf(SOFA));
+    await caretOn(page, COMMENT);
+    await expect(marked(page)).toHaveCount(0);
+    await expect(band(page)).toHaveCount(0);
+  });
+
+  test("a click on a shape marks its statement, centred, and the shape looks selected", async ({ page }) => {
+    // Start at the top, so the statement is off screen until the click brings it.
+    await caretOn(page, "units mm");
+    await page.keyboard.press("ControlOrMeta+Home");
+    const span = spanOf(BED);
+    await page.locator(`.pz-stage svg [data-span="${span}"][data-arch-primary]`).click({ force: true });
+
+    await expect(band(page)).toHaveCount(1);
+    await expect(band(page)).toContainText(BED);
+    await expect(page.locator(".cm-content")).toBeFocused();
+    // The marked line sits in the middle third of the editor's scroller.
+    await expect
+      .poll(async () => {
+        const line = await band(page).boundingBox();
+        const box = await page.locator(".cm-scroller").boundingBox();
+        if (!line || !box) return "unmeasured";
+        const mid = line.y + line.height / 2;
+        return mid > box.y + box.height / 3 && mid < box.y + (2 * box.height) / 3
+          ? "centred"
+          : `${mid} in ${box.y}+${box.height}`;
+      })
+      .toBe("centred");
+
+    await expectOutlined(page, span);
+    // The selected look: an outline in the token's plum, 2.5 screen px wide at whatever zoom (its
+    // width in the drawing's user units times their screen scale).
+    const look = await marked(page)
+      .first()
+      .evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--plum-deep)";
+        document.body.appendChild(probe);
+        const plum = getComputedStyle(probe).color;
+        probe.remove();
+        const s = getComputedStyle(el);
+        const scale = (el as SVGGraphicsElement).ownerSVGElement?.getScreenCTM()?.a ?? Number.NaN;
+        return { stroke: s.stroke, plum, px: Number.parseFloat(s.strokeWidth) * scale };
+      });
+    expect(look.stroke).toBe(look.plum);
+    expect(look.px).toBeCloseTo(2.5, 1);
+  });
+
+  test("a broken source leaves nothing highlighted", async ({ page }) => {
+    await caretOn(page, SOFA);
+    await expectOutlined(page, spanOf(SOFA));
+    // Break the statement under the caret: the last good drawing stays, of a text that is gone.
+    await page.keyboard.press("End");
+    await page.keyboard.type(" (((");
+    await expect(page.locator("#status")).toHaveClass(/err/);
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(marked(page)).toHaveCount(0);
+    await expect(band(page)).toHaveCount(0);
+  });
+
+  test("a downloaded SVG and the link carry no trace of the mark", async ({ page }) => {
+    const hash = await page.evaluate(() => location.hash);
+    await caretOn(page, SOFA);
+    await expectOutlined(page, spanOf(SOFA));
+    expect(await page.evaluate(() => location.hash)).toBe(hash);
+    const download = await downloadFromShare(page, "svg");
+    const text = (await readFile(await download.path())).toString("utf8");
+    expect(text).toContain("</svg>");
+    expect(text).not.toContain("pg-mark");
+    expect(text).not.toContain("data-span");
+  });
+});
+
+test.describe("the marked statement in view mode (RM9.64)", () => {
+  test("a click marks the shape; opening Source shows its statement banded", async ({ page }) => {
+    await page.goto(`/${await shareHash(PLAN)}`);
+    await waitForPlan(page);
+    const span = spanOf(SOFA);
+    await page.locator(`.pz-stage svg [data-span="${span}"][data-arch-primary]`).click({ force: true });
+    await expectOutlined(page, span);
+    await page.locator("#sourceToggle").click();
+    await expect(band(page)).toHaveCount(1);
+    await expect(band(page)).toContainText(SOFA);
+    await expectOutlined(page, span);
+  });
+});
