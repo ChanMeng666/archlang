@@ -2540,13 +2540,15 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 (1) `describe()` 没给 `clear_height` 时（没写 `slab`/`clear`，或 `slab-above-too-thick`），上面有楼层的那层仍读整条内衬：有上层而无净高时按该层写的 `height` 封顶；`slab-above-too-thick` 时以原因略去该房间；CHANGELOG 那句"never more than the storey's clear height"按实改。只有层高不到 2 m 的构造输入受影响。(2) 嵌入路径余量约 900 B：RM9.74、RM9.75 之前先腾字节（RM-D230 的做法）；候选见 RM9.127。
 
 <a id="rm9-140"></a>
-### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D247 取选项 A 加 H1，余实现） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
+### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `done`（2D 坡面由外部 #1657 交付；#1734 第 1 点的屋脊线与 3D 坡面 RM9.77 未做，#1603 仍开） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
 
 #1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。外部 PR #1657（gerontec，实现）的评审余项记在这里，不另开卡：mn1 单条檐线的费用是平方级；mn2 `tidy()` 未计步；嵌入路径多约 533 B 先请贡献者削字节（RM-D266）；spec 的 `edges` 文字另由维护者 PR 补。
 
 **#1734 第 1 点加：** 斜脊画出来之后，`roof overhang … ridge x|y` 的屋脊用同一线型、同一图层（`A-ROOF`）画出，不让同一个屋面因写法不同而一个有脊、一个没脊。两侧不等坡时（RM9.207）屋脊位置由高度推出，所以屋脊只在 RM-D188 的选用开启时画；关闭时逐字节不变，设计稿 `roof-polygon-pitches.md` 的"没有 `edges` 的方案逐字节不变"照旧成立。若要默认画，先改设计稿并问所有者。可以随此卡实现，也可以在它合并后另开小 PR；`describe()`/`lint()` 不动。
 
 **2026-12-18 余项：** #1657 在 `f26051f` 只修了 12-16 评审第 1 条；12-18 再评后在 PR 上列出余项（hips 规范顺序与方向、`E_ROOF_PITCH` 修复文字、`E_ROOF_EDGES` 原因补 doubles back 与 no face of its own、`dropFolds` 对非精确交点、按 RM-D303 自带 `edges` spec 文字、嵌入字节）。嵌入超限先请贡献者削减，再按实测问所有者（RM-D311）。我方小项：`tidy`/`dropFolds` 在计步之前分配。
+
+**完成（2026-12-19）：** 外部 PR #1657（gerontec）直接合并为 `39bccb91c`（fork PR 不上列车，合并前 main 冻结，CI 37 项全绿即合并结果）。贡献者在 `e7e9d78`、`3662658` 交了 12-18 的六项：hips 排序并定向，坡面按规范环序（最小点起、单一绕向）裁切再把边号映回；`E_ROOF_PITCH` 指向 `edges`；`E_ROOF_EDGES` 原因补 doubles back 与 no face of its own；`dropFolds` 并入 `tidy()`，与 `simple()` 共用容差的 `folds()`；`edges` 的 spec 行随 PR（RM-D303）。我方在其分支上：两次合并 main（生成文件重生成，`test/roof-edges-byte-identity.test.ts` 加 `30_000` 逐测试超时）；修评审 M1（只沿墙来回折返的轮廓躲过只在檐口角做的折回检查，`tidy()` 未计步，3 万点 `lint` 19.9 s 不报 `E_STEP_LIMIT`）：任何角的折回都拒，`tidy()` 每次调用前按 `ceil(m²/RING_READS_PER_STEP)` 计步，同一输入 2.2 s 报 `E_ROOF_EDGES`。体积按 [RM-D320](rulings.md#rm-d320) 另由 #1796 重取：embed 331,891 / 332,500，compilerPath 346,681 / 347,500；spec.llm.md 29,830 / 30,000。**余项（评审，不阻断）：** (1) 没有只在去掉第 2 项修复时才失败的测试：带小数坐标的斜向近折回躲过精确的折回检查，只靠 `tidy` 的计步兜住，加一个必须停在 `E_STEP_LIMIT` 的用例。(2) `tidyCost` 只是近似：每轮实读约 3m，而 m²/14 只付 m；不删点也付 m²，单檐线接近自交上限（约 2,900 点）时可能多出约 29% 而提前触发 `E_STEP_LIMIT`；改为在 `tidy()` 每轮重扫前计步最准。(3) 头注释说准入检查对整毫米点精确，小数点构成的近折回会被接受并清理，写明或加容差拒绝。(4) `docs/language-reference.md` 与 `CHANGELOG.md` 的拒绝清单缺 doubles back 与 no face of its own。(5) 规范环序测试只比 hips，不比 `surfaces` 与 `z`，且直角矩形坐标精确，可能证明不了规范环序的必要；加逐面比较或一个去掉 `cring` 就失败的用例。(6) “no face of its own” 拒绝没有测试（可能只由浮点误差触发，若不可达写明）。(7) `E_ROOF_EDGES` 修复文字里 “(valleys are a later card)” 是内部用语。
 
 <a id="rm9-141"></a>
 ### RM9.141 · `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） — `todo` · 0.5 日 · opus · 依赖无
