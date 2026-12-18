@@ -670,9 +670,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     overlays: z
       .array(z.enum(["circulation", "headroom", "woflv"]))
       .optional()
-      .describe(
-        "Several opt-in overlays at once, as the CLI's `--overlay a,b`: any of `circulation`, `headroom`, `woflv` (each as `overlay` describes it). Order and repeats do not matter. Pass `overlays` or `overlay`, not both.",
-      ),
+      .describe("Several overlays at once (values as `overlay`); not with `overlay`."),
     level: z
       .number()
       .int()
