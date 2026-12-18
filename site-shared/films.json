@@ -1,0 +1,83 @@
+{
+  "_": "The how-to films the public pages show, typed once. Every id is a public video on the maintainer's YouTube channel; `seconds` is the video's length and a chapter's `at` is where it starts, as the video's own description lists them. A poster is a frame of that video, kept under docs-site/public/films/ so a page loads nothing from YouTube until the visitor presses play. `shorts` is keyed by door (site-shared/doors.json); `more` are films about a task instead of a door. test/site-films.test.ts holds every surface to this file.",
+  "tutorial": {
+    "id": "29oJ8GRLVBQ",
+    "title": "ArchLang, step by step",
+    "seconds": 1034,
+    "poster": "/films/tutorial.webp",
+    "chapters": [
+      { "at": 0, "title": "Cold open" },
+      { "at": 24, "title": "What ArchLang is" },
+      { "at": 88, "title": "Pick your door" },
+      { "at": 114, "title": "ChatGPT" },
+      { "at": 207, "title": "Playground" },
+      { "at": 288, "title": "Claude" },
+      { "at": 401, "title": "Two words" },
+      { "at": 425, "title": "Claude Code" },
+      { "at": 561, "title": "Codex" },
+      { "at": 613, "title": "Cursor" },
+      { "at": 683, "title": "Any other agent" },
+      { "at": 703, "title": "VS Code extension" },
+      { "at": 775, "title": "Command line and exports" },
+      { "at": 885, "title": "3D preview" },
+      { "at": 924, "title": "For people who build software" },
+      { "at": 969, "title": "Where it stops" },
+      { "at": 1015, "title": "Start here" }
+    ]
+  },
+  "shorts": {
+    "playground": {
+      "id": "sZGY3gulPn0",
+      "title": "A floor plan in a link",
+      "seconds": 60,
+      "poster": "/films/playground.webp"
+    },
+    "chatgpt": {
+      "id": "9nUoWuqPvv0",
+      "title": "ArchLang in ChatGPT",
+      "seconds": 68,
+      "poster": "/films/chatgpt.webp"
+    },
+    "claudeai": {
+      "id": "7m-QpH7iEQw",
+      "title": "ArchLang in Claude",
+      "seconds": 70,
+      "poster": "/films/claudeai.webp"
+    },
+    "agent": {
+      "id": "kI-h-yyYeMM",
+      "title": "ArchLang in Claude Code",
+      "seconds": 63,
+      "poster": "/films/claude-code.webp"
+    },
+    "vscode": {
+      "id": "_JfYRbvLZhQ",
+      "title": "ArchLang in VS Code",
+      "seconds": 68,
+      "poster": "/films/vscode.webp"
+    }
+  },
+  "more": [
+    {
+      "id": "oAfcrjiukwk",
+      "title": "Change one room, keep the rest",
+      "seconds": 70,
+      "poster": "/films/change-one-room.webp",
+      "page": "/edit-one-room"
+    },
+    {
+      "id": "vv8xkqXvfjA",
+      "title": "Something to hand your drafter",
+      "seconds": 67,
+      "poster": "/films/exports.webp",
+      "page": "/text-to-dxf-floor-plan"
+    },
+    {
+      "id": "J6pYQgJK18g",
+      "title": "ArchLang in Cursor",
+      "seconds": 71,
+      "poster": "/films/cursor.webp",
+      "page": "/mcp"
+    }
+  ]
+}

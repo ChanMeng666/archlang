@@ -1,29 +1,31 @@
 <script setup>
 import StartDoors from "./.vitepress/theme/components/StartDoors.vue";
-import FilmFacade from "./.vitepress/theme/components/FilmFacade.vue";
+import TutorialFilm from "./.vitepress/theme/components/TutorialFilm.vue";
+import MoreFilms from "./.vitepress/theme/components/MoreFilms.vue";
 </script>
 
 # Get a floor plan from your AI
 
-Pick the way in that suits you. They run from the least set-up to the most. The playground is for
-looking around: open a plan, change a number, see what moves. Every other way in has your AI write
-the ArchLang, and the compiler draws a dimensioned plan and tells your AI what is wrong with it.
+Pick one way in. Each has a short film that shows it. Door 1 needs nothing set up.
 
 <StartDoors />
 
-[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick your tool in the chapter list and pause when you want to try a step.
+## Watch every step
 
-## Watch the film
+The beginner tutorial, for people who have never opened a terminal. Pick a chapter and pause when you want to try a step.
 
-<FilmFacade poster="/examples/laneway-house.svg" />
+<TutorialFilm />
+
+## More short films
+
+<MoreFilms />
 
 ## What next
 
-- [Floor plans written by an AI agent](/gallery): one-paragraph briefs and the plans an agent wrote from them.
-- [Starting from a photo or a PDF](/from-an-image): your AI reads the image; ArchLang does not.
-- [Change one room without moving the others](/edit-one-room): `impact --lock` checks an edit.
+- [Plans an AI wrote](/gallery), each with the brief it was given.
+- [Start from a photo or a PDF](/from-an-image). Your AI reads the image; ArchLang does not.
 - [The guide](/guide): what the language looks like, one statement at a time.
-- [Report a problem with a plan](https://github.com/ChanMeng666/archlang/issues/new/choose). Say what you tried and what you expected. The report is public, so leave out addresses and private plans.
+- [Report a problem with a plan](https://github.com/ChanMeng666/archlang/issues/new/choose). The report is public, so leave out addresses and private plans.
 
 ## Who maintains it
 

@@ -163,17 +163,37 @@ export function siteMarkdown(src, deps) {
 
   text = text.replace(/^<img src="([^"]+)" alt="([^"]*)"[^>]*\/>$/gm, "![$2]($1)");
 
-  // /start: every door from doors.json in `order.start`, worded by door-copy.json — the two
-  // files StartDoors.vue and DoorBody.vue render from.
+  // /start: every door from doors.json in `order.start`, worded by door-copy.json and shown by
+  // its short film from films.json — the three files StartDoors.vue and DoorBody.vue render from.
   const theme = join("docs-site", ".vitepress", "theme");
   const doorsFile = JSON.parse(read("site-shared", "doors.json"));
   const doorCopy = JSON.parse(read(theme, "door-copy.json"));
+  const films = JSON.parse(read("site-shared", "films.json"));
+  /** A length or a position as the player shows it (films.ts `clock`). */
+  const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const filmLink = (f) => `[Film: ${f.title} (${clock(f.seconds)}, YouTube)](https://youtu.be/${f.id})`;
   text = text.replace(/^<StartDoors \/>$/m, () =>
     doorsFile.order.start
       .map((id, i) =>
-        [`## ${i + 1} ${doorCopy[id].heading}`, doorCopy[id].body, doorMarkdown(doorsFile, id)].join("\n\n"),
+        [
+          `## ${i + 1} ${doorCopy[id].heading}`,
+          doorCopy[id].body,
+          doorMarkdown(doorsFile, id),
+          filmLink(films.shorts[id]),
+        ].join("\n\n"),
       )
       .join("\n\n"),
+  );
+  text = text.replace(/^<TutorialFilm \/>$/m, () =>
+    [
+      filmLink(films.tutorial),
+      films.tutorial.chapters
+        .map((c) => `- [${clock(c.at)} ${c.title}](https://youtu.be/${films.tutorial.id}?t=${c.at})`)
+        .join("\n"),
+    ].join("\n\n"),
+  );
+  text = text.replace(/^<MoreFilms \/>$/m, () =>
+    films.more.map((f) => `- ${filmLink(f)}${f.page ? ` · [the page on this](${f.page})` : ""}`).join("\n"),
   );
   text = text.replace(/^<FilmFacade poster="([^"]+)" \/>$/m, () => {
     const vue = read(theme, "components", "FilmFacade.vue");
