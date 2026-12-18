@@ -42,6 +42,45 @@ export function selectPage<T extends LevelPage>(
   return pages[0];
 }
 
+/** Read a storey only for the document decoded from this link. Old 3D links open all storeys. */
+export function levelFromHash(hash: string): number | null {
+  const match = /[#&]level=(-?\d+)(?:&|$)/.exec(hash);
+  return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
+}
+
+/** Add the page to the full link before shareableHref normalises its view flags.
+ * The existing 3D flag alone means All, and a single-storey link stays as it was. */
+export function withLinkLevel(href: string, level: number | null | undefined): string {
+  const at = href.indexOf("#");
+  if (at < 0 || level === undefined) return href;
+  const params = href
+    .slice(at + 1)
+    .split("&")
+    .filter((p) => !p.startsWith("level="));
+  if (level !== null) params.push(`level=${level}`);
+  return params.length ? href.slice(0, at + 1) + params.join("&") : href.slice(0, at);
+}
+
+/** Only a multi-storey full link names a view. In 3D, no selection means the existing All view. */
+export function linkLevel(
+  pages: readonly LevelPage[] | undefined,
+  selected: number | null,
+  lastPicked: number | null,
+  view3d: boolean,
+): number | null | undefined {
+  if (!pages || pages.length < 2) return undefined;
+  if (view3d && selected === null) return null;
+  // The unpicked Plan already opens at the lowest page without changing the legacy URL.
+  const pick = selected ?? lastPicked;
+  return pick === null ? undefined : selectPage(pages, pick)!.level;
+}
+
+export function linkLevelNote(level: number | null | undefined): string {
+  return level === undefined
+    ? ""
+    : `The full link opens ${level === null ? "all storeys in 3D preview" : `L${level}`}. A plain URL may reset the storey.`;
+}
+
 /** The compact button face — `L1`, `L-1` for a basement. The name goes in the title. */
 export function levelButtonLabel(page: LevelPage): string {
   return `L${page.level}`;

@@ -17,15 +17,15 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | M 取 [RM9.203](cards.md#rm9-203) → AF49 → AF50，D 取 [AF47](cards.md#af47) → [AF48](cards.md#af48)。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | M 下一张 [AF49](cards.md#af49) → AF50，D 下一张 [AF48](cards.md#af48)，文档线程下一张 [RM9.222](cards.md#rm9-222)。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　RM9.204 按 [RM-D303](rulings.md#rm-d303) 以已合删减交付，`edges`、`slide both`、`roof_window` 的 spec 文字随各贡献 PR，#1657 不再等维护者 PR。依赖升级草稿 #1694 按 RM9.176 独立重做。按 v3 §3 接有界性、实测剖面和跨层事实，再给 #1682 的读取方补 RM9.192、RM9.193。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　RM9.204 按 [RM-D303](rulings.md#rm-d303) 以已合删减交付，`edges`、`slide both`、`roof_window` 的 spec 文字随各贡献 PR，#1657 不再等维护者 PR。RM9.176 在 #1761 重做（RM-D308）。按 v3 §3 接有界性、实测剖面和跨层事实，再给 #1682 的读取方补 RM9.192、RM9.193。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　[RM6.1b](cards.md#rm6-1b) 与 BW12 稿，接 RM9.206、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线等 RM9.77，跨层延续先看 RM9.199。
+**本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线等 RM9.77，跨层延续先看 RM9.199。
 
-**第二执行位的空档**　[RM9.205](cards.md#rm9-205) 首页入口（上下文另核授权）→ [RM9.211](cards.md#rm9-211) 三次保存 → RM9.223 → RM9.213 → RM9.227。不与剖面、查看器各开一组。
+**第二执行位的空档**　公共页面改版 [RM9.228](cards.md#rm9-228)–[RM9.233](cards.md#rm9-233)（RM-D312，RM9.205 首页入口并入 RM9.229，上下文另核授权）→ RM9.223 → [RM9.227](cards.md#rm9-227)；RM9.222 归云端文档线程。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 

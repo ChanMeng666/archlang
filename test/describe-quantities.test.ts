@@ -278,6 +278,106 @@ function cli(args: string[]): Promise<{ status: number | null; stdout: string; s
 }
 
 suite("arch takeoff", () => {
+  it("lists the removed 8 m partition only in takeoff, leaving the standing walls and net floor alone", async () => {
+    const partition = "wall partition thickness 100 status demolish { (4500,0) (4500,8000) }";
+    const input = `plan "Remodel" {
+      wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+      ${partition}
+      room id=r_bed at (0,0) size 4500x8000 label "Bedroom"
+      room id=r_live at (4500,0) size 7500x8000 label "Living"
+    }`;
+    const kept = describe(input.replace(partition, ""), { facts: ["quantities"] }).quantities!;
+    expect(describe(input, { facts: ["quantities"] }).quantities).toEqual(kept);
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(md.status).toBe(0);
+    expect(md.stdout).toContain("| category | count | length_centreline_mm | length_face_mm | status |");
+    expect(md.stdout).toContain("| partition | 1 | 8000 |  | demolish |");
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    const q = JSON.parse(json.stdout).quantities;
+    expect(q.walls).toEqual([
+      { ...kept.walls[0], status: "existing" },
+      { category: "partition", status: "demolish", count: 1, length_centreline_mm: 8000 },
+    ]);
+    expect(q.floor_area_net_m2).toBe(kept.floor_area_net_m2);
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.stdout.split("\n")[0]).toBe("level,section,item,width_mm,field,value,status");
+    expect(csv.stdout).toContain(",walls,partition,,length_centreline_mm,8000,demolish\n");
+    expect(csv.stdout).not.toMatch(/,length_face_mm,[^,]*,demolish$/m);
+    expect(csv.stdout).not.toContain("demolish,,length_face_mm");
+  });
+
+  it("separates declared existing and new runs and totals both demolished kitchen and dining walls", async () => {
+    const original = src("remodel.arch");
+    const input = original.replace("100 { (6000,0)", "100 status existing { (6000,0)");
+    expect(input).not.toBe(original);
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(json.status).toBe(0);
+    const statuses = ["existing", "demolish", "new"];
+    expect(
+      JSON.parse(json.stdout)
+        .quantities.walls.filter((w: { category: string }) => w.category === "partition")
+        .map((w: { status: string }) => w.status),
+    ).toEqual(statuses);
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(
+      md.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("| partition |"))
+        .map((line) => line.split("|").at(-2)?.trim()),
+    ).toEqual(statuses);
+    expect(JSON.parse(json.stdout).quantities.walls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: "partition", status: "existing", count: 4, length_centreline_mm: 19800 }),
+        expect.objectContaining({ category: "partition", status: "new", count: 1, length_centreline_mm: 4000 }),
+        { category: "partition", status: "demolish", count: 2, length_centreline_mm: 7600 + 3000 },
+      ]),
+    );
+  });
+
+  it("splits a new partition from an unmarked one even without demolition", async () => {
+    const input = `plan "Addition" {
+      wall partition thickness 100 status new { (0,0) (3000,0) }
+      wall partition thickness 100 { (0,1000) (4000,1000) }
+    }`;
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout).quantities.walls).toEqual([
+      expect.objectContaining({ category: "partition", status: "existing", count: 1, length_centreline_mm: 4000 }),
+      expect.objectContaining({ category: "partition", status: "new", count: 1, length_centreline_mm: 3000 }),
+    ]);
+  });
+
+  it("uses the upper storey's status column on both storeys without joining repeated ids", async () => {
+    const input = `plan "Two storeys" {
+      level 1 {
+        wall id=divider partition thickness 100 { (0,0) (3000,0) }
+      }
+      level 2 {
+        wall id=divider partition thickness 100 status demolish { (0,0) (8000,0) }
+        wall id=added partition thickness 100 status new { (0,1000) (4000,1000) }
+      }
+    }`;
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(md.status).toBe(0);
+    expect(
+      md.stdout.match(/\| category \| count \| length_centreline_mm \| length_face_mm \| status \|/g),
+    ).toHaveLength(2);
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.stdout.split("\n").filter((line) => line.includes(",length_centreline_mm,"))).toEqual([
+      "1,walls,partition,,length_centreline_mm,3000,existing",
+      "2,walls,partition,,length_centreline_mm,8000,demolish",
+      "2,walls,partition,,length_centreline_mm,4000,new",
+    ]);
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(JSON.parse(json.stdout).levels.map((l: { quantities: QuantityFacts }) => l.quantities.walls)).toEqual([
+      [expect.objectContaining({ status: "existing", count: 1, length_centreline_mm: 3000 })],
+      [
+        { category: "partition", status: "demolish", count: 1, length_centreline_mm: 8000 },
+        expect.objectContaining({ status: "new", count: 1, length_centreline_mm: 4000 }),
+      ],
+    ]);
+  });
+
   it("prints the drawing's centreline area beside the net area in both tables", async () => {
     const input = `plan "Area basis" {
       wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }

@@ -1,8 +1,8 @@
 /**
- * Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as
- * `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen,
- * `takeoffCsv` for the export), so the panel and the command line cannot disagree, and it holds no
- * calculation of its own. Its code loads on the Facts tab's first open, like the 3D preview: nothing here
+ * Takeoff, the Facts tab's second section. It runs the SAME core calls as `arch takeoff`:
+ * `takeoffSummary` for the whole plan, `describeLevel` for the storey on screen and
+ * `takeoffCsv` for the export, so the panel and the command line cannot disagree. Its code
+ * loads on the Facts tab's first open, like the 3D preview: nothing here
  * is in a startup chunk.
  *
  * The waste percentage is an author's input, as `--waste` is: blank unless typed, never a default,
@@ -10,7 +10,7 @@
  *
  * Everything above {@link mountTakeoff} is pure, for `playground/test/takeoff-panel.test.ts`.
  */
-import { describe, describeLevel, MAX_WASTE_PCT, type DescribeOptions, type SceneSummary, takeoffCsv } from "archlang";
+import { describeLevel, MAX_WASTE_PCT, type SceneSummary, takeoffCsv, takeoffSummary } from "archlang";
 import { escapeHtml } from "./escape.js";
 import { worldFor } from "./lib-world.js";
 
@@ -48,6 +48,7 @@ function table(title: string, heads: readonly string[], rows: ReadonlyArray<read
  * wall areas of a plan with no height) is left out, as `takeoff --format md` leaves it out.
  */
 export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, string>): string {
+  const split = q.walls.some((w) => w.status !== undefined);
   const areas = q.walls.some((w) => w.face_area_before_openings_m2 !== undefined);
   const walls = table(
     "Walls by category",
@@ -57,6 +58,7 @@ export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, strin
       "Centreline length (mm)",
       "Face length (mm)",
       ...(areas ? ["Face area before openings (m²)"] : []),
+      ...(split ? ["Status"] : []),
     ],
     q.walls.map((w) => [
       w.category,
@@ -64,6 +66,7 @@ export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, strin
       num(w.length_centreline_mm),
       num(w.length_face_mm),
       ...(areas ? [num(w.face_area_before_openings_m2)] : []),
+      ...(split ? [w.status ?? ""] : []),
     ]),
   );
   const facesNote = q.faces_omitted
@@ -128,13 +131,7 @@ export interface TakeoffPanel {
 /** The core's read of `source`, with the box's percentage when it holds one. */
 function readPlan(source: string, waste: Waste): SceneSummary {
   const pct = "pct" in waste ? waste.pct : undefined;
-  return describe(source, {
-    facts: ["quantities"],
-    noCache: true,
-    ...(pct !== undefined ? { wastePct: pct } : {}),
-    // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
-    ...worldFor(source),
-  } as DescribeOptions & { noCache?: boolean });
+  return takeoffSummary(source, { ...worldFor(source), wastePct: pct });
 }
 
 /** Build the tab's controls in `el` and return its update. */

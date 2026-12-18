@@ -26,7 +26,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
   `ground-z-terrain-not-read` when the site has a terrain); both rows stay out of the Mesh3D.
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
-- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`), floors, columns, walls
+- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
+  `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,

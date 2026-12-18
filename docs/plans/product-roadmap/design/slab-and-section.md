@@ -102,6 +102,8 @@ RM-D17：一个 `level` 可以写一个净高值，作者写了就用；中间�
 
 **3D 包：** 按 MF-D1 第 5 条，写了 `slab` 的层，`archlang-3d` 读作者的值代替账本里的 `slab-default-200`；没写的照旧，laneway 的 Mesh3D 与 GLB 钉子不动。3D 经 `resolvePlan` 读解析后的层（ADR 0031），所以核心要把 `slab`、`clear` 放进一个公开类型的非下划线字段（这是一个加性的公开面变化，带它自己的字节恒等证明，`.claude/rules/archlang-3d.md`）。这一半可以在 RM6.1 之后另开小卡。
 
+**实际走法（RM6.1b）：** 没有加核心字段。`describe().heights.slab` 已是公开、有承诺的输出（RM6.1 落地），解析后平面上的那份（`_ceiling`）是下划线字段，不在 ADR 0031 的承诺里。所以 3D 适配器先用公开的 `levelBlocks` 看 `resolvePlan().plan` 的 `level` 块有没有写 `slab`，有才调一次 `describe()` 读各层的 `heights.slab`，没写的图照旧只解析一次（与 `mirroredIds` 从 Plan JSON 读 `mirror` 同一做法）。`clear` 不读：3D 不画天花，墙在上层楼板下截短，截到的高度就是核心推出的净高。选这条路的原因：不动核心（不加公开面、不加字节恒等证明），值与 `describe()` 报的是同一个数。上层楼板不比本层层高薄时（核心的 `slab-above-too-thick`），3D 不拒绝这张图：楼板铺到下一层楼面为止，并记账。
+
 ### 3.4 Plan JSON
 
 `level` 今天整个在 `dropped` 里（`src/plan-json/to-json.ts:566-573` 的 `level` 行，`text` 写 `level <n> "<name>"`）。建议 RM6.1 不给 Plan JSON 加字段：多层平面的 `slab`、`clear` 跟着 `level` 行一起丢，`level` 行的 `text` 照实写出整个头部（`level 3 "OG" height 2750 slab 320 clear 2340`）；单层平面的 `clear` 加一个新的丢弃词 `clear height`（进 `PlanJsonDroppedClause` 与 `DROPPED_WORDS`，`src/cli/serialize.ts:139`）。要不要把它们搬进 Plan JSON，由 RM3.1 的范围表决定（`plan-json-scope.md` §2 已列）。`section` 同理：先进 `dropped`（新丢弃词 `section`）。

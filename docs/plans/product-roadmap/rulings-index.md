@@ -316,3 +316,12 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D305 | intent 的 `roomDimensions` 只按中心线量，出图前的净宽要求写不进独立的原约定 | 加可选的净跨口径（AF51），排在 AF31 之后。 | §6.109 |  |  | [↗](rulings.md#rm-d305) |
 | RM-D306 | PS-F1 没有真人样本，320 px 下改后尺寸的文字框高 5 px | 不以受托裁定授权招募或联络观察对象，PS-F1 保持 `parked`。 | §6.109 |  |  | [↗](rulings.md#rm-d306) |
 | RM-D307 | 是否建设跨工具的开放评测基准 | 不启动。 | §6.109 |  |  | [↗](rulings.md#rm-d307) |
+| RM-D308 | RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D… | 仍用 vitest 3、保留 Node 18。 | §6.110 |  |  | [↗](rulings.md#rm-d308) |
+| RM-D309 | RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬 | stdio 与托管两份基线各 +180 B | §6.110 |  |  | [↗](rulings.md#rm-d309) |
+| RM-D310 | RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、f… | 批准这几处回显摘要重钉。 | §6.110 |  |  | [↗](rulings.md#rm-d310) |
+| RM-D311 | 外部 PR #1657 嵌入路径约超上限 533 B，抬上限归所有者 | 暂不抬上限 | §6.110 |  |  | [↗](rulings.md#rm-d311) |
+| RM-D312 | PS-F2 与 RM-D306 规定页面只按 PS-F1 定位的阻塞改，而真人样本仍为 0 | 只为这一次改版解除门槛。 | §6.111 |  |  | [↗](rulings.md#rm-d312) |
+| RM-D313 | 是否加一句大白话作为第二条公开口号 | 不设第二条口号。 | §6.111 |  |  | [↗](rulings.md#rm-d313) |
+| RM-D314 | 页面是否改为面向零基础访客 | 受众不变，阅读难度降到最低。 | §6.111 |  |  | [↗](rulings.md#rm-d314) |
+| RM-D315 | 成就与外部采用怎么展示 | 只放能点开核对的收录与报道，只点名 `site-shared/community.json` 里的包。 | §6.111 |  |  | [↗](rulings.md#rm-d315) |
+| RM-D316 | 所有者个人频道上的教程与入门短片能否放进公共页面 | 可以。 | §6.111 |  |  | [↗](rulings.md#rm-d316) |
