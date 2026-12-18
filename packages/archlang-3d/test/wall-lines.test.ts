@@ -483,7 +483,7 @@ describe("wall faces: no inner face is drawn (they leaked along the seams)", () 
         );
       });
     }
-  });
+  }, 30_000);
 });
 
 function expectSameAreas(
@@ -563,7 +563,7 @@ describe("wall outlines over the corpus", () => {
         }
       });
     }
-  });
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------------------------

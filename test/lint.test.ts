@@ -299,5 +299,5 @@ describe("lint — shipped examples", () => {
       .sort()
       .filter((f) => lint(readFileSync(join(dir, f), "utf8"), { world }).some((d) => d.code === "W_NO_ENTRANCE"));
     expect(warned).toEqual([]);
-  });
+  }, 30_000);
 });

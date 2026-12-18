@@ -29,8 +29,8 @@ import type { Durations } from "./sequencer.js";
 /** The fields of a file task this reporter reads (all milliseconds). */
 export type FileTiming = Pick<
   RunnerTestFile,
-  "filepath" | "prepareDuration" | "environmentLoad" | "setupDuration" | "collectDuration" | "local"
-> & { result?: { duration?: number } };
+  "filepath" | "prepareDuration" | "environmentLoad" | "setupDuration" | "collectDuration"
+> & { local?: boolean; result?: { duration?: number } };
 
 const ms = (v: number | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 

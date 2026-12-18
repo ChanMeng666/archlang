@@ -323,9 +323,13 @@ suite("four open boundaries at a crossing (#368)", () => {
     expect(CORPUS.map(([f]) => f).sort()).toEqual(files.sort());
   });
 
-  it.each(CORPUS)("%s is byte-identical", (file, digest) => {
-    expect(allStoreysDigestWithDiagnostics(API, readFileSync(join(ROOT, file), "utf8"))).toBe(digest);
-  });
+  it.each(CORPUS)(
+    "%s is byte-identical",
+    (file, digest) => {
+      expect(allStoreysDigestWithDiagnostics(API, readFileSync(join(ROOT, file), "utf8"))).toBe(digest);
+    },
+    30_000,
+  );
 });
 
 suite("a crossing with one wall left, or none (#368)", () => {

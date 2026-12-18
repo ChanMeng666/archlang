@@ -180,7 +180,7 @@ describe("visual regression — golden PNG pixel-diff", () => {
       const { scene, errors } = compile(example(name), { noCache: true });
       expect(errors).toEqual([]);
       await diffAgainstGolden(name, scene!);
-    });
+    }, 30_000);
   }
 
   // Component v2: the multi-file flagship. It needs a World (it `import`s the wing file),

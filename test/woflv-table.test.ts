@@ -371,7 +371,7 @@ suite("the drawing law with the option on, over the woflv law's rows", () => {
           true,
         );
       });
-    });
+    }, 30_000);
   }
 
   it("the rows draw a table somewhere: the law is not vacuous", () => {

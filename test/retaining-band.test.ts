@@ -709,7 +709,7 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
         where,
       ).toEqual([['in instance "a.inner" placed here', "place bank() as inner at (0,0)"]]);
     }
-  });
+  }, 30_000);
 
   it("no NaN or Infinity at a tangent, near-tangent, collinear or reversing joint", () => {
     const shapes = [

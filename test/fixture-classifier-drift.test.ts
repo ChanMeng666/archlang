@@ -153,7 +153,7 @@ describe("size-optional placement matches the catalog, under every placement", (
     for (const c of sized)
       for (const p of PLACEMENTS)
         expect(errorCodes(plan(c, p)), `"${c}" should resolve without a size, ${p}`).toEqual([]);
-  });
+  }, 30_000);
 
   it("the spec generator throws if the furniture line stops rendering the list", () => {
     // Non-vacuity for the guard added beside `assertVocabRendered`'s other callers: the

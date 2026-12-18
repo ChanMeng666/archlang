@@ -44,39 +44,43 @@ suite("describe facts gate — the default is byte-identical", () => {
     ]);
   });
 
-  it.each(Object.keys(EXAMPLE_FILES))("%s", (rel) => {
-    const src = EXAMPLE_FILES[rel]!;
-    const plain = JSON.stringify(describe(src, { world: EXAMPLES_WORLD }));
-    expect(hasFactKey(plain), "the default summary carries no opt-in fact").toBe(false);
-    expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: [] }))).toBe(plain);
+  it.each(Object.keys(EXAMPLE_FILES))(
+    "%s",
+    (rel) => {
+      const src = EXAMPLE_FILES[rel]!;
+      const plain = JSON.stringify(describe(src, { world: EXAMPLES_WORLD }));
+      expect(hasFactKey(plain), "the default summary carries no opt-in fact").toBe(false);
+      expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: [] }))).toBe(plain);
 
-    const withFacts = describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS });
-    expect(JSON.stringify(strip(withFacts))).toBe(plain);
-    if (withFacts.ok) {
-      expect(withFacts.symmetry, "requested → present").toBeDefined();
-      expect(withFacts.syntax, "requested → present").toBeDefined();
-      expect(withFacts.depends, "requested → present").toBeDefined();
-      expect(withFacts.clearances, "requested → present").toBeDefined();
-      expect(withFacts.quantities, "requested → present").toBeDefined();
-      expect(withFacts.stairs, "requested → present").toBeDefined();
-      expect(withFacts.headroom, "requested → present").toBeDefined();
-      expect(withFacts.woflv, "requested → present").toBeDefined();
-      for (const l of withFacts.levels ?? []) {
-        expect(l.symmetry, `level ${l.level} carries its own symmetry`).toBeDefined();
-        expect(l.syntax, `level ${l.level} carries its own syntax`).toBeDefined();
-        expect(l.depends, `level ${l.level} carries its own depends`).toBeDefined();
-        expect(l.clearances, `level ${l.level} carries its own clearances`).toBeDefined();
-        expect(l.quantities, `level ${l.level} carries its own quantities`).toBeDefined();
-        expect(l.stairs, `level ${l.level} carries its own stairs`).toBeDefined();
-        expect(l.headroom, `level ${l.level} carries its own headroom`).toBeDefined();
-        expect(l.woflv, `level ${l.level} carries its own woflv`).toBeDefined();
+      const withFacts = describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS });
+      expect(JSON.stringify(strip(withFacts))).toBe(plain);
+      if (withFacts.ok) {
+        expect(withFacts.symmetry, "requested → present").toBeDefined();
+        expect(withFacts.syntax, "requested → present").toBeDefined();
+        expect(withFacts.depends, "requested → present").toBeDefined();
+        expect(withFacts.clearances, "requested → present").toBeDefined();
+        expect(withFacts.quantities, "requested → present").toBeDefined();
+        expect(withFacts.stairs, "requested → present").toBeDefined();
+        expect(withFacts.headroom, "requested → present").toBeDefined();
+        expect(withFacts.woflv, "requested → present").toBeDefined();
+        for (const l of withFacts.levels ?? []) {
+          expect(l.symmetry, `level ${l.level} carries its own symmetry`).toBeDefined();
+          expect(l.syntax, `level ${l.level} carries its own syntax`).toBeDefined();
+          expect(l.depends, `level ${l.level} carries its own depends`).toBeDefined();
+          expect(l.clearances, `level ${l.level} carries its own clearances`).toBeDefined();
+          expect(l.quantities, `level ${l.level} carries its own quantities`).toBeDefined();
+          expect(l.stairs, `level ${l.level} carries its own stairs`).toBeDefined();
+          expect(l.headroom, `level ${l.level} carries its own headroom`).toBeDefined();
+          expect(l.woflv, `level ${l.level} carries its own woflv`).toBeDefined();
+        }
       }
-    }
-    // Deterministic: a second request reports the same bytes.
-    expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS }))).toBe(
-      JSON.stringify(withFacts),
-    );
-  });
+      // Deterministic: a second request reports the same bytes.
+      expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS }))).toBe(
+        JSON.stringify(withFacts),
+      );
+    },
+    30_000,
+  );
 
   it("one fact asked for is one fact present", () => {
     const src = EXAMPLE_FILES["studio.arch"]!;

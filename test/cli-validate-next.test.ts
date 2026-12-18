@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runValidate, validateJsonFiles } from "./helpers/validate-json-run.js";
 import { runArch } from "./helpers/cli.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 
 /**
  * `validate` gains `next` (plan-soundness PS5.3).
@@ -100,18 +101,21 @@ describe("validate --json · next is purely additive", () => {
     expect(runValidate([cleanPlan(), "--json"]).stdout).toMatch(/\n {2}"next": null\n\}\n$/);
   });
 
-  it("every file and variant: the output minus next is the output without next, same exit code", () => {
+  // Synchronous for over 60 s on a slow runner: it yields after each file (`test/helpers/event-loop.ts`).
+  it("every file and variant: the output minus next is the output without next, same exit code", async () => {
     const files = validateJsonFiles();
     expect(files.length).toBeGreaterThan(150);
     const moved: string[] = [];
     let runs = 0;
-    for (const f of files)
+    for (const f of files) {
       for (const v of variants()) {
         const a = runValidate([f, ...v]);
         const b = withoutNext([f, ...v]);
         runs++;
         if (a.exit !== b.exit || stripNext(a.stdout) !== b.stdout) moved.push(`${f} ${v.join(" ")}`);
       }
+      await yieldToEventLoop();
+    }
     expect(runs).toBe(files.length * 4);
     expect(moved).toEqual([]);
   }, 600_000);

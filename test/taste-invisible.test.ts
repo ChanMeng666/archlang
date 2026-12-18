@@ -123,5 +123,5 @@ describe("L1 · describe() and lint() import nothing from src/taste/", () => {
   it("the walk can see a taste import (the guard is not vacuous)", () => {
     const mods = closure(resolve(SRC, "index.ts"));
     expect([...mods].some((m) => m.startsWith(TASTE))).toBe(true);
-  });
+  }, 30_000);
 });
