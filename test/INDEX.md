@@ -595,6 +595,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/site-datum-byte-identity.test.ts` — `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): the byte-identity law (design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 5, law 1). Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `src/site-block.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/site-datum-plans.ts`.
 - `test/site-datum.test.ts` — `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): ±0's absolute elevation and its vertical datum's name, a label. Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground). Imports `src/manifest.ts`.
+- `test/site-films.test.ts` — `site-shared/films.json` is the single source of the how-to films the public pages show.
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
 - `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`.
 - `test/site-parking-fixture.test.ts` — gerontec's site parking plan (issues #1382 and #1383, card RM9.114), kept as a test fixture with the author's permission: `test/site-fixtures/parking-1383.arch`. Imports `src/index.ts`, `test/helpers/corpus.ts`.
