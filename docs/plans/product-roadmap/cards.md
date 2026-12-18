@@ -3117,14 +3117,22 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 与本卡原文的偏差：四个条目都有图，“无图”的写法只有测试走到。没有核对：GitHub 与 npm 页面上图片表格的实际显示。余项见 [RM9.250](cards.md#rm9-250)。
 
 <a id="rm9-242"></a>
-### RM9.242 · 各个包的 npm 页首图 — `todo` · 1 日 · sonnet · 依赖无
+### RM9.242 · 各个包的 npm 页首图 — `done` · 1 日 · sonnet · 依赖无
 
 `packages/*/README.md`。实测：3D 包、网页组件、Markdown 插件、字体包的 README 都是 0 图。每个 README 第一屏放一张图：3D 包用现成的重放画面并带 `PREVIEW_LABEL` 与 `PREVIEW_LIMITS` 两行、放在其平面图旁；网页组件用嵌入效果；Markdown 插件用渲染前后对比；字体包用同一张图换字体前后。图用绝对地址（npm 页不解析相对路径），来源是本站已经提供的文件或由真实编译器生成。先查这些 README 是否由生成器写出。npm 页要到下一次发布才更新，发布归所有者；GitHub 上的包页合并即更新。
 
-<a id="rm9-243"></a>
-### RM9.243 · “功能图鉴”页：一个功能一格，一张图加一句话 — `doing` · 2 日 · opus · 依赖无
+**完成：** #1803，train #1804（main fbf317f45）。3D 包、网页组件、Markdown 插件三个 README 的第一屏各有一张图，地址是图鉴页已经在线上提供的文件：3D 包是平面图与 3D 预览并排，原有的两行说明留在图下；网页组件是嵌入效果；Markdown 插件是画出来的图，图下接着画出它的那段围栏源文本。守卫 `test/readme-package-pictures.test.ts` 把每张图的地址和替代文字绑到 `featuresPage()` 的卡片上，3D 的海报另核对 3D 清单。四个 README 都不是生成的。
 
-文档站。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-d314)。新增一页，一个功能一格：尺寸、家具、多层、关系定位、读数、主题、检查前后、自动修复前后、图纸页、四种导出格式并排、嵌入网页、Markdown 插件、3D 预览（放在它的平面图旁，带 `PREVIEW_LABEL` 与 `PREVIEW_LIMITS` 两行）。每格一张由真实编译器在构建时生成的图（做法照 `/words`）、一句话、一个去详细页的链接。不放轴测：`--view` 已弃用，铁律规定不在任何地方推介。“从图片导入”出不了编译器生成的图，归 [RM9.244](cards.md#rm9-244)。图片放在 `/feature-pictures/<key>.<ext>`，地址稳定，供 [RM9.242](cards.md#rm9-242) 引用。进 `sync-docs.mjs` 的页面表、侧栏与 Markdown 副本；首页留一个入口。不新增语法，不改现有网址。
+与本卡原文的偏差：(1) 字体包没有加图，写成测试里带理由的明确例外，转 [RM9.261](cards.md#rm9-261)。(2) 网页组件与 Markdown 插件的替代文字取图鉴卡片冒号之后的半句，因为 README 里图在代码之前。(3) npm 页不是“下一次发布”就更新：`arch-plan` 与 3D 包只在各自版本号变化时重新发布，Markdown 插件是私有包、没有 npm 页。没有核对：GitHub 与 npm 上的实际显示（3D 包两张 380 px 的图在窄栏里可能上下叠）。余项见 [RM9.262](cards.md#rm9-262)。
+
+<a id="rm9-243"></a>
+### RM9.243 · “功能图鉴”页：一个功能一格，一张图加一句话 — `done` · 2 日 · opus · 依赖无
+
+文档站。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-d314)。新增一页，一个功能一格：尺寸、家具、多层、关系定位、读数、主题、检查前后、自动修复前后、图纸页、四种导出格式并排、嵌入网页、Markdown 插件、3D 预览（放在它的平面图旁，带 `PREVIEW_LABEL` 与 `PREVIEW_LIMITS` 两行）。每格一张由真实编译器在构建时生成的图（做法照 `/words`）、一句话、一个去详细页的链接。不放轴测：`--view` 已弃用，铁律规定不在任何地方推介。“从图片导入”出不了编译器生成的图，归 [RM9.244](cards.md#rm9-244)。图片放在 `/feature-pictures/<key>.<ext>`，地址稳定，供 [RM9.242](cards.md#rm9-242) 引用。
+
+**完成：** #1798（main d12f7a430）。页面在 `/features`，十三格，`docs-site/features.mjs` 的 `featuresPage()` 在构建时用真实编译器出图，图片在 `/feature-pictures/`；要找的元素不在图里、或某个 API 没有东西可展示时构建失败。“修复”一格在构建时按家具轮廓核对修复前在房间外、修复后在房间内。端到端用例比对每张图派生后的地址与替代文字。两轮评审，第二轮的阻塞项（用例拿模板原文比页面）已修；合并主干后的提交另做了机械核对。
+
+与本卡原文的偏差：Markdown 一格用核心的 `extractArchBlocks` 加 `compile`，不经插件包（构建顺序在它之后）；“修复”用新的课程小图 `docs/lessons/features/repair.arch`。没有核对：零基础读者实际读不读得懂。余项见 [RM9.262](cards.md#rm9-262)。进 `sync-docs.mjs` 的页面表、侧栏与 Markdown 副本；首页留一个入口。不新增语法，不改现有网址。
 
 <a id="rm9-244"></a>
 ### RM9.244 · 三个仿真演示：在聊天里用、在编辑器里写、在命令行里跑 — `todo` · 2 日 · opus · 依赖 RM9.243
@@ -3162,3 +3170,13 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.250 · 社区包成果图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
 
 生成器、测试与文档站。[RM9.241](cards.md#rm9-241) 两轮评审留下的：(1) `test/helpers/self-read-artifacts.ts` 新加的对象字面量形式读不到时返回空数组，会盖住旧的回退；模板文件缺失的报错没有测试。(2) SVG 署名的测试在文件任意位置匹配即过，应限定到署名行。(3) `@webwriter/floor-plan` 的替代文字写 “project”，图注写 “tool”，统一。(4) 本机路径守卫漏 `/tmp/`、`/mnt/`、`~/` 与 UNC 路径，且可能误伤网址里的 `/home/`。(5) 首页 Markdown 副本的图注没有转义 `_` 与 `*`。(6) `scripts/templates/README.md` 里约 30 KB 的 `#z=` 链接；“Made with / Input / Command / Changes” 的措辞写了三处；首页格子里名称与作者出现两次。(7) `.claude/rules/docs-prose.md` 仍指向 README 而不是模板；`llms.txt` 生成块之外还有一处手写的水电图说明；`/extend` 两折之间的空隙偏松。(8) 在 GitHub 与 npm 页面上看一次图片表格的实际显示。
+
+<a id="rm9-261"></a>
+### RM9.261 · 字体包 README 的对比图：同一张图，有字体与没字体 — `todo` · 1 日 · opus · 依赖无
+
+`packages/font-cjk/README.md` 与出图脚本。[RM9.242](cards.md#rm9-242) 的余项。SVG 里的中文标注由读者自己的字体显示，放 SVG 不能如实展示这个包；这个包管的是 `-f pdf` 与 `-f png` 导出。做法：同一张带中文房间名的小图，用真实编译器导出两张 PNG（不带字体是空框，带字体是正常标注），并排放在 README 第一屏。先定图从哪里来：构建时派生并由文档站提供（要看 PNG 导出在构建环境里是否可用、是否确定），还是出图后提交成品并登记出处（做法照 RM-D317）。完成后删掉 `test/readme-package-pictures.test.ts` 里的 `NO_PICTURE_YET`，把这个 README 纳入同一守卫。
+
+<a id="rm9-262"></a>
+### RM9.262 · 功能图鉴与包页首图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
+
+文档站与测试。[RM9.243](cards.md#rm9-243)、[RM9.242](cards.md#rm9-242) 评审留下的：(1) “读数”一格的“全部房间”合计与逐间一位小数之和可能差 0.1，先算清再决定显示口径。(2) `features.mjs` 给 arch 与 html 两个代码块设的标签不再被断言，模板也不用，删掉或用上。(3) “修复”失败路径的测试靠替换字面坐标 `(5300, -800)`，课程图改了坐标会静默失效，改成替换不到就失败。(4) `test/docs-features.test.ts` 把 `<pre>` 的个数写死为 3。(5) 网页组件 README 的那几行 HTML 没有像 Markdown 插件那样绑到图鉴卡片的代码上。(6) 守卫只认 `<img>` 与 `![]()`，`<picture>` 会漏过字体包的例外检查。(7) 在 GitHub 与 npm 页面上看一次三个包页的实际显示。(8) `/3d/…` 文件的“已提供”判断在 `featuresPage()` 之外只看文件存在。
