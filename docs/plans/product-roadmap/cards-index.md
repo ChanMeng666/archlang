@@ -277,7 +277,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.230 | README 第一屏与图片拼图 | `done` | 依赖无 | RM-D312 RM-D315 | 从首次修改到下游复核 | [↗](cards.md#rm9-230) |
 | RM9.231 | 社区包页前置社区包，导航与侧栏按访客的话分组 | `done` | 依赖 RM9.229 | RM-D288 RM-D297 RM-D312 | 从首次修改到下游复核 | [↗](cards.md#rm9-231) |
 | RM9.232 | 演练场：首次打开、创建面板与出错时先说人话 | `done` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-232) |
-| RM9.233 | README 动图：故事占满画面，去掉看不懂的编号 | `doing` | 依赖 RM9.230 | RM-D187 RM-D312 | 从首次修改到下游复核 | [↗](cards.md#rm9-233) |
+| RM9.233 | README 动图：故事占满画面，去掉看不懂的编号 | `done` | 依赖 RM9.230 | RM-D187 RM-D312 RM-D319 | 从首次修改到下游复核 | [↗](cards.md#rm9-233) |
 | RM9.234 | `finish` 的 furnish 阶段在餐厅房间上不收敛（列车 #1771 Windows 分片的反例） | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-234) |
 | RM9.235 | “看图识词”页：约十个词，一词一图一句 | `done` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-235) |
 | RM9.236 | 首页与 README 改版的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-236) |
@@ -285,6 +285,14 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.238 | 演练场首次打开时指向可拖数字的提示 | `todo` | 依赖 RM9.232 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-238) |
 | RM9.239 | mcp 部署后冒烟在渲染版本变化时读到未固定副本 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-239) |
 | RM9.240 | 演练场两轮改动的评审余项，与墙语句的高亮 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-240) |
+| RM9.241 | 社区包每个一张真实成果图，出处只登记一次 | `doing` | 依赖无 | RM-D288 RM-D317 | 从首次修改到下游复核 | [↗](cards.md#rm9-241) |
+| RM9.242 | 各个包的 npm 页首图 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-242) |
+| RM9.243 | “功能图鉴”页：一个功能一格，一张图加一句话 | `todo` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-243) |
+| RM9.244 | 三个仿真演示：在聊天里用、在编辑器里写、在命令行里跑 | `todo` | 依赖 RM9.243 | RM-D316 | 从首次修改到下游复核 | [↗](cards.md#rm9-244) |
+| RM9.245 | 零图页逐页补首屏图 | `todo` | 依赖 RM9.243 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-245) |
+| RM9.246 | 语言参考逐节“源码｜图”对照 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-246) |
+| RM9.247 | 目录与商店页的截图 | `todo` | 依赖 RM9.243 | RM-D41 | 从首次修改到下游复核 | [↗](cards.md#rm9-247) |
+| RM9.248 | 守卫：每个公开页面的图片数 | `todo` | 依赖 RM9.245 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-248) |
 
 ## Closed cards (tombstones)
 
