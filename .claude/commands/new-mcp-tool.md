@@ -5,9 +5,8 @@ disable-model-invocation: true
 
 # Add an MCP tool
 
-A tool is one `server.registerTool` call plus the lists that name it. The rules for the area:
-`.claude/rules/mcp.md`. The shim ships through a version bump; the core change it wraps, if any,
-lands first (`.claude/commands/release-check.md`).
+Area rules: `.claude/rules/mcp.md`. The shim ships through a version bump; the core change it
+wraps, if any, lands first (`.claude/commands/release-check.md`).
 
 ## Steps, in dependency order
 
@@ -16,9 +15,9 @@ lands first (`.claude/commands/release-check.md`).
    a handler that takes a plan in `hashingSource` (it reports `source_hash`), compile with
    `compile(source, { noCache: true })`, return `json({ ok, … })`, and make bad arguments an error
    result, never a throw: `failed(kind, { … })` (`ErrorKind`: `arguments`, `source`, `environment`,
-   `internal`), and wrap the handler in `guarded` so an exception is an `internal` failure. Arguments are zod, described, and optional unless the tool cannot run
-   without them. The stdio shim and the Worker both call `registerTools`, so there is no second
-   registration. Red without a description: `packages/mcp/test/instructions.test.ts` (no ADR numbers, no
+   `internal`), and wrap the handler in `guarded` so an exception is an `internal` failure. Arguments
+   are zod, described, and optional unless the tool cannot run without them. The stdio shim and the
+   Worker both call `registerTools`: register once. Red without a description: `packages/mcp/test/instructions.test.ts` (no ADR numbers, no
    repo file names, no bare `arch <cmd>` in a description).
 2. **The handshake**: when the tool belongs in the author loop, add it to `INSTRUCTIONS`
    (`packages/mcp/src/tools.ts`) at the position `skills/archlang/SKILL.md`'s loop gives it. Red when the

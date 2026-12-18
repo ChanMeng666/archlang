@@ -5,8 +5,8 @@ disable-model-invocation: true
 
 # Add a new element
 
-Elements are added through the registry (`src/elements/defs.ts`), never a `switch`. Every other
-place a kind must be named, with the `tsc` error or test that catches it, is "The checklist" below.
+Elements go through the registry (`src/elements/defs.ts`), never a `switch`. Every other place a
+kind is named, with the `tsc` error or test that catches it, is "The checklist" below.
 
 ## Steps
 
@@ -30,22 +30,21 @@ place a kind must be named, with the `tsc` error or test that catches it, is "Th
 
 5. **`npm run gen:all`** — new tokens/keywords move the generated spec, grammars, GBNF and schemas.
 
-6. **Verify**: `.claude/commands/verify-loop.md`. `examples/studio.arch` stays **lint-clean and
-   import-free** (`test/world.test.ts`): use inline `furniture <fixture>` there, not imports.
+6. **Keep `examples/studio.arch` lint-clean and import-free** (`test/world.test.ts`): use inline
+   `furniture <fixture>` there, not imports.
 
 ## The checklist
 
-Each row is a place a new kind must be named, and what fails when it is forgotten. It was derived
-from a scratch kind appended to the registry and the types; a row with no failing check is a gap:
-say so in the PR rather than relying on review.
+Each row is a place a new kind is named and what fails when it is forgotten. A row with no failing
+check is a gap: say so in the PR.
 
 ### The registry (one module, one line)
 
 | Place | What it holds | Caught by |
 | --- | --- | --- |
 | `src/elements/<name>.ts` | the `ElementDef`: parse, resolve, render, `bounds()`, `measures()`, `drawCost`, `transform` | `test/transform-seam.test.ts` (a `transform` on every built-in), `test/drawing-budget.test.ts` (estimate ≥ drawn), `test/model-range.test.ts` |
-| `src/elements/defs.ts` `BUILTIN_DEFS` | the def, appended at the END (order is id assignment and resolve order) | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
-| `src/grammar/tokens.ts` `KEYWORDS.element` | the keyword, at the END, in `BUILTIN_DEFS` order | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
+| `src/elements/defs.ts` `BUILTIN_DEFS` | the def, appended at the end (order is id assignment and resolve order) | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
+| `src/grammar/tokens.ts` `KEYWORDS.element` | the keyword, at the end, in `BUILTIN_DEFS` order | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
 
 ### The types
 
@@ -72,9 +71,9 @@ say so in the PR rather than relying on review.
 
 `CROPPED` (`src/cli/review.ts`), `SHELL_KINDS` (`src/furnish.ts`), `STACKED_KINDS`
 (`src/keep.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) and the label
-fallback of `elementLabelOf` (`src/scene-build.ts`) are BUILT from the table: write the row, not
+fallback of `elementLabelOf` (`src/scene-build.ts`) are built from the table: write the row, not
 the set. `VERTICAL_KINDS` (`src/vertical.ts`, a public tuple) and `STYLE_KEYS` (`src/theme.ts`,
-whose key order feeds the generated spec) are HELD to it by `test/element-facets.test.ts`.
+whose key order feeds the generated spec) are held to it by `test/element-facets.test.ts`.
 A kind marked `unprojected` needs a `DROPPED_WORDS` entry (`src/cli/serialize.ts`): `tsc`, since
 that table is a `Record` over `PlanJsonDroppedClause`.
 

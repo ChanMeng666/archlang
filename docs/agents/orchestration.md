@@ -37,8 +37,10 @@ the checkout and changed files, evidence, open decisions and which delivery step
   interim note and resume on notification. No sleep polling or hook bypass. Missing
   `check:quick EXIT=<code>` means an incomplete run. Leave CI-only work to CI.
 - Commit or push only with explicit authority for each. Use Conventional Commits and the
-  supplied attribution. Never merge or tag. Return files, findings, omissions, raw evidence
-  per `.claude/commands/verify-loop.md`, commit log and `git diff --stat` against the named tip.
+  supplied attribution. Never merge or tag. Return files, findings, omissions, commit log and
+  `git diff --stat` against the named tip, plus raw evidence: the gate's command, exit, pass/fail/skip
+  counts and every failing test by name; `git status --short`; after a push, `gh pr checks` on the
+  exact head. Mark missing, pending or skipped evidence as such.
 
 ## Dispatching an executor
 
