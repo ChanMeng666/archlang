@@ -117,12 +117,12 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     for (const page of PAGES) {
       const first = OUT.figures.filter((f) => f.page === page && f.first);
       expect(first.length, page).toBe(1);
-      const f = first[0];
+      const f = first[0]!;
       const lines = read(page).split("\n");
       const section = lines.findIndex((l) => l.startsWith("## "));
       const at = f.component
         ? lines.indexOf(`<PagePictures id="${f.id}" />`)
-        : lines.findIndex((l) => l.startsWith(f.at!.split("\n")[0]));
+        : lines.findIndex((l) => l.startsWith(f.at?.split("\n")[0] ?? "\u0000"));
       expect(at, `${page}: where ${f.id} goes`).toBeGreaterThan(0);
       expect(at, `${page}: ${f.id} comes before the first section`).toBeLessThanOrEqual(section);
       expect(f.html, f.id).not.toContain('loading="lazy"');
@@ -161,7 +161,7 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
       }
     // /embed shows the drawing the /features "On a web page" tile derives, not a second derivation.
     const embed = OUT.figures.find((f) => f.id === "embed/element")!;
-    expect(embed.pictures[0].src).toBe(FEATURES.cards.find((c) => c.key === "web-page")!.pictures[0].src);
+    expect(embed.pictures[0]?.src).toBe(FEATURES.cards.find((c) => c.key === "web-page")?.pictures[0]?.src);
   });
 
   it("places each figure on its page once: in the site copy of a canonical doc, or where a hand-written page says", () => {
@@ -196,7 +196,7 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     );
     const raised = compile(wrong, { noCache: true }).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")!;
     expect(door.messages).toEqual([raised.message]);
-    const svg = OUT.files["common-mistakes/door-off-wall.svg"];
+    const svg = OUT.files["common-mistakes/door-off-wall.svg"] ?? "";
     const top = svg.slice(svg.indexOf('<g id="words-emphasis">'));
     expect(top).toContain(` data-span="${raised.span!.start}:${raised.span!.end}"`);
     // Every says-no figure quotes exactly what lint() and compile() say about its plan.
@@ -206,7 +206,7 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
 
   it("keeps the rooms the edit does not touch drawn byte for byte, and shows the checker's own intent result", () => {
     const edit = OUT.figures.find((f) => f.id === "edit-one-room/split")!;
-    expect(edit.pictures[1].alt).toContain("Living / Bed");
+    expect(edit.pictures[1]?.alt).toContain("Living / Bed");
     const intent = OUT.figures.find((f) => f.id === "intent/brief")!;
     expect(intent.checks!.length).toBeGreaterThan(3);
     expect(intent.checks!.filter((c) => c.gate).every((c) => c.pass)).toBe(true);
