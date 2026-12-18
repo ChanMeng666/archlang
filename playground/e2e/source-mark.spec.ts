@@ -34,11 +34,18 @@ const spanOf = (stmt: string) => {
 const marked = (page: Page) => page.locator(".pz-stage svg .pg-mark");
 const band = (page: Page) => page.locator(".cm-line.pg-mark-line");
 
-/** Put the caret on the editor line holding `text` (scrolled into view first). */
+/**
+ * Put the caret at the start of PLAN's line holding `text`, with the keys: the editor draws only the
+ * lines near its viewport, so a line far down is not in the DOM to click until the caret scrolls it
+ * in. The caret lands in the line's indentation, which counts as on its statement.
+ */
 async function caretOn(page: Page, text: string) {
-  const line = page.locator(".cm-line", { hasText: text });
-  await line.scrollIntoViewIfNeeded();
-  await line.click();
+  const index = PLAN.split("\n").findIndex((l) => l.includes(text));
+  expect(index, text).toBeGreaterThanOrEqual(0);
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ControlOrMeta+Home");
+  for (let i = 0; i < index; i++) await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".cm-activeLine")).toContainText(text);
 }
 
 /** Every outlined shape is one of `span`'s, and all of them are outlined. */
