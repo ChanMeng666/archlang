@@ -41,6 +41,10 @@
  * backs up when a piece has no position, with no compile check inside it; each set it completes
  * costs one check, and at most {@link MAX_SET_CHECKS_PER_ROOM} are checked.
  *
+ * **Settled.** A room left empty on a plan that a room furnished after it has changed is judged
+ * again on the plan as it now stands, while the bound still pays for it (RM9.234), so a second run
+ * finds nothing to add.
+ *
  * It imports nothing from `intent-concepts.ts` or `eval/`.
  */
 
@@ -345,9 +349,11 @@ export function furnishStage(
   const bodyOf = (room: RRoom): string => (levelOf.has(room) ? "its `level` block" : "the plan body");
 
   const unresolved: FinishNote[] = [];
+  /** The notes of each room the stage judges, from its last judgement only (a room may be judged again, below). */
+  const notesOf = new Map<RRoom, FinishNote[]>();
   const note = (room: RRoom, reason: string, codes?: string[], scope?: FinishNote["scope"]): void => {
     const level = levelOf.get(room);
-    unresolved.push({
+    (notesOf.get(room) ?? unresolved).push({
       stage: "furnish",
       room: room.id,
       ...(level !== undefined ? { level } : {}),
@@ -449,7 +455,10 @@ export function furnishStage(
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
   };
+  /** How many rooms the stage has furnished so far: the version of the plan a room is judged on. */
+  let accepted = 0;
   const accept = (room: RRoom, uses: UseKind[], placed: Placed[]): void => {
+    accepted++;
     const texts = placed.map((p) => p.text);
     const out = render(texts);
     const was = before;
@@ -476,11 +485,17 @@ export function furnishStage(
       });
   };
 
+  /**
+   * One room to judge: its storey's run and judgement, the {@link accepted} count of the plan it was
+   * last judged on (-1 before its first judgement), and whether that judgement furnished it.
+   */
+  type Turn = { room: RRoom; block: Run; judge: (room: RRoom) => void; on: number; furnished: boolean };
+  const turns: Turn[] = [];
   for (const [i, st] of storeys.entries()) {
     const todo = fills[i]!.empty;
     if (todo.length === 0) continue;
-    run = { ...blockOf(source, plan, st.level), lines: [] };
-    runs.push(run);
+    const block: Run = { ...blockOf(source, plan, st.level), lines: [] };
+    runs.push(block);
     const ir = st.ir;
     const walls = ir.walls;
     const segs = walls.flatMap((w) => segmentsOfWall(w));
@@ -506,14 +521,14 @@ export function furnishStage(
     const ids = new Map<string, number>();
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
-    for (const room of todo) {
+    const judge = (room: RRoom): void => {
       const uses = usesOf(room);
       if (room.circle || (room.poly && !rectilinear(room.poly))) {
         note(
           room,
           `${said(room)} is a ${room.circle ? "circular" : "polygon"} room — the furnish stage places furniture in rectangular and rectilinear rooms only, and never derives a position from a bounding box`,
         );
-        continue;
+        return;
       }
       if (room._idAuthored !== true || room._instance !== undefined || !IDENT.test(room.id) || ids.get(room.id) !== 1) {
         note(
@@ -522,14 +537,14 @@ export function furnishStage(
             ? `${said(room)} was not furnished — ${instanceAdvice(room, bodyOf(room))}`
             : `the room "${room.label ?? room.id}"${levelOf.has(room) ? ` (level ${levelOf.get(room)})` : ""} has no \`id=\` of its own to place furniture \`in\` — give it one`,
         );
-        continue;
+        return;
       }
       if (roomAreaMm2(room) / 1e6 > MAX_ROOM_AREA_M2) {
         note(
           room,
           `${said(room)} is larger than ${MAX_ROOM_AREA_M2} m² — the furnish table describes dwelling rooms, so the room was left as it is`,
         );
-        continue;
+        return;
       }
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
@@ -825,9 +840,9 @@ export function furnishStage(
         else first.push(...mine);
       }
       if (first.length === 0) {
-        if (together()) continue;
+        if (together()) return;
         if (absent[0]) note(room, `${nowhere(absent[0].item, absent[0].use)} — the room was left empty`);
-        continue;
+        return;
       }
       budget--;
       let blocking = refusal(render(first.map((p) => p.text)));
@@ -839,7 +854,7 @@ export function furnishStage(
           upgradeOf(first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED)) ?? first,
           () => leftOut(absent),
         );
-        continue;
+        return;
       }
 
       // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
@@ -878,14 +893,14 @@ export function furnishStage(
         else kept.push(...mine);
       }
       if (kept.length === 0) {
-        if (together()) continue;
+        if (together()) return;
         const failed = dropped[0]?.item;
         note(
           room,
           `furnishing ${said(room)} would raise ${blocking.join(", ")}, which the plan does not have now${failed ? ` (the required \`${failed.category}\` has no position that avoids it)` : ""} — the room was left empty`,
           blocking,
         );
-        continue;
+        return;
       }
       // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
       // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
@@ -900,8 +915,43 @@ export function furnishStage(
       const upgraded =
         codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED) ? upgradeOf(kept, codes, true) : null;
       settle(room, uses, upgraded ?? kept, () => leftOut(dropped));
+    };
+    for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
+  }
+
+  /**
+   * The rooms are judged in storey and room order, each on the plan with every room furnished
+   * before it. A room left empty was judged on a plan without the rooms furnished after it, and the
+   * lint is not monotone in furniture: a later room's pieces can move a walk's measured end in that
+   * room (`roomRep`, `src/analyze/circulation.ts`) and so let the earlier room's pieces pass (RM9.234).
+   * So a room left empty on a plan a later room has since changed is judged again, in room order,
+   * until no room was. Each round that furnishes a room furnishes one fewer empty room, so this
+   * ends; and when it does, every room left empty was judged on the plan returned, with the run's
+   * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
+   * `furniture` statement), so a second run judges each the same way and changes nothing.
+   *
+   * A round is begun only when what is left of {@link furnishCheckBound} pays a whole judgement
+   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. A run that
+   * cannot pay ends with rooms judged on an older plan, and `finish`'s self-check then returns the
+   * source untouched, as it did before the rounds existed.
+   */
+  const bound = furnishCheckBound(rooms);
+  for (
+    let stale = turns;
+    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= bound;
+    stale = turns.filter((t) => !t.furnished && t.on < accepted)
+  ) {
+    for (const t of stale) {
+      run = t.block;
+      notesOf.set(t.room, []);
+      const was = accepted;
+      t.judge(t.room);
+      t.furnished = accepted !== was;
+      t.on = accepted;
     }
   }
+  // The stage's own notes, in storey and room order (a room keeps its place from its first judgement).
+  for (const n of notesOf.values()) unresolved.push(...n);
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
