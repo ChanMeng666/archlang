@@ -151,12 +151,15 @@ export function dropFolds(text, where = "page") {
  *   exampleCount: number,
  *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
  *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
+ *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string } }> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
  *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
- *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs)
+ *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs), `features` the /features
+ *   page's tiles (`featuresPage()` in features.mjs)
  */
 export function siteMarkdown(src, deps) {
-  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero, words } = deps;
+  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero, words, features } =
+    deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
@@ -259,6 +262,42 @@ export function siteMarkdown(src, deps) {
           c.message ? `> ${c.message}` : "",
           c.formats ? c.formats.map((f) => `- ${f.id.toUpperCase()}: ${f.name}`).join("\n") : "",
           c.sentence,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      )
+      .join("\n\n");
+  });
+
+  // /features (components/FeatureCards.vue): each tile's title as a heading, then what its figure
+  // holds, in the component's order (the line of source or HTML, each picture with its caption, the
+  // finding, the areas and counts, the formats, the 3D preview's two lines), its sentence and its link.
+  text = text.replace(/^<FeatureCards \/>$/m, () => {
+    if (!features) throw new Error(`${src}: <FeatureCards /> needs the tiles sync-docs computed (deps.features)`);
+    // A block that holds a fence itself (the Markdown tile's) is fenced with one backtick more.
+    const fenced = ({ lang, text: body }) => {
+      const ticks = body.includes("```") ? "````" : "```";
+      return `${ticks}${lang}\n${body}\n${ticks}`;
+    };
+    return features.cards
+      .map((c) =>
+        [
+          `## ${c.title}`,
+          c.code ? fenced(c.code) : "",
+          c.pictures.map((p) => `![${p.alt}](${p.src})${p.caption ? `\n${p.caption}` : ""}`).join("\n\n"),
+          c.message ? `> ${c.message}` : "",
+          c.facts
+            ? [
+                ...c.facts.rooms.map((r) => `- ${r.label}: ${r.area}`),
+                `- All rooms: ${c.facts.total}`,
+                "",
+                c.facts.counts,
+              ].join("\n")
+            : "",
+          c.formats ? c.formats.map((f) => `- ${f.id.toUpperCase()}: ${f.name}`).join("\n") : "",
+          c.lines ? `**${c.lines.lead}** ${c.lines.rest}\n\n${c.lines.limits}` : "",
+          c.sentence,
+          `[${c.link.text} →](${c.link.href})`,
         ]
           .filter(Boolean)
           .join("\n\n"),
@@ -409,6 +448,12 @@ export function siteMarkdown(src, deps) {
       /<p class="how__words"><a href="([^"]+)">([^<]+)<\/a><\/p>/,
       "HowSteps' words link",
     );
+    // And the one beside it, to what it can do in pictures.
+    const [, featuresHref, featuresLabel] = pull(
+      vue,
+      /<p class="how__features"><a href="([^"]+)">([^<]+)<\/a><\/p>/,
+      "HowSteps' features link",
+    );
     const film = read(theme, "components", "FilmFacade.vue");
     const filmId = pull(film, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
     const filmTitle = pull(film, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
@@ -421,6 +466,7 @@ export function siteMarkdown(src, deps) {
         steps.map(([, t, b], i) => `${i + 1}. **${t}.** ${b}`).join("\n"),
         note,
         `[${plain(wordsLabel)}](${wordsHref})`,
+        `[${plain(featuresLabel)}](${featuresHref})`,
         ...doors,
         `[${filmTitle} (YouTube)](https://youtu.be/${filmId})`,
       ].join("\n\n") + "\n\n"

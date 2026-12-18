@@ -17,9 +17,20 @@ import { expect, type Page } from "@playwright/test";
 // The compiler and the CLI's own per-storey naming law, both imported rather than
 // re-implemented: the storey routes below are exactly what `arch compile` would write,
 // so a drift between the site's file names and the CLI's fails as a 404 here.
-import { compile } from "../../src/index.js";
 import { levelTarget } from "../../src/cli/io.js";
+import {
+  compile,
+  describe,
+  EXPORT_FORMATS,
+  extractArchBlocks,
+  lint,
+  parse,
+  REL_DIRS,
+  repair,
+  THEMES,
+} from "../../src/index.js";
 import { adrFiles } from "../adr-pages.mjs";
+import { featuresPage } from "../features.mjs";
 
 /** Repo root, from this file (`docs-site/e2e/`). */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -125,6 +136,42 @@ export { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets, VIEW3D_PARAM } fro
  * served under, as sync-docs.mjs reads them (`docs-site/words.mjs`).
  */
 export { PICTURE_ROUTE, WORDS } from "../words.mjs";
+
+/**
+ * The /features page's tiles, in its order, and the route its pictures are served under
+ * (`docs-site/features.mjs`).
+ */
+export { FEATURES, PICTURE_ROUTE as FEATURE_PICTURES } from "../features.mjs";
+
+/** A /features tile as the page shows it: what `featuresPage()` derives, not the hand-written table. */
+export type FeatureCard = {
+  key: string;
+  title: string;
+  sentence: string;
+  link: { href: string; text: string };
+  pictures: Array<{ src: string; alt: string; caption?: string }>;
+};
+let featureCardsMemo: FeatureCard[] | undefined;
+/**
+ * The /features tiles as sync-docs.mjs derives them for the page (`featuresPage()` on this checkout's
+ * `src/`, as test/docs-features.test.ts runs it): every alt text filled in, the templated ones too
+ * (the facts tile's room count, each theme's name). Derived on first use, once per worker, so the
+ * specs that do not read it do not pay for it.
+ */
+export function featureCards(): FeatureCard[] {
+  featureCardsMemo ??= (featuresPage as unknown as (repo: string, core: object) => { cards: FeatureCard[] })(ROOT, {
+    compile,
+    describe,
+    lint,
+    parse,
+    repair,
+    extractArchBlocks,
+    EXPORT_FORMATS,
+    THEMES,
+    REL_DIRS,
+  }).cards;
+  return featureCardsMemo;
+}
 
 /**
  * The playground's static example pages, read the way sync-docs.mjs reads them: `EXAMPLE_ROWS`

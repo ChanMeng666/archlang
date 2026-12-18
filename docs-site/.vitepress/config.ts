@@ -308,6 +308,11 @@ const PAGE_META = [
     "Ten words about floor plans and ArchLang, from room and wall to compile and check, each shown on the same small house with one plain sentence.",
   ],
   [
+    "/features",
+    "What ArchLang can do, in pictures",
+    "What ArchLang can do, one card each: from measurements and furniture to checks, repair and a 3D preview, with drawings made from real plans.",
+  ],
+  [
     "/adr",
     "Architecture decision records",
     "Index of ArchLang's architecture decision records: the decisions behind the compiler, each with its context, the decision taken and the trade-offs accepted.",
@@ -905,6 +910,7 @@ export default defineConfig({
             text: TASK_GROUPS.start,
             items: [
               { text: "Words in pictures", link: "/words" },
+              { text: "What it can do, in pictures", link: "/features" },
               { text: "What is ArchLang?", link: "/guide" },
               { text: "Examples", link: "/examples" },
               { text: "Showcase", link: "/showcase" },
@@ -966,6 +972,7 @@ export default defineConfig({
         items: [
           { text: "Get a plan from your AI", link: "/start" },
           { text: "Words in pictures", link: "/words" },
+          { text: "What it can do, in pictures", link: "/features" },
           { text: "What is ArchLang?", link: "/guide" },
           { text: "Examples gallery", link: "/examples" },
           { text: "Plans written by an agent", link: "/gallery" },

@@ -124,6 +124,16 @@ describe("the Docs menu and the sidebar, grouped by task", () => {
     }
   });
 
+  it("opens what it can do, in pictures, right after the words in pictures (card RM9.243)", () => {
+    for (const [label, gs] of [
+      ["menu", menuGroups],
+      ["sidebar", sideGroups],
+    ] as const) {
+      const links = gs[0]!.links;
+      expect(links.indexOf("/features"), label).toBe(links.indexOf("/words") + 1);
+    }
+  });
+
   /** Pages left out of the sidebar on purpose, each with the reason; held to still exist below. */
   const NOT_IN_SIDEBAR: Record<string, string> = {
     "/index": "the home page: the site title opens it",

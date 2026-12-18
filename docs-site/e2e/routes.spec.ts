@@ -27,6 +27,9 @@
 import { expect, test } from "@playwright/test";
 import {
   BANNER_MARKER,
+  FEATURE_PICTURES,
+  FEATURES,
+  featureCards,
   firstHeading,
   GALLERY_EXAMPLES,
   galleryLevelSvgRoutes,
@@ -286,6 +289,63 @@ test.describe("the words in pictures", { tag: "@prod" }, () => {
     await page.goto("/start");
     await hydrated(page);
     await expect(page.locator(".vp-doc a[href='/words']")).toHaveCount(1);
+  });
+});
+
+/**
+ * What it can do, in pictures (card RM9.243): every tile of `docs-site/features.mjs` in its order,
+ * its title, its sentence and its link, its first picture served at `/feature-pictures/<key>.svg`
+ * (a URL other pages may link to) and every picture of the tile served; every tile's link opens a
+ * page that has the anchor it names; and one link to the page from the docs home's steps and one
+ * from /start's content. Navigates and reads only.
+ */
+test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
+  test("/features shows each tile with its pictures, its sentence and its link", async ({ page, request }) => {
+    const res = await page.goto("/features");
+    expect(res?.status()).toBe(200);
+    await hydrated(page);
+    await expect(page.locator("h1")).toHaveText(firstHeading(readRepoFile("docs-site/features.md")).slice(2));
+    const tiles = page.locator(".vp-doc ol.features > li.feature");
+    // The tiles as the page derives them (every alt filled in), in the table's order.
+    const cards = featureCards();
+    expect(cards.map((c) => c.key)).toEqual(FEATURES.map((f) => f.key));
+    await expect(tiles).toHaveCount(cards.length);
+    for (const [i, c] of cards.entries()) {
+      const tile = tiles.nth(i);
+      await expect(tile.locator("h2")).toHaveText(c.title);
+      await expect(tile.locator(".feature__text")).toHaveText(c.sentence);
+      await expect(tile.locator(".feature__link a")).toHaveAttribute("href", c.link.href);
+      const imgs = tile.locator("figure img");
+      await expect(imgs, c.key).toHaveCount(c.pictures.length);
+      await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${c.key}.svg`);
+      // Every picture's src and alt text, as derived.
+      for (const [j, p] of c.pictures.entries()) {
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("src", p.src);
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("alt", p.alt);
+        const picture = await request.get(p.src);
+        expect(picture.ok(), `${c.key}: ${p.src}`).toBe(true);
+        if (p.src.endsWith(".svg"))
+          expect(await picture.text(), `${p.src} is a drawing, not a page`).toMatch(/^<svg\b/);
+      }
+    }
+  });
+
+  test("every tile's link opens a page with the anchor it names", async ({ page }) => {
+    for (const f of FEATURES) {
+      const [path, anchor] = f.link.href.split("#");
+      const res = await page.goto(path);
+      expect(res?.status(), f.link.href).toBe(200);
+      if (anchor) await expect(page.locator(`[id="${anchor}"]`), f.link.href).toHaveCount(1);
+    }
+  });
+
+  test("the docs home and /start each link to it once", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    await expect(page.locator(".how__features a[href='/features']")).toHaveCount(1);
+    await page.goto("/start");
+    await hydrated(page);
+    await expect(page.locator(".vp-doc a[href='/features']")).toHaveCount(1);
   });
 });
 
