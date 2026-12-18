@@ -1,0 +1,18 @@
+# The /features page's "Automatic repair" tile (docs-site/features.mjs): the /words house
+# (docs/lessons/words/house.arch, without its dimensions) with a bed drawn through the guest room's
+# outside wall on purpose. lint() reports W_FURNITURE_WALL_COLLISION, and repair() moves the bed
+# back inside the room, after which lint() reports nothing.
+plan "Little House" {
+  units mm
+  scale hidden
+  north up hidden
+
+  room id=living at (0, 0) size 4000x3600 label "Living room" uses living
+  room id=bedroom at (4000, 0) size 3000x3600 label "Guest room" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at 1200 from start width 900 swing inward
+  door between living and bedroom at center width 800 swing into bedroom
+  window on living.top width 1400
+  window on bedroom.right width 1000
+  furniture bed at (5300, -800) size 1500x2000
+}

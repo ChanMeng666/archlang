@@ -31,7 +31,7 @@ export const WORDS_PLAN = "docs/lessons/words/house.arch";
 export const PICTURE_ROUTE = "/word-pictures";
 
 /** The site's brand tokens, whose colours the emphasis uses. */
-const STYLE = "docs-site/.vitepress/theme/style.css";
+export const STYLE = "docs-site/.vitepress/theme/style.css";
 
 /** At most this many words in a card's sentence (the card asks for 18 or fewer). */
 export const MAX_SENTENCE_WORDS = 18;
@@ -136,7 +136,7 @@ export const FORMAT_WORDS = {
 };
 
 /** The leaf shapes the compiler draws inside a layer group: what the dimming applies to. */
-const SHAPES = "polygon,path,line,polyline,text,rect,circle,ellipse";
+export const SHAPES = "polygon,path,line,polyline,text,rect,circle,ellipse";
 
 /** The id of the group, drawn last, that holds the copies of the emphasised elements. */
 export const EMPHASIS = "words-emphasis";
@@ -166,7 +166,7 @@ export function layers(svg) {
  * `svg` with copies of `picked` (leaf markup taken from it) in a group drawn last, and `css` in a
  * `<style>` right after the root tag.
  */
-function emphasise(svg, picked, css) {
+export function emphasise(svg, picked, css) {
   const end = svg.lastIndexOf("</svg>");
   return styled(`${svg.slice(0, end)}<g id="${EMPHASIS}">${picked.join("")}</g>${svg.slice(end)}`, css);
 }
@@ -175,13 +175,13 @@ function emphasise(svg, picked, css) {
  * The emphasis: copies in `color` with a heavier stroke, their filled shapes tinted, their text in
  * `ink` and bold. A room's outline has no stroke of its own, so its primary polygon is given one.
  */
-const emphasisCss = (color, ink) =>
+export const emphasisCss = (color, ink) =>
   `#${EMPHASIS} [stroke],#${EMPHASIS} polygon[data-arch-kind="room"][data-arch-primary]{stroke:${color};stroke-width:70}` +
   `#${EMPHASIS} [fill]:not([fill="none"]):not(text){fill:${color};fill-opacity:.3}` +
   `#${EMPHASIS} text{fill:${ink};font-weight:700}`;
 
 /** A `--name: #rrggbb` token of the site's style sheet, or a build error naming it. */
-function token(css, name) {
+export function token(css, name) {
   const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(css);
   if (!m) throw new Error(`words: ${STYLE} declares no --${name} colour`);
   return m[1];
@@ -191,7 +191,7 @@ function token(css, name) {
 const styled = (svg, css) => svg.replace(/(<svg\b[^>]*>)/, `$1<style>${css}</style>`);
 
 /** The `viewBox` of the root, as numbers, or null. */
-function viewBoxOf(svg) {
+export function viewBoxOf(svg) {
   const m = /^<svg\b[^>]*?\sviewBox="([^"]+)"/.exec(svg);
   return m
     ? m[1]

@@ -16,12 +16,25 @@ import {
   PAGE_SURFACES,
   templatedPage,
 } from "../scripts/community-list.js";
-import { compile, describe, EXPORT_FORMATS, lint } from "../src/index.js";
+import {
+  compile,
+  describe,
+  EXPORT_FORMATS,
+  extractArchBlocks,
+  lint,
+  parse,
+  REL_DIRS,
+  repair,
+  THEMES,
+} from "../src/index.js";
 import { mkTmp } from "./helpers/tmp.js";
 // Imported statically, not by a computed specifier like the two below, so that the local gate's
 // import graph runs this file when words.mjs changes; its export is typed where it is used.
 // @ts-expect-error plain .mjs module without declarations
 import * as wordsModule from "../docs-site/words.mjs";
+// The same, for features.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as featuresModule from "../docs-site/features.mjs";
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
@@ -140,6 +153,33 @@ const { wordsPage } = wordsModule as unknown as {
 };
 const WORDS = wordsPage(process.cwd(), { compile, describe, lint, EXPORT_FORMATS });
 
+/** The /features tiles sync-docs injects, from the same derivation (docs-site/features.mjs) on this core. */
+type FeatureCard = {
+  title: string;
+  sentence: string;
+  link: { href: string; text: string };
+  pictures: Array<{ src: string; alt: string; caption?: string }>;
+  code?: { lang: string; text: string };
+  message?: string;
+  facts?: { rooms: Array<{ label: string; area: string }>; total: string; counts: string };
+  formats?: Array<{ id: string; name: string }>;
+  lines?: { lead: string; rest: string; limits: string };
+};
+const { featuresPage } = featuresModule as unknown as {
+  featuresPage: (repo: string, core: object) => { cards: FeatureCard[] };
+};
+const FEATURES = featuresPage(process.cwd(), {
+  compile,
+  describe,
+  lint,
+  parse,
+  repair,
+  extractArchBlocks,
+  EXPORT_FORMATS,
+  THEMES,
+  REL_DIRS,
+});
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -151,6 +191,7 @@ const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO
     exampleCount: EXAMPLE_COUNT,
     hero,
     words: WORDS,
+    features: FEATURES,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -233,6 +274,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(how).toContain("or PNG with one optional download");
     // The link line under the formats, to the words in pictures.
     expect(how).toContain("[New to these words? See them in pictures →](/words)");
+    // And the one beside it, to what it can do in pictures.
+    expect(how).toContain("[See what it can do, in pictures →](/features)");
     // Built with ArchLang: between How and the gallery, every community.json entry with its author,
     // the note verbatim, and the listings.
     const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
@@ -304,6 +347,32 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       expect(glbLinks, `${a.name}: a [Download GLB (N kB)] link to its GLB`).toContain(a.glb.href);
       expect(md).toMatch(/\[Open in Playground \(3D\) ↗\]\(https:\/\/playground\.archlang\.uk\/#z=[A-Za-z0-9_-]+&3d\)/);
     }
+  });
+
+  it("the /features copy carries every tile as a heading, then its pictures, its sentence and its link", () => {
+    const md = render("docs-site/features.md");
+    const at = FEATURES.cards.map((c) => md.indexOf(`\n## ${c.title}\n`));
+    for (const [i, pos] of at.entries()) expect(pos, FEATURES.cards[i]!.title).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    for (const [i, c] of FEATURES.cards.entries()) {
+      const section = md.slice(at[i]!, at[i + 1] ?? md.length);
+      expect(section.split("![").length - 1, `${c.title}: its pictures`).toBe(c.pictures.length);
+      for (const p of c.pictures) expect(section).toContain(`![${p.alt}](${p.src})`);
+      const last = c.pictures[c.pictures.length - 1]!.src;
+      expect(section.indexOf(c.sentence), `${c.title}: the sentence after the pictures`).toBeGreaterThan(
+        section.indexOf(last),
+      );
+      expect(section).toContain(`[${c.link.text} →](${c.link.href})`);
+      if (c.code) expect(section).toContain(c.code.text);
+      if (c.message) expect(section).toContain(`> ${c.message}`);
+      for (const r of c.facts?.rooms ?? []) expect(section).toContain(`- ${r.label}: ${r.area}`);
+      if (c.facts) expect(section).toContain(c.facts.counts);
+      for (const f of c.formats ?? []) expect(section).toContain(`- ${f.id.toUpperCase()}: ${f.name}`);
+      if (c.lines) expect(section).toContain(c.lines.limits);
+    }
+    expect(md).not.toContain("<FeatureCards");
+    expect(md).toContain("[Get a floor plan from your AI →](/start)");
+    expect(md).toContain("](/extend)");
   });
 
   it("the /words copy carries every word as a heading, then its picture and its sentence, in order", () => {

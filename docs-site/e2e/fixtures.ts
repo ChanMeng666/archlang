@@ -127,6 +127,12 @@ export { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets, VIEW3D_PARAM } fro
 export { PICTURE_ROUTE, WORDS } from "../words.mjs";
 
 /**
+ * The /features page's tiles (titles, sentences, links, alt texts), in its order, and the route its
+ * pictures are served under, as sync-docs.mjs reads them (`docs-site/features.mjs`).
+ */
+export { FEATURES, PICTURE_ROUTE as FEATURE_PICTURES } from "../features.mjs";
+
+/**
  * The playground's static example pages, read the way sync-docs.mjs reads them: `EXAMPLE_ROWS`
  * through the parser gen-static.mjs builds those pages with, and the URL each page is served at.
  */

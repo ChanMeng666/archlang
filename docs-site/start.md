@@ -10,6 +10,8 @@ Pick one way in. They run from the least set-up to the most, and each has a shor
 
 New to the words on this site? [See ten of them in pictures →](/words)
 
+Want to see what it can do? [See it in pictures →](/features)
+
 <StartDoors />
 
 ## Watch every step

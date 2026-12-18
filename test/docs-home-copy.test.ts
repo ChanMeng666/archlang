@@ -251,6 +251,10 @@ describe("the copy keeps the guardrails", () => {
     "docs-site/words.md",
     "docs-site/words.mjs",
     `${THEME}/components/WordCards.vue`,
+    // What it can do, in pictures (card RM9.243): its page and its component. Its tiles' words are
+    // held by test/docs-features.test.ts, on the text the page shows.
+    "docs-site/features.md",
+    `${THEME}/components/FeatureCards.vue`,
     // The film and chapter titles /start shows.
     "site-shared/films.json",
   ];
