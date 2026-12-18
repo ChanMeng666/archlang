@@ -232,6 +232,39 @@ suite("5. a mirrored `place` draws the same pair", () => {
   });
 });
 
+suite("5b. `describe --facts symmetry`: a pair keeps the axis a one-leaf door breaks", () => {
+  // The design's pairing, read as the symmetry fact: a door centred on a wall that splits a
+  // symmetric box. A pocket pair is symmetric across the door's centre line and the wall line (D2,
+  // as with no door at all); a barn pair is handed only by its face, so it keeps the centre line
+  // (D1, axis x); one leaf, parked to one side, keeps neither centre-line axis.
+  const full = (door: string) =>
+    (
+      describePlan(
+        [
+          'plan "S" {',
+          "  units mm",
+          "  wall id=w interior thickness 200 { (0,0) (8000,0) }",
+          '  room id=a at (0,-3000) size 8000x3000 label "A"',
+          '  room id=b at (0,0) size 8000x3000 label "B"',
+          `  ${door}`,
+          "}",
+        ].join("\n"),
+        { facts: ["symmetry"] },
+      ) as { symmetry?: { layers: { full: unknown } } }
+    ).symmetry?.layers.full;
+
+  it("no door, a pocket pair: D2; a barn pair: D1 about the centre line", () => {
+    expect(full("")).toMatchObject({ group: "D2", axes: ["x", "y"] });
+    expect(full("door pocket on w at 50% width 2000 slide both")).toMatchObject({ group: "D2", axes: ["x", "y"] });
+    expect(full("door barn on w at 50% width 2000 slide both swing in")).toMatchObject({ group: "D1", axis: "x" });
+  });
+
+  it("one leaf: the centre-line axis is gone", () => {
+    expect(full("door pocket on w at 50% width 2000 slide left")).toMatchObject({ group: "D1", axis: "y" });
+    expect(full("door barn on w at 50% width 2000 slide left swing in")).toMatchObject({ group: "C1" });
+  });
+});
+
 suite("6. the formatter and Plan JSON round-trip it", () => {
   const src = plan("door id=d barn at (4000,0) width 2000 wall w slide both swing in open 1");
 
