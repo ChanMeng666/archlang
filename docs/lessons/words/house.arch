@@ -5,7 +5,7 @@ plan "Little House" {
   dims auto overall
 
   room id=living at (0, 0) size 4000x3600 label "Living room" uses living
-  room id=bedroom at (4000, 0) size 3000x3600 label "Bedroom" uses bedroom
+  room id=bedroom at (4000, 0) size 3000x3600 label "Guest room" uses bedroom
   walls from rooms exterior 200 partition 100
   door on living.bottom at 1200 from start width 900 swing inward
   door between living and bedroom at center width 800 swing into bedroom

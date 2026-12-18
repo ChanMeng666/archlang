@@ -1,16 +1,21 @@
 // The /words page: ten words a new reader meets on this site, each with one picture the compiler
 // draws at build time and one plain sentence. Every picture is the same small house
 // (`WORDS_PLAN`), so a reader learns one plan: the whole drawing, or that drawing with one part
-// emphasised and the rest dimmed, the plan with a real `lint()` finding marked, or the drawing beside
+// emphasised on top of the faded rest, the plan with a real `lint()` finding marked, or the drawing beside
 // its source text and the export formats the CLI lists.
 //
 // The words and sentences are the one hand-written part (`WORDS`). What each picture emphasises is
-// found in the compiled drawing itself, never typed as a position: `compile(…, { annotate: true })`
-// labels each drawn element with its kind and id (`data-arch-kind`, `data-arch-id`) and the source
-// span it came from (`data-span`), and draws each layer as a group with the layer's name as its id
-// (`A-WALL`, `A-ANNO-DIMS`). A style rule on those labels dims and tints; no shape is added or moved.
-// `wordsPage()` fails when a label it needs is not in the drawing, so a compiler change cannot leave
-// a card emphasising nothing.
+// found in the compiled drawing itself, never typed as a position, in one of two ways:
+// - by the labels `compile(…, { annotate: true })` puts on each drawn element: its kind and id
+//   (`data-arch-kind`, `data-arch-id`; the room, door and window cards) or the source span it came
+//   from (`data-span`; the check card);
+// - by the layer group the compiler draws it in, whose id is the layer's name (`#A-WALL` for the wall
+//   card, `#A-ANNO-DIMS` for the dimension card): the walls and dimensions carry no kind label.
+// The emphasised elements are copied, byte for byte, into one group drawn last (`#words-emphasis`),
+// so they sit on top of the plan, and one style rule fades the plan under them and colours the copies
+// with the site's brand tokens. Nothing in the drawing itself is changed, moved or invented.
+// `wordsPage()` fails when what it looks for is not in the drawing (no label, or a layer group that is
+// missing or empty), so a compiler change cannot leave a card emphasising nothing.
 //
 // sync-docs.mjs writes the pictures and the theme's data module (`words-data.js`) from
 // `wordsPage()`, and hands the same result to site-markdown.mjs for the raw `/words.md`, so the
@@ -35,9 +40,9 @@ export const MAX_SENTENCE_WORDS = 18;
  * The ten words, in the page's order, each with its sentence, its picture's alt text and what the
  * picture shows:
  * - `plan`: the whole drawing;
- * - `{ room }`: the room with that id, the rest dimmed;
- * - `{ kind }`: every element of that kind (`data-arch-kind`), the rest dimmed;
- * - `{ layer }`: everything the layer group holds, the rest dimmed;
+ * - `{ room }`: the room with that id (its `data-arch-id`), on top of the faded rest;
+ * - `{ kind }`: every element of that kind (`data-arch-kind`), on top of the faded rest;
+ * - `{ layer }`: everything the layer group with that id holds, on top of the faded rest;
  * - `source`: the drawing beside the plan's source text;
  * - `compile`: the source text, then the drawing made from it;
  * - `{ check }`: the plan without the line `drop`, with the element `code`'s finding points at marked;
@@ -48,63 +53,63 @@ export const WORDS = [
     key: "floor-plan",
     word: "Floor plan",
     sentence: "A home drawn from straight above, as if the roof were lifted off.",
-    alt: "The floor plan of a small house with two rooms, a living room and a bedroom.",
+    alt: "The floor plan of a small house with two rooms, a living room and a guest room.",
     show: "plan",
   },
   {
     key: "room",
     word: "Room",
-    sentence: "A space inside the walls, like this bedroom.",
-    alt: "The same plan with the bedroom coloured in and everything else faded.",
+    sentence: "A space inside the walls, like this guest room.",
+    alt: "The same plan with the guest room coloured in purple and everything else faded.",
     show: { room: "bedroom" },
   },
   {
     key: "wall",
     word: "Wall",
     sentence: "The thick lines around and between the rooms.",
-    alt: "The same plan with the walls dark and everything else faded.",
+    alt: "The same plan with the walls coloured in purple and everything else faded.",
     show: { layer: "A-WALL" },
   },
   {
     key: "door",
     word: "Door",
     sentence: "A gap you walk through; the curve shows how it swings open.",
-    alt: "The same plan with its two doors dark, each with a curve for its swing, and everything else faded.",
+    alt: "The same plan with its two doors in purple, each with a curve for its swing, and everything else faded.",
     show: { kind: "door" },
   },
   {
     key: "window",
     word: "Window",
     sentence: "A gap in a wall filled with glass, drawn as thin lines.",
-    alt: "The same plan with its two windows dark and everything else faded.",
+    alt: "The same plan with its two windows in purple and everything else faded.",
     show: { kind: "window" },
   },
   {
     key: "dimension",
     word: "Dimension",
     sentence: "A line with a number: how long something is, in millimetres.",
-    alt: "The same plan with its two measurements dark, the width along the top and the depth down the side.",
+    alt: "The same plan with its two measurements in purple, one for how wide the house is and one for how deep, and everything else faded.",
     show: { layer: "A-ANNO-DIMS" },
   },
   {
     key: "source-text",
     word: "Source text",
     sentence: "A few lines of text that describe the house, written by you or your AI.",
-    alt: "The drawing of the small house that the text beside it describes.",
+    alt: "The drawing of the small house that this text describes.",
     show: "source",
   },
   {
     key: "compile",
     word: "Compile",
     sentence: "ArchLang reads the text and draws the plan, the same way every time.",
-    alt: "The source text on the left, an arrow, and the floor plan drawn from it on the right.",
+    alt: "The source text, an arrow, and the floor plan drawn from it.",
     show: "compile",
   },
   {
     key: "check",
     word: "Check",
     sentence: "ArchLang tells you what looks wrong, such as a bedroom with no window.",
-    alt: "The same plan with the bedroom window taken out and the bedroom marked in red.",
+    alt: "The same plan with the guest room's window taken out and the guest room marked in red.",
     show: { check: { drop: "window on bedroom.right", code: "W_BEDROOM_NO_WINDOW" } },
   },
   {
@@ -132,6 +137,48 @@ export const FORMAT_WORDS = {
 
 /** The leaf shapes the compiler draws inside a layer group: what the dimming applies to. */
 const SHAPES = "polygon,path,line,polyline,text,rect,circle,ellipse";
+
+/** The id of the group, drawn last, that holds the copies of the emphasised elements. */
+export const EMPHASIS = "words-emphasis";
+
+/** One leaf element: a self-closing shape, or a text with its characters and no child element. */
+const LEAF = /<(?:polygon|path|line|polyline|rect|circle|ellipse)\b[^>]*\/>|<text\b[^>]*>[^<]*<\/text>/g;
+
+/**
+ * The layer groups of a drawing, in order, each with its leaf elements' markup as drawn, and the
+ * markup no leaf accounts for (a nested group or a text with a child element), which `wordsPage()`
+ * refuses: a copy of the leaves would then not be all the group draws.
+ * @param {string} svg
+ */
+export function layers(svg) {
+  const out = [];
+  for (let at = svg.indexOf('<g id="'); at >= 0; at = svg.indexOf('<g id="', at + 1)) {
+    const id = svg.slice(at + 7, svg.indexOf('"', at + 7));
+    const open = svg.indexOf(">", at) + 1;
+    const body = svg.slice(open, svg.indexOf("</g>", open));
+    const leaves = body.match(LEAF) ?? [];
+    out.push({ id, leaves, rest: body.replace(LEAF, "").trim() });
+  }
+  return out;
+}
+
+/**
+ * `svg` with copies of `picked` (leaf markup taken from it) in a group drawn last, and `css` in a
+ * `<style>` right after the root tag.
+ */
+function emphasise(svg, picked, css) {
+  const end = svg.lastIndexOf("</svg>");
+  return styled(`${svg.slice(0, end)}<g id="${EMPHASIS}">${picked.join("")}</g>${svg.slice(end)}`, css);
+}
+
+/**
+ * The emphasis: copies in `color` with a heavier stroke, their filled shapes tinted, their text in
+ * `ink` and bold. A room's outline has no stroke of its own, so its primary polygon is given one.
+ */
+const emphasisCss = (color, ink) =>
+  `#${EMPHASIS} [stroke],#${EMPHASIS} polygon[data-arch-kind="room"][data-arch-primary]{stroke:${color};stroke-width:70}` +
+  `#${EMPHASIS} [fill]:not([fill="none"]):not(text){fill:${color};fill-opacity:.3}` +
+  `#${EMPHASIS} text{fill:${ink};font-weight:700}`;
 
 /** A `--name: #rrggbb` token of the site's style sheet, or a build error naming it. */
 function token(css, name) {
@@ -181,6 +228,7 @@ export function wordsPage(repo, core) {
   const source = readFileSync(join(repo, WORDS_PLAN), "utf8").replace(/\r\n/g, "\n");
   const css = readFileSync(join(repo, STYLE), "utf8");
   const plum = token(css, "plum");
+  const plumDeep = token(css, "plum-deep");
   const redline = token(css, "redline");
   const redlineInk = token(css, "redline-ink");
 
@@ -196,10 +244,14 @@ export function wordsPage(repo, core) {
   const clean = lint(source);
   if (clean.length > 0) fail(`${WORDS_PLAN} has lint findings of its own: ${clean.map((d) => d.code).join(", ")}`);
   const rooms = describe(source).rooms;
+  const groups = layers(plain);
+  for (const g of groups) if (g.rest) fail(`${WORDS_PLAN}: layer ${g.id} draws markup that is not a leaf shape`);
+  /** Every leaf of the drawing, in drawing order. */
+  const all = groups.flatMap((g) => g.leaves);
 
-  /** Every shape outside the selection faded; the selection as drawn. */
-  const dimmed = (selector, extra = "") =>
-    styled(plain, `svg>g :is(${SHAPES}){opacity:.16}${selector}{opacity:1}${extra}`);
+  /** The plan faded, with `picked` drawn on top of it in the brand colour. */
+  const part = (picked) =>
+    emphasise(plain, picked, `svg>g:not(#${EMPHASIS}) :is(${SHAPES}){opacity:.16}${emphasisCss(plum, plumDeep)}`);
 
   const files = { "house.svg": plain };
   const box = viewBoxOf(plain);
@@ -229,27 +281,22 @@ export function wordsPage(repo, core) {
       card.show = "part";
       const id = show.room;
       if (!rooms.some((r) => r.id === id)) fail(`${key}: ${WORDS_PLAN} has no room ${id}`);
-      const sel = `[data-arch-kind="room"][data-arch-id="${id}"]`;
-      if (!plain.includes(`data-arch-id="${id}" data-arch-kind="room"`))
-        fail(`${key}: the drawing labels no room ${id}`);
-      files[`house.${key}.svg`] = dimmed(
-        `svg>g ${sel}`,
-        `polygon${sel}{fill:${plum};fill-opacity:.18;stroke:${plum};stroke-width:40}`,
-      );
+      const picked = all.filter((l) => l.includes(` data-arch-id="${id}" data-arch-kind="room"`));
+      if (picked.length === 0) fail(`${key}: the drawing labels no room ${id}`);
+      files[`house.${key}.svg`] = part(picked);
       card.picture = picture(`house.${key}.svg`);
     } else if (show.kind) {
       card.show = "part";
-      if (!plain.includes(`data-arch-kind="${show.kind}"`)) fail(`${key}: the drawing labels no ${show.kind}`);
-      files[`house.${key}.svg`] = dimmed(`svg>g [data-arch-kind="${show.kind}"]`);
+      const picked = all.filter((l) => l.includes(` data-arch-kind="${show.kind}"`));
+      if (picked.length === 0) fail(`${key}: the drawing labels no ${show.kind}`);
+      files[`house.${key}.svg`] = part(picked);
       card.picture = picture(`house.${key}.svg`);
     } else if (show.layer) {
       card.show = "part";
       // The group must hold a shape, or the card would fade everything and emphasise nothing.
-      const at = plain.indexOf(`<g id="${show.layer}"`);
-      const body = at < 0 ? "" : plain.slice(at, plain.indexOf("</g>", at));
-      if (!new RegExp(`<(${SHAPES.replace(/,/g, "|")})\\b`).test(body))
-        fail(`${key}: the drawing has no shape in a layer ${show.layer}`);
-      files[`house.${key}.svg`] = dimmed(`#${show.layer} :is(${SHAPES})`);
+      const picked = groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      if (picked.length === 0) fail(`${key}: the drawing has no shape in a layer ${show.layer}`);
+      files[`house.${key}.svg`] = part(picked);
       card.picture = picture(`house.${key}.svg`);
     } else if (show.check) {
       card.show = "check";
@@ -268,12 +315,12 @@ export function wordsPage(repo, core) {
         // The finding points at its element by span; the compiler labels that element with the span.
         const at = `${raised.span.start}:${raised.span.end}`;
         const svg = draw(variant, `${WORDS_PLAN} without \`${drop}\``);
-        if (!svg.includes(`data-span="${at}"`)) fail(`${key}: the drawing has no element at ${code}'s span`);
-        files[`house.${key}.svg`] = styled(
-          svg,
-          `polygon[data-span="${at}"][data-arch-primary]{fill:${redline};fill-opacity:.2;stroke:${redline};stroke-width:60}` +
-            `text[data-span="${at}"]{fill:${redlineInk}}`,
-        );
+        const picked = layers(svg)
+          .flatMap((g) => g.leaves)
+          .filter((l) => l.includes(` data-span="${at}"`));
+        if (picked.length === 0) fail(`${key}: the drawing has no element at ${code}'s span`);
+        // Not faded: the reader compares this plan with the others; the marked room is drawn on top.
+        files[`house.${key}.svg`] = emphasise(svg, picked, emphasisCss(redline, redlineInk));
         card.picture = picture(`house.${key}.svg`);
         card.message = raised.message;
       }

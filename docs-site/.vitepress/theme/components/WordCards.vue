@@ -111,10 +111,18 @@ const EAGER = 3;
   height: auto;
   min-width: 0;
 }
+/* The source text keeps every statement on one line: its column takes the width the longest line
+   needs, the drawing the rest; where the row is narrower than that, the text scrolls inside its box
+   rather than breaking a statement. */
 .word--source .word__pic {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(160px, 1fr);
   align-items: center;
+}
+.word--source .word__src {
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
 }
 .word--compile .word__pic {
   display: grid;
@@ -126,6 +134,9 @@ const EAGER = 3;
   .word--compile .word__pic {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
+  }
+  .word--source .word__src {
+    justify-self: stretch;
   }
   .word--compile .word__arrow {
     transform: rotate(90deg);

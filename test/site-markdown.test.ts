@@ -18,6 +18,10 @@ import {
 } from "../scripts/community-list.js";
 import { compile, describe, EXPORT_FORMATS, lint } from "../src/index.js";
 import { mkTmp } from "./helpers/tmp.js";
+// Imported statically, not by a computed specifier like the two below, so that the local gate's
+// import graph runs this file when words.mjs changes; its export is typed where it is used.
+// @ts-expect-error plain .mjs module without declarations
+import * as wordsModule from "../docs-site/words.mjs";
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
@@ -121,7 +125,6 @@ const HERO = {
 };
 
 /** The /words cards sync-docs injects, from the same derivation (docs-site/words.mjs) on this core. */
-const WORDS_MODULE = "../docs-site/words.mjs";
 type WordCard = {
   word: string;
   sentence: string;
@@ -132,7 +135,7 @@ type WordCard = {
   message?: string;
   formats?: Array<{ id: string; name: string }>;
 };
-const { wordsPage } = (await import(/* @vite-ignore */ WORDS_MODULE)) as {
+const { wordsPage } = wordsModule as unknown as {
   wordsPage: (repo: string, core: object) => { cards: WordCard[] };
 };
 const WORDS = wordsPage(process.cwd(), { compile, describe, lint, EXPORT_FORMATS });

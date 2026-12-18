@@ -281,8 +281,10 @@ test.describe("the words in pictures", { tag: "@prod" }, () => {
 
   test("the docs home and /start each link to it once", async ({ page }) => {
     await page.goto("/");
+    await hydrated(page);
     await expect(page.locator(".how__words a[href='/words']")).toHaveCount(1);
     await page.goto("/start");
+    await hydrated(page);
     await expect(page.locator(".vp-doc a[href='/words']")).toHaveCount(1);
   });
 });

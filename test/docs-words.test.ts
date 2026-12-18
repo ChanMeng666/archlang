@@ -40,8 +40,9 @@ type Core = {
   lint: typeof lint;
   EXPORT_FORMATS: typeof EXPORT_FORMATS;
 };
-const { FORMAT_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, WORDS, WORDS_PLAN, wordCount, wordsPage } =
+const { EMPHASIS, FORMAT_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, WORDS, WORDS_PLAN, wordCount, wordsPage } =
   wordsModule as unknown as {
+    EMPHASIS: string;
     FORMAT_WORDS: Record<string, string>;
     MAX_SENTENCE_WORDS: number;
     PICTURE_ROUTE: string;
@@ -62,6 +63,31 @@ const unstyled = (svg: string): string => {
   const at = svg.indexOf("<style>");
   return at < 0 ? svg : svg.slice(0, at) + svg.slice(svg.indexOf("</style>", at) + "</style>".length);
 };
+const TOP = `<g id="${EMPHASIS}">`;
+/** The markup of the group a picture draws last, on top of the plan (empty when it has none). */
+const topOf = (svg: string): string => {
+  const at = svg.indexOf(TOP);
+  return at < 0 ? "" : svg.slice(at + TOP.length, svg.indexOf("</g>", at));
+};
+/** `svg` without its style and without the group drawn on top: the drawing it was made from. */
+const bare = (svg: string): string => {
+  const plain = unstyled(svg);
+  const at = plain.indexOf(TOP);
+  return at < 0 ? plain : plain.slice(0, at) + plain.slice(plain.indexOf("</g>", at) + "</g>".length);
+};
+/** A layer group's body as drawn, the space between its elements taken out. */
+const layerBody = (svg: string, id: string): string => {
+  const at = svg.indexOf(`<g id="${id}"`);
+  if (at < 0) return "";
+  const open = svg.indexOf(">", at) + 1;
+  return svg.slice(open, svg.indexOf("</g>", open)).replace(/>\s+</g, "><").trim();
+};
+/** A brand colour, read from the site's own style sheet (as the build reads it). */
+const brand = (name: string): string =>
+  new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(read("docs-site/.vitepress/theme/style.css"))![1]!;
+
+/** Text that reads as code: an identifier with an underscore, a symbol, or markup. */
+const CODE_LIKE = /\b[A-Za-z]+_[A-Za-z_]+\b|[`{}<>=]|\(\)/;
 
 /** Words a reader with no technical background would have to look up. */
 const JARGON =
@@ -94,6 +120,10 @@ suite("the /words page", () => {
     }
     const alts = page.cards.map((c) => c.alt);
     expect(new Set(alts).size).toBe(alts.length);
+    // No alt names a side or a direction: where a part sits is the drawing's (and the compile card's
+    // layout changes with the screen), so a side typed here could be wrong, as one once was.
+    for (const c of page.cards)
+      expect(/\b(top|bottom|left|right|above|below|under|beside|side)\b/i.exec(c.alt)?.[0], c.key).toBeUndefined();
     // The component draws one figure per card holding one picture, and one sentence under it.
     const vue = read("docs-site/.vitepress/theme/components/WordCards.vue");
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
@@ -119,28 +149,45 @@ suite("the /words page", () => {
     expect(lint(page.source)).toEqual([]);
     const plain = drawing(page.source);
     for (const c of page.cards.filter((x) => x.show !== "check")) {
-      // The house as drawn, or that drawing with one style rule added: no shape added or moved.
-      expect(unstyled(page.files[fileOf(c)]!), c.key).toBe(plain);
+      // The house as drawn, or that drawing with one style rule and one group of copies on top added:
+      // nothing in the drawing changed, moved or taken out.
+      expect(bare(page.files[fileOf(c)]!), c.key).toBe(plain);
     }
     expect(page.source).toBe(read(WORDS_PLAN));
   });
 
-  it("emphasises a part the compiled drawing labels, and fades the rest", () => {
+  it("draws the part the compiled drawing labels on top of the faded plan, in the brand colour", () => {
     const parts = page.cards.filter((c) => c.show === "part");
     expect(parts.map((c) => c.key)).toEqual(["room", "wall", "door", "window", "dimension"]);
+    const plain = drawing(page.source);
     for (const c of parts) {
       const svg = page.files[fileOf(c)]!;
       const style = svg.slice(svg.indexOf("<style>"), svg.indexOf("</style>"));
-      expect(style, `${c.key}: fades the rest`).toContain("{opacity:.16}");
-      // The rule that brings the part back names a label the drawing carries.
-      const brought = /\}([^{}]+)\{opacity:1\}/.exec(style)?.[1] ?? "";
-      const label =
-        /\[data-arch-kind="(\w+)"\](?:\[data-arch-id="(\w+)"\])?/.exec(brought) ?? /#([A-Z-]+) /.exec(brought);
-      expect(label, `${c.key}: ${brought}`).toBeTruthy();
-      if (brought.startsWith("#")) expect(svg).toContain(`<g id="${label![1]}"`);
+      expect(style, `${c.key}: fades the plan`).toContain(`svg>g:not(#${EMPHASIS}) :is(`);
+      expect(style, `${c.key}: in the brand's plum, with a heavier stroke`).toContain(
+        `{stroke:${brand("plum")};stroke-width:70}`,
+      );
+      // The copies are the group drawn last, right before the root closes.
+      const top = topOf(svg);
+      expect(svg.endsWith(`${TOP}${top}</g></svg>`) || svg.endsWith(`${TOP}${top}</g></svg>\n`), c.key).toBe(true);
+      // Every copy is an element of the drawing, byte for byte, and together they are exactly what
+      // the card's rule finds: every element with the label, or the whole layer group.
+      const copies = top.match(
+        /<(?:polygon|path|line|polyline|rect|circle|ellipse)\b[^>]*\/>|<text\b[^>]*>[^<]*<\/text>/g,
+      )!;
+      expect(copies.join(""), `${c.key}: only whole elements`).toBe(top);
+      for (const el of copies) expect(plain, `${c.key}: ${el.slice(0, 60)}`).toContain(el);
+      const show = WORDS.find((w) => w.key === c.key)!.show as { room?: string; kind?: string; layer?: string };
+      if (show.layer) expect(top, c.key).toBe(layerBody(plain, show.layer));
       else {
-        expect(svg).toContain(`data-arch-kind="${label![1]}"`);
-        if (label![2]) expect(svg).toContain(`data-arch-id="${label![2]}" data-arch-kind="${label![1]}"`);
+        const label = show.room
+          ? ` data-arch-id="${show.room}" data-arch-kind="room"`
+          : ` data-arch-kind="${show.kind}"`;
+        expect(
+          copies.every((el) => el.includes(label)),
+          c.key,
+        ).toBe(true);
+        expect(copies.length, c.key).toBe(plain.split(label).length - 1);
       }
     }
   });
@@ -158,6 +205,24 @@ suite("the /words page", () => {
     expect(() => wordsPage(process.cwd(), unlabelled)).toThrow(/labels no door/);
   });
 
+  it("refuses when a layer group the wall or dimension card reads is renamed or empty", () => {
+    const changed = (edit: (svg: string) => string): Core => ({
+      ...core,
+      compile: ((src: string, opts: object) => {
+        const out = compile(src, opts);
+        return { ...out, svg: edit(out.svg) };
+      }) as unknown as typeof compile,
+    });
+    const renamed = changed((svg) => svg.replace('<g id="A-WALL"', '<g id="A-WALLS"'));
+    expect(() => wordsPage(process.cwd(), renamed)).toThrow(/no shape in a layer A-WALL\b/);
+    const emptied = changed((svg) => {
+      const at = svg.indexOf('<g id="A-ANNO-DIMS"');
+      const open = svg.indexOf(">", at) + 1;
+      return svg.slice(0, open) + svg.slice(svg.indexOf("</g>", open));
+    });
+    expect(() => wordsPage(process.cwd(), emptied)).toThrow(/no shape in a layer A-ANNO-DIMS\b/);
+  });
+
   it("quotes the real linter's finding on the house without one line, and marks where it points", () => {
     const card = page.cards.find((c) => c.key === "check")!;
     const rule = WORDS.find((w) => w.key === "check")!.show as { check: { drop: string; code: string } };
@@ -167,13 +232,20 @@ suite("the /words page", () => {
     const found = lint(variant);
     expect(found.map((d) => d.code)).toEqual([rule.check.code]);
     expect(card.message).toBe(found[0]!.message);
+    // The quoted message reads as plain words for this page's reader, whatever the linter says later.
+    expect(JARGON.exec(card.message!)?.[0], card.message).toBeUndefined();
+    expect(CODE_LIKE.exec(card.message!)?.[0], card.message).toBeUndefined();
     const svg = page.files[fileOf(card)]!;
-    expect(unstyled(svg)).toBe(drawing(variant));
+    expect(bare(svg)).toBe(drawing(variant));
     const span = found[0]!.span;
     expect(span, "the finding points at an element").toBeDefined();
     const at = `${span!.start}:${span!.end}`;
-    expect(svg).toContain(`polygon[data-span="${at}"][data-arch-primary]{`);
-    expect(svg).toContain(`data-span="${at}" data-arch-id="bedroom" data-arch-kind="room" `);
+    // Drawn on top in the redline: every element at the finding's span, and only those.
+    const top = topOf(svg);
+    expect(top).toContain(`data-span="${at}" data-arch-id="bedroom" data-arch-kind="room" `);
+    expect(top.split(" data-span=").length - 1).toBe(top.split(` data-span="${at}"`).length - 1);
+    expect(top.split(` data-span="${at}"`).length).toBe(drawing(variant).split(` data-span="${at}"`).length);
+    expect(svg).toContain(`{stroke:${brand("redline")};stroke-width:70}`);
   });
 
   it("lists the core's export formats, each in plain words", () => {
