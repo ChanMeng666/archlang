@@ -931,14 +931,16 @@ export function furnishStage(
    * `furniture` statement), so a second run judges each the same way and changes nothing.
    *
    * A round is begun only when what is left of {@link furnishCheckBound} pays a whole judgement
-   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. A run that
-   * cannot pay ends with rooms judged on an older plan, and `finish`'s self-check then returns the
-   * source untouched, as it did before the rounds existed.
+   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. The bound's
+   * leading 1 is the plan's own measure at the start, which `checks` does not count, so the rounds
+   * share the other `rooms × MAX_CHECKS_PER_ROOM`. A run that cannot pay ends with rooms judged on an
+   * older plan, and `finish`'s self-check then returns the source untouched, as it did before the
+   * rounds existed.
    */
-  const bound = furnishCheckBound(rooms);
+  const paid = furnishCheckBound(rooms) - 1;
   for (
     let stale = turns;
-    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= bound;
+    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= paid;
     stale = turns.filter((t) => !t.furnished && t.on < accepted)
   ) {
     for (const t of stale) {
