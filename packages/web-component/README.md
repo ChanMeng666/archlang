@@ -6,7 +6,7 @@ the browser and draws it. The compiler is
 this package adds the element and nothing else.
 
 <p align="center">
-  <img src="https://archlang.uk/feature-pictures/web-page.svg" alt="The drawing those lines put on the page: a bedroom with its furniture." width="600">
+  <img src="https://archlang.uk/feature-pictures/web-page.svg" alt="A bedroom with its furniture." width="600">
 </p>
 
 ```html

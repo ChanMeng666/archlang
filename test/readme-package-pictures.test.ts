@@ -38,7 +38,7 @@ const READMES = [
 /**
  * `@chanmeng666/archlang-font-cjk` has no picture on purpose: an SVG shows CJK labels in the reader's
  * own font, so a truthful picture needs a PNG or PDF export drawn with and without the package's font
- * (a follow-up card). When a picture is added, delete this constant and the test that reads it.
+ * (follow-up card RM9.261: the same plan exported to PNG with and without the font). When a picture is added, delete this constant and the test that reads it.
  */
 const NO_PICTURE_YET = { file: "packages/font-cjk/README.md" };
 
@@ -49,13 +49,30 @@ interface Img {
   src: string;
   alt: string;
   width: string;
+  /** An unterminated tag. */
+  bad: boolean;
 }
 
-/** Every `<img …>` and `![alt](src)` in `text`, in order, found by scanning (no tag-matching regex). */
+/** Where an `<img` tag starts at or after `from` (followed by any whitespace), or -1. */
+function nextImg(text: string, from: number): number {
+  for (let i = text.indexOf("<img", from); i >= 0; i = text.indexOf("<img", i + 1)) {
+    if (/\s/.test(text.charAt(i + 4))) return i;
+  }
+  return -1;
+}
+
+/**
+ * Every `<img …>` and `![alt](src)` in `text`, in order, found by scanning (no tag-matching regex).
+ * An unterminated one is returned as `bad` and ends the scan of its kind.
+ */
 function images(text: string): Img[] {
   const out: Img[] = [];
-  for (let i = text.indexOf("<img "); i >= 0; i = text.indexOf("<img ", i)) {
+  for (let i = nextImg(text, 0); i >= 0; ) {
     const end = text.indexOf(">", i);
+    if (end < 0) {
+      out.push({ at: i, src: "", alt: "", width: "", bad: true });
+      break;
+    }
     const tag = text.slice(i, end);
     const attr = (name: string): string => {
       const k = tag.indexOf(` ${name}="`);
@@ -63,14 +80,18 @@ function images(text: string): Img[] {
       const from = k + name.length + 3;
       return tag.slice(from, tag.indexOf('"', from));
     };
-    out.push({ at: i, src: attr("src"), alt: attr("alt"), width: attr("width") });
-    i = end;
+    out.push({ at: i, src: attr("src"), alt: attr("alt"), width: attr("width"), bad: false });
+    i = nextImg(text, end);
   }
-  for (let i = text.indexOf("!["); i >= 0; i = text.indexOf("![", i)) {
+  for (let i = text.indexOf("!["); i >= 0; ) {
     const mid = text.indexOf("](", i);
-    const end = text.indexOf(")", mid);
-    out.push({ at: i, src: text.slice(mid + 2, end), alt: text.slice(i + 2, mid), width: "" });
-    i = end;
+    const end = mid < 0 ? -1 : text.indexOf(")", mid);
+    if (end < 0) {
+      out.push({ at: i, src: "", alt: "", width: "", bad: true });
+      break;
+    }
+    out.push({ at: i, src: text.slice(mid + 2, end), alt: text.slice(i + 2, mid), width: "", bad: false });
+    i = text.indexOf("![", end);
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -127,6 +148,9 @@ describe.each(READMES)("$file has a first-screen picture", ({ file, tile, pictur
   const fence = firstFence(text);
   const before = all.filter((p) => p.at < fence);
 
+  it("has no unterminated image", () => {
+    expect(all.filter((p) => p.bad).length, `${file}: an image tag or link is not closed`).toBe(0);
+  });
   it(`shows ${pictures} picture(s) before the first code block`, () => {
     expect(before.length, `${file}: pictures before the first code block`).toBe(pictures);
   });
@@ -136,11 +160,21 @@ describe.each(READMES)("$file has a first-screen picture", ({ file, tile, pictur
   it("shows the tile's own pictures, with the tile's alt text", () => {
     const card = cards.find((c) => c.key === tile);
     expect(card, `${file}: no /features tile ${tile}`).toBeTruthy();
-    // The 3D tile's second picture is checked on its own below (a poster under /3d/).
+    // The two 3D pictures read on their own (a plan and a poster), so their alts are the tile's.
+    // The other tiles' alts open with a clause about text the reader has not reached yet ("The drawing
+    // those lines put on the page: a bedroom…"), so the README keeps what follows the colon.
     for (const [i, p] of before.entries()) {
       const own = card!.pictures[i];
       expect(p.src, `${file}: picture ${i + 1} is not the tile's`).toBe(`${SITE}${own?.src}`);
-      expect(p.alt, `${file}: picture ${i + 1}'s alt differs from the tile's`).toBe(own?.alt);
+      if (tile === "3d-preview") {
+        expect(p.alt, `${file}: picture ${i + 1}'s alt differs from the tile's`).toBe(own?.alt);
+      } else {
+        const at = own?.alt.indexOf(": ") ?? -1;
+        expect(at, `${file}: the tile's alt has no ": " to cut at (${own?.alt})`).toBeGreaterThan(0);
+        const rest = own!.alt.slice(at + 2);
+        const want = rest.charAt(0).toUpperCase() + rest.slice(1);
+        expect(p.alt, `${file}: picture ${i + 1}'s alt is not the tile's text after ": "`).toBe(want);
+      }
     }
   });
   it("gives each picture alt text and a width", () => {
@@ -197,7 +231,7 @@ describe("the font package's exception", () => {
     const text = read(NO_PICTURE_YET.file);
     expect(
       images(text),
-      `${NO_PICTURE_YET.file} now has a picture: delete NO_PICTURE_YET in test/readme-package-pictures.test.ts and guard it like the others`,
+      `${NO_PICTURE_YET.file} now has a picture: delete NO_PICTURE_YET (card RM9.261) in test/readme-package-pictures.test.ts and guard it like the others`,
     ).toEqual([]);
   });
 });

@@ -9,7 +9,7 @@ and other unified pipelines.
 > uses it. It is not on npm until the owner decides to publish it.
 
 <p align="center">
-  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="The drawing that takes the place of that text: a small house with a living room and a guest room." width="600">
+  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="A small house with a living room and a guest room." width="600">
 </p>
 
 The picture is what the plugin draws in place of this fenced block:
