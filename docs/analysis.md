@@ -1744,9 +1744,11 @@ archlang lint plan.arch --profile accessibility-advisory
 archlang lint plan.arch --profile cn-residential-advisory  # room sizes and passage widths as advice
 ```
 
-The flagship studio is **clean under the default profile**, but the stricter profile
-surfaces advisory notes — its 800 mm internal doors and ~4–5 m² hall and bath fall
-under the accessibility thresholds:
+Under the default profile the flagship studio reports one drafting warning,
+`W_SCALE_WITHOUT_PAPER` (it declares `scale 1:50` with no `paper`;
+[find and repair a disconnected room](repair-a-room.md) adds the paper). The stricter profile
+surfaces advisory notes as well — its 800 mm internal doors and ~4–5 m² hall and bath fall
+under the accessibility thresholds (two of its seven warnings):
 
 ```json
 {
