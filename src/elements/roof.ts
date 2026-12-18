@@ -79,7 +79,7 @@ import { effectiveVertices, polygonSelfIntersects, polygonSignedArea2 } from "..
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
-import { deriveEdgeFaces } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces } from "./roof-edges.js";
 
 /**
  * The CAD layer a roof projection lands on.
@@ -789,8 +789,9 @@ export const roof: ElementDef = {
       id,
       ring: el.ring.map((p) => t.point(p)),
       ...(el._follows !== undefined ? { _follows: t.nsId(el._follows) } : {}),
-      // The ring keeps its written order, so each `edges` word stays with its edge; the hips ride through.
-      ...(el.hips ? { hips: el.hips.map(([a, b]) => [t.point(a), t.point(b)] as [Point, Point]) } : {}),
+      // The ring keeps its written order, so each `edges` word stays with its edge; the hips ride through
+      // and are put back in their canonical order (a turn or a mirror reorders their ends).
+      ...(el.hips ? { hips: canonicalHips(el.hips.map(([a, b]) => [t.point(a), t.point(b)] as [Point, Point])) } : {}),
       // Heights are invariant; every plan point rides through the frame. A turn moves the ring's
       // start and a mirror reverses its winding, so the ring is put back in its order (least x and y
       // first, then clockwise on the page), each corner taking its height with it.

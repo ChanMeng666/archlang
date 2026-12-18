@@ -16,8 +16,9 @@
  * One row moved, and on purpose: `inline:malformed-polygon-roof` (`roof polygon … foo`). Its parse error's
  * `expected` list (card AF4: what the grammar would have read there) now names `edges`, because after a
  * `polygon` ring that word is legal. The swap-back below takes it out of every `expected` list and gets
- * `0c5ac5961`'s digest back, so nothing else moved. `examples/parametric.arch` is unchanged here: the
- * spec cut C6a is the maintainers' PR.
+ * `0c5ac5961`'s digest back, so nothing else moved. The spec cuts C3 and C6a are already on `main`
+ * (`f64878815`, before `0c5ac5961`), so `examples/parametric.arch` is the same on both sides; this PR's
+ * spec text, the `edges` words on the roof line, is prose that no plan reads.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */

@@ -27,7 +27,8 @@
  *
  * The admission checks are signs of cross products of the input points: exact for whole-mm points
  * inside `MODEL_RANGE_MM`. The faces are clipped in doubles and their vertices read back through
- * `atDblDig`, so a rectangle's ridge lands on its exact midline. A face that comes apart in pieces (or
+ * `atDblDig`, so a rectangle's ridge lands on its exact midline. The hips come out in a canonical order
+ * ({@link canonicalHips}), whatever point the outline was written from and whichever way round. A face that comes apart in pieces (or
  * touches itself) is refused rather than drawn.
  *
  * Step meter: `ceil(E · (E − 1) · n / RING_READS_PER_STEP)` (`E` eaves, `n` points, at least one step)
@@ -61,8 +62,10 @@ export interface EdgeFace {
 export type EdgeFacesResult = { faces: EdgeFace[]; hips: [Point, Point][] } | { refused: string };
 
 interface Plane {
-  /** The outline edges on this line, ascending. */
+  /** The outline edges on this line, ascending, as written. */
   edges: number[];
+  /** Its first edge in the canonical ring. */
+  c: number;
   a: Point;
   dx: number;
   dy: number;
@@ -135,24 +138,41 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
       };
     }
   }
+  // The faces are clipped on the outline put in one order, whatever order it was written in: its least
+  // point (least x, then least y) first, counter-clockwise in the shoelace's sense. The same roof written
+  // from another point or the other way round then runs the same float operations and gives the same
+  // doubles; each canonical edge maps back to the written edge it is (`orig`).
+  const start = ring.reduce((b, p, i) => (lexLess(p, ring[b]!) ? i : b), 0);
+  const cv = (c: number) => (sign > 0 ? (start + c) % n : (((start - c) % n) + n) % n);
+  const cring = ring.map((_, c) => at(cv(c)));
+  const orig = (c: number) => (sign > 0 ? cv(c) : (cv(c) - 1 + n) % n);
+  const cat = (i: number) => cring[((i % n) + n) % n]!;
+  const cdir = (i: number) => ({ dx: cat(i + 1).x - cat(i).x, dy: cat(i + 1).y - cat(i).y });
+  const cD = (i: number, p: Point) => {
+    const { dx, dy } = cdir(i);
+    const a = cat(i);
+    return dx * (p.y - a.y) - dy * (p.x - a.x);
+  };
   // Eaves on one line rise as one plane.
   const planes: Plane[] = [];
-  for (const e of eaves) {
-    const same = planes.find((q) => D(q.edges[0]!, at(e)) === 0 && D(q.edges[0]!, at(e + 1)) === 0);
+  for (let c = 0; c < n; c++) {
+    if (words[orig(c)] !== "eave") continue;
+    const same = planes.find((q) => cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0);
     if (same) {
-      same.edges.push(e);
+      same.edges.push(orig(c));
       continue;
     }
-    const { dx, dy } = dirOf(e);
-    planes.push({ edges: [e], a: at(e), dx, dy, len: Math.hypot(dx, dy) });
+    const { dx, dy } = cdir(c);
+    planes.push({ edges: [orig(c)], c, a: cat(c), dx, dy, len: Math.hypot(dx, dy) });
   }
-  const dist = (q: Plane, p: Point) => (sign * (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x))) / q.len;
+  for (const q of planes) q.edges.sort((a, b) => a - b);
+  const dist = (q: Plane, p: Point) => (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x)) / q.len;
   const faces: EdgeFace[] = [];
   const hips: [Point, Point][] = [];
   const shared: { k: number; j: number; seg: [Point, Point] }[] = [];
   for (let k = 0; k < planes.length; k++) {
     const pk = planes[k]!;
-    let poly: LV[] = ring.map((p, i) => ({ p: { ...p }, lab: i }));
+    let poly: LV[] = cring.map((p, i) => ({ p: { ...p }, lab: i }));
     for (let j = 0; j < planes.length && poly.length > 0; j++) {
       if (j === k) continue;
       const pj = planes[j]!;
@@ -215,22 +235,37 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
     });
   }
   for (const { k, j, seg } of shared) {
-    hips.push([{ ...seg[0] }, { ...seg[1] }]);
+    hips.push(sorted(seg[0], seg[1]));
     const [pk, pj] = [planes[k]!, planes[j]!];
     if (pk.dx * pj.dy - pk.dy * pj.dx === 0) {
       faces[k]!.ridge = sorted(seg[0], seg[1]);
       faces[j]!.ridge = sorted(seg[0], seg[1]);
     }
   }
-  return { faces, hips };
+  // The faces in written order of their first eave, as the outline names them.
+  faces.sort((a, b) => a.edge - b.edge);
+  return { faces, hips: canonicalHips(hips) };
+}
+
+/**
+ * `hips` in the one order the outline fixes, not the order it was written in: each segment from its
+ * lesser end (least x, then least y) to its greater, the list by first end, then by second. The same
+ * roof written from another point or in the other winding gives the same list, and so the same plan.
+ */
+export function canonicalHips(hips: readonly (readonly [Point, Point])[]): [Point, Point][] {
+  const cmp = (p: Point, q: Point) => p.x - q.x || p.y - q.y;
+  return hips.map(([a, b]) => sorted(a, b)).sort((u, v) => cmp(u[0], v[0]) || cmp(u[1], v[1]));
 }
 
 /**
  * The clipped ring with the vertices it folds back on dropped: a vertex whose two edges leave it the
  * same way (one collinear with, and pointing back along, the other) has no area of its own — a
  * zero-area spike a clip against a notched outline can leave running out along a clip line and back.
- * Dropping it is exact: the vertex lies between its neighbours on the ring's own closure, so the
- * remaining edges join end to end and the ring keeps its area and its winding.
+ * Collinear is read with the tolerance {@link simple} reads it with ({@link folds}): a clip parameter
+ * that is no power-of-two fraction leaves the tip a rounding off its line, and an exact test would keep
+ * it for {@link simple} to read as two pieces. The tip lies (to that rounding) between its neighbours
+ * on the ring's own closure, so the remaining edges join end to end and the ring keeps its area and
+ * its winding.
  */
 function dropFolds(ring: LV[]): LV[] {
   let out = ring.slice();
@@ -244,8 +279,9 @@ function dropFolds(ring: LV[]): LV[] {
       const uy = cur.p.y - prev.p.y;
       const vx = next.p.x - cur.p.x;
       const vy = next.p.y - cur.p.y;
-      // Exact in the doubles the clip leaves: a spike tip is one direction reversed.
-      if (ux * vy - uy * vx === 0 && ux * vx + uy * vy < 0) {
+      // A spike tip is one direction reversed, read with simple()'s tolerance: a clip parameter that is
+      // no power-of-two fraction leaves the two edges a rounding off collinear.
+      if (folds(ux, uy, vx, vy, -1)) {
         out = out.filter((_, k) => k !== i);
         changed = true;
         break;
@@ -253,6 +289,19 @@ function dropFolds(ring: LV[]): LV[] {
     }
   }
   return out;
+}
+
+/** Relative tolerance on `|u × v| / (|u| |v|)` below which two edges are collinear. */
+const COLLINEAR_SIN = 1e-12;
+
+/**
+ * Whether `u` and `v` lie on one line within {@link COLLINEAR_SIN} and point the same way (`way` 1) or
+ * opposite ways (`way` −1). One test for {@link dropFolds} and {@link simple}, so the two agree.
+ */
+function folds(ux: number, uy: number, vx: number, vy: number, way: 1 | -1): boolean {
+  const lu = Math.hypot(ux, uy);
+  const lv = Math.hypot(vx, vy);
+  return Math.abs(ux * vy - uy * vx) <= COLLINEAR_SIN * lu * lv && way * (ux * vx + uy * vy) > 0;
 }
 
 /**
@@ -316,9 +365,7 @@ function simple(r: readonly Point[]): boolean {
         const uy = p.y - o.y;
         const vx = q.x - o.x;
         const vy = q.y - o.y;
-        const lu = Math.hypot(ux, uy);
-        const lv = Math.hypot(vx, vy);
-        if (Math.abs(ux * vy - uy * vx) <= 1e-12 * lu * lv && ux * vx + uy * vy > 0) return false;
+        if (folds(ux, uy, vx, vy, 1)) return false;
         continue;
       }
       if (segmentsMeet(a1, a2, b1, b2)) return false;

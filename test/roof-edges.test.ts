@@ -25,6 +25,7 @@ import {
   type RRoofSurface,
 } from "../src/index.js";
 import { makeFrame, tp } from "../src/frame.js";
+import { canonicalHips } from "../src/elements/roof-edges.js";
 import type { Point } from "../src/ast.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { parse } from "../src/parser.js";
@@ -155,6 +156,66 @@ describe("2. a hip roof on 8000 × 5000", () => {
   });
 });
 
+describe("the hips are canonical: the same roof from any start point and either winding", () => {
+  const RECT: Point[] = [
+    { x: 0, y: 0 },
+    { x: 8000, y: 0 },
+    { x: 8000, y: 5000 },
+    { x: 0, y: 5000 },
+  ];
+  const VERANDA_PTS = [...VERANDA_RING.matchAll(/\((-?\d+), (-?\d+)\)/g)].map((m) => ({
+    x: Number(m[1]),
+    y: Number(m[2]),
+  }));
+  const VERANDA_WORDS = ["verge", "eave", "eave", "eave", "verge", "wall", "wall"];
+  /** The outline from point `k` on, reversed if asked; edge i keeps its word (reversed, edge i runs back along old edge n − 2 − i). */
+  const written = (pts: Point[], words: string[], k: number, reverse: boolean) => {
+    const n = pts.length;
+    const p = reverse ? [...pts].reverse() : pts;
+    const w = reverse ? p.map((_, i) => words[(2 * n - 2 - i) % n]!) : words;
+    const rot = <T>(a: T[]) => [...a.slice(k), ...a.slice(0, k)];
+    const ring = rot(p)
+      .map((q) => `(${q.x},${q.y})`)
+      .join(" ");
+    return plan(`  roof polygon ${ring} edges ${rot(w).join(" ")} pitch 30 eaves 2700`);
+  };
+  /** The A-ROOF hip lines in the order the plan draws them. */
+  const hipLines = (src: string) =>
+    compile(src)
+      .scene!.nodes.filter((n) => n.layerName === "A-ROOF" && n.prim.t === "line")
+      .map((n) => n.prim);
+
+  it.each([
+    ["the 8000 × 5000 hip roof", RECT, ["eave", "eave", "eave", "eave"]],
+    ["the veranda", VERANDA_PTS, VERANDA_WORDS],
+  ])("%s: the same hips in the same order, and the same hip lines drawn", (_what, pts, words) => {
+    const base = written(pts, words, 0, false);
+    const hips = roofsOf(base)[0]!.hips!;
+    expect(hips).toEqual(canonicalHips(hips));
+    for (const p of hips) expect(p[0].x < p[1].x || (p[0].x === p[1].x && p[0].y <= p[1].y)).toBe(true);
+    for (const reverse of [false, true]) {
+      for (let k = 0; k < pts.length; k++) {
+        const src = written(pts, words, k, reverse);
+        const why = `from point ${k}${reverse ? ", reversed" : ""}`;
+        expect(roofsOf(src)[0]!.hips, why).toEqual(hips);
+        expect(hipLines(src), why).toEqual(hipLines(base));
+      }
+    }
+  });
+
+  it("the hip roof written from (8000,0), either way round, gives the same SVG as from (0,0)", () => {
+    // The dashed outline lists its points as written, as every `roof polygon` does with or without
+    // `edges` (the byte-identity law holds it); everything else, the hip lines with it, is the same.
+    const svg = (src: string) => compile(src).svg!.replace(/<polygon points="[^"]*" fill="none"/, "<polygon");
+    for (const ring of ["(8000,0) (8000,5000) (0,5000) (0,0)", "(8000,0) (0,0) (0,5000) (8000,5000)"]) {
+      const src = plan(`  roof polygon ${ring} edges eave eave eave eave pitch 30 eaves 2700`);
+      expect(roofsOf(src)[0]!.hips, ring).toEqual(roofsOf(HIP)[0]!.hips);
+      expect(svg(src), ring).toBe(svg(HIP));
+      expect(svg(src)).toContain("<line");
+    }
+  });
+});
+
 describe("a notched outline: the clip's zero-area spike is no second piece", () => {
   // Each clip runs a face out along a clip line into the notch and straight back; that fold has no area
   // and was read as a split face (E_ROOF_EDGES) until dropFolds took it out.
@@ -177,6 +238,50 @@ describe("a notched outline: the clip's zero-area spike is no second piece", () 
     expect(s.length).toBe(eaves.length);
     const total = s.reduce((a, f) => a + polygonArea(f.ring), 0);
     expect(total / area).toBeCloseTo(1, 9);
+  });
+});
+
+describe("the fold test holds wherever the notch's corner lies, not only at power-of-two clip fractions", () => {
+  // The notch's far corner (x,1500) swept along the wall side: the clips cross the notch's sides at
+  // parameters like 1500 / 2300 (x = 5300) that are no power-of-two fractions, so a spike tip lands a
+  // rounding off its line. Between x = 3500 and 4000 the left eave's face (x < 4000 and x < 5000 − y)
+  // behind the notch reaches only y < 5000 − x ≤ 1500, the notch's depth: a real second piece (at
+  // 3500 the two touch in a point), still refused.
+  const xs = [...Array.from({ length: 48 }, (_, i) => 3100 + 100 * i), 3333, 4001, 4123, 5300, 5301, 6777, 7999];
+  it.each(xs)("notch corner at (%i,1500)", (x) => {
+    const line =
+      `roof polygon (0,0) (3000,0) (3000,1500) (${x},1500) (${x},0) (8000,0) (8000,5000) (0,5000) ` +
+      "edges wall wall wall wall wall eave eave eave pitch 30 eaves 2700";
+    const src = plan(`  ${line}`);
+    if (x >= 3500 && x <= 4000) {
+      expect(errors(src).map((d) => d.message)).toEqual([
+        'Roof "roof_1" splits the face of eave 7 into pieces: each face must come out as one piece',
+      ]);
+      return;
+    }
+    expect(errors(src)).toEqual([]);
+    const s = roofsOf(src)[0]!.surfaces!;
+    expect(s.length).toBe(3);
+    const area = 8000 * 5000 - (x - 3000) * 1500;
+    expect(s.reduce((a, f) => a + polygonArea(f.ring), 0) / area).toBeCloseTo(1, 9);
+  });
+
+  // A grid over the notch's corners and depth found these: an exact zero-cross-product fold test keeps
+  // the spike tip a rounding off its line, and the face was refused as two pieces. One piece each.
+  it.each([
+    [4070, 2333],
+    [4070, 3100],
+    [4381, 3100],
+  ])("a notch (3000..%i) × %i deep: one face per eave, tiling the outline", (x, dep) => {
+    const line =
+      `roof polygon (0,0) (3000,0) (3000,${dep}) (${x},${dep}) (${x},0) (8000,0) (8000,5000) (0,5000) ` +
+      "edges wall wall wall wall wall eave eave eave pitch 30 eaves 2700";
+    const src = plan(`  ${line}`);
+    expect(errors(src)).toEqual([]);
+    const s = roofsOf(src)[0]!.surfaces!;
+    expect(s.length).toBe(3);
+    const area = 8000 * 5000 - (x - 3000) * dep;
+    expect(s.reduce((a, f) => a + polygonArea(f.ring), 0) / area).toBeCloseTo(1, 9);
   });
 });
 
@@ -222,6 +327,11 @@ describe("4. E_ROOF_EDGES, at the `edges` clause", () => {
       "an eave running straight on into a wall",
       "roof polygon (0,0) (4000,0) (8000,0) (8000,5000) (0,5000) edges eave wall eave eave eave pitch 30",
       /runs eave 0 straight on into wall 1 at point 1/,
+    ],
+    [
+      "an outline that doubles back on itself",
+      "roof polygon (0,0) (8000,0) (8000,5000) (2000,5000) (4000,5000) (0,5000) edges eave eave eave eave eave eave pitch 30",
+      /doubles back on itself at point 3/,
     ],
     [
       "an edge of no length",
@@ -344,7 +454,8 @@ describe("5. the frame carries the faces, the words and the hips", () => {
         const [gp] = placed("(1300, -700)", extra);
         const why = `rotate ${rotate} mirror ${mirror}`;
         expect(gp!.surfaces, why).toEqual(p0!.surfaces!.map((s) => carry(f, s)));
-        expect(gp!.hips, why).toEqual(p0!.hips!.map(([a, b]) => [tp(f, a), tp(f, b)]));
+        // The hips ride through and are put back in their canonical order.
+        expect(gp!.hips, why).toEqual(canonicalHips(p0!.hips!.map(([a, b]) => [tp(f, a), tp(f, b)])));
         // The ring keeps its written order through the frame, so edge i keeps its word.
         expect(gp!.ring, why).toEqual(p0!.ring.map((p) => tp(f, p)));
         expect(gp!.edges, why).toEqual(p0!.edges);

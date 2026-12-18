@@ -120,7 +120,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ROOF_CURVED: "State the outline explicitly with `roof polygon …`, or follow a straight-edged wall ring instead.",
   E_ROOF_EDGES: "Give one word per point and at least one `eave`; keep every corner between two eaves convex and every point of the outline on or inside each eave's line (valleys are a later card); or drop `edges` and keep the outline.",
   E_ROOF_OVERHANG: "Give a positive projection in mm, e.g. `roof overhang 600`.",
-  E_ROOF_PITCH: "Give a pitch between 0 and 90 degrees, or declare planes only on a rectangular outline (for an irregular plan, drop the planes and keep the outline).",
+  E_ROOF_PITCH: "Give a pitch between 0 and 90 degrees. Keep `ridge` or `rise` for an axis-aligned rectangle; for an irregular outline, write `roof polygon (x,y)… edges eave|verge|wall… pitch <deg>`, one word per point.",
   E_ROOF_PLACEMENT: "Move the `roof` line out to the plan body (or into the `level` block it belongs to).",
   E_ROOF_POLY_DEGENERATE: "Give at least three vertices that actually turn a corner.",
   E_ROOF_SELF_INTERSECT: "Reorder the vertices, or reduce the overhang — or state the outline explicitly with `roof polygon …`.",
