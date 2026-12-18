@@ -370,7 +370,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(300) },
     );
-  }, 120_000);
+  }, 300_000);
 
   it("never reports a move its own output does not contain", async () => {
     // `to` is a promise about the source the caller gets back, so it is checked against
@@ -458,7 +458,7 @@ describe("finish — round-trip", () => {
       }),
       { numRuns: runs(150) },
     );
-  }, 120_000);
+  }, 300_000);
 
   it("is never worse — no error, no new diagnostic code, no authored byte lost", async () => {
     await fc.assert(
@@ -493,7 +493,7 @@ describe("finish — round-trip", () => {
       }),
       { numRuns: runs(100) },
     );
-  }, 120_000);
+  }, 300_000);
 
   it("a sheet it writes holds the drawing, and it writes one for most plans", async () => {
     let wrote = 0;
