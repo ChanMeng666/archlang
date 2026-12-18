@@ -39,7 +39,6 @@ is to be started until its question is answered; the entry named holds the evide
 |---|---|
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
-| D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
 | SR.45 | Export `evaluateIn` from the public surface, so a third-party element reading `ctx.evaluate` can apply the wrapper rule? It changes the public surface (ADR 0018). |
 | FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
@@ -386,6 +385,8 @@ after 1.70.0.
 
 ### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
 
+RM-D299 keeps these joins out of FS.1. Reopen with a measured corner, its intended outline and the effect on area.
+
 The [external join experiment](https://github.com/LB-Mike/archlang/commit/f8b6be8a0ab5c28861a6de628eac3e3cee2bd6ed)
 changed the SVGs of classroom-block, hillside-villa, materials, remodel and townhouse.
 Use these cases to distinguish T clipping from free ends, angled corners and ownership of
@@ -428,6 +429,8 @@ P3-7. Things that are already in the language (stairs, levels, imperial input) a
 
 ### UF.1 · Storeys of a multi-level plan do not line up when switching levels — `todo`
 
+Use RM9.214 for the paired view and coordinate checks.
+
 **Observed** (speps): in Riverside House, switching L1 and L2 shifts the plan, so the two floors cannot
 be compared by flicking between them. **Checked** on `main` with `arch compile
 examples/showcase/riverside-house.arch`: both pages are A3 at the same scale, but L1's viewBox starts
@@ -440,6 +443,8 @@ playground's level switcher keep the view across the switch.
 Sources: https://news.ycombinator.com/item?id=50748973
 
 ### UF.2 · A caret in the source should highlight what that statement drew — `todo`
+
+RM9.64 owns the change, including stale previews and ambiguous matches.
 
 **Observed** (three readers): placing the cursor on a statement, for example a `furniture sofa …` line,
 should highlight that piece in the preview. **Checked:** the reverse exists: a click on the drawing
@@ -454,6 +459,8 @@ https://news.ycombinator.com/item?id=50747091
 
 ### UF.3 · 3D preview: doors and windows reported as flat voids — `todo`
 
+Run RM9.225 before changing any mesh or material.
+
 **Observed** (Hasz): "windows/doors show as flat void floating in space". **Not reproduced from
 source:** `archlang3d build` of Riverside House on `main` writes door leaves, linings and casings, and
 window frames, glass (translucent, alpha 0.4), reveals, sills and boards (`packages/archlang-3d/src/mesh/`,
@@ -465,6 +472,8 @@ Sources: https://news.ycombinator.com/item?id=50747091
 
 ### UF.4 · The preview pans without bounds; a reader asks for pages — `todo`
 
+RM9.214 covers returning to the sheet. Reconsider hard pan limits only if a reader still gets lost.
+
 **Observed** (exabrial): the drawing area scrolls without limit in every direction; "Normal books have
 pages." **Checked:** `playground/src/pan-zoom.ts` clamps the zoom (0.01 to 40) but not the translation;
 there is a Fit button. The compiled SVG already is a page when the plan declares `paper`. **First
@@ -473,6 +482,8 @@ view that shows the sheet and steps between storeys. **Open:** what to do for a 
 Sources: https://news.ycombinator.com/item?id=50749674
 
 ### UF.5 · Write an as-built room by its tape-measured clear size — `todo`
+
+RM9.216 covers measured input without syntax. The language form stays with RM9.87.
 
 **Observed** (CyLith): recording an existing house is hard because rooms are measured on wall
 centrelines while a tape or laser measures face to face; sondr3 found the same alignment work painful in
@@ -490,45 +501,53 @@ and [Survex](https://survex.com/) adjusts survey loops), while [magicplan](https
 and [Leica DISTO Plan](https://shop.leica-geosystems.com/lat/measurement-tools/disto/leica-disto-plan-app) capture diagonals,
 so a docs recipe could start with face-to-face lengths, a diagonal, a shared datum and a repeat measurement, leaving automatic fitting out of scope.
 
-### UF.6 · A layout solver from a room programme — `decision`
+### UF.6 · A layout solver from a room programme — `parked`
+
+RM-D298 limits the experiment to AF37. Reconsider search only if that comparison leaves a reproducible unmet layout need.
 
 Two readers expected to list rooms, sizes and needs (a window or not, daily routes) and get a plan.
 ADR 0004 and ADR 0006 keep `compile()` free of search; a solver could only be an explicit source
-transform. Whether one is in scope at all is the owner's call.
+transform. The offline comparison measures the work left to the author.
 Sources: https://news.ycombinator.com/item?id=50748415, https://news.ycombinator.com/item?id=50747721
 
-### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `decision`
+### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `note`
+
+RM-D300 keeps specialist layers downstream. Check current listing requirements under RM-D288.
 
 Asked for by two readers, including stud framing at US spacings and penetrations planning. The language
 draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** electrical, plumbing and HVAC
 stay out of the core, drawn by packages outside it through the public extension surface; a community
 package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
 not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148).
-The [Community packages](../docs-site/extend.md#community-packages) list opens with `archlang-mep` from #1263 (RM-D179).
+The community list includes `archlang-mep` from #1263 (RM-D179).
 **Structural framing ruled (RM-D245, #1608):** rafters, ridge beams, trimmers and their lints stay out of the core and out of `packages/archlang-3d`; like MEP, a community package may build them on the public surface and be linked once it is on npm, under the same marking.
 **Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 
-### UF.8 · Region- or parcel-specific rule checking — `decision`
+### UF.8 · Region- or parcel-specific rule checking — `parked`
+
+RM-D299 limits this to advisory RM9.9. Revisit an extension with a named reader, a licensed rule source and a counterexample.
 
 Readers asked for checks against a code or a parcel's rules. Today's regional lint profiles
 (`us-`, `uk-`, `cn-residential-advisory`) are advisory reference profiles, not a compliance review
-(ADR 0005); a parcel-level reading would extend that only as advice. The owner decides whether to go
-further than the advisory site envelope already carded.
+(ADR 0005); a parcel-level reading would extend that only as advice. The advisory site envelope is the current scope.
 Sources: https://news.ycombinator.com/item?id=50749302, https://news.ycombinator.com/item?id=50747091,
 https://news.ycombinator.com/item?id=50754154
 
-### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `decision`
+### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `parked`
+
+RM-D300 leaves this to external readers. Consider a missing fact only after an exporter demonstrates the loss on a small input.
 
 One reader asked for a Doom map as a compile output; another for battlemaps with world state (chests).
-A new output format for games is outside today's plan, DXF and PDF outputs; whether to take it on, in
-core or downstream like archlang-3d, is the owner's call.
+A new output format for games is outside today's plan, DXF and PDF outputs; external readers can test conversion against the existing facts.
 Sources: https://news.ycombinator.com/item?id=50751294, https://news.ycombinator.com/item?id=50751336
 
-### UF.10 · Drag-and-drop furniture editing on the 2D plan — `decision`
+### UF.10 · Drag-and-drop furniture editing on the 2D plan — `parked`
+
+RM-D298 requires a blocked task and a reversible source edit in AF13, AF35 and AF48 before a drag interaction.
 
 One reader would add drag-and-drop pieces to the plan. The source is the plan, so a drag would have to
-write the source back; whether the playground edits by direct manipulation at all is the owner's call.
+write the source back; a drag must preserve the exact source outside the chosen edit.
 Sources: https://news.ycombinator.com/item?id=50749323
 
 ### UF.11 · Use cases named by readers — `note`
@@ -550,7 +569,9 @@ https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item
 
 - UF.12 · Readers asked for stairs, several floors and imperial input, which exist — done by #1367 → archived (lab)
 
-### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `decision`
+### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `parked`
+
+Follow RM-D196 and RM9.8a then RM9.8b. Keep existing metric rounding while the ADR and implementation gates remain open.
 
 **Observed** (2026-12-07, drawing a feet-and-inches demo for the Show HN replies): a two-storey plan
 with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARED_WALL` on the
@@ -577,12 +598,14 @@ naming it would take a new lint rule. (2) Two rooms 1 mm apart from the rounding
 against `13ft`) give `E_WALL_BETWEEN_NOT_ADJACENT` with no word of it. (3) A drift past 5 mm goes
 unnamed: twenty `1in` against `20in` are 8 mm apart; nor is the bound told that one literal was
 multiplied (`n * H`). (4) `arch fmt` and Plan JSON write millimetres, so a plan passed through either
-loses the hint (accepted; reference § Imperial input). **Waits on the owner:** changing the
+loses the hint (accepted; reference § Imperial input). **Compatibility boundary.** Changing the
 semantics (keep exact values until resolve, round once) moves every imperial plan's bytes and the
-documented rule, so it needs an owner ADR; it is an open question under RM9.8.
+documented rule, so it needs an owner ADR; the design choice is recorded in RM-D196.
 Sources: https://github.com/ChanMeng666/archlang/issues/1273
 
 ### UF.14 · Bind a floor plan to Home Assistant entities — `todo`
+
+RM9.219 owns the local example and the two-instance isolation check.
 
 A reader drew dashboard buttons by hand for different lighting states. The ha-floorplan card looks up SVG
 `id` values. ArchLang's `annotate` option repeats a logical `data-arch-id` across several SVG primitives.
@@ -590,7 +613,9 @@ Write a docs example that exports an annotated plan through the library, gives o
 unique SVG ID, and maps a light to that ID in YAML. Show the target change when the light turns on.
 [Reader's dashboard](https://news.ycombinator.com/item?id=50751369) · [ha-floorplan lookup](https://github.com/ExperienceLovelace/ha-floorplan/blob/56b969418215e99081650534194990d061cdf35a/src/components/floorplan/floorplan-element.ts#L1322-L1400)
 
-### UF.15 · Turn plan quantities into a build list — `decision`
+### UF.15 · Turn plan quantities into a build list — `note`
+
+RM9.217 reconciles measured quantities. RM-D300 leaves pricing, stock and assembly to a recipient who has those inputs.
 
 A reader asked for a list down to each piece of wood and nail, with assembly instructions.
 `archlang takeoff` already reports wall lengths, room perimeters, floor areas and opening counts.
@@ -611,21 +636,24 @@ and bitmap textures. A downstream viewer can supply its own furniture.
 
 ### CP.2 · Teach one plan through saved edits and checker output — `todo`
 
+RM9.211 uses a missing bedroom door and its restoration.
+
 **Observed.** PlanDL's tutorial follows one house through seven saved stages. The shell raises entrance
 and window warnings. The furnished house checks clean. **Checked.** ArchLang's guide introduces a
 working room. Its editing and diagnostic examples live on separate pages. **First idea.** Follow one
 small plan through three saved edits. Generate the diff, drawing and lint output from each file, and
-check the expected warning codes so the lesson tracks the compiler. **Open.** Which warning should
-one edit introduce and the next resolve?
+check the expected warning codes so the lesson tracks the compiler. Use the same diagnostic code in the lesson and in the check.
 [PlanDL tutorial](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/examples/step-by-step.md#L26-L70)
 
-### CP.3 · Check a measurement recorded beside the source for drift — `decision`
+### CP.3 · Check a measurement recorded beside the source for drift — `parked`
+
+Use RM9.216 and AF36 to compare against a separate measurement first. Reopen if reviewers still miss drift in the same edit (RM-D299).
 
 **Observed.** Changing a recorded room area from 30.81 to 1 m² made PlanDL report `INFER_MISMATCH`.
 The geometry still measured 30.81 m². **Checked.** ArchLang already measures rooms with `describe`,
 checks declared invariants with `keep` and compares edits with `impact`. **First idea.** Try an opt-in
 comment on one named room's net area and a read-only check that prints the recorded and measured values.
-**Open.** On a real edit, is the comment easier to review than a small `describe` diff?
+Compare review effort against a small `describe` diff before considering another form.
 [PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
 
 - CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
@@ -670,14 +698,7 @@ not mention, and decide whether a contradiction between stated numbers may ever 
 
 ## Found in issues (2026-12-10)
 
-### FB.1 · Floor boards in real millimetres (#1323) — `todo`
-
-A contributor needs board joints to line up through an 1800 mm opening. RM-D180 accepts a room
-finish with board width, stock length, joint width, direction and an origin on a board centreline.
-Matching specs and origins carry the longitudinal seams across rooms. SVG, PNG and DXF show the
-measured spacing. Native PDF uses a flat tint and the 3D preview uses timber. End joints and
-staggering are deferred. RM9.68 in the [roadmap cards](plans/product-roadmap/cards.md) sets the
-acceptance tests for a contributor PR. [Floor-board request](https://github.com/ChanMeng666/archlang/issues/1323)
+- FB.1 · Floor boards in real millimetres (#1323) — done by #1381 → archived (lab)
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
@@ -713,7 +734,9 @@ Found by the #1020 review (pre-existing, same on main): a ring of rooms rotated 
 unassigned at 87 % cover where 3.64 m² is true, and at 17 m / 73.3 m offsets the measurement gives no
 answer, so the face is skipped and coverage still says `ran`.
 
-### FW5b · A plan that does not parse cannot be contributed — `decision`
+### FW5b · A plan that does not parse cannot be contributed — `parked`
+
+Keep the storage refusal. RM9.212 provides local recovery. Any new collection needs separate owner approval.
 
 #1021 builds "Send this plan to improve ArchLang" on short links (ruling RM-D87), and `POST /api/share`
 refuses `E_PARSE` / `E_STEP_LIMIT` plans, so the most common failure cannot be sent; the offer is
@@ -1076,7 +1099,7 @@ the same kind without also fetching Plan JSON. Small, additive, same key name.
 
 - 6.3 · Plan JSON reflection on dims, doors and vertical runs — done (doors, dims), vertical _tail/_mirror not projected → archived (lab)
 
-### 6.4 · Rectangle-algebra path consistency for `intent` (rejected for now (ADR 0020)) — `decision`
+### 6.4 · Rectangle-algebra path consistency for `intent` (rejected for now (ADR 0020)) — `parked`
 
 Considered and set aside while writing ADR 0020: routing the `intent` channel's
 adjacency/reachability assertions through a general interval/rectangle constraint solver
@@ -1085,7 +1108,7 @@ a solver can satisfy a rubric with a *different* room assignment than the judge 
 moving eval scores for reasons unrelated to plan quality. Revisit only against a concrete
 rubric failure, not as a generalisation exercise.
 
-### 6.5 · Exact projective predicates (orient2d / homogeneous intersection) (rejected for now (ADR 0020)) — `decision`
+### 6.5 · Exact projective predicates (orient2d / homogeneous intersection) (rejected for now (ADR 0020)) — `parked`
 
 Measured bounds with today's plain double arithmetic: `orient2d` stays exact to `2²⁵` mm;
 homogeneous line intersection is exact only to about 104 m (`2^(50/3)` mm ≈ 104,000 mm). Both cover every plan size the
@@ -1098,7 +1121,7 @@ the candidate modelling range in M.1.
 
 - 6.6 · A trig/hypot cross-engine audit — measured: no divergence; replacement not motivated → archived (lab)
 
-### 6.7 · `while` and reassignment removal at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `decision`
+### 6.7 · `while` and reassignment removal at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `parked`
 
 _In the 2.0 bucket: in no schedule, done with V.5, V.6 and PS0.16's escalation at 2.0._
 
@@ -1347,7 +1370,9 @@ Recorded with reasons in ADR 0022; none was built this round.
 - Interval-graph layering for `W_DIM_OVERLAP`, regular-path queries on the access graph, bare
   component extraction (MDL), a dataset entropy report: possible, no failure evidence yet.
 
-### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it (needs an owner-approved `SYNONYMS_VERSION` bump) — `decision`
+### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it — `todo`
+
+RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
 `CONCEPTS` (`src/intent-concepts.ts`) has `dining` but no `dining-room`, so `dining-room` is an
 UNKNOWN concept and takes the literal fallback in `roomsMatchingConcept`: it matches the label
@@ -1355,10 +1380,12 @@ UNKNOWN concept and takes the literal fallback in `roomsMatchingConcept`: it mat
 `{"roomsInclude":[{"concept":"dining-room"}]}`, `arch score <plan> --brief <intent> --json`
 gives `satisfied: 0` and `E_INTENT_ROOM_MISSING`; the same plan against `dining` satisfies. The
 fix is a table change (a `dining-room` key or alias), which bumps `SYNONYMS_VERSION`; the
-version is pinned by a test and the eval scores through the same table, so the bump is the
-owner's call.
+version is pinned by a test and the eval scores through the same table, so RM-D136 covers only the
+paired change.
 
-### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half; needs an owner-approved `SYNONYMS_VERSION` bump) — `decision`
+### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half) — `todo`
+
+RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
 NR.16 (ruling RM-D68) asked for es/pt words in both the use classifier and `CONCEPTS`
 (`src/intent-concepts.ts`). #973 built the classifier half only: a room labelled "Dormitorio" or
@@ -1368,7 +1395,7 @@ kind or a `room_type`. Six concepts carry neither, `consulting-room`, `meeting-r
 so "Recepción", "Sala de reuniones", "Consultorio" or "Apartamento" never meets one; nor does a
 master-bedroom phrase ("Dormitorio principal", "Quarto principal") count by its label. Adding
 those words (and an accent fold to `synonymMatchesLabel`) changes the eval's table, so it bumps
-`SYNONYMS_VERSION`, which is the owner's call (as M.20). #973's first round carried such a table
+`SYNONYMS_VERSION`, as covered by RM-D136. #973's first round carried such a table
 change and its body lists the words; the false friends found there (a pt-PT "Quarto de banho
 principal" read as a master bedroom, "Suíte" as the commercial `suite`) need guarding first.
 
@@ -1433,7 +1460,9 @@ false at every one. No D4 sweep covers it (`glyphs-misc.test.ts` sweeps `plant` 
 `requiresWall: false` and no `directional`, the flag changes no orientation decision; drop it or
 make the square drawing D4-exact.
 
-### D.7 · The sheet draws two different hairlines (an owner decision) — `decision`
+### D.7 · The sheet draws two different hairlines — `parked`
+
+Keep both weights under RM-D299. Reopen with a reproducible misreading at print scale.
 
 A sheet-table hairline (`rule(…, hairline)`, `src/sheet-tables.ts`) is `extraThin`,
 `thin × 13/18`; the title block's row rules are drawn outside the Scene at `thin × 0.5`
@@ -2328,10 +2357,11 @@ This entry changes none of those files; step (a) is its own card.
 
 - VA.2 · A balcony's railing is not built in 3D — done by #1586 → archived (lab)
 
-### VA.3 · A room with no `uses` keeps the neutral floor (decision: read the label?) — `decision`
+### VA.3 · A room with no `uses` keeps the neutral floor (decision: read the label?) — `note`
 
-`floorFinish` reads `uses` only; the label is deliberately not read. Decide whether a label should
-ever pick a finish before building anything.
+RM-D299 keeps the neutral finish until the author declares a use.
+
+`floorFinish` reads `uses` only; the label is deliberately not read. A label alone does not establish the use of a room.
 
 - VA.4 · `--theme` on the CLI — done by #695 → archived (lab)
 - VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab); removed on owner request (showcase-redesign SR0, PR #1118)
@@ -2644,7 +2674,7 @@ tags and concepts are the language-neutral channel, never label words, with a li
 then the chosen form with a test per language. Decided (a) by RM-D68 (product-roadmap §6.31). #973
 built the use-classifier half (`test/vocabulary-es-pt.test.ts`), through which the concepts that
 carry a room kind or a `room_type` are met. The concept-table half is not built: it changes the
-eval's table, so it needs an owner-approved `SYNONYMS_VERSION` bump, and it is M.20a.
+eval's table, so it shares M.20’s `SYNONYMS_VERSION` bump under RM-D136 (M.20a).
 
 ## Review residue of the v3 stage-1/2 session (PRs #972–#993, 2026-11-19…20 UTC)
 
