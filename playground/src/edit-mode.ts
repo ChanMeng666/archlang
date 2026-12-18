@@ -26,6 +26,7 @@ import { worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
+import { mountSourceMark, type SourceMarkCtx } from "./source-mark.js";
 import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
@@ -56,6 +57,12 @@ export interface EditCtx {
   sharedSrc: string | null;
   /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
   builtIns: Readonly<Record<string, string>> | undefined;
+  /** The marked statement (card RM9.64, source-mark.ts): the drawing while it indexes the text. */
+  drawing: SourceMarkCtx["drawing"];
+  /** Told of the marked statement, which the drawing outlines. */
+  setMark: SourceMarkCtx["setMark"];
+  /** The statement a click on the drawing marked before the editor was here (view mode), if any. */
+  marked: string | undefined;
 }
 
 export interface EditMode {
@@ -68,8 +75,12 @@ export interface EditMode {
   replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
-  /** Move the caret to a byte offset and reveal it (click-to-source). */
+  /** Move the caret to a byte offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
+  /** A compile landed: mark the statement under the caret again (source-mark.ts `drawn`). */
+  drawn(): void;
+  /** A shape was clicked: mark its statement, centred (source-mark.ts `reveal`). */
+  reveal(span: string, focus: boolean): void;
   /**
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
    * `lintDiags` is `lint()` of it under the selected profile, run with the compile (in the worker,
@@ -189,6 +200,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   });
   const currentSource = () => view.state.doc.toString();
   firsts.holds(ctx.doc);
+  const mark = mountSourceMark(view, { drawing: ctx.drawing, setMark: ctx.setMark });
+  if (ctx.marked !== undefined) mark.reveal(ctx.marked, false);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -390,6 +403,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     setDoc,
     jumpToOffset,
+    drawn: () => mark.drawn(),
+    reveal: (span, focus) => mark.reveal(span, focus),
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
       renderDescribe(describeEl, facts, ok);

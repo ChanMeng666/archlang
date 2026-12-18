@@ -19,3 +19,11 @@
   overflow: auto;
   background: var(--src-surface);
 }
+
+/* The marked statement (card RM9.64, source-mark.ts): every line of it, a band and a strong left
+   edge a first visit cannot miss, over the active line's faint tint. The drawing outlines the
+   same statement's shapes in the same plum (panels.css `.pg-mark`). */
+#editor .cm-line.pg-mark-line {
+  background-color: color-mix(in srgb, var(--plum) 20%, transparent);
+  box-shadow: inset 4px 0 0 var(--plum-deep);
+}
