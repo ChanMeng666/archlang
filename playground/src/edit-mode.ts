@@ -134,7 +134,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
    *  keep the caret's line in view (the editor's visible bottom just moved). */
   function paintDrawer(source: string, diagnostics: Diagnostic[]) {
     const before = errorsEl.offsetHeight;
-    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source);
+    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, {
+      undo: lastClean !== undefined && lastClean !== source,
+    });
     // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
     // in the dialog the offer opens (contribute.ts, ruling RM-D87).
     if (lastDiagRows.length > 0)
@@ -151,6 +153,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   /** Diagnostics in panel display order — `data-i` on a row indexes into this. */
   let lastDiagRows: Diagnostic[] = [];
+  /**
+   * The last source that compiled without errors in this session (card RM9.232): what "Undo my
+   * last change" puts back. In memory only, never stored or sent; none until a compile is clean.
+   */
+  let lastClean: string | undefined;
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
   let lastLintRows: Diagnostic[] = [];
 
@@ -304,15 +311,63 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       return;
     }
 
+    // "Undo my last change" (card RM9.232): the last source without errors, put back through the
+    // editor's own change path (one undo step, so Ctrl+Z brings the broken text back), which
+    // saves the draft and updates the link as any edit does.
+    if (target?.closest(".diag-undo")) {
+      e.stopPropagation();
+      if (lastClean === undefined || lastClean === currentSource()) return;
+      setDoc(lastClean);
+      flash(undoable("Back to your last version without errors"));
+      return;
+    }
+
     const row = target?.closest<HTMLElement>(".diagrow");
     if (!row) return;
-    row.classList.toggle("open");
+    // The row's Details: its summary opens and closes it by itself; a click elsewhere on the row
+    // outside it (the message) opens or closes it too (`.open` follows, the `toggle` listener below).
+    if (target?.closest(".diag-more > summary")) return;
+    const more = row.querySelector<HTMLDetailsElement>(".diag-more");
+    if (more && !target?.closest(".diag-more")) more.open = !more.open;
     const off = row.dataset.offset;
     // On a phone the Checks view hides the editor: the line:col is the one place that
     // means "take me there", so it switches to Code; the rest of the row only expands.
     if (isNarrow() && target?.closest(".diag-loc")) mobileViews.show("code");
     if (off != null) jumpToOffset(Number(off));
   });
+  // A row is `.open` while its Details is (`toggle` does not bubble: caught on the way down).
+  errorsEl.addEventListener(
+    "toggle",
+    (e) => {
+      const more = e.target as Element;
+      if (more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))
+        more.closest(".diagrow")?.classList.toggle("open", more.open);
+    },
+    true,
+  );
+
+  /** Change the document to `src` by its one changed range, as its own undo step (`EditMode.setDoc`). */
+  function setDoc(src: string) {
+    // Only the characters that differ change, so the caret, the scroll and the folds keep
+    // their places: a knob rewrites one number.
+    const old = view.state.doc.toString();
+    if (old === src) return;
+    let from = 0;
+    while (from < old.length && from < src.length && old[from] === src[from]) from++;
+    let tail = 0;
+    while (
+      tail < old.length - from &&
+      tail < src.length - from &&
+      old[old.length - 1 - tail] === src[src.length - 1 - tail]
+    )
+      tail++;
+    view.dispatch({
+      changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
+      annotations: isolateHistory.of("full"),
+      effects: setFromOutside.of(null),
+    });
+    firsts.replaced(src);
+  }
 
   return {
     lintUrl: LINT_URL,
@@ -328,27 +383,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       followPlan(src);
       firsts.replaced(src);
     },
-    setDoc(src) {
-      // Only the characters that differ change, so the caret, the scroll and the folds keep
-      // their places: a knob rewrites one number.
-      const old = view.state.doc.toString();
-      if (old === src) return;
-      let from = 0;
-      while (from < old.length && from < src.length && old[from] === src[from]) from++;
-      let tail = 0;
-      while (
-        tail < old.length - from &&
-        tail < src.length - from &&
-        old[old.length - 1 - tail] === src[src.length - 1 - tail]
-      )
-        tail++;
-      view.dispatch({
-        changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
-        annotations: isolateHistory.of("full"),
-        effects: setFromOutside.of(null),
-      });
-      firsts.replaced(src);
-    },
+    setDoc,
     jumpToOffset,
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
@@ -386,7 +421,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     afterCompile(source, diagnostics) {
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
-      firsts.compiled(!diagnostics.some((d) => d.severity === "error"), source, currentSource());
+      const clean = !diagnostics.some((d) => d.severity === "error");
+      firsts.compiled(clean, source, currentSource());
+      if (clean) lastClean = source;
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source
