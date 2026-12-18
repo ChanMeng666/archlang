@@ -279,7 +279,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.232 | 演练场：首次打开、创建面板与出错时先说人话 | `done` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-232) |
 | RM9.233 | README 动图：故事占满画面，去掉看不懂的编号 | `doing` | 依赖 RM9.230 | RM-D187 RM-D312 | 从首次修改到下游复核 | [↗](cards.md#rm9-233) |
 | RM9.234 | `finish` 的 furnish 阶段在餐厅房间上不收敛（列车 #1771 Windows 分片的反例） | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-234) |
-| RM9.235 | “看图识词”页：约十个词，一词一图一句 | `doing` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-235) |
+| RM9.235 | “看图识词”页：约十个词，一词一图一句 | `done` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-235) |
 | RM9.236 | 首页与 README 改版的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-236) |
 | RM9.237 | 首页补全“收录与报道”一行，并把步骤段与画廊排紧 | `todo` | 依赖无 | RM-D315 | 从首次修改到下游复核 | [↗](cards.md#rm9-237) |
 | RM9.238 | 演练场首次打开时指向可拖数字的提示 | `todo` | 依赖 RM9.232 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-238) |
