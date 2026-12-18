@@ -208,7 +208,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.137 | 地形与 MCP `fix` 的余项（RM9.126 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-137) |
 | RM9.138 | 阳台栏杆与 3D 栏杆的余项（RM9.133、RM9.134 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-138) |
 | RM9.139 | 净高事实的余项（RM9.73 评审） | `todo` | 依赖无 | RM-D230 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-139) |
-| RM9.140 | `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） | `todo` | 依赖 RM9.72、RM-D240；实现依赖 spec 余量 | RM-D188 RM-D240 RM-D247 RM-D266 RM-D303 RM-D311 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-140) |
+| RM9.140 | `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） | `done` | 依赖 RM9.72、RM-D240；实现依赖 spec 余量 | RM-D188 RM-D240 RM-D266 RM-D303 RM-D311 RM-D320 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-140) |
 | RM9.141 | `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-141) |
 | RM9.144 | 双扇对开推拉门：`slide both` 或新门类（#1605 第 1 部分，gerontec） | `todo` | 依赖 RM-D243；实现依赖 spec 余量 | RM-D243 RM-D246 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-144) |
 | RM9.145 | 3D `--doors plan` 按 `open` 停开推拉门（#1605 第 2 部分，gerontec 的 PR） | `todo` | 依赖无 | RM-D243 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-145) |
