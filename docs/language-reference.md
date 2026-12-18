@@ -2023,7 +2023,7 @@ strip down at (4000,0) gap 0 width 3000 {
 ### Door
 
 ```
-door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right] [open <0..1>]
+door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right|both] [open <0..1>]
 door [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge …] [swing …] [slide …] [open …]
 ```
 
@@ -2152,6 +2152,29 @@ correctly with no flip). Default `left`. **`open <0..1>`** is how far the panel 
 nothing else: no measurement, no lint rule and no `describe --json` field reads it,
 so a door cannot be made to satisfy a check by being drawn ajar. Outside `[0,1]` it
 is [`E_DOOR_OPEN_RANGE`](error-codes.md#e_door_open_range) with a clamping fix.
+
+**`slide both`** parts a `barn` or `pocket` door into **two leaves of `width/2`**, one parking
+past each jamb, as a pair of sliding doors that open from the middle. Each leaf is the kind's
+one-leaf drawing for a door of `width/2`: a `barn` pair hangs on its `swing` face from one dashed
+track running one leaf width past each jamb (`swing into <room>` puts both leaves and the track
+in that room), and a `pocket` pair runs into a dashed cavity `width/2` long past each jamb. `open`
+moves each leaf by that fraction of its own travel. `width` is still the one structural opening,
+and both leaves park clear, so lint reads the whole `width`; `describe --json` reports
+`slide: "both"` on such a door (and no `slide` on any other). A `pocket` pair needs half its width
+plus end clearance past **each** jamb, or one [`W_POCKET_RUN`](error-codes.md#w_pocket_run) per
+short side. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and
+`bifold` does not take it for now, so `slide both` there is
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause) at the word `both`.
+
+```arch
+plan "Slide both" {
+  units mm
+  wall id=w1 interior thickness 150 { (0,0) (7000,0) }
+  room id=living at (0,-3500) size 7000x3500 label "Living"
+  room id=bedroom at (0,0) size 7000x3500 label "Bedroom"
+  door barn on w1 at 50% width 2000 slide both swing into bedroom open 1
+}
+```
 
 **A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.

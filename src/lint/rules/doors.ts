@@ -257,6 +257,31 @@ export const pocketRun: LintRule = {
       }
       const wall = ir.walls.find((w) => w.id === seg.wallId);
       const openings = wall ? wall.openings : [];
+      // A `slide both` pair (card RM9.144): a leaf of `width/2` past EACH jamb, one warning per short
+      // side, naming it. No reversal fix: both sides are needed.
+      if (d.slide === "both") {
+        const leafW = d.width / 2;
+        const need = leafW + Math.max(rules.pocketRunClearanceMm, leafW * POCKET_RUN_RATIO);
+        for (const side of ["left", "right"] as const) {
+          const have = pocketRunMm(d, seg, openings, side);
+          if (have >= need) continue;
+          const diag: Diagnostic = {
+            severity: "warning",
+            code: "W_POCKET_RUN",
+            ...at(d),
+            message: `Pocket door pair has nowhere to slide its ${side} leaf — it needs ${mm(need)} mm of clear wall past the ${side} jamb but only ${mm(have)} mm is available on ${wallNamed(ctx, seg)} (${mm(shortfall(need, have))} mm short).`,
+            hints: [
+              "Move the door along its wall (`on <wall> at <pos>`) so both pockets land on solid wall.",
+              "Or lengthen the wall past that jamb by the shortfall.",
+              "Or use one leaf (`slide left` or `slide right`) toward the side that has the wall.",
+            ],
+          };
+          out.push(
+            rules.pocketRunClearanceMm >= leafW * POCKET_RUN_RATIO ? cite(rules, "pocketRunClearanceMm", diag) : diag,
+          );
+        }
+        continue;
+      }
       const need = d.width + Math.max(rules.pocketRunClearanceMm, d.width * POCKET_RUN_RATIO);
       const side = d.slide ?? "left";
       const have = pocketRunMm(d, seg, openings, side);
