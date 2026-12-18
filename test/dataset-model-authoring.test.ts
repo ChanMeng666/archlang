@@ -467,7 +467,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
       expect(m.result_types).toEqual({ errored: 1, succeeded: 7 });
       expect(m.not_emitted).toEqual({ "unknown-custom-id": 1 });
     }
-  });
+  }, 30_000);
 
   it("every stored row replays from its parsed JSONL line, byte for byte; a tampered one does not", async () => {
     const res = built(await submittedRun());

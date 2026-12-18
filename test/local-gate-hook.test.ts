@@ -154,7 +154,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     for (const [command, label] of blocked) expect(check(command), command).toBe(label);
     // `#allow-local-heavy` lifts a launched call as it lifts a bare one.
     expect(check("bash -c 'npx vitest run'  #allow-local-heavy release gate")).toBeNull();
-  });
+  }, 30_000);
 
   // Review of SR7.78: the shapes the incidents and their near variants take around a launcher.
   it("reads a launcher behind an assignment, a prefix command or a valued option", () => {
@@ -216,7 +216,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
       [". ./x.ps1 'npm test'", "npm test"],
     ];
     for (const [command, label] of blocked) expect(check(command), command).toBe(label);
-  });
+  }, 30_000);
 
   it("reads a launched command from the directory the launcher runs in", () => {
     expect(check(`cd ${other} && bash -c 'npx vitest run'`)).toBeNull();

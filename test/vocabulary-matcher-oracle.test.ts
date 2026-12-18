@@ -63,7 +63,7 @@
 
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath, dirname } from "node:path";
 import fc from "fast-check";
@@ -516,6 +516,7 @@ describe("label classification: the one-split matcher against the per-word one",
   });
 
   it("very long labels: M.19's 500,003-character array, and a long suffix-heavy one", async () => {
+    await settleWorkerRpc();
     const deep = deepArrayLabel();
     expect(deep.length).toBe(500_003);
     expect(compareLabel(deep, false).uses).toEqual([]);

@@ -56,6 +56,7 @@ import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { workCountPlans } from "./helpers/work-counts.js";
 import { worldFor } from "./helpers/world.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /** `n` zig-zag walls of `points` points, a millimetre apart and 100 mm thick: every band over every other. */
 const pile = (n: number, points: number): string => {
@@ -462,7 +463,8 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // Two storeys of 240 stacked windows test 2,016,857 tags each, under a storey's cap and past the whole
   // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise. The refusal
   // names the storey being drawn when the plan ran out, and what the storeys before it took.
-  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", () => {
+  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", async () => {
+    await settleWorkerRpc();
     const tags = tagLevels(2, 240);
     const tagged = storeys(tags).map((m) => m.used[1]!);
     expect(Math.max(...tagged)).toBeLessThan(MAX_TAG_TESTS);
@@ -784,7 +786,8 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
   // Two storeys of 240 stacked windows: each under a storey's cap, the second past the plan's. A run
   // that draws both itself, and a run handed the first by the Scene memo (from `compile()`, which keeps
   // the counts it drew it with), skip the second storey alike.
-  it("lint() sums its storeys against the plan's caps, whether it draws a storey or the memo hands it back", () => {
+  it("lint() sums its storeys against the plan's caps, whether it draws a storey or the memo hands it back", async () => {
+    await settleWorkerRpc();
     const src = roomLevels(240);
     clearCache();
     const drawn = lintWithCoverage(src);

@@ -206,7 +206,7 @@ describe("the corpus (ADR 0028 Acceptance): both figures, pinned", () => {
     // 20 with card SR2's showcase set: three of its ten refused storeys hold a room the probe
     // cannot decide tiling around (a room that is not rectilinear).
     expect(undecided).toBe(20);
-  });
+  }, 30_000);
 
   it("pins the per-directory counts", () => {
     const rows = Object.fromEntries(

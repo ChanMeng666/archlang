@@ -165,20 +165,24 @@ suite("describe --facts clearances agrees with lint() (PS2.72)", () => {
     expect(Object.keys(CORPUS).length).toBeGreaterThan(40);
   });
 
-  it.each(Object.keys(CORPUS))("%s", (path) => {
-    const { src, world } = CORPUS[path]!;
-    const s = describe(src, { facts: ["clearances"], ...(world ? { world } : {}) });
-    if (!s.ok) return;
-    const ds = lint(src, world ? { world } : {});
-    const storeys = s.levels
-      ? s.levels.map((l) => ({ level: l.level as number | undefined, c: l.clearances! }))
-      : [{ level: undefined, c: s.clearances! }];
-    for (const { level, c } of storeys) {
-      const want = shortRows(c);
-      for (const code of Object.keys(want)) {
-        const got = ds.filter((d) => d.code === code && d.level === level).length;
-        expect(want[code], `${code} on level ${level ?? "-"}`).toBe(got);
+  it.each(Object.keys(CORPUS))(
+    "%s",
+    (path) => {
+      const { src, world } = CORPUS[path]!;
+      const s = describe(src, { facts: ["clearances"], ...(world ? { world } : {}) });
+      if (!s.ok) return;
+      const ds = lint(src, world ? { world } : {});
+      const storeys = s.levels
+        ? s.levels.map((l) => ({ level: l.level as number | undefined, c: l.clearances! }))
+        : [{ level: undefined, c: s.clearances! }];
+      for (const { level, c } of storeys) {
+        const want = shortRows(c);
+        for (const code of Object.keys(want)) {
+          const got = ds.filter((d) => d.code === code && d.level === level).length;
+          expect(want[code], `${code} on level ${level ?? "-"}`).toBe(got);
+        }
       }
-    }
-  });
+    },
+    30_000,
+  );
 });

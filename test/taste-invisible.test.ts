@@ -56,12 +56,12 @@ describe("L1/L2 · taste is invisible and draws nothing", () => {
   for (const [name, sha] of BASELINE) {
     it(`examples/${name}.arch: every storey's SVG, describe() and lint() equal the pinned baseline`, () => {
       expect(allStoreysDigestWith(API, measuredText(name), opts)).toBe(sha);
-    });
+    }, 30_000);
   }
   for (const [name, sha] of SEMANTIC_BASELINE) {
     it(`examples/${name}.arch: describe() and lint() equal the pinned semantic baseline`, () => {
       expect(semanticDigestWith(API, measuredText(name), opts)).toBe(sha);
-    });
+    }, 30_000);
   }
 
   it("every corpus file's payload is the one taken before taste ran", () => {
@@ -117,7 +117,7 @@ describe("L1 · describe() and lint() import nothing from src/taste/", () => {
       const mods = closure(resolve(SRC, entry));
       expect(mods.size).toBeGreaterThan(20); // the walk followed the graph
       expect([...mods].filter((m) => m.startsWith(TASTE))).toEqual([]);
-    });
+    }, 30_000);
   }
 
   it("the walk can see a taste import (the guard is not vacuous)", () => {

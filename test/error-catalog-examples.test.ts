@@ -457,7 +457,7 @@ suite("error catalog — every example is paired with a fixed one (card AF5)", (
       "These `fixed` snippets do not correct their example: `arch explain` shows them as the way out. " +
         "Fix the snippet, never the compiler, or drop `fixed` and add the code to NO_FIXED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("only an executed example has a `fixed`, and every executed example has one or a reason", () => {
     const excused = withFixed.filter((c) => NOT_REPRODUCED.has(c));

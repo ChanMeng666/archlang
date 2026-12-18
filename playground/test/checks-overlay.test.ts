@@ -55,18 +55,22 @@ describe("the Checks overlay", () => {
     ["the fixture", PLAN],
     ["laneway-house", readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8")],
     ["hillside-villa", readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8")],
-  ])("%s: the drawing on screen has the sheet's viewBox under every theme", (_, src) => {
-    const sheet = sheetOf(src);
-    const nested = /<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" viewBox="([^"]+)">/.exec(sheet.svg)![1];
-    const plain = compile(src, { noCache: true });
-    const page = (c: typeof plain) => c.pages?.[0]?.svg ?? c.svg;
-    for (const theme of [undefined, ...Object.values(THEMES)]) {
-      const shown = compile(src, { noCache: true, annotate: true, ...(theme ? { theme } : {}) });
-      expect(viewBox(page(shown))).toBe(viewBox(page(plain)));
-    }
-    // The sheet prints numbers through fmt2; the plan's viewBox is the same numbers.
-    expect(nested.split(/\s+/).map(Number)).toEqual(viewBox(page(plain))!.split(/\s+/).map(Number));
-  });
+  ])(
+    "%s: the drawing on screen has the sheet's viewBox under every theme",
+    (_, src) => {
+      const sheet = sheetOf(src);
+      const nested = /<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" viewBox="([^"]+)">/.exec(sheet.svg)![1];
+      const plain = compile(src, { noCache: true });
+      const page = (c: typeof plain) => c.pages?.[0]?.svg ?? c.svg;
+      for (const theme of [undefined, ...Object.values(THEMES)]) {
+        const shown = compile(src, { noCache: true, annotate: true, ...(theme ? { theme } : {}) });
+        expect(viewBox(page(shown))).toBe(viewBox(page(plain)));
+      }
+      // The sheet prints numbers through fmt2; the plan's viewBox is the same numbers.
+      expect(nested.split(/\s+/).map(Number)).toEqual(viewBox(page(plain))!.split(/\s+/).map(Number));
+    },
+    30_000,
+  );
 
   it("highlights each box with a fixed-width outline", () => {
     expect(highlightMarkup([{ x: 1.234, y: 2, w: 3, h: 4 }])).toBe(

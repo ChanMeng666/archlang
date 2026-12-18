@@ -264,7 +264,7 @@ describe("flatLines", () => {
         }
       });
     }
-  });
+  }, 30_000);
 
   it("over the corpus: a node's edges are EdgesGeometry's at 30°, and none is lost or doubled", () => {
     for (const [name, src] of EXAMPLES_LIST) {

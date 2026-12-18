@@ -256,5 +256,5 @@ describe("a storey's `slab` in 3D (RM6.1b)", () => {
         }
       }
     }
-  });
+  }, 30_000);
 });

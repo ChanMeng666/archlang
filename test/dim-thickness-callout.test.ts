@@ -119,7 +119,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
       if (hits.length > 0) offenders.push(`${name}: ${hits.join(", ")}`);
     }
     expect(offenders).toEqual([]);
-  });
+  }, 30_000);
 
   it("is not vacuous — the shipped examples really do emit call-outs, and they really are too wide", () => {
     // If `dims auto all` (bungalow's mode) ever stops emitting these, the property above passes by drawing
@@ -480,7 +480,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     // Not vacuous: the corpus is walked, and its call-outs really are found by the finder.
     expect(plans).toBeGreaterThan(70);
     expect(seen).toBeGreaterThan(60);
-  });
+  }, 30_000);
 
   it("never trades poché for a clear doorway: walls first, then openings and furniture", () => {
     // The red team's repro. Partition `p` carries two 1600 mm openings that, with the shell

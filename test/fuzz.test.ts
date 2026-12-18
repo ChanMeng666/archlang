@@ -30,7 +30,7 @@ import {
   zoneId,
 } from "./helpers/arbitrary-plan.js";
 import { unnamedHobGains } from "./helpers/finish-furnish-shared.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -362,6 +362,7 @@ describe("repair — round-trip", () => {
   // property below is what stands in that comment's place.
 
   it("is idempotent — a second call changes nothing", async () => {
+    await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();
@@ -444,6 +445,7 @@ describe("finish — round-trip", () => {
   };
 
   it("is a fixpoint — finish(finish(s)) === finish(s), with and without reissue", async () => {
+    await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, fc.boolean(), async (src, reissue) => {
         await yieldToEventLoop();
@@ -461,6 +463,7 @@ describe("finish — round-trip", () => {
   }, 300_000);
 
   it("is never worse — no error, no new diagnostic code, no authored byte lost", async () => {
+    await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();

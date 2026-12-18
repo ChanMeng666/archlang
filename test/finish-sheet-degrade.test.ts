@@ -1,7 +1,7 @@
 /** finish — the sheet stage degrades instead of giving up. Split out of `finish.test.ts` (FT3c). */
 
 import { describe as suite, expect, it } from "vitest";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { finish, format, type FinishResult } from "../src/index.js";
 import { codesOf, SHEET_MAX_CHECKS, sheetStage } from "../src/finish.js";
 import { NOT_GATED_DRAFTING } from "../src/furnish.js";
@@ -162,6 +162,7 @@ suite("finish — the sheet stage degrades instead of giving up", () => {
 
   // Synchronous for up to 160 s on a slow runner: it yields after each plan (`test/helpers/event-loop.ts`).
   it(`measures at most ${SHEET_MAX_CHECKS} candidates after the input, on every example and every planted refusal`, async () => {
+    await settleWorkerRpc();
     const worst = (src: string, planted?: RegExp): number =>
       Math.max(stage(src, planted).calls, stage(src, planted, true).calls);
     for (const name of NAMES) {

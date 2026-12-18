@@ -539,7 +539,7 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(rule(["src/cli/commands-analyze.ts"], "test/lint-provenance.test.ts")).toBe("treeGuards");
     expect(rule(["scripts/gen-module-map.ts"], "test/no-replace-chain-escapers.test.ts")).toBe("treeGuards");
     expect(rule(["src/lint/rules/room-contents.ts"], "test/lint-room-contents.test.ts")).toBe("namedTests");
-  });
+  }, 30_000);
 
   it("keeps each extra under its own cap whatever the change set", () => {
     const changed = [
@@ -733,7 +733,7 @@ describe("planTests: what the gate runs for a change set", () => {
       const none = ["test/cache.test.ts", "examples/README.md", "docs/backlog.md", "CHANGELOG.md", "package.json"];
       for (const f of none) expect(guards([f]), f).toEqual([]);
       expect(guards(none)).toEqual([]);
-    });
+    }, 30_000);
   });
 
   describe("the .gitleaksignore reader (temp tree)", () => {

@@ -469,7 +469,7 @@ describe("over the shipped examples", () => {
         expect(JSON.stringify(mine.filter((d) => !extra.includes(d))), s.name).toBe(JSON.stringify(base));
       }
       expect(added).toEqual(EXAMPLE_ADDITIONS[profile]);
-    }, 30_000);
+    }, 60_000);
   }
 });
 

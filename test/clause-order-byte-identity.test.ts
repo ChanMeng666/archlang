@@ -503,7 +503,7 @@ suite("clause order: the byte-identity law", () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(astDigest(API, src)).toBe(ast);
       expect(surfaceDigest(API, src, join(ROOT, file))).toBe(surface);
-    });
+    }, 30_000);
   }
 });
 

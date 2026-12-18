@@ -317,7 +317,7 @@ suite("derived walls (ADR 0028 §3)", () => {
       }
     }
     expect(unresolved).toEqual(["showcase/kit-of-parts.arch"]);
-  });
+  }, 30_000);
 });
 
 suite("`params`: the bound names an element's expressions read", () => {

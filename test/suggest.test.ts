@@ -7,6 +7,7 @@ import { suggestTopology } from "../src/suggest.js";
 import { lint, compile } from "../src/index.js";
 import { rectOf, resolvePlan } from "../src/analyze.js";
 import type { RFurniture } from "../src/ir.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /**
  * Topology suggestions (T2f) — `suggestTopology` proposes ready-to-paste `.arch`
@@ -489,7 +490,8 @@ describe("suggestTopology — the wall a door is put on, and what it opens throu
     expect(codes).not.toContain("W_ROOM_VIA_PRIVATE");
   });
 
-  it("over the corpus, pasting each suggestion's first candidate clears the fault it names", () => {
+  it("over the corpus, pasting each suggestion's first candidate clears the fault it names", async () => {
+    await settleWorkerRpc();
     const misses: string[] = [];
     let pasted = 0;
     for (const dir of ["examples", "test/fixtures", "test/review-sheet", "test/defect-corpus"])

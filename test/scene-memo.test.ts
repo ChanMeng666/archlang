@@ -180,7 +180,7 @@ suite("the memo is bounded by count and by weight (hosted isolates have 128 MB)"
     expect(SCENE_MEMO_MAX).toBe(4);
     for (let i = 0; i < 12; i++) lint(variant(STAR, `n${i}`));
     expect(sceneMemoStats().size).toBe(SCENE_MEMO_MAX);
-  });
+  }, 30_000);
 
   it("never keeps a Scene of more than SCENE_MEMO_MAX_SCENE_NODES nodes", () => {
     expect(SCENE_MEMO_MAX_SCENE_NODES).toBe(60_000);

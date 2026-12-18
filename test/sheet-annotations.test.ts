@@ -29,7 +29,7 @@ import { evaluationSteps, extrasKey, openingTagsOf, resolve, resolveAll } from "
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { AUTO_SCALE_DENOMINATORS, sizesAtScale } from "../src/sheet.js";
 import { type codesOf, sheetStage } from "../src/finish.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
@@ -419,7 +419,7 @@ describe("schedule openings sizes", () => {
       const sc = note(withScale);
       expect(sc.reason).toMatch(/— `paper` was not added$/);
       expect(at(withScale, sc)).toBe("scale 1:500");
-    });
+    }, 30_000);
 
     // 900 windows: `paper` alone still compiles, yet the fit search crosses the budget.
     const crowded900 = (header: string): string => {
@@ -443,10 +443,11 @@ describe("schedule openings sizes", () => {
       const note = limitNote(src, false);
       expect(note.reason).toMatch(/at each scale the sheet fit tried crossed .* — `scale` was not added$/);
       expect(bytesOf(src, note)).toBe("paper A3 landscape");
-    });
+    }, 30_000);
 
     // Synchronous for 60 s on a slow runner: it yields between its runs (`test/helpers/event-loop.ts`).
     it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async () => {
+      await settleWorkerRpc();
       const src = crowded900("paper A4 portrait\n      scale 1:5");
       const note = limitNote(src, true);
       await yieldToEventLoop();

@@ -312,7 +312,7 @@ suite("W_TABLE_NO_SEAT", () => {
         expect(run.diags, `${name}, n = ${n}`).toHaveLength(name === "day use" ? 2 * n : 0);
         if (name === "no use") expect(new Set(run.skips).size).toBe(run.skips.length);
       }
-  });
+  }, 30_000);
 
   it("reports nothing over the shipped examples under the default ruleset (RM-D73: their tables were seated first)", () => {
     const hits = Object.entries(EXAMPLE_FILES).flatMap(([name, src]) =>

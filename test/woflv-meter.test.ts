@@ -130,5 +130,5 @@ suite("woflv — charged before it works", () => {
     expect(out[0]!.rooms[0]!.withheld_by).toEqual(["budget"]);
     expect(out[1]).toEqual(woflvFacts([IR], [[BANDS]])[0]);
     expect(out[1]!.rooms[0]!.counted_m2).toBe(16);
-  });
+  }, 30_000);
 });

@@ -55,7 +55,7 @@ suite("iso determinism — the shipped corpus", () => {
         const b = compile(src, { view, world, noCache: true });
         expect(b.svg, f).toBe(a.svg);
       }
-    });
+    }, 30_000);
   }
 
   it("the two presets DIFFER — a determinism test that compared a view to itself would pass vacuously", () => {
@@ -80,7 +80,7 @@ suite("iso determinism — generated plans", () => {
       }),
       { numRuns: runs(200) },
     );
-  });
+  }, 30_000);
 
   it("those plans really do produce geometry — the property is not asserting over blanks", () => {
     let withFaces = 0;

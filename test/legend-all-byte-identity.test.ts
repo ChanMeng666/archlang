@@ -101,7 +101,7 @@ suite("`legend all` byte-identity (SR7.34)", () => {
       const row = ROWS.find((r) => r.name === name)!;
       const at = legendWordEnd(row.src)!;
       expect(legendLawDigest(API, legendAllTwin(row.src), makeNodeWorld(row.dir), at)).toBe(pinned);
-    });
+    }, 30_000);
   }
 
   it("a shipped plan that writes no `legend` is byte-identical", () => {

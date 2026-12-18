@@ -367,7 +367,7 @@
 import { describe, expect, it } from "vitest";
 import { LINT_PROFILES, lint, TASTE_PROFILE_NAMES, TASTE_PROFILES, taste } from "../src/index.js";
 import { TASTE_SOURCES, TASTE_WORLD, tasteDigest } from "./helpers/taste-sources.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /** The taste profile pinned by an equivalence law instead of a block (see the header). */
 const UK_INHERITS = "uk-residential-advisory";
@@ -5021,6 +5021,7 @@ describe("taste digests", () => {
   });
 
   it(`${UK_INHERITS} declares generic's numbers and reports generic's report but for profile and advisory`, async () => {
+    await settleWorkerRpc();
     expect(TASTE_PROFILES[UK_INHERITS]).toEqual(TASTE_PROFILES.generic);
     expect(LINT_PROFILES[UK_INHERITS]).toBeDefined();
     const same = (

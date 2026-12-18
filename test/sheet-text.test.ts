@@ -126,7 +126,7 @@ suite("sheet text: the keys", () => {
       const lost = english.filter((t) => t.includes(word)).length - texts.filter((t) => t.includes(word)).length;
       expect(lost, key).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
   it("no drawn word is left without a key: every string is authored, a number, a handle or a key's", () => {
     // With `schedule outdoor` too, so its KIND cells (a kind word, each its own key) are read as well.

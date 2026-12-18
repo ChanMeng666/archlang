@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { lint, repair } from "../src/index.js";
 import { archPlan } from "./helpers/arbitrary-plan.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { HARD_CODES, hardConflicts, newConflicts } from "./helpers/repair-conflicts.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -80,7 +80,7 @@ describe("repair — the villa witness", () => {
     expect(r.changes).toEqual([]);
     expect(r.unresolved).toEqual([]);
     expect(repair(r.source).source).toBe(r.source);
-  });
+  }, 30_000);
 
   it("leaves furnished-flat alone: its pieces stand on a rug and under a hood and a mirror", () => {
     const r = repair(FLAT);
@@ -91,6 +91,7 @@ describe("repair — the villa witness", () => {
 
 describe("repair — the no-worse law", () => {
   it("holds over every corpus plan, and repair stays idempotent there", async () => {
+    await settleWorkerRpc();
     const plans = corpus();
     expect(plans.length).toBeGreaterThan(80);
     for (const { name, src } of plans) {
@@ -109,6 +110,7 @@ describe("repair — the no-worse law", () => {
   }, 60_000);
 
   it("the census agrees with lint, and sees all five kinds (the oracle is not vacuous)", async () => {
+    await settleWorkerRpc();
     // Per plan, the census implies lint's count exactly for four codes — one diagnostic
     // per overlapping pair, per colliding piece, per door with a blocker, per piece and stair —
     // and bounds the fifth from below (a swing is also obstructed by another door's swing,

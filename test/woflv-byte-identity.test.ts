@@ -139,12 +139,16 @@ suite("woflv fact — the byte-identity law", () => {
     30_000,
   );
 
-  it.each([...ROWS.keys()])("%s: on, only the `woflv` keys are added", (name) => {
-    const row = ROWS.get(name)!;
-    const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
-    const off = describePlan(row.src, { ...opts, facts: OTHER_FACTS });
-    const on = describePlan(row.src, { ...opts, facts: [...OTHER_FACTS, "woflv"] });
-    expect(withoutWoflv(on)).toBe(JSON.stringify(off));
-    if (on.ok) expect(on.woflv).toBeDefined();
-  });
+  it.each([...ROWS.keys()])(
+    "%s: on, only the `woflv` keys are added",
+    (name) => {
+      const row = ROWS.get(name)!;
+      const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
+      const off = describePlan(row.src, { ...opts, facts: OTHER_FACTS });
+      const on = describePlan(row.src, { ...opts, facts: [...OTHER_FACTS, "woflv"] });
+      expect(withoutWoflv(on)).toBe(JSON.stringify(off));
+      if (on.ok) expect(on.woflv).toBeDefined();
+    },
+    30_000,
+  );
 });

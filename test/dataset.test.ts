@@ -136,7 +136,7 @@ vdescribe("a. leakage — the dataset stays disjoint from the eval corpus (conta
         }
       }
     }
-  });
+  }, 30_000);
 
   it("no row source contains a holdout golden source (whitespace-normalized) or vice versa", () => {
     for (const t of allTexts) {

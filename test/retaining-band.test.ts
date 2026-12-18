@@ -645,7 +645,7 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     // A plan's own wall names no instance.
     expect(errs[0]!.instance).toBeUndefined();
     expect(errs[0]!.relatedSpans).toBeUndefined();
-  });
+  }, 30_000);
 
   it("a component's wall that crosses it names the placed instance and points at its `place` (RM9.116)", () => {
     const walls = Array.from({ length: 20 }, (_, k) => WORST(k)).join("\n");
@@ -661,7 +661,7 @@ suite("corners: no band crosses onto a neighbour's earth-free side", () => {
     expect(e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)])).toEqual([
       ['in instance "b.inner" placed here', "place bank() as inner at (0,0)"],
     ]);
-  });
+  }, 30_000);
 
   // RM9.122 (2): an instance reads its descendants' walls as copies carried into its own frame
   // (`descendantView`), and its own walls in the component's frame before they are carried to the

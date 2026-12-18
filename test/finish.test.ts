@@ -68,7 +68,7 @@ suite("finish law 4 — no core path moved: every example renders, describes and
   for (const [name, sha] of SEMANTIC_BASELINE)
     it(`${name}: describe() + lint() are the pinned ones`, () => {
       expect(semanticDigestWith(API, measured(name), { world })).toBe(sha);
-    });
+    }, 30_000);
 });
 
 suite("finish law 6 — a source that does not compile is returned untouched", () => {

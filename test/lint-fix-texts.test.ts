@@ -1,7 +1,7 @@
 /** W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap… */
 
 import { worldFor } from "./helpers/world.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -757,6 +757,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
 
   for (const p of PROFILES) {
     it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, async () => {
+      await settleWorkerRpc();
       const min = minOf(p);
       let applied = 0;
       for (const { name, src, world } of [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS]) {

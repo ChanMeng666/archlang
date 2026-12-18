@@ -9,7 +9,7 @@ import type { ResolvedPlan } from "../src/ir.js";
 import { makeNaming, type NameableRoom, nameableOf } from "../src/naming.js";
 import { DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING, KEYWORDS } from "../src/grammar/tokens.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /**
  * PS2.22 + PS2.29 — a message never quotes an internal id (iron law, `docs/agents/iron-laws.md`).
@@ -271,12 +271,14 @@ describe("no message over the corpus quotes an internal id (PS2.22, PS2.29)", ()
   });
 
   it("lint(), taste() and compile().diagnostics messages are id-free", async () => {
+    await settleWorkerRpc();
     const { rows, messages } = await plainSweep();
     expect(messages).toBeGreaterThan(1000);
     expect(rows).toEqual([]);
   }, 120_000);
 
   it("the same holds with every label taken away (an unlabelled room has only its id)", async () => {
+    await settleWorkerRpc();
     const bare = [...CORPUS, ...CATALOGUE, ...INLINE].map(unlabelled).filter(compiles);
     // …and every id renamed to an id-shaped sentinel; where that breaks the plan, the plain twin.
     const twins = bare.map((c) => {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runValidate, validateJsonFiles } from "./helpers/validate-json-run.js";
 import { runArch } from "./helpers/cli.js";
-import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /**
  * `validate` gains `next` (plan-soundness PS5.3).
@@ -103,6 +103,7 @@ describe("validate --json · next is purely additive", () => {
 
   // Synchronous for over 60 s on a slow runner: it yields after each file (`test/helpers/event-loop.ts`).
   it("every file and variant: the output minus next is the output without next, same exit code", async () => {
+    await settleWorkerRpc();
     const files = validateJsonFiles();
     expect(files.length).toBeGreaterThan(150);
     const moved: string[] = [];
