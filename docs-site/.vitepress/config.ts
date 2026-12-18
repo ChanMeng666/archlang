@@ -141,7 +141,7 @@ const PAGE_META = [
   [
     "/edit-one-room",
     "Change one room without moving the others",
-    "Check an edit with archlang impact and --lock: it exits 2 when a locked room, door or window moved, and a keep in the plan holds a relation through every edit.",
+    "Use archlang impact with --lock to exit 2 if a locked room, door or window moves. Check edits with keep and convert clear widths to centrelines.",
   ],
   [
     "/common-mistakes",
