@@ -922,6 +922,40 @@ describe("compile tool", () => {
     }
   }, 30000);
 
+  it("overlays:[...] draws several overlays, byte-identical to the CLI's --overlay list (RM9.203)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const both = await call(client, "compile", { source: LOFT, overlays: ["woflv", "headroom", "woflv"] });
+    expect(both.ok).toBe(true);
+    expect(both.output as string).toContain("WoFlV AREAS");
+    const one = await call(client, "compile", { source: LOFT, overlay: "woflv" });
+    expect(both.output).not.toBe(one.output);
+    const single = await call(client, "compile", { source: LOFT, overlays: ["woflv"] });
+    expect(single.output).toBe(one.output);
+    const dir = mkdtempSync(join(tmpdir(), "mcp-overlays-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "headroom,woflv", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(both.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const clash = await call(client, "compile", { source: LOFT, overlay: "woflv", overlays: ["headroom"] });
+    expect(clash.ok).toBe(false);
+    expect(clash.error_kind).toBe("arguments");
+  }, 30000);
+
   it("a multi-storey plan renders every storey in `pages[]` in the chosen format", async () => {
     // The `pages[]`/`level` contract is pinned in server.test.ts for SVG; this covers
     // the interaction the shim adds — `format` applies to every page, not just `output`.

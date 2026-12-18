@@ -746,11 +746,13 @@ export function resolveView(
     };
   }
   if (args.overlay !== undefined) {
+    const parsed = parseOverlays(args.overlay);
+    const shown = "overlays" in parsed ? parsed.overlays.join(",") : args.overlay;
     return {
       code: usageErrorFor(
         io,
         command,
-        `--view cannot be combined with --overlay ${args.overlay} — an overlay draws a measurement on the floor plan (routes and bottlenecks, or headroom lines), and a projection draws nothing measured`,
+        `--view cannot be combined with --overlay ${shown} — an overlay draws a measurement on the floor plan (circulation routes and bottlenecks, headroom lines, or the woflv table), and a projection draws nothing measured`,
       ),
     };
   }

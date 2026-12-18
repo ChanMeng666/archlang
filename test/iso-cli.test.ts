@@ -150,6 +150,23 @@ suite("arch compile --view", () => {
     expect(r.stderr).toContain("--view cannot be combined with --overlay");
   });
 
+  it("`--view … --overlay` echoes the parsed names and lists all three overlays (RM9.203)", async () => {
+    const r = await run([
+      "compile",
+      "examples/studio.arch",
+      "--view",
+      "iso",
+      "--overlay",
+      "woflv",
+      "--overlay",
+      "headroom",
+    ]);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain("--overlay headroom,woflv");
+    expect(r.stderr).toContain("circulation");
+    expect(r.stderr).toContain("woflv table");
+  });
+
   it("`--overlay` alone still draws the overlay — again, the refusal is about the PAIR", async () => {
     const dir = scratch();
     const plain = join(dir, "plain.svg");
