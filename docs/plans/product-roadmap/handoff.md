@@ -25,7 +25,7 @@
 
 **本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线等 RM9.77，跨层延续先看 RM9.199。
 
-**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）按 [RM9.243](cards.md#rm9-243)（#1798）→ [RM9.242](cards.md#rm9-242) → [RM9.244](cards.md#rm9-244)–[RM9.246](cards.md#rm9-246) → [RM9.247](cards.md#rm9-247)、[RM9.248](cards.md#rm9-248) 走，是所有者点名要做的一轮；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.249](cards.md#rm9-249)、[RM9.250](cards.md#rm9-250) → RM9.223 → [RM9.227](cards.md#rm9-227)；RM9.222 归云端文档线程。不与剖面、查看器各开一组。
+**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）余下按 [RM9.244](cards.md#rm9-244)–[RM9.246](cards.md#rm9-246) → [RM9.247](cards.md#rm9-247)、[RM9.248](cards.md#rm9-248) 走，是所有者点名要做的一轮；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.249](cards.md#rm9-249)、[RM9.250](cards.md#rm9-250)、[RM9.261](cards.md#rm9-261)、[RM9.262](cards.md#rm9-262) → RM9.223 → [RM9.227](cards.md#rm9-227)；RM9.222 归云端文档线程。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
