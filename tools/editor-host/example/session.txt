@@ -1,0 +1,4 @@
+r1 · Drawn and checked, no notes
+r2 · Cannot draw this revision · showing revision 1 for reference · E_PARSE@258-258
+r3 · Drawn and checked, with notes · W_EMPTY_PLAN@-
+r4 · Drawn and checked, with notes · W_BEDROOM_NO_WINDOW@176-231
