@@ -34,7 +34,7 @@ kind is named, with the `tsc` error or test that catches it, is "The checklist" 
    `furniture <fixture>` there, not imports.
 
 7. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`. **Prove it through the CLI**
-   (`arch compile`, `arch describe --json` and `arch lint --json` on a plan that uses the kind and on
+   (`npm run cli --` `compile`, `describe --json` and `lint --json` on a plan that uses the kind and on
    the examples, which must not move), then `npm run check:quick`, push, and read the PR's CI.
 
 ## The checklist

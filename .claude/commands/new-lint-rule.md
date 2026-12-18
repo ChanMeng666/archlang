@@ -39,10 +39,10 @@ file: fix what it lists.
    per code it names; the totals in `test/rooms-tiling-probe.test.ts` and
    `test/walls-from-rooms.test.ts` if the rule judges room tiling or enclosure; the K1 keep digests
    move when `next` or lint output moves (`docs/agents/gotchas.md` § PRs & CI); the lint-code
-   category table in `docs/analysis.md` (around lines 1222-1230) lists the rule's code, and no test
+   family table in `docs/analysis.md` § "`lint` — architectural soundness" lists the rule's code, and no test
    catches a missing row yet.
 10. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]` naming the code (required; the
     release narrative lives only there).
 11. **Regenerate**: `npm run gen:all` (error-code docs, `llms-full.txt`, the context-size figure).
-12. **Prove it through the CLI** (`arch lint --json` on a plan that fires it and on the examples,
+12. **Prove it through the CLI** (`npm run cli -- lint --json` on a plan that fires it and on the examples,
     which must not move), then `npm run check:quick`, push, and read the PR's CI.
