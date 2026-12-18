@@ -2694,7 +2694,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 **2026-12-18 重做（#1761）：** 版本按冷却重取（vitest 3.2.7、vite 6.4.6）；逐测试超时；`/tmp` 导入由 `vitest.config.ts` 的 `server.fs.allow` 修复；vitest 3 工作进程 60 s 固定 RPC 超时由测试间让步与长测试内让步解决（RM-D308）。评审后余：夜间 `fuzz-deep` 在 FC_SCALE=10 下的超时、Dependabot 告警逐条说明、publish-tools 的 minimatch 11 冒烟、冷却日期证据。
 
-**完成：** #1761（#1694 的重做），train #1781（合入 b223a5b8d）；此前列车 #1772、#1775、#1779 因 Windows 计时与一次 Playground 3D e2e 等待被关闭。版本 vitest 3.2.7、vite 6.4.6、minimatch 覆盖 11.0.12（publish-tools 冒烟通过）。测试侧让步（RM-D308）：逐测试超时（字面量，≤120 s）；`yieldToEventLoop` 在测试之间让出（setup 文件经 `test/setup/fast-check.ts` 引入）；24 个长同步测试开头调 `settleWorkerRpc()`（`test/helpers/event-loop.ts`）；21 个 fuzz 性质改为带让步的 `fc.asyncProperty`；`SLOW_ALLOWED` 为 `test/fuzz.test.ts` 加一行，三个测试 300 s（RM-D308 延伸，所有者 2026-12-18）。**余项：** (1) 合并后第一次定时夜间是 `fuzz-deep`（FC_SCALE=10）、`full-matrix` 与 `coverage` 的证据，要读；仍为 30 s 的 fuzz 性质与未定种子的最可能红。(2) 四个测试在 Windows 上用到超时的 54–66%（sheet-annotations reissue 79.8 s/120 s、merge-train 构建 73.1 s/120 s、repair-no-worse 普查 64.6 s/120 s、finish-sheet-degrade 156 s/240 s）：在那里超时须加 `SLOW_ALLOWED` 行（所有者）。(3) 8 条 Dependabot 告警仍开，各自只能由 vitest 4 或 Node 20+ 修复（表在 #1761 正文）。(4) `taste-invisible` 的收集很重（Node 22 上约 39 s），未动。(5) `lint-messages-id-free` 把清扫的 promise 记住，首次失败会让第二个测试一并失败。
+**完成：** #1761（#1694 的重做），train #1781（合入 b223a5b8d）；此前列车 #1772、#1775、#1779 因 Windows 计时与一次 Playground 3D e2e 等待被关闭。版本 vitest 3.2.7、vite 6.4.6、minimatch 覆盖 11.0.12（publish-tools 冒烟通过）。测试侧让步（RM-D308）：逐测试超时（字面量；超过 120 s 的列在 `SLOW_ALLOWED`）；`yieldToEventLoop` 在测试之间让出（setup 文件经 `test/setup/fast-check.ts` 引入）；24 个长同步测试开头调 `settleWorkerRpc()`（`test/helpers/event-loop.ts`）；根 `test/` 下 21 个性质改为带让步的 `fc.asyncProperty`；`SLOW_ALLOWED` 为 `test/fuzz.test.ts` 加一行，三个测试 300 s（RM-D308 延伸，所有者 2026-12-18）。**余项：** (1) 合并后第一次定时夜间是 `fuzz-deep`（FC_SCALE=10）、`full-matrix` 与 `coverage` 的证据，要读；仍为 30 s 的 fuzz 性质与未定种子的最可能红。(2) 四个测试在 Windows 上用到超时的 54–66%（sheet-annotations reissue 79.8 s/120 s、merge-train 构建 73.1 s/120 s、repair-no-worse 普查 64.6 s/120 s、finish-sheet-degrade 156 s/240 s）：在那里超时须加 `SLOW_ALLOWED` 行（所有者）。(3) 8 条 Dependabot 告警仍开，各自只能由 vitest 4 修复（RM-D282；表在 #1761 正文）。(4) `taste-invisible` 的收集很重（Node 22 上约 39 s），未动。(5) `lint-messages-id-free` 把清扫的 promise 记住，首次失败会让第二个测试一并失败。
 
 <a id="rm9-177"></a>
 - RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） → done （#1683）
@@ -2892,7 +2892,7 @@ Playground 的楼层选择与分享。`main.ts` 在替换文档时主动重置�
 
 验收 L2 重开能定位 Reading room，切回 L1 后链接跟着变。另测地下层、指定层被删除、换成单层与全楼预览，缺失时退到有效页并如实显示。已有链接正确就不改协议。不自动往地址写源、不新建短链、不用全局记忆把旧楼层带给另一份图。
 
-**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。`playground/e2e/preview3d.spec.ts:260`（“All” → `data-view="all"`）现等 15 s（#1761）：CI 的软件 GL 上 Riverside 两层合并重建在页面线程约 5.5 s；更快的 3D 重建是产品工作，不在此卡。
+**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。`playground/e2e/preview3d.spec.ts:264`（“All” → `data-view="all"`）现等 15 s（#1761）：CI 的软件 GL 上 Riverside 两层合并重建在页面线程约 5.5 s；更快的 3D 重建是产品工作，不在此卡。
 
 <a id="rm9-214"></a>
 ### RM9.214 · 切层时用同一坐标看楼梯和墙（N2、N4） — `todo` · 1.5 日 · opus · 依赖 RM9.213
@@ -3041,7 +3041,7 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 
 根因：furnish 按房间顺序逐间判，每间只对照“之前已摆好的那些房间”，可 lint 对家具不单调。r3 空着时，r2 的餐桌让走到 r3 的路线绕开桌子，绕行比从 2.96 升到 3.57（上限 3）。r3 自己摆上餐桌后，走到 r3 的终点（`roomRep`）随之移动，绕行比降到 2.36；两张桌都在时是 2.89。所以对 r2 的拒绝是在一张后来被 r3 改掉的图上做的，第二遍换了基线，判出了不同结果。
 
-修法：房间的判定改成按楼层登记的闭包。凡是留空的房间，若它被判之后又有房间摆上家具，就按房间顺序在最新的图上重判，直到没有这样的房间为止。每一轮重判只要摆上一间，空房就少一间，所以一定会停。停下时，每间留空的房间都是对着最终输出判的，行插入的位置也正是第二遍会插入的位置（最后一条 `furniture` 之后），所以第二遍什么都不改。重判一轮之前，先确认剩余的检查次数够给这一轮的每间都付一整份 `MAX_CHECKS_PER_ROOM`。上界开头的那个 1 留给开头对原图的那次测量（`checks` 不计它），所以各轮合用 `rooms × MAX_CHECKS_PER_ROOM`；付不起就不开这一轮，`furnishCheckBound` 照旧成立，连同开头那次测量在内（ADR 0025 的 Bounded 律不动）。付不起时退回修前的行为：由自检原样退回。备注按房间只保留最后一次判定的，顺序仍是楼层、房间顺序。只判一轮的图，输出与检查次数都不变；被拒的房间排在一间摆上家具的房间之前时，输出可能多出这间房的家具，或带上第二次判定的备注，检查次数也会更多。
+修法：房间的判定改成按楼层登记的闭包。凡是留空的房间，若它被判之后又有房间摆上家具，就按房间顺序在最新的图上重判，直到没有这样的房间为止。每一轮重判只要摆上一间，空房就少一间，所以一定会停。停下时，每间留空的房间都是对着最终输出判的，行插入的位置也正是第二遍会插入的位置（最后一条 `furniture` 之后），所以第二遍什么都不改。重判一轮之前，先确认剩余的检查次数够给这一轮的每间都付一整份 `MAX_CHECKS_PER_ROOM`。上界开头的那个 1 留给开头对原图的那次测量（`checks` 不计它），所以各轮合用 `rooms × MAX_CHECKS_PER_ROOM`；付不起就不开这一轮，`furnishCheckBound` 照旧成立，连同开头那次测量在内（ADR 0025 的 Bounded 律不动）。付不起时不开这一轮：第二遍不会再改的，保留前几轮摆好的家具；否则由自检原样退回。备注按房间只保留最后一次判定的，顺序仍是楼层、房间顺序。只判一轮的图，输出与检查次数都不变；被拒的房间排在一间摆上家具的房间之前时，输出可能多出这间房的家具，或带上第二次判定的备注，检查次数也会更多。
 
 回归：`test/finish-furnish-laws.test.ts` 钉住收缩后的反例。断言 `finish(finish(x)) == finish(x)`、不出现 did not settle、两种 reissue 都要满足；阶段在自身输出上不再改动，检查次数在上界内；另有一个非空验证：单放 r2 的餐桌会引出 W_CIRCUITOUS_PATH，与 r3 的餐桌同放则不会。fuzz 性质本身不改。
 
