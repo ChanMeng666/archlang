@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { downloadFromShare, gotoEdit, shareHash, waitForPlan } from "./fixtures.js";
+import { DEFAULT_PLAN, downloadFromShare, gotoEdit, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
 
 /**
  * Card RM9.64: one marked statement, banded in the source and outlined on the drawing. The caret
@@ -46,6 +46,34 @@ async function caretOn(page: Page, text: string) {
   await page.keyboard.press("ControlOrMeta+Home");
   for (let i = 0; i < index; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator(".cm-activeLine")).toContainText(text);
+}
+
+/** The first outlined shape's stroke, the token's plum, and its width in screen px. */
+async function outlineLook(page: Page) {
+  return marked(page)
+    .first()
+    .evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--plum-deep)";
+      document.body.appendChild(probe);
+      const plum = getComputedStyle(probe).color;
+      probe.remove();
+      const s = getComputedStyle(el);
+      const scale = (el as SVGGraphicsElement).ownerSVGElement?.getScreenCTM()?.a ?? Number.NaN;
+      // Chromium computes the `calc()` width as `calc(59.8px)`: read the number inside.
+      const width = Number(/[\d.]+/.exec(s.strokeWidth)?.[0] ?? Number.NaN);
+      return { stroke: s.stroke, plum, px: width * scale };
+    });
+}
+
+/**
+ * The outline is 3 screen px where a glide ends, not where it began: wait for the stage's glide
+ * (a CSS transition, `.pz-glide-*`) to end, then measure. At a glide's start the width is right
+ * whatever its scale, so measuring then would prove nothing.
+ */
+async function expectThreePxAfterGlide(page: Page) {
+  await expect(page.locator(".pz-stage")).not.toHaveClass(/pz-glide/);
+  await expect.poll(async () => (await outlineLook(page)).px).toBeCloseTo(3, 1);
 }
 
 /** Every outlined shape is one of `span`'s, and all of them are outlined. */
@@ -112,22 +140,14 @@ test.describe("the marked statement (RM9.64)", () => {
     await expectOutlined(page, span);
     // The selected look: an outline in the token's plum, 3 screen px wide at whatever zoom (its
     // width in the drawing's user units times their screen scale).
-    const look = await marked(page)
-      .first()
-      .evaluate((el) => {
-        const probe = document.createElement("span");
-        probe.style.color = "var(--plum-deep)";
-        document.body.appendChild(probe);
-        const plum = getComputedStyle(probe).color;
-        probe.remove();
-        const s = getComputedStyle(el);
-        const scale = (el as SVGGraphicsElement).ownerSVGElement?.getScreenCTM()?.a ?? Number.NaN;
-        // Chromium computes the `calc()` width as `calc(59.8px)`: read the number inside.
-        const width = Number(/[\d.]+/.exec(s.strokeWidth)?.[0] ?? Number.NaN);
-        return { stroke: s.stroke, plum, px: width * scale };
-      });
+    const look = await outlineLook(page);
     expect(look.stroke).toBe(look.plum);
     expect(look.px).toBeCloseTo(3, 1);
+    // Zoom in, out and fit: each glides, and the outline is 3 px where it ends.
+    for (const control of ["in", "out", "fit"]) {
+      await page.locator(`[data-pz="${control}"]`).click();
+      await expectThreePxAfterGlide(page);
+    }
   });
 
   test("a broken source leaves nothing highlighted", async ({ page }) => {
@@ -166,5 +186,44 @@ test.describe("the marked statement in view mode (RM9.64)", () => {
     await expect(band(page)).toHaveCount(1);
     await expect(band(page)).toContainText(SOFA);
     await expectOutlined(page, span);
+    // Opening Source shrinks the stage and the drawing glides into its new fit.
+    await expectThreePxAfterGlide(page);
+  });
+
+  test("a plan opened by a link with CRLF line ends: Source bands the statement clicked", async ({ page }) => {
+    // A `#z=` link keeps `\r\n`, so the drawing's spans index the CRLF text; the editor holds `\n`.
+    const crlf = PLAN.replace(/\n/g, "\r\n");
+    await page.goto(`/${await shareHash(crlf)}`);
+    await waitForPlan(page);
+    const start = crlf.indexOf(BED);
+    const span = `${start}:${start + BED.length}`;
+    expect(span).not.toBe(spanOf(BED)); // the bed is lines down: its CRLF span is later
+    await page.locator(`.pz-stage svg [data-span="${span}"][data-arch-primary]`).click({ force: true });
+    await expectOutlined(page, span);
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(band(page)).toHaveCount(1);
+    await expect(band(page)).toContainText(BED);
+    await expect(page.locator(".cm-activeLine")).toContainText(BED);
+    await expectOutlined(page, spanOf(BED));
+  });
+
+  test("another plan drops the mark: back on the first, nothing is marked", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    const sofa = page.locator('.pz-stage svg [data-arch-kind="furniture"][data-arch-primary][data-arch-id^="sofa"]');
+    await expect(sofa).toHaveCount(1);
+    await sofa.click({ force: true });
+    await expect(marked(page).first()).toBeVisible();
+    await pickPlan(page, "Studio (1BR)");
+    await expect(marked(page)).toHaveCount(0);
+    await pickPlan(page, DEFAULT_PLAN.label);
+    await expect(marked(page)).toHaveCount(0);
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(band(page)).toHaveCount(0);
+    await expect(marked(page)).toHaveCount(0);
   });
 });
