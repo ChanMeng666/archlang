@@ -58,7 +58,7 @@ import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
 import { builtInNameFor, sourceDigest } from "./source-digest.js";
-import { marksIndex } from "./mark-live.js";
+import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
 import "@fontsource-variable/archivo/wdth.css";
@@ -535,41 +535,16 @@ function jumpToOffset(offset: number) {
   edit?.jumpToOffset(offset);
 }
 
-// ---- the marked statement (card RM9.64): one state, banded in the source (source-mark.ts) and
-// outlined on the drawing (`.pg-mark`, a class on the live drawing only: every export reads `lastSvg`) ----
-/** The marked statement's span, and the text it indexes. */
-let mark: string | null = null;
-let markSrc: string | undefined;
-/** The text the drawing on screen was drawn from (the built-in plan's, until a render lands). */
-const drawnSrc = () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined);
-/** Outline what the marked statement drew, while the drawing is of the text it indexes. */
-function paintMark() {
-  for (const el of pzStage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
-  if (mark && markSrc === currentSource() && marksIndex(drawnSrc(), markSrc))
-    for (const el of pzStage.querySelectorAll(`[data-span="${mark}"]`)) el.classList.add("pg-mark");
-  markScale();
-}
-/** The outline's widths in screen px (`--pg-k`, panels.css): the drawing's user units per px, after each pan or zoom. */
-function markScale() {
-  const a = mark && pzStage.querySelector("svg")?.getScreenCTM()?.a;
-  if (a) pzViewport.style.setProperty("--pg-k", `${1 / a}`);
-}
-new MutationObserver(markScale).observe(pzStage, { attributeFilter: ["style"] });
-// …and when the drawing comes back on screen (from the 3D preview, the phone's Code view): hidden,
-// its CTM is the identity.
-new ResizeObserver(markScale).observe(pzViewport);
-function setMark(span: string | null) {
-  mark = span;
-  markSrc = drawnSrc();
-  paintMark();
-}
-/** A shape clicked: its statement is marked, in the editor too once there is one (`marked`). */
-function pickSpan(span: string) {
-  setMark(span);
-  edit?.reveal(span, editing);
-}
-/** A compile landed: the editor marks again from its caret; with none, the mark is re-applied. */
-const markDrawn = () => (edit ? edit.drawn() : paintMark());
+// ---- the marked statement (card RM9.64, mark-live.ts): banded in the source, outlined on the
+// drawing (a class on the live drawing only: every export reads `lastSvg`). Loaded on a click ----
+let marks: Marks | undefined;
+const markCtx: MarkCtx = {
+  // The built-in plan's text, until a render lands.
+  drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  currentSource,
+};
+/** A shape clicked: its statement is marked, in the editor too once there is one. */
+const pickSpan = (span: string) => void import("./mark-live.js").then((m) => (marks = m.marks(markCtx)).pick(span));
 
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {
@@ -617,9 +592,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         gutterFor,
         sharedSrc: c.sharedSrc,
         builtIns: planData?.builtIns,
-        drawing: () => (marksIndex(drawnSrc(), currentSource()) ? pzStage.querySelector("svg") : null),
-        setMark,
-        marked: markSrc === currentSource() ? (mark ?? undefined) : undefined,
+        marks: markCtx,
       });
       if (rerender) void render(currentSource());
       return edit;
@@ -1123,7 +1096,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     // half-typed statement does not flicker it), and so does a Checks list of it.
     if (hasDrawing) root.dataset.stale = "";
     checks?.broken();
-    markDrawn(); // nothing is marked on a drawing of another text
     return false; // keep last good preview
   }
   delete root.dataset.stale;
@@ -1164,7 +1136,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
   previewCtl.show(displaySvg, refit, fade);
   shownOnStage = { source, level: activeLevel };
-  markDrawn();
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
@@ -1301,7 +1272,7 @@ let debounce: ReturnType<typeof setTimeout>;
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
   doc = source;
-  paintMark(); // the drawing is of the text before: no outline until it is of this one
+  marks?.paint(); // the drawing is of the text before: no outline until it is of this one
   // The Finish log describes the document it ran on; any later change (an edit, an
   // undo, a new example) makes it stale. Finish re-shows it after its own edit.
   if (finishPanel) finishPanel.hidden = true;

@@ -134,7 +134,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `arch-completion.ts` | CodeMirror `autocompletion` over the core `completion()` (hand-written) |
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
 | `interact.ts` | hover-room tooltip + click-to-source (`data-span`) |
-| `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode), the pure caret-to-span pick, and when a drawing's spans index the text |
+| `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt.ts` | builds the **Copy for LLM** payload (source + `describe()` facts + diagnostics) and the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
 | `make-own.ts` | the Make-your-own sheet (lazy): the doors from `site-shared/doors.json`, "Continue this plan with your AI" (the chat links, their note, **Copy for LLM**), the two top asks |

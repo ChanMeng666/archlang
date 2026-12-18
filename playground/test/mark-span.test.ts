@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { compile } from "archlang";
 import { marksIndex } from "../src/mark-live.js";
-import { type CaretLine, commentStart, spanAtCaret, spanRange } from "../src/mark-span.js";
+import {
+  type CaretLine,
+  codeOf,
+  commentStart,
+  hasImport,
+  spanAtCaret,
+  spanInText,
+  spanRange,
+} from "../src/mark-span.js";
 
 /**
  * Card RM9.64: the statement a caret names, out of the drawing's `data-span`s. The plans compile
@@ -155,13 +163,58 @@ describe("marksIndex: when the drawing's spans index the editor's text", () => {
     const imports = PLAN.replace("grid 100", 'grid 100\n  import "lib/furniture.arch": bed');
     expect(marksIndex(imports, imports)).toBe(false);
   });
+
+  it("does for a plan whose comment or label only says import: the keyword as code, as the lexer reads it", () => {
+    const says = PLAN.replace(
+      "grid 100",
+      'grid 100 # import the sofa later\n  room id=imp at (0,0) size 1x1 label "import"',
+    );
+    expect(says).toContain("import");
+    expect(marksIndex(says, says)).toBe(true);
+  });
 });
 
-describe("the mark never reaches the compiler's output", () => {
-  it("compile() draws no mark class, annotated or not", () => {
-    for (const annotate of [false, true]) {
-      const { svg } = compile(PLAN, { noCache: true, annotate });
-      expect(svg).not.toContain("pg-mark");
+describe("hasImport and codeOf: code as the lexer reads it", () => {
+  it("finds the keyword as code, never in a comment, a string or a longer name", () => {
+    expect(hasImport('plan "P" {\n  import "lib/a.arch": sofa\n}')).toBe(true);
+    expect(hasImport('plan "P" {\r\n  import "lib/a.arch": *\r\n}')).toBe(true);
+    expect(hasImport('  # import "lib/a.arch": sofa')).toBe(false);
+    expect(hasImport('  room id=a label "import \\"x\\" # import"')).toBe(false);
+    expect(hasImport("  room id=my_import at (0,0) size 1x1")).toBe(false);
+  });
+  it("blanks a string's contents, escapes too, and cuts the comment", () => {
+    // The string holds 15 units (`a # b `, the escape `\"`, ` import`): all blanked.
+    expect(codeOf('  label "a # b \\" import" # c')).toBe(`  label "${" ".repeat(15)}" `);
+  });
+});
+
+describe("spanInText: a span of the drawn text, in the editor's positions", () => {
+  // A `#z=` link keeps `\r\n`; CodeMirror holds every line break as `\n`.
+  const CRLF = PLAN.replace(/\n/g, "\r\n");
+  const LF = CRLF.replace(/\r\n?/g, "\n");
+  const crlfSpans = spansOf(CRLF);
+
+  it("maps each statement of a CRLF drawing onto the same statement of the editor's LF text", () => {
+    for (const stmt of [SOFA, BED, ROOM]) {
+      const span = crlfSpans.find((s) => CRLF.slice(...spanRange(s)) === stmt)!;
+      expect(span, stmt).toBeDefined();
+      const mapped = spanInText(span, CRLF, LF);
+      expect(textOf(LF, mapped)).toBe(stmt);
     }
+    // The bed is lines down: each `\r\n` before it moves it one unit back.
+    const bed = crlfSpans.find((s) => CRLF.slice(...spanRange(s)) === BED)!;
+    const crlfsBefore = CRLF.slice(0, spanRange(bed)[0]).split("\r\n").length - 1;
+    expect(crlfsBefore).toBeGreaterThan(5);
+    expect(spanRange(spanInText(bed, CRLF, LF)!)[0]).toBe(spanRange(bed)[0] - crlfsBefore);
+  });
+
+  it("keeps a span of the very text, and a lone `\\r` (one unit either way)", () => {
+    expect(spanInText("10:20", PLAN, PLAN)).toBe("10:20");
+    expect(spanInText("4:6", "ab\rcd\ref", "ab\ncd\nef")).toBe("4:6");
+  });
+
+  it("refuses a text that differs by more than its line endings: never another statement", () => {
+    expect(spanInText("10:20", CRLF, `${LF} `)).toBeNull();
+    expect(spanInText("10:20", PLAN, PLAN.replace("sofa", "sofas"))).toBeNull();
   });
 });

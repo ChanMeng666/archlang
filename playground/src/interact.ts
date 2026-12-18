@@ -232,8 +232,6 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     const u = toUser(e.clientX, e.clientY);
     // Hit-test the POINT, not `e.target`, and before the room's card opens: the card stands in the
     // drawing's top-left corner, and a shape under it would otherwise hit-test as the card.
-    //
-    //
     // The pan/zoom controller calls `viewport.setPointerCapture()` on
     // pointerdown, which retargets the pointerup to the viewport — and a click's
     // target is the nearest common ancestor of its pointerdown/pointerup targets,

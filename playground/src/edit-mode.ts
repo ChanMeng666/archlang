@@ -26,7 +26,9 @@ import { worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
-import { mountSourceMark, type SourceMarkCtx } from "./source-mark.js";
+import { mountSourceMark } from "./source-mark.js";
+import { type MarkCtx, marks as markOn } from "./mark-live.js";
+import { spanInText } from "./mark-span.js";
 import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
@@ -57,12 +59,8 @@ export interface EditCtx {
   sharedSrc: string | null;
   /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
   builtIns: Readonly<Record<string, string>> | undefined;
-  /** The marked statement (card RM9.64, source-mark.ts): the drawing while it indexes the text. */
-  drawing: SourceMarkCtx["drawing"];
-  /** Told of the marked statement, which the drawing outlines. */
-  setMark: SourceMarkCtx["setMark"];
-  /** The statement a click on the drawing marked before the editor was here (view mode), if any. */
-  marked: string | undefined;
+  /** Where the marked statement is outlined (card RM9.64, mark-live.ts), shared with view mode's clicks. */
+  marks: MarkCtx;
 }
 
 export interface EditMode {
@@ -77,10 +75,6 @@ export interface EditMode {
   setDoc(src: string): void;
   /** Move the caret to a byte offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
-  /** A compile landed: mark the statement under the caret again (source-mark.ts `drawn`). */
-  drawn(): void;
-  /** A shape was clicked: mark its statement, centred (source-mark.ts `reveal`). */
-  reveal(span: string, focus: boolean): void;
   /**
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
    * `lintDiags` is `lint()` of it under the selected profile, run with the compile (in the worker,
@@ -187,12 +181,14 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
+  const marks = markOn(ctx.marks);
   const view: EditorView = createEditor({
     parent: document.getElementById("editor")!,
     doc: ctx.doc,
     onDocChanged: (text) => {
       changedAt = performance.now();
       ctx.onDocChanged(text);
+      marks.paint(); // the drawing is of the text before: no outline until it is of this one
     },
     onUserEdit: firsts.userEdit,
     onSetByHistory: firsts.replaced,
@@ -200,8 +196,16 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   });
   const currentSource = () => view.state.doc.toString();
   firsts.holds(ctx.doc);
-  const mark = mountSourceMark(view, { drawing: ctx.drawing, setMark: ctx.setMark });
-  if (ctx.marked !== undefined) mark.reveal(ctx.marked, false);
+  // The drawing's spans are checked against the editor's own text, never the page's: a link's text
+  // may end its lines with `\r\n`, which CodeMirror holds as `\n`.
+  const mark = mountSourceMark(view, { drawing: () => marks.drawing(currentSource()), setMark: marks.set });
+  // A shape clicked from now on: its statement, centred; in edit mode the editor takes the focus.
+  marks.revealWith((span) => mark.reveal(span, document.documentElement.dataset.mode === "edit"));
+  // A shape clicked in view mode, before the editor was here: its statement, in the editor's
+  // positions (mapped over line endings), or nothing when the texts differ otherwise.
+  const held = marks.held();
+  const heldSpan = held && spanInText(held.span, held.src, currentSource());
+  if (heldSpan) mark.reveal(heldSpan, false);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -403,8 +407,6 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     setDoc,
     jumpToOffset,
-    drawn: () => mark.drawn(),
-    reveal: (span, focus) => mark.reveal(span, focus),
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
       renderDescribe(describeEl, facts, ok);

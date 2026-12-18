@@ -72,3 +72,55 @@ export function spanAtCaret(caret: number, line: CaretLine, spans: Iterable<stri
 export function spanRange(span: string): [number, number] {
   return span.split(":").map(Number) as [number, number];
 }
+
+/**
+ * What the lexer reads as code on `text` (one line): its comment cut, and each string literal's
+ * contents blanked (with `\` escapes, as `commentStart`; a string never spans lines).
+ */
+export function codeOf(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") {
+        i++;
+        out += "  ";
+      } else if (c === '"') {
+        inString = false;
+        out += c;
+      } else out += " ";
+    } else if (c === '"') {
+      inString = true;
+      out += c;
+    } else if (c === "#") return out;
+    else out += c;
+  }
+  return out;
+}
+
+/**
+ * Whether `text` holds an `import` statement: the keyword as code, never in a comment or a label.
+ * An imported component's shapes carry spans into its library file, not into `text`.
+ */
+export function hasImport(text: string): boolean {
+  return text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line)));
+}
+
+/**
+ * `span`, an index into `src`, as an index into `text`, the editor's own document: the same span
+ * when the texts are the same; mapped when they differ only by line endings (CodeMirror reads
+ * `\r\n`, `\r` and `\n` each as one `\n`, so a `\r\n` before a position moves it one back); else
+ * null, so a mark never lands on another statement.
+ */
+export function spanInText(span: string, src: string, text: string): string | null {
+  if (src === text) return span;
+  if (src.replace(/\r\n?/g, "\n") !== text) return null;
+  const at = (n: number) => {
+    let crlf = 0;
+    for (let i = src.indexOf("\r\n"); i !== -1 && i < n; i = src.indexOf("\r\n", i + 2)) crlf++;
+    return n - crlf;
+  };
+  const [start, end] = spanRange(span);
+  return `${at(start)}:${at(end)}`;
+}
