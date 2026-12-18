@@ -248,6 +248,9 @@ export const KEYWORDS = {
     // `route [id=…] <kind> (x,y) (x,y) … [label "…"]` (RM9.79). Contextual like `section`: read only
     // before a kind word or `id=`, so `room id=route` keeps parsing.
     "route",
+    // `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` (RM9.146). Contextual like
+    // `route`: read only before `at` or `id=`, so `let roof_window = 1` keeps parsing.
+    "roof_window",
   ],
   /** Setting / attribute keywords → `keyword.other`, CM `propertyName` ({@link ATTRIBUTE_KEYWORDS}). */
   attribute: ATTRIBUTE_KEYWORDS,
@@ -701,6 +704,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "sand",
   "soil",
   "route",
+  "roof_window",
   "show",
   "ped",
   "veh",

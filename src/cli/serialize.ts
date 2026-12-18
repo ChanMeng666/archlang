@@ -171,6 +171,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   void: ["voids", "void", "voids"],
   section: ["section marks", "section mark", "section marks"],
   route: ["routes", "route", "routes"],
+  roof_window: ["roof windows", "roof window", "roof windows"],
   place: ["placed instances", "`place`d instance", "`place`d instances"],
   zone: ["zones", "zone", "zones"],
   level: ["level numbers or names", "level", "levels"],

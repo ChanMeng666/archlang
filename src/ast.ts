@@ -77,7 +77,8 @@ export type ElementKind =
   | "fence"
   | "walls"
   | "section"
-  | "route";
+  | "route"
+  | "roof_window";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -1079,6 +1080,21 @@ export type RouteKind = (typeof ROUTE_KINDS)[number];
  * a line and nothing else: it hosts nothing, joins no graph and implies no right, capacity or
  * other fact beyond its points.
  */
+/**
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
+ * plane (RM9.146): `at` its centre in plan, `width` along the plane's level line, `length` up the
+ * slope as true length in the plane, `roof` the host when written.
+ */
+export interface RoofWindowNode extends NodeBase {
+  kind: "roof_window";
+  at: ExprPoint;
+  width: Expr;
+  length: Expr;
+  /** `roof <id>`: the host roof, when written. */
+  roof?: string;
+  roofSpan?: Span;
+}
+
 export interface RouteNode extends NodeBase {
   kind: "route";
   /** The kind word, which leads (as a `fence` style does). */
@@ -1239,7 +1255,8 @@ export type AstElement =
   | FenceNode
   | WallsFromRoomsNode
   | SectionNode
-  | RouteNode;
+  | RouteNode
+  | RoofWindowNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design

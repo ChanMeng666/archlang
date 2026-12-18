@@ -404,6 +404,8 @@ export function statementText(s: LeafStatement): Doc {
       const label = s.label ? ` label ${exprStr(s.label)}` : "";
       return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
     }
+    case "roof_window":
+      return `roof_window ${id}at ${ptStr(s.at)} width ${exprStr(s.width)} length ${exprStr(s.length)}${s.roof !== undefined ? ` roof ${s.roof}` : ""}`;
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

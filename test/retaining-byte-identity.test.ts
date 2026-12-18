@@ -331,7 +331,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-2]",
-    "3096125601bf5da2ebcbaf4d2047fb4b586a84d12626cba12adde2f74ccfac3e",
+    "817493ffbe786e673553f91240749e2925069d15247889fdfd920aa23643c6ae", // RM9.146 (was 30961256): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 30961256
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-3]",
@@ -654,23 +654,23 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-0]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-1]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-2]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-3]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-4]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-0]",

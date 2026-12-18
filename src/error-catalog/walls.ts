@@ -92,6 +92,20 @@ export const WALLS_ENTRIES = defineEntries({
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) }\nroof overhang 600 wall w1   # error: not a closed ring",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroof overhang 600 wall w1   # fixed: a closed ring",
   ),
+  E_ROOF_WINDOW_FACE: e(
+    "A `roof_window`'s footprint does not lie in one face of its roof.",
+    "`width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must lie inside the one declared face under `at`: a footprint that crosses a ridge or a hip into another face, or runs past the outline, has no single plane, and a `width` or `length` that is not positive has no footprint at all.",
+    "Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips and the outline; give it a positive `width` and `length`.",
+    "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35\nroof_window at (3000,1800) width 780 length 1180   # error: crosses the ridge at y = 2000",
+    "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35\nroof_window at (3000,1000) width 780 length 1180   # fixed: inside the north face",
+  ),
+  E_ROOF_WINDOW_HOST: e(
+    "A `roof_window` has no roof with declared planes to sit in.",
+    "A roof window sits in a declared exterior plane of a `roof` on its own storey (`ridge`, `rise` or `edges` declare them). With no `roof <id>`, its host is the one roof whose declared face contains its centre `at`. No such roof, two of them, a named roof that is not on this storey, or a roof with only an outline (no planes) has no plane to put the window in, so the window is refused rather than placed in a plane nobody declared.",
+    "Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`.",
+    "roof polygon (0,0) (6000,0) (6000,4000) (0,4000)\nroof_window at (3000,1000) width 780 length 1180   # error: the roof declares no planes",
+    "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35\nroof_window at (3000,1000) width 780 length 1180   # fixed: a gable's plane",
+  ),
   E_WALL_THICKNESS: e(
     "Wall must have a positive thickness.",
     "A wall's `thickness` evaluated to zero or a negative number.",

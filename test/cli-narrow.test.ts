@@ -111,6 +111,8 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
         stair id=s at (500,500) size 900x2600 dir up
         void id=well at (5000,1000) size 1200x1200
         walls from rooms exterior 200 partition 100
+        roof overhang 600 ridge x pitch 30
+        roof_window id=rw at (2000,1500) width 780 length 1180
       }
     }`,
       { facts: DESCRIBE_FACTS },
@@ -155,6 +157,8 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       "sections",
       // The `route id=trench` line above (RM9.79).
       "routes",
+      // The `roof_window id=rw` line above (RM9.146).
+      "roof_windows",
       // The `outdoor id=lawn` and `fence id=edge` lines above (RM3.1).
       "outdoor",
       "fences",
