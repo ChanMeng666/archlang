@@ -8,6 +8,10 @@ and other unified pipelines.
 > **Not published yet.** This package lives in the ArchLang repository and the ArchLang docs site
 > uses it. It is not on npm until the owner decides to publish it.
 
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="A small house with a living room and a guest room: the drawing the plugin puts in place of a fenced arch block." width="600">
+</p>
+
 Each plan is compiled once, at build time, and the SVG goes into the page: no script runs in the
 reader's browser and nothing is fetched while the site builds. The package has no dependencies.
 You pass it `compile` from the `@chanmeng666/archlang` you installed, so your site decides which

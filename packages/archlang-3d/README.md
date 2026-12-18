@@ -4,6 +4,11 @@
 `.arch` source and is checked against the plan. ArchLang itself draws plans; this package leaves
 your source and the core's drawing as they are.
 
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/3d-preview.svg" alt="The floor plan of a furnished flat." width="380">
+  <img src="https://archlang.uk/3d/furnished-flat.poster.png" alt="The same flat as a 3D preview." width="380">
+</p>
+
 From a plan it writes a replay (one HTML file: the plan draws itself, then the walls rise) and a GLB
 for any glTF viewer. Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.
 
