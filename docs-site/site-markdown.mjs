@@ -284,6 +284,8 @@ export function siteMarkdown(src, deps) {
     const eyebrow = plain(pull(vue, /<p class="facts__eyebrow">([\s\S]*?)<\/p>/, "FactsSection's eyebrow")[1]);
     const title = plain(pull(vue, /<h2 class="facts__title">([\s\S]*?)<\/h2>/, "FactsSection's title")[1]);
     const lede = plain(pull(vue, /<p class="facts__lede">([\s\S]*?)<\/p>/, "FactsSection's lede")[1]);
+    // The longer sentence, in the band's fold on the page.
+    const detail = plain(pull(vue, /<p class="facts__detail">([\s\S]*?)<\/p>/, "FactsSection's detail")[1]);
     const source = example(plan);
     const facts = describe(source);
     const rows = facts.rooms.map(
@@ -295,6 +297,7 @@ export function siteMarkdown(src, deps) {
         `## ${title}`,
         `*${eyebrow}*`,
         lede,
+        detail,
         `The room schedule below is \`describe()\` on [\`${standaloneFile(repo, plan)}\`](${playgroundLink(source)}), the plan drawn at \`/examples/${plan}.svg\`:`,
         [
           "| Room | Use | Area | Adj. |",

@@ -141,6 +141,48 @@
   line-height: 1.65;
   color: var(--src-muted); /* 5.4:1 on --src-bg */
 }
+/* The long sentence and the terminal sample, one layer down (RM-D314): the heading, the one-line
+   lede and the two buttons stay open. */
+.vp-doc .agents__fold {
+  margin: 22px 0 0;
+}
+.vp-doc .agents__fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  color: var(--src-muted);
+}
+.vp-doc .agents__fold > summary::-webkit-details-marker {
+  display: none;
+}
+.vp-doc .agents__fold > summary::before {
+  content: "+";
+  width: 1ch;
+  font-family: var(--font-mono);
+  color: var(--redline-ink);
+}
+.vp-doc .agents__fold[open] > summary::before {
+  content: "−";
+}
+.vp-doc .agents__fold > summary:hover {
+  color: var(--src-fg);
+}
+.vp-doc .agents__fold > summary:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+.vp-doc .agents__detail {
+  margin: 14px 0 0;
+  max-width: 62ch;
+  font-family: var(--font-body);
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--src-muted);
+}
 .vp-doc .agents__code {
   font-family: var(--font-mono);
   font-size: 0.88em;
