@@ -982,6 +982,7 @@ jobs:
             specs: >-
               e2e/actions.spec.ts e2e/boot.spec.ts e2e/checks.spec.ts e2e/examples-static.spec.ts
               e2e/init-precedence.spec.ts e2e/make-own.spec.ts e2e/panels.spec.ts e2e/short-link.spec.ts
+              e2e/source-mark.spec.ts
     # The unit suite proves the playground's pure logic and `builds` proves it
     # COMPILES — neither ever opens the page. This job drives the real built
     # bundle in a real Chromium: boot, edit, apply a diagnostic fix, download

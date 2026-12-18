@@ -58,6 +58,7 @@ import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
 import { builtInNameFor, sourceDigest } from "./source-digest.js";
+import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
 import "@fontsource-variable/archivo/wdth.css";
@@ -534,6 +535,29 @@ function jumpToOffset(offset: number) {
   edit?.jumpToOffset(offset);
 }
 
+// ---- the marked statement (card RM9.64, mark-live.ts): banded in the source, outlined on the
+// drawing (a class on the live drawing only: every export reads `lastSvg`). Loaded on a click ----
+let marks: Marks | undefined;
+const markCtx: MarkCtx = {
+  // The built-in plan's text, until a render lands.
+  drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  currentSource,
+};
+/**
+ * A shape clicked: its statement is marked, in the editor too once there is one; not when another
+ * text was drawn before the chunk came (its spans are none of that text's).
+ */
+const pickSpan = (span: string) => {
+  const drawn = markCtx.drawnSrc();
+  void import("./mark-live.js").then(
+    (m) => {
+      marks = m.marks(markCtx);
+      if (markCtx.drawnSrc() === drawn) marks.pick(span);
+    },
+    () => undefined, // a failed chunk load marks nothing; the next click loads it again
+  );
+};
+
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {
   // The stage changes size: the drawing glides from where it was to its new fit (M13), rather
@@ -580,6 +604,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         gutterFor,
         sharedSrc: c.sharedSrc,
         builtIns: planData?.builtIns,
+        marks: markCtx,
       });
       if (rerender) void render(currentSource());
       return edit;
@@ -663,6 +688,7 @@ const previewCtl = createPreview({
   getSummary: () => lastSummary,
   isEditing: () => editing && edit !== undefined,
   jumpToOffset,
+  pick: pickSpan,
   onPathsChange: () => redraw(),
 });
 /** What `#planData` holds (scripts/gen-static.mjs, card MP5), beside the built-in drawing. */
@@ -1258,6 +1284,7 @@ let debounce: ReturnType<typeof setTimeout>;
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
   doc = source;
+  marks?.paint(); // the drawing is of the text before: no outline until it is of this one
   // The Finish log describes the document it ran on; any later change (an edit, an
   // undo, a new example) makes it stale. Finish re-shows it after its own edit.
   if (finishPanel) finishPanel.hidden = true;
