@@ -240,9 +240,14 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/components/DoorBody.vue`,
     `${THEME}/components/StartDoors.vue`,
     `${THEME}/components/FilmFacade.vue`,
+    `${THEME}/components/ClipFacade.vue`,
+    `${THEME}/components/TutorialFilm.vue`,
+    `${THEME}/components/MoreFilms.vue`,
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    // The film and chapter titles /start shows.
+    "site-shared/films.json",
   ];
   const PAGES = ["docs-site/guide.md", "docs-site/examples.md", "docs-site/gallery.md", "docs-site/3d.md"];
 
