@@ -1,6 +1,6 @@
 ---
 name: redteam
-description: Read-only adversarial review of an ArchLang change against its card, laws and evidence.
+description: Read-only ArchLang review. Supply base and head SHAs, diff, moved originals, card or focus, and CI step evidence.
 model: opus
 effort: high
 tools: Read, Grep, Glob
