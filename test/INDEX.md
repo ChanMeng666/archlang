@@ -185,6 +185,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2). Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
+- `test/docs-nav-groups.test.ts` — The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231): try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with the contributors' "Desi...
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
 - `test/docs-repair-lesson.test.ts` — `docs/repair-a-room.md` (card RM9.211) teaches one plan through three saves, and this keeps the lesson true. Imports `src/index.ts`.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
