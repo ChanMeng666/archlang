@@ -163,7 +163,7 @@ describe("the /extend page", () => {
     // The first line tells an editor where the words live and what writes the page.
     const first = page.slice(0, page.indexOf("\n"));
     expect(first).toBe(generatedNote(surface.template));
-    expect(first).toMatch(/^<!-- .*-->$/);
+    expect(first.startsWith("<!-- ") && first.endsWith(" -->")).toBe(true);
     expect(first).toContain("npm run gen:doors");
     expect(first).toContain(surface.template);
     expect(template).not.toContain(first);
