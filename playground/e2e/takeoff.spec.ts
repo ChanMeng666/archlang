@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { nodeIo } from "../../src/cli/io.js";
+import { runCli } from "../../src/cli/run.js";
 import { describe, describeLevel, takeoffCsv } from "../../src/index.js";
 import { RESIZED_PLAN, SIMPLE_PLAN, setEditorSource, shareHash, waitForPlan } from "./fixtures.js";
 
@@ -134,6 +136,33 @@ test.describe("Takeoff (the Facts tab)", () => {
     const path = testInfo.outputPath("takeoff.csv");
     await download.saveAs(path);
     expect(readFileSync(path, "utf8")).toBe(takeoffCsv(whole));
+  });
+
+  test("a remodel shows demolition and copies the actual CLI's CSV including status", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/remodel.arch", import.meta.url), "utf8");
+    const chunks: Buffer[] = [];
+    const code = await runCli(["takeoff", "-", "--format", "csv"], {
+      ...nodeIo(),
+      readStdin: () => Buffer.from(src),
+      stdout: { write: (chunk) => void chunks.push(Buffer.from(chunk)) },
+    });
+    expect(code).toBe(0);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    expect(csv).toContain(",walls,partition,,length_centreline_mm,10600,demolish\n");
+    await open(page, src);
+    const walls = body(page).locator("table").first();
+    await expect(walls.locator("thead th").last()).toHaveText("Status");
+    await expect(walls.locator("tbody tr").filter({ hasText: "demolish" }).locator("td")).toHaveText([
+      "partition",
+      "2",
+      "10600",
+      "—",
+      "demolish",
+    ]);
+    await page.locator("#takeoffCopy").click();
+    await expect
+      .poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n"))
+      .toBe(csv);
   });
 
   test("Copy CSV writes the core's bytes, with the waste the author typed", async ({ page }) => {

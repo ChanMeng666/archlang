@@ -49,8 +49,8 @@ import type {
 } from "../index.js";
 import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
-import { cell, takeoffCsv, takeoffQuantities, takeoffStoreys } from "../analyze/takeoff.js";
-import { MAX_WASTE_PCT, summarizeResolved } from "../describe.js";
+import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
+import { MAX_WASTE_PCT } from "../describe.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
@@ -596,9 +596,13 @@ function takeoffMd(plan: string, storeys: ReadonlyArray<{ title?: string; q: Qua
     "",
     "Geometric quantities measured from the plan; each column's convention is in its name.",
   ];
+  const split = storeys.some(({ q }) => q.walls.some((w) => w.status !== undefined));
   for (const { title, q } of storeys) {
     const h = title ? `## ${title}: ` : "## ";
-    out.push("", `${h}walls`, "", ...mdTable(columnsOf(q.walls), q.walls as unknown as Record<string, number>[]));
+    // A demolition row can precede the first row with a face length or area.
+    const wallCols = columnsOf(q.walls).filter((c) => c !== "status");
+    if (split) wallCols.push("status");
+    out.push("", `${h}walls`, "", ...mdTable(wallCols, q.walls as unknown as Record<string, number | string>[]));
     if (q.faces_omitted) out.push("", `Face lengths omitted: ${q.faces_omitted}.`);
     out.push("", `${h}rooms`, "", ...mdTable(columnsOf(q.rooms), q.rooms as unknown as Record<string, number>[]));
     const floor = {
@@ -642,20 +646,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
     if (bad) return usageErrorFor(io, "takeoff", bad);
   }
   return withSource(io, args, (source, input) => {
-    const { ir, diagnostics, levels, plan } = resolvePlan(source, { world: makeNodeWorld(baseDirOf(io, input)) });
-    // If any storey declares a status, all tables use the same columns.
-    const split = (levels.length ? levels : [{ ir }]).some(
-      ({ ir }) => ir?.drawn || ir?.walls.some((w) => w.status !== undefined),
-    );
-    const s = summarizeResolved(
-      ir,
-      diagnostics,
-      levels,
-      { facts: ["quantities"], wastePct: args.waste },
-      undefined,
-      plan,
-      split ? takeoffQuantities : undefined,
-    );
+    const s = takeoffSummary(source, { world: makeNodeWorld(baseDirOf(io, input)), wastePct: args.waste });
     if (!s.ok || !s.quantities) {
       if (args.json)
         emitJson(io, { ok: false, plan: s.plan, diagnostics: s.diagnostics.map((d) => diagnosticToJson(source, d)) });

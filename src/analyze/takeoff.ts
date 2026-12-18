@@ -3,24 +3,49 @@
  * The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure.
  */
 
-import type { SceneSummary } from "../describe.js";
+import { resolvePlan } from "../analyze.js";
+import { type DescribeOptions, MAX_WASTE_PCT, type SceneSummary, summarizeResolved } from "../describe.js";
 import { fmt2 } from "../num-format.js";
 import { WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
 import type { ResolvedPlan, RWall } from "../ir.js";
 import { type QuantityFacts, quantityFacts, wallQuantities, type WallQuantity } from "./quantities.js";
 
+/** Resolve once for both takeoff clients. A status on any storey opts the whole plan into the
+ * extra column. Plain describe keeps measuring only the standing solid, grouped by category. */
+export function takeoffSummary(
+  source: string,
+  opts: Pick<DescribeOptions, "world" | "plugins" | "wastePct"> = {},
+): SceneSummary {
+  const { wastePct } = opts;
+  if (wastePct !== undefined && !(Number.isFinite(wastePct) && wastePct >= 0 && wastePct <= MAX_WASTE_PCT))
+    throw new RangeError(`takeoff: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(wastePct)}`);
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+  const split = (levels.length ? levels : [{ ir }]).some(
+    ({ ir }) => ir?.drawn || ir?.walls.some((w) => w.status !== undefined),
+  );
+  return summarizeResolved(
+    ir,
+    diagnostics,
+    levels,
+    { facts: ["quantities"], wastePct },
+    undefined,
+    plan,
+    split ? takeoffQuantities : undefined,
+  );
+}
+
 /** A remodel's standing walls still share one exposed outline, including at new/existing joints.
  * Demolition is a count and centreline only. It never joins that solid or any room measurement. */
-export function takeoffQuantities(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
+function takeoffQuantities(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
   return quantityFacts(ir, wastePct, (standing, heights, faces) => {
     const rows: WallQuantity[] = [];
+    // Stable category sort below preserves the grammar's existing, demolish, new order.
     for (const status of WALL_STATUSES) {
       const matches = (w: RWall) => (w.status ?? "existing") === status;
       const removed = status === "demolish";
       const runs = (removed ? (ir.drawn?.walls ?? []) : standing).filter(matches);
       const credits = removed ? undefined : faces?.filter((_, i) => matches(standing[i]!));
-      for (const { category, ...figures } of wallQuantities(runs, heights, credits))
-        rows.push({ category, status, ...figures });
+      for (const row of wallQuantities(runs, heights, credits)) rows.push({ ...row, status });
     }
     return rows.sort((a, b) => (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
   });
@@ -99,10 +124,10 @@ export function takeoffCsv(
 ): string {
   const rows = takeoffStoreys(s).flatMap((st) => takeoffRows(st.q, st.level));
   const split = rows.some((r) => r.status !== undefined);
-  const lines = [`level,section,item,${split ? "status," : ""}width_mm,field,value`];
+  const lines = [`level,section,item,width_mm,field,value${split ? ",status" : ""}`];
   for (const r of rows)
     lines.push(
-      [cell(r.level), r.section, r.item, ...(split ? [cell(r.status)] : []), cell(r.width_mm), r.field, cell(r.value)]
+      [cell(r.level), r.section, r.item, cell(r.width_mm), r.field, cell(r.value), ...(split ? [cell(r.status)] : [])]
         .map((s) => csvField(s))
         .join(","),
     );

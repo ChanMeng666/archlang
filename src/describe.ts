@@ -1286,9 +1286,11 @@ export function summarizeResolved(
   // B4: the geometric quantities, after the clearances, on each storey and the top (the lowest
   // storey's, as every top-level fact is).
   if (opts.facts?.includes("quantities")) {
-    top.quantities = quantities(ir, opts.wastePct);
-    for (const l of perLevel ?? [])
-      l.quantities = quantities(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
+    // perLevel is mapped from levels in order. Measure the lowest storey just once.
+    perLevel?.forEach((l, i) => {
+      l.quantities = quantities(levels[i]!.ir, opts.wastePct);
+    });
+    top.quantities = perLevel?.[0]?.quantities ?? quantities(ir, opts.wastePct);
   }
   // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
   // lowest storey's, as every top-level fact is).
