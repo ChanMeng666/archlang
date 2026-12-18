@@ -23,7 +23,8 @@ import {
   templatedPage,
   templateText,
 } from "../scripts/community-list.js";
-import { loadDoors } from "../scripts/gen-doors.js";
+import { doorsTemplateText, loadDoors, README_SURFACE, readmeFill } from "../scripts/gen-doors.js";
+import { linkableExamples } from "../scripts/readme-permalinks.js";
 // @ts-expect-error a plain .mjs module, outside the TypeScript program
 import { headingIds } from "../docs-site/link-rewrite.mjs";
 
@@ -139,6 +140,41 @@ describe("the generated surfaces", () => {
     expect(() => applyBlock(`${block}\n${block}`, block, "## X")).toThrow(/more than one/);
     expect(() => applyBlock(`${START}\n`, block, "## X")).toThrow(/unpaired/);
     expect(applyBlock("a\n## X\n", block, "## X")).toBe(`a\n${block}\n\n## X\n`);
+  });
+});
+
+/**
+ * The root README (card RM9.241): written whole by `gen:doors` from `scripts/templates/README.md`, which
+ * holds the doors block and the package list empty, so the README's own words have a source an agent
+ * may edit (the local hook refuses a hand edit of any gen:doors artifact). The README is never read back.
+ */
+describe("the root README", () => {
+  const surface = PAGE_SURFACES.find((s) => s.file === "README.md")!;
+  const readme = read("README.md");
+
+  it("is its template with the doors, the permalinks and the list filled in, and says so on its first line", () => {
+    expect(surface).toBeDefined();
+    expect(README_SURFACE.file).toBe(surface.file);
+    const template = read(surface.template);
+    expect(templatedPage(surface, template, c, (t) => readmeFill(doors, linkableExamples())(surface.file, t))).toBe(
+      readme,
+    );
+    const first = readme.slice(0, readme.indexOf("\n"));
+    expect(first).toBe(generatedNote(surface.template));
+    // An HTML comment, so GitHub and npm render the README as before; the logo block follows it.
+    expect(first.startsWith("<!-- ") && first.endsWith(" -->")).toBe(true);
+    expect(readme.slice(first.length + 1).startsWith('<div align="center">')).toBe(true);
+    expect(template).not.toContain(first);
+    // Both blocks stay empty in the template: words there would never be published.
+    const doorsFilled = template.replace(
+      "<!-- doors:start -->\n<!-- doors:end -->",
+      "<!-- doors:start -->\nx\n<!-- doors:end -->",
+    );
+    expect(doorsFilled).not.toBe(template);
+    expect(() => doorsTemplateText(doorsFilled, surface.template)).toThrow(/keep the doors block empty/);
+    const listFilled = template.replace(`${START}\n${END}`, `${START}\nx\n${END}`);
+    expect(listFilled).not.toBe(template);
+    expect(() => templateText(listFilled, surface.template)).toThrow(/keep the community block empty/);
   });
 });
 

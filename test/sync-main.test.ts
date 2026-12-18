@@ -258,20 +258,21 @@ describe("partial artifacts in the real generator table", () => {
     expect(partial).toEqual([
       "plugins/archlang/.claude-plugin/plugin.json",
       "docs-site/public/_headers",
-      "README.md",
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
-      // Not docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
+      // Not README.md (written whole from scripts/templates/README.md since card RM9.241), not
+      // docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
       // not docs-site/public/community.json (written whole from site-shared/community.json).
     ]);
   });
 
   it("places gen:doors' loop reads, its own and scripts/community-list.ts's: block surfaces, not the files it writes whole", () => {
     const selfRead = selfReadArtifacts(ROOT);
-    for (const f of ["README.md", "packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
+    for (const f of ["packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
       expect(selfRead, f).toContain(f);
-    for (const f of ["docs-site/extend.md", "docs-site/public/community.json"]) expect(selfRead, f).not.toContain(f);
+    for (const f of ["README.md", "docs-site/extend.md", "docs-site/public/community.json"])
+      expect(selfRead, f).not.toContain(f);
   });
 
   it("scans the modules a generator imports, and flags a read of its artifact there", () => {

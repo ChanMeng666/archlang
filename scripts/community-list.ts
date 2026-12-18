@@ -5,8 +5,9 @@
  * packages, then the community projects with the marking every community entry carries. Each block
  * sits between `<!-- community:start -->` and `<!-- community:end -->`; on the first run (no markers
  * yet) it is inserted before the surface's anchor heading. `npm run gen:doors` writes it (the README and
- * `llms.txt` are its surfaces already, and one file has one generator). {@link renderBlock} and
- * {@link applyBlock} are pure so `test/site-community.test.ts` can regenerate in memory.
+ * `llms.txt` are its surfaces already, and one file has one generator). {@link renderBlock},
+ * {@link applyBlock} and {@link templatedPage} are pure so `test/site-community.test.ts` can regenerate
+ * in memory.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -69,18 +70,18 @@ export interface Surface {
 
 /** The surfaces with a hand-written part: `gen:doors` reads each back and replaces only its block. */
 export const BLOCK_SURFACES: readonly Surface[] = [
-  { file: "README.md", style: "readme", anchor: "## For your agent" },
   { file: "llms.txt", style: "llms", anchor: "## Machine-native artifacts (served at the docs-site root)" },
 ];
 
 /**
  * The surfaces written whole: the template (hand-written, with an empty block where the list goes)
  * with the block filled in and `generatedNote` on top; the surface itself is never read. The /extend
- * page is one (card RM9.231): the local hook refuses a hand edit of any `gen:doors` artifact,
- * hand-written part included, so the page's words live in the template and the page is only ever
- * written by this generator. The template sits outside `docs-site/`, where every Markdown file would
- * be a page. Two tables, not one with a flag, so the static self-read scan
- * (`test/helpers/self-read-artifacts.ts`) sees which files this module reads back.
+ * page is one (card RM9.231), and the root README (card RM9.241): the local hook refuses a hand edit
+ * of any `gen:doors` artifact, hand-written part included, so the words live in the template and the
+ * file is only ever written by this generator. The README's template also holds the doors block empty,
+ * which `gen:doors` fills first (`fill` in {@link writeCommunity}). The templates sit outside
+ * `docs-site/`, where every Markdown file would be a page. Two tables, not one with a flag, so the
+ * static self-read scan (`test/helpers/self-read-artifacts.ts`) sees which files this module reads back.
  */
 export const PAGE_SURFACES: readonly (Surface & { template: string })[] = [
   {
@@ -88,6 +89,12 @@ export const PAGE_SURFACES: readonly (Surface & { template: string })[] = [
     style: "extend",
     anchor: "## For developers",
     template: "scripts/templates/extend.md",
+  },
+  {
+    file: "README.md",
+    style: "readme",
+    anchor: "## For your agent",
+    template: "scripts/templates/README.md",
   },
 ];
 
@@ -109,11 +116,17 @@ export function templateText(text: string, template: string): string {
 
 /**
  * The whole page a template surface is: the template with the block filled in, and its note on the
- * first line, or right after a leading frontmatter block (frontmatter must stay on line 1).
+ * first line, or right after a leading frontmatter block (frontmatter must stay on line 1). `fill`
+ * writes what else the template leaves empty (the README's doors block) before the list goes in.
  */
-export function templatedPage(s: Surface & { template: string }, template: string, c: Community): string {
+export function templatedPage(
+  s: Surface & { template: string },
+  template: string,
+  c: Community,
+  fill: (text: string) => string = (text) => text,
+): string {
   const eol = template.includes("\r\n") ? "\r\n" : "\n";
-  const body = withCommunity(s.file, templateText(template, s.template), c);
+  const body = withCommunity(s.file, fill(templateText(template, s.template)), c);
   const fence = `${eol}---${eol}`;
   const frontmatterEnd = body.startsWith(`---${eol}`) ? body.indexOf(fence, 3) : -1;
   const at = frontmatterEnd < 0 ? 0 : frontmatterEnd + fence.length;
@@ -241,8 +254,12 @@ export function withCommunity(file: string, text: string, c: Community = loadCom
   return s ? applyBlock(text, renderBlock(c, s.style), s.anchor) : text;
 }
 
-/** Writes the surfaces `gen:doors` does not write itself, and the served JSON. */
-export function writeCommunity(): void {
+/**
+ * Writes the community block into the block surfaces, every page surface whole from its template, and
+ * the served JSON. `fill(file, text)` writes what else a page's template leaves empty (`gen:doors`
+ * passes the README's doors block and permalinks); by default nothing.
+ */
+export function writeCommunity(fill: (file: string, text: string) => string = (_file, text) => text): void {
   const raw = readFileSync(resolve(ROOT, SOURCE), "utf8");
   const c = JSON.parse(raw) as Community;
   for (const s of BLOCK_SURFACES) {
@@ -251,7 +268,11 @@ export function writeCommunity(): void {
     process.stdout.write(`✓ community block in ${s.file}\n`);
   }
   for (const p of PAGE_SURFACES) {
-    writeFileSync(resolve(ROOT, p.file), templatedPage(p, readFileSync(resolve(ROOT, p.template), "utf8"), c));
+    const template = readFileSync(resolve(ROOT, p.template), "utf8");
+    writeFileSync(
+      resolve(ROOT, p.file),
+      templatedPage(p, template, c, (text) => fill(p.file, text)),
+    );
     process.stdout.write(`✓ community page from ${p.template} in ${p.file}\n`);
   }
   writeFileSync(resolve(ROOT, SERVED), servedJson(raw));
