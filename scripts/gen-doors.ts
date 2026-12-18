@@ -103,13 +103,29 @@ function bullet(d: Doors, key: string, compact: boolean): string {
  * The coding-agent door as the root README shows it: the prompt to paste as a copyable block, then
  * the MCP commands and the skills listing. The README is the npm page and the one surface where a
  * developer with an agent lands first (PS-D2), so it gets the whole prompt rather than one line.
+ * The prompt and the commands sit in a `<details>` (GitHub and npm both render it, with the code
+ * block's copy button): the door stays first and one press away, and a reader who is just looking
+ * meets five short lines instead of a wall of commands (RM-D312).
  */
 function agentPromptDoor(d: Doors): string {
   const a = d.doors.agent;
   const mcpLine = a.mcpJsonNote
     ? `Or add the MCP server: \`${a.claudeCodeHttp}\` (locally, \`${a.claudeCodeLocal}\`). The skills are listed on [skills.sh](${a.skills.url}). (${a.mcpJsonNote})`
     : `Or add the MCP server: \`${a.claudeCodeHttp}\` (locally, \`${a.claudeCodeLocal}\`). The skills are listed on [skills.sh](${a.skills.url}).`;
-  return [`**${a.label}:** paste this prompt.`, "", "```text", ...d.agentPrompt, "```", "", mcpLine].join("\n");
+  return [
+    `**${a.label}:** paste this prompt.`,
+    "",
+    "<details>",
+    "<summary>Show the prompt, and the MCP server commands</summary>",
+    "",
+    "```text",
+    ...d.agentPrompt,
+    "```",
+    "",
+    mcpLine,
+    "",
+    "</details>",
+  ].join("\n");
 }
 
 export function renderDoorsBlock(d: Doors, orderKey: string): string {
