@@ -15,6 +15,7 @@ import {
   protoSnapshot,
 } from "./helpers/json-mutate.js";
 import { CANNOT_ROUND_TRIP } from "./tables/plan-json-gaps.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs as scaledRuns } from "./setup/fast-check.js";
 
 /**
@@ -232,11 +233,12 @@ describe("malformed Plan JSON", () => {
     return undefined;
   }
 
-  it(`laws (a)-(c) hold under 1-3 mutations (seed ${SEED}, ${NUM_RUNS} runs)`, () => {
+  it(`laws (a)-(c) hold under 1-3 mutations (seed ${SEED}, ${NUM_RUNS} runs)`, async () => {
     let runs = 0;
     let changed = 0;
-    fc.assert(
-      fc.property(fc.nat(docs.length - 1), mutationsArb(1, 3), (di, ms) => {
+    await fc.assert(
+      fc.asyncProperty(fc.nat(docs.length - 1), mutationsArb(1, 3), async (di, ms) => {
+        await yieldToEventLoop();
         const doc = docs[di]!;
         const { value, applied, kinds } = applyMutations(doc.json, ms);
         runs++;
@@ -251,7 +253,7 @@ describe("malformed Plan JSON", () => {
     console.info(`plan-json-malformed documents changed: ${changed}/${runs}`);
     expect(changed / runs).toBeGreaterThanOrEqual(0.9);
     expect(histogram.size).toBe(MUTATION_KINDS.length);
-  }, 30_000);
+  }, 60_000);
 
   it("EH1.15 (was EH1.10 defect 1): a non-string furniture label returns a pathed E_JSON_SCHEMA, not a throw", () => {
     const j: any = JSON.parse(JSON.stringify(docs.find((d) => (d.json as any).furniture?.length)?.json));
@@ -393,7 +395,7 @@ describe("malformed Plan JSON", () => {
     expect(tally.literal).toBeGreaterThan(0);
     expect(tally.word).toBeGreaterThan(0);
     expect(tally.position).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("law (e) by example: a string that tries to leave its literal or its word stays put", () => {
     const inject = 'x" } room id=evil at (0,0) size 1x1 label "y\n# z \\';

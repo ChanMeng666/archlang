@@ -249,12 +249,17 @@ class Asymmetric {
 }
 
 /**
- * An object's own enumerable keys as vitest's `toEqual` walks them: string keys, then symbol keys (a key
- * holding `undefined` counts as absent unless `strict`).
+ * An object's own enumerable keys as vitest's `keys()` lists them: string keys (one holding `undefined`
+ * counts as absent unless `strict`), then every enumerable symbol key, `undefined` or not.
  */
 function ownKeys(o: Record<PropertyKey, unknown>, strict: boolean): PropertyKey[] {
   const symbols = Object.getOwnPropertySymbols(o).filter((s) => Object.getOwnPropertyDescriptor(o, s)?.enumerable);
-  return [...Object.keys(o), ...symbols].filter((k) => strict || o[k] !== undefined);
+  return [...Object.keys(o).filter((k) => strict || o[k] !== undefined), ...symbols];
+}
+
+/** vitest's `hasKey` (strict) or `hasDefinedKey`: own, and unless `strict` not holding `undefined`. */
+function hasKeyOf(o: Record<PropertyKey, unknown>, k: PropertyKey, strict: boolean): boolean {
+  return Object.hasOwn(o, k) && (strict || o[k] !== undefined);
 }
 
 /** vitest's `toEqual`: structural, a key holding `undefined` counts as absent, Sets and Maps by content. */
@@ -300,8 +305,10 @@ function eqEntered(
   const same = (x: unknown, y: unknown) => eq(x, y, strict, aStack, bStack);
   // vitest 3 (`isErrorEqual`): two Errors are equal when their prototypes, names and messages are, their
   // causes when the wanted one has a cause, their `errors` when both are AggregateErrors, and their
-  // enumerable own properties (symbol keys included).
-  if (a instanceof Error && b instanceof Error) {
+  // enumerable own properties (symbol keys included). An Error against anything else is unequal (vitest's
+  // class-name check).
+  if (a instanceof Error || b instanceof Error) {
+    if (!(a instanceof Error && b instanceof Error)) return false;
     if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b) || a.name !== b.name || a.message !== b.message) {
       return false;
     }
@@ -327,7 +334,7 @@ function eqEntered(
   if (strict && Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
   const ka = ownKeys(a, strict);
   const kb = ownKeys(b, strict);
-  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]));
+  return ka.length === kb.length && ka.every((k) => hasKeyOf(b, k, strict) && same(a[k], b[k]));
 }
 
 /** `toMatchObject`: every key of `want` matches in `got`, recursively; arrays element-wise. */

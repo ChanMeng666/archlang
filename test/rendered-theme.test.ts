@@ -50,6 +50,7 @@ import { glyphCtx, parseHexColor, symbolInk } from "../src/elements/glyph-lib.js
 import type { SceneNode } from "../src/scene.js";
 import { DEFAULT_THEME, mergeTheme, sanitizeTheme, THEMES, type Theme } from "../src/theme.js";
 import type { World } from "../src/world.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 import {
   LEGACY_THEMES,
@@ -131,10 +132,11 @@ suite("rendered theme — byte-identity law over the earlier themes", () => {
 
   // One case per row, so a red run names the plan; the message names the per-theme digests.
   for (const [want, name] of BASELINE) {
-    it(`${name} is byte-identical under the default and every earlier theme`, () => {
+    it(`${name} is byte-identical under the default and every earlier theme`, async () => {
       const row = ROWS.find((r) => r.name === name)!;
       const world = worldOf(row.dir);
       const got = themeLawDigest(API, row.src, world);
+      await yieldToEventLoop();
       expect(
         got,
         `per theme [default, ${LEGACY_THEMES.join(", ")}]: ${perThemeDigests(API, row.src, world).join(" ")}`,

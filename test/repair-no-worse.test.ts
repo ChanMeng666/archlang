@@ -7,6 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { lint, repair } from "../src/index.js";
 import { archPlan } from "./helpers/arbitrary-plan.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { HARD_CODES, hardConflicts, newConflicts } from "./helpers/repair-conflicts.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -89,13 +90,14 @@ describe("repair — the villa witness", () => {
 });
 
 describe("repair — the no-worse law", () => {
-  it("holds over every corpus plan, and repair stays idempotent there", () => {
+  it("holds over every corpus plan, and repair stays idempotent there", async () => {
     const plans = corpus();
     expect(plans.length).toBeGreaterThan(80);
     for (const { name, src } of plans) {
       expectNoWorse(name, src);
       const once = repair(src).source;
       expect(repair(once).source, `repair is not idempotent on "${name}"`).toBe(once);
+      await yieldToEventLoop();
     }
   }, 120_000);
 
@@ -106,7 +108,7 @@ describe("repair — the no-worse law", () => {
     );
   }, 60_000);
 
-  it("the census agrees with lint, and sees all five kinds (the oracle is not vacuous)", () => {
+  it("the census agrees with lint, and sees all five kinds (the oracle is not vacuous)", async () => {
     // Per plan, the census implies lint's count exactly for four codes — one diagnostic
     // per overlapping pair, per colliding piece, per door with a blocker, per piece and stair —
     // and bounds the fifth from below (a swing is also obstructed by another door's swing,
@@ -149,6 +151,7 @@ describe("repair — the no-worse law", () => {
       expect(n("doorway", true), name).toBe(c("W_DOORWAY_BLOCKED"));
       expect(n("swing", true), name).toBeLessThanOrEqual(c("W_SWING_OBSTRUCTED"));
       expect(n("stair", false), name).toBe(c("W_FURNITURE_ON_STAIR"));
+      await yieldToEventLoop();
     }
     expect([...kinds].sort()).toEqual(["doorway", "overlap", "stair", "swing", "wall"]);
   }, 120_000);

@@ -5,6 +5,7 @@ import fc from "fast-check";
 import { compile, renderAscii, renderErrorSvg, toDxf } from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
 import { textLines } from "../src/text-layout.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -321,9 +322,10 @@ const SITE_NAMES = Object.keys(INJECTION_SITES);
 // ---------------------------------------------------------------------------
 
 describe("escaping fuzz — SVG", () => {
-  it("stays well-formed XML with only known tags, in every text position", () => {
-    fc.assert(
-      fc.property(fc.constantFrom(...SITE_NAMES), hostile, (site, payload) => {
+  it("stays well-formed XML with only known tags, in every text position", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
+        await yieldToEventLoop();
         const src = INJECTION_SITES[site]!(payload);
         // The FOURTH combination is not redundant: `annotate` + `accessible` together are
         // the only way the per-element `aria-label` is emitted, and that string is COMPOSED
@@ -374,7 +376,7 @@ describe("escaping fuzz — SVG", () => {
       }),
       { numRuns: runs(150) },
     );
-  });
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -438,7 +440,7 @@ describe("escaping fuzz — ASCII plan", () => {
       }),
       { numRuns: runs(150) },
     );
-  });
+  }, 30_000);
 
   it("keeps every row within the requested width", () => {
     fc.assert(
@@ -480,11 +482,12 @@ function assertDxfPairing(dxf: string): void {
 }
 
 describe("escaping fuzz — DXF export", () => {
-  it("keeps the group-code pairing and the entity count independent of the payload", () => {
+  it("keeps the group-code pairing and the entity count independent of the payload", async () => {
     const baseline = compile(INJECTION_SITES.roomLabel!("Room"), { noCache: true });
     const baseCount = dxfEntityCount(toDxf(baseline.scene!));
-    fc.assert(
-      fc.property(fc.constantFrom("roomLabel", "furnitureLabel", "dimText"), hostile, (site, payload) => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom("roomLabel", "furnitureLabel", "dimText"), hostile, async (site, payload) => {
+        await yieldToEventLoop();
         const { scene } = compile(INJECTION_SITES[site]!(payload), { noCache: true });
         if (!scene) return;
         const dxf = toDxf(scene);

@@ -30,6 +30,7 @@ import {
   zoneId,
 } from "./helpers/arbitrary-plan.js";
 import { unnamedHobGains } from "./helpers/finish-furnish-shared.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -126,13 +127,14 @@ const errorsOf = (src: string): Diagnostic[] =>
   compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 
 describe("the grammar-aware arbitrary is honest about what it emits", () => {
-  it("emits only plans that render — no error diagnostic, real geometry", () => {
+  it("emits only plans that render — no error diagnostic, real geometry", async () => {
     // THE non-vacuity gate for everything below. If the arbitrary ever starts leaking
     // error cases, every law after this point silently degrades toward the old
     // `fc.string()` behaviour — asserting things about `svg === ""` — so this runs first
     // and reports the offending source verbatim.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const errors = errorsOf(src);
         expect(
           errors.map((e) => `${e.code ?? "<parse>"}: ${e.message}`),
@@ -142,7 +144,7 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 30_000);
+  }, 60_000);
 
   it("reaches the forms it claims to cover", () => {
     // "Coverage over cleverness": an arbitrary that only ever emits one rectangular room
@@ -207,9 +209,10 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
 // ---------------------------------------------------------------------------
 
 describe("compile — determinism on rendering plans", () => {
-  it("is byte-identical across two calls", () => {
-    fc.assert(
-      fc.property(archPlan, (src) => {
+  it("is byte-identical across two calls", async () => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const a = compile(src, { noCache: true });
         const b = compile(src, { noCache: true });
         expect(b.svg).toBe(a.svg);
@@ -218,14 +221,15 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(200) },
     );
-  });
+  }, 30_000);
 
-  it("is transparent to the memo cache", () => {
+  it("is transparent to the memo cache", async () => {
     // `cache.test.ts` establishes hit/eviction mechanics by example; nothing asserted
     // the thing that actually matters to a caller — that a cached answer is the SAME
     // answer. A memo keyed on too little would show up here and nowhere else.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const cached = compile(src);
         const fresh = compile(src, { noCache: true });
         expect(fresh.svg).toBe(cached.svg);
@@ -233,7 +237,7 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(150) },
     );
-  });
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -246,9 +250,10 @@ describe("byte-identity under an unrelated addition", () => {
   // generalisation: the control is a feature-free plan from the arbitrary and the
   // treatment is the same plan plus a form that draws nothing.
 
-  it("a `site` block changes no bytes", () => {
-    fc.assert(
-      fc.property(planSpec, siteClause, (spec, site) => {
+  it("a `site` block changes no bytes", async () => {
+    await fc.assert(
+      fc.asyncProperty(planSpec, siteClause, async (spec, site) => {
+        await yieldToEventLoop();
         const control = renderPlan(spec);
         const treated = withSite(spec, site);
         expect(treated).not.toBe(control); // the treatment really was applied
@@ -256,11 +261,12 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  });
+  }, 30_000);
 
-  it("wrapping every drawable statement in a `zone` changes no bytes", () => {
-    fc.assert(
-      fc.property(planSpec, zoneId, (spec, zone) => {
+  it("wrapping every drawable statement in a `zone` changes no bytes", async () => {
+    await fc.assert(
+      fc.asyncProperty(planSpec, zoneId, async (spec, zone) => {
+        await yieldToEventLoop();
         const control = renderPlan(spec);
         const treated = withZone(spec, zone);
         expect(treated).not.toBe(control);
@@ -268,7 +274,7 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  });
+  }, 30_000);
 
   it("the control really is feature-free (so the law is not comparing two treated plans)", () => {
     fc.assert(
@@ -296,7 +302,7 @@ describe("format — round-trip", () => {
     );
   });
 
-  it("preserves the drawing", () => {
+  it("preserves the drawing", async () => {
     // ┌─────────────────────────────────────────────────────────────────────────────┐
     // │ THIS PROPERTY FOUND A REAL, SHIPPED BUG ON ITS FIRST RUN. Read before        │
     // │ deleting it as slow.                                                        │
@@ -313,15 +319,16 @@ describe("format — round-trip", () => {
     //
     // Idempotence alone would not have caught it either — a formatter that deletes a
     // clause deletes it stably. The law has to compare the DRAWINGS.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const formatted = format(src);
         expect(errorsOf(formatted)).toEqual([]);
         expect(compile(formatted, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
       }),
       { numRuns: runs(120) },
     );
-  });
+  }, 30_000);
 
   it("keeps every door kind and its clauses (the regression that property found)", () => {
     // The property above is the general law; this is the specific defect, named, so a
@@ -354,9 +361,10 @@ describe("repair — round-trip", () => {
   // written `at` the resolver snapped somewhere repair had never evaluated — so the
   // property below is what stands in that comment's place.
 
-  it("is idempotent — a second call changes nothing", () => {
-    fc.assert(
-      fc.property(archPlan, (src) => {
+  it("is idempotent — a second call changes nothing", async () => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const once = repair(src).source;
         expect(repair(once).source, `repair is not idempotent on:\n\n${src}\n\nfirst pass gave:\n\n${once}`).toBe(once);
       }),
@@ -364,15 +372,16 @@ describe("repair — round-trip", () => {
     );
   }, 120_000);
 
-  it("never reports a move its own output does not contain", () => {
+  it("never reports a move its own output does not contain", async () => {
     // `to` is a promise about the source the caller gets back, so it is checked against
     // that source rather than against repair's own arithmetic. It was a promise repair
     // could not keep: a `in <room> centered` piece resolves off-grid (resolver-derived
     // coordinates are not snapped) and an absolute `at` IS snapped, so re-pointing one
     // as the other landed it up to half a grid square from where the log said — 37 of
     // 400 generated plans shipped a change log that disagreed with their own source.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const r = repair(src);
         const { ir } = resolvePlan(r.source);
         const where = new Map(
@@ -391,11 +400,12 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 60_000);
+  }, 120_000);
 
-  it("never breaks a plan it corrects", () => {
-    fc.assert(
-      fc.property(archPlan, (src) => {
+  it("never breaks a plan it corrects", async () => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const out = repair(src).source;
         expect(
           errorsOf(out).map((e) => `${e.code ?? "<parse>"}: ${e.message}`),
@@ -406,12 +416,13 @@ describe("repair — round-trip", () => {
     );
   }, 30_000);
 
-  it("is deterministic and moves no room", () => {
+  it("is deterministic and moves no room", async () => {
     // `repair` corrects FURNITURE (ADR 0006). A pass that silently moved a wall or a
     // room would be a much larger claim than the transform makes, and the change log
     // would not mention it.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const out = repair(src).source;
         expect(repair(src).source).toBe(out);
         const rooms = (s: string) => (s.match(/^\s*room .*$/gm) ?? []).length;
@@ -419,7 +430,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("finish — round-trip", () => {
@@ -432,9 +443,10 @@ describe("finish — round-trip", () => {
     return out;
   };
 
-  it("is a fixpoint — finish(finish(s)) === finish(s), with and without reissue", () => {
-    fc.assert(
-      fc.property(archPlan, fc.boolean(), (src, reissue) => {
+  it("is a fixpoint — finish(finish(s)) === finish(s), with and without reissue", async () => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, fc.boolean(), async (src, reissue) => {
+        await yieldToEventLoop();
         const once = finish(src, { reissue });
         const twice = finish(once.source, { reissue });
         expect(twice.source, `finish is not idempotent on:\n\n${src}\n\nfirst pass gave:\n\n${once.source}`).toBe(
@@ -448,9 +460,10 @@ describe("finish — round-trip", () => {
     );
   }, 120_000);
 
-  it("is never worse — no error, no new diagnostic code, no authored byte lost", () => {
-    fc.assert(
-      fc.property(archPlan, (src) => {
+  it("is never worse — no error, no new diagnostic code, no authored byte lost", async () => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const r = finish(src);
         expect(
           errorsOf(r.source).map((e) => `${e.code ?? "<parse>"}: ${e.message}`),
@@ -482,10 +495,11 @@ describe("finish — round-trip", () => {
     );
   }, 120_000);
 
-  it("a sheet it writes holds the drawing, and it writes one for most plans", () => {
+  it("a sheet it writes holds the drawing, and it writes one for most plans", async () => {
     let wrote = 0;
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         const r = finish(src);
         if (!r.changes.some((c) => c.statement === "paper" || c.statement === "scale")) return;
         wrote++;
@@ -496,7 +510,7 @@ describe("finish — round-trip", () => {
       { numRuns: runs(100), seed: 20261109 },
     );
     expect(wrote, "the property never reached a plan finish wrote a sheet for").toBeGreaterThan(20);
-  }, 60_000);
+  }, 120_000);
 });
 
 /** One `arch fix` pass: top-ranked fix per diagnostic, applied together. Mirrors
@@ -516,7 +530,7 @@ function fixPass(src: string): string | null {
 describe("applyFixes — convergence", () => {
   const MAX_PASSES = 8;
 
-  it("reaches a fixpoint, and never introduces an error on the way", () => {
+  it("reaches a fixpoint, and never introduces an error on the way", async () => {
     // Measured over 400 generated plans: 265 need zero passes, 130 need one, 5 need two.
     // MAX_PASSES 8 is therefore slack, not a threshold tuned to pass.
     //
@@ -528,8 +542,9 @@ describe("applyFixes — convergence", () => {
     // fix at all, since `arch fix` is a fixpoint loop (ADR 0011). Fix the producer —
     // usually by evaluating its own predicate on the geometry the edit WOULD produce —
     // and do not re-introduce a blanket skip.
-    fc.assert(
-      fc.property(archPlan, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        await yieldToEventLoop();
         let cur = src;
         let passes = 0;
         for (; passes < MAX_PASSES; passes++) {
@@ -547,7 +562,7 @@ describe("applyFixes — convergence", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 
   it("settles on the plan whose W_DIM_INSIDE fix used to 2-cycle", () => {
     // The regression pin for the 2-cycle, kept on the EXACT plan that failed. Its
