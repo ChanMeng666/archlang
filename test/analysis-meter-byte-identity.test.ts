@@ -55,6 +55,7 @@ import {
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const PINNED: [string, string][] = [
   ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
@@ -291,7 +292,8 @@ const enclosureSteps = (src: string, world: World = NULL_WORLD): number => {
 };
 
 describe("analysis-meter byte-identity law (room adjacency metered)", () => {
-  it("every corpus plan, and overlapping circles under the budget, is unchanged", () => {
+  it("every corpus plan, and overlapping circles under the budget, is unchanged", async () => {
+    await settleWorkerRpc();
     let costliest = 0;
     let lintCostliest = 0;
     const omitted: string[] = [];

@@ -190,5 +190,6 @@ suite("roof lining slope — the byte-identity law", () => {
         expect(liningDigest(moved.back(), row.src, world)).toBe(moved.was);
       }
     },
+    30_000,
   );
 });

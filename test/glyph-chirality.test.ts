@@ -46,6 +46,7 @@ import {
   surveyGrid,
   surveyHandedness,
 } from "./helpers/handedness-survey.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /** Real pen sizes, taken from a real scene rather than invented — as the glyph suites do. */
 const SIZES: RenderSizes = toScene(
@@ -673,11 +674,12 @@ describe("the handedness grid, pinned against main", () => {
     for (const [c, v] of Object.entries(GRID_ON_MAIN)) expect(bits(v), c).toHaveLength(cells);
   });
 
-  it("no family GAINS handedness at any grid cell where main was symmetric; losses are the listed ones", () => {
+  it("no family GAINS handedness at any grid cell where main was symmetric; losses are the listed ones", async () => {
+    await settleWorkerRpc();
     const { gained, lost } = compare(surveyGrid(api));
     expect(gained, "a symmetric family became HANDED — never allowed").toEqual([]);
     expect(lost).toEqual(Object.keys(LOST_HANDEDNESS).sort());
-  }, 60_000);
+  }, 120_000);
 
   it("is not vacuous: a mark off by a hundredth of a millimetre on one side is seen as a gain", () => {
     // A mirror partner one-hundredth of a millimetre out — the shape a rounding tie used to

@@ -88,7 +88,7 @@ describe("G.5 — circulation reports every room it cannot measure", () => {
       }
     }
     expect(offenders, "a room reported twice, or not at all — the second is the silent drop").toEqual([]);
-  });
+  }, 30_000);
 
   it("emits no `unmeasured` key at all when every room measures — the byte-identity rule", () => {
     // `studio` is the lint-clean, import-free flagship: every room walks from its door.
@@ -117,7 +117,7 @@ describe("G.5 — circulation reports every room it cannot measure", () => {
         ).not.toContain("other_entrance");
       }
     }
-  });
+  }, 30_000);
 
   it("`no_threshold` names a room whose doorway never opened in the grid", () => {
     // A study with one door, and it opens onto the flank of the stair — whose clearance

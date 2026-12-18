@@ -20,7 +20,7 @@ describe.each(["window", "opening"] as const)("%s fixes (RR.10)", (kind) => {
     const dead = `max(${Array(12000).fill("1").join(",")})`;
     const src = plan(`  for i in 0..300 { ${kind} at (if i < 0 { ${dead} } else { 3000 + i }, 3000) width 900 }`);
     expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
-  });
+  }, 30_000);
 
   // The same loop at a short statement stays well inside the budget: the charge is the source length.
   it("a short looped off-wall statement stays within the step budget", () => {

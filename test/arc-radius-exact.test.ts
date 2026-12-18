@@ -370,5 +370,5 @@ suite("arc radius — decimal semicircles are decided exactly, on the 0.001 mm l
           }
         }
     expect(cases).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 });

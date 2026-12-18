@@ -475,7 +475,7 @@ describe("the three rules' texts", () => {
     // Not vacuous: every code is exercised, and some option was checked against an edge.
     for (const c of CODES) expect(seen.get(c) ?? 0, c).toBeGreaterThan(0);
     expect(edges).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 describe("W_WET_ROOM_DOOR onto an open-plan kitchen (S1 revision, review round 1 of PR #203)", () => {

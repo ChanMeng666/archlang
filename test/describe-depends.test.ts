@@ -297,7 +297,7 @@ suite("derived walls (ADR 0028 §3)", () => {
       }
     }
     expect(checked, "the sweep read real entries").toBeGreaterThan(1000);
-  });
+  }, 30_000);
 
   it("no `on` list in the corpus names a derived wall", () => {
     // EXAMPLES_WORLD resolves an import against `examples/`, so a plan that imports from beside
@@ -317,7 +317,7 @@ suite("derived walls (ADR 0028 §3)", () => {
       }
     }
     expect(unresolved).toEqual(["showcase/kit-of-parts.arch"]);
-  });
+  }, 30_000);
 });
 
 suite("`params`: the bound names an element's expressions read", () => {

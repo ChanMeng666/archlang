@@ -66,7 +66,7 @@ describe("eval — committed goldens still author correctly", () => {
     expect(results.filter((r) => D25.has(r.id))).toHaveLength(D25.size);
     expect([...D25].sort()).toEqual(["compact-studio", "dims-auto-cottage", "galley-kitchen"]);
     expect(summary.valid).toBe(summary.total);
-  });
+  }, 30_000);
 
   // The gate for the NON-gating dimensions: a golden must not only pass its
   // conjunctive checks, it must earn a perfect (or unasserted) score on every

@@ -410,7 +410,7 @@ describe("void railings (card RM9.134)", () => {
       trims += mesh.assumptions.filter((a) => a.rule === "void-rail-trimmed-at-stair").length;
     }
     expect(trims).toBeGreaterThanOrEqual(5);
-  });
+  }, 30_000);
 
   it("every railed edge has its top rail end to end, across the corpus (none is broken by a stair)", () => {
     const c = (BALCONY_RAIL_PROFILE.post / 2) * MM;

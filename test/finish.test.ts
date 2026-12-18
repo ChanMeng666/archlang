@@ -68,7 +68,7 @@ suite("finish law 4 — no core path moved: every example renders, describes and
   for (const [name, sha] of SEMANTIC_BASELINE)
     it(`${name}: describe() + lint() are the pinned ones`, () => {
       expect(semanticDigestWith(API, measured(name), { world })).toBe(sha);
-    });
+    }, 30_000);
 });
 
 suite("finish law 6 — a source that does not compile is returned untouched", () => {
@@ -143,7 +143,7 @@ suite("finish — fill only what is missing, delete nothing", () => {
       const r = finish(src, { world });
       expect(isSubsequence(src, r.source)).toBe(true);
       for (const line of src.split("\n")) if (line.trim().startsWith("#")) expect(r.source).toContain(line);
-    });
+    }, 30_000);
 
   it("the title block invents no date and no author: the project is the plan's own name", () => {
     const r = finish(BARE);

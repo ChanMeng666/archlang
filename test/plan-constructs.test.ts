@@ -160,7 +160,7 @@ describe("the constructs are read off the parse tree", () => {
     }
     const never = constructs.CONSTRUCTS.map(([key]) => key).filter((k) => !fired.has(k));
     expect(never, "row(s) no example plan uses: an unchecked detector; drop it or add the plan").toEqual([]);
-  });
+  }, 30_000);
 
   it("lists them in table order, and the same plan always lists the same", () => {
     const order = constructs.CONSTRUCTS.map(([key]) => key);

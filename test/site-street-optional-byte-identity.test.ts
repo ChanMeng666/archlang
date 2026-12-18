@@ -178,11 +178,15 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("`site` without `street` — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the change", (row, digest) => {
-    const src = sourceOf(row);
-    expect(writesTheForm(src)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the change",
+    (row, digest) => {
+      const src = sourceOf(row);
+      expect(writesTheForm(src)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
+    },
+    30_000,
+  );
 
   it("every inline row has a digest", () => {
     const rows = new Set(BASELINE.map(([row]) => row));

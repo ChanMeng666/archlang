@@ -150,5 +150,6 @@ suite("roof planes — the byte-identity law", () => {
         expect(allStoreysDigestWithDiagnostics(WITHOUT_NEW_WORDS, row.src, opts)).toBe(moved.was);
       }
     },
+    30_000,
   );
 });

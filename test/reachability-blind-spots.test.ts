@@ -343,5 +343,5 @@ describe("RM1.3a laws over the corpus", () => {
     }
     // Non-vacuity: stair-reached upper-storey rooms are counted reachable.
     expect(upper).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });

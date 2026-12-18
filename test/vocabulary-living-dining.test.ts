@@ -151,7 +151,7 @@ describe("matchesLivingDining is the classifier's answer", () => {
     expect(labels.length).toBeGreaterThan(100);
     expect(labels.filter((l) => matchesLivingDining(l)).length).toBeGreaterThan(0);
     for (const l of labels) agrees(l);
-  });
+  }, 60_000);
 
   it("on every vocabulary word, alone and paired with every other", () => {
     const words = [

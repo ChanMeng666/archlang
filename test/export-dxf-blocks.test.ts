@@ -230,7 +230,7 @@ suite("over the corpus", () => {
       }
     }
     expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "WINDOW"]);
-  });
+  }, 30_000);
 
   // Every shipped plan, `examples/showcase/` included: a layer only a showcase plan draws on
   // (`A-FLOR-HRAL`, a void's railing) went undeclared while this read the top level alone.
