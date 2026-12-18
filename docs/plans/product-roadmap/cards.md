@@ -1435,7 +1435,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### AF50 · 调用方读得出 `/check` 只做了 lint — `todo` · 0.5 日 · opus · 依赖 AF49
 
-车道：云 M。不含 `import` 的源，`/check` 的正文与 `archlang lint --json` 逐字节相同，保持不变。反例取[接口对照](design/chat-replies.md#what-a-successful-call-proves)里保留 3,600 mm 下限而净跨只有 3,450 mm 的一稿：严格 `/check` 通过，`validate` 报 `W_KEEP_VIOLATED`。先在本地 worker 复现，再在 AF49 的契约、托管首页与工具说明里写明 `/check` 查什么、不查什么，核对 `keep` 与 intent 该调哪个工具。
+车道：云 M。不含 `import` 的源，`/check` 的正文与 `archlang lint --json` 逐字节相同，保持不变。反例取[接口对照](design/chat-replies.md#what-a-successful-call-proves)里保留 3,600 mm 下限而净跨只有 3,450 mm 的一稿：严格 `/check` 通过，`validate` 报 `W_KEEP_VIOLATED`。先在本地 worker 复现，再在 AF49 的契约与托管首页里写明 `/check` 查什么、不查什么，核对 `keep` 与 intent 该调哪个工具。
 
 **证明与边界**　只读 `/check` 回复和契约的客户端，对这一稿得不出“要求已满足”。需要随回复携带范围时用响应头，不动正文字节。不改 lint 规则、`lintReport` 的键或 CLI 输出。与 AF31 的需求覆盖、AF47 的宿主状态分开。MCP 入口与工具描述的文字归 AF32，碰同一文件时串行。
 
