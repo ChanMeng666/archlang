@@ -117,10 +117,13 @@ test.describe("editing", () => {
     await undo.click();
     // Through the editor's own change path: the text, the drawing, the draft and the link follow.
     await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(SIMPLE_PLAN);
-    await expect(errors).not.toHaveClass(/show/);
+    // The error and its button are gone. The drawer may stay: this plan has a warning of its own
+    // (its wall thickness is snapped to the grid), and a warning offers no Undo.
+    await expect(errors.locator(".diag-error")).toHaveCount(0);
+    await expect(errors.getByRole("button", { name: "Undo my last change" })).toHaveCount(0);
     await expect(page.locator("#status")).not.toHaveClass(/err/);
     await expect.poll(async () => srcFromHash(await page.evaluate(() => location.hash))).toBe(SIMPLE_PLAN);
-    // The button went with the drawer: the focus is in the editor, not on the page.
+    // The button is gone: the focus is in the editor, not on the page.
     await expect(page.locator(".cm-content")).toBeFocused();
     // One undo step: Ctrl+Z brings the broken text back.
     await page.keyboard.press("ControlOrMeta+z");

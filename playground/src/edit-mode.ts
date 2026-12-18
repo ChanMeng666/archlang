@@ -320,7 +320,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const back = restore.offer(currentSource());
       if (back === undefined) return;
       setDoc(back);
-      // The button is gone with the drawer: the focus goes where the text is.
+      // The button goes with the error: the focus goes where the text is.
       view.focus();
       flash(undoable("Back to your last version without errors"));
       return;
