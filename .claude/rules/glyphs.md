@@ -26,9 +26,8 @@ The drawing language and why: `docs/adr/0023-plan-symbol-drawing-language.md`.
 - A fixture's every measure is a fraction of its footprint (`shortSide`, `insetRect`,
   `insetRectSides`); a door's or window's, of the wall thickness. Every repeat count is a clamped
   function of the geometry alone (`clampCount`), never of a pen, so it is the same on every sheet
-  and theme — the drawing budget counts it once (`test/drawing-budget.test.ts`).
-- A new fixture family is a `FIXTURE_FAMILIES` row + a `CATALOG` entry + a drawer + a 3D generator
-  (`.claude/rules/archlang-3d.md`): the checklist is `.claude/commands/new-fixture-family.md`.
+  and theme and the drawing budget counts it once (`test/drawing-budget.test.ts`).
+- A new fixture family: the checklist is `.claude/commands/new-fixture-family.md`.
 - A redrawn symbol (2D or its 3D generator) re-takes the catalogue pictures: `npx tsx scripts/specimen.ts
   catalogue` rewrites `docs-site/public/catalogue/<family>.png`, shown in `docs/furniture.md`.
 - All ink stays inside the footprint at every aspect and quarter-turn (the containment checks in
@@ -65,6 +64,7 @@ The drawing language and why: `docs/adr/0023-plan-symbol-drawing-language.md`.
   (`docs/adr/0023-plan-symbol-drawing-language.md`, decision 7).
 - **A symmetric glyph reads handed at one footprint or position and not another.** Cause: a
   structure decided by an ulp, or a mark and its mirror straddling a `fmt4` tie (compounded
-  fractions of the footprint land on `x.xxxx5`). Remedy: § Drawing a symbol above (exact reflection, structure from radii and extents) and the fixture rows of `docs/testing.md` § 3; why: ADR 0023.
+  fractions of the footprint land on `x.xxxx5`). Remedy: exact reflection and structure from radii
+  and extents (above), and the fixture rows of `docs/testing.md` § 3.
 - **Changing the default `furnitureStroke`/`furnitureFill` turns group 1 of
-  `test/fixture-byte-identity.test.ts` red** — always a bug (ADR 0023, decision 6).
+  `test/fixture-byte-identity.test.ts` red**: always a bug (ADR 0023, decision 6).
