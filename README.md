@@ -45,6 +45,8 @@ Or add the MCP server: `claude mcp add --transport http archlang https://mcp.arc
 - **Playground, in the browser:** https://playground.archlang.uk
 <!-- doors:end -->
 
+<a href="https://youtu.be/29oJ8GRLVBQ"><img src="./.github/readme/tutorial.webp" width="420" alt="The beginner tutorial on YouTube: text goes into the compiler and a drawing comes out" /></a>
+
 [Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use, then try drawing your first room.
 
 ## What you get
