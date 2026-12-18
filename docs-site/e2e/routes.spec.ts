@@ -513,6 +513,8 @@ test.describe("the sidebar opens only the current page's group", () => {
     const open = page.locator(".VPSidebar .VPSidebarItem.level-0:not(.collapsed)");
     await expect(open).toHaveCount(1);
     await expect(open.locator('a.link[href="/extend"]')).toBeVisible();
+    // Folded means hidden on screen, not only a class: the override's own CSS does the hiding.
+    await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed a.link").first()).toBeHidden();
     await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed")).toHaveCount(classes.length - 1);
   });
 
