@@ -21,7 +21,7 @@
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　先 [RM9.204](cards.md#rm9-204) 解开 #1657 和屋面窗阻塞（RM-D287）。依赖升级草稿 #1694 按 RM9.176 独立重做。按 v3 §3 接有界性、实测剖面和跨层事实，再给 #1682 的读取方补 RM9.192、RM9.193。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　RM9.204 按 [RM-D303](rulings.md#rm-d303) 以已合删减交付，`edges`、`slide both`、`roof_window` 的 spec 文字随各贡献 PR，#1657 不再等维护者 PR。依赖升级草稿 #1694 按 RM9.176 独立重做。按 v3 §3 接有界性、实测剖面和跨层事实，再给 #1682 的读取方补 RM9.192、RM9.193。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地剖面**　[RM6.1b](cards.md#rm6-1b) 与 BW12 稿，接 RM9.206、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线等 RM9.77，跨层延续先看 RM9.199。
 
@@ -51,9 +51,9 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | #1657 等 RM9.204，核 RM-D247 的实现后关 |
-| [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | RM-D246 选双扇都滑，文字随 RM9.204。3D 先查报告人 PR，两部分合并后关 |
-| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗按 RM-D287，RM9.204 合并后一周无外部 PR 由本地接回，交付后关。屋架留社区 |
+| [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM-D240 | #1657 按 RM-D303 自带 spec 文字，核 RM-D247 的实现后关 |
+| [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | RM-D246 选双扇都滑，文字随贡献 PR（RM-D303）。3D 先查报告人 PR，两部分合并后关 |
+| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 屋面窗按 RM-D287，RM-D303 后一周无外部 PR 由本地接回，交付后关。屋架留社区 |
 | #1731 跨层屋面与烟囱 | RM9.199、RM9.77、RM9.78 | 核跨层预览和显式墙高，穿透开洞单列，按原请求逐项验收 |
 | #1732 不对称双坡 | RM9.207、RM9.208 | 依 RM-D292、RM-D295 核两侧、山墙挑出与矛盾输入 |
 | #1733 阁楼边界 | RM9.199 | 按 RM-D294 核零净高线、围合与修复，面积仍按作者轮廓 |
