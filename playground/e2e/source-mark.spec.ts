@@ -103,7 +103,7 @@ test.describe("the marked statement (RM9.64)", () => {
       .toBe("centred");
 
     await expectOutlined(page, span);
-    // The selected look: an outline in the token's plum, 2.5 screen px wide at whatever zoom (its
+    // The selected look: an outline in the token's plum, 3 screen px wide at whatever zoom (its
     // width in the drawing's user units times their screen scale).
     const look = await marked(page)
       .first()
@@ -118,7 +118,7 @@ test.describe("the marked statement (RM9.64)", () => {
         return { stroke: s.stroke, plum, px: Number.parseFloat(s.strokeWidth) * scale };
       });
     expect(look.stroke).toBe(look.plum);
-    expect(look.px).toBeCloseTo(2.5, 1);
+    expect(look.px).toBeCloseTo(3, 1);
   });
 
   test("a broken source leaves nothing highlighted", async ({ page }) => {

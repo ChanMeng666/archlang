@@ -107,29 +107,31 @@
   cursor: pointer;
 }
 
-/* The marked statement's shapes (card RM9.64, main.ts `paintMark`): a source-world plum outline,
-   as the source's band (editor.css), with a paper halo under a soft plum glow, so it reads on a
-   hairline, on a filled room, on paper and on a dark or plum-tinted fill alike: a shape, not a
-   colour. Its widths are screen px whatever the zoom: `--pg-k` is the drawing's user units per
-   screen px (main.ts `markScale`; `non-scaling-stroke` ignores the pan/zoom CSS transform, so it
-   drew a 0.2 px line at a fit). A class on the live drawing only; no export reads it. No
-   animation, so nothing to reduce. */
+/* The marked statement's shapes (card RM9.64, main.ts `paintMark`): a source-world plum-deep
+   outline, as the source's band (editor.css), 3 screen px wide. A stroke is centred on the shape's
+   edge, so its outer half lies on what is around the shape: it reads on a hairline, on a filled
+   room, on paper and on a dark or plum-tinted fill alike. No glow: nothing on the stage is blurred
+   (SR6.17, stage-paint.test.ts). Its widths are screen px whatever the zoom: `--pg-k` is the
+   drawing's user units per screen px (main.ts `markScale`; `non-scaling-stroke` ignores the
+   pan/zoom CSS transform, so it drew a 0.2 px line at a fit). A class on the live drawing only; no
+   export reads it. No animation, so nothing to reduce. */
 .pz-stage svg .pg-mark:not(text) {
   stroke: var(--plum-deep);
-  stroke-width: calc(var(--pg-k, 1) * 2.5);
+  stroke-width: calc(var(--pg-k, 1) * 3);
   stroke-opacity: 1;
-  filter: drop-shadow(0 0 calc(var(--pg-k, 1) * 1.5px) var(--paper-panel))
-    drop-shadow(0 0 calc(var(--pg-k, 1) * 3px) var(--plum));
 }
 /* A room's outline lies on its walls' centreline, under the walls drawn after it: its floor takes
    a plum wash instead, and its name (below) turns plum and bold, so the room reads as chosen. */
 .pz-stage svg [data-arch-kind="room"][data-arch-primary].pg-mark {
   fill: color-mix(in srgb, var(--plum) 16%, var(--paper-panel));
 }
+/* Its name: plum-deep and bold over a crisp paper halo (a stroke painted under the fill). */
 .pz-stage svg text.pg-mark {
   fill: var(--plum-deep);
   font-weight: 700;
-  filter: drop-shadow(0 0 calc(var(--pg-k, 1) * 1.5px) var(--paper-panel));
+  stroke: var(--paper-panel);
+  stroke-width: calc(var(--pg-k, 1) * 3);
+  paint-order: stroke;
 }
 
 /* hover-room tooltip (C2) — deliberately CARBON: a piece of source-world
