@@ -760,6 +760,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/work-counts.ts` — imports `src/draw-budget.ts`, `src/import.ts`, `src/ir.ts`, `src/lint.ts`, `src/parser.ts`, `src/pipeline.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/world.ts`.
 - `test/helpers/world.ts` — imports `src/world.ts`.
 - `test/keep-weak-law-gen.ts` — imports `test/helpers/keep-weak-law.ts`.
+- `test/setup/fast-check.ts` — imports `test/setup/yield-between-tests.ts`.
 - `test/setup/yield-between-tests.ts` — imports `test/helpers/event-loop.ts`.
 - `test/tables/arc-openings-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/cli-contract-cases.ts` — imports `src/cli/io.ts`.

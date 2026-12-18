@@ -1,6 +1,6 @@
 /**
- * A turn of the event loop after every test, registered for every test file by `vitest.config.ts`
- * `setupFiles`.
+ * A turn of the event loop after every test, for every test file: `vitest.config.ts` `setupFiles` loads
+ * `test/setup/fast-check.ts`, which imports this file.
  *
  * Between tests, the runner awaits only promises, so a file of synchronous tests never returns to the
  * event loop, and the worker reads no reply to the messages it sends as each test starts and ends. Once a
