@@ -28,7 +28,16 @@ export type TitleField = (typeof TITLE_FIELDS)[number];
  * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
  * outline, so the parser offers one as a did-you-mean only on such a line.
  */
-export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+
+/**
+ * What one outline edge of `roof polygon … edges …` is (card RM9.140), the words read after `edges`:
+ * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
+ * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
+ */
+export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
+/** One of {@link ROOF_EDGE_WORDS}. */
+export type RoofEdgeWord = (typeof ROOF_EDGE_WORDS)[number];
 
 /**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
@@ -180,7 +189,8 @@ export const ATTRIBUTE_KEYWORDS = [
   "terrain",
   "tri",
   // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
-  // planes (sloped-ceilings design), clauses read only after a roof's outline.
+  // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof polygon … edges <word>…
+  // pitch <deg> [eaves <mm>]` (RM9.140) names each edge instead.
   ...ROOF_CLAUSE_WORDS,
 ] as const;
 
@@ -688,7 +698,7 @@ export const RULES = {
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
- * Nor are a roof's plane clauses (`ridge`, `rise`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but

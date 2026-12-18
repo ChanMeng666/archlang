@@ -4,10 +4,19 @@
 // no project that is not in community.json (others add themselves through the criteria), and it
 // shows no star, download, install or score number. Nothing here retypes a name, an author or a
 // URL: the cards are community.json's entries, the listing links are identity.json's
-// `softwareSameAs` (chosen by host) and doors.json's ChatGPT app. The one picture is the composed
-// sheet in public/community/, whose alt is the credit sentence every surface carries word for
-// word (test/site-markdown.test.ts). site-markdown.mjs reads this component for /index.md.
-import { community, communityNote, criteria } from "../../../../site-shared/community.json";
+// `softwareSameAs` (chosen by host) and doors.json's ChatGPT app. One tile per entry (card RM9.241),
+// each with the entry's own picture as community.json registers it (file, size and the alt that
+// credits its author), lazy, with its width and height set so nothing shifts; an entry with none
+// says `noPicture` in words. Under it one quiet line names the entry, its author, its licence and its
+// marking, worded as the README's caption (`pictureCaption` in scripts/community-list.ts).
+// site-markdown.mjs reads this component for /index.md.
+import {
+  community,
+  communityNote,
+  criteria,
+  noPicture,
+  pictureNote,
+} from "../../../../site-shared/community.json";
 import { softwareSameAs } from "../../../../site-shared/identity.json";
 import { doors } from "../doors";
 // The tile itself is shared with the /extend page's cards (PackageCards.vue).
@@ -33,16 +42,22 @@ const listings = [
   <section class="built-with" aria-labelledby="built-with-title">
     <div class="built-with__inner">
       <h2 id="built-with-title" class="built-with__title">Built with ArchLang</h2>
-      <div class="built-with__body">
-        <a class="built-with__picture" href="/extend#community-packages">
-          <img src="/community/furnished-flat-mep.svg" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." width="540" height="324" loading="lazy" />
-        </a>
-        <ul class="built-with__list">
-          <li v-for="e in community" :key="e.name" class="built-with__item">
-            <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
-          </li>
-        </ul>
-      </div>
+      <ul class="built-with__tiles">
+        <li v-for="e in community" :key="e.name" class="built-with__tile">
+          <a v-if="e.picture" class="built-with__picture" href="/extend#community-packages"
+            ><img
+              :src="e.picture.src"
+              :alt="e.picture.alt"
+              :width="e.picture.width"
+              :height="e.picture.height"
+              loading="lazy"
+              decoding="async"
+          /></a>
+          <p v-else class="built-with__picture built-with__picture--none">{{ noPicture }}</p>
+          <p class="built-with__caption">{{ e.name }} by {{ e.author }} · {{ e.licence }} licence · independent {{ e.tier }}, {{ pictureNote }}</p>
+          <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
+        </li>
+      </ul>
       <p class="built-with__note">
         {{ communityNote }} <a :href="criteria">Add your project</a>
       </p>
@@ -76,19 +91,29 @@ const listings = [
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   color: var(--ink);
 }
-.built-with__body {
+/* Two tiles to a row on a wide screen, one on a narrow one, with room between them. */
+.built-with__tiles {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: clamp(20px, 3vw, 40px);
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(32px, 4vw, 56px) clamp(20px, 3vw, 40px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-@media (max-width: 900px) {
-  .built-with__body {
+@media (max-width: 720px) {
+  .built-with__tiles {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.built-with__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
 .built-with__picture {
   display: block;
+  margin: 0;
   border: 1px solid var(--hairline);
   border-radius: 3px;
   background: var(--paper-panel);
@@ -102,21 +127,21 @@ const listings = [
   width: 100%;
   height: auto;
 }
-.built-with__list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The picture's credit: one quiet line, right under it. */
+.built-with__caption {
+  margin: -4px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
 }
-@media (max-width: 560px) {
-  .built-with__list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.built-with__item {
-  margin: 0;
+/* No picture yet: the words in the picture's place, at the pictures' proportions. */
+.built-with__picture--none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 5 / 3;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
 }
 .built-with__note,
 .built-with__listed {
