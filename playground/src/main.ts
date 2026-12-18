@@ -36,7 +36,7 @@ import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from 
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
-import { type LevelPage, selectPage } from "./levels.js";
+import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage } from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
@@ -234,7 +234,7 @@ for (const tab of tabs) {
     if (tab.dataset.tab !== "preview3d") void preview3d?.then((p) => p?.hide());
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
-    levelSwitch.set(lastPages, shownLevel(), in3d());
+    syncStoreys();
     // Into or out of the 3D preview's combined view: the facts line says what is on screen now.
     if (lastPages && selectedLevel === null && (from === "preview3d") !== in3d()) updateAnalysis();
     // The phone's switcher presses the view that shows this tab (a `&3d` link, leaving edit mode).
@@ -521,6 +521,8 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  lastPages = undefined;
+  syncStoreys();
   // In edit mode the editor takes it as one undo step, and its change listener calls
   // `onDocChanged`; with no editor, this does.
   if (edit) edit.replaceDoc(src);
@@ -803,7 +805,15 @@ function updateAnalysis() {
  * is picked, so there, with no pick, "All" is pressed (`null`).
  */
 function shownLevel(): number | null {
-  return selectedLevel === null && preview3dEl.classList.contains("active") ? null : activeLevel;
+  return showingAll() ? null : activeLevel;
+}
+
+const getLinkLevel = () => linkLevel(lastPages, selectedLevel, lastPicked, in3d());
+function syncStoreys() {
+  levelSwitch.set(lastPages, shownLevel(), in3d());
+  const note = document.getElementById("linkLevel")!;
+  note.textContent = linkLevelNote(getLinkLevel());
+  note.hidden = !note.textContent;
 }
 
 /** The resting status of a plan that compiles: its warnings counted, else "ready". */
@@ -1014,15 +1024,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // The 3D preview draws the core's light drawing: this compile is that drawing unless a theme
   // overrides it, so it is handed over and the tab does not compile the source a second time.
   lastDrawn = req.theme ? undefined : { source, drawn: { svg, pages, errors } };
-  // The 3D preview follows the editor only while its tab is open (and once loaded).
-  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
-  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
-  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
-  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
-  if (preview3d && in3d() && !knobMoving)
-    void preview3d.then((p) =>
-      refit ? p?.show(source, selectedLevel, drawnFor(source)) : p?.update(source, selectedLevel, drawnFor(source)),
-    );
   // `pages` exists ONLY for a plan with `level` blocks; a single-storey plan has no such
   // key, `selectPage` returns undefined for it, and everything below takes the exact
   // path it always took — the drawing, the exports and the panels are all unmoved.
@@ -1035,9 +1036,21 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   const page = ok ? selectPage(pages, selectedLevel ?? lastPicked) : undefined;
   if (ok) {
     activeLevel = page?.level ?? null;
+    // Forget a deleted storey before 3D reads it. All keeps the Plan page until that page goes.
+    if (selectedLevel !== null) selectedLevel = activeLevel;
+    if (lastPicked !== null) lastPicked = activeLevel;
     lastPages = pages;
-    levelSwitch.set(pages, shownLevel(), in3d());
+    syncStoreys();
   }
+  // The 3D preview follows the editor only while its tab is open (and once loaded).
+  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
+  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
+  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
+  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
+  if (preview3d && in3d() && !knobMoving)
+    void preview3d.then((p) =>
+      refit ? p?.show(source, selectedLevel, drawnFor(source)) : p?.update(source, selectedLevel, drawnFor(source)),
+    );
   analysis = { source, ok, whole: result.whole, lint: result.lint };
   updateAnalysis();
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
@@ -1359,8 +1372,13 @@ interface Choice {
 
 /** First-load source precedence: shared URL hash → autosaved draft → the default example. */
 async function choose(): Promise<Choice> {
-  const read = await readHash();
+  const hash = location.hash;
+  const read = await readHash(hash);
   const sharedSrc = read && "src" in read ? read.src : null;
+  if (sharedSrc !== null) {
+    selectedLevel = levelFromHash(hash);
+    lastPicked = selectedLevel;
+  }
   const tooLarge = read !== null && "refused" in read;
   const savedSrc = sharedSrc ? null : readStr(KEYS.source);
   // Restore persisted UI prefs (advisory — never block on storage). A saved theme makes the head
@@ -1573,6 +1591,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // the one compile output a render does not send from the worker.
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),
     getLevel: () => activeLevel,
+    getLinkLevel,
     onExportError,
     working,
     isEditing: () => editing,
