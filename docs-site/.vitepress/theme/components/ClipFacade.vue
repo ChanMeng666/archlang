@@ -3,7 +3,7 @@
 // play the page loads nothing from YouTube. The poster is a frame of the film that this site
 // serves, and the player is the privacy-enhanced youtube-nocookie.com embed, inserted on click.
 // With no JavaScript the button is a plain link to the video. `privacy.md` says the same.
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { clock, type Film } from "../films";
 
 const props = defineProps<{
@@ -28,9 +28,18 @@ watch(at, () => {
   loaded.value = false;
 });
 
+/** Counts presses, so a second press on the same chapter starts the player there again. */
+const run = ref(0);
+const frame = ref<HTMLIFrameElement | null>(null);
+
 /** Start the player (a chapter list calls this after it sets `start`). */
-function play() {
+async function play() {
   playing.value = true;
+  run.value++;
+  loaded.value = false;
+  // The pressed link is gone once the player replaces it: hand the focus to the player.
+  await nextTick();
+  frame.value?.focus();
 }
 defineExpose({ play });
 </script>
@@ -42,7 +51,8 @@ defineExpose({ play });
       <img class="clip__poster" :src="film.poster" alt="" loading="lazy" decoding="async" />
       <iframe
         v-if="playing"
-        :key="at"
+        ref="frame"
+        :key="`${at}-${run}`"
         :class="{ 'is-loaded': loaded }"
         :src="embed"
         :title="film.title"
@@ -51,9 +61,10 @@ defineExpose({ play });
         referrerpolicy="strict-origin-when-cross-origin"
         @load="loaded = true"
       ></iframe>
+      <!-- `plan-open`: a control, not a prose link, so doc-pages.css's prose-link rules leave it be. -->
       <a
         v-else
-        class="clip__facade"
+        class="clip__facade plan-open"
         :href="link"
         target="_blank"
         rel="noopener"

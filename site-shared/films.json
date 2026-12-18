@@ -1,5 +1,5 @@
 {
-  "_": "The how-to films the public pages show, typed once. Every id is a public video on the maintainer's YouTube channel; `seconds` is the video's length and a chapter's `at` is where it starts, as the video's own description lists them. A poster is a frame of that video, kept under docs-site/public/films/ so a page loads nothing from YouTube until the visitor presses play. `shorts` is keyed by door (site-shared/doors.json); `more` are films about a task instead of a door. test/site-films.test.ts holds every surface to this file.",
+  "_": "The how-to films the public pages show, typed once. Every id is a public video on the maintainer's YouTube channel; `seconds` is the video's length and a chapter's `at` is where it starts, as the video's own description lists them. A poster is a frame of that video, kept under docs-site/public/films/ so a page loads nothing from YouTube until the visitor presses play. `shorts` is keyed by door (site-shared/doors.json); `more` are films about a task instead of a door. test/site-films.test.ts holds the docs site to this file and the README's tutorial link to its id.",
   "tutorial": {
     "id": "29oJ8GRLVBQ",
     "title": "ArchLang, step by step",

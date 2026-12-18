@@ -6,7 +6,7 @@ import MoreFilms from "./.vitepress/theme/components/MoreFilms.vue";
 
 # Get a floor plan from your AI
 
-Pick one way in. Each has a short film that shows it. Door 1 needs nothing set up.
+Pick one way in. They run from the least set-up to the most, and each has a short film that shows it.
 
 <StartDoors />
 

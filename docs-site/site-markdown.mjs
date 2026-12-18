@@ -58,6 +58,15 @@ function pull(src, re, what) {
 const textFence = (body) => `\`\`\`text\n${body}\n\`\`\``;
 
 /**
+ * A film's length or a position in it as the player shows it (68 → "1:08"): the theme's
+ * `clock` in films.ts, which a plain `.mjs` cannot import. test/site-films.test.ts holds the
+ * two equal.
+ */
+export function filmClock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
  * One door's way in, as markdown — the same values DoorBody.vue renders, from doors.json.
  * @param {any} file the parsed `site-shared/doors.json`
  * @param {string} id a key of `file.doors`
@@ -169,8 +178,7 @@ export function siteMarkdown(src, deps) {
   const doorsFile = JSON.parse(read("site-shared", "doors.json"));
   const doorCopy = JSON.parse(read(theme, "door-copy.json"));
   const films = JSON.parse(read("site-shared", "films.json"));
-  /** A length or a position as the player shows it (films.ts `clock`). */
-  const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const clock = filmClock;
   const filmLink = (f) => `[Film: ${f.title} (${clock(f.seconds)}, YouTube)](https://youtu.be/${f.id})`;
   text = text.replace(/^<StartDoors \/>$/m, () =>
     doorsFile.order.start
@@ -195,12 +203,6 @@ export function siteMarkdown(src, deps) {
   text = text.replace(/^<MoreFilms \/>$/m, () =>
     films.more.map((f) => `- ${filmLink(f)}${f.page ? ` · [the page on this](${f.page})` : ""}`).join("\n"),
   );
-  text = text.replace(/^<FilmFacade poster="([^"]+)" \/>$/m, () => {
-    const vue = read(theme, "components", "FilmFacade.vue");
-    const id = pull(vue, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
-    const title = pull(vue, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
-    return `[${title} (YouTube)](https://youtu.be/${id})`;
-  });
 
   // The 3D preview (card X6): its lines (PreviewLine.vue), the home band (SameSource.vue) and the
   // /3d page's plans (ThreeDPlans.vue), from the package's constants and the 3D manifest, which

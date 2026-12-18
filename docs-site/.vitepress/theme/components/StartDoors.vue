@@ -29,7 +29,6 @@ import DoorBody from "./DoorBody.vue";
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);
   column-gap: 32px;
-  margin: 24px 0 0;
 }
 .start-door h2 {
   grid-column: 1 / -1;

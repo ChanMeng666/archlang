@@ -8,17 +8,20 @@ import { clock, TUTORIAL } from "../films";
 import ClipFacade from "./ClipFacade.vue";
 
 const start = ref(0);
+/** The chapter the visitor last started from; the player gives no position back, so it is not "current". */
+const started = ref<number | null>(null);
 const player = ref<InstanceType<typeof ClipFacade> | null>(null);
 
 function jump(at: number) {
   start.value = at;
-  player.value?.play();
+  started.value = at;
+  void player.value?.play();
 }
 </script>
 
 <template>
   <div class="tutorial">
-    <ClipFacade ref="player" class="tutorial__film" :film="TUTORIAL" :start="start">
+    <ClipFacade ref="player" :film="TUTORIAL" :start="start">
       {{ TUTORIAL.title }} · the player loads from YouTube when you press play.
     </ClipFacade>
     <ol class="tutorial__chapters" aria-label="Chapters">
@@ -26,10 +29,10 @@ function jump(at: number) {
         <!-- `plan-open`: a control, not a prose link, so doc-pages.css's prose-link rules leave it be. -->
         <a
           class="plan-open"
+          :class="{ 'is-started': started === c.at }"
           :href="`https://youtu.be/${TUTORIAL.id}?t=${c.at}`"
           target="_blank"
           rel="noopener"
-          :aria-current="start === c.at && c.at > 0 ? 'true' : undefined"
           @click.prevent="jump(c.at)"
         >
           <span class="tutorial__at">{{ clock(c.at) }}</span>
@@ -71,7 +74,7 @@ function jump(at: number) {
   color: var(--ink);
 }
 .tutorial__chapters a:hover,
-.tutorial__chapters a[aria-current] {
+.tutorial__chapters a.is-started {
   background: var(--paper-panel);
   color: var(--redline-ink);
 }

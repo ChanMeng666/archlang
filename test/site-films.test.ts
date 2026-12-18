@@ -6,6 +6,12 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { clock } from "../docs-site/.vitepress/theme/films.js";
+
+// A plain `.mjs` module (no declaration file): loaded by a computed specifier so the
+// typechecker does not need to resolve it.
+const SITE_MARKDOWN = "../docs-site/site-markdown.mjs";
+const { filmClock } = (await import(/* @vite-ignore */ SITE_MARKDOWN)) as { filmClock: (seconds: number) => string };
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
@@ -62,13 +68,15 @@ describe("films.json", () => {
     for (const c of chapters) expect(c.title.length).toBeGreaterThan(0);
   });
 
-  it("points a film's page at a hand-written docs page", () => {
+  it("points a film's page at a page the site publishes", () => {
+    // A route is a hand-written docs-site page or a destination in sync-docs.mjs's own table.
+    const sync = read("docs-site/sync-docs.mjs");
     for (const f of ALL) {
       if (f.page === undefined) continue;
       expect(f.page, f.id).toMatch(/^\/[a-z0-9-]+$/);
       const hand = existsSync(`docs-site${f.page}.md`);
-      const synced = existsSync(`docs${f.page}.md`);
-      expect(hand || synced, `${f.id}: no page ${f.page}`).toBe(true);
+      const synced = sync.includes(`, "${f.page.slice(1)}.md"]`);
+      expect(hand || synced, `${f.id}: the site publishes no ${f.page}`).toBe(true);
     }
   });
 });
@@ -93,6 +101,18 @@ describe("the surfaces read films.json", () => {
     expect(read(`${THEME}/components/StartDoors.vue`)).toContain("SHORTS[id]");
     const start = read("docs-site/start.md");
     for (const tag of ["<StartDoors />", "<TutorialFilm />", "<MoreFilms />"]) expect(start, tag).toContain(tag);
+  });
+
+  it("the README's tutorial link is films.json's tutorial", () => {
+    // The README is hand-written around its generated blocks; this fails when the id moves.
+    const links = read("README.md").match(/https:\/\/youtu\.be\/[\w-]{11}/g) ?? [];
+    expect(links).toContain(`https://youtu.be/${films.tutorial.id}`);
+  });
+
+  it("the /start.md copy writes a length the way the page does", () => {
+    for (const n of [0, 9, 60, 61, 599, 600, ...ALL.map((f) => f.seconds), ...films.tutorial.chapters.map((c) => c.at)])
+      expect(filmClock(n), String(n)).toBe(clock(n));
+    expect(clock(68)).toBe("1:08");
   });
 
   it("a page loads nothing from YouTube until the visitor presses play", () => {

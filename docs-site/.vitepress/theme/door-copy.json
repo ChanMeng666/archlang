@@ -1,5 +1,5 @@
 {
-  "_": "The words around each door on /start and in the home doors card. Every URL, command, label and the prompt itself come from site-shared/doors.json; this file holds the prose around them, and site-markdown.mjs renders /start.md from the same two files. One or two short sentences a visitor with no technical background can read: say what they do and what they get, and leave the mechanism to the pages behind.",
+  "_": "The words around each door on /start and in the home doors card. Every URL, command, label and the prompt itself come from site-shared/doors.json; this file holds the prose around them, and site-markdown.mjs renders /start.md from these two files and site-shared/films.json. One or two short sentences a visitor with no technical background can read: say what they do and what they get, and leave the mechanism to the pages behind.",
   "playground": {
     "heading": "Open a plan in your browser",
     "body": "Nothing to install. Pick a plan, drag one of its numbers and watch the rooms change. Source shows the text behind the drawing."
@@ -14,7 +14,7 @@
   },
   "agent": {
     "heading": "Ask your coding agent",
-    "body": "Paste this prompt into Claude Code, Codex, Cursor or any agent that can run commands. It writes your plan, checks it and fixes what the check finds."
+    "body": "Paste this prompt into Claude Code, Codex, Cursor or any agent that can run commands. It writes your plan, checks it, and fixes what the check finds or shows you the message."
   },
   "vscode": {
     "heading": "Write it in VS Code",
