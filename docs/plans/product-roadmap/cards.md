@@ -843,9 +843,11 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm6-1b"></a>
 
-### RM6.1b · 3D 读 `slab` — `todo` · 未估 · opus · 依赖无（线下）
+### RM6.1b · 3D 读 `slab` — `done` · 未估 · opus · 依赖无（线下）
 
 现象：RM6.1 的 `slab` 只进 `describe().heights`，`archlang-3d` 的楼板仍按旧厚度。内容：`packages/archlang-3d` 读 `level` 的 `slab`，楼板厚度取作者值，没写时不变。证明：用了 `slab` 的图 3D 楼板厚度随之变；没写的图 Mesh3D 与 GLB 逐字节不变。不许：让核心依赖 3D；给没写的图猜板厚。
+
+**完成：** #1759，train #1766；适配器只在 `levelBlocks` 显示 slab 时读公开 `describe().heights.slab`，未加核心字段（设计稿 §3.3 已注明）。**评审余项：** 楼板被截到下层标高时，下层地面饰面、家具、楼梯埋在板内；被截为 0 高的构件以 `shell-degenerate-or-touching-hole` 入账，原因误导；`describe()` 只为读一个数跑完整摘要，下次核心发版时考虑公开字段；`validate.ts` 里 `treadCount` 的文档注释错位。
 
 <a id="rm6-1d"></a>
 
@@ -1409,11 +1411,13 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af47"></a>
 
-### AF47 · 宿主能分清画不出、未检查与无提示 — `todo` · 1 日 · opus · 依赖 AF38
+### AF47 · 宿主能分清画不出、未检查与无提示 — `done` · 1 日 · opus · 依赖 AF38
 
 车道：云 D。为嵌入编辑器的开发者给出可运行的最小示例和同仓测试，只用公开的 `compile`、`lint` 和返回的诊断。输入原文、所选版本与每一步结果一起保留。按[宿主用例](design/agent-design.md#editor-host)分别说明能否显示、检查是否完成、还有什么要处理。空图与有警告的图均不得报错丢稿。
 
 **证明与边界**　损坏原稿不能出现零错误的成功提示，跳过或中断的检查不显示通过。有效无提示的对照仍可用。保留原始诊断代码与位置，不能解析英文提示推断状态。故意清掉失败结果应使测试变红。覆盖名称歧义，不改词表、规则或检查输出。与 AF31 的需求覆盖分开。
+
+**完成：** #1752，train #1763。
 
 <a id="af48"></a>
 
@@ -1716,7 +1720,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-48"></a>
 
-### RM9.48 · `takeoff` 按拆改状态分行（拆除清单）（出自竞品试用第 3 轮；建议 P3） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.48 · `takeoff` 按拆改状态分行（拆除清单）（出自竞品试用第 3 轮；建议 P3） — `done` · 0.5 日 · sonnet · 依赖无
 
 **现象（证据文档 §2.7）：** 墙写了 `status demolish` 后，`takeoff` 的 walls 表把它整行丢掉，拆除的长度不出现在任何地方；`status existing|new` 也不分行。
 
@@ -1727,6 +1731,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 **不许：** 改墙长的量法；让拆除的墙重新进入 `describe()` 的墙列表或面积。
 
 **接收端验收**　RM9.217 读取输出。保留未声明状态的历史输入作为对照，不能为了分组把它推断为新建。
+
+**完成：** #1756，train #1766；CLI 与 Playground 共用 `takeoffSummary`，status 列放最后。**评审余项：** (N1) 多层图 `describe()` 顶层 `quantities` 与 `levels[0].quantities` 是同一对象（应像 headroom 一样 structuredClone，或写明）；按类别汇总看不到 `x_kitchen` 单独的 7600 mm，RM9.217 需按 id 分项或读 `describe`。
 
 <a id="rm9-49"></a>
 
@@ -2536,6 +2542,8 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 **#1734 第 1 点加：** 斜脊画出来之后，`roof overhang … ridge x|y` 的屋脊用同一线型、同一图层（`A-ROOF`）画出，不让同一个屋面因写法不同而一个有脊、一个没脊。两侧不等坡时（RM9.207）屋脊位置由高度推出，所以屋脊只在 RM-D188 的选用开启时画；关闭时逐字节不变，设计稿 `roof-polygon-pitches.md` 的"没有 `edges` 的方案逐字节不变"照旧成立。若要默认画，先改设计稿并问所有者。可以随此卡实现，也可以在它合并后另开小 PR；`describe()`/`lint()` 不动。
 
+**2026-12-18 余项：** #1657 在 `f26051f` 只修了 12-16 评审第 1 条；12-18 再评后在 PR 上列出余项（hips 规范顺序与方向、`E_ROOF_PITCH` 修复文字、`E_ROOF_EDGES` 原因补 doubles back 与 no face of its own、`dropFolds` 对非精确交点、按 RM-D303 自带 `edges` spec 文字、嵌入字节）。嵌入超限先请贡献者削减，再按实测问所有者（RM-D311）。我方小项：`tidy`/`dropFolds` 在计步之前分配。
+
 <a id="rm9-141"></a>
 ### RM9.141 · `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） — `todo` · 0.5 日 · opus · 依赖无
 
@@ -2678,11 +2686,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：绘图。观察：表的坐标越过范围时不印也不报。要做：按 `E_OUT_OF_RANGE` 的规矩报告。证明：构造输入得到诊断。
 
 <a id="rm9-176"></a>
-### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `parked`（RM-D283 暂停；#1694 草稿，vitest 3 下 CI 红，见卡末） · M · opus · 依赖无
+### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `doing`（RM-D308；#1694 关闭，#1761 重做中） · M · opus · 依赖无
 
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
 
 **2026-12-17 一轮（RM-D281–RM-D283）：** #1694（草稿）把 vitest 2.1.9 升到 3.2.7、vite 6.4.6，`publish-tools` 的 minimatch 用 11 覆盖，并改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较以对齐 vitest 3（RM-D281）。CI 红，暂停（RM-D283）：vitest 3 让跑过 5 s 的同步测试失败（42 个，要逐个给超时，不许抬全局 `testTimeout`）；Linux 上从 `/tmp` 导入模块失败（`test/helpers/tmp.ts:49`）。另：垫片的 Error 规则缺测试，符号键、自引用 `cause` 未处理；仍开 8 条告警（#6–#9、#15、#16、#18、#20）。保留 Node 18（RM-D282）；去掉 Node 18 或上 vitest 4 归所有者。重做时按 7 天冷却重取版本，单独一趟列车。
+
+**2026-12-18 重做（#1761）：** 版本按冷却重取（vitest 3.2.7、vite 6.4.6）；逐测试超时；`/tmp` 导入由 `vitest.config.ts` 的 `server.fs.allow` 修复；vitest 3 工作进程 60 s 固定 RPC 超时由测试间让步与长测试内让步解决（RM-D308）。评审后余：夜间 `fuzz-deep` 在 FC_SCALE=10 下的超时、Dependabot 告警逐条说明、publish-tools 的 minimatch 11 冒烟、冷却日期证据。
 
 <a id="rm9-177"></a>
 - RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） → done （#1683）
@@ -2773,9 +2783,11 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 车道：本地核心；(2)(3) 动 `packages/mcp*/`，归云 M 或与之协调。观察：(1) AF43 证明里按 AF22 离线口径的成本对照没做；(2) 资源模板 `archlang://reference/{topic}` 的主题含字面 `/` 时要 `{+topic}`；(3) stdio 垫片的主题表与更新的核心不一致时怎么答；(4) `context --for --json` 的拒绝写到 stdout 还是 stderr，与 `usageErrorFor` 是否一致；(5) 措辞：CHANGELOG 的 "too long"、`withoutSeeKeys` 注释的 "wherever it stands"、`too_many` 原因文档缺 "distinct"。设计稿第 4 步（技能第 1 步那句）不在此卡，等插件审核结束（RM-D280）。证明：(1) 只报数，不宣称模型收益；其余各带一条会红的测试。
 
 <a id="rm9-195"></a>
-### RM9.195 · 无障碍图注为它不读的邻接付步数（RM9.155 查到） — `todo` · 0.5 日 · opus · 依赖无
+### RM9.195 · 无障碍图注为它不读的邻接付步数（RM9.155 查到） — `done` · 0.5 日 · opus · 依赖无
 
 车道：本地核心。类别：核心计量。观察：`compile({ accessible })` 经 `summarizeStorey` 跑 `meteredAdjacency`，而 `buildCaption` 不读邻接；300 个重叠圆形房间上带图注的 `compile` 约 3.4 s，不带约 1.9 s。原型：`summarizeStorey` 在图注路径（`withGrossArea === false`）跳过邻接，开销消失、SVG 字节不变，嵌入路径多约 17 B。要做：跳过，先确认嵌入余量（腾字节优先，抬上限归所有者）。证明：构造输入的步数前后对照；语料 SVG、`describe()`、`lint()` 字节不变，并用植入证明摘要会红。
+
+**完成：** #1755，train #1760，嵌入路径 +7 B。**评审余项：** (m1) 图注路径的房间带 `adjacent_omitted: "budget"`，并非真的超预算，日后复用 `summarize(…, false)` 会误导；(m2) `withGrossArea` 一个参数同时关掉两件事；(m3) 前后步数只写在注释里，没有断言。
 
 <a id="rm9-196"></a>
 ### RM9.196 · `headroom` 的 `storeyOf` 先建后计（RM9.158 余项） — `todo` · 0.5 日 · opus · 依赖无
@@ -2813,9 +2825,11 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 车道：本地核心。类别：语言形式（先出稿）。观察：(a) `roof overhang … wall <id>` 要一圈闭合的墙；外墙厚度不同（400、415、420 mm）只能写成几道墙，作者得重画成一圈；(b) 作者在房间里量得到的是 Abseite 墙处的净高（1.25 m），不是外墙处，`ceiling 308` 得自己反算。要做：设计稿给两处的写法（如多道墙围成的环；在离外墙某距离处给净高），写清与现有子句的关系、字节恒等与 spec 字节。语法与字节问所有者。证明：报告人的例子不用重画外墙、不用手算 308，结果与原写法逐字节相同。**12-17 报告人更正：** 他家没有 Abseite，膝墙就是外墙（内面净高 1.34 m），(b) 对他已不需要；本卡先只做 (a)，(b) 停放，有用户带来同类需求再议。
 
 <a id="rm9-203"></a>
-### RM9.203 · MCP `compile` 一次只能要一个 overlay（#1718 评审） — `todo` · 0.5 日 · sonnet · 依赖 #1718
+### RM9.203 · MCP `compile` 一次只能要一个 overlay（#1718 评审） — `done` · 0.5 日 · sonnet · 依赖 #1718
 
 车道：云 M（动 `packages/mcp*/`）。类别：MCP 与 CLI 对齐。观察：#1718 之后 CLI 的 `--overlay` 可以列多个；MCP `compile` 的 `overlay` 仍是单值枚举（`packages/mcp/src/tools.ts`），改它的类型算破坏性变更。另：`--view` 拒绝 `--overlay` 时原样回显用户写的值，措辞漏了 `woflv`（`src/cli/io.ts`）。要做：加一个可选的 `overlays` 数组参数（只增不改），两者都给时以拒绝作答；重生成能力清单（`gen:mcp-capabilities`）；`--view` 的拒绝回显解析后的名字并列全三种。证明：工具带 `overlays: ["headroom","woflv"]` 的 SVG 与 CLI 的列表写法逐字节相同；生成后无漂移。
+
+**完成：** #1753，train #1763；MCP 工具字节基线各 +180 B（RM-D309）。
 
 <a id="rm9-204"></a>
 ### RM9.204 · 维护者 spec PR：屋面坡面、双扇推拉门、屋面窗的 spec 文字与已批删减 — `done`（RM-D303：删减已随 #1630 合入，三段文字随各贡献 PR） · 0.5–1 日 · opus · 依赖 RM-D247、RM-D248、RM-D249（都已批）
@@ -2860,6 +2874,8 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 
 验收按次核对默认 lint 码集合为空、仅 `W_ROOM_DISCONNECTED`、再为空。第二次仍能画，第三次卧室确实连回走廊，不能靠删房间消警。图和结果从输入生成，修改任一教学输入使预期失效必须被发现。保留原样例的出图语义，不改默认规则、不把通过等同于符合需求。
 
+**完成：** train #1763；studio 注释更正的回显摘要重钉经所有者批准（RM-D310）。
+
 <a id="rm9-212"></a>
 ### RM9.212 · 从失败的编辑回到可交付的图（N2、N8） — `todo` · 1.5 日 · opus · 依赖无
 
@@ -2868,11 +2884,13 @@ Playground 的诊断面板复用现有跳转、解释与旧图标记。用 `room
 验收修回 `id=r_living` 后警告和预览属于同一次编译，不能把旧图标成修复结果。注入迟到响应、剪贴板拒绝、超预算与不含修复建议的诊断。检查复制内容和链接都没有原文、路径、位置、对象名、消息正文、分享值或自由文本。无自动发送、无新存储，保留 FW5b 的拒绝路径。无错误时不多加载编译器。
 
 <a id="rm9-213"></a>
-### RM9.213 · 让审图者能带着所选楼层重开（N2、N4） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.213 · 让审图者能带着所选楼层重开（N2、N4） — `done` · 0.5 日 · sonnet · 依赖无
 
 Playground 的楼层选择与分享。`main.ts` 在替换文档时主动重置楼层。先固定 Riverside House 的对照，验证普通地址刷新、Plan 与 3D preview 来回切换、复制完整链接到新标签页这三种行为。仅在多层图的现有分享菜单里点明完整链接会携带哪层或全部楼层，普通地址不保证恢复。复用现有编码。
 
 验收 L2 重开能定位 Reading room，切回 L1 后链接跟着变。另测地下层、指定层被删除、换成单层与全楼预览，缺失时退到有效页并如实显示。已有链接正确就不改协议。不自动往地址写源、不新建短链、不用全局记忆把旧楼层带给另一份图。
+
+**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。
 
 <a id="rm9-214"></a>
 ### RM9.214 · 切层时用同一坐标看楼梯和墙（N2、N4） — `todo` · 1.5 日 · opus · 依赖 RM9.213
@@ -2889,11 +2907,13 @@ Playground 视口，收 UF.1、UF.4 的定位问题。`examples/showcase/riversi
 用同一警告在甲房消失、乙房出现，总数不变的反例验收。再试仅加注释、已有警告保留、检查被截断、预览后源变化和撤销。不能按代码总数抵消，不能据空列表放行。跨层无法定位的反例归 RM2.3。此卡不改 CLI 返回或默认门禁，也不启动 RM9.49a。
 
 <a id="rm9-216"></a>
-### RM9.216 · 一把卷尺到两间房的可复算示例（N1、N2、N5） — `todo` · 1 日 · opus · 依赖无
+### RM9.216 · 一把卷尺到两间房的可复算示例（N1、N2、N5） — `done` · 1 日 · opus · 依赖无
 
 复用[净尺寸设计稿](design/clear-dimensions.md)，给接手实测住宅的开发者一份无需新语法的配方。输入两间矩形房的墙面净宽、两侧外墙厚和共墙厚，单列读数来源、单位、未确认项与作者选取的定位基准。以 200 mm 外墙和 100 mm 共墙为例，净宽 2850 mm 对应中线宽 3000 mm。交付可运行的 `.arch` 与读数对照，用 `describe --json` 和 `impact` 验算。
 
 移动共墙 100 mm，两侧净宽应一增一减，外缘不动。换一侧墙厚、输入互相矛盾的总长、去掉一处厚度分别验收。不能把缺数当零，不能为凑数缩放。斜墙、墙厚变化与非矩形明确不套用该式。保留原读数供 AF36 复查，禁止自动修改测量值或提前使用 RM9.87。
+
+**完成：** #1758，train #1766（配方在 `docs/edit-one-room.md`，示例 `docs-site/public/recipes/measured-pair.arch`）。**余项：** 东墙试算 `Held (1)` 的说法待对照实际输出；`_headers` 手写注释仍只列 examples/gallery；文档表格与 .arch 没有自动关联。
 
 <a id="rm9-217"></a>
 ### RM9.217 · 拆改前后按房间和墙对账（N1、N5） — `todo` · 1.5 日 · opus · 依赖 RM9.48、RM9.216
