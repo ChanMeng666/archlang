@@ -113,7 +113,7 @@ const EXAMPLE_ROWS = [
     "studio",
     "Studio (1BR)",
     "Start here",
-    "The canonical example: a compact studio flat. No warning under the default lint rules; the bath opens off the hall, not through the bedroom.",
+    "The canonical example: a compact studio flat. Default lint reports only that its scale has no paper; the bath opens off the hall, not through the bedroom.",
   ],
   [
     "hillside-villa",

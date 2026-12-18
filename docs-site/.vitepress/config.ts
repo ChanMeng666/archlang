@@ -149,6 +149,11 @@ const PAGE_META = [
     "The diagnostics an AI agent meets most often when writing ArchLang, what each means and how to fix it, from doors off a wall to stale edits and lock errors.",
   ],
   [
+    "/repair-a-room",
+    "Find and repair a disconnected room",
+    "One plan through three saves: lint reports a bedroom left with no door, describe shows it unreachable, and restoring the door clears the warning.",
+  ],
+  [
     "/says-no",
     "When the compiler says no, and why",
     "Seven small plans the checks flag, with the real lint, validate and impact output, what validate --strict does, and where the numbers in each lint profile come from.",
@@ -882,6 +887,7 @@ export default defineConfig({
               { text: "Change one room without moving the others", link: "/edit-one-room" },
               { text: "Common mistakes", link: "/common-mistakes" },
               { text: "When the compiler says no", link: "/says-no" },
+              { text: "Find and repair a disconnected room", link: "/repair-a-room" },
               { text: "Error catalog", link: "/errors" },
               { text: "What is new", link: "/whats-new" },
             ],
@@ -918,6 +924,7 @@ export default defineConfig({
           { text: "ArchLang vs Mermaid", link: "/vs-mermaid" },
           { text: "Text to a DXF floor plan", link: "/text-to-dxf-floor-plan" },
           { text: "Check a floor plan", link: "/check-a-floor-plan" },
+          { text: "Find and repair a disconnected room", link: "/repair-a-room" },
           { text: "Examples gallery", link: "/examples" },
           { text: "Showcase", link: "/showcase" },
           { text: "The 3D preview", link: "/3d" },

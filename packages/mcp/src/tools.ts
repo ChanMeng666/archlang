@@ -667,6 +667,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .describe(
         "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a separate WoFlV AREAS table at the end of each storey's table row: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts of it, with the totals, a figure withheld with its reason where it is not known). The drawing shows it; `txt` and `json` do not.",
       ),
+    overlays: z
+      .array(z.enum(["circulation", "headroom", "woflv"]))
+      .optional()
+      .describe("Several overlays at once (values as `overlay`); not with `overlay`."),
     level: z
       .number()
       .int()
@@ -735,12 +739,26 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: 'diagnostics_only does not apply to format "png"; drop one of them',
           diagnostics: [],
         });
+      // One overlay by `overlay`, several by `overlays`; both at once is refused, not merged.
+      if (a.overlay !== undefined && a.overlays !== undefined)
+        return failed("arguments", {
+          format,
+          error: "pass `overlay` or `overlays`, not both",
+          diagnostics: [],
+        });
+      if (a.overlays !== undefined && a.overlays.length === 0)
+        return failed("arguments", {
+          format,
+          error: "`overlays` is empty; name at least one overlay, or drop it",
+          diagnostics: [],
+        });
+      // The core's order (as the CLI's `--overlay a,b`), repeats dropped, so any listing draws the same bytes.
+      const wantedOverlays = a.overlays ?? (a.overlay === undefined ? [] : [a.overlay]);
+      const overlays = (["circulation", "headroom", "woflv"] as const).filter((n) => wantedOverlays.includes(n));
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
         ...(a.accessible ? { accessible: true } : {}),
-        ...(a.overlay === "circulation" || a.overlay === "headroom" || a.overlay === "woflv"
-          ? { overlays: [a.overlay] }
-          : {}),
+        ...(overlays.length > 0 ? { overlays } : {}),
         ...(format === "txt" ? { annotate: true } : {}),
       });
       const diags = toJson(r.source, diagnostics);
@@ -1318,7 +1336,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "Compare a plan with an edit of it and report what the edit changes, before you write it anywhere: which top-level `let`s changed, every element that moved or resized and why (`why`, the chain back to the edited value), what held although something it depends on changed, and the diagnostics the edit broke or healed. Each changed room carries `area_m2` as { before, after, delta } (`before` absent for an added room, `after` for a removed one), and `net_area_m2` likewise when its net area can be computed on every side it is on; `totals` gives the lowest storey's floor area (and net area where computable) when both sides resolve and compare. Give exactly one of `against` (the plan before the edit; `source` is the plan after it) or `set` (`NAME=value`: `source` with one top-level `let` changed). `lock` names ids that must not change; the report gains `lock`, with `ok:false` when a locked element changed (`violations`) or a locked id cannot be checked (`refused`: it names no written id on the lowest storey). Returns the same JSON as the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, diagnostics: { broke, healed, unchanged_count }, keeps?, lock?, totals?, summary }. " +
         "Use it to check an edit before keeping it, with `lock` on what the brief says must stay; `describe` gives one plan's facts, and `validate` gates the result. " +
         'Example: { "source": "plan \\"Room\\" {\\n  let W = 4000\\n  room id=r1 at (0,0) size W x 3000 label \\"Room\\"\\n}", "set": "W=4500", "lock": ["r1"] }. ' +
-        'An edit that changes nothing is `ok:true` with empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors on the text of that argument. A `set` value that breaks a plan which resolves without it is `error_kind` \"arguments\", with `unresolved` [{ argument: \"set\", diagnostics }] whose errors carry no span (the edited text is not returned). With `set`, every `after` span in the report (`lock.violations[].after`) indexes into that edited text, not `source`. Nothing here reads files, so a plan that uses `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result, so change the plan or the call before calling again.',
+        'An edit that changes nothing is `ok:true` with empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors on the text of that argument. A `set` value that breaks a plan which resolves without it is `error_kind` "arguments", with `unresolved` [{ argument: "set", diagnostics }] whose errors carry no span (the edited text is not returned). With `set`, every `after` span in the report (`lock.violations[].after`) indexes into that edited text, not `source`. Nothing here reads files, so a plan that uses `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source: the plan after the edit, or the plan `set` edits."),
         against: z.string().optional().describe("ArchLang source of the plan before the edit. Give this OR `set`."),
