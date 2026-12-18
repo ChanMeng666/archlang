@@ -3,21 +3,12 @@
 ArchLang compiles declarative `.arch` to SVG floor plans. TypeScript, Node 18+, npm workspaces.
 The root core (`@chanmeng666/archlang`) also runs in browsers. See code and tests for behaviour.
 
-```bash
-npm run build         # core + CLI → dist/ (before typecheck:all, e2e)
-npm run cli -- compile examples/studio.arch -o studio.svg
-npm run check:quick   # local pre-push: changed files, nearest tests (CI runs the rest)
-npm run check         # typecheck + lint + test-wiring + vitest (CI only)
-npm run check:drift   # generated artifacts == generator output (CI only)
-npm run typecheck:all # CI only; dev config (test/, scripts/…) + every workspace
-npm run docs:build    # after any docs/*.md edit
-npm run gen:all       # every gen:* generator
-```
+Build once in a new checkout (`npm run build`), then try `npm run cli -- compile examples/studio.arch -o studio.svg`.
 
 ## How to work
 
 - Prove a change through the CLI (`arch compile|describe|lint --json`), not by eyeballing SVG.
-- Local gate is exactly `check:quick` (+ `docs:build` for docs), then push. Executor briefs list only that. `check`, drift,
+- Local gate is exactly `npm run check:quick` (+ `npm run docs:build` for docs). Executor briefs list only that. `check`, drift,
   `typecheck:all`, vitest runs, e2e and bench are CI's; only CI green is merge evidence. A hook
   blocks them (`.claude/hooks/local-gate.mjs`).
 - Commit or push only when asked. Merge by risk tier; code PRs ride `npm run train` (`docs/agents/commands.md` § Merging a PR).
@@ -47,7 +38,7 @@ npm run gen:all       # every gen:* generator
   a glyph never gains handedness and a loss is allow-listed (`test/glyph-chirality.test.ts`).
 - A clean auto-merge of a MOVED function another branch MODIFIED is not evidence: diff the moved body (`docs/agents/gotchas.md` § PRs & CI).
 - Releases are tokenless OIDC (`v*` tag); never an npm token, never automate npmjs account/2FA.
-  Pushing `main` deploys the sites. Before a tag: follow `.claude/commands/release-check.md`.
+  Site deployment follows green `main` push CI. Before a tag: follow `.claude/commands/release-check.md`.
 - Eval: one T3 live run, spent (record and bounds: `docs/agents/iron-laws.md` § Eval & dataset);
   no loop-gain claim either way; its published record is the only statement of the result, any other
   claim needs an owner decision. `eval:live`, `eval:fidelity-live` and
@@ -59,9 +50,10 @@ npm run gen:all       # every gen:* generator
 
 ## Where to look
 
-`src/index.ts` public surface · `REVIEW.md` bad-diff checklist · `docs/adr/` · `docs/backlog.md` · `docs/plans/product-roadmap/handoff.md` · `.claude/rules/`.
+`src/index.ts` public surface · `REVIEW.md` bad-diff checklist · `docs/adr/` · `docs/agents/module-map.md` (search by symbol).
+`npm run -s lookup -- next` reads `docs/plans/product-roadmap/handoff.md` §2. Replace `next` with `order` for v3 §3 or exact card, ruling and backlog ids for source lines. Other ids: `docs/agents/ids.md`.
 `docs/agents/`: `architecture.md` · `gotchas.md` (traps; the root `.ignore`) · `iron-laws.md` (owner decisions) ·
-`commands.md` · `orchestration.md` · `cloud.md`. `docs/testing.md`: red guards, golden policy. `docs/seo.md` § 8: listings.
+`commands.md` · `orchestration.md` (triage and handoff) · `cloud.md`. `docs/testing.md`: red guards, golden policy. `docs/seo.md` § 8: listings.
 Authoring `.arch` (not contributing): `spec.llm.md`, `skills/archlang/SKILL.md`.
 
 Conventional Commits. Sole root instruction file (`CLAUDE.md` just imports it); path rules:
