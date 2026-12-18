@@ -1,0 +1,76 @@
+# editor-host
+
+A minimal host for an editor that embeds ArchLang: a document whose source the author keeps
+changing, a drawing beside it, and a check. The host has three questions to answer for each
+revision, and it must not answer them wrong: **can it be drawn**, **did the check finish**, and
+**what is left to handle**. `host.mjs` answers them from the public `compile()` and `lint()` alone,
+and keeps each revision's source, compile, drawing and check results together. The design case it
+follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
+
+Checked against `@chanmeng666/archlang` 1.74.1. Copy `host.mjs` into your own project and install
+the package beside it:
+
+```sh
+npm install @chanmeng666/archlang
+node host.mjs example/1-valid.arch example/2-unclosed.arch example/3-empty.arch example/4-notes.arch
+node host.mjs --no-check example/1-valid.arch
+node host.mjs --locale zh example/names/habitacion.arch
+```
+
+Each file is the next revision of one document. The command prints one line per revision and exits
+0 only when the last one is `clean`. What it prints is in `example/session.txt` and
+`example/session-no-check.txt`.
+
+## The four states
+
+| State | When | What the editor shows |
+|---|---|---|
+| `cannot-draw` | `compile()` returned an error, or no SVG | The last drawing, marked with the revision it came from, as a reference only. The new source stays in the editor to copy out |
+| `unchecked` | Drawn, but the check did not run: none is available, or it failed part way | The drawing; no pass |
+| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code and byte span |
+| `clean` | Drawn and checked, and neither returned anything | The drawing |
+
+The state is read from each diagnostic's `severity` and from whether a step ran, never from a
+message's words: messages are prose and change between releases. A host keeps `code` and `span`
+exactly as returned.
+
+## Traps this host avoids
+
+- **`lint()` returns `[]` for a plan that does not resolve.** It checked nothing, so that empty
+  list is not a pass. The host does not run the check on a revision that cannot be drawn, and
+  records `check.ran: false`, `diagnostics: null`, never `[]`.
+- **An empty plan draws.** `plan "x" {}` compiles with `W_EMPTY_PLAN` and `lint()` returns `[]`.
+  The compile warning stays in the list of what to handle; the check's empty list does not erase
+  it. An empty file cannot be drawn (`E_PARSE`), and it keeps its `W_EMPTY_PLAN` too.
+- **A stale drawing is not the new draft.** When a revision cannot be drawn, `viewOf()` still
+  returns the last drawing, with `fromRevision` and `current: false`, so the screen can say so.
+- **Nothing throws a draft away.** A broken or empty source, a check that throws, even a compiler
+  that fails to load, each give a record with the source kept as it was typed.
+
+## A room with no window, under different names
+
+The check reads a room's use from its label when the plan does not say it with `uses`. Only the
+name changes in `example/names/`; the room has no window in all four.
+
+| File | Label | What `lint()` returns |
+|---|---|---|
+| `room.arch` | `Room` | nothing: no use is read from the name |
+| `habitacion.arch` | `Habitación` | `W_BEDROOM_NO_WINDOW` and `W_ALIAS_MATCH`: read as a bedroom, and flagged as a guess |
+| `estancia.arch` | `Estancia` | nothing: no use is read from the name |
+| `estancia-uses-bedroom.arch` | `Estancia`, `uses bedroom` | `W_BEDROOM_NO_WINDOW` only |
+
+The host shows the difference as returned. To get the same answer for every name, the author
+writes the use (`uses bedroom`); the host does not hide the bedroom warnings to make the rows agree.
+Switching the host's own language (`--locale`) changes only its state words: the source, the codes,
+the spans and the state are the same in every language.
+
+## What this does not do
+
+- It does not edit the source. Changing one value in place (a door's width) is a separate example.
+- It does not check that a brief's requirements are met; that is another report.
+- Imports come from `@chanmeng666/archlang` only, and from it only `compile` and `lint`.
+
+`test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
+reference, the traps above, a host that drops a failure (the test turns red), messages that are
+never read, the name table and the language switch. Nothing here is part of the npm package, and
+the core never reads it.
