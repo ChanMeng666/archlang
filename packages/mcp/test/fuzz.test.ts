@@ -29,7 +29,7 @@ const NUM_RUNS = 25;
 
 /** Every tool the server registers, with the param names its schema declares. */
 const TOOLS: Array<{ name: string; params: string[] }> = [
-  { name: "compile", params: ["source", "plan_json", "format", "accessible", "overlay", "level"] },
+  { name: "compile", params: ["source", "plan_json", "format", "accessible", "overlay", "overlays", "level"] },
   { name: "describe", params: ["source"] },
   { name: "lint", params: ["source", "profile"] },
   { name: "validate", params: ["source", "strict", "graph", "intent", "profile", "taste"] },
