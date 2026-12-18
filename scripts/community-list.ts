@@ -107,10 +107,17 @@ export function templateText(text: string, template: string): string {
   return text;
 }
 
-/** The whole page a template surface is: its note, then the template with the block filled in. */
+/**
+ * The whole page a template surface is: the template with the block filled in, and its note on the
+ * first line, or right after a leading frontmatter block (frontmatter must stay on line 1).
+ */
 export function templatedPage(s: Surface & { template: string }, template: string, c: Community): string {
   const eol = template.includes("\r\n") ? "\r\n" : "\n";
-  return `${generatedNote(s.template)}${eol}${withCommunity(s.file, templateText(template, s.template), c)}`;
+  const body = withCommunity(s.file, templateText(template, s.template), c);
+  const fence = `${eol}---${eol}`;
+  const frontmatterEnd = body.startsWith(`---${eol}`) ? body.indexOf(fence, 3) : -1;
+  const at = frontmatterEnd < 0 ? 0 : frontmatterEnd + fence.length;
+  return `${body.slice(0, at)}${generatedNote(s.template)}${eol}${body.slice(at)}`;
 }
 
 export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(ROOT, SOURCE), "utf8")) as Community;

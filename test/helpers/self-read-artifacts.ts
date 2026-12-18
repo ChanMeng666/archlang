@@ -129,7 +129,9 @@ function moduleReads(src: string, artifacts: readonly string[], constants: Map<s
     if (tables.length === 0) return null;
     const files: string[] = [];
     for (const table of tables) {
-      const start = src.search(new RegExp(`\\bconst ${table}\\b[^=\\n]*= \\[`));
+      // The rows start after the declaration's `= [`, so an inline type (`{ file: string }[]`) is not a row.
+      const decl = new RegExp(`\\bconst ${table}\\b[^=\\n]*= \\[`).exec(src);
+      const start = decl === null ? -1 : decl.index + decl[0].length;
       const end = start < 0 ? -1 : src.indexOf("\n]", start);
       if (end < 0) return null;
       const rows = [...src.slice(start, end).matchAll(/\bfile:\s*([^,}\n]+)/g)].map((m) => (m[1] as string).trim());

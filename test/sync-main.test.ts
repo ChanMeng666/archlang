@@ -296,12 +296,14 @@ describe("partial artifacts in the real generator table", () => {
         "scripts/a-helper.ts":
           'import { readFileSync, writeFileSync } from "node:fs";\nimport { more } from "./a-deeper.js";\nexport function writeA(): void {\n  writeFileSync("out/a.md", readFileSync("out/a.md", "utf8") + more());\n}\n',
         "scripts/a-deeper.ts": 'export const more = (): string => "";\n',
-        // gen:b's helper walks a table whose `file:` is an exported constant, two imports down.
+        // gen:b's helper, two imports down, walks an inline-typed table whose one row names `out/b.md`
+        // by an exported constant, and writes `out/b2.md` through a differently spelled path: it is
+        // flagged for `out/b.md` only by placing that row (the write-back fallback cannot fire).
         "scripts/gen-b.ts": 'import "./b-mid.js";\n',
         "scripts/b-mid.ts": 'import { writeB } from "./b-helper.js";\nwriteB();\n',
         "scripts/b-helper.ts": [
           'import { readFileSync, writeFileSync } from "node:fs";',
-          'import { resolve } from "node:path";',
+          'import { join, resolve } from "node:path";',
           'const ROOT = ".";',
           'export const B_PAGE = "out/b.md";',
           "const PAGES: readonly { file: string }[] = [",
@@ -309,8 +311,8 @@ describe("partial artifacts in the real generator table", () => {
           "];",
           "export function writeB(): void {",
           "  for (const s of PAGES) {",
-          "    const path = resolve(ROOT, s.file);",
-          '    writeFileSync(path, readFileSync(path, "utf8"));',
+          '    const text = readFileSync(resolve(ROOT, s.file), "utf8");',
+          '    writeFileSync(join(ROOT, "out", "b2.md"), text);',
           "  }",
           "}",
           "",
@@ -321,16 +323,19 @@ describe("partial artifacts in the real generator table", () => {
       });
       const table = [
         { script: "gen:a", artifacts: ["out/a.md"] },
-        { script: "gen:b", artifacts: ["out/b.md"] },
+        { script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] },
         { script: "gen:c", artifacts: ["out/c.md"] },
       ];
       expect(selfReadArtifacts(root, table)).toEqual(["out/a.md", "out/b.md"]);
-      // A table row whose `file:` the scan cannot place: the read counts against every artifact of the row.
+      // A row the scan cannot place, read through a path the module also writes: the read counts
+      // against every file the generator writes.
       plant({
-        "scripts/b-helper.ts": readFileSync(join(root, "scripts/b-helper.ts"), "utf8").replace(
-          "{ file: B_PAGE }",
-          '{ file: OUT + "/b.md" }',
-        ),
+        "scripts/b-helper.ts": readFileSync(join(root, "scripts/b-helper.ts"), "utf8")
+          .replace("{ file: B_PAGE }", '{ file: OUT + "/b.md" }')
+          .replace(
+            '    const text = readFileSync(resolve(ROOT, s.file), "utf8");\n    writeFileSync(join(ROOT, "out", "b2.md"), text);',
+            '    const path = resolve(ROOT, s.file);\n    writeFileSync(path, readFileSync(path, "utf8"));',
+          ),
       });
       expect(selfReadArtifacts(root, [{ script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] }])).toEqual([
         "out/b.md",

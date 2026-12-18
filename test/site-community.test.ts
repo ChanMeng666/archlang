@@ -76,6 +76,28 @@ describe("community.json", () => {
       expect(e.licence, e.name).toMatch(/\S/);
       expect(e.source, e.name).toMatch(/^https:\/\/github\.com\//);
     }
+    // Both listing tiers require an OSI-approved licence (docs/language-reference.md § Community
+    // packages), and the /extend cards say "Free to use" on that ground: hold every entry to a short
+    // explicit list of OSI-approved SPDX identifiers.
+    const OSI = [
+      "MIT",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MPL-2.0",
+      "GPL-3.0-only",
+      "GPL-3.0-or-later",
+      "LGPL-3.0-only",
+      "LGPL-3.0-or-later",
+      "AGPL-3.0-only",
+      "AGPL-3.0-or-later",
+    ];
+    for (const e of c.community)
+      expect(
+        OSI,
+        `${e.name}: licence ${e.licence} is not in this list of OSI-approved licences; the listing criteria (docs/language-reference.md § Community packages) require one, and the /extend card calls it "Free to use"`,
+      ).toContain(e.licence);
     expect(c.communityNote).toMatch(/have not reviewed/);
     expect(c.communityNote).toMatch(/not an endorsement/);
     expect(c.communityNote).toMatch(/compliance check/);

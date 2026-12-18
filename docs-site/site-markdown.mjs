@@ -158,8 +158,9 @@ export function siteMarkdown(src, deps) {
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
-  // A first-line HTML comment is a note to editors (gen:doors names a generated page's template
-  // there, scripts/community-list.ts `generatedNote`); the site does not render it, nor does the copy.
+  // A one-line HTML comment opening the page, or opening it right after the frontmatter dropped
+  // above, is a note to editors (gen:doors names a generated page's template there,
+  // scripts/community-list.ts `generatedNote`); the site does not render it, nor does the copy.
   const noteEnd = text.startsWith("<!--") ? text.indexOf("-->\n") : -1;
   if (noteEnd > 0 && !text.slice(0, noteEnd).includes("\n")) text = text.slice(noteEnd + "-->\n".length);
   const alias = {}; // `const hero = EXAMPLES["one-room"]` in the page's own script

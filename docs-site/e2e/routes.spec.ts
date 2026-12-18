@@ -30,6 +30,7 @@ import {
   firstHeading,
   GALLERY_EXAMPLES,
   galleryLevelSvgRoutes,
+  hydrated,
   PAGE_ROUTES,
   readRepoFile,
   ROOT_COPY_ROUTES,
@@ -521,6 +522,7 @@ test.describe("the sidebar opens only the current page's group", () => {
   test("after a sidebar click to another group's page, only the new page's group is open", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/extend");
+    await hydrated(page);
     const groups = page.locator(".VPSidebar .VPSidebarItem.level-0");
     const from = groups.filter({ has: page.locator('a.link[href="/extend"]') });
     const to = groups.filter({ has: page.locator('a.link[href="/reference"]') });
