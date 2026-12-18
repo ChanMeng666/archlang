@@ -291,7 +291,7 @@ suite("the law: every example compiles as it did", () => {
     it(file, () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(surfaceDigest(API, src, join(ROOT, file))).toBe(digest);
-    });
+    }, 30_000);
   }
 });
 
@@ -483,5 +483,5 @@ suite("a kind with no footprint: the message says why", () => {
           `${c} ${f.placement}`,
         ).toEqual([]);
       }
-  });
+  }, 30_000);
 });

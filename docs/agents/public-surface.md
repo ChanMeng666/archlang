@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
+Totals: 715 exports (245 values, 470 types), 457 flagged (78 values).
 
 ## `src/algebra/d4.ts`
 
@@ -40,7 +40,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
 
 ## `src/analyze/circulation.ts`
@@ -126,6 +126,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `takeoffCsv` | value | `playground`, `test` |
+| `takeoffSummary` | value | `playground` |
 
 ## `src/analyze/woflv.ts`
 
@@ -420,7 +421,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test` |
-| `formatDiagnostic` | value | `src/cli`, `test` |
+| `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
@@ -532,7 +533,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | --- | --- | --- |
 | `DoorLike` | type | none |
 | `DoorSwing` | type | none |
-| `doorLeaves` | value | `packages/archlang-3d`, `test` |
+| `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
 | `doorSwing` | value | `packages/archlang-3d`, `test` |
 
 ## `src/geometry/arc.ts`
@@ -700,7 +701,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `levelBlocks` | value | `test` |
+| `levelBlocks` | value | `packages/archlang-3d`, `test` |
 | `resolve` | value | `test` |
 | `resolveAll` | value | `test` |
 
@@ -753,7 +754,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | --- | --- | --- |
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
-| `lint` | value | `dataset`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test` |
+| `lint` | value | `dataset`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
 | `lintWithCoverage` | value | `test` |
 
@@ -869,7 +870,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `EXPORT_FORMATS` | value | `packages/mcp`, `src/cli` |
+| `EXPORT_FORMATS` | value | `packages/mcp`, `src/cli`, `test` |
 | `ExportFormat` | type | `src/cli` |
 | `MANIFEST_COMMAND_NAMES` | value | `packages/mcp`, `test` |
 | `Manifest` | type | none |
@@ -994,7 +995,7 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | `TransformCtx` | type | `test` |
 | `createRegistry` | value | `test` |
 | `registerBackend` | value | none |
-| `registerElement` | value | `test` |
+| `registerElement` | value | `test`, `tools` |
 | `registerHatch` | value | none |
 | `registerTheme` | value | `test` |
 
@@ -1013,9 +1014,9 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | --- | --- | --- |
 | `RerollOptions` | type | none |
 | `RerollResult` | type | none |
-| `RerollSuggestion` | type | none |
-| `reroll` | value | `editors`, `src/cli`, `test` |
-| `rerollChecked` | value | `test` |
+| `RerollSuggestion` | type | `packages/mcp` |
+| `reroll` | value | `editors`, `test` |
+| `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/sanitize.ts`
 
@@ -1105,6 +1106,24 @@ Totals: 706 exports (239 values, 467 types), 453 flagged (76 values).
 | `resolveSymbolicFacing` | value | none |
 | `toCompass` | value | `test` |
 | `windowFacingPage` | value | none |
+
+## `src/spec-reference.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `REFERENCE_TOPICS` | value | `packages/mcp` |
+| `ReferenceLookup` | type | none |
+| `UnknownTopic` | type | none |
+| `lookupReference` | value | `packages/mcp` |
+| `topicsForCode` | value | none |
+| `withSee` | value | none |
+
+## `src/spec-slice.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `MAX_REFERENCE_TOPICS` | value | `packages/mcp` |
+| `SpecTopic` | type | none |
 
 ## `src/stages.ts`
 

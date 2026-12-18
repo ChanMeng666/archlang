@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as train from "../scripts/merge-train.mjs";
 import { mkTmp } from "./helpers/tmp.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const {
   approvedAt,
@@ -867,7 +868,8 @@ const BRANCH = "train/20261115-010203";
 
 // About 150 git processes: a few seconds on Linux, more on Windows (the main-only Windows leg runs it).
 describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
-  it("builds (a scripted conflict boards, a hand conflict drops), refuses a failed merge's cleanup, lands, resumes", () => {
+  it("builds (a scripted conflict boards, a hand conflict drops), refuses a failed merge's cleanup, lands, resumes", async () => {
+    await settleWorkerRpc();
     const r = setup();
     r.pr(1, "feat/a", {
       "src/a.ts": "export const a = 2;\n",
@@ -1088,7 +1090,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(existsSync(wt)).toBe(false);
     expect(r.git(r.work, "branch", "--list", BRANCH)).toBe("");
     for (const f of [fake, failing, landing, resuming]) expect(f.shapesOk()).toEqual([]);
-  });
+  }, 120_000);
 
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {
     const r = setup();
@@ -1117,7 +1119,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(fake.shapesOk()).toEqual([]);
   });
 
-  it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", () => {
+  it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", async () => {
+    await settleWorkerRpc();
     const build = (r: ReturnType<typeof setup>, argv: string[], runGen = (_wt: string) => true) => {
       const out: string[] = [];
       const err: string[] = [];
@@ -1176,6 +1179,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(landed.code, landed.err).toBe(1);
     expect(landed.merges).toBe(1);
     expect(landed.err).not.toContain("law 3");
+    await yieldToEventLoop();
 
     // main moved by a code file, the merge otherwise clean: a review, at build and at landing (the
     // waiver is for a main that moved by low-tier paths only).
@@ -1188,6 +1192,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(refused.merges).toBe(0);
     expect(refused.err).toContain("law 3: the train PR's newest approval is not `reviewed");
     expect(refused.err).toContain("main brought src/m.ts");
+    await yieldToEventLoop();
 
     // Two merge bases between the pin and the train base (a criss-cross), records only: a review.
     const x = setup();

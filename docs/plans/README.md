@@ -1,26 +1,25 @@
 # Programmes
 
-Multi-session plans. Each folder holds a `README.md` (decisions, order of work), evidence, and where it is running a `handoff.md`
-(the resume point). A plan small enough for one page is a single file here.
+Multi-session plans. Start with `npm run -s lookup -- next` or pass exact card, ruling or backlog ids. A folder's `README.md` explains that programme's decisions. A short plan fits in one file.
 
 **One queue (RM-D15):** scheduling and the resume point for all development are only in `product-roadmap/` (`v3.md` § 3, `handoff.md`). Other plans keep decisions, evidence and cards. Closed programme research lives in the private sibling repository `archlang-lab`.
 
-| Entry | What | Status |
+| Entry | What | Where to look |
 |---|---|---|
-| `product-roadmap/` | The roadmap, its cards, rulings and the one queue | open: resume at `handoff.md` |
+| `product-roadmap/` | The roadmap, its cards, rulings and the one queue | `handoff.md` §2 → `v3.md` §3 → `cards.md` |
 | `plan-soundness/` | Professional rules and taste for AI-written plans | shelved: a card pool taken by first-contact evidence |
-| `checker-reach/` | Check plans from any tool: import, revision guard, public check suite, share links | open: cards taken in the `product-roadmap/` stages |
+| `checker-reach/` | Check plans from any tool: import, revision guard, public check suite, share links | `product-roadmap/` |
 | `preview-and-remodel/` | The 3D preview, the G cards, the remodel waves | shelved: waves 4 and 6 wait for the N10 read |
 | `drawing-set/` | The scheme-stage drawing set: sections, elevations, analysis diagrams, a sheet pack | shelved: behind gate D3 |
-| `math-foundations/` | Clear width, height intervals, section groundwork | open: not started, cards taken in the `product-roadmap/` stages |
-| `label-crowding/` | Dense sheets that stay legible | open: cards taken in the `product-roadmap/` stages |
-| `ai-first-language/` | What ArchLang can borrow from other languages and the LLM-codegen literature | open as a research record: cards are `product-roadmap/` track 10 |
-| `borrow-archify-section/` | What to learn from archify and archlang-section (BW cards) | open: BW21 remains, scheduled in `product-roadmap/` |
-| `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data, a content-free diagnostics flywheel | open: MX1, MX2 not started, MX3 waits on its condition |
-| `hosted-export.md` | A hosted DXF download URL, wording of public tool descriptions, a time-boxed PDF test | open: not started, cards RM9.38 to RM9.40 |
+| `math-foundations/` | Clear width, height intervals, section groundwork | `product-roadmap/` |
+| `label-crowding/` | Dense sheets that stay legible | `product-roadmap/` |
+| `ai-first-language/` | What ArchLang can borrow from other languages and the LLM-codegen literature | `product-roadmap/` track 10 |
+| `borrow-archify-section/` | What to learn from archify and archlang-section (BW cards) | BW cards in this plan’s README |
+| `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data, a content-free diagnostics flywheel | MX cards in this file |
+| `hosted-export.md` | A hosted DXF download URL, wording of public tool descriptions, a time-boxed PDF test | RM9.38 to RM9.40 in `product-roadmap/` |
 | `public-surfaces/` | Playground, docs home and README rework | closed: `3d.md` is still read by a test |
 | `archlang-3d/` | A pointer to the archived 3D programme | archived: plan and ADR drafts are in the lab |
-| `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`); product problems found while drawing it (cards SR7.x) | open: SR4, SR5 and SR6 are done; residue cards in § 4a, order in § 4b, resume at `handoff.md` |
+| `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`); product problems found while drawing it (cards SR7.x) | SR7.x details in § 4a, scheduling in `product-roadmap/` |
 
 The backlog (`docs/backlog.md`) points here for programme work; `docs/adr/` holds the decisions that outlive a programme.
 

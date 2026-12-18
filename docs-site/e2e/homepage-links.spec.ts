@@ -24,7 +24,9 @@ import { srcFromHash } from "../../playground/src/share.js";
 import {
   examplePageUrl,
   HOME_3D_PLAN,
+  homeData,
   homeHero,
+  hydrated,
   previewLines,
   ROOT,
   readExampleRows,
@@ -162,8 +164,9 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
 
   test("every drawing the landing page asks for actually renders", async ({ page }) => {
     await page.goto("/");
-    // The gallery's drawings plus the Why cards' three figures (one drawing, then two pairs); the
-    // gallery's 3D posters are checked with the swap, below.
+    // The gallery's drawings plus the Why cards' demos: the Exact slider's one frame (the others
+    // load when it moves, and are checked with the slider, below), then the two switches' pairs;
+    // the gallery's 3D posters are checked with the swap, below.
     const imgs = page.locator('.home-gallery__art > img[data-role="plan"], .why-card img');
     await expect(imgs).toHaveCount(GALLERY_PLANS.length + 1 + 2 + 2);
     for (const img of await imgs.all()) {
@@ -271,10 +274,23 @@ test.describe("the newcomer's questions", () => {
   test("the hero links /start, the check card links the catalogues, and the language paragraph", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".hero-links a[href='/start']")).toHaveText(/New here\? Get a floor plan from your AI/);
-    const check = page.locator('.why-card[data-why="check"] .why-card__more');
+    // The check card's links sit in its fold (RM-D314: one layer down, on the same page): open it.
+    const fold = page.locator('.why-card[data-why="check"] .why-card__fold');
+    await expect(fold).not.toHaveAttribute("open");
+    await fold.locator("summary").click();
+    const check = fold.locator(".why-card__more");
+    await expect(check.locator("a[href='/analysis']")).toBeVisible();
     await expect(check.locator("a[href='/analysis']")).toHaveText("The checks →");
     await expect(check.locator("a[href='/errors']")).toHaveText("Error codes →");
+    // The language paragraph's heading is its fold's summary, so it shows while the fold is shut.
+    await expect(page.locator("#what-a-language-gives")).toBeVisible();
     await expect(page.locator("#what-a-language-gives")).toHaveText("What writing it as a language gives you");
+  });
+
+  test("a link to the language paragraph opens its fold", async ({ page }) => {
+    await page.goto("/#what-a-language-gives");
+    await expect(page.locator(".why__lang")).toHaveAttribute("open", "");
+    await expect(page.locator(".why__lang-body")).toBeVisible();
   });
 
   test("/start shows ChatGPT's example prompt and what comes back, and claude.ai's steps", async ({ page }) => {
@@ -287,6 +303,104 @@ test.describe("the newcomer's questions", () => {
     await expect(claudeai).toContainText(DOORS.claudeai.plansNote);
     // The footer's title block reads as words: a label and its value never run together.
     expect(await page.locator(".tblock").textContent()).toContain("Sheet 1 of 1");
+  });
+});
+
+/** The shape of the Why demos in the generated home-data.js (sync-docs.mjs, HOME_PROOFS). */
+type WhyDemos = {
+  exact: {
+    knob: { label: string; unit: string; room: string; at: number };
+    frames: { value: string; drawing: string; area_m2: number; net_area_m2: number }[];
+  };
+  change: { from: string; to: string; noun: string; changed: number; held: number; before: string; after: string };
+  check: { message: string; words: { raised: string; cleared: string } };
+};
+
+/**
+ * The Why cards show, rather than tell (RM-D312, RM-D314): a slider over one plan's frames, and two
+ * switches. Every label, reading and drawing is the build's (home-data.js), never typed here.
+ */
+test.describe("the Why demos", () => {
+  // Read when the block runs: home-data.js exists only after a docs build (see HERO above).
+  let HOME!: WhyDemos;
+  test.beforeAll(() => {
+    HOME = homeData<WhyDemos>();
+  });
+
+  test("the slider opens on the plan as written, and each step shows that frame and its area", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="exact"]');
+    const { frames, knob } = HOME.exact;
+    expect(frames.length).toBeGreaterThan(1);
+    // One frame in the page: the plan as it is written.
+    await expect(card.locator("img")).toHaveCount(1);
+    await expect(card.locator("img")).toHaveAttribute("src", frames[knob.at]!.drawing);
+    const slider = card.getByRole("slider", { name: new RegExp(knob.label) });
+    await expect(slider).toHaveValue(String(knob.at));
+    await expect(card.locator(".demo__reading")).toContainText(`${knob.room} ${frames[knob.at]!.net_area_m2} m²`);
+    // Step through every frame with the keyboard: each is served and drawn, and the reading follows.
+    await slider.focus();
+    await page.keyboard.press("Home");
+    for (let i = 0; i < frames.length; i++) {
+      if (i > 0) await page.keyboard.press("ArrowRight");
+      await expect(card.locator("img")).toHaveAttribute("src", frames[i]!.drawing);
+      await expect(card.locator(".demo__reading")).toContainText(`${frames[i]!.net_area_m2} m²`);
+      await expect(card.locator(".demo__slider-label")).toContainText(`${frames[i]!.value} ${knob.unit}`);
+      await expect
+        .poll(() => card.locator("img").evaluate((el) => (el as HTMLImageElement).naturalWidth), { timeout: 10_000 })
+        .toBeGreaterThan(0);
+    }
+    await expect(card.locator("img")).toHaveCount(1);
+  });
+
+  test("the change switch flips between the two drawings and says what moved", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="change"]');
+    const { from, to, noun, changed, held, before, after } = HOME.change;
+    const group = card.locator(".demo__switch");
+    const [a, b] = [
+      group.getByRole("button", { name: `${from} ${noun}` }),
+      group.getByRole("button", { name: `${to} ${noun}` }),
+    ];
+    await expect(a).toHaveAttribute("aria-pressed", "true");
+    await expect(b).toHaveAttribute("aria-pressed", "false");
+    await expect(card.locator("img.on")).toHaveAttribute("src", before);
+    await b.click();
+    await expect(b).toHaveAttribute("aria-pressed", "true");
+    await expect(a).toHaveAttribute("aria-pressed", "false");
+    await expect(card.locator("img.on")).toHaveAttribute("src", after);
+    await expect(card.locator(".demo__reading")).toHaveText(`${changed} parts moved, ${held} stayed.`);
+    // The keyboard works the switch too.
+    await a.focus();
+    await page.keyboard.press("Enter");
+    await expect(a).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("the check switch raises the compiler's message, then says it is gone", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="check"]');
+    const { message, words } = HOME.check;
+    const group = card.locator(".demo__switch");
+    await expect(group.getByRole("button", { name: words.raised })).toHaveAttribute("aria-pressed", "true");
+    await expect(card.locator(".demo__chip")).toHaveText(message);
+    await group.getByRole("button", { name: words.cleared }).click();
+    await expect(card.locator(".demo__chip")).toHaveCount(0);
+    await expect(card.locator(".demo__reading")).toHaveText("That message is gone.");
+  });
+
+  test("each card keeps its sentence one fold down, closed at load", async ({ page }) => {
+    await page.goto("/");
+    const folds = page.locator(".why-card__fold");
+    await expect(folds).toHaveCount(3);
+    for (const fold of await folds.all()) {
+      await expect(fold).not.toHaveAttribute("open");
+      await expect(fold.locator(".why-card__body")).toBeHidden();
+      await fold.locator("summary").click();
+      await expect(fold.locator(".why-card__body")).toBeVisible();
+    }
   });
 });
 

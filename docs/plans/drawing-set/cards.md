@@ -161,9 +161,13 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 **2026-11-12（RM6.1，PR #721）：对 DS5 的依赖作废。** 剖切符号由 RM6.1 提前落地，按 `../product-roadmap/design/slab-and-section.md` §2：`section` 只能写在 plan 层，任何 `level` 体内（含 DS5 日后的区间层）都报 `E_SECTION_SCOPE`，区间展开碰不到它，编号由 `E_SECTION_DUP` 全图查重。DS5 落地时只需在它的测试里加一例"区间层体内的 `section` 照样报 `E_SECTION_SCOPE`"。另：`sections` 进了 `describe` 主体（只在写了时出现），不是 opt-in 事实（设计稿 §2.2）。本卡余下的只有 3D 包读同一声明。
 
-### DS12 · Scene3D 补缺 — `todo` · 3 日 · opus
+### DS12 · Scene3D 补缺 — `done` · PR #1724（余项转 RM9.206）· 3 日 · opus
 
 经 additive 导出（ADR 0031）：`axes`（`RAxis`，只画声明过的，不猜）、`meta.groundZ` 默认 0 入台账、`flights/landings`。修 `slab-below-floor`，或明确放弃并改 `V-GEO-08`。必须先判断它是否动 laneway 的 Mesh3D/GLB 固定哈希，动了要写原因。
+
+**2026-12-17 状态。** 四项逐一核对 `main`：`flights/landings` 早已进 Scene3D（`Stair.flights`/`landings`）；`slab-below-floor` 早已在网格里做（`mesh/build.ts` 的楼层接缝，台账 `stops-under-slab-above`，提交 `31739be3d`），`V-GEO-08` 不在本仓库，无可改；`axes` 与 `meta.groundZ` 由 #1724 补上，只动 3D 包，核心不动。`Level.axes` 取核心的 `ResolvedPlan.axes`（位置换成 µm，标签照核心），没声明就没有该键。`meta.groundZ` 是 `site { ground }` 加 `datum level` 那层（没写则最低层）的标高；没写 `ground` 按 `ground 0` 算，即基准层地面，入台账 `ground-z-default-0`（字段 `ground_above_datum_mm`）；写了 `terrain` 而没写 `ground` 另记 `ground-z-terrain-not-read`，地形尚未读进 Scene3D。这两行只留在 Scene3D 的台账里，不进 Mesh3D，所以 laneway 的 Mesh3D 与 GLB 固定哈希不动：语料 38 个示例加 11 个压力方案，Mesh3D 与 GLB 前后逐字节相同。
+
+**余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。修它会动这些方案的 Mesh3D 摘要，见 RM9.206。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
 
 ### DS13 · Band Envelope：`archlang3d section|elevation` — `todo` · 6–8 日 · opus · 依赖 DS12
 
@@ -182,6 +186,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 不许：`src/view/` 取代码；三角形反推棱柱；新依赖；像素外的“看起来对”。
 
+**RM-D286 加：** 验收夹具用已入库的 `test/stair-facts-fixtures/haus_winders.arch`（BW13 时取自 `gerontec/archlang-section` 提交 `2c5a72a1`，作者已同意，MIT；见 `../borrow-archify-section/README.md` §5）。楼板按 BW12 定下的分层画；BW12 未定时画一个总厚并标注。剖面里的屋顶线等 RM9.77 接收声明的屋面，此卡不画坡屋顶。只借思路，不搬代码。
+
 ### DS14 · 打印派生高度 — `todo` · 2 日 · opus · 依赖 DS7、DS8
 
 D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
@@ -190,7 +196,13 @@ D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者
 
 横向棱柱：沿梯宽拉伸的侧面轮廓。踏步高按层高推导，入台账。只支持轴对齐两种情形。T1 明确放宽。
 
+**RM-D286 加（借 `archlang-section` 的画法，不搬代码）：** 按工匠作图：踢面全部等高（层高除以不超过 180 mm 的踢面数，入台账）；每个踏步在平面上是一块面积，剖切线穿过的踏步从底面画到踏面并填充；扇步按实际不等的进深画，底面随之弯曲；剖切面后的楼梯只画朝向观者的边并消隐。验收夹具同 DS13（`haus_winders.arch`），并用该仓库的 `stair_quarter_turn.py` 输出作独立对照（只作说明，不进测试）。
+
 **没有这张卡，剖面穿不过楼梯间，不能宣称完成。**
+
+### DS23 · 屋顶平面图（Dachaufsicht）：`archlang3d` 的一种新图（#1734 第 2 点，RM-D293） — `todo` · 3–4 日 · opus · 依赖 DS13（烟囱画法参照 RM9.77）
+
+只用声明的坡面（RM9.72），不推断屋脊；只在 `packages/archlang-3d`，核心不加语言形式。画：各屋面合在一起的外轮廓，屋脊、斜脊、天沟；每片坡面一个排水方向箭头和坡度；屋脊与檐口标高；外墙外皮虚线；烟囱（写了 `height` 的闭合墙，见 RM9.77）与屋面窗（RM9.146 之后）。先做双坡与单坡，天沟等 RM9.78。线型、比例与图框沿用 DS13 的出图。backlog M.16 的"屋顶平面图"以此为消费者。证明：#1734 的主屋加翼部例子出图，屋脊位置与标高与手算一致；没有声明屋面的方案报一句"无屋面"，不出空图。
 
 ---
 

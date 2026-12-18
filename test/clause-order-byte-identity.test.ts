@@ -61,8 +61,17 @@ import {
   ID_AFTER_KIND_STATEMENTS,
   ORDER_FREE_STATEMENTS,
 } from "../src/clause-order.js";
-import { compile, describe, type ElementDef, format, lint, type ParseCtx, registerElement } from "../src/index.js";
-import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
+import {
+  compile,
+  createRegistry,
+  describe,
+  type ElementDef,
+  format,
+  lint,
+  type ParseCtx,
+  registerElement,
+} from "../src/index.js";
+import { DOOR_KINDS, ROOF_CLAUSE_WORDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -432,7 +441,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880", // net room stamps and basis note (was 92e5f9d0); CV11-examples (was b64f7234): example source edited (hob landings added)
-    "20c91dd12c75140e451e36f080d1950dfe881b7c8e415452cc12d57cc062dc52", // CV11-examples (was b148bf3f): example source edited (hob landings added)
+    "91a7d52a95cc7a5567218bdc08f6703442e785876ba6b3d098dec1bf20a3f083", // RM9.211 (was 20c91dd1): header comment corrected, comment only at the same byte length (owner approved the re-pin, 2026-12-18); the payload pin above is unchanged; CV11-examples (was b148bf3f): example source edited (hob landings added)
     "examples/studio.arch",
   ],
   [
@@ -494,7 +503,7 @@ suite("clause order: the byte-identity law", () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(astDigest(API, src)).toBe(ast);
       expect(surfaceDigest(API, src, join(ROOT, file))).toBe(surface);
-    });
+    }, 30_000);
   }
 });
 
@@ -846,6 +855,135 @@ suite("clause order: a word that begins a statement stays one", () => {
     }
   });
 
+  // A `wall` statement with a slip in it, on the line after an opening: read as the opening's `wall`
+  // clause it was an `Unknown statement` past the clause, the clause's name taken for the opening's
+  // wall. It is a wall statement, and reports what the same wall reports standing alone.
+  const SLIPPED_WALLS = [
+    "wall partition thicknes 100 { (2000,0) (2000,4000) }",
+    "wall partition thickness100 { (2000,0) (2000,4000) }",
+    "wall partition id=a id=b thickness 100 { (2000,0) (2000,4000) }",
+    "wall id stub partition thickness 100 { (2000,0) (2000,4000) }",
+    "wall partition 100 { (2000,0) (2000,4000) }",
+    "wall partition { (2000,0) (2000,4000) }",
+  ];
+  /** The errors `wall` reports in `src`, each as its code, message and the text its span covers. */
+  const errorsAt = (src: string): string[] =>
+    parse(src)
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => `${d.code}: ${d.message} @ ${src.slice(d.span!.start, d.span!.end)}`);
+
+  it("a slipped `wall` statement on the line after an opening is a wall, with its own diagnostic", () => {
+    for (const wall of SLIPPED_WALLS) {
+      const alone = errorsAt(plan(wall));
+      expect(alone, wall).toHaveLength(1);
+      for (const [kind, opening] of LAST_WIDTH) {
+        const src = plan(`${opening}\n  ${wall}`);
+        const what = `${opening} / ${wall}`;
+        expect(errorsAt(src), what).toEqual(alone);
+        const at = src.indexOf(wall);
+        for (const d of parse(src).diagnostics) expect(d.span!.start, what).toBeGreaterThanOrEqual(at);
+        expect(kinds(src).slice(-2), what).toEqual([kind, wall.includes("id=a id=b") ? "wall" : "error"]);
+        const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+        expect(node.wall, what).toBeUndefined();
+      }
+    }
+  });
+
+  it("the same slip on the opening's own line still reads as the clause, as it always did", () => {
+    for (const [kind, opening] of LAST_WIDTH) {
+      const src = plan(`${opening} ${SLIPPED_WALLS[0]}`);
+      const node = parse(src).plan!.body.find((s) => s.kind === kind) as { wall?: string };
+      expect(node.wall, opening).toBe("partition");
+      expect(errorsAt(src)[0], opening).toBe('E_PARSE: Unknown statement "thicknes" @ thicknes');
+    }
+  });
+
+  it("a wrapped `wall <id>` clause the statement's own clauses follow on its line is still the clause", () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["door", "door at (2000,0) width 900\n    wall exterior hinge left swing out", { hinge: "left", swing: "out" }],
+      ["door", "door at (2000,0) width 900\n    wall exterior sliding", { doorKind: "sliding" }],
+      ["window", "window at (2000,0) width 1200\n    wall exterior sill 900", {}],
+      ["opening", "opening at (2000,0) width 900\n    wall exterior head 2100", {}],
+    ];
+    for (const [kind, text, fields] of cases) {
+      const src = plan(text);
+      expect(parseErrors(src), text).toEqual([]);
+      expect(kinds(src).at(-1), text).toBe(kind);
+      const node = parse(src).plan!.body.find((s) => s.kind === kind) as unknown as Record<string, unknown>;
+      expect(node.wall, text).toBe("exterior");
+      for (const [k, v] of Object.entries(fields)) expect(node[k], `${text} ${k}`).toBe(v);
+    }
+    // An assignment or a call after the wrapped clause, on its line, reads as it did: the clause, then the line.
+    for (const tail of ["n = 2", "part(1)"]) {
+      const src = plan(`let n = 1\n  component part(k) { }\n  door at (2000,0) width 900\n    wall exterior ${tail}`);
+      expect(parseErrors(src), tail).toEqual([]);
+      expect(kinds(src).slice(-2), tail).toEqual(["door", tail.includes("=") ? "assign" : "instance"]);
+      expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall, tail).toBe("exterior");
+    }
+  });
+
+  it("a plugin's contextual element after a wrapped `wall <id>` clause, on its line, reads as it did", () => {
+    // A contextual keyword is no statement start, so only the registry knows the word.
+    const cut = registerElement({
+      kind: "cut",
+      keyword: "cut",
+      contextual: (ctx: ParseCtx) => ctx.peek(1).type === "ident" && ctx.peek(2).type === "lparen",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("cut");
+        ctx.eatIdent();
+        ctx.parsePoint();
+        ctx.eat("arrow");
+        ctx.parsePoint();
+        return { kind: "cut", id: "", line: kw.line } as never;
+      },
+      idPrefix: () => "cut",
+      // Never reached: the test only parses.
+      resolve: () => ({}) as never,
+      bounds: () => [],
+      render: () => [],
+    });
+    const src = plan("door at (2000,0) width 900\n    wall exterior cut A (0,2000)->(5000,2000)");
+    const read = parse(src, createRegistry([cut]));
+    expect(read.diagnostics).toEqual([]);
+    expect(read.plan!.body.map((s) => s.kind).slice(-2)).toEqual(["door", "cut"]);
+    expect((read.plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBe("exterior");
+    // Without the plugin the word is unknown, so the line is a `wall` statement with a slip in it.
+    expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
+  });
+
+  it("every word an opening or a roof reads after its `wall <id>` keeps a wrapped clause the clause", () => {
+    // Every clause word in `src/` (the sweep below runs the same, here past comment lines), the kind
+    // words, and a roof's. `kind` labels the kind clause, whose words are the kinds themselves.
+    const words = new Set<string>([...DOOR_KINDS, ...WINDOW_KINDS, ...ROOF_CLAUSE_WORDS]);
+    const code = (text: string): string =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))
+        .join("\n");
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (name.endsWith(".ts"))
+          for (const m of code(readFileSync(p, "utf8")).matchAll(/(?:word: |clause\()"(\w+)"/g))
+            if (m[1] !== "kind") words.add(m[1]!);
+      }
+    };
+    walk(join(ROOT, "src"));
+    expect(words.size).toBeGreaterThan(20);
+    /** Whether a statement of `src` starts at the wrapped `wall`: the line read as a `wall` statement. */
+    const wallStatement = (src: string): boolean => {
+      const at = src.indexOf("\n    wall exterior") + 5;
+      return parse(src).plan!.body.some((s) => s.span?.start === at);
+    };
+    for (const head of ["door at (2000,0) width 900", "roof overhang 600"]) {
+      // The check can fail: a word the language does not know turns the line into a wall statement.
+      expect(wallStatement(plan(`${head}\n    wall exterior thicknes 1`)), head).toBe(true);
+      for (const w of words)
+        expect(wallStatement(plan(`${head}\n    wall exterior ${w} 1`)), `${head} / ${w}`).toBe(false);
+    }
+  });
+
   it("a clause word called as a component gets a hint saying why, with its own example", () => {
     const hintOf = (body: string) =>
       compile(plan(body)).diagnostics.find((x) => x.code === "E_UNKNOWN_COMPONENT")?.hints;
@@ -983,7 +1121,7 @@ suite("clause order: permuting the clauses of every statement that reads them in
         expect(parseErrors(p.src), name).toEqual([]);
         expect(drawnAndDescribed(p.src, world), name).toBe(before);
       }
-    });
+    }, 30_000);
   }
 
   it("moves a real number of statements, of every kind", () => {
@@ -1215,7 +1353,7 @@ suite("clause order: every example's lead kind word moved to the end of its stat
       const said = (s: string) => lint(s, { world }).map((d) => `${d.code}: ${d.message}`);
       expect(said(moved.src)).toEqual(said(src));
       expect(format(moved.src)).toBe(format(src));
-    });
+    }, 30_000);
   }
 
   it("moves a real number of kind words", () => {

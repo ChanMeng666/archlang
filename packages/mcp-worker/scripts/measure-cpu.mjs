@@ -9,7 +9,8 @@
 // during pure computation the header reads ~0, so the client-side wall time of the same request
 // is recorded too and the table says which one it used. Local `wrangler dev` runs the same workerd
 // as production on a different CPU: treat the numbers as a ranking and an order of magnitude,
-// and confirm on workers.dev with the dashboard's CPU-time percentiles before choosing a plan.
+// and confirm on mcp.archlang.uk (workers.dev is off) with the dashboard's CPU-time percentiles
+// before choosing a plan.
 //
 // Zero dependencies; it never prints a source.
 import { readdirSync, readFileSync } from "node:fs";
@@ -107,6 +108,7 @@ const TOOLS = {
   complete: (s) => call("complete", { source: s, at: Math.floor(s.length / 2) }),
   link: (s) => call("link", { source: s }),
   impact: (s) => call("impact", { source: s, against: s }),
+  reroll: (s) => call("reroll", { source: s }),
   fmt: (s) => call("fmt", { source: s }),
   ast: (s) => call("ast", { source: s }),
 };

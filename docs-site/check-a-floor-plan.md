@@ -121,6 +121,8 @@ Yes, once it is written as ArchLang text. An agent can redraw a plan from an ima
 
 ## Next
 
+- [Find and repair a disconnected room](/repair-a-room): the same warning followed through three
+  saves of the studio example, with the diff, the report and the drawing at each step.
 - [Analysis: describe and lint](/analysis): every fact and every warning in full.
 - [Generate a floor plan with a coding agent](/floor-plan-with-a-coding-agent): the write, compile, lint loop.
 - [From text to a DXF floor plan](/text-to-dxf-floor-plan): export the checked plan for CAD.

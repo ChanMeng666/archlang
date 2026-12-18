@@ -32,6 +32,11 @@ const REQUIRED_VALUES = [
   // it, the core's own `winderTreads` (pure, bounded, per stair), never re-derived. Feature-detected
   // too: on a core without it such a landing is built level, ledgered `stair-winders-not-read`.
   "winderTreads",
+  // A storey's `level … slab` (card RM6.1b): read from `describe().heights.slab`, never `_ceiling`,
+  // and asked for only when the plan's `level` blocks write one (`levelBlocks`, `adapter/adapt.ts`).
+  // `describe` is also what the replay's metrics strip reads (`replay/facts.ts`).
+  "describe",
+  "levelBlocks",
 ];
 
 const walk = (d: string): string[] =>

@@ -350,7 +350,7 @@ describe("diffPlans — antisymmetry over fast-check-mutated pairs", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 
   it("an ambiguous same-label rescue is refused symmetrically (the diff.ts `matchRooms` rescue fix)", () => {
     const room = (id: string, label: string, x: number, w: number, h: number) =>

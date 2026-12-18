@@ -109,6 +109,7 @@
     "gen:plugin": "tsx scripts/gen-plugin.ts",
     "gen:docs-headers": "tsx scripts/gen-docs-headers.ts",
     "gen:backlog-index": "tsx scripts/gen-backlog-index.ts",
+    "lookup": "tsx scripts/lookup.ts",
     "gen:roadmap-index": "tsx scripts/gen-roadmap-index.ts",
     "gen:agent-manifests": "tsx scripts/gen-agent-manifests.ts",
     "gen:arch-plan": "tsx scripts/gen-arch-plan.ts",
@@ -175,7 +176,7 @@
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.20.0",
     "@types/pngjs": "^6.0.5",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^3.2.7",
     "clipper2-wasm": "0.4.0",
     "fast-check": "^4.10.2",
     "pixelmatch": "^7.2.0",
@@ -183,7 +184,7 @@
     "tsup": "^8.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
+    "vitest": "^3.2.7",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
@@ -194,7 +195,7 @@
   },
   "overrides": {
     "vitepress": {
-      "vite": "^6.4.5"
+      "vite": "^6.4.6"
     },
     "tsup": {
       "esbuild": "^0.28.2"

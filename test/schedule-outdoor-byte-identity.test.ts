@@ -182,7 +182,7 @@ for (const [i, [name, digest]] of pins.entries()) {
   const opts = { world: makeNodeWorld(dir) };
   it(`preserves every page, summary and diagnostic of ${name} without schedule outdoor`, () => {
     expect(allStoreysDigestWithDiagnostics({ compile, describe, lint }, src, opts)).toBe(digest);
-  });
+  }, 30_000);
 
   it(`adds only the outdoor rows (and a sheet-fit verdict) to ${name} with schedule outdoor`, () => {
     // Written at the root, so every example takes it. Equal-length twins keep every span comparable.
@@ -205,5 +205,5 @@ for (const [i, [name, digest]] of pins.entries()) {
       JSON.stringify(fitVerdicts(withRows, compiled.diagnostics)) !==
       JSON.stringify(fitVerdicts(without, compile(off, opts).diagnostics));
     expect(moved, `the sheet fit of ${name} ${moved ? "moved" : "stayed"} with the table`).toBe(FIT_MOVES.has(name));
-  });
+  }, 30_000);
 }

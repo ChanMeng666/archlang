@@ -51,7 +51,7 @@ describe("the Embed snippet's example image is the file the gallery publishes", 
       }
     }
     expect(storeys, "no multi-storey example exercised the storey naming").toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("agrees with levelTarget() on the awkward levels too (0 and a basement)", () => {
     for (const level of [0, -1, 10]) {

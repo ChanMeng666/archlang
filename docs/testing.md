@@ -222,6 +222,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   it names them) or tests outside `test/`. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
   `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
+  Its stand-in has no `vi`: a test file in that reach cannot import `vi` (spies, mocks); wrap the function by
+  hand and restore it in `finally`, or put the test in a file without digest pins.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
   examples reach it, then remove the counter.
 - **A clean corpus sweep still misses three kinds of guard** (the first two are not digests, so a clean
@@ -246,5 +248,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10).
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
+- `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red
+  now and then on changes that cannot reach it (102–126 ms): rerun the failed job. The fix is card RM9.198;
+  never a higher threshold, a lower throttle or retries (a weaker check is the owner's call).
 - `scripts/coverage-zero-report.mjs` lists modules at zero coverage; CLI modules appear there because
   `test/cli*.test.ts` spawn the real `arch` in a child process.

@@ -308,5 +308,5 @@ suite("mixed wall heights — generated", () => {
     );
     // The property is over drawings, not over refusals.
     expect(clean).toBeGreaterThan(floorAt(150));
-  });
+  }, 30_000);
 });

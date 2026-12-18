@@ -85,8 +85,8 @@ export const DRAFTING_ENTRIES = defineEntries({
   ),
   W_SANITIZED_CONFIG: w(
     "A disallowed config value was stripped.",
-    "A theme/style value contained markup or a `data:` URL and was blanked for safety.",
-    "Use a plain colour/string value (no `<`, `>`, or `url(data:…)`).",
+    "A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.",
+    "Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).",
     'theme { wall: "<script>" }   # warning: stripped',
     'theme { wall: "#333333" }   # fixed: a colour',
   ),

@@ -1218,10 +1218,22 @@ caps has no `perimeter_net_mm`. Both are charged to the storey's net-area total 
 `perimeter_net_mm` and the storey reports `faces_omitted: "plan-budget"`, so the walls never take
 a room's share. No shipped plan comes near either.
 
-`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure with columns
+`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure. Its first six columns are
 `level,section,item,width_mm,field,value`. A multi-storey
 plan is taken off storey by storey (`level` set, the top-level repeat left out). `--json`
 reports the same room fields in `quantities.rooms[]` and in each `levels[].quantities.rooms[]`.
+If any wall on any storey declares `status`, the CLI and the Playground's Takeoff tab split
+each wall category on each storey into **existing, demolish, new**, in that order in Markdown
+and JSON. Empty groups are skipped. Unmarked walls count as `existing`. The wall table and
+CSV append `status` as the last column. CSV leaves it blank for other sections. Without any
+status declaration, CSV keeps its six columns and the wall table has no status column.
+
+A demolition row gives the count and original centreline length only. Existing and new walls
+share one exposed outline before the faces are credited to each group. Demolished walls
+contribute no faces or floor area. `describe --facts quantities` continues to report the
+standing walls by category.
+
+Use `takeoffCsv(takeoffSummary(source))` for the CLI's CSV including any demolition rows.
 The library’s `takeoffCsv` reads `rooms` alongside `quantities` for a single storey. Passing
 only the quantity block as `{ quantities }` leaves the centreline value empty when the block lacks it.
 
@@ -1336,7 +1348,7 @@ never guessed, with the reason in `withheld` and what it rests on in `withheld_b
 |-----|-------|-------|
 | `coverage` | the room is not measured, or some of its floor has no lining over it (where `headroom` prints `uncovered_m2`) | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
-| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing | their ids |
+| `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing. An object stands on floor when what it covers of it, summed over its pieces, is 0.005 m² or more, the line `headroom` prints `uncovered_m2` by; on less it deducts nothing | their ids |
 
 `totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
 total a missing room would change is absent (the band totals when a room has no bands, the counted
@@ -1520,9 +1532,12 @@ The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it; two rooms that are each kitchen, dining or living are an
 open-plan pair and are exempt. The pairs are compared in source order under a count of the
-storey's own (the evaluator's 5,000,000 steps); past it, which only hundreds of rooms that overlap
-one another reach, the warnings already found stand and the pairs left are not judged: the
-coverage report records `enclosure-budget` with the cap `room-pairs`. The count is per storey, so
+storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
+one another reach, or a storey whose walls, openings and furniture cost that much to index, the
+warnings already found stand and the pairs left are not judged: the coverage report records
+`enclosure-budget` with the cap `room-pairs` when the count ran out comparing the pairs, and
+`wall-index` when it ran out building the index of the walls, openings and furniture those
+comparisons read, or when building and querying that index had spent more than half of the count. The count is per storey, so
 a plan's total grows with its storeys: ten storeys of 600 overlapping rooms each spend ten
 budgets, about 10 s of `lint()`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void` or a stair
@@ -1741,9 +1756,11 @@ archlang lint plan.arch --profile accessibility-advisory
 archlang lint plan.arch --profile cn-residential-advisory  # room sizes and passage widths as advice
 ```
 
-The flagship studio is **clean under the default profile**, but the stricter profile
-surfaces advisory notes — its 800 mm internal doors and ~4–5 m² hall and bath fall
-under the accessibility thresholds:
+Under the default profile the flagship studio reports one drafting warning,
+`W_SCALE_WITHOUT_PAPER` (it declares `scale 1:50` with no `paper`;
+[find and repair a disconnected room](repair-a-room.md) adds the paper). The stricter profile
+surfaces advisory notes as well — its 800 mm internal doors and ~4–5 m² hall and bath fall
+under the accessibility thresholds (two of its seven warnings):
 
 ```json
 {

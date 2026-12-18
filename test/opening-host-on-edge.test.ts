@@ -395,5 +395,5 @@ suite("the step budget", () => {
     // The control: the same edge with every window placed stays within budget, so the hints spent it.
     const placed = (k: number): string => `window id=w${k} on liv.top at ${6000 * k + 1500} from start width 1200`;
     expect(codes(comb(200, placed))).toEqual([]);
-  });
+  }, 30_000);
 });

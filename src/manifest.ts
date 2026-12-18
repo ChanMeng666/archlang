@@ -16,6 +16,8 @@
 import { PNG_PREVIEW_WIDTH } from "./backends/png-defaults.js";
 import { CONTEXT_BUNDLE_KB } from "./context-size.js";
 import { CONTEXT_LEVELS, STARTER_MAX_UNITS } from "./context-levels.js";
+import { MAX_REFERENCE_TOPICS } from "./spec-slice.js";
+import { SPEC_SECTION_TOPICS } from "./spec-topics.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { THEMES } from "./theme.js";
 
@@ -207,9 +209,9 @@ const WIDTH_FLAG: ManifestFlag = {
 };
 const OVERLAY_FLAG: ManifestFlag = {
   flag: "--overlay",
-  arg: "<circulation|headroom|woflv>",
+  arg: "<circulation|headroom|woflv>[,…]",
   description:
-    "draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged",
+    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged",
 };
 const ERROR_SVG_FLAG: ManifestFlag = {
   flag: "--error-svg",
@@ -368,6 +370,13 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--level",
   arg: `<${CONTEXT_LEVELS.join("|")}>`,
   description: `starter = one screen (at most ${STARTER_MAX_UNITS} characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole ${CONTEXT_BUNDLE_KB.total} KB bundle (default, unchanged)`,
+}));
+
+/** `context --for <topic,…>` (AF43): parts of the spec by topic, named from the generated topic table. */
+const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
+  flag: "--for",
+  arg: "<topic,…>",
+  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling`,
 }));
 
 /**
@@ -706,7 +715,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
+      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
     examples: [
       {
         cmd: "archlang validate plan.arch --strict --json",
@@ -807,7 +816,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         alias: "-f",
         arg: "<csv|md>",
         description:
-          "csv: one row per figure (`level,section,item,width_mm,field,value`); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
+          "csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
       },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,
@@ -816,7 +825,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to the quantity room rows (exit 2 when the plan does not resolve)",
+      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to room rows. If any wall declares status, every storey splits wall categories by status (existing, demolish, new). Status comes last. Demolition reports count and centreline only (exit 2 when the plan does not resolve)",
     examples: [
       {
         cmd: "archlang takeoff plan.arch --format csv > takeoff.csv",
@@ -1058,15 +1067,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)",
+      "suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)",
     examples: [
       {
         cmd: "archlang reroll plan.arch --json",
-        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }",
+        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }, plus `complete`",
       },
       {
         cmd: "archlang reroll plan.arch --write --json",
-        note: "splice in every proven loop; { ok, wrote, target, applied, skipped } (wrote/target as in `archlang fix`)",
+        note: "splice in every proven loop; { ok, wrote, target, applied, skipped, complete } (wrote/target as in `archlang fix`)",
       },
     ],
   },
@@ -1150,9 +1159,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "context",
     summary: "print the full bundled agent context (spec + workflow + CLI + errors)",
-    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, JSON_FLAG],
+    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, CONTEXT_FOR_FLAG, JSON_FLAG],
     input: "none",
-    output: "the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter",
+    output:
+      "the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec",
     examples: [
       { cmd: "archlang context", note: "the cold-start bundle: spec + workflow + CLI reference + every diagnostic" },
       {
@@ -1162,6 +1172,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang context --section errors",
         note: `just the diagnostic catalog (${CONTEXT_BUNDLE_KB.errors} KB) — read one section instead of paying for the whole ${CONTEXT_BUNDLE_KB.total} KB bundle`,
+      },
+      {
+        cmd: "archlang context --for door,furniture",
+        note: "just the door and furniture lines of the spec, when a plan needs them and the starter does not say",
       },
     ],
   },

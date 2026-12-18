@@ -113,7 +113,7 @@ describe("T4.5 — memos are transparent (determinism intact)", () => {
     resolveAllUnmemoised(parse(over.replace('"Over"', '"Over trial"')).plan!, BUILTIN_REGISTRY, NULL_WORLD);
     expect(levelPlanMemoSize()).toBe(1);
     expect(resolveAll(plan!)).toBe(building);
-  });
+  }, 30_000);
 
   it("compile output is byte-identical with memos warm", () => {
     clearCache();

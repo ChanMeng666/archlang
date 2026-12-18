@@ -132,7 +132,9 @@
  *
  * Post-resolve and outside the evaluator, so nothing is charged to the step meter. The storey is
  * drawn once (`toScene`) only when it is within the drawing budget (`drawBudgetDiagnostic`, the
- * check `compile()` refuses a plan by); otherwise the rule files an `annotation-budget` skip. The
+ * check `compile()` refuses a plan by), and its drawing is held to the drawing's meter, the room-label
+ * relocation's cap among its counts (`MAX_LABEL_WORK`, `src/draw-meter.ts`, card RM9.152); otherwise
+ * the rule files an `annotation-budget` skip. The
  * collision work is a count, {@link MAX_ANNOTATION_WORK}: one unit per (text, symbol) and
  * (number, label) pair whose boxes are compared, plus one per shape vertex clipped. Worst case
  * `numbers × symbols + labels × symbols + numbers × labels` pairs, plus `numbers × marks` for the
@@ -356,7 +358,7 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   let out: DrawnStorey | null = null;
   if (drawBudgetDiagnostic([{ ir }], registry, undefined) === undefined) {
     // The compile's own Scene when it drew this storey annotated (the playground's render).
-    const scene = meteredScene(ir, { annotate: true }, BUILTIN_RUNTIME, ctx.building.drawn ?? [0, 0, 0]);
+    const scene = meteredScene(ir, { annotate: true }, BUILTIN_RUNTIME, ctx.building.drawn ?? [0, 0, 0, 0]);
     // Every Scene `toScene` draws carries its layout, and the memo's copy carries it over; the
     // fallback (the layout before the labels) is for a Scene from elsewhere, which none is.
     if (scene) {

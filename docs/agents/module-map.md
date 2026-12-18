@@ -21,6 +21,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `artifact.ts` | Node-side 3D outputs that never follow a symbolic link at the output path. | none |
 | `browser.ts` | The browser entry for a host page that shows the replay (card A5, the playground's 3D preview tab): build the payload in the page (`replayPayload`) and mount it on a canvas (`mountReplay`). It bundles three.js, so it is a separate entry… | none |
 | `curves.ts` | Arc discretisation to a chord tolerance (archlang-3d plan §4.1, `--curve-tol`). The core keeps every arc exact (`Edge` `{ t: "arc", arc }`) and tessellates at a fixed 7.5° step for the drawing; a raised wall is seen up close, so the 3D… | none |
 | `glb.ts` | The GLB entry (`./glb`): `writeGlb` and its naming, for a page that writes the GLB bytes without Node (a "Download GLB" button). The bytes are the ones `./node`'s `writeGlb` and `archlang3d build` write for the same Mesh3D: it is the same… | none |
@@ -34,7 +35,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. A plan the core does not resolve, or one with… | none |
+| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. Two facts the resolved plan keeps only in… | none |
 
 ## `packages/archlang-3d/src/check/`
 
@@ -102,6 +103,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `build.ts` | Resolved storeys → Scene3D v0. A mapping of the core's resolved facts into micrometres and plan-aligned records: no geometry is built here beyond the core's own (wall ownership through `joinWallSet`; arcs tessellated to a chord tolerance… | none |
+| `ground.ts` | The Scene3D's outdoor ground level (card DS12), kept in a leaf with no core value import so the mesh stage can name its ledger rule without reaching the core. | none |
 | `overlap.ts` | V-GEO-05 (archlang-3d plan §4.2, §8.1; card A2b): rooms whose floors overlap by more than 1 cm² would draw two coplanar floor finishes that fight in depth. Each such pair is reported (`W3D_FLOOR_OVERLAP`; the core warns `W_ROOM_OVERLAP`… | none |
 | `types.ts` | Scene3D v0: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an integer number of micrometres ({@link Um}); handedness is… | none |
 | `validate.ts` | The Scene3D v0 validator: zero dependencies, so it runs in the browser bundle. It checks what `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a JSON Schema cannot (ids unique per collection and… | none |
@@ -126,7 +128,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `app.ts` | The hosted ArchLang MCP Worker's request handler (docs/adr/0026-hosted-mcp-worker.md); `worker.ts` is the entry that hands it the assets bundled at build time. | none |
-| `limits.ts` | The hosted server's caps — byte counts and request counts, checked BEFORE any compile work, never a clock (docs/adr/0026-hosted-mcp-worker.md). | none |
+| `hosted-fixes.ts` | The hosted server's wording of the catalogue fixes that direct a shell. | none |
+| `limits.ts` | The hosted server's caps — byte and work counts, checked BEFORE any compile work, never a clock (docs/adr/0026-hosted-mcp-worker.md). | none |
 | `server.ts` | The hosted server's `McpServer`: the stdio server's tool set and resources (one registry, `packages/mcp/src/tools.ts`), plus what only a hosted, HTTP-reachable server has — the `read_me` tool, the MCP App viewer that `compile` links to… | none |
 | `worker.ts` | The Worker entry: the request handler (`app.ts`) over the assets the build inlined — the five `archlang://` resources and the viewer page — because a Worker has no filesystem to read them from at run time (scripts/build.mjs). | none |
 
@@ -147,6 +150,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `json-bytes.ts` | The size of a value's compact JSON, counted without building it: {@link jsonBytesOver} walks the value the way `JSON.stringify` (no replacer, no indent) writes it and adds up the UTF-8 bytes it would write, stopping as soon as the count… | none |
 | `png.ts` | What `compile` says about `format:"png"`, written once. | none |
 | `server.ts` | ArchLang MCP server — a thin stdio Model Context Protocol shim over the `@chanmeng666/archlang` LIBRARY (never a subprocess of the CLI). Every tool wraps one pure, exported function; the core stays zero-dependency — the MCP SDK lives ONLY… | none |
 | `tools.ts` | The ArchLang MCP TOOL SET, transport-agnostic: every tool and resource the server offers, registered on any `McpServer` the caller built. It reads nothing from disk and starts no transport, so the stdio server (`server.ts`, the npm bin)… | none |
@@ -171,7 +175,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `compiler.ts` | The compiler functions the view path calls (main.ts, and the compile job it runs in a worker, compile-worker.ts), behind the one dynamic import that keeps the core out of the startup chunk. Named, not `import("archlang")`: a dynamic… | none |
 | `contribute.ts` | "Send this plan to improve ArchLang" (ruling RM-D87, card FW5): an offer under the diagnostics drawer, shown while the plan has an error or a warning there, that sends the plan only after a dialog has said what is sent and why, and the… | none |
 | `describe-panel.ts` | Describe, the Facts tab's first section: a compact access-graph diagram from `describe().access` with the raw describe JSON tucked into a <details>. Zero-dep — pure DOM/CSS strings, no graph library. | none |
-| `diagnostics-panel.ts` | Render the compiler diagnostics into the `#errors` panel as clickable rows: the catalogued remedy (`fix`) shows inline under each row so the fix is visible without a click; clicking a row jumps the editor caret to the diagnostic's source… | none |
+| `diagnostics-panel.ts` | Render the compiler diagnostics into the `#errors` panel as clickable rows, written for a person first (card RM9.232): each row opens on the compiler's own message in plain type, then its buttons, "Undo my last change" on the first error… | none |
 | `edit-mode.ts` | Edit mode: the CodeMirror editor and the panels that read the source — diagnostics, Describe, Lint (with Repair and Suggest), Intent. Loaded on the first entry into edit mode (the Source button, `&edit` in the hash, or a More (⋯) item… | none |
 | `editor-setup.ts` | CodeMirror 6 editor construction for the playground: the ArchLang language support, compiler-backed autocompletion and linting, history, and the doc-change listener that drives the live recompile. Pure builder — no app state. | none |
 | `embed-params.ts` | The chrome-less embed page's pure decisions, split out of `embed.ts` so they can be unit-tested in Node. | none |
@@ -200,17 +204,20 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lint-panel.ts` | The Lint section of the Checks tab — architectural soundness warnings (habitability rules) for the current plan, under the chosen advisory profile. The repair-button visibility (keyed off the same diagnostics) is wired in actions.ts. | none |
 | `llm-prompt.ts` | Assemble a single paste-ready prompt for an AI assistant from the current plan: an intro line, the source in an ```arch fence, the compact `describe()` facts (rooms/areas/adjacency + an access summary), the diagnostics with line/col/fix… | none |
 | `main.ts` | The playground's startup module: the view path. It shows the drawing (the one built into the page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and plans (the plan gallery in the header) and runs… | none |
-| `make-own.ts` | The Make-your-own sheet: every way to get a plan of your own, at equal weight, in the order `site-shared/doors.json` gives the playground (`order.playground`). Every URL, command and the agent prompt are read from that file, the one… | none |
+| `make-own.ts` | The Make-your-own sheet: every way to get a plan of your own, at equal weight, in the order `site-shared/doors.json` gives the playground (`order.playground`: "edit this plan here" first, the one way in that needs nothing else, card… | none |
+| `mark-live.ts` | The marked statement on the drawing (card RM9.64): the one piece of state both directions share, the shapes it outlines (`.pg-mark`, editor.css) and their width on screen. Loaded with the first click on a shape (main.ts `pickSpan`) or… | none |
+| `mark-span.ts` | Which statement the caret names (card RM9.64): the span, out of the drawing's `data-span`s (`compile(…, { annotate: true })`), that the editor marks and the drawing outlines. Pure, so it is tested without a browser… | none |
 | `menu-motion.ts` | The header's <details> menus (Share, More, the plan gallery) close the way they open: their panel fades and slides back at --dur-fast-out on --ease-in (`.is-closing`, chrome.css) and the menu is shut (`open` removed, its panel `display… | none |
 | `mobile-views.ts` | The phone-width view switcher of edit mode (Code · Plan · 3D · Facts · Checks). Below the 900px breakpoint the workspace shows one view at a time, and this switcher is its ONE control: the output tab row is hidden there, so each function… | none |
 | `notice-core.ts` | The stage notice's two pure rules (main.ts `flash`): how long a message stays, and the "undo" suffix an action that rewrites the source says, and the sentence-and-button a view that did not load shows. Part of the startup chunk. | none |
-| `nudge.ts` | The one quiet pointer at Make your own: the stage notice (main.ts `flash`) with a "Make your own" action, after a visitor has shown interest (the third plan switch, or the first knob let go), never a modal and never focused. It is the… | none |
+| `nudge.ts` | The one quiet hint: "Change a number and watch it redraw", the stage notice (main.ts `flash`) with an "Edit this plan" action that opens the source beside the drawing (card RM9.232; it pointed at Make your own before, whose first way in… | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
 | `plan3d.ts` | The 3D preview's one way from a plan's source to its Mesh3D (card X5), apart from the DOM so a Node test runs it exactly as the page does (`playground/test/glb-export.test.ts`): what the 3D preview shows and what Download GLB writes both… | none |
 | `press-core.ts` | The core functions the header actions run only when a button is pressed (card 3.18): Format, Finish, Repair furniture and the DXF and TXT downloads. actions.ts reaches them through one dynamic import of this door (`loadActionsCore`), so a… | none |
 | `preview.ts` | The SVG preview: the pan/zoom controller, the SVG-into-stage display, the floating toolbar (zoom / fit / fullscreen and the Paths layer; copying and downloading the drawing are Share → Export since card PG4, ruling PG-D5), and the… | none |
 | `preview3d.ts` | The "3D preview" output tab (card A5). Loaded on first open only (`main.ts` imports this module dynamically), so three.js and the separate archlang-3d package never reach the startup chunks. | none |
 | `raster-export.ts` | Client-side rasterization + download helpers shared by the preview (copy PNG) and the multi-format download (PNG/PDF). The core's PNG/PDF backends are Node-only, so the playground rasterizes the SVG through a <canvas> instead. | none |
+| `restore-point.ts` | What "Undo my last change" puts back (card RM9.232): the last text the editor's document held that compiled without errors, in this session and in memory only (never stored or sent). | none |
 | `room-card.ts` | The room's facts card: a click on a room in the drawing opens it in the drawing's top-left corner, with the room's area, size, use, neighbours and openings, all describe()'s (room-facts.ts). In edit mode it also offers "Jump to source"… | none |
 | `room-facts.ts` | The words the drawing's facts are said in: the facts line under it, the hover tooltip and the room's facts card. Pure (no DOM): every figure is describe()'s, read off the summary, never measured here and never typed. An area says which… | none |
 | `room-index.ts` | The rooms from the keyboard (card PG.1): a "Rooms" control in the drawing's bottom-right corner that lists the storey's rooms, each a button that opens the room's facts card (room-card.ts), the same card a click on the room opens. The… | none |
@@ -221,10 +228,11 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
+| `source-mark.ts` | The marked statement in the editor (card RM9.64), one state with the drawing's outline: the caret (its head) names a statement (mark-span.ts `spanAtCaret`, over the drawing's `data-span`s), and a click on the drawing names the statement… | none |
 | `storage.ts` | Thin, defensive localStorage helpers. Every access is wrapped: private-mode, disabled storage, or quota errors degrade to a no-op / fallback rather than breaking the editor. Keys are namespaced under `archlang.pg.*`. | none |
 | `suggest-panel.ts` | The Suggest panel (ADR 0005 — "facts, not an invisible architect"). | none |
 | `svg-sanitize.ts` | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
-| `takeoff-panel.ts` | Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen, `takeoffCsv` for the… | none |
+| `takeoff-panel.ts` | Takeoff, the Facts tab's second section. It runs the SAME core calls as `arch takeoff`: `takeoffSummary` for the whole plan, `describeLevel` for the storey on screen and `takeoffCsv` for the export, so the panel and the command line… | none |
 | `telemetry.ts` | The page's events (ruling RM-D86, card FW4): what the playground counts, sent to its own Worker (`POST /api/event`, worker/event-core.ts) with `navigator.sendBeacon`, and nothing else. An event is a name, one listed word and the… | none |
 | `viewer.ts` | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
 
@@ -248,7 +256,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `actions-path.ts` | A build entry, not a package export (card 3.18), the third of the playground's four (after `src/compile-path.ts` and `src/first-use-path.ts`, before `src/lint-path.ts`): the core values the header actions run only when a button is pressed… | none |
-| `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here.… | none |
+| `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here, as… | none |
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
@@ -350,6 +358,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `sheet.ts` | **Paper size + operative drawing scale** — the sheet layer. | none |
 | `site-block.ts` | The one `site` block a plan holds, with a `street` (`site`) or without one (`siteWithoutStreet`, RM-D144). A leaf with type-only imports, so the parser, the resolver and every reader of the block's `boundary`/`ground`/`span` share it… | none |
 | `site.ts` | The orientation layer: the `site` block's derived direction NAMES, and the one page→compass conversion every consumer of a facing reads. | none |
+| `spec-reference.ts` | The language reference by topic (card AF43): one part of `spec.llm.md` at a time, so an agent that needs the door line does not read the whole page. `archlang context --for door,furniture`, the MCP `reference` tool and the… | none |
+| `spec-slice.ts` | How `spec.llm.md` cuts into reference topics (card AF43), given the topic table. A leaf module: it imports nothing, so the generator that WRITES the table (`scripts/gen-llm-spec.ts`) can cut the page it renders with this same code before… | none |
+| `spec-topics.ts` | GENERATED by scripts/gen-llm-spec.ts (`gen:spec`) — do not edit by hand. | none |
 | `stages.ts` | The authoring stages (plan-soundness PS7.1): the order in which a plan's decisions are taken, lowest frequency first, and which findings mean anything at each. | none |
 | `statement-print.ts` | Text printers for the LEAF (non-block) statement kinds — the element statements and the `set …` settings line. This is the one place `format.ts`'s pretty-printer, an element's own `resolve()` (a lint fix's replacement text) and Plan… | none |
 | `suggest.ts` | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | none |
@@ -424,6 +435,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `artifact.ts` | CLI output writes that never follow a symbolic link at the output path. | none |
 | `commands-analyze.ts` | The analysis commands — `describe`, `validate` (incl. `--graph`/`--intent`), `lint`, and `score`. Render-free: they resolve/lint the plan and report facts or gate on an intent contract. Split out of the former monolithic `src/cli.ts`… | none |
 | `commands-author.ts` | The authoring/transform commands — `ast`, `complete`, `fmt`, `repair`, `fix`, `finish`, `suggest`. They parse/format/correct source (the syntactic `fix` and the geometric `repair` are a hard boundary; see ADR 0006/0011). Split out of the… | none |
 | `commands-import.ts` | `import` — a plan in another tool's format, as `.arch` source. One format today: `--from openplan3d` (an OpenPlan3D web project or prepared RoomPlan interchange JSON), converted by the core's pure `openPlan3dToArch()`. This file only… | none |

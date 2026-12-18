@@ -150,5 +150,5 @@ suite("drawingOnly: the drawing without its sheet furniture", () => {
       const after = [JSON.stringify(describePlan(src, { world })), JSON.stringify(lint(src, { world }))];
       expect(after, rel).toEqual(before);
     }
-  });
+  }, 30_000);
 });

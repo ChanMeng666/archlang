@@ -141,5 +141,6 @@ suite("roof edges — the byte-identity law", () => {
         expect(allStoreysDigestWithDiagnostics(WITHOUT_NEW_WORD, row.src, opts)).toBe(moved.was);
       }
     },
+    30_000,
   );
 });

@@ -17,7 +17,9 @@ docs/plans/drawing-set/spike/
 # docs/showcase.json (`npm run sync:showcase`) and examples/clinic.svg (committed, no generator).
 spec.llm.md
 llms-full.txt
+llms-full.mcp.txt
 src/context-size.ts
+src/spec-topics.ts
 docs/cli-reference.md
 docs/error-codes.md
 docs/backlog-index.md
@@ -40,7 +42,9 @@ editors/archlang.tmLanguage.json
 playground/src/arch-language.js
 docs-site/.vitepress/theme/arch-highlight.js
 docs-site/public/arch-plan.js
+docs-site/public/community.json
 docs-site/public/view/*.svg
+docs-site/extend.md
 examples/**/*.svg
 plugins/archlang/skills/
 plugins/archlang/plugin.json

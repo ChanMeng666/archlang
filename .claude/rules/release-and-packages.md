@@ -11,9 +11,9 @@ paths:
 - `repository.url`'s owner is `ChanMeng666` byte-for-byte (provenance fails otherwise).
 - `packages/mcp`: version-bump and lockstep rules are in `.claude/rules/mcp.md`. Never relax the
   lockstep dep-range pin.
-- Build and package the VS Code extension and the shim in the PRIMARY checkout, after root
-  `npm run build`: a worktree bundles the primary's core (`editors/vscode/resolve-core.mjs`
-  refuses). The CI job map is `.github/workflows/ci.yml` itself.
+- Build and package the VS Code extension and the shim in the primary checkout, after root
+  `npm run build`, because a worktree bundles the primary's core (`editors/vscode/resolve-core.mjs`
+  refuses).
 
 ## Traps
 

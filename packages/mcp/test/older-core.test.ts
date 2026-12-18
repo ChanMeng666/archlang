@@ -1,9 +1,9 @@
 /**
  * The shim on a core OLDER than its release: the server still loads, every other tool works, and
- * the two calls that need something newer say so as data.
+ * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -13,7 +13,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { JSON_PAGES_NEED_NEWER_CORE, PNG_NEEDS_NEWER_CORE } from "../src/server.js";
-import { PARSE_NEEDS_NEWER_CORE } from "../src/tools.js";
+import { PARSE_NEEDS_NEWER_CORE, REFERENCE_NEEDS_NEWER_CORE, REROLL_NEEDS_NEWER_CORE } from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
 /** One 2.25 m² room: under the default ruleset's 4 m² floor, so `lint` warns `W_ROOM_TOO_SMALL`. */
@@ -53,6 +53,11 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     diagnosticRule: undefined,
     parse: undefined,
     formatChecked: undefined,
+    rerollChecked: undefined,
+    lookupReference: undefined,
+    REFERENCE_TOPICS: undefined,
+    MAX_REFERENCE_TOPICS: undefined,
+    withSee: undefined,
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
@@ -112,6 +117,31 @@ describe("the shim on a core older than its release", () => {
         error: PARSE_NEEDS_NEWER_CORE,
       });
     expect(PARSE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("reroll says it needs a newer core, as data, and names no version", async () => {
+    expect(await call(await connect(), "reroll", { source: TWO_ROOMS })).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      error: REROLL_NEEDS_NEWER_CORE,
+      suggestions: [],
+    });
+    expect(REROLL_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("reference says it needs a newer core, as data, and validate's next has no `see` (AF43)", async () => {
+    const client = await connect();
+    expect(await call(client, "reference", { topics: ["door"] })).toEqual({
+      ok: false,
+      error_kind: "environment",
+      error: REFERENCE_NEEDS_NEWER_CORE,
+    });
+    expect(REFERENCE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+    const read = await client.readResource({ uri: "archlang://reference/door" });
+    expect((read.contents[0] as { text?: string }).text).toBe(REFERENCE_NEEDS_NEWER_CORE);
+    const next = (await call(client, "validate", { source: TINY_ROOM })).next as Record<string, unknown>;
+    expect(next.code).toBe("W_ROOM_TOO_SMALL");
+    expect(next).not.toHaveProperty("see");
   });
 
   it("json refuses a multi-storey projection as data; a single storey is unaffected", async () => {

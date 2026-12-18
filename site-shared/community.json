@@ -1,0 +1,103 @@
+{
+  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. Community wording comes from each project's own README.",
+  "criteria": "https://archlang.uk/reference#community-packages",
+  "json": "https://archlang.uk/community.json",
+  "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
+  "entryNote": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check.",
+  "official": [
+    {
+      "name": "@chanmeng666/archlang",
+      "what": "The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes.",
+      "use": "npx -y @chanmeng666/archlang compile plan.arch",
+      "page": "https://archlang.uk/start",
+      "source": "https://github.com/ChanMeng666/archlang",
+      "licence": "MIT"
+    },
+    {
+      "name": "@chanmeng666/archlang-3d",
+      "what": "A 3D preview (GLB, replay) read from the same `.arch` source and checked against the plan.",
+      "use": "npm install @chanmeng666/archlang-3d @chanmeng666/archlang",
+      "page": "https://archlang.uk/3d",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/archlang-3d",
+      "licence": "MIT"
+    },
+    {
+      "name": "@chanmeng666/archlang-mcp",
+      "what": "An MCP server, so an AI client can write, compile, check and fix plans.",
+      "use": "claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp",
+      "page": "https://archlang.uk/mcp",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/mcp",
+      "licence": "MIT"
+    },
+    {
+      "name": "@chanmeng666/arch-plan",
+      "what": "The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics.",
+      "use": "npm install @chanmeng666/arch-plan",
+      "page": "https://archlang.uk/embed",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/web-component",
+      "licence": "MIT"
+    },
+    {
+      "name": "@chanmeng666/archlang-font-cjk",
+      "what": "The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports.",
+      "use": "npm install @chanmeng666/archlang-font-cjk",
+      "page": "https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/font-cjk",
+      "licence": "OFL-1.1"
+    },
+    {
+      "name": "ArchLang for VS Code",
+      "what": "Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files.",
+      "use": "From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang)",
+      "page": "https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/editors/vscode",
+      "licence": "MIT"
+    }
+  ],
+  "community": [
+    {
+      "name": "archlang-mep",
+      "tier": "package",
+      "author": "bytesCaleb",
+      "what": "Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check.",
+      "use": "npx archlang-mep plan.arch",
+      "page": "https://www.npmjs.com/package/archlang-mep",
+      "source": "https://github.com/bytesCaleb/archlang-mep",
+      "licence": "MIT",
+      "on": "npm"
+    },
+    {
+      "name": "@webwriter/floor-plan",
+      "tier": "tool",
+      "author": "webwriter-app",
+      "what": "A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang.",
+      "use": "npm install @webwriter/floor-plan",
+      "page": "https://www.npmjs.com/package/@webwriter/floor-plan",
+      "source": "https://github.com/webwriter-app/floor-plan",
+      "licence": "MIT",
+      "on": "npm"
+    },
+    {
+      "name": "archlang-section",
+      "tier": "tool",
+      "author": "gerontec",
+      "what": "Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check.",
+      "use": "git clone https://github.com/gerontec/archlang-section",
+      "page": "https://github.com/gerontec/archlang-section",
+      "source": "https://github.com/gerontec/archlang-section",
+      "licence": "MIT",
+      "on": "GitHub"
+    },
+    {
+      "name": "archlang-roof",
+      "tier": "tool",
+      "author": "gerontec",
+      "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design.",
+      "use": "Source in the `roof/` folder of archlang-section",
+      "page": "https://github.com/gerontec/archlang-section/tree/main/roof",
+      "source": "https://github.com/gerontec/archlang-section/tree/main/roof",
+      "licence": "MIT",
+      "on": "GitHub"
+    }
+  ]
+}

@@ -67,7 +67,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -135,7 +135,7 @@ render many .arch files in one call, concurrently
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -168,7 +168,7 @@ render every ```arch block in a Markdown file and rewrite to image links
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
-| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -207,7 +207,7 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours; also with --ascii and --review |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--install` | auto-install @resvg/resvg-js if missing, then render |
@@ -271,7 +271,7 @@ recompile on save (interactive)
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>` | draw an opt-in overlay: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), or woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
 | `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
@@ -293,7 +293,7 @@ $ archlang watch plan.arch -o plan.svg
 
 parse + resolve + lint, no render (is it valid & sound?)
 
-**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
+**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
 
 | Flag | Does |
 | --- | --- |
@@ -391,11 +391,11 @@ $ archlang describe attic.arch --facts headroom --json --select headroom
 
 quantities as csv or md
 
-**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to the quantity room rows (exit 2 when the plan does not resolve)
+**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to room rows. If any wall declares status, every storey splits wall categories by status (existing, demolish, new). Status comes last. Demolition reports count and centreline only (exit 2 when the plan does not resolve)
 
 | Flag | Does |
 | --- | --- |
-| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available |
+| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -630,7 +630,7 @@ $ archlang finish plan.arch --reissue -o issued.arch
 
 offer a proven-equivalent `for` loop for a repeated statement run
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
 
 | Flag | Does |
 | --- | --- |
@@ -643,10 +643,10 @@ offer a proven-equivalent `for` loop for a repeated statement run
 **Examples**
 
 ```bash
-# each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }
+# each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }, plus `complete`
 $ archlang reroll plan.arch --json
 
-# splice in every proven loop; { ok, wrote, target, applied, skipped } (wrote/target as in `archlang fix`)
+# splice in every proven loop; { ok, wrote, target, applied, skipped, complete } (wrote/target as in `archlang fix`)
 $ archlang reroll plan.arch --write --json
 ```
 
@@ -735,12 +735,13 @@ $ archlang spec
 
 print the full bundled agent context (spec + workflow + CLI + errors)
 
-**Input:** `none` · **Output:** the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter
+**Input:** `none` · **Output:** the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 192 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 192 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 41 KB; errors = the diagnostic catalog, 86 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 194 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 194 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 42 KB; errors = the diagnostic catalog, 87 KB) |
+| `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -752,8 +753,11 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (86 KB) — read one section instead of paying for the whole 192 KB bundle
+# just the diagnostic catalog (87 KB) — read one section instead of paying for the whole 194 KB bundle
 $ archlang context --section errors
+
+# just the door and furniture lines of the spec, when a plan needs them and the starter does not say
+$ archlang context --for door,furniture
 ```
 
 ### `archlang new` _(alias: `init`)_

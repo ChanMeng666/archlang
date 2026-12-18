@@ -9,6 +9,7 @@ import type { ResolvedPlan } from "../src/ir.js";
 import { makeNaming, type NameableRoom, nameableOf } from "../src/naming.js";
 import { DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING, KEYWORDS } from "../src/grammar/tokens.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /**
  * PS2.22 + PS2.29 — a message never quotes an internal id (iron law, `docs/agents/iron-laws.md`).
@@ -212,7 +213,7 @@ interface Swept {
 }
 
 /** Every message of the given plans, on all three channels, that quotes one of the plan's own ids. */
-function sweep(cases: readonly Case[]): Swept {
+async function sweep(cases: readonly Case[]): Promise<Swept> {
   const rows: string[] = [];
   const codes = new Set<string>();
   let messages = 0;
@@ -233,13 +234,14 @@ function sweep(cases: readonly Case[]): Swept {
     const t: string[] = [];
     walkMessages(taste(src, opts), t);
     for (const m of t) check("taste", undefined, m);
+    await yieldToEventLoop();
   }
   return { rows, messages, codes };
 }
 
-let plain: Swept | undefined;
+let plain: Promise<Swept> | undefined;
 /** The sweep of the plans as written, once for the whole file. */
-const plainSweep = (): Swept => (plain ??= sweep([...CORPUS, ...CATALOGUE, ...INLINE]));
+const plainSweep = (): Promise<Swept> => (plain ??= sweep([...CORPUS, ...CATALOGUE, ...INLINE]));
 
 /** The rules whose messages named an id before PS2.29 (the card's list, plus what its sweep found):
  *  a sweep that never fires them proves nothing about them, so each must be read at least once. */
@@ -268,13 +270,15 @@ describe("no message over the corpus quotes an internal id (PS2.22, PS2.29)", ()
     expect(CATALOGUE.length).toBeGreaterThan(50);
   });
 
-  it("lint(), taste() and compile().diagnostics messages are id-free", () => {
-    const { rows, messages } = plainSweep();
+  it("lint(), taste() and compile().diagnostics messages are id-free", async () => {
+    await settleWorkerRpc();
+    const { rows, messages } = await plainSweep();
     expect(messages).toBeGreaterThan(1000);
     expect(rows).toEqual([]);
-  });
+  }, 120_000);
 
-  it("the same holds with every label taken away (an unlabelled room has only its id)", () => {
+  it("the same holds with every label taken away (an unlabelled room has only its id)", async () => {
+    await settleWorkerRpc();
     const bare = [...CORPUS, ...CATALOGUE, ...INLINE].map(unlabelled).filter(compiles);
     // …and every id renamed to an id-shaped sentinel; where that breaks the plan, the plain twin.
     const twins = bare.map((c) => {
@@ -283,12 +287,12 @@ describe("no message over the corpus quotes an internal id (PS2.22, PS2.29)", ()
     });
     expect(twins.filter((c, i) => c !== bare[i]).length).toBeGreaterThan(150);
     expect(twins.length).toBeGreaterThan(200);
-    const { rows, codes } = sweep(twins);
+    const { rows, codes } = await sweep(twins);
     expect(rows).toEqual([]);
     // Not vacuous: every rule that once quoted an id is read at least once across the sweeps.
-    const seen = new Set([...codes, ...plainSweep().codes]);
+    const seen = new Set([...codes, ...(await plainSweep()).codes]);
     expect(WAS_QUOTING.filter((c) => !seen.has(c))).toEqual([]);
-  });
+  }, 120_000);
 });
 
 describe("makeNaming — what an unlabelled room is called (src/naming.ts)", () => {

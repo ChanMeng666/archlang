@@ -1,0 +1,6 @@
+kitchen       1 room(s) 20 m²
+living        1 room(s) 20 m²
+bedroom       1 room(s) 14 m²
+hall          1 room(s) 10 m²
+bath          1 room(s) 7 m²
+4 rooms, 51 m² floor area

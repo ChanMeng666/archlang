@@ -8,7 +8,7 @@
 
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
-import { SURFACES as DOORS_SURFACES } from "./gen-doors.js";
+import { DOORS_ARTIFACTS, DOORS_PARTIAL } from "./gen-doors.js";
 import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
 import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
@@ -38,10 +38,11 @@ export const GENERATORS: readonly {
     ],
   },
   { script: "gen:errors", artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH] },
-  { script: "gen:spec", artifacts: ["spec.llm.md"] },
+  // The spec and its reference-topic table (card AF43), cut from the same render.
+  { script: "gen:spec", artifacts: ["spec.llm.md", "src/spec-topics.ts"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
-  { script: "gen:llms", artifacts: ["llms-full.txt", "src/context-size.ts"] },
+  { script: "gen:llms", artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"] },
   { script: "gen:cli", artifacts: ["docs/cli-reference.md"] },
   { script: "gen:gbnf", artifacts: ["grammars/archlang.gbnf"] },
   { script: "gen:plan-schema", artifacts: ["schemas/plan.schema.json"] },
@@ -74,7 +75,10 @@ export const GENERATORS: readonly {
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
   { script: "gen:arch-plan", artifacts: ["docs-site/public/arch-plan.js"] },
-  { script: "gen:doors", artifacts: DOORS_SURFACES.map((s) => s.file), partial: true },
+  // The "Try it" doors and the package list (site-shared/doors.json, site-shared/community.json). Partial
+  // only where it rewrites a block: the docs site's /extend page (from its template) and the served
+  // community.json are whole files.
+  { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: DOORS_PARTIAL },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },

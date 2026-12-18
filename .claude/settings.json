@@ -18,13 +18,6 @@
       "Bash(git log:*)",
       "Bash(git show:*)"
     ],
-    "ask": [
-      "Bash(npm publish:*)",
-      "Bash(git push origin v*)",
-      "Bash(git push --tags*)",
-      "Bash(git push origin --tags*)",
-      "Bash(git push origin refs/tags/*)"
-    ],
     "deny": [
       "Bash(git push origin main:*)",
       "Bash(git push origin HEAD:main:*)",

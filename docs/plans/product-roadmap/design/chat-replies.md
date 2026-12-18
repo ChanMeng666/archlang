@@ -90,3 +90,40 @@ CAD setup. Measure active minutes, repeated explanations, avoidable questions, w
 acceptances, valid alternatives rejected and reconstruction work. Separate adoption by
 another maintainer from internal demonstrations. Keep results in the research archive.
 Product tests must build their own fixtures.
+
+## What a successful call proves
+
+Use this smaller control for [EMB.11](../cards.md#emb-11), [AF31](../cards.md#af31)
+and [AF36](../cards.md#af36). Leave the furniture out. It isolates measurement and
+the survival of an agreement. It cannot answer the two-desk brief.
+
+Place two adjacent rectangular rooms, study on the left and living room on the right.
+The outside wall centrelines enclose 7,000 by 4,200 mm. Exterior walls are 200 mm
+thick and the partition is 100 mm thick. At a study width of 3,000 mm on centrelines,
+the living room has 4,000 mm on centrelines and 3,850 mm clear. Keep the original
+`keep min clear lounge 3600` separately from every candidate.
+
+Move the partition 400 mm to the right. The living room now spans 3,600 mm on
+centrelines. Subtract 50 mm of partition and 100 mm of exterior wall for 3,450 mm
+clear. Depth is 4,000 mm clear, so the shorter clear span runs along x in this fixture.
+
+| Question | Control | What to tell the reader |
+|---|---|---|
+| Did the drawing render? | Keep the minimum, lower it to 3,300 mm or delete it. Compare SVG bytes with identical options. | All three can share an image. Check the source before continuing. |
+| Did lint pass? | Compare strict HTTP `POST /check` with strict MCP `validate`. The former reports lint. The latter also sees the compile warning `W_KEEP_VIOLATED`. | A clean lint result can coexist with a broken minimum. |
+| Does the candidate pass its own checks? | Only the retained 3,600 mm minimum fails strict validation here. Compare each source against the original with `impact`. | A changed threshold appears as a removal and an addition. A removed condition has no current margin. Neither implies consent. |
+| Did we measure what the person asked for? | On the deletion case, separately pass `intent.roomDimensions` with `room: "lounge"` and `widthMm.min` of 3,600 then 3,601, citing the centreline request in `widthMm.source`. | Pass then fail by 1 mm checks the page-x centreline extent. Crediting that pass to a clear-width requirement would be a false acceptance. |
+| Can the original agreement still hold? | Try a 250 mm move from the original. Recheck that candidate against the same independent minimum. | The study gains 250 mm and the living room meets the limit exactly. Ask for a trade-off if the larger increase is essential. |
+
+Use the [intent schema](https://archlang.uk/intent.schema.json) for the measurement
+basis. If the original condition cannot be mapped, preserve its wording and report
+it as unchecked. An independently measured shortfall remains a failure even if the
+candidate omits that condition. Show a confirmed change of mind separately from
+a proposal by the agent.
+
+For [EMB.12](../cards.md#emb-12), give a fresh client the public entry points, the
+chosen source and the independent request. Record what it can discover, the calls
+it makes and what it claims after each response. Try a missing comparison tool,
+a failed export over a good file and a late reply for another revision. Keep the
+good file and the current choice. Compare setup and repeat work against a local
+library or CLI before attributing any saving to hosting.

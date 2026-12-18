@@ -90,6 +90,20 @@ const AUTHOR_ORCID: string | undefined = /^\s*orcid:\s*"(https:\/\/orcid\.org\/[
   readFileSync(fileURLToPath(new URL("../../CITATION.cff", import.meta.url)), "utf8"),
 )?.[1];
 
+/**
+ * The Docs menu's and the sidebar's groups, by what a visitor wants to do, in their order (card
+ * RM9.231). One set of words for both, so the menu and the sidebar never name a group differently.
+ * The first group is "Get started", not a variant of "Try it": that is the nav's first slot, which
+ * leads to /start, and a group beside it with nearly the same words would seem to lead there too.
+ */
+const TASK_GROUPS = {
+  start: "Get started",
+  ai: "Have your AI draw a plan",
+  change: "Change a plan",
+  web: "Put a plan on a website",
+  lookUp: "Look something up",
+} as const;
+
 /** The published core's version, read once at config load — never retyped. */
 const CORE_VERSION: string = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8"),
@@ -141,12 +155,17 @@ const PAGE_META = [
   [
     "/edit-one-room",
     "Change one room without moving the others",
-    "Check an edit with archlang impact and --lock: it exits 2 when a locked room, door or window moved, and a keep in the plan holds a relation through every edit.",
+    "Use archlang impact with --lock to exit 2 if a locked room, door or window moves. Check edits with keep and convert clear widths to centrelines.",
   ],
   [
     "/common-mistakes",
     "Common mistakes when writing a plan",
     "The diagnostics an AI agent meets most often when writing ArchLang, what each means and how to fix it, from doors off a wall to stale edits and lock errors.",
+  ],
+  [
+    "/repair-a-room",
+    "Find and repair a disconnected room",
+    "One plan through three saves: lint reports a bedroom left with no door, describe shows it unreachable, and restoring the door clears the warning.",
   ],
   [
     "/says-no",
@@ -251,7 +270,7 @@ const PAGE_META = [
   [
     "/extend",
     "Extensions and community packages",
-    "The independent community package archlang-mep draws electrical and plumbing sheets. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.",
+    "Packages built on ArchLang: community projects the maintainers have not reviewed, then ArchLang's own, then how to build on it in your own program without a fork.",
   ],
   [
     "/vs-mermaid",
@@ -282,6 +301,11 @@ const PAGE_META = [
     "/3d",
     "The 3D preview of a floor plan",
     "A separate package extrudes a 3D preview from the plan's .arch file: walls, openings, floors, stairs, furniture, outdoor surfaces and fences; a replay and a GLB.",
+  ],
+  [
+    "/words",
+    "Floor plan words in pictures",
+    "Ten words about floor plans and ArchLang, from room and wall to compile and check, each shown on the same small house with one plain sentence.",
   ],
   [
     "/adr",
@@ -864,6 +888,13 @@ export default defineConfig({
     // lives once, under Docs. The contributor-only ADRs stay in the sidebar (below). The
     // wider brand family (ArchCanvas, npm) is in the title-block footer's Ecosystem cell.
     // VitePress appends the external ↗ icon itself, so no manual arrow in any text.
+    //
+    // The Docs menu and the sidebar are grouped by what a visitor wants to do (card RM9.231), in
+    // TASK_GROUPS' order and words; the sidebar adds the contributors' "Design" group last. The menu's
+    // groups hold a subset of the same group's sidebar links (test/docs-nav-groups.test.ts): a menu
+    // group leaves out the pages a top slot already opens (/start, /gallery) and the comparison pages
+    // that search brings readers to (/floor-plans-as-code and the like), so it stays short; the
+    // sidebar holds every page.
     nav: [
       { text: "Try it", link: "/start" },
       { text: "Gallery", link: "/gallery" },
@@ -871,35 +902,53 @@ export default defineConfig({
         text: "Docs",
         items: [
           {
+            text: TASK_GROUPS.start,
             items: [
-              { text: "Guide", link: "/guide" },
+              { text: "Words in pictures", link: "/words" },
+              { text: "What is ArchLang?", link: "/guide" },
+              { text: "Examples", link: "/examples" },
+              { text: "Showcase", link: "/showcase" },
               { text: "The 3D preview", link: "/3d" },
-              { text: "Language reference", link: "/reference" },
-              { text: "CLI reference", link: "/cli" },
-              { text: "MCP server", link: "/mcp" },
-              { text: "Use it from an agent", link: "/agents" },
-              { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
-              { text: "Change one room without moving the others", link: "/edit-one-room" },
-              { text: "Common mistakes", link: "/common-mistakes" },
-              { text: "When the compiler says no", link: "/says-no" },
-              { text: "Error catalog", link: "/errors" },
-              { text: "What is new", link: "/whats-new" },
             ],
           },
           {
-            text: "More",
+            text: TASK_GROUPS.ai,
             items: [
-              { text: "Examples", link: "/examples" },
-              { text: "Showcase", link: "/showcase" },
-              { text: "One-page spec", link: "/spec" },
+              { text: "Use it from an agent", link: "/agents" },
+              { text: "MCP server", link: "/mcp" },
+              { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
+              { text: "Import from a mask (experimental)", link: "/import" },
+            ],
+          },
+          {
+            text: TASK_GROUPS.change,
+            items: [
+              { text: "Change one room without moving the others", link: "/edit-one-room" },
               { text: "Relational placement", link: "/relational" },
               { text: "Furniture & fixtures", link: "/furniture" },
-              { text: "Analysis: describe & lint", link: "/analysis" },
-              { text: "The intent contract", link: "/intent" },
+              { text: "Common mistakes", link: "/common-mistakes" },
+              { text: "When the compiler says no", link: "/says-no" },
+              { text: "Find and repair a disconnected room", link: "/repair-a-room" },
+            ],
+          },
+          {
+            text: TASK_GROUPS.web,
+            items: [
               { text: "Embed in a web page", link: "/embed" },
               { text: "JavaScript library", link: "/javascript" },
               { text: "Packages built on ArchLang", link: "/extend" },
-              { text: "Import from a mask (experimental)", link: "/import" },
+            ],
+          },
+          {
+            text: TASK_GROUPS.lookUp,
+            items: [
+              { text: "Language reference", link: "/reference" },
+              { text: "CLI reference", link: "/cli" },
+              { text: "Error catalog", link: "/errors" },
+              { text: "One-page spec", link: "/spec" },
+              { text: "What is new", link: "/whats-new" },
+              { text: "Analysis: describe & lint", link: "/analysis" },
+              { text: "The intent contract", link: "/intent" },
             ],
           },
         ],
@@ -908,60 +957,79 @@ export default defineConfig({
       { text: "GitHub", link: REPO_URL },
     ],
     sidebar: [
+      // Every group starts folded (`collapsed: true`); the group holding the current page opens by
+      // itself, in the server render too (theme/components/VPSidebarItem.vue), so a page shows its
+      // own group open and the others as one line each.
       {
-        text: "Introduction",
+        text: TASK_GROUPS.start,
+        collapsed: true,
         items: [
           { text: "Get a plan from your AI", link: "/start" },
+          { text: "Words in pictures", link: "/words" },
           { text: "What is ArchLang?", link: "/guide" },
+          { text: "Examples gallery", link: "/examples" },
+          { text: "Plans written by an agent", link: "/gallery" },
+          { text: "Showcase", link: "/showcase" },
+          { text: "The 3D preview", link: "/3d" },
           { text: "Floor plans as code", link: "/floor-plans-as-code" },
           { text: "A floor plan DSL", link: "/floor-plan-dsl" },
           { text: "ArchLang vs Mermaid", link: "/vs-mermaid" },
           { text: "Text to a DXF floor plan", link: "/text-to-dxf-floor-plan" },
-          { text: "Check a floor plan", link: "/check-a-floor-plan" },
-          { text: "Examples gallery", link: "/examples" },
-          { text: "Showcase", link: "/showcase" },
-          { text: "The 3D preview", link: "/3d" },
         ],
       },
       {
-        text: "For AI agents",
+        text: TASK_GROUPS.ai,
+        collapsed: true,
         items: [
           { text: "Use it from an agent", link: "/agents" },
           { text: "MCP server", link: "/mcp" },
           { text: "Floor plans with a coding agent", link: "/floor-plan-with-a-coding-agent" },
           { text: "Floor-plan tools for AI agents", link: "/floor-plan-tools-for-ai-agents" },
-          { text: "Plans written by an agent", link: "/gallery" },
+          { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
+          { text: "Import from a mask (experimental)", link: "/import" },
+        ],
+      },
+      {
+        text: TASK_GROUPS.change,
+        collapsed: true,
+        items: [
+          { text: "Change one room without moving the others", link: "/edit-one-room" },
+          { text: "Relational placement", link: "/relational" },
+          { text: "Furniture & fixtures", link: "/furniture" },
+          { text: "Check a floor plan", link: "/check-a-floor-plan" },
+          { text: "Common mistakes", link: "/common-mistakes" },
+          { text: "When the compiler says no", link: "/says-no" },
+          { text: "Find and repair a disconnected room", link: "/repair-a-room" },
+        ],
+      },
+      {
+        text: TASK_GROUPS.web,
+        collapsed: true,
+        items: [
           { text: "Embed in a web page", link: "/embed" },
           { text: "JavaScript library", link: "/javascript" },
           { text: "Packages built on ArchLang", link: "/extend" },
-          { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
-          { text: "Change one room without moving the others", link: "/edit-one-room" },
-          { text: "Common mistakes", link: "/common-mistakes" },
-          { text: "When the compiler says no", link: "/says-no" },
-          { text: "Import from a mask (experimental)", link: "/import" },
-          { text: "One-page spec", link: "/spec" },
         ],
       },
       {
-        text: "Language",
+        text: TASK_GROUPS.lookUp,
+        collapsed: true,
         items: [
           { text: "Language reference", link: "/reference" },
-          { text: "Relational placement", link: "/relational" },
-          { text: "Furniture & fixtures", link: "/furniture" },
+          { text: "CLI reference", link: "/cli" },
+          { text: "Error catalog", link: "/errors" },
+          { text: "One-page spec", link: "/spec" },
+          { text: "What is new", link: "/whats-new" },
           { text: "Analysis: describe & lint", link: "/analysis" },
           { text: "The intent contract", link: "/intent" },
-          { text: "Error catalog", link: "/errors" },
-          { text: "What is new", link: "/whats-new" },
         ],
-      },
-      {
-        text: "Tooling",
-        items: [{ text: "CLI reference", link: "/cli" }],
       },
       {
         // ADRs come from theme/adr-data.js (generated by sync-docs.mjs from docs/adr/).
         // Hand-listing them let the sidebar freeze at 0005 while the directory grew to 0014.
+        // For contributors, so last.
         text: "Design",
+        collapsed: true,
         items: [{ text: "Architecture decisions", link: "/adr" }, ...ADRS],
       },
     ],

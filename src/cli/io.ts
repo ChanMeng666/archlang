@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDiagnostic, EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -18,6 +18,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
 import type { GuardedSource } from "./source-hash.js";
+import { isNamedStream, writeArtifact } from "./artifact.js";
 
 export type Format = ExportFormat;
 /** Known `-f` ids and the "svg, dxf, pdf, or png" usage phrasing, from the one table. */
@@ -116,7 +117,7 @@ export interface Args {
   scale?: number;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
-  /** `--overlay <name>`: draw an opt-in overlay (`circulation`, `headroom`: RM9.74's lines, or `woflv`: RM9.75's table). */
+  /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table). */
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;
@@ -188,6 +189,8 @@ export interface Args {
   contextLevel?: string;
   /** `--section <spec|workflow|cli|errors>`: (context) print one section of the bundle, not all of it. */
   section?: string;
+  /** `--for <topic,…>`: (context) print these topics of the spec (AF43); `""` when no value follows the flag. */
+  contextFor?: string;
   /** `--level <n>`: (compile/watch/preview/describe) narrow a multi-storey plan to one storey. */
   level?: number;
   /** `--view <iso|axon>`: (compile/preview) render the illustrative axonometric instead of the plan. */
@@ -208,6 +211,12 @@ export interface FlagSpec {
   kind: "string" | "number" | "boolean";
   /** A command that reads this flag differently (`context --level starter` vs `describe --level 2`). */
   perCommand?: Record<string, { key: keyof Args; kind: "string" | "number" | "boolean" }>;
+  /** A string flag whose missing value is "", never undefined, so the command refuses it instead of
+   * reading the flag as absent (`context --for` must not fall back to printing the full bundle). */
+  valueRequired?: true;
+  /** A string flag that may be given more than once: each value joins the earlier ones as a
+   * comma list (`--overlay headroom --overlay woflv` is `--overlay headroom,woflv`). */
+  repeatable?: true;
 }
 
 /**
@@ -239,7 +248,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--at": { key: "at", kind: "number" },
   "--charset": { key: "charset", kind: "string" },
   "--profile": { key: "profile", kind: "string" },
-  "--overlay": { key: "overlay", kind: "string" },
+  "--overlay": { key: "overlay", kind: "string", valueRequired: true, repeatable: true },
   "--room": { key: "room", kind: "string" },
   "--zone": { key: "zone", kind: "string" },
   "--select": { key: "select", kind: "string" },
@@ -248,6 +257,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--code": { key: "code", kind: "string" },
   "--severity": { key: "severity", kind: "string" },
   "--section": { key: "section", kind: "string" },
+  "--for": { key: "contextFor", kind: "string", valueRequired: true },
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },
@@ -330,9 +340,19 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
           res.unknownFlags = [...(res.unknownFlags ?? []), `${name}=`];
           continue;
         }
-        // A per-command string flag with no value after it is "", never undefined: the command
-        // can then refuse it (`context --level` must not fall back to printing the full bundle).
-        bag[spec.key] = spec.kind === "number" ? Number(raw) : spec === base ? raw : (raw ?? "");
+        // A per-command or value-required string flag with no value after it is "", never
+        // undefined: the command can then refuse it (`context --level` and `context --for` must
+        // not fall back to printing the full bundle).
+        const refusable = spec !== base || base?.valueRequired === true;
+        const prev = base?.repeatable === true ? bag[spec.key] : undefined;
+        bag[spec.key] =
+          spec.kind === "number"
+            ? Number(raw)
+            : typeof prev === "string"
+              ? `${prev},${raw ?? ""}`
+              : refusable
+                ? (raw ?? "")
+                : raw;
       }
       continue;
     }
@@ -628,6 +648,31 @@ export function parseFormat(args: Args): Format | null {
   return FORMAT_IDS.has(fmt) ? (fmt as Format) : null;
 }
 
+/** The overlays `--overlay` can name, in the order `compile()` is handed them. */
+export const OVERLAY_NAMES = ["circulation", "headroom", "woflv"] as const;
+export type OverlayName = (typeof OVERLAY_NAMES)[number];
+
+/**
+ * `--overlay a,b` (or the flag given more than once) as the list `compile()` takes, in
+ * {@link OVERLAY_NAMES} order with repeats dropped; or the usage error for an empty value or an
+ * unknown name. Like `--facts`, a name the CLI does not know is refused, never ignored: a
+ * misspelt overlay that drew nothing would read as a plan with nothing to show.
+ */
+export function parseOverlays(value: string): { overlays: OverlayName[] } | { error: string } {
+  // An empty piece (`--overlay woflv --overlay`, `woflv,`) is a name left out, refused like a
+  // value left out altogether rather than dropped.
+  const names = value.split(",").map((s) => s.trim());
+  const available = OVERLAY_NAMES.join(", ");
+  if (names.includes("")) return { error: `--overlay needs a name (available: ${available})` };
+  for (const n of names) {
+    if (!(OVERLAY_NAMES as readonly string[]).includes(n)) {
+      const hint = closest(n, [...OVERLAY_NAMES]);
+      const mean = hint === null ? "" : ` (did you mean "${hint}"?)`;
+      return { error: `unknown --overlay name "${n}"${mean} (available: ${available})` };
+    }
+  }
+  return { overlays: OVERLAY_NAMES.filter((n) => names.includes(n)) };
+}
 /**
  * Resolve `--view <iso|axon>`, or say precisely why it cannot be honoured.
  *
@@ -701,11 +746,13 @@ export function resolveView(
     };
   }
   if (args.overlay !== undefined) {
+    const parsed = parseOverlays(args.overlay);
+    const shown = "overlays" in parsed ? parsed.overlays.join(",") : args.overlay;
     return {
       code: usageErrorFor(
         io,
         command,
-        `--view cannot be combined with --overlay ${args.overlay} — an overlay draws a measurement on the floor plan (routes and bottlenecks, or headroom lines), and a projection draws nothing measured`,
+        `--view cannot be combined with --overlay ${shown} — an overlay draws a measurement on the floor plan (circulation routes and bottlenecks, headroom lines, or the woflv table), and a projection draws nothing measured`,
       ),
     };
   }
@@ -856,14 +903,20 @@ export function ensureOutputDir(target: string): string | undefined {
 }
 
 /**
- * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}).
+ * Write a `-o` output file, creating its directory first ({@link ensureOutputDir}). Pass the
+ * user's own `-o` argument as `named` where the target is that argument (not a derived path).
  * Throws an `Error` whose message is the one line to report; every caller already
  * turns a write failure into {@link ioError}.
  */
-export function writeOutput(target: string, data: string | Uint8Array): void {
+export function writeOutput(target: string, data: string | Uint8Array, named?: string): void {
   const why = ensureOutputDir(target);
   if (why !== undefined) throw new Error(why);
-  writeFileSync(resolvePath(target), data);
+  const path = resolvePath(target);
+  // `named` is the `-o` argument as typed. Only when the target IS that argument, unresolved and
+  // exactly `/dev/stdout`, `/dev/stderr` or `/dev/fd/<n>`, is its link opened (src/cli/artifact.ts).
+  // On Windows the resolved path never equals it, so the exception does not arise there.
+  const stream = named !== undefined && isNamedStream(named) && path === named;
+  writeArtifact(path, data, stream);
 }
 
 /**
@@ -888,7 +941,7 @@ export function writeBack(o: {
     const path = resolvePath(o.target);
     if (existsSync(path)) {
       try {
-        writeFileSync(`${path}.bak`, readFileSync(path, "utf8"), "utf8");
+        writeOutput(`${path}.bak`, readFileSync(path, "utf8"));
         backup = `${o.target}.bak`;
       } catch (e) {
         return { code: ioError(o.io, (e as Error).message, o.args.json) };

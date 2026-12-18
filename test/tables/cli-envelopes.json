@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.43 after 8b736bfe1: record strict on compile warning failures alongside the ordinary source-error envelope",
+  "_reason": "RM9.179: reroll user refusal answers ok:false with diagnostics (no error_kind, as fmt)",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
@@ -115,8 +115,8 @@
       "unresolved",
       "wrote"
     ],
-    "reroll ok": ["ok", "source_hash", "suggestions"],
-    "reroll user": ["ok", "source_hash", "suggestions"],
+    "reroll ok": ["complete", "ok", "source_hash", "suggestions"],
+    "reroll user": ["complete", "diagnostics", "ok", "source_hash", "suggestions"],
     "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "ok"],
     "suggest ok": ["ok", "suggestions"],

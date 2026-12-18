@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { compile, describe as describePlan } from "archlang";
+import { levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "../src/levels.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   b64urlToBytes,
@@ -205,5 +207,75 @@ describe("the 3D flag (card X5)", () => {
     for (const h of ["#3d", "#z=abc&3d", "#z=abc&3d&edit", "#3d&edit", "#edit&3d"]) {
       expect(re.test(h), h).toBe(hasEditFlag(h));
     }
+  });
+});
+
+describe("full links to a storey", () => {
+  it("reopens Riverside House at Reading room, then follows the ground floor in Plan and 3D preview", async () => {
+    const source = readFileSync("examples/showcase/riverside-house.arch", "utf8");
+    const { pages } = compile(source);
+    const hash = await encodeSrc(source);
+    const reopen = async (selected: number, view3d: boolean) => {
+      const url = shareableHref(
+        withLinkLevel(
+          `https://p.example/${set3dFlag(hash, view3d)}&edit`,
+          linkLevel(pages, selected, selected, view3d),
+        ),
+      );
+      const fragment = new URL(url).hash;
+      expect(hasEditFlag(fragment)).toBe(false);
+      expect(has3dFlag(fragment)).toBe(view3d);
+      const text = await srcFromHash(fragment);
+      expect(text).toBe(source);
+      const level = levelFromHash(fragment);
+      expect(level).toBe(selected);
+      return selectPage(describePlan(text!).levels, level)!;
+    };
+    // A plain address carries no document or selection. A legacy source link starts at L1 too.
+    expect(selectPage(pages, levelFromHash(""))?.level).toBe(1);
+    expect(selectPage(pages, levelFromHash(hash))?.level).toBe(1);
+    for (const view3d of [false, true]) {
+      expect((await reopen(2, view3d)).rooms.some((r) => r.label === "Reading room")).toBe(true);
+      expect((await reopen(1, view3d)).level).toBe(1);
+    }
+  });
+
+  it("consumes only the storey parameter and keeps unpicked Plan links byte-identical", () => {
+    const href = "https://p.example/?a=1#z=abc&3d&edit";
+    expect(withLinkLevel(href.replace("&3d", "&level=-1&3d"), null)).toBe(href);
+    expect(withLinkLevel("https://p.example/#level=3", null)).toBe("https://p.example/");
+    const unpicked = linkLevel([{ level: 1 }, { level: 2 }], null, null, false);
+    expect(unpicked).toBeUndefined();
+    expect(withLinkLevel(href, unpicked)).toBe(href);
+  });
+
+  it("keeps All distinct from the last Plan page and removes stale levels from full links", () => {
+    const pages = [{ level: 1 }, { level: 2 }];
+    const all = linkLevel(pages, null, 2, true);
+    expect(all).toBeNull();
+    expect(shareableHref(withLinkLevel("https://p.example/#z=abc&level=2&3d&edit", all))).toBe(
+      "https://p.example/#z=abc&3d",
+    );
+    expect(linkLevelNote(all)).toContain("all storeys");
+    expect(linkLevel(pages, null, 2, false)).toBe(2);
+    expect(linkLevelNote(2)).toContain("L2");
+    expect(linkLevelNote(2)).toContain("plain URL");
+  });
+
+  it("round-trips basement and zero, falls back on deletion, and hides the note for one page", () => {
+    const pages = [{ level: -1 }, { level: 0 }];
+    for (const level of [-1, 0]) {
+      const href = shareableHref(
+        withLinkLevel("https://p.example/#src=abc&edit", linkLevel(pages, level, level, false)),
+      );
+      expect(levelFromHash(new URL(href).hash)).toBe(level);
+    }
+    for (const value of ["", "1.2", "2x", "1e3", "9007199254740992"]) {
+      expect(levelFromHash(`#z=abc&level=${value}`)).toBeNull();
+    }
+    expect(linkLevel(pages, 2, 2, true)).toBe(-1);
+    expect(linkLevel(pages, null, 2, false)).toBe(-1);
+    expect(linkLevel(pages.slice(0, 1), 2, 2, true)).toBeUndefined();
+    expect(linkLevelNote(linkLevel(undefined, 2, 2, false))).toBe("");
   });
 });

@@ -665,7 +665,8 @@ function summarizeStorey(
   upperStorey = false,
   /** The linked plan's statements, built only when `depends` is requested. */
   statements?: StatementIndex,
-  /** False on the caption path only: the gross internal area is not computed at all. */
+  /** False on the caption path only: neither the gross internal area nor room adjacency is
+   *  computed at all. */
   withGrossArea = true,
   /** The rooms a shaft delivers a person into on a storey with no door from the ground, those of
    *  `VerticalReach.arrivalRooms` an arriving shaft stops in (`arrivalSeedRooms`,
@@ -706,9 +707,11 @@ function summarizeStorey(
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
-  // Under a step meter of its own: past it, the rooms it did not reach have no list.
+  // Under a step meter of its own: past it, the rooms it did not reach have no list. Not measured
+  // on the caption path (RM9.195): the caption reads no room's `adjacent` (`buildCaption`), so
+  // `compile()` spends no steps on it, and that summary's rooms, which nothing else reads, have none.
   let adjacency = adjacencies?.get(ir);
-  if (!adjacency) {
+  if (!adjacency && withGrossArea) {
     adjacency = meteredAdjacency(roomEls, roomRects, tol);
     adjacencies?.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
@@ -716,7 +719,7 @@ function summarizeStorey(
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency?.rows ?? [], bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -1163,13 +1166,15 @@ export function describeWithAutoIds(
   };
 }
 
-function summarizeResolved(
+/** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. */
+export function summarizeResolved(
   ir: ReturnType<typeof resolvePlan>["ir"],
   diagnostics: Diagnostic[],
   levels: ReturnType<typeof resolvePlan>["levels"],
   opts: DescribeOptions,
   statements?: StatementIndex,
   plan?: PlanNode,
+  quantities = quantityFacts,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
@@ -1281,9 +1286,11 @@ function summarizeResolved(
   // B4: the geometric quantities, after the clearances, on each storey and the top (the lowest
   // storey's, as every top-level fact is).
   if (opts.facts?.includes("quantities")) {
-    top.quantities = quantityFacts(ir, opts.wastePct);
-    for (const l of perLevel ?? [])
-      l.quantities = quantityFacts(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
+    // perLevel is mapped from levels in order. Measure the lowest storey just once.
+    perLevel?.forEach((l, i) => {
+      l.quantities = quantities(levels[i]!.ir, opts.wastePct);
+    });
+    top.quantities = perLevel?.[0]?.quantities ?? quantities(ir, opts.wastePct);
   }
   // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
   // lowest storey's, as every top-level fact is).

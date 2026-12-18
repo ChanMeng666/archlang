@@ -113,16 +113,18 @@ export async function loadPlanLinks(
 /** Build the fully-configured ArchLang MCP server (tools + resources). */
 export function createServer(): McpServer {
   const server = new McpServer({ name: "archlang", version: SHIM_VERSION }, { instructions: INSTRUCTIONS });
-  registerTools(server, { loadLinks: () => loadPlanLinks() });
   // Resources: the static context artifacts, read once at server start.
-  registerResources(server, {
+  const resources = {
     spec: readResource("spec.llm.md", "spec.llm.md"),
-    context: readResource("llms-full.txt", "llms-full.txt"),
+    context: readResource("llms-full.mcp.txt", "llms-full.mcp.txt"),
     schema: readResource("plan.schema.json", "schemas/plan.schema.json"),
     grammar: readResource("archlang.gbnf", "grammars/archlang.gbnf"),
     "intent-schema": readResource("intent.schema.json", "schemas/intent.schema.json"),
     capabilities: readResource("capabilities.md", "packages/mcp/capabilities.md"),
-  });
+  };
+  // `reference` cuts the spec into topics: the text the `archlang://spec` resource serves.
+  registerTools(server, { loadLinks: () => loadPlanLinks(), spec: resources.spec });
+  registerResources(server, resources);
   return server;
 }
 

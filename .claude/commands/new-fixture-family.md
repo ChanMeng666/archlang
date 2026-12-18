@@ -5,19 +5,18 @@ disable-model-invocation: true
 
 # Add a fixture family
 
-A family is a canonical word plus its aliases, a drawer, a catalogue row per word, a material row and,
-for 3D, a generator. How a symbol is drawn: `.claude/rules/glyphs.md`. A new family is not a new
-element kind (that is `.claude/commands/new-element.md`). A family changes the drawing of plans that use
-the new word only: plans that do not stay byte-identical.
+How a symbol is drawn: `.claude/rules/glyphs.md`. A new element kind is
+`.claude/commands/new-element.md`. A family changes only the drawing of plans that use its words;
+every other plan stays byte-identical.
 
 ## Steps, in dependency order
 
 1. **The drawer**: a `draw<Name>(r, g)` in the `src/elements/glyphs-<group>.ts` module of its group
    (a new group is a new module, imported in `fixtures-glyphs.ts`). Outline first, every measure a
    fraction of the footprint, ink inside the footprint at every aspect and quarter-turn.
-2. **The family row**: append `["canonical", "alias", …]` at the END of `FIXTURE_FAMILIES`
-   (`src/elements/fixtures-glyphs.ts`). Inserting in the middle reorders the legend of every plan that
-   draws a fixture. Add the drawer to `DRAW_BY_FAMILY` (a `Record<CanonicalFamily, DrawFn>`: red without
+2. **The family row**: append `["canonical", "alias", …]` at the end of `FIXTURE_FAMILIES`
+   (`src/elements/fixtures-glyphs.ts`), because inserting in the middle reorders the legend of every
+   plan that draws a fixture. Add the drawer to `DRAW_BY_FAMILY` (a `Record<CanonicalFamily, DrawFn>`: red without
    it is `tsc`) and its row to `FIXTURE_FAMILY_MATERIALS` (what the `rendered` theme fills). Red without
    the drawer: `test/glyph-dispatch-table.test.ts` (the drawer table equals the canonical families, both
    ways).
@@ -28,7 +27,7 @@ the new word only: plans that do not stay byte-identical.
    ("every catalogued category draws a symbol").
 4. **The dispatch golden**: add each word's SHA-256 row to `test/tables/glyph-dispatch.json`, measured
    from the drawer you just wrote, with the digest function at the top of that test. Red without it: the same file's
-   "primitives match" case. A moved digest of an EXISTING word is a drawing change to explain, never a
+   "primitives match" case. A moved digest of an existing word is a drawing change to explain, never a
    row to re-bless (`docs/testing.md` § 3).
 5. **Handedness**: a symmetric family is exact under every quarter-turn and mirror. Add its row to
    `test/handedness-grid-baseline.ts` (`"none"` when symmetric), which

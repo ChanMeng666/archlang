@@ -245,6 +245,30 @@ async function open3d(page: Page): Promise<void> {
 }
 
 test.describe("3D preview tab follows the editor", () => {
+  test("a Riverside link keeps the view flags, and All copies 3D without a storey", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    const hash = await shareHash(src);
+    await page.goto(`/${hash}&level=2&3d&edit`);
+    await waitFor3d(page);
+    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await page.locator("#tab-preview").click();
+    await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
+    await open3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    // "All" recompiles, then rebuilds the combined building on the page's thread. On CI's software GL
+    // that took about 5.5 s for Riverside (260 lines, two storeys) in both attempts of
+    // run 50296715177 (the trace has data-view="all" landing after the default 5 s ran out). So this
+    // waits as long as the view-mode storey test's rebuilds and `waitFor3d` (15 s).
+    await page.locator('#storeys button[data-level="all"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all", { timeout: 15_000 });
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toContainText("all storeys");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/#z=[A-Za-z0-9_-]+&3d$/);
+  });
+
   test("the storey switcher drives it: no selection is all storeys, L2 is storey 2 alone", async ({ page }) => {
     await page.goto("/#edit");
     await waitForPlan(page);

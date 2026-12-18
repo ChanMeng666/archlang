@@ -8,12 +8,10 @@ paths:
 
 # Comparing docs loading and editing
 
-Read [the site rules](sites.md) first. The initial totals experiment
-(`ac9416998`) still mounted all 50 editors. It saved work on entry and Forward
-but made the first edit slower in eight of eight mobile in-site pairs on
-`879997dc9`. Cold and warm direct visits missed that pattern. Repeat on the
-current core before reusing the patch. The sibling archlang-lab index locates
-the measured builds and raw visits.
+Read [the site rules](sites.md) first. The totals experiment (`ac9416998`, all 50 editors mounted)
+saved work on entry and Forward but made the first edit slower in eight of eight mobile in-site
+pairs (`879997dc9`), and cold and warm direct visits missed it: repeat on the current core before
+reusing that patch. The sibling archlang-lab index locates the measured builds and raw visits.
 
 ## Preserve the counterexample
 
@@ -25,10 +23,10 @@ the measured builds and raw visits.
   Record entry and reopening separately. Repeat editing on cold and warm direct
   loads. A priming visit does not count as a pair.
 - Time the first change from selecting the digit through observing the new SVG
-  text. Also record the full edit and restore phases. Check the facts and the
-  decoded link against the edited text. Separate input dispatch, timer wait,
-  compile, analysis, SVG mutation and readback when investigating a delay.
-  A screenshot gives an upper bound on when the new pixels appeared.
+  text. Also record the full edit and restore phases. Check the facts (source and
+  area) and the decoded link against the edited text. Separate input dispatch,
+  timer wait, compile, analysis, SVG mutation and readback when investigating a
+  delay. A screenshot gives an upper bound on when the new pixels appeared.
   Keep single-digit restore, undo, whole-text replacement and paste separate.
 - Check all source texts, facts, drawings, Markdown and real no-script links.
   Exercise keyboard focus, hash navigation, touch editing and error recovery.
@@ -37,11 +35,11 @@ the measured builds and raw visits.
 
 ## Read the results
 
-Report request bytes through restore and per phase, main-thread time and
-elapsed time separately. Inclusive CPU samples overlap. Show both arm medians,
-the median of paired changes, how often the candidate lost and adverse outliers.
-A faster journey can hide a consistently slower first edit.
+Report request bytes (preload and prefetch included) through restore and per phase, main-thread
+time and elapsed time separately. Inclusive CPU samples overlap. Show both arm medians, the median
+of paired changes, how often the candidate lost and adverse outliers, because a faster journey can
+hide a consistently slower first edit.
 
-For warm `/javascript`, record the LCP element and its paint relative to Vue
-startup, with `/start` as a control. The original split and the later totals
-experiment have different baselines. Keep them separate.
+Check cold and warm mobile `/javascript` paint. For warm `/javascript`, record the LCP element and
+its paint relative to Vue startup, with `/start` as a control. The original split and the later
+totals experiment have different baselines. Keep them separate.

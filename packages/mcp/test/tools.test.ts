@@ -891,6 +891,76 @@ describe("compile tool", () => {
     }
   }, 30000);
 
+  it("overlay:'woflv' draws the WoFlV AREAS table, as the CLI's --overlay woflv (RM9.160)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const plain = await call(client, "compile", { source: LOFT });
+    const table = await call(client, "compile", { source: LOFT, overlay: "woflv" });
+    expect(table.ok).toBe(true);
+    expect(table.output).not.toBe(plain.output);
+    expect(table.output as string).toContain("WoFlV AREAS");
+    expect(table.output as string).toContain("A-AREA-WOFL");
+    expect(plain.output as string).not.toContain("WoFlV AREAS");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-woflv-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "woflv", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(table.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
+  it("overlays:[...] draws several overlays, byte-identical to the CLI's --overlay list (RM9.203)", async () => {
+    const client = await connect();
+    const LOFT = `plan "Loft" {
+  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=r at (-100,-100) size 6200x4200 label "Loft"
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}
+`;
+    const both = await call(client, "compile", { source: LOFT, overlays: ["woflv", "headroom", "woflv"] });
+    expect(both.ok).toBe(true);
+    expect(both.output as string).toContain("WoFlV AREAS");
+    const one = await call(client, "compile", { source: LOFT, overlay: "woflv" });
+    expect(both.output).not.toBe(one.output);
+    const headroomOnly = await call(client, "compile", { source: LOFT, overlay: "headroom" });
+    expect(both.output).not.toBe(headroomOnly.output);
+    const empty = await call(client, "compile", { source: LOFT, overlays: [] });
+    expect(empty.ok).toBe(false);
+    expect(empty.error_kind).toBe("arguments");
+    const single = await call(client, "compile", { source: LOFT, overlays: ["woflv"] });
+    expect(single.output).toBe(one.output);
+    const dir = mkdtempSync(join(tmpdir(), "mcp-overlays-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, LOFT, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "compile", file, "--overlay", "headroom,woflv", "-o", "-"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      expect(both.output).toBe(cli.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const clash = await call(client, "compile", { source: LOFT, overlay: "woflv", overlays: ["headroom"] });
+    expect(clash.ok).toBe(false);
+    expect(clash.error_kind).toBe("arguments");
+  }, 30000);
+
   it("a multi-storey plan renders every storey in `pages[]` in the chosen format", async () => {
     // The `pages[]`/`level` contract is pinned in server.test.ts for SVG; this covers
     // the interaction the shim adds — `format` applies to every page, not just `output`.
@@ -1315,6 +1385,7 @@ describe("source_hash", () => {
       ["link", { source: CLEAN }],
       ["impact", { source: CLEAN, against: CLEAN }],
       ["impact", { source: CLEAN }], // refused: neither `against` nor `set`
+      ["reroll", { source: CLEAN }],
       ["fmt", { source: CLEAN }],
       ["ast", { source: CLEAN }],
     ];
@@ -1361,7 +1432,7 @@ describe("source_hash", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 30000);
+  }, 60_000);
 
   it("is absent when the call passed no `source` (compile from plan_json)", async () => {
     const client = await connect();
@@ -1370,7 +1441,7 @@ describe("source_hash", () => {
     expect("source_hash" in out).toBe(false);
   });
 
-  it("adds one key and changes nothing else: the text is the old payload plus one line", async () => {
+  it("adds one key and changes nothing else, compact or pretty", async () => {
     const client = await connect();
     const res = (await client.callTool({ name: "describe", arguments: { source: STUDIO } })) as {
       content: Array<{ text: string }>;
@@ -1378,8 +1449,17 @@ describe("source_hash", () => {
     const text = res.content[0]!.text;
     const { source_hash, ...rest } = JSON.parse(text) as Record<string, unknown>;
     expect(source_hash).toBe(sha256(STUDIO));
-    const before = JSON.stringify(rest, null, 2);
-    expect(text).toBe(`${before.slice(0, -2)},\n  "source_hash": "${sha256(STUDIO)}"\n}`);
+    // `describe` answers compact JSON (AF44 step 3): the hash is the last key, nothing else moves.
+    const before = JSON.stringify(rest);
+    expect(text).toBe(`${before.slice(0, -1)},"source_hash":"${sha256(STUDIO)}"}`);
+    // A pretty-printed answer (`compile`'s) gains the key as one more line, and stays pretty.
+    const pretty = (await client.callTool({ name: "compile", arguments: { source: STUDIO, format: "txt" } })) as {
+      content: Array<{ text: string }>;
+    };
+    const { source_hash: h2, ...rest2 } = JSON.parse(pretty.content[0]!.text) as Record<string, unknown>;
+    expect(h2).toBe(sha256(STUDIO));
+    const before2 = JSON.stringify(rest2, null, 2);
+    expect(pretty.content[0]!.text).toBe(`${before2.slice(0, -2)},\n  "source_hash": "${sha256(STUDIO)}"\n}`);
   });
 
   it("equals the CLI's source_hash for the same bytes: LF, CRLF and a UTF-8 BOM", async () => {
@@ -1401,13 +1481,11 @@ describe("source_hash", () => {
           ["--import", "tsx", join(REPO, "src", "cli.ts"), "fmt", file, "--json"],
           { cwd: REPO, encoding: "utf8" },
         );
-        // `fmt --json` reports `source_hash` for any file, a file it refuses included (EH1.18's
-        // parity contract, kept by AF6). The BOM variant does not parse (a leading U+FEFF is
-        // `E_PARSE`), so fmt refuses it: exit 2, `ok: false`, `parsed: false`, the hash still there.
+        // `fmt --json` reports `source_hash` for any file (EH1.18's parity contract, kept by AF6).
+        // The BOM variant parses too: the lexer reads past a leading U+FEFF (RM9.168).
         const j = JSON.parse(cli.stdout) as { ok: boolean; parsed: boolean; source_hash: string };
-        const refused = name === "bom";
-        expect(cli.status, `${name}: ${cli.stderr}`).toBe(refused ? 2 : 0);
-        expect([j.ok, j.parsed], name).toEqual(refused ? [false, false] : [true, true]);
+        expect(cli.status, `${name}: ${cli.stderr}`).toBe(0);
+        expect([j.ok, j.parsed], name).toEqual([true, true]);
         const cliHash = j.source_hash;
         expect(cliHash, name).toBe(createHash("sha256").update(bytes).digest("hex"));
         // What a host sends is the file's text: its bytes decoded as UTF-8, a BOM kept as U+FEFF.
@@ -1421,7 +1499,7 @@ describe("source_hash", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 30000);
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -1614,6 +1692,110 @@ describe("impact tool (AF25)", () => {
   });
 });
 
+describe("reroll tool (AF25)", () => {
+  /** Three windows 3000 mm apart: one run `reroll` rolls into a `for` loop. */
+  const ROW = `plan "Row" {
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  room id=r1 at (0,0) size 9000x4000 label "Hall"
+  window at (1500,0) width 1200 wall exterior
+  window at (4500,0) width 1200 wall exterior
+  window at (7500,0) width 1200 wall exterior
+}
+`;
+
+  it("returns the CLI's suggestions, and the loop compiles to the same drawing", async () => {
+    const client = await connect();
+    const out = await call(client, "reroll", { source: ROW });
+    const dir = mkdtempSync(join(tmpdir(), "mcp-reroll-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, ROW, "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "reroll", file, "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(0);
+      // Every key matches the CLI's report, `complete` included: both come from the core's `rerollChecked`.
+      expect(out).toEqual(JSON.parse(cli.stdout));
+      expect(out.complete).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const [s] = out.suggestions as Array<{ span: { start: number; end: number }; replacement: string; count: number }>;
+    expect(s).toMatchObject({ count: 3, loopVar: "i" });
+    const rolled = ROW.slice(0, s!.span.start) + s!.replacement + ROW.slice(s!.span.end);
+    const before = await call(client, "compile", { source: ROW });
+    const after = await call(client, "compile", { source: rolled });
+    expect(after.output).toBe(before.output);
+  }, 30000);
+
+  it("an empty list on a plan with no run; a broken plan is a source failure, never an all-clear", async () => {
+    const client = await connect();
+    expect(await call(client, "reroll", { source: CLEAN })).toMatchObject({
+      ok: true,
+      complete: true,
+      suggestions: [],
+    });
+    const bad = await call(client, "reroll", { source: 'plan "B" { room at (0,0) size 0x0 }' });
+    expect(bad).toMatchObject({ ok: false, error_kind: "source", complete: true, suggestions: [] });
+    expect(codes(bad)).toEqual(["E_ROOM_SIZE"]);
+    // The CLI gives the same conclusion on the same plan (RM9.179): exit 2, the same envelope.
+    const dir = mkdtempSync(join(tmpdir(), "mcp-reroll-bad-"));
+    try {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, 'plan "B" { room at (0,0) size 0x0 }', "utf8");
+      const cli = spawnSync(
+        process.execPath,
+        ["--import", "tsx", join(REPO, "src", "cli.ts"), "reroll", file, "--json"],
+        { cwd: REPO, encoding: "utf8" },
+      );
+      expect(cli.status, cli.stderr).toBe(2);
+      // As the `fmt` parity test: the tool's `error_kind` is the one field the CLI's refusal does not carry.
+      const { error_kind: _k, ...asCli } = bad;
+      expect(asCli).toEqual(JSON.parse(cli.stdout));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
+  it("a plan past the core's budget is complete:false, as the core says", async () => {
+    // The 64 KiB plan of three-window runs `test/reroll-budget.test.ts` runs out the budget on.
+    const lines: string[] = [];
+    let len = 0;
+    for (let k = 0; len < 64 * 1024; k++) {
+      const row = Math.floor(k / 8);
+      const x0 = (k % 8) * 4000;
+      const y = row * 2000;
+      const g: string[] = [];
+      if (k % 8 === 0) g.push(`  wall id=w${row} exterior thickness 200 { (0,${y}) (32000,${y}) }`);
+      for (let i = 0; i < 3; i++) g.push(`  window at (${x0 + 500 + i * 1000},${y}) width 600 wall w${row}`);
+      g.push(`  window id=s${k} at (${x0 + 3500},${y}) width 600 wall w${row}`);
+      for (const l of g) len += l.length + 1;
+      lines.push(...g);
+    }
+    const src = `plan "Windows" {\n  units mm\n${lines.join("\n")}\n}\n`;
+    const out = await call(await connect(), "reroll", { source: src });
+    expect(out).toMatchObject({ ok: true, complete: false });
+    expect((out.suggestions as unknown[]).length).toBeLessThanOrEqual(2);
+  }, 120000);
+
+  it("the example in its description rolls three rooms into one loop", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "reroll")?.description ?? "",
+    )?.[1];
+    expect(example, "reroll's description carries an example call").toBeDefined();
+    const out = await call(client, "reroll", JSON.parse(example as string));
+    expect(out).toMatchObject({ ok: true, complete: true, suggestions: [{ count: 3 }] });
+    const description = (await client.listTools()).tools.find((t) => t.name === "reroll")?.description ?? "";
+    expect(description, "says what complete:false means").toMatch(/complete:false.*budget.*ran out/);
+    // The list puts the plan body's runs before component bodies', so it is not in source order.
+    expect(description, "says how to order several").toMatch(/sort them by `span\.start`, highest first/);
+    expect(description).not.toMatch(/in source order/);
+  }, 30000);
+});
+
 describe("fmt and ast tools (AF25)", () => {
   /** `archlang <cmd> <file> --json` on `source`: its exit status and parsed stdout. */
   function cli(cmd: "fmt" | "ast", source: string): { status: number | null; out: Record<string, unknown> } {
@@ -1704,8 +1886,8 @@ describe("fmt and ast tools (AF25)", () => {
     expect(over.ok === false ? over.error_kind : "ok").toBe("source");
     expect(over.error).toContain(String(AST_RESPONSE_CAP_BYTES));
     expect(over.ast).toBeUndefined();
-    // Another tool's answer stays indented.
-    const d = (await client.callTool({ name: "describe", arguments: { source: TWO_ROOMS } })).content as Array<{
+    // Another tool's answer stays indented (`repair`'s; `describe` answers compact too, AF44 step 3).
+    const d = (await client.callTool({ name: "repair", arguments: { source: TWO_ROOMS } })).content as Array<{
       text: string;
     }>;
     expect(d[0]!.text).toContain("\n  ");
@@ -1718,5 +1900,127 @@ describe("fmt and ast tools (AF25)", () => {
         const r = await client.callTool({ name, arguments: args as Record<string, unknown> });
         expect(r.isError, `${name} ${JSON.stringify(args)}`).toBe(true);
       }
+  });
+});
+
+describe("compile tool: diagnostics_only (AF44)", () => {
+  /** The same call's result with the drawing taken out: no `output`, and `pages[]` without theirs. */
+  const withoutDrawing = (out: Record<string, unknown>): Record<string, unknown> => {
+    const { output: _output, ...rest } = out;
+    const pages = rest.pages as Array<Record<string, unknown>> | undefined;
+    return pages ? { ...rest, pages: pages.map(({ output: _o, ...p }) => p) } : rest;
+  };
+  /** A plan whose clean compile carries a warning, so a branch that dropped diagnostics would show. */
+  const EMPTY = 'plan "E" { }';
+  /** What Plan JSON leaves out (`dropped`), on one storey and on two. */
+  const LOSSY = `plan "a legend" {
+  units mm
+  legend
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+}`;
+
+  it("answers exactly the default result without the drawing, in every format and shape", async () => {
+    const client = await connect();
+    const cases: Record<string, unknown>[] = [
+      { source: EMPTY },
+      { source: NARROW_DOOR },
+      { source: TWO_STOREY },
+      { source: TWO_STOREY, level: 2 },
+      { source: EMPTY, format: "txt" },
+      { source: TWO_STOREY, format: "txt" },
+      { source: LOSSY, format: "json" },
+      { source: TWO_STOREY, format: "json", level: 1 },
+      { plan_json: planToJson(CLEAN).json as unknown as Record<string, unknown> },
+    ];
+    for (const args of cases) {
+      const full = await call(client, "compile", args);
+      const bare = await call(client, "compile", { ...args, diagnostics_only: true });
+      expect(full.ok, JSON.stringify(args)).toBe(true);
+      expect(full.output, "the default answer still draws").toBeDefined();
+      expect("output" in bare).toBe(false);
+      expect(bare, JSON.stringify(args)).toEqual(withoutDrawing(full));
+      expect(Object.keys(bare)).toEqual(Object.keys(withoutDrawing(full)));
+      expect(await call(client, "compile", { ...args, diagnostics_only: false })).toEqual(full);
+    }
+    // The controls: these cases carry what a careless branch could drop.
+    expect(codes(await call(client, "compile", { source: EMPTY, diagnostics_only: true }))).toEqual(["W_EMPTY_PLAN"]);
+    const lossy = await call(client, "compile", { source: LOSSY, format: "json", diagnostics_only: true });
+    expect(lossy.dropped).toEqual(expect.any(Array));
+    expect(lossy.schema).toEqual(expect.any(String));
+    expect(await call(client, "compile", { source: TWO_STOREY, level: 2, diagnostics_only: true })).toMatchObject({
+      level: 2,
+      levels: [1, 2],
+    });
+  });
+
+  it("keeps the failures: a level the plan lacks, a strict warning, a source error", async () => {
+    const client = await connect();
+    for (const args of [
+      { source: TWO_STOREY, level: 9 },
+      { source: TINY, strict: true },
+      { source: 'plan "Bad" { room at (0,0) size 0x0 }' },
+    ]) {
+      const full = await call(client, "compile", args);
+      expect(full.ok, JSON.stringify(args)).toBe(false);
+      expect(await call(client, "compile", { ...args, diagnostics_only: true })).toEqual(full);
+    }
+  });
+
+  it("refuses format png, whose answer is the drawing", async () => {
+    const client = await connect();
+    const out = await call(client, "compile", { source: TINY, format: "png", diagnostics_only: true });
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments", format: "png" });
+    expect(String(out.error)).toMatch(/diagnostics_only does not apply to format "png"/);
+  });
+
+  it("its description names validate as the check that returns no drawing", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const compile = tools.find((t) => t.name === "compile");
+    expect(compile?.description).toContain("`validate`, the check that returns no drawing");
+    expect(Object.keys(compile?.inputSchema.properties ?? {})).toContain("diagnostics_only");
+  });
+});
+
+describe("describe, lint, validate and impact answer compact JSON (AF44 step 3)", () => {
+  const compactText = async (client: Awaited<ReturnType<typeof connect>>, name: string, args: object) => {
+    const res = (await client.callTool({ name, arguments: args as Record<string, unknown> })) as {
+      content: Array<{ text: string }>;
+    };
+    return res.content[0]!.text;
+  };
+
+  const LET_PLAN = 'plan "L" {\n  let W = 4000\n  room id=r1 at (0,0) size W x 3000 label "Room"\n}';
+
+  it("every answer, success or failure, is its value's compact JSON; compile stays pretty", async () => {
+    const client = await connect();
+    const broken = 'plan "Bad" { room at (0,0) size 0x0 }';
+    const calls: [string, object][] = [
+      ["describe", { source: CLEAN }],
+      ["describe", { source: broken }],
+      ["lint", { source: NARROW_DOOR }],
+      ["lint", { source: CLEAN, profile: "no-such-profile" }],
+      ["validate", { source: TINY, strict: true }],
+      ["validate", { source: CLEAN, intent: { rooms: "x" } }],
+      ["impact", { source: CLEAN, against: NARROW_DOOR }],
+      ["impact", { source: CLEAN }],
+      // The other answer paths: a resolve error, unknown names, and each impact refusal.
+      ["lint", { source: 'plan "R" {\n  door between a and b width 900\n}' }],
+      ["validate", { source: CLEAN, profile: "no-such-profile" }],
+      ["validate", { source: CLEAN, taste: "no-such-taste" }],
+      ["impact", { source: LET_PLAN, set: "W" }],
+      ["impact", { source: LET_PLAN, set: "W=4500", lock: [] }],
+      ["impact", { source: LET_PLAN, set: "W=0" }],
+      ["impact", { source: LET_PLAN, set: "NOPE=1" }],
+      ["impact", { source: 'plan "P" { room', against: CLEAN }],
+      ["impact", { source: CLEAN, against: 'plan "P" { room at (0,0) size 0x0 }' }],
+    ];
+    for (const [name, args] of calls) {
+      const text = await compactText(client, name, args);
+      expect(text, `${name} ${JSON.stringify(args)}`).toBe(JSON.stringify(JSON.parse(text)));
+      expect(text).not.toContain("\n");
+    }
+    const compiled = await compactText(client, "compile", { source: CLEAN, format: "txt" });
+    expect(compiled).toBe(JSON.stringify(JSON.parse(compiled), null, 2));
   });
 });

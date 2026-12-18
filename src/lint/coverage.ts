@@ -86,7 +86,8 @@ export type LintSkipReason =
   /** The storey's walls enclose more regions, or more nested or crowded ones, than the face
    *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
    *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
-   *  `room-pairs`). */
+   *  `room-pairs`), or its walls, openings and furniture cost most of that budget to index and query
+   *  (cap `wall-index`). */
   | "enclosure-budget"
   /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
   | "open-exterior-run"
@@ -104,8 +105,9 @@ export type LintSkipReason =
    *  home declines (PS2.18). Not `no-dwelling`, which waits
    *  for declared dwellings (PS2.14). `residential-basic` judges every plan as a dwelling. */
   | "non-dwelling"
-  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`),
-   *  or its annotation texts and symbols would take more than the counted collision budget
+  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`) or a
+   *  cap of the drawing's meter (`src/draw-meter.ts`, the room-label relocation's among them), or its
+   *  annotation texts and symbols would take more than the counted collision budget
    *  (`MAX_ANNOTATION_WORK`, `src/lint/rules/annotations.ts`), so no collision is measured. */
   | "annotation-budget"
   /** A bedroom holds no `bed` or `double_bed`, so whether it is a single or a double bedroom is
@@ -220,10 +222,18 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
 /**
  * Which of the enclosure rules' counted caps refused a storey, for an `enclosure-budget` skip
  * (`src/analyze/wall-faces.ts`; `room-pairs`: `W_BOUNDARY_NO_WALL`'s step budget, the pairs of
- * rooms it had not compared when it ran out). One reason id, with the cap as a typed detail, so
+ * rooms it had not compared when it ran out; `wall-index`: the same budget, when it ran out building the
+ * index of the walls, openings and furniture the pairs are read against, or that index and its
+ * queries had spent more than half of it). One reason id, with the cap as a typed detail, so
  * the words name the cap that tripped and no new id appears in any text.
  */
-export type EnclosureBudgetCap = "regions" | "nested-regions" | "room-region-pairs" | "point-tests" | "room-pairs";
+export type EnclosureBudgetCap =
+  | "regions"
+  | "nested-regions"
+  | "room-region-pairs"
+  | "point-tests"
+  | "room-pairs"
+  | "wall-index";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
@@ -232,6 +242,7 @@ export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
   "room-region-pairs": "too many room–region pairs to measure",
   "point-tests": "too many point tests to measure",
   "room-pairs": "too many rooms meeting one another to compare every shared boundary",
+  "wall-index": "walls, openings or furniture too many or too long to index for comparing the rooms' shared boundaries",
 };
 
 /** One recorded skip, as the fold collects it. */

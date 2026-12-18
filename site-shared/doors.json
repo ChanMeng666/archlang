@@ -74,7 +74,7 @@
     "vscode": ["chatgpt", "claudeai", "agent", "playground"],
     "llms": ["chatgpt", "claudeai", "agent", "vscode", "playground"],
     "docsHome": ["chatgpt", "agent", "claudeai", "vscode", "playground"],
-    "playground": ["chatgpt", "claudeai", "agent", "vscode", "playground"],
+    "playground": ["playground", "chatgpt", "claudeai", "agent", "vscode"],
     "start": ["playground", "chatgpt", "claudeai", "agent", "vscode"]
   }
 }

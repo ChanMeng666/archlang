@@ -30,12 +30,32 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 - [Packages built on ArchLang](https://archlang.uk/extend): element API and package list. The [furnished flat comparison (SVG)](https://archlang.uk/community/furnished-flat-mep.svg) shows preliminary electrical and plumbing sheets from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
 - [llms-install.md](https://github.com/chanmeng666/archlang/blob/main/llms-install.md): installing the MCP server, and the steps an agent follows to install the skills (confirm the scope, list, install, check)
 - [spec.llm.md](https://github.com/chanmeng666/archlang/blob/main/spec.llm.md): the WHOLE language in one page — read this to author `.arch`
-- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`)
+- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document, about 193 KB in all — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`). Read it whole only as a fallback: start with `archlang context --for rules,start` (the rules and a plan that lints clean) and fetch other spec topics by name (`--for door,furniture`; the MCP `reference` tool and `archlang://reference/{topic}` give the same parts); on a release whose `context` has no `--for`, read `archlang spec` instead
 - [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md): the agent skill — how to drive ArchLang via the CLI
 - [AGENTS.md](https://github.com/chanmeng666/archlang/blob/main/AGENTS.md): how AI agents should work in this repo
 - [CONTRIBUTING](https://github.com/chanmeng666/archlang/blob/main/CONTRIBUTING.md): development setup and contribution workflow
 - Agent-facing docs pages: [the MCP server](https://archlang.uk/mcp) (install it in each MCP host, local or hosted at `https://mcp.archlang.uk/mcp`) and [the JavaScript library](https://archlang.uk/javascript) (`compile`/`describe`/`lint` from Node or the browser); each also serves its raw markdown at `<route>.md`
 - [CHANGELOG](https://github.com/chanmeng666/archlang/blob/main/CHANGELOG.md): version history and release notes, read before a version bump; also shipped inside the npm package as `CHANGELOG.md`
+
+<!-- community:start -->
+## Packages and extensions
+
+The packages and tools built on ArchLang that we know of, also as JSON: https://archlang.uk/community.json
+
+Official (maintained in this repository):
+- [@chanmeng666/archlang](https://archlang.uk/start): The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes. Start: `npx -y @chanmeng666/archlang compile plan.arch`. Licence MIT.
+- [@chanmeng666/archlang-3d](https://archlang.uk/3d): A 3D preview (GLB, replay) read from the same `.arch` source and checked against the plan. Start: `npm install @chanmeng666/archlang-3d @chanmeng666/archlang`. Licence MIT.
+- [@chanmeng666/archlang-mcp](https://archlang.uk/mcp): An MCP server, so an AI client can write, compile, check and fix plans. Start: `claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp`. Licence MIT.
+- [@chanmeng666/arch-plan](https://archlang.uk/embed): The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. Start: `npm install @chanmeng666/arch-plan`. Licence MIT.
+- [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk): The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. Start: `npm install @chanmeng666/archlang-font-cjk`. Licence OFL-1.1.
+- [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang): Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. Start: From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang). Licence MIT.
+
+Community: Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.
+- [archlang-mep](https://www.npmjs.com/package/archlang-mep) (by bytesCaleb, independent package): Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check. Start: `npx archlang-mep plan.arch`. Licence MIT.
+- [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) (by webwriter-app, independent tool): A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. Start: `npm install @webwriter/floor-plan`. Licence MIT.
+- [archlang-section](https://github.com/gerontec/archlang-section) (by gerontec, independent tool): Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. Start: `git clone https://github.com/gerontec/archlang-section`. Licence MIT.
+- [archlang-roof](https://github.com/gerontec/archlang-section/tree/main/roof) (by gerontec, independent tool): A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) and a PV module layout for a gable roof of an ArchLang plan, with a framing plan and cut list. Not a structural, electrical or fire-safety design. Start: Source in the `roof/` folder of archlang-section. Licence MIT.
+<!-- community:end -->
 
 ## Machine-native artifacts (served at the docs-site root)
 
@@ -55,9 +75,10 @@ The unscoped npm name `archlang` is someone else's package, and a bare `arch` ru
 Linux, macOS and Git Bash.
 
 ```bash
-npx -y @chanmeng666/archlang context              # cold start: the whole bundled agent context (spec + skill + CLI + errors) in one call
-npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 180 KB in all; the catalog alone is about 83 KB)
-npx -y @chanmeng666/archlang spec                 # learn the whole language (read this first)
+npx -y @chanmeng666/archlang context --for rules,start   # start here: the rules and a plan that lints clean; then --for <topic,…> as needed (door, furniture, …); a release without --for: spec below
+npx -y @chanmeng666/archlang context              # the whole bundled agent context (spec + skill + CLI + errors) in one call
+npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 193 KB in all; the catalog alone is about 86 KB)
+npx -y @chanmeng666/archlang spec                 # the whole language in one page (the fallback when topics are not enough)
 npx -y @chanmeng666/archlang help compile         # per-command help + worked examples, rendered from the manifest (`archlang <cmd> --help` works too)
 npx -y @chanmeng666/archlang manifest --json      # the whole CLI API as data: commands, flags, formats, lint rules, error codes
 npx -y @chanmeng666/archlang --version            # the core version, for a bug report or a capability check

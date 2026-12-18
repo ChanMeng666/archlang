@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
+import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { connect } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
@@ -31,6 +32,7 @@ import {
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
   MCP_PER_PERIOD,
   MCP_PAYLOAD_CAP_CHARS,
   RATE_PERIOD_SECONDS,
@@ -246,6 +248,25 @@ describe("hosted MCP over Streamable HTTP", () => {
     });
   });
 
+  it("reference cuts the bundled spec as the stdio server cuts its own, and reads as a resource (card AF43)", async () => {
+    const args = { topics: ["door", "rules"] };
+    const hosted = toolText(await rpc("tools/call", { name: "reference", arguments: args }));
+    const stdio = JSON.parse(
+      (
+        (await (await connect()).callTool({ name: "reference", arguments: args })) as {
+          content: Array<{ text: string }>;
+        }
+      ).content[0]!.text,
+    );
+    expect(hosted).toEqual(stdio);
+    expect(hosted.ok).toBe(true);
+    expect(hosted.topics.map((t: { topic: string }) => t.topic)).toEqual(["door", "rules"]);
+    const read = await rpc("resources/read", { uri: "archlang://reference/door" });
+    expect(read.contents[0].text).toBe(hosted.topics[0].text);
+    const wrong = toolText(await rpc("tools/call", { name: "reference", arguments: { topics: ["dorr"] } }));
+    expect(wrong).toMatchObject({ ok: false, error_kind: "arguments", reason: "unknown" });
+  });
+
   it("read_me explains the server: its caps, its images, and what it keeps", async () => {
     const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;
     expect(text).toContain(`${ORIGIN}/svg/`);
@@ -310,7 +331,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
         code: "E_INPUT_TOO_LARGE",
         severity: "error",
         message: `source is ${SOURCE_CAP_BYTES + 1} bytes; this host accepts at most ${SOURCE_CAP_BYTES}`,
-        fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted,
       },
     ]);
   });
@@ -333,6 +354,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
       "suggest",
       "link",
       "impact",
+      "reroll",
       "fmt",
       "ast",
     ]) {
@@ -450,7 +472,7 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
         code: "E_RATE_LIMITED",
         severity: "error",
         message: `too many /mcp requests from this address: this host answers at most ${MCP_PER_PERIOD} every ${RATE_PERIOD_SECONDS} s`,
-        fix: ERROR_CATALOG.E_RATE_LIMITED!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
       },
     ]);
   });
@@ -480,6 +502,66 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
     };
     const res = await post({ jsonrpc: "2.0", id: 2, method: "ping", params: {} }, worker, { RATE_MCP: broken });
     expect(res.status).toBe(200);
+  });
+
+  it("rejects an over-cap batch before per-message accounting, telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const recording: RateLimit = {
+      limit: async () => {
+        charges += 1;
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES + 1 }, (_, i) => i);
+    const res = await post(batch, worker, { ...env, RATE_MCP: recording });
+    expect(res.status).toBe(400);
+    expect((await res.json()) as Record<string, unknown>).toMatchObject({
+      error: {
+        code: -32600,
+        message: `Batch has ${MAX_BATCH_MESSAGES + 1} messages; this host accepts at most ${MAX_BATCH_MESSAGES} per request`,
+      },
+    });
+    expect(charges).toBe(1);
+    expect(points).toEqual([{ blobs: ["refused", "too-many messages"], indexes: ["refused"] }]);
+  });
+
+  it("accepts the batch boundary and charges every message to the same address", async () => {
+    const keys: string[] = [];
+    const recording: RateLimit = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i,
+      method: "ping",
+      params: {},
+    }));
+    const res = await post(batch, worker, { RATE_MCP: recording });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Array<{ id: number }>).map((reply) => reply.id)).toEqual(
+      Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => i),
+    );
+    expect(keys).toEqual(Array.from({ length: MAX_BATCH_MESSAGES }, () => "unknown"));
+  });
+
+  it("stops a batch at a failed message charge before telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const limited: RateLimit = {
+      limit: async () => ({ success: ++charges < 3 }),
+    };
+    const res = await post(
+      Array.from({ length: 3 }, (_, i) => ({ jsonrpc: "2.0", id: i, method: "ping", params: {} })),
+      worker,
+      { ...env, RATE_MCP: limited },
+    );
+    expect(res.status).toBe(429);
+    expect(charges).toBe(3);
+    expect(points).toEqual([{ blobs: ["refused", "rate-limited /mcp"], indexes: ["refused"] }]);
   });
 });
 
@@ -897,11 +979,11 @@ describe("configuration laws", () => {
     expect(w.main).toBe("dist/worker.js");
   });
 
-  it("carries no account id and no route: DNS and the custom domain are the owner's", () => {
+  it("carries no account id or route and disables the alternate workers.dev hostname", () => {
     expect(w.account_id).toBeUndefined();
     expect(w.routes).toBeUndefined();
     expect(w.route).toBeUndefined();
-    expect(w.workers_dev).toBe(true);
+    expect(w.workers_dev).toBe(false);
     expect(w.observability).toEqual({ enabled: false });
   });
 
@@ -924,5 +1006,59 @@ describe("configuration laws", () => {
       RATE_SVG: { limit: SVG_PER_PERIOD, period: RATE_PERIOD_SECONDS },
       RATE_CHECK: { limit: CHECK_PER_PERIOD, period: RATE_PERIOD_SECONDS },
     });
+  });
+});
+
+describe("the hosted wording of the shell fixes: no npx where there is no shell", () => {
+  const NPX = /\bnpx\b/;
+  const TOO_LARGE = HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted;
+  const RATE = HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted;
+
+  it("a refusal for size carries the hosted fix, in a tool result and in a 413", async () => {
+    const res = await rpc("tools/call", { name: "compile", arguments: { source: "x".repeat(SOURCE_CAP_BYTES + 1) } });
+    const fix = toolText(res).diagnostics[0].fix as string;
+    expect(fix).toBe(TOO_LARGE);
+    expect(fix).not.toMatch(NPX);
+    const big = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "compile", arguments: { source: "\u0001".repeat(BODY_CAP_BYTES / 5) } },
+    });
+    expect(big.status).toBe(413);
+    const msg = (await big.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(TOO_LARGE);
+  });
+
+  it("a refusal for rate carries the hosted fix on /mcp and /svg/", async () => {
+    const mcp = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, worker, {
+      RATE_MCP: exhausted,
+    });
+    const msg = (await mcp.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(RATE);
+    const svg = await worker.fetch(
+      new Request(`${ORIGIN}/svg/${encodePlanHash(TINY)}`),
+      { RATE_SVG: exhausted } as never,
+      ctx,
+    );
+    expect(svg.status).toBe(429);
+    const out = (await svg.json()) as Record<string, any>;
+    expect(out.diagnostics[0].fix).toBe(RATE);
+    expect(JSON.stringify(msg) + JSON.stringify(out)).not.toMatch(NPX);
+  });
+
+  it("explain words the two refusals for the hosted surface and returns every other entry as catalogued", async () => {
+    for (const [code, row] of Object.entries(HOSTED_REFUSAL_FIXES)) {
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry).toEqual({ ...ERROR_CATALOG[code], fix: row.hosted });
+      expect(JSON.stringify(out)).not.toMatch(NPX);
+    }
+    // Every catalogue code: no `npx` in what the hosted surface returns, and only the table's rows differ.
+    for (const code of Object.keys(ERROR_CATALOG)) {
+      if (Object.hasOwn(HOSTED_REFUSAL_FIXES, code)) continue;
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry, code).toEqual(ERROR_CATALOG[code]);
+      expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
+    }
   });
 });

@@ -1,8 +1,10 @@
 /**
  * The Make-your-own sheet: every way to get a plan of your own, at equal weight, in the order
- * `site-shared/doors.json` gives the playground (`order.playground`). Every URL, command and the
- * agent prompt are read from that file, the one source every public surface shares
- * (test/site-doors.test.ts), so nothing here retypes a door.
+ * `site-shared/doors.json` gives the playground (`order.playground`: "edit this plan here" first, the
+ * one way in that needs nothing else, card RM9.232). Each opens as one line, its name, a sentence and
+ * one action, the rest folded (`door`). Every URL, command and the agent prompt are read from that
+ * file, the one source every public surface shares (test/site-doors.test.ts), so nothing here
+ * retypes a door.
  *
  * A chunk of its own, loaded on the sheet's first open (shell.ts): the view path never carries it.
  *
@@ -95,8 +97,22 @@ const copyRow = (key: string, text: string, caption?: string) =>
   `<div class="mo-copyrow"><code>${escapeHtml(text)}</code>` +
   `<button type="button" class="mo-copybtn copy-swap" data-copy="${escapeHtml(key)}">${swapLabel("Copy")}</button></div></div>`;
 
-const door = (key: string, title: string, body: string) =>
-  `<li class="mo-door" data-door="${key}"><h3>${escapeHtml(title)}</h3>${body}</li>`;
+/**
+ * One way in, as the sheet opens it (card RM9.232): its name, one plain sentence (at most
+ * {@link SAY_MAX_WORDS} words) and its one action on a line; everything else (steps, the prompt,
+ * the tabs, set-up commands, notes) folds behind a closed native `<details>`, nothing deleted.
+ */
+const door = (key: string, title: string, say: string, action: string, more?: { label: string; body: string }) =>
+  `<li class="mo-door" data-door="${key}"><div class="mo-line"><h3>${escapeHtml(title)}</h3>` +
+  `<p class="mo-say">${escapeHtml(say)}</p></div><div class="mo-act">${action}</div>` +
+  (more
+    ? `<details class="mo-more"><summary>More<span class="vh">: ${escapeHtml(more.label)}</span></summary>` +
+      `<div class="mo-more-body">${more.body}</div></details>`
+    : "") +
+  `</li>`;
+
+/** The longest a way in's one sentence may be when the sheet opens. */
+export const SAY_MAX_WORDS = 12;
 
 function doorHtml(key: string): string {
   switch (key) {
@@ -104,18 +120,28 @@ function doorHtml(key: string): string {
       return door(
         key,
         "ChatGPT",
-        `${ext(doors.chatgpt.url, `${doors.chatgpt.label} ↗`, ' class="mo-go"')}<span>No install.</span>` +
-          copyRow("chatgptExample", doors.chatgpt.example, "Then ask, for example:") +
-          `<span>${escapeHtml(doors.chatgpt.returns)}</span>`,
+        "No install. Ask for a plan in your own words.",
+        ext(doors.chatgpt.url, `${doors.chatgpt.label} ↗`, ' class="mo-go"'),
+        {
+          label: "an example to ask ChatGPT",
+          body:
+            copyRow("chatgptExample", doors.chatgpt.example, "Then ask, for example:") +
+            `<span>${escapeHtml(doors.chatgpt.returns)}</span>`,
+        },
       );
     case "claudeai":
       return door(
         key,
         "claude.ai",
-        `${copyRow("claudeai", doors.claudeai.url)}<span>No install: add it as a custom connector.</span>` +
-          `<ol class="mo-steps">${doors.claudeai.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>` +
-          `<span>${escapeHtml(doors.claudeai.plansNote)}</span>` +
-          `<span>${ext(doors.claudeai.stepsSource, "Claude's help page on custom connectors ↗")}</span>`,
+        "No install: add it as a custom connector.",
+        copyRow("claudeai", doors.claudeai.url),
+        {
+          label: "the steps in claude.ai",
+          body:
+            `<ol class="mo-steps">${doors.claudeai.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>` +
+            `<span>${escapeHtml(doors.claudeai.plansNote)}</span>` +
+            `<span>${ext(doors.claudeai.stepsSource, "Claude's help page on custom connectors ↗")}</span>`,
+        },
       );
     case "agent": {
       const tabs = AGENT_TABS.map(
@@ -132,31 +158,40 @@ function doorHtml(key: string): string {
       return door(
         key,
         doors.agent.label,
-        `<span>Paste this into it; it writes the plan and checks it.</span>` +
-          // It scrolls (max-height 11em), so it takes focus and a name: a keyboard can scroll it
-          // (WCAG SC 2.1.1; axe scrollable-region-focusable).
-          `<pre class="mo-prompt" id="moPrompt" tabindex="0" role="region" aria-label="The prompt">${escapeHtml(AGENT_PROMPT)}</pre>` +
-          `<div class="mo-actions"><button type="button" class="mo-copybtn copy-swap" data-copy="prompt">${swapLabel("Copy prompt")}</button>` +
-          `<button type="button" class="mo-copybtn" id="moStartHere" aria-describedby="moStartNote">Start from this plan</button></div>` +
-          `<p class="mo-note" id="moStartNote">Start from this plan stores this plan on archlang.uk's server for a short link, adds the link to the prompt and copies it.</p>` +
-          `<p class="mo-cap">Set it up once:</p>` +
-          `<div class="mo-tabs" role="tablist" aria-label="Coding agent">${tabs}</div>${panels}` +
-          `<span>${ext(agent.skills.url, "The skill on skills.sh ↗")} · ` +
-          `${ext(links.agents, "Every way to set up an agent ↗", ' id="agentsLink"')}</span>`,
+        "Paste the prompt into it; it writes the plan and checks it.",
+        `<button type="button" class="mo-copybtn copy-swap" data-copy="prompt">${swapLabel("Copy prompt")}</button>`,
+        {
+          label: "the prompt and its set-up",
+          body:
+            // It scrolls (max-height 11em), so it takes focus and a name: a keyboard can scroll it
+            // (WCAG SC 2.1.1; axe scrollable-region-focusable).
+            `<pre class="mo-prompt" id="moPrompt" tabindex="0" role="region" aria-label="The prompt">${escapeHtml(AGENT_PROMPT)}</pre>` +
+            `<div class="mo-actions"><button type="button" class="mo-copybtn" id="moStartHere" aria-describedby="moStartNote">Start from this plan</button></div>` +
+            `<p class="mo-note" id="moStartNote">Start from this plan stores this plan on archlang.uk's server for a short link, adds the link to the prompt and copies it.</p>` +
+            `<p class="mo-cap">Set it up once:</p>` +
+            `<div class="mo-tabs" role="tablist" aria-label="Coding agent">${tabs}</div>${panels}` +
+            `<span>${ext(agent.skills.url, "The skill on skills.sh ↗")} · ` +
+            `${ext(links.agents, "Every way to set up an agent ↗", ' id="agentsLink"')}</span>`,
+        },
       );
     }
     case "vscode":
       return door(
         key,
         doors.vscode.label,
-        `<span class="mo-links">${ext(doors.vscode.marketplace, "Visual Studio Marketplace ↗", ' class="mo-go"')} ` +
-          `${ext(doors.vscode.openVsx, "Open VSX ↗", ' class="mo-go"')}</span><span>Diagnostics as you type, and plans in Markdown preview.</span>`,
+        "Flags mistakes as you type and previews the plan.",
+        ext(doors.vscode.marketplace, "Visual Studio Marketplace ↗", ' class="mo-go"'),
+        {
+          label: "other editors",
+          body: `<span>For an editor that installs from Open VSX: ${ext(doors.vscode.openVsx, "Open VSX ↗", ' class="mo-go"')}</span>`,
+        },
       );
     case "playground":
       return door(
         key,
         "Here",
-        `<button type="button" class="mo-go" data-mo-edit>Edit this plan here</button><span>Opens the source beside the drawing.</span>`,
+        "Opens the source beside the drawing.",
+        `<button type="button" class="mo-go" data-mo-edit>Edit this plan here</button>`,
       );
     default:
       throw new Error(`doors.json: no sheet entry for door "${key}"`);

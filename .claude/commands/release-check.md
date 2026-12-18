@@ -5,14 +5,13 @@ disable-model-invocation: true
 
 # Release check
 
-Walk this checklist before pushing a `v*` tag. Report each item as pass/fail with the evidence
-you observed. Do NOT push anything — this command only verifies. It runs on the owner's machine,
-never in a cloud thread (`docs/agents/cloud.md` § Releases).
+Walk it before pushing a `v*` tag and report each item pass/fail with the evidence observed. It
+only verifies: push nothing. It runs on the owner's machine, never in a cloud thread
+(`docs/agents/cloud.md` § Releases).
 
 ## Checklist
 
-1. **Establish the TRUE latest release first.** Never take the current version from a doc, a plan
-   or the prompt. Probe:
+1. **Establish the true latest release first**, never from a doc, a plan or the prompt. Probe:
 
    ```bash
    npm view @chanmeng666/archlang version
@@ -71,8 +70,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
 
 3. **CHANGELOG.md has an entry for the new version**, and
    `node scripts/changelog-section.mjs <version>` exits 0 with the section body. A new sheet-level
-   statement is called out there: a consumer that strips or owns the sheet layer must learn it
-   (as ArchCanvas did for `notes`).
+   statement is called out there, because a consumer that strips or owns the sheet layer must learn it.
 
 4. **`package.json` `repository.url` owner is byte-exact `ChanMeng666`** (provenance fails with E422
    otherwise).
@@ -93,7 +91,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    `Node 20` and `Windows (tests + drift)` listed; a proven run (its `Changed paths` summary names
    the train PR run that proved it) skips every leaf job's work, so read that train run's jobs
    instead. A records-only push run (its `Changed paths` summary says "Record-only push") runs
-   only Node 22 and skips the platform shards, so read the newest FULL push run; while only records
+   only Node 22 and skips the platform shards, so read the newest full push run; while only records
    land nothing re-runs the full matrix on `main`, and nightly's `full-matrix` is the backstop for
    environment drift between full runs.
    Every nightly `Test …` job must be `success` (a red `Secret scan` is not one of these).
@@ -107,9 +105,10 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    The version-bump PR lands directly (one up-to-date green PR) or as a one-member train
    (`npm run train -- <pr>`); tag the resulting `main` commit when its push run is green.
 
-6. **Built artifacts** (CI's `builds` job; run locally if it has not run), in the PRIMARY checkout
-   (`.claude/rules/release-and-packages.md`; a fresh worktree at the release branch with its own `npm ci` is
-   equivalent, since the primary is shared and may be behind `main`; unlink its junctions before removing it), BEFORE the release PR's CI runs the suite: CI's vitest
+6. **Built artifacts** (CI's `builds` job; run locally if it has not run), in the primary checkout
+   (`.claude/rules/release-and-packages.md`) or a fresh worktree at the release branch with its own
+   `npm ci`, since the primary is shared and may be behind `main` (unlink the worktree's junctions
+   before removing it), before the release PR's CI runs the suite: CI's vitest
    shards include `editors/vscode/test/stdio.test.ts`, which compares the bundled server's stamped
    core version with the workspace's, so a stale `editors/vscode/dist/server.js` fails it.
 
@@ -138,8 +137,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
    Settings → Trusted Publisher must not read "Expired" (a "Pending validation" one validates on
    this publish if it is inside its 48 hours). An expired one fails the publish step with
    `npm error 404 Not Found - PUT https://registry.npmjs.org/@chanmeng666%2f<pkg>` right after the
-   provenance statement is signed, and every later publish step in that job is skipped (an unused
-   font registration once lapsed and held back the core and the shim with it). The fix is the
+   provenance statement is signed, and every later publish step in that job is skipped. The fix is the
    owner's sign-in and security key: delete the expired entry, add a new one (`ChanMeng666` /
    `archlang` / `release.yml`, no environment, "Allow npm publish"), then rerun.
 
@@ -163,8 +161,9 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
   fails "Guard the release" and publishes nothing: wait for the CI run, then
   `gh run rerun <id> --failed`. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
-  (a warning, an error after 6 hours); the tag's `redeploy` job dispatches `deploy.yml` once the core
-  is on npm (by hand: `gh workflow run deploy.yml --ref main`). When that Deploy run has finished
+  (a warning, an error after 6 hours); the tag's `redeploy` job requests a trusted-main deploy once
+  the core is on npm. By hand, run
+  `gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main`. When that Deploy run has finished
   (before it, the live page proves nothing):
 
   ```bash
@@ -198,7 +197,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
 - **A new npm package.** npm cannot register a trusted publisher for a package that does not exist,
   so the owner publishes its first version by hand from the primary checkout after root
   `npm run build` (`npm publish -w <dir> --access public`, no `--provenance`: npm refuses it off a
-  supported CI), then registers the trusted publisher (as in item 7). A new registration LAPSES
+  supported CI), then registers the trusted publisher (as in item 7). A new registration lapses
   unless one publish goes through it within 2 days, so register only when a core release is about to
   go, then bump that package, merge, and push the next `v<core version>` tag (a rerun validates
   nothing when every version is already on npm: bump first). Confirm with
@@ -208,7 +207,7 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
   it already has, so the run is safe to repeat. After a release that bumps `editors/vscode`:
   1. Dispatch it on the tag, never `main` (it builds the ref it runs on):
      `gh workflow run publish-openvsx.yml --ref v<core version>`, then watch the run.
-  2. Verify INSIDE the published package
+  2. Verify inside the published package
      (`https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/<version>/vspackage`):
      `Identity Version`/`Publisher` in `extension.vsixmanifest`; `extension/package.json`'s version
      and core range; `ARCHLANG_CORE_VERSION` in `dist/server.js`; the release's new keywords/error
@@ -217,12 +216,12 @@ never in a cloud thread (`docs/agents/cloud.md` § Releases).
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT; a re-run skips what each store already holds.
   4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
-     release (a published version cannot be withdrawn): build a `.vsix` FROM THE TAG (a worktree at
+     release (a published version cannot be withdrawn): build a `.vsix` from the tag (a worktree at
      `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
      as in step 2, and upload the highest un-uploaded `.vsix` only, in the owner's signed-in Chrome
      at `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (the ArchLang row's "More
      Actions..." → Update, located with `javascript_tool` since `find` misses it, then `file_upload`
-     the ABSOLUTE `.vsix` path; a sign-in prompt stops you: ask the owner). Then re-dispatch the
+     the absolute `.vsix` path; a sign-in prompt stops you: ask the owner). Then re-dispatch the
      workflow for Open VSX if it skipped.
 - **MCPB bundle (automatic).** `release.yml` builds `archlang-mcp-<mcp version>.mcpb` (`npm run
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:

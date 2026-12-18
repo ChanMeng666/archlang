@@ -12,10 +12,10 @@
    涉及 SVG 组合或改图反馈时，从 [RM-D195](rulings.md#rm-d195) 分清宿主隔离、跨版本配对与读者理解，再查 [v3 排期](v3.md#svg-work) 和 [面积读数验收](cards.md#rm9-49)。
    对话里展示和继续改图时，看[方案选择与回退](design/chat-replies.md)和[分工](v3.md#chat-replies)。
    代理学习语言、保留原需求、共享组件和第三方扩展，先读[场景与验收](design/agent-design.md)，取卡看 [v3 §3](v3.md#agent-design)。
-2. 读 §2、§4（§0、§1 已移走，见下）；约十分钟。动某张卡前，读它在 `archlang-lab/plans/product-roadmap/evidence.md` 里引用的出处。
-3. 选 `cards.md` 里依赖已完成、所在阶段已开放的第一张 `todo` 卡；同一阶段先做"线"以上的卡。卡的状态与依赖先查生成的 [`cards-index.md`](cards-index.md)，裁定查 [`rulings-index.md`](rulings-index.md)（`npm run gen:roadmap-index`）。
+2. 取卡从 `npm run -s lookup -- next`（`handoff.md` §2）开始，顺序只按 `npm run -s lookup -- order`（`v3.md` §3）。遇到依赖，先核对已合并的 PR。旧阶段日期不挡开工（RM-D27）。
+3. 按编号读当前工作树原文，例如 `npm run -s lookup -- RM9.211 RM-D195 UF.6`。找不到编号时先查[前缀表](../../agents/ids.md)。按主题查[卡片索引](cards-index.md)或[裁定索引](rulings-index.md)，再按需读 §2、§4 和卡内出处。已裁短的卡保留锚点和结项说明，旧批次见 `archlang-lab/plans/product-roadmap/cards-done.md`，后续批次从同库 `index.json` 按 `closed-cards` 找包，在包内按原编号查。
 4. 本计划的卡大多是**对已有卡的排序和打包**。打包卡落地时，被打包的原卡（backlog 的 `U.*`、`PS*`、`CRF*` 等）同时裁掉，不要留两份记录。
-5. 法则照旧：`AGENTS.md`、`docs/agents/*`。各卡门禁见 `cards.md` §0。执行节律见 §3 开头：一个执行者，只有纯文档卡可以由第二个执行者并行。
+5. 门禁见 `cards.md` §0，执行与并行规则见 `AGENTS.md` 和 `docs/agents/orchestration.md`。
 
 ---
 

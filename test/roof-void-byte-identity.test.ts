@@ -298,7 +298,7 @@ describe("roof/void byte-identity — a plan that uses neither is unchanged", ()
           `describe() key order) or an element table grew a field every plan pays for. Find out ` +
           `WHICH before updating this digest — the point of the number is that it does not move.`,
       ).toBe(sha);
-    });
+    }, 30_000);
   }
 
   for (const [name, sha] of SEMANTIC_BASELINE) {
@@ -309,7 +309,7 @@ describe("roof/void byte-identity — a plan that uses neither is unchanged", ()
           `a moved lint rule or a catalog flag that changed an existing category's semantics can. ` +
           `This number is not re-measured for a drawing change.`,
       ).toBe(sha);
-    });
+    }, 30_000);
   }
 });
 

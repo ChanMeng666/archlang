@@ -21,9 +21,10 @@
  *    resolves, everything else reads through accessors, and no serialisation can see them.
  *  - Internal IR facts: `_`-prefixed fields on the resolved IR types (`src/ir/types.ts`). They are
  *    not public API.
- *  - Global registries: `setGeometryBackend` (`src/geometry/backend.ts`), `registerElement`,
- *    `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`) mutate process-wide state. The per-call `plugins`,
- *    `hatches`, `themes` and `backend` options of {@link compile} do not; prefer them.
+ *  - Global registry: `setGeometryBackend` (`src/geometry/backend.ts`) mutates process-wide state.
+ *    `registerElement`, `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`)
+ *    only validate and return a value for the per-call `plugins`, `hatches`, `themes` and `backend`
+ *    options of {@link compile}; they install nothing.
  *  - A new internal fact: a side table keyed on the `ResolvedPlan` (ADR 0033's keep precedent),
  *    never a new `_` field and never a new global.
  */
@@ -189,9 +190,8 @@ export { describe } from "./describe.js";
 export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
-// The CSV `arch takeoff --format csv` writes, from a summary read with the `quantities` fact, so
-// the Playground's Takeoff tab exports the same bytes.
-export { takeoffCsv } from "./analyze/takeoff.js";
+// The CLI and Playground use the same takeoff summary and CSV, including demolition rows.
+export { takeoffCsv, takeoffSummary } from "./analyze/takeoff.js";
 // An instance's rigid map as one canonical D4 value: `mirror y` and `rotate 180 mirror x`
 // describe differently (the summary echoes the spelling) and compare equal here.
 export { instanceTransform } from "./describe.js";
@@ -523,6 +523,16 @@ export type {
 // compile warnings, validity, drafting, intent, profile, taste, info. Pure; reads results only.
 export { nextDiagnostic, NEXT_TIERS } from "./next.js";
 export type { NextInput, NextItem, NextTier } from "./next.js";
+// The language reference by topic (AF43): one slice of `spec.llm.md` (a section, or an Elements line)
+// per topic, cut from the spec text the caller passes; and the topics `next.see` names for a code.
+export {
+  lookupReference,
+  MAX_REFERENCE_TOPICS,
+  REFERENCE_TOPICS,
+  topicsForCode,
+  withSee,
+} from "./spec-reference.js";
+export type { ReferenceLookup, SpecTopic, UnknownTopic } from "./spec-reference.js";
 // Explicit opt-in source-to-source corrector (ADR 0006): never part of compile().
 export { repair } from "./repair.js";
 export type { RepairResult, RepairChange, RepairNote } from "./repair.js";

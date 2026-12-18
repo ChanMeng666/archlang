@@ -2,7 +2,7 @@
 
 ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page is generated from the tool list both MCP servers serve and the CLI manifest.
 
-## Tools on both servers (15)
+## Tools on both servers (17)
 
 - `compile`: Compile a floor plan to a drawing
 - `describe`: Describe a plan (facts, no render)
@@ -15,8 +15,10 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 - `suggest`: Suggest topology fixes (advisory)
 - `complete`: Completions at a source offset
 - `explain`: Explain a diagnostic code
+- `reference`: Read the language spec by topic
 - `link`: Share link to the rendered plan
 - `impact`: What an edit changes, before you keep it
+- `reroll`: Offer loops for repeated statements
 - `fmt`: Format a plan canonically
 - `ast`: The plan's syntax tree
 
@@ -76,6 +78,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
   - `E_STEP_LIMIT`: Evaluation did more work than any plan needs.
   - `E_WHILE_LIMIT`: `while` exceeded its iteration cap.
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.
+  - `W_LABEL_LIMIT`: Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
 - The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server and the CLI have neither cap.
 
 ## CLI commands no tool serves
@@ -87,7 +90,6 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
-- `archlang reroll`: offer a proven-equivalent `for` loop for a repeated statement run
 - `archlang manifest`: this document: the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)

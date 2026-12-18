@@ -390,6 +390,7 @@ class Parser {
       failNear: (msg, near, t, span) => this.fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
       diag: (d) => this.report(d),
+      isLanguageWord: (word) => this.isLanguageWord(word),
       report: (code, message, span) => this.report({ severity: "error", message, code, span }),
     };
   }
@@ -2180,8 +2181,8 @@ class Parser {
   } {
     this.eatKeyword("theme");
     if (this.isKeyword("from")) {
-      this.next();
-      return { from: this.eatString(), theme: {}, keyWords: [] };
+      const fromTok = this.next();
+      return { from: this.sanitizedStringValue(fromTok, "theme"), theme: {}, keyWords: [] };
     }
     // A leading ident is a named base (`theme blueprint { … }` or just `theme blueprint`).
     const baseTok = this.isType("ident") ? this.eatIdent() : undefined;
@@ -2223,7 +2224,7 @@ class Parser {
   }
 
   /** Eat a string value, blanking it (with a diagnostic) if it carries a
-   *  disallowed token — markup or a `data:` URL (untrusted source config). */
+   *  disallowed token — markup or any CSS URL (untrusted source config). */
   private sanitizedStringValue(keyTok: Token, what: string): string {
     const val = this.eatString();
     if (isDisallowedConfigValue(val)) {

@@ -228,6 +228,9 @@ test.describe("plan gallery", () => {
       .locator("#gallery .gal-card")
       .evaluateAll((cs) => cs.filter((c) => (c as HTMLElement).tabIndex === 0).length);
     expect(stops, "one tab stop in the grid").toBe(1);
+    // From the first card: the default need not be it (card RM9.232).
+    await page.keyboard.press("Home");
+    await expect(planCard(page, ROWS[0]!.label)).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(planCard(page, ROWS[1]!.label)).toBeFocused();
     // Down moves to the next row of cards, Up back to the row above.

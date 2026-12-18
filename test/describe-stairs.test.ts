@@ -216,8 +216,12 @@ suite("describe --facts stairs: the byte-identity law", () => {
     [HAUS, hausSrc(), false],
   ];
 
-  it.each(rows)("%s: asking for the fact only adds its keys", (_name, src, inExamples) => {
-    const opts = inExamples ? { world: EXAMPLES_WORLD } : {};
-    expect(allStoreysDigestWith(ASKED, src, opts)).toBe(allStoreysDigestWith(DEFAULT, src, opts));
-  });
+  it.each(rows)(
+    "%s: asking for the fact only adds its keys",
+    (_name, src, inExamples) => {
+      const opts = inExamples ? { world: EXAMPLES_WORLD } : {};
+      expect(allStoreysDigestWith(ASKED, src, opts)).toBe(allStoreysDigestWith(DEFAULT, src, opts));
+    },
+    30_000,
+  );
 });

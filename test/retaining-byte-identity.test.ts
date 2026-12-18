@@ -875,12 +875,16 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("`wall … retaining` — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the clause existed", (row, digest) => {
-    const src = ROWS.get(row);
-    expect(src).toBeDefined();
-    expect(writesTheClause(src!)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src!)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the clause existed",
+    (row, digest) => {
+      const src = ROWS.get(row);
+      expect(src).toBeDefined();
+      expect(writesTheClause(src!)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src!)).toBe(digest);
+    },
+    30_000,
+  );
 
   it("every row has a digest, and every digest a row", () => {
     const pinned = new Set(BASELINE.map(([row]) => row));

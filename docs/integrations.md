@@ -2,7 +2,8 @@
 
 ArchLang keeps one skill source, `skills/<name>/SKILL.md`, and publishes it in the shape each agent
 host reads. The plugin root is a slim folder, not the repository root (it carries an
-11 MB font that plugin directories can reject). Every host but Cursor reads `plugins/archlang/`;
+11 MB font that plugin directories can reject); Anthropic's plugin directory still downloads the
+whole repository, so it reads the folder from a plugin-only branch (below). Every host but Cursor reads `plugins/archlang/`;
 Cursor reads `plugins/archlang-cursor/`, because Anthropic's plugin directory reviews
 `plugins/archlang/` and accepts a local MCP server, and any file that is not Markdown, text, JSON,
 YAML or an image (a Cursor `.mdc` rule), only from a Verified organization. The two `skills/` folders
@@ -86,6 +87,34 @@ publish step when the owner has asked for that listing; the owner personally doe
 logins, 2FA/OTP, token and secret creation, acceptance of terms and attestations, native file
 pickers and the final submit. The state of each listing is the growth repository's
 `ops/listings-record.md`; the steps below are the recipes.
+
+### Claude plugin directory (claude.ai)
+
+The directory downloads the whole repository archive before it reads the plugin path, and refuses an
+archive over 50 MiB compressed (256 MiB uncompressed). This repository's is larger, so the submission
+tracks the orphan branch `claude-plugin`, which holds only `plugins/archlang/` at the same path.
+`.github/workflows/plugin-branch-mirror.yml` copies that folder from `main` on every `main` push that
+touches it, and pushes only when the folder's tree differs from the branch's. Never commit to the
+branch by hand.
+
+- A push to `claude-plugin` becomes a new directory version at the next check (pushes between two
+  checks may make one), and a new version can replace one that is still in review. While a version
+  waits for a reviewer, hold every change that reaches `plugins/archlang/`, which is generated: its
+  sources `skills/*/SKILL.md` (`gen:plugin`), the root `LICENSE` and `SECURITY.md` and
+  `src/manifest.ts` (`gen:agent-manifests`), and the release version that `gen:plugin` stamps into
+  `plugins/archlang/.claude-plugin/plugin.json`. `check:drift` puts the regenerated folder in the
+  same PR, so the mirror pushes it on merge.
+- The directory checks the branch about every 6 hours; "Submit latest version" on the plugin's page
+  scans the newest commit at once.
+- What the directory refuses in the plugin's text: an `npx` or `uvx` command
+  (`scripts/check-no-npx-in-plugin.mjs`, which still skips dot-folders: backlog 3.23); a local (stdio) MCP server or a file outside Markdown, text,
+  JSON, YAML and images (both accepted only from a Verified organization); and any text telling the
+  user or Claude to add an MCP server the plugin does not declare. The plugin declares only the
+  hosted server; `test/claude-plugin.test.ts` fails on the usual wordings (the local server's
+  package name, `mcp add`, `.mcp.json`, an undeclared server URL); a reviewer is the full check. The local server is documented elsewhere (`docs-site/mcp.md`).
+- The portal can tie a refusal to the original submission, and then a new commit may not clear it;
+  its remedy for a plugin that was never live is to withdraw (Settings; this closes any open appeal)
+  and submit again. Submitting the same repository and path again reopens the same submission.
 
 ### OpenAI plugin directory (Codex and ChatGPT)
 

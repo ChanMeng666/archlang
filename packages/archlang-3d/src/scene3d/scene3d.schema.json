@@ -153,6 +153,10 @@
         "siteBoundary": {
           "$ref": "#/$defs/ring"
         },
+        "groundZ": {
+          "$ref": "#/$defs/um",
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
+        },
         "params": {
           "type": "object"
         },
@@ -195,6 +199,11 @@
         },
         "storeyHeight": {
           "$ref": "#/$defs/um"
+        },
+        "slab": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The storey's own level ... slab: the floor construction under its floor, the slab's thickness below the elevation and the band a wall of the storey below stops under. At least 1 um: a written slab that rounds to 0 is 1 (ledgered slab-rounded-up). Absent when the plan does not write one for this storey: the default slab is ledgered, never guessed."
         },
         "footprint": {
           "type": "array",
@@ -275,6 +284,30 @@
           "items": {
             "$ref": "#/$defs/roof"
           }
+        },
+        "axes": {
+          "type": "array",
+          "description": "The storey's declared positioning axes in the core's label order: an x axis is the line at plan x = pos, a y axis the line at plan y = pos. Absent when the plan declares none; never guessed.",
+          "items": {
+            "$ref": "#/$defs/axis"
+          }
+        }
+      }
+    },
+    "axis": {
+      "type": "object",
+      "required": ["axis", "pos", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "enum": ["x", "y"]
+        },
+        "pos": {
+          "$ref": "#/$defs/um"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

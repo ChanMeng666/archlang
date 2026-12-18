@@ -98,7 +98,7 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
   // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
-  const drawn = [0, 0, 0];
+  const drawn = [0, 0, 0, 0];
   for (const l of levels) {
     out.set(l.level, {
       multiStorey: true,

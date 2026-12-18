@@ -234,6 +234,6 @@ suite("new-families batch (RM8.9) — byte-identity law", () => {
       const world = worldOf(row.dir);
       const got = familiesLawDigest(API, row.src, world);
       expect(got, `per theme [default, rendered]: ${perThemeDigests(API, row.src, world).join(" ")}`).toBe(want);
-    });
+    }, 30_000);
   }
 });

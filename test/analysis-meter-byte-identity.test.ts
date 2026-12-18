@@ -34,6 +34,8 @@ import { roomAdjacency } from "../src/describe.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   compileForProof,
+  REROLL_STEPS_PER_ANALYSIS_STEP,
+  REROLL_STEPS_PER_EVAL_STEP,
   REROLL_STEPS_PER_UNIT,
   rerollProofSteps,
   rerollWithin,
@@ -43,7 +45,7 @@ import { evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse as parseUnmemoised } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { NULL_WORLD } from "../src/world.js";
+import { NULL_WORLD, type World } from "../src/world.js";
 import {
   analysisMeterDigest,
   analysisMeterLawFiles,
@@ -53,6 +55,7 @@ import {
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const PINNED: [string, string][] = [
   ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
@@ -275,8 +278,22 @@ const PINNED: [string, string][] = [
   ["rows-150", "981b3e87ded397119a6cf15b057298137ab85ed835e375443130bbd6dfe3282f"],
 ];
 
+/** The steps `W_BOUNDARY_NO_WALL` alone notes over every storey of `src`, as `lint()` runs it. */
+const enclosureSteps = (src: string, world: World = NULL_WORLD): number => {
+  const { ir, levels } = resolvePlan(src, { world });
+  if (!ir) return 0;
+  return lintStoreys(ir, levels, DEFAULT_RULESET.tolMm).reduce(
+    (n, s) =>
+      n +
+      countAnalysisSteps(() => boundaryNoWall.check(buildLintContext(s.ir, DEFAULT_RULESET, LINT_RULES, s.building)))
+        .steps,
+    0,
+  );
+};
+
 describe("analysis-meter byte-identity law (room adjacency metered)", () => {
-  it("every corpus plan, and overlapping circles under the budget, is unchanged", () => {
+  it("every corpus plan, and overlapping circles under the budget, is unchanged", async () => {
+    await settleWorkerRpc();
     let costliest = 0;
     let lintCostliest = 0;
     const omitted: string[] = [];
@@ -306,9 +323,17 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     expect(corpusCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `circles-60` spends 2,040,120: under the budget, every room listed.
     expect(costliest).toBeLessThan(MAX_EVAL_STEPS);
-    // `lint()`'s costliest, `showcase/library-pavilion.arch`, spent 8,507 on `W_BOUNDARY_NO_WALL`.
+    // What a corpus plan's `lint()` notes: its `W_BOUNDARY_NO_WALL` steps and its own drawing's room-label
+    // relocation (card RM9.152). `test/fixtures/star30.arch` notes the most, 42,134 when measured.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
-    // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged.
+    // `W_BOUNDARY_NO_WALL` alone: the costliest, `showcase/library-pavilion.arch`, spent 8,667.
+    const enclosureCostliest = Math.max(
+      ...analysisMeterLawFiles().map((f) => enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f)))),
+    );
+    expect(enclosureCostliest).toBeGreaterThan(0);
+    expect(enclosureCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
+    // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged
+    // (2,760,097 with its drawing's relocation, card RM9.152).
     expect(lintCostliest).toBeLessThan(MAX_EVAL_STEPS);
   }, 120_000);
 });
@@ -421,19 +446,105 @@ describe("reroll() charges each proof the adjacency its describe() spends", () =
     const linted = countAnalysisSteps(() => lint(src)).steps;
     const described = countAnalysisSteps(() => describePlan(src)).steps;
     expect(linted).toBeGreaterThan(described);
-    // The per-proof charge is the plan's evaluation steps, the metered analysis of its describe()
-    // and lint(), and its drawing at 32 steps a code unit: exactly, so a lint() left out of the
-    // analysis count (a smaller charge by `linted`) turns this red.
+    // The room-label relocation its compile drew (card RM9.152), which the compile notes in steps; its
+    // lint() notes its own drawing's among `linted`.
+    const { value: compiled, steps: relocated } = countAnalysisSteps(() => compileForProof(src, {}));
+    expect(relocated).toBeGreaterThan(0);
+    // The per-proof charge is the plan's evaluation steps at 5 a step, the relocation its compile drew
+    // and the metered analysis of its describe() and lint() at 14 a step, and its drawing at 32 steps
+    // a code unit: exactly, so a lint() left out of the analysis count (a smaller charge by `linted`)
+    // or the compile's relocation left out (by `relocated`) turns this red.
     const { plan } = parseUnmemoised(src, BUILTIN_REGISTRY);
     const evaluated = evaluationSteps(
       resolveAll(link(plan!, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD),
     );
-    const drawn = compileForProof(src, {}).pages.reduce((n, svg) => n + svg.length, 0);
+    const drawn = compiled.pages.reduce((n, svg) => n + svg.length, 0);
+    const perProof =
+      evaluated * REROLL_STEPS_PER_EVAL_STEP +
+      (relocated + described + linted) * REROLL_STEPS_PER_ANALYSIS_STEP +
+      drawn * REROLL_STEPS_PER_UNIT;
     resetRerollCache();
-    expect(rerollProofSteps(src)).toBe(evaluated + described + linted + drawn * REROLL_STEPS_PER_UNIT);
+    expect(rerollProofSteps(src)).toBe(perProof);
     const run = rerollWithin(src, {}, Number.POSITIVE_INFINITY);
     expect(run.proofs).toBe(4);
-    expect(run.steps).toBeGreaterThan(run.proofs * (evaluated + described + linted + drawn * REROLL_STEPS_PER_UNIT));
+    expect(run.steps).toBeGreaterThan(run.proofs * perProof);
+  }, 120_000);
+
+  it("and the room-label relocation its compile and its lint() draw (card RM9.152)", () => {
+    // A hundred rooms whose long names bury one another, and a run of three columns, the one candidate.
+    const crowd =
+      '  for i in 0..10 {\n    for j in 0..10 {\n      room at (i * 20, j * 20) size 15x15 label "Living room with a long name"\n    }\n  }';
+    const run = [0, 1, 2].map((i) => `  column at (${i * 400}, -5000) size 100x100`);
+    const src = `plan "A" {\n  units mm\n${[crowd, ...run].join("\n")}\n}\n`;
+    const relocated = countAnalysisSteps(() => compileForProof(src, {})).steps;
+    const linted = countAnalysisSteps(() => lint(src)).steps;
+    // Each draws every label searched: about 2,000,000 reads, over 30,000 steps (143,427 measured).
+    expect(relocated).toBeGreaterThan(30_000);
+    expect(linted).toBeGreaterThan(30_000);
+    resetRerollCache();
+    const charged = rerollProofSteps(src)!;
+    expect(charged).toBeGreaterThan(relocated + linted);
+    // The one proof does not fit a budget short of the relocation by a step, and fits one that holds it.
+    const whole = rerollWithin(src, {}, Number.POSITIVE_INFINITY);
+    expect(whole.proofs).toBe(1);
+    expect(rerollWithin(src, {}, whole.steps - 1)).toMatchObject({ proofs: 0, complete: false });
+    expect(rerollWithin(src, {}, whole.steps)).toMatchObject({ proofs: 1, complete: true });
+  }, 120_000);
+});
+
+describe("reroll() makes the baseline's describe() and lint() only for a proof that can still fit", () => {
+  // Two rows of overlapping rectangles, whose compile, describe() and lint() each note analysis
+  // steps, and one run of three columns, the one candidate.
+  const run = [0, 1, 2]
+    .map((i) => `  column at (${i * 400}, -5000) size 100x100`)
+    .concat("  column id=sep at (1500, -5000) size 50x50")
+    .join("\n");
+  const src = overlappingRows(100).replace("\n}\n", `\n${run}\n}\n`);
+  const noted = (limit: number) => {
+    resetRerollCache();
+    return countAnalysisSteps(() => rerollWithin(src, {}, limit));
+  };
+
+  it("the rates are pinned", () => {
+    expect([REROLL_STEPS_PER_EVAL_STEP, REROLL_STEPS_PER_ANALYSIS_STEP, REROLL_STEPS_PER_UNIT]).toEqual([5, 14, 32]);
+  });
+
+  it("stops after the compile, after describe(), or after lint(), as far as the first proof still fits", () => {
+    const relocated = countAnalysisSteps(() => compileForProof(src, {})).steps;
+    const described = countAnalysisSteps(() => describePlan(src)).steps;
+    const linted = countAnalysisSteps(() => lint(src)).steps;
+    expect(Math.min(relocated, described, linted)).toBeGreaterThan(0);
+    // Unbounded: the baseline whole, then the one proof's twin, each noting what it spent.
+    const whole = noted(Number.POSITIVE_INFINITY);
+    expect(whole.value).toMatchObject({ proofs: 1, complete: true });
+    expect(whole.steps).toBe(2 * (relocated + described + linted));
+    // One step short of the proof's charge: the whole baseline is made, then the proof is refused.
+    const short = noted(whole.value.steps - 1);
+    expect(short.value).toMatchObject({ suggestions: [], proofs: 0, complete: false });
+    expect(short.steps).toBe(relocated + described + linted);
+    // Short by the lint()'s part of it: lint() is never made.
+    const noLint = noted(whole.value.steps - linted * REROLL_STEPS_PER_ANALYSIS_STEP - 1);
+    expect(noLint.value).toMatchObject({ suggestions: [], proofs: 0, complete: false });
+    expect(noLint.steps).toBe(relocated + described);
+    // Short by the describe()'s part too: only the compile is made.
+    const compileOnly = noted(whole.value.steps - (described + linted) * REROLL_STEPS_PER_ANALYSIS_STEP - 1);
+    expect(compileOnly.value).toMatchObject({ suggestions: [], proofs: 0, complete: false });
+    expect(compileOnly.steps).toBe(relocated);
+    // With the memo holding only the compile, a later call makes the rest and answers as a fresh one.
+    expect(countAnalysisSteps(() => rerollWithin(src, {}, whole.value.steps - 1))).toEqual({
+      value: short.value,
+      steps: described + linted,
+    });
+    expect(rerollWithin(src, {}, Number.POSITIVE_INFINITY)).toEqual(whole.value);
+  }, 120_000);
+
+  it("a plan with no candidate is only compiled", () => {
+    const plain = overlappingRows(100);
+    const relocated = countAnalysisSteps(() => compileForProof(plain, {})).steps;
+    resetRerollCache();
+    const { value, steps } = countAnalysisSteps(() => rerollWithin(plain, {}, Number.POSITIVE_INFINITY));
+    expect(value).toMatchObject({ suggestions: [], proofs: 0, complete: true });
+    expect(steps).toBe(relocated);
   }, 120_000);
 });
 

@@ -1,0 +1,402 @@
+/**
+ * The no-fork recipes (`tools/extend-without-fork/`, cards AF38 and RM9.191, docs-site `extend.md`):
+ * a room statistics program, a per-call drawing element and a layout engine's facts reader, all
+ * importing only the package root. Held
+ * here: the committed report is what the program prints and agrees with `describe()`; a bad plan
+ * comes back as diagnostics with spans, never thrown; the plugin draws only in the call that passes
+ * it, and a later call without it neither knows its word nor draws differently; and no recipe
+ * reaches past `@chanmeng666/archlang` (vitest aliases that name to `src/index.ts`, so the deep
+ * paths a recipe must not use would not resolve here either). With a build, the room report also
+ * runs as a process against `dist/` (the package's own self-reference). The engine reader's committed
+ * JSON is what it prints, each fact joins back to `describe()` and `resolvePlan()`, and every row of the
+ * README's facts table names a public read path or says it is a gap.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
+// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-without-fork/room_stats.mjs";
+// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+import { engineFacts, main as engineMain } from "../tools/extend-without-fork/engine_facts.mjs";
+// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
+
+const dir = new URL("../tools/extend-without-fork/", import.meta.url);
+const read = (f: string): string => readFileSync(new URL(f, dir), "utf8");
+const flat = read("example/flat.arch");
+const markers = read("example/markers.arch");
+const engine = read("example/engine.arch");
+type Diag = { severity: string; code?: string; span?: unknown };
+/** Run a recipe's command in process: its exit code and what it wrote to each stream. */
+function run(main: (args: string[], out: (t: string) => void, err: (t: string) => void) => number, args: string[]) {
+  let out = "";
+  let err = "";
+  const code = main(
+    args,
+    (t) => {
+      out += t;
+    },
+    (t) => {
+      err += t;
+    },
+  );
+  return { code, out, err };
+}
+const recipe = (f: string): string => `tools/extend-without-fork/${f}`;
+
+const errorsOf = (r: { diagnostics: Diag[] }): Diag[] => r.diagnostics.filter((d) => d.severity === "error");
+
+suite("room_stats.mjs", () => {
+  it("example/flat.txt is what it prints, and its totals are describe()'s", () => {
+    const stats = roomStats(flat);
+    expect(stats.ok).toBe(true);
+    expect(formatStats(stats)).toBe(read("example/flat.txt"));
+    const facts = describe(flat);
+    expect(stats.rooms).toBe(facts.totals.rooms);
+    expect(stats.floor_area_m2).toBe(facts.totals.floor_area_m2);
+  });
+
+  it("a plan with an error gives diagnostics with a code and a span, not a throw", () => {
+    const stats = roomStats(flat.replace("opening between", "opening betwen"));
+    expect(stats.ok).toBe(false);
+    expect(stats.errors.length).toBeGreaterThan(0);
+    for (const d of stats.errors) {
+      expect(d.code).toMatch(/^E_/);
+      expect(d.span).toBeDefined();
+    }
+  });
+
+  it("counts every storey of a multi-storey plan", () => {
+    const source = readFileSync("examples/garden-house.arch", "utf8");
+    const facts = describe(source);
+    const stats = roomStats(source);
+    expect(facts.levels?.length).toBeGreaterThan(1);
+    expect(stats.storeys).toBe(facts.levels?.length);
+    expect(stats.rooms).toBe(facts.levels?.reduce((n, l) => n + l.rooms.length, 0));
+    expect(stats.rooms).toBeGreaterThan(facts.rooms.length);
+    expect(stats.floor_area_m2).toBe(facts.totals.floor_area_all_levels_m2);
+  });
+
+  it("the command prints the report, or the diagnostics and exits 1", () => {
+    expect(run(roomStatsMain, [recipe("example/flat.arch")])).toEqual({
+      code: 0,
+      out: read("example/flat.txt"),
+      err: "",
+    });
+    const bad = run(roomStatsMain, [recipe("example/markers.arch")]);
+    expect(bad.code).toBe(1);
+    expect(bad.out).toBe("");
+    expect(bad.err).toMatch(/^error\[E_PARSE\]/);
+  });
+
+  it.skipIf(!existsSync("dist/index.js"))("runs as a process against the built package", () => {
+    const r = spawnSync(
+      process.execPath,
+      ["tools/extend-without-fork/room_stats.mjs", "tools/extend-without-fork/example/flat.arch"],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(read("example/flat.txt"));
+  });
+});
+
+suite("survey_marker.mjs", () => {
+  it("draws its markers in the call that passes it", () => {
+    const r = compileWithMarkers(markers);
+    expect(errorsOf(r)).toEqual([]);
+    expect(r.svg.match(/#1565c0/g)?.length).toBe(6); // two markers, three strokes each
+  });
+
+  it("a call without the plugin refuses the word, before and after a call with it", () => {
+    const before = compile(markers, { noCache: true });
+    compileWithMarkers(markers);
+    const after = compile(markers, { noCache: true });
+    expect(errorsOf(before).map((d) => d.code)).toContain("E_PARSE");
+    expect(after.diagnostics).toEqual(before.diagnostics);
+    // The result memo, too: a cached plain compile after a plugin compile of the same source.
+    compileWithMarkers(markers);
+    expect(compile(markers).diagnostics).toEqual(before.diagnostics);
+  });
+
+  it("leaves a plain plan's drawing byte for byte as it was", () => {
+    const before = compile(flat, { noCache: true }).svg;
+    compileWithMarkers(markers);
+    expect(compile(flat, { noCache: true }).svg).toBe(before);
+  });
+
+  it("a malformed or non-positive marker is a diagnostic with a span", () => {
+    const noR = errorsOf(compileWithMarkers(markers.replace("r 250\n  marker", "250\n  marker")));
+    expect(noR.map((d) => d.code)).toEqual(["E_PARSE"]);
+    const zero = errorsOf(compileWithMarkers(markers.replace("r 250\n  marker", "r 0\n  marker")));
+    expect(zero.map((d) => d.code)).toEqual(["MARKER_R"]);
+    expect(zero[0]).toHaveProperty("span");
+    const far = errorsOf(compileWithMarkers(markers.replace("r 250\n  marker", "r 1000000000000\n  marker")));
+    expect(far.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+  });
+
+  it("is carried through a place, and describe() and lint() take it too", () => {
+    const placed = `plan "C" {
+  units mm
+  grid 50
+  component pin() { marker (0,0) r 200 }
+  room id=main at (0,0) size 4000x3000 label "R" uses living
+  walls from rooms exterior 200 partition 100
+  place pin() as p1 at (1000,1000) rotate 90
+}`;
+    const r = compileWithMarkers(placed);
+    expect(errorsOf(r)).toEqual([]);
+    expect(r.svg).toContain("#1565c0");
+    expect(describe(markers, { plugins: [surveyMarker] }).ok).toBe(true);
+    const linted = lint(markers, { plugins: [surveyMarker] });
+    expect(linted.length).toBeGreaterThan(0);
+    expect(linted).toEqual(lint(markers.replace(/^ {2}marker .*\n/gm, "")));
+  });
+
+  it("lint() without the plugin reports nothing, because the plan does not resolve", () => {
+    // The trap the page warns about: an empty list here is not a clean plan.
+    expect(compile(markers, { noCache: true }).diagnostics.some((d) => d.severity === "error")).toBe(true);
+    expect(lint(markers)).toEqual([]);
+  });
+
+  it("the command writes the SVG, or the diagnostics and exits 1", () => {
+    const ok = run(markerMain, [recipe("example/markers.arch")]);
+    expect(ok.code).toBe(0);
+    expect(ok.out).toBe(compileWithMarkers(markers).svg);
+    const bad = run(markerMain, [recipe("example/flat.arch").replace("flat.arch", "../README.md")]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toMatch(/^error\[E_PARSE\]/);
+  });
+});
+
+suite("engine_facts.mjs", () => {
+  // A loose shape for the recipe's JSON: the recipe is plain JavaScript.
+  type Facts = {
+    ok: boolean;
+    errors: Diag[];
+    storeys: Array<Record<string, Array<Record<string, any>>> & { level: number }>;
+  };
+  const facts = (source: string): Facts => engineFacts(source);
+
+  it("example/engine.json is what it prints, and the plan is lint-clean", () => {
+    const f = facts(engine);
+    expect(f.ok).toBe(true);
+    expect(`${JSON.stringify(f, null, 2)}\n`).toBe(read("example/engine.json"));
+    expect(lint(engine)).toEqual([]);
+  });
+
+  it("each fact joins back to describe() and resolvePlan()", () => {
+    const storey = facts(engine).storeys[0]!;
+    const summary = describe(engine);
+    const ir = resolvePlan(engine).ir!;
+    expect(storey.rooms!.map((r) => r.id)).toEqual(summary.rooms.map((r) => r.id));
+    expect(storey.walls!.map((w) => [w.id, w.category, w.thickness])).toEqual(
+      ir.walls.map((w) => [w.id, w.category, w.thickness]),
+    );
+    // `walls from rooms` walls are there, not only authored ones.
+    expect(storey.walls!.map((w) => w.category).sort()).toEqual([
+      "exterior",
+      "partition",
+      "partition",
+      "partition",
+      "partition",
+    ]);
+    // Each leaf is the door's width long and sweeps into the room its `swing into` names: d_front
+    // into the hall (north of its wall at y 6000), d_bath and d_bed east of their walls at x 5000.
+    const into: Record<string, (p: { x: number; y: number }) => boolean> = {
+      d_front: (p) => p.y < 6000,
+      d_bath: (p) => p.x > 5000,
+      d_bed: (p) => p.x > 5000,
+    };
+    for (const d of storey.doors!) {
+      expect(d.between).toEqual(summary.doors.find((x) => x.id === d.id)!.between);
+      expect(d.leaves, d.id).toHaveLength(1);
+      const leaf = d.leaves[0];
+      expect(Math.hypot(leaf.leaf_end.x - leaf.hinge.x, leaf.leaf_end.y - leaf.hinge.y), d.id).toBeCloseTo(d.width, 6);
+      expect(Math.hypot(leaf.far_jamb.x - leaf.hinge.x, leaf.far_jamb.y - leaf.hinge.y), d.id).toBeCloseTo(d.width, 6);
+      expect(into[d.id]!(leaf.leaf_end), d.id).toBe(true);
+    }
+    // One sill as written (600) and one left to the default (900).
+    expect(storey.windows!.map((w) => [w.id, w.sill])).toEqual([
+      ["w_living", 600],
+      ["w_bed", 900],
+    ]);
+    // The footprint is the drawn rectangle in plan axes, rotated pieces included (wardrobe1 and
+    // fire1 are turned 270, wc1 180): every point the furniture layer draws lies in some footprint,
+    // and every footprint holds a drawn point.
+    const drawn: Array<{ x: number; y: number }> = [];
+    const collect = (v: unknown, key = ""): void => {
+      if (Array.isArray(v)) for (const x of v) collect(x);
+      else if (v && typeof v === "object") {
+        const o = v as Record<string, unknown>;
+        if (key !== "center" && typeof o.x === "number" && typeof o.y === "number") drawn.push({ x: o.x, y: o.y });
+        for (const [k, x] of Object.entries(o)) collect(x, k);
+      }
+    };
+    for (const n of toScene(ir).nodes) if (n.layer === "furniture") collect(n.prim);
+    expect(drawn.length).toBeGreaterThan(0);
+    const inside = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
+      p.x >= r.x - 1 && p.x <= r.x + r.w + 1 && p.y >= r.y - 1 && p.y <= r.y + r.h + 1;
+    // The same layer draws the voids and columns, so their rectangles count too.
+    const footprints = [
+      ...storey.furniture!.map((f) => f.footprint),
+      ...[...storey.voids!, ...storey.columns!].map((v) => ({ x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h })),
+    ];
+    for (const p of drawn)
+      expect(
+        footprints.some((r) => inside(p, r)),
+        JSON.stringify(p),
+      ).toBe(true);
+    for (const f of storey.furniture!)
+      expect(
+        drawn.some((p) => inside(p, f.footprint)),
+        f.id,
+      ).toBe(true);
+    expect(storey.furniture!.find((f) => f.id === "wardrobe1")!.footprint).toMatchObject({ w: 600, h: 1800 });
+    // Not too large either: what each piece draws spans most of its footprint both ways (a glyph may
+    // stand a little in from its box, as a WC's bowl does; a box twice too big would fail).
+    for (const f of storey.furniture!) {
+      const r = f.footprint;
+      const xs = drawn.filter((p) => inside(p, r)).map((p) => p.x);
+      const ys = drawn.filter((p) => inside(p, r)).map((p) => p.y);
+      expect(Math.max(...xs) - Math.min(...xs), f.id).toBeGreaterThanOrEqual(0.8 * r.w);
+      expect(Math.max(...ys) - Math.min(...ys), f.id).toBeGreaterThanOrEqual(0.8 * r.h);
+    }
+    expect(storey.furniture!.find((f) => f.id === "bed1")!.clear).toEqual({ front: { declared: 700, measured: 700 } });
+    expect(storey.voids!.map((v) => v.id)).toEqual(["duct"]);
+    expect(storey.columns!.map((c) => c.id)).toEqual(["c1"]);
+  });
+
+  it("reads every storey of a multi-storey plan, joined by level number", () => {
+    const source = readFileSync("examples/garden-house.arch", "utf8");
+    const summary = describe(source);
+    const f = facts(source);
+    expect(f.storeys.map((s) => s.level)).toEqual(summary.levels!.map((l) => l.level));
+    f.storeys.forEach((s, i) => {
+      expect(s.rooms!.map((r) => r.id)).toEqual(summary.levels![i]!.rooms.map((r) => r.id));
+      expect(s.walls!.length).toBe(resolvePlan(source).levels[i]!.ir.walls.length);
+    });
+    expect(f.storeys.every((s) => s.verticals!.some((v) => v.id === "st"))).toBe(true);
+  });
+
+  it("reads an imported plan through the world it is given", () => {
+    const main = readFileSync("examples/imports.arch", "utf8");
+    const world = {
+      read: (p: string) => (existsSync(`examples/${p}`) ? readFileSync(`examples/${p}`, "utf8") : null),
+    };
+    expect(engineFacts(main).ok).toBe(false);
+    const f = engineFacts(main, { world });
+    expect(f.ok, JSON.stringify(f.errors)).toBe(true);
+  });
+
+  it("a plan with an error gives diagnostics with a code and a span, not a throw", () => {
+    const f = facts(engine.replace("opening id=o_hall between", "opening id=o_hall betwen"));
+    expect(f.ok).toBe(false);
+    expect(f.errors.length).toBeGreaterThan(0);
+    for (const d of f.errors) {
+      expect(d.code).toMatch(/^E_/);
+      expect(d.span).toBeDefined();
+    }
+  });
+
+  it("the command prints the JSON, or the diagnostics and exits 1", () => {
+    expect(run(engineMain, [recipe("example/engine.arch")])).toEqual({
+      code: 0,
+      out: read("example/engine.json"),
+      err: "",
+    });
+    const bad = run(engineMain, [recipe("example/markers.arch")]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toMatch(/^error\[E_PARSE\]/);
+  });
+
+  it("reads no internal field, and prints none", () => {
+    // `_`-prefixed IR fields are not part of the public promise (ADR 0031).
+    expect(read("engine_facts.mjs")).not.toMatch(/\.\s*_[a-zA-Z]|\[\s*["'`]_|\{\s*_|\.\.\.\s*(?:d|w|o|f|c|ir|r)\b/);
+    for (const plan of [
+      engine,
+      readFileSync("examples/turning-stair.arch", "utf8"),
+      readFileSync("examples/aquarium.arch", "utf8"),
+    ])
+      expect(JSON.stringify(facts(plan))).not.toMatch(/"_/);
+  });
+
+  it("reports curved and stepped shapes, not only their boxes", () => {
+    // A round room has an empty ring and its circle; a curved wall its arcs.
+    const aquarium = facts(readFileSync("examples/aquarium.arch", "utf8")).storeys[0]!;
+    const round = aquarium.rooms!.find((r) => r.id === "rotunda_r")!;
+    expect(round.floor_polygon).toEqual([]);
+    expect(round.floor_circle).toEqual({ cx: 30000, cy: 14000, r: 8000 });
+    expect(aquarium.walls!.some((w) => (w.arcs ?? []).some((a: unknown) => a !== null))).toBe(true);
+    // One arcs entry per segment, `null` where straight (the core's own list is sparse).
+    for (const w of aquarium.walls!.filter((x) => x.arcs))
+      expect(w.arcs, w.id).toHaveLength(w.closed ? w.points.length : w.points.length - 1);
+    for (const w of aquarium.walls!)
+      for (const a of w.arcs ?? []) expect(a === null || typeof a.r === "number").toBe(true);
+    // A polygon room with an arc edge keeps its authored vertices and lists the arc.
+    const bay = facts(readFileSync("test/floor-unassigned/bay-bungalow-arc-living.arch", "utf8")).storeys[0]!;
+    expect(bay.rooms!.find((r) => r.id === "r_living")!.floor_arcs).toHaveLength(1);
+    // A polygon void gives its ring; a turning stair its flights and landing.
+    const stair = facts(readFileSync("examples/turning-stair.arch", "utf8"));
+    const upper = stair.storeys[1]!;
+    expect(upper.voids!.find((v) => v.id === "well")!.polygon.length).toBeGreaterThan(4);
+    const s = upper.verticals!.find((v) => v.id === "s")!;
+    expect(s.flights).toHaveLength(2);
+    expect(s.landings).toHaveLength(1);
+  });
+
+  it.skipIf(!existsSync("dist/index.js"))("runs as a process against the built package", () => {
+    const r = spawnSync(process.execPath, [recipe("engine_facts.mjs"), recipe("example/engine.arch")], {
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(read("example/engine.json"));
+  });
+});
+
+suite("the README's facts table for a layout engine", () => {
+  const readme = read("README.md");
+  const section = readme.slice(
+    readme.indexOf("## Facts for a layout engine"),
+    readme.indexOf("## What this does not do"),
+  );
+  const rows = section
+    .split("\n")
+    .filter((l) => l.startsWith("| ") && !l.startsWith("| Fact |") && !l.startsWith("|---"));
+
+  it("has its rows", () => {
+    expect(rows.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("every row names a read path, or says no output has it and is a gap", () => {
+    for (const row of rows) {
+      const [, fact, where, status] = row.split(/(?<!\\)\|/).map((c) => c.trim());
+      expect(status, fact).toBeTruthy();
+      if (status!.startsWith("gap")) expect(where, fact).toMatch(/^none\b/);
+      else expect(where, fact).toMatch(/`[^`]*(describe|resolvePlan|ir\.|joinWallSet|doorLeaves)[^`]*`|`fireplace`/);
+    }
+  });
+
+  it("each named describe() key is one describe() returns for the worked example or garden-house", () => {
+    const keys = new Set([
+      ...Object.keys(describe(engine, { facts: ["clearances", "quantities"] })),
+      ...Object.keys(describe(readFileSync("examples/garden-house.arch", "utf8"))),
+    ]);
+    for (const m of section.matchAll(/describe\([^)]*\)\.([a-z_]+)/g)) expect(keys.has(m[1]!), m[0]).toBe(true);
+  });
+});
+
+suite("the recipes import only the package root and Node's modules", () => {
+  for (const file of ["room_stats.mjs", "survey_marker.mjs", "engine_facts.mjs"]) {
+    it(file, () => {
+      const text = read(file);
+      const specifiers = [...text.matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
+      expect(specifiers.length).toBeGreaterThan(0);
+      // No other way in: no dynamic import, no re-export, no require.
+      expect(text).not.toMatch(/\bimport\s*\(|^export[^\n]*\bfrom\b|\brequire\s*\(/m);
+      for (const s of specifiers) expect(s === "@chanmeng666/archlang" || s!.startsWith("node:"), s).toBe(true);
+    });
+  }
+});

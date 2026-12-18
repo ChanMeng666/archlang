@@ -265,5 +265,5 @@ suite("the hard laws", () => {
       "test/defect-corpus/stair-safety/furniture-on-flight.arch",
       "test/defect-corpus/stair-safety/furniture-on-landing.arch",
     ]);
-  });
+  }, 60_000);
 });

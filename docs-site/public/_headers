@@ -97,6 +97,10 @@
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 
+/repair-a-room.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
 /whats-new.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
@@ -189,11 +193,19 @@
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 
+/words.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
 /examples/*.arch
   Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex
 
 /gallery/*.arch
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
+
+/recipes/*.arch
   Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex
 

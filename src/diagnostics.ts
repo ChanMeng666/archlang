@@ -321,9 +321,17 @@ export function clearLineTableCache(): void {
 /**
  * Convert a byte offset into a 1-based `{line, col}`. Offsets are clamped. `line` is one
  * more than the `\n`s before the offset; `col` one more than the bytes since the last of
- * them. O(log lines) per call after the source's first (see {@link lineStartsOf}).
+ * them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
+ * mark the source opens with is no column (an editor shows none; the lexer skips it, `BOM` in
+ * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.
  */
 export function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
+  const at = lineColIn(source, offset);
+  if (at.line === 1 && at.col > 1 && source.charCodeAt(0) === 0xfeff) return { line: 1, col: at.col - 1 };
+  return at;
+}
+
+function lineColIn(source: string, offset: number): { line: number; col: number } {
   const clamped = Math.max(0, Math.min(offset, source.length));
   if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no bytes)
   const o = Math.ceil(clamped); // a fractional offset counts the bytes below it
@@ -354,7 +362,8 @@ const isMarker = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT" || 
  * The budget and cap codes: each says why work STOPPED, so the cap never drops one (a flood of
  * `E_UNKNOWN_REF` must not hide the `E_STEP_LIMIT` that ended it). Every catalogue code naming a
  * LIMIT or BUDGET, bar the marker itself (pinned in test/diagnostics-volume.test.ts). Each is
- * raised once per budget or loop and charged to the step meter, so keeping them all stays bounded.
+ * raised once per budget, loop or storey and charged to the step meter or bounded by the storeys, so
+ * keeping them all stays bounded.
  */
 export const LIMIT_CODES: ReadonlySet<string> = new Set([
   "E_DRAWING_LIMIT",
@@ -365,6 +374,7 @@ export const LIMIT_CODES: ReadonlySet<string> = new Set([
   "E_RATE_LIMITED",
   "E_STEP_LIMIT",
   "E_WHILE_LIMIT",
+  "W_LABEL_LIMIT",
 ]);
 
 /** A diagnostic the cap always keeps (see {@link LIMIT_CODES}). */
@@ -429,7 +439,8 @@ export function capDiagnostics(list: Diagnostic[], sourceLength: number, dropped
 function lineStart(source: string, offset: number): number {
   let k = Math.max(0, Math.min(offset, source.length));
   while (k > 0 && source[k - 1] !== "\n") k--;
-  return k;
+  // The excerpt of line 1 leaves out a leading byte-order mark, as `offsetToLineCol`'s `col` does.
+  return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
 }
 
 /** Byte offset just past the end of the line containing `offset` (excludes `\n`). */

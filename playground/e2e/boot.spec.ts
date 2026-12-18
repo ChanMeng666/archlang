@@ -167,12 +167,29 @@ test.describe("boot", { tag: "@prod" }, () => {
     // FIT: the whole sheet, as ever.
     await page.locator('button[data-pz="fit"]').click();
     await expect.poll(sheetOverStage).toBeLessThan(0.95);
-    // Another plan on paper, opened from the gallery: the whole sheet first, then its drawing once
-    // the worker has measured it.
+  });
+
+  // The same contract for a plan opened in the app, which holds whatever the default is (card
+  // RM9.232 made it a plan with no `paper`, so the case above skips): a plan on paper picked from
+  // the gallery shows its whole sheet first, then its drawing once the worker has measured it; FIT
+  // shows the whole sheet; a plan with no `paper` fits whole.
+  test("a plan on paper picked from the gallery opens framed on its drawing, and FIT shows the whole sheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const sheetOverStage = () =>
+      page.evaluate(() => {
+        const s = document.querySelector(".pz-stage svg")!.getBoundingClientRect();
+        const v = document.querySelector(".pz-viewport")!.getBoundingClientRect();
+        return Math.max(s.width / v.width, s.height / v.height);
+      });
+    await page.goto("/");
+    await waitForPlan(page);
     await pickPlan(page, "Courtyard Home");
     await waitForPlan(page);
     await expect.poll(sheetOverStage, { timeout: 10_000 }).toBeGreaterThan(1.05);
-    // A plan with no `paper` fits whole.
+    await page.locator('button[data-pz="fit"]').click();
+    await expect.poll(sheetOverStage).toBeLessThan(0.95);
     await pickPlan(page, "Two-bed flat");
     await waitForPlan(page);
     await expect.poll(sheetOverStage).toBeLessThan(0.95);

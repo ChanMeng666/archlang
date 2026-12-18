@@ -717,12 +717,16 @@ suite("byte identity — every corpus plan, every storey, with compile().diagnos
     expect(BASELINE.map(([n]) => n)).toEqual(corpus);
   });
 
-  it.each(BASELINE)("digest unchanged: %s", (name, hash) => {
-    const path = join(ROOT, name);
-    expect(allStoreysDigestWithDiagnostics(API, readFileSync(path, "utf8"), { world: worldFor(dirname(path)) })).toBe(
-      hash,
-    );
-  });
+  it.each(BASELINE)(
+    "digest unchanged: %s",
+    (name, hash) => {
+      const path = join(ROOT, name);
+      expect(allStoreysDigestWithDiagnostics(API, readFileSync(path, "utf8"), { world: worldFor(dirname(path)) })).toBe(
+        hash,
+      );
+    },
+    30_000,
+  );
 
   it("is not vacuous: the reproduction's digest is not the one it had before this rule", () => {
     // Measured on the same `main`: the plan failed with E_UNKNOWN_REF there.

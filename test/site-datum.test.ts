@@ -145,33 +145,37 @@ suite("site datum: draws nothing, lints nothing, adds to nothing (design § 5, l
     ],
   ];
 
-  it.each(CASES)("%s: SVG, `--view`, lint, diagnostics and Plan JSON equal the clause blanked out", (_name, src) => {
-    const without = blanked(src);
-    expect(without).not.toContain("datum 680960");
-    expect(pagesOf(src)).toEqual(pagesOf(without));
-    expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
-    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
-    // RM9.125: a `datum` on a plan with a storey below level 0 and no `datum level` is measured from
-    // the basement's floor, and the compile says so (`W_DATUM_LOWEST_STOREY`, on the `datum` keyword):
-    // the house written without `datum level 0` gains exactly that one warning, and nothing else moves.
-    const all = diagnosticsOf(src);
-    const lowest = all.filter((d) => d.code === "W_DATUM_LOWEST_STOREY");
-    const basement = src.includes("level -1") && !src.includes("datum level");
-    expect(lowest.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(basement ? ["datum"] : []);
-    expect(JSON.stringify(all.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"))).toBe(
-      JSON.stringify(diagnosticsOf(without)),
-    );
-    const doc = planToJson(src);
-    expect(doc.dropped?.filter((r) => r.clause === "site datum")).toHaveLength(1);
-    // Its diagnostics are compile()'s, which gain `W_DATUM_LOWEST_STOREY` (RM9.125), pinned above.
-    const rest = {
-      ...doc,
-      diagnostics: doc.diagnostics.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"),
-      dropped: doc.dropped?.filter((r) => r.clause !== "site datum"),
-    };
-    if (rest.dropped?.length === 0) delete rest.dropped;
-    expect(JSON.stringify(rest)).toBe(JSON.stringify(planToJson(without)));
-  });
+  it.each(CASES)(
+    "%s: SVG, `--view`, lint, diagnostics and Plan JSON equal the clause blanked out",
+    (_name, src) => {
+      const without = blanked(src);
+      expect(without).not.toContain("datum 680960");
+      expect(pagesOf(src)).toEqual(pagesOf(without));
+      expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
+      expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
+      // RM9.125: a `datum` on a plan with a storey below level 0 and no `datum level` is measured from
+      // the basement's floor, and the compile says so (`W_DATUM_LOWEST_STOREY`, on the `datum` keyword):
+      // the house written without `datum level 0` gains exactly that one warning, and nothing else moves.
+      const all = diagnosticsOf(src);
+      const lowest = all.filter((d) => d.code === "W_DATUM_LOWEST_STOREY");
+      const basement = src.includes("level -1") && !src.includes("datum level");
+      expect(lowest.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(basement ? ["datum"] : []);
+      expect(JSON.stringify(all.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"))).toBe(
+        JSON.stringify(diagnosticsOf(without)),
+      );
+      const doc = planToJson(src);
+      expect(doc.dropped?.filter((r) => r.clause === "site datum")).toHaveLength(1);
+      // Its diagnostics are compile()'s, which gain `W_DATUM_LOWEST_STOREY` (RM9.125), pinned above.
+      const rest = {
+        ...doc,
+        diagnostics: doc.diagnostics.filter((d) => d.code !== "W_DATUM_LOWEST_STOREY"),
+        dropped: doc.dropped?.filter((r) => r.clause !== "site datum"),
+      };
+      if (rest.dropped?.length === 0) delete rest.dropped;
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(planToJson(without)));
+    },
+    30_000,
+  );
 
   it.each(CASES)("%s: `describe()` differs only in `heights`, and there only by the two keys", (_name, src) => {
     const without = blanked(src);

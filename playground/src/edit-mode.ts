@@ -26,6 +26,9 @@ import { worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
+import { mountSourceMark } from "./source-mark.js";
+import { type MarkCtx, marks as markOn } from "./mark-live.js";
+import { spanInText } from "./mark-span.js";
 import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { renderDiagnostics } from "./diagnostics-panel.js";
@@ -36,6 +39,7 @@ import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
 import { undoable } from "./notice-core.js";
+import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 
 export interface EditCtx {
@@ -55,16 +59,21 @@ export interface EditCtx {
   sharedSrc: string | null;
   /** The page's showcase fingerprints (`#planData` `builtIns`), to know a bundled plan not loaded. */
   builtIns: Readonly<Record<string, string>> | undefined;
+  /** Where the marked statement is outlined (card RM9.64, mark-live.ts), shared with view mode's clicks. */
+  marks: MarkCtx;
 }
 
 export interface EditMode {
   /** The editor's whole document. */
   getDoc(): string;
-  /** Replace the document as its own undo step (one Ctrl+Z reverts exactly this). */
-  replaceDoc(src: string): void;
+  /**
+   * Replace the document as its own undo step (one Ctrl+Z reverts exactly this). `newPlan`: another
+   * plan (a gallery pick, a snapshot, the notice's Undo), not a transform of this one (a fix, Format).
+   */
+  replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
-  /** Move the caret to a byte offset and reveal it (click-to-source). */
+  /** Move the caret to a byte offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
   /**
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
@@ -134,7 +143,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
    *  keep the caret's line in view (the editor's visible bottom just moved). */
   function paintDrawer(source: string, diagnostics: Diagnostic[]) {
     const before = errorsEl.offsetHeight;
-    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source);
+    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, {
+      undo: restore.offer(source) !== undefined,
+    });
     // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
     // in the dialog the offer opens (contribute.ts, ruling RM-D87).
     if (lastDiagRows.length > 0)
@@ -151,6 +162,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   /** Diagnostics in panel display order — `data-i` on a row indexes into this. */
   let lastDiagRows: Diagnostic[] = [];
+  /** What "Undo my last change" puts back (restore-point.ts, card RM9.232): in memory only. */
+  const restore = restorePoint();
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
   let lastLintRows: Diagnostic[] = [];
 
@@ -168,12 +181,14 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   /** When the document last changed (the drawer waits for the typing to stop, `afterCompile`). */
   let changedAt = 0;
+  const marks = markOn(ctx.marks);
   const view: EditorView = createEditor({
     parent: document.getElementById("editor")!,
     doc: ctx.doc,
     onDocChanged: (text) => {
       changedAt = performance.now();
       ctx.onDocChanged(text);
+      marks.paint(); // the drawing is of the text before: no outline until it is of this one
     },
     onUserEdit: firsts.userEdit,
     onSetByHistory: firsts.replaced,
@@ -181,6 +196,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   });
   const currentSource = () => view.state.doc.toString();
   firsts.holds(ctx.doc);
+  // The drawing's spans are checked against the editor's own text, never the page's: a link's text
+  // may end its lines with `\r\n`, which CodeMirror holds as `\n`.
+  const mark = mountSourceMark(view, { drawing: marks.drawing, setMark: marks.set });
+  // A shape clicked from now on: its statement, centred, in the editor's positions (a CRLF link's
+  // drawing until its first render here lands), or nothing; in edit mode the editor takes the focus.
+  marks.revealWith((span) => {
+    const s = spanInText(span, ctx.marks.drawnSrc() ?? "", currentSource());
+    if (s) mark.reveal(s, document.documentElement.dataset.mode === "edit");
+  });
+  // A shape clicked in view mode, before the editor was here: its statement, in the editor's
+  // positions (mapped over line endings), or nothing when the texts differ otherwise.
+  const held = marks.held();
+  const heldSpan = held && spanInText(held.span, held.src, currentSource());
+  if (heldSpan) mark.reveal(heldSpan, false);
 
   /** Move the editor caret to a byte offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
@@ -304,20 +333,72 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       return;
     }
 
+    // "Undo my last change" (card RM9.232): the last source without errors, put back through the
+    // editor's own change path (one undo step, so Ctrl+Z brings the broken text back), which
+    // saves the draft and updates the link as any edit does.
+    if (target?.closest(".diag-undo")) {
+      e.stopPropagation();
+      const back = restore.offer(currentSource());
+      if (back === undefined) return;
+      setDoc(back);
+      // The button goes with the error: the focus goes where the text is.
+      view.focus();
+      flash(undoable("Back to your last version without errors"));
+      return;
+    }
+
     const row = target?.closest<HTMLElement>(".diagrow");
     if (!row) return;
-    row.classList.toggle("open");
+    // The row's Details: its summary opens and closes it by itself; a click elsewhere on the row
+    // outside it (the message) opens or closes it too (`.open` follows, the `toggle` listener below).
+    if (target?.closest(".diag-more > summary")) return;
+    const more = row.querySelector<HTMLDetailsElement>(".diag-more");
+    if (more && !target?.closest(".diag-more")) more.open = !more.open;
     const off = row.dataset.offset;
     // On a phone the Checks view hides the editor: the line:col is the one place that
     // means "take me there", so it switches to Code; the rest of the row only expands.
     if (isNarrow() && target?.closest(".diag-loc")) mobileViews.show("code");
     if (off != null) jumpToOffset(Number(off));
   });
+  // A row is `.open` while its Details is (`toggle` does not bubble: caught on the way down).
+  errorsEl.addEventListener(
+    "toggle",
+    (e) => {
+      const more = e.target as Element;
+      if (more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))
+        more.closest(".diagrow")?.classList.toggle("open", more.open);
+    },
+    true,
+  );
+
+  /** Change the document to `src` by its one changed range, as its own undo step (`EditMode.setDoc`). */
+  function setDoc(src: string) {
+    // Only the characters that differ change, so the caret, the scroll and the folds keep
+    // their places: a knob rewrites one number.
+    const old = view.state.doc.toString();
+    if (old === src) return;
+    let from = 0;
+    while (from < old.length && from < src.length && old[from] === src[from]) from++;
+    let tail = 0;
+    while (
+      tail < old.length - from &&
+      tail < src.length - from &&
+      old[old.length - 1 - tail] === src[src.length - 1 - tail]
+    )
+      tail++;
+    view.dispatch({
+      changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
+      annotations: isolateHistory.of("full"),
+      effects: setFromOutside.of(null),
+    });
+    firsts.replaced(src);
+  }
 
   return {
     lintUrl: LINT_URL,
     getDoc: currentSource,
-    replaceDoc(src) {
+    replaceDoc(src, newPlan = false) {
+      if (newPlan) restore.planReplaced();
       // Its own undo step: one Ctrl+Z reverts exactly this replacement (Format, Repair,
       // Finish, an applied fix), never merged with the typing just before or after it.
       view.dispatch({
@@ -328,27 +409,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       followPlan(src);
       firsts.replaced(src);
     },
-    setDoc(src) {
-      // Only the characters that differ change, so the caret, the scroll and the folds keep
-      // their places: a knob rewrites one number.
-      const old = view.state.doc.toString();
-      if (old === src) return;
-      let from = 0;
-      while (from < old.length && from < src.length && old[from] === src[from]) from++;
-      let tail = 0;
-      while (
-        tail < old.length - from &&
-        tail < src.length - from &&
-        old[old.length - 1 - tail] === src[src.length - 1 - tail]
-      )
-        tail++;
-      view.dispatch({
-        changes: { from, to: old.length - tail, insert: src.slice(from, src.length - tail) },
-        annotations: isolateHistory.of("full"),
-        effects: setFromOutside.of(null),
-      });
-      firsts.replaced(src);
-    },
+    setDoc,
     jumpToOffset,
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
@@ -386,7 +447,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     afterCompile(source, diagnostics) {
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
-      firsts.compiled(!diagnostics.some((d) => d.severity === "error"), source, currentSource());
+      const clean = !diagnostics.some((d) => d.severity === "error");
+      firsts.compiled(clean, source, currentSource());
+      // A restore point only when the compiled text is the document (not a knob mid-drag).
+      restore.compiled(source, clean, currentSource());
       // The drawer (U1): a half-typed statement must not open it under the caret. It opens once
       // the problems have outlived DRAWER_AFTER_MS with no change to the document; it closes at
       // once, and an open drawer follows each compile at once. The gutter's squiggles, the Source
