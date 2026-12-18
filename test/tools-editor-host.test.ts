@@ -67,9 +67,10 @@ const brief = (ds: Diag[]) =>
 const as = (stage: string, ds: Diag[]) => ds.map((d) => ({ stage, ...d }));
 
 /**
- * The record agrees with an independent run of the public calls on its own source: the same
- * compile diagnostics (code, severity, span), a drawing only when that compile drew, and a
- * `clean` state only when the compile and a completed check both said nothing.
+ * The record agrees with an independent run of the public calls on its own source: the same whole
+ * compile diagnostics, the same whole lint diagnostics when the check ran, the same to-handle list
+ * (code, severity, span, level, file), a drawing only when that compile drew, and the state those
+ * facts give.
  */
 function honest(r: Rec): boolean {
   const c = compile(r.source, { noCache: true });

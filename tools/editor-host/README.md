@@ -27,7 +27,7 @@ Each file is the next revision of one document. The command prints one line per 
 |---|---|---|
 | `cannot-draw` | `compile()` returned an error, or no SVG | The last drawing, marked with the revision it came from, as a reference only. The new source stays in the editor to copy out |
 | `unchecked` | Drawn, but the check did not run: none is available, or it failed part way | The drawing; no pass |
-| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code and byte span |
+| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code, byte span, storey and file |
 | `clean` | Drawn and checked, and neither returned anything | The drawing |
 
 The state is read from each diagnostic's `severity` and from whether a step ran, never from a
@@ -86,5 +86,5 @@ the spans and the state are the same in every language.
 reference, the traps above, records with a failure cleared (each caught by an independent run of
 `compile()` and `lint()`), messages that are never read, storey levels, the name table and the
 language switch. Under vitest the package name resolves to `src/index.ts`; the one case that runs
-`host.mjs` as a process needs a build (`dist/`) and is skipped without one. Nothing here is part of the npm package, and
-the core never reads it.
+`host.mjs` as a process needs a build (`dist/`) and is skipped without one. Nothing here is part
+of the npm package, and the core never reads it.
