@@ -121,6 +121,12 @@ export function homeData<T>(): T {
 export { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets, VIEW3D_PARAM } from "../three-d.mjs";
 
 /**
+ * The /words page's words, sentences and alt texts, in its order, and the route its pictures are
+ * served under, as sync-docs.mjs reads them (`docs-site/words.mjs`).
+ */
+export { PICTURE_ROUTE, WORDS } from "../words.mjs";
+
+/**
  * The playground's static example pages, read the way sync-docs.mjs reads them: `EXAMPLE_ROWS`
  * through the parser gen-static.mjs builds those pages with, and the URL each page is served at.
  */

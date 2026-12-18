@@ -193,6 +193,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-sync-list.test.ts` — Docs-site sync gate — the two things about `docs-site/sync-docs.mjs` that no build step checks: what it deliberately leaves OUT, and what it writes that git must never hold. Imports `test/helpers/corpus.ts`.
 - `test/docs-table-pipes.test.ts` — The bare-`|`-inside-inline-code gate — the one Markdown fault that has actually taken the docs deploy down.
 - `test/docs-topics.test.ts` — The five topic pages stay linked (public-surfaces PS-D6).
+- `test/docs-words.test.ts` — The /words page (card RM9.235): about ten words a new reader meets, each with ONE picture the compiler draws of the same small house and ONE plain sentence. Imports `src/index.ts`.
 - `test/door-corner.test.ts` — `W_DOOR_NEAR_CORNER` — a door jamb leaving less wall between it and a corner than the wall is thick. Imports `src/index.ts`.
 - `test/door-enums.test.ts` — The door `hinge` / `swing` value sets have ONE source — `DOOR_ENUMS` in `src/grammar/tokens.ts` — and this file is what keeps it that way. Imports `src/clause-order.ts`, `src/grammar/tokens.ts`, `src/index.ts`.
 - `test/door-residue-hints.test.ts` — Two things a door was told that it could not use. Imports `src/index.ts`.

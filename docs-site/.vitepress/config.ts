@@ -303,6 +303,11 @@ const PAGE_META = [
     "A separate package extrudes a 3D preview from the plan's .arch file: walls, openings, floors, stairs, furniture, outdoor surfaces and fences; a replay and a GLB.",
   ],
   [
+    "/words",
+    "Floor plan words in pictures",
+    "Ten words about floor plans and ArchLang, from room and wall to compile and check, each shown on the same small house with one plain sentence.",
+  ],
+  [
     "/adr",
     "Architecture decision records",
     "Index of ArchLang's architecture decision records: the decisions behind the compiler, each with its context, the decision taken and the trade-offs accepted.",
@@ -899,6 +904,7 @@ export default defineConfig({
           {
             text: TASK_GROUPS.start,
             items: [
+              { text: "Words in pictures", link: "/words" },
               { text: "What is ArchLang?", link: "/guide" },
               { text: "Examples", link: "/examples" },
               { text: "Showcase", link: "/showcase" },
@@ -959,6 +965,7 @@ export default defineConfig({
         collapsed: true,
         items: [
           { text: "Get a plan from your AI", link: "/start" },
+          { text: "Words in pictures", link: "/words" },
           { text: "What is ArchLang?", link: "/guide" },
           { text: "Examples gallery", link: "/examples" },
           { text: "Plans written by an agent", link: "/gallery" },

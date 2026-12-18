@@ -16,8 +16,12 @@ import {
   PAGE_SURFACES,
   templatedPage,
 } from "../scripts/community-list.js";
-import { compile, describe } from "../src/index.js";
+import { compile, describe, EXPORT_FORMATS, lint } from "../src/index.js";
 import { mkTmp } from "./helpers/tmp.js";
+// Imported statically, not by a computed specifier like the two below, so that the local gate's
+// import graph runs this file when words.mjs changes; its export is typed where it is used.
+// @ts-expect-error plain .mjs module without declarations
+import * as wordsModule from "../docs-site/words.mjs";
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
@@ -120,6 +124,22 @@ const HERO = {
   link: "https://playground.archlang.uk/#z=stand-in",
 };
 
+/** The /words cards sync-docs injects, from the same derivation (docs-site/words.mjs) on this core. */
+type WordCard = {
+  word: string;
+  sentence: string;
+  alt: string;
+  show: string;
+  picture: { src: string };
+  source?: string;
+  message?: string;
+  formats?: Array<{ id: string; name: string }>;
+};
+const { wordsPage } = wordsModule as unknown as {
+  wordsPage: (repo: string, core: object) => { cards: WordCard[] };
+};
+const WORDS = wordsPage(process.cwd(), { compile, describe, lint, EXPORT_FORMATS });
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -130,6 +150,7 @@ const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO
     playground: "https://playground.archlang.uk",
     exampleCount: EXAMPLE_COUNT,
     hero,
+    words: WORDS,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -210,6 +231,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(steps).toHaveLength(4);
     for (const [i, t] of steps.entries()) expect(how).toContain(`${i + 1}. **${t}.** `);
     expect(how).toContain("or PNG with one optional download");
+    // The link line under the formats, to the words in pictures.
+    expect(how).toContain("[New to these words? See them in pictures →](/words)");
     // Built with ArchLang: between How and the gallery, every community.json entry with its author,
     // the note verbatim, and the listings.
     const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
@@ -281,6 +304,27 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       expect(glbLinks, `${a.name}: a [Download GLB (N kB)] link to its GLB`).toContain(a.glb.href);
       expect(md).toMatch(/\[Open in Playground \(3D\) ↗\]\(https:\/\/playground\.archlang\.uk\/#z=[A-Za-z0-9_-]+&3d\)/);
     }
+  });
+
+  it("the /words copy carries every word as a heading, then its picture and its sentence, in order", () => {
+    const md = render("docs-site/words.md");
+    const at = WORDS.cards.map((c) => md.indexOf(`\n## ${c.word}\n`));
+    for (const [i, pos] of at.entries()) expect(pos, WORDS.cards[i]!.word).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    for (const [i, c] of WORDS.cards.entries()) {
+      const section = md.slice(at[i]!, at[i + 1] ?? md.length);
+      expect(section.split("![").length - 1, `${c.word}: one picture`).toBe(1);
+      expect(section).toContain(`![${c.alt}](${c.picture.src})`);
+      expect(section.indexOf(c.sentence), `${c.word}: the sentence after the picture`).toBeGreaterThan(
+        section.indexOf(c.picture.src),
+      );
+      if (c.message) expect(section).toContain(`> ${c.message}`);
+      for (const f of c.formats ?? []) expect(section).toContain(`- ${f.id.toUpperCase()}: ${f.name}`);
+    }
+    // The source text once, on its own card; the compile card's copy of it is a picture.
+    const source = WORDS.cards.find((c) => c.show === "source")!.source!;
+    expect(md.split(`\`\`\`arch\n${source}\n\`\`\``).length - 1).toBe(1);
+    expect(md).toContain("[Get a floor plan from your AI →](/start)");
   });
 
   it("the /examples copy carries every feature sheet, moved there from the home page", () => {
