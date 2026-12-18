@@ -3,6 +3,7 @@
   "json": "https://archlang.uk/community.json",
   "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
   "entryNote": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check.",
+  "noPicture": "No picture yet.",
   "official": [
     {
       "name": "@chanmeng666/archlang",
@@ -64,6 +65,17 @@
       "source": "https://github.com/bytesCaleb/archlang-mep",
       "licence": "MIT",
       "on": "npm",
+      "picture": {
+        "src": "https://archlang.uk/community/furnished-flat-mep.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.",
+        "made": {
+          "with": "archlang-mep 0.2.0",
+          "input": "ArchLang's furnished flat example",
+          "changes": "ArchLang's plan and the package's electrical and plumbing sheets set side by side. Titles and credit lines added."
+        }
+      },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     },
     {
@@ -76,6 +88,18 @@
       "source": "https://github.com/webwriter-app/floor-plan",
       "licence": "MIT",
       "on": "npm",
+      "picture": {
+        "src": "https://archlang.uk/community/floor-plan-editor.webp",
+        "width": 1080,
+        "height": 648,
+        "alt": "A furnished studio being edited in @webwriter/floor-plan, an independent community project by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check.",
+        "made": {
+          "with": "@webwriter/floor-plan 1.1.0 at commit 0f90561058c68c782f31e806e6c6463bdfb51387 (the dist/ build committed in its repository)",
+          "input": "its own snippets/studio.html, in editing mode, with the Bedroom selected",
+          "command": "a 1148 × 760 Chromium screenshot at 2× of the widget served from loopback",
+          "changes": "Title and credit lines added; saved as WebP."
+        }
+      },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     },
     {
@@ -88,6 +112,18 @@
       "source": "https://github.com/gerontec/archlang-section",
       "licence": "MIT",
       "on": "GitHub",
+      "picture": {
+        "src": "https://archlang.uk/community/two-storey-section.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check.",
+        "made": {
+          "with": "archlang-section at commit 348fe45dc89043fdcdd0d84ffdc62ce0ee54774e",
+          "input": "examples/two-storey.arch with two comment lines added at the end: `# @section A x=550 look east` and `# @section B y=1800 look north`",
+          "command": "python arch_section.py two-storey.arch -o out --no-png",
+          "changes": "Section A-A set beside ArchLang's ground floor plan and cropped to the drawing. The tool's last line, which prints the command with the machine's paths, is left out. Titles and credit lines added."
+        }
+      },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     },
     {
@@ -100,6 +136,18 @@
       "source": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "licence": "MIT",
       "on": "GitHub",
+      "picture": {
+        "src": "https://archlang.uk/community/two-storey-roof.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check.",
+        "made": {
+          "with": "archlang-roof 0.1.0 at commit 348fe45dc89043fdcdd0d84ffdc62ce0ee54774e of gerontec/archlang-section (roof/)",
+          "input": "examples/two-storey.arch and a config: level 2, ridge along x at y = 3500, pitch 30°, ridge beam 160 × 240, rafters 100 × 200 at 680 clear",
+          "command": "node roof/src/cli.js two-storey.arch --config two-storey.roof.json -o out/two-storey",
+          "changes": "The framing plan set beside ArchLang's first floor plan. Titles and credit lines added."
+        }
+      },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     }
   ]

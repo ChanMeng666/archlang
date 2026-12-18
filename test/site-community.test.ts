@@ -10,10 +10,17 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   applyBlock,
+  attr,
+  type Community,
+  type CommunityEntry,
   END,
   generatedNote,
   loadCommunity,
+  madeLine,
   PAGE_SURFACES,
+  type Picture,
+  pictureFile,
+  pictureUrl,
   renderBlock,
   SERVED,
   SOURCE,
@@ -104,8 +111,202 @@ describe("community.json", () => {
     expect(c.communityNote).toMatch(/compliance check/);
   });
 
-  it("keeps versions out (npm and tags carry them)", () => {
-    expect(read(SOURCE)).not.toMatch(/"version"|\b\d+\.\d+\.\d+\b/);
+  it("keeps versions out (npm and tags carry them), except in a picture's record of how it was made", () => {
+    expect(read(SOURCE)).not.toMatch(/"version"/);
+    // A picture's `made` names the version or commit it was made with (RM-D317): a fact about the
+    // picture, not the package's current version. Everywhere else, no version.
+    const withoutMade = (data: Community): string =>
+      JSON.stringify({
+        ...data,
+        community: data.community.map((e) => ({ ...e, picture: e.picture && { ...e.picture, made: null } })),
+      });
+    const VERSION = /\b\d+\.\d+\.\d+\b/;
+    expect(withoutMade(c)).not.toMatch(VERSION);
+    // Canary: a version outside `made` is still caught.
+    const planted = { ...c, community: c.community.map((e, i) => (i === 0 ? { ...e, what: `${e.what} 1.2.3` } : e)) };
+    expect(withoutMade(planted)).toMatch(VERSION);
+  });
+});
+
+/**
+ * One real picture per community entry (card RM9.241, RM-D317), registered once in community.json and
+ * shown from that record on every surface: the README, /extend's cards, the docs home's Built with
+ * tiles, `llms.txt` and the served `community.json` (the two Markdown twins: test/site-markdown.test.ts).
+ */
+describe("community pictures", () => {
+  const PUBLIC = "docs-site/public";
+  const pictured = c.community.filter((e): e is CommunityEntry & { picture: Picture } => e.picture !== null);
+  const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
+
+  it("every community entry has a picture or null; a picture is a real file with its size, credit and provenance", () => {
+    expect(pictured.length).toBeGreaterThan(0);
+    for (const e of c.community) {
+      expect(Object.hasOwn(e, "picture"), `${e.name}: picture (an object or null)`).toBe(true);
+      if (e.picture === null) continue;
+      const p = e.picture;
+      expect(p.src.startsWith("/community/"), `${e.name}: ${p.src}`).toBe(true);
+      expect(existsSync(`${PUBLIC}${p.src}`), `${e.name}: ${PUBLIC}${p.src}`).toBe(true);
+      expect(Number.isInteger(p.width) && p.width > 0, `${e.name}: width`).toBe(true);
+      expect(Number.isInteger(p.height) && p.height > 0, `${e.name}: height`).toBe(true);
+      expect(p.alt, `${e.name}: the alt names the author`).toContain(e.author);
+      expect(p.alt, `${e.name}: the alt names the entry`).toContain(e.name);
+      expect(p.alt, `${e.name}: the alt says it is not reviewed`).toContain("not reviewed by ArchLang's maintainers");
+      for (const k of ["with", "input", "changes"] as const)
+        expect(p.made[k].trim(), `${e.name}: made.${k}`).not.toBe("");
+      if (p.made.command !== undefined) expect(p.made.command.trim(), `${e.name}: made.command`).not.toBe("");
+    }
+    expect(c.noPicture.trim()).not.toBe("");
+  });
+
+  /**
+   * A machine path in `bytes` (a picture file read as latin1): a drive-letter path (`X:\` after a
+   * non-letter, then a path character), `/Users/`, `claude-scratch` or a `created by:` stamp.
+   * Compressed image data can hold a letter, `:` and `\` by chance, so a drive letter counts only when
+   * a path character follows; for a WebP that is not all, see {@link webpChunks}.
+   */
+  const machinePaths = (bytes: string): string[] => {
+    const found: string[] = [];
+    const lower = bytes.toLowerCase();
+    for (const needle of ["/users/", "claude-scratch", "created by:"]) if (lower.includes(needle)) found.push(needle);
+    const letter = (ch: string | undefined) => ch !== undefined && /[A-Za-z]/.test(ch);
+    for (let at = bytes.indexOf(":\\"); at >= 0; at = bytes.indexOf(":\\", at + 1)) {
+      if (letter(bytes[at - 1]) && !letter(bytes[at - 2]) && /[\w .-]/.test(bytes[at + 2] ?? ""))
+        found.push(bytes.slice(at - 1, at + 12));
+    }
+    return found;
+  };
+  /** A WebP's RIFF chunk ids, in order: metadata (`EXIF`, `XMP `) would be the place a path hides. */
+  const webpChunks = (buf: Buffer): string[] => {
+    expect(buf.toString("latin1", 0, 4)).toBe("RIFF");
+    expect(buf.toString("latin1", 8, 12)).toBe("WEBP");
+    const ids: string[] = [];
+    for (let at = 12; at + 8 <= buf.length; ) {
+      const size = buf.readUInt32LE(at + 4);
+      ids.push(buf.toString("latin1", at, at + 4));
+      at += 8 + size + (size % 2);
+    }
+    return ids;
+  };
+  const pictureFiles = readdirSync(`${PUBLIC}/community`).map((f) => `${PUBLIC}/community/${f}`);
+
+  it("no picture file carries a machine path", () => {
+    expect(pictureFiles.length).toBeGreaterThanOrEqual(pictured.length);
+    for (const f of pictureFiles) {
+      const buf = readFileSync(f);
+      if (f.endsWith(".svg")) {
+        const text = buf.toString("utf8");
+        expect(/[A-Za-z]:\\/.test(text), `${f}: a drive-letter path`).toBe(false);
+        expect(machinePaths(text), f).toEqual([]);
+      } else {
+        expect(f.endsWith(".webp"), `${f}: an SVG or a WebP`).toBe(true);
+        // Image data and nothing else: no metadata chunk.
+        for (const id of webpChunks(buf))
+          expect(["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF"], `${f}: ${id}`).toContain(id);
+        expect(machinePaths(buf.toString("latin1")), f).toEqual([]);
+      }
+    }
+    // Canaries: a planted path or stamp is caught, in text and in image bytes.
+    for (const planted of [
+      "C:\\Users\\x\\out.svg",
+      "D:\\work",
+      "/Users/someone/",
+      "D:\\.claude-scratch",
+      "created by: x",
+    ])
+      expect(machinePaths(`<svg>${planted}</svg>`), planted).not.toEqual([]);
+    const webp = pictureFiles.find((f) => f.endsWith(".webp"));
+    if (webp) expect(machinePaths(`${readFileSync(webp).toString("latin1")}E:\\scratch\\a.png`)).not.toEqual([]);
+  });
+
+  it("each picture is at most 250,000 bytes as committed", () => {
+    for (const f of pictureFiles) {
+      const buf = readFileSync(f);
+      // An SVG is committed with LF line ends (.gitattributes), whatever this checkout wrote.
+      const size = f.endsWith(".svg") ? Buffer.byteLength(buf.toString("utf8").replace(/\r\n/g, "\n")) : buf.length;
+      expect(size, f).toBeLessThanOrEqual(250_000);
+    }
+  });
+
+  it("the README shows each picture once, with the registered alt, linked and captioned name by author", () => {
+    const readme = read("README.md");
+    for (const e of pictured) {
+      const p = e.picture;
+      expect(occurrences(readme, `src="${pictureFile(p)}"`), e.name).toBe(1);
+      expect(
+        occurrences(
+          readme,
+          `<a href="${pictureUrl(c, p)}"><img src="${pictureFile(p)}" width="100%" alt="${attr(p.alt)}" /></a><br><sub>${attr(e.name)} by ${attr(e.author)}</sub>`,
+        ),
+        e.name,
+      ).toBe(1);
+    }
+    // Two to a row: a 2 × 2 grid for four entries.
+    const grid = readme.slice(
+      readme.indexOf("<table>", readme.indexOf(START)),
+      readme.indexOf("</table>", readme.indexOf(START)),
+    );
+    expect(occurrences(grid, "<tr>")).toBe(Math.ceil(c.community.length / 2));
+  });
+
+  it("llms.txt's block and the served community.json carry each picture once, absolute, with its alt and provenance", () => {
+    const llms = read("llms.txt");
+    const block = llms.slice(llms.indexOf(START), llms.indexOf(END));
+    const served = JSON.parse(read(SERVED)) as Community;
+    for (const e of pictured) {
+      const p = e.picture;
+      const url = pictureUrl(c, p);
+      expect(url.startsWith("https://archlang.uk/community/"), url).toBe(true);
+      expect(occurrences(block, `![${p.alt}](${url})`), e.name).toBe(1);
+      expect(occurrences(block, `(${url})`), e.name).toBe(1);
+      expect(block).toContain(madeLine(p));
+      const s = served.community.find((x) => x.name === e.name)!;
+      expect(s.picture).toEqual({ ...p, src: url });
+    }
+  });
+
+  it("the /extend cards and the home tiles show each entry's own picture from community.json, retyping none", () => {
+    for (const file of [
+      "docs-site/.vitepress/theme/components/PackageCards.vue",
+      "docs-site/.vitepress/theme/components/BuiltWith.vue",
+    ]) {
+      const vue = read(file);
+      expect(vue, file).toContain('v-for="e in community"');
+      for (const bind of [
+        ':src="e.picture.src"',
+        ':alt="e.picture.alt"',
+        ':width="e.picture.width"',
+        ':height="e.picture.height"',
+      ])
+        expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(1);
+      expect(vue, file).toContain('loading="lazy"');
+      // An entry without a picture says so in words.
+      expect(vue, file).toMatch(/<p v-else class="[^"]*">\{\{ noPicture \}\}<\/p>/);
+      for (const e of pictured) {
+        expect(vue, `${file}: ${e.picture.src} typed in`).not.toContain(e.picture.src);
+        expect(vue, `${file}: ${e.name}'s alt typed in`).not.toContain(e.picture.alt);
+      }
+    }
+    // /extend's card links its picture to the full-size file; the page itself types no picture.
+    expect(read("docs-site/.vitepress/theme/components/PackageCards.vue")).toContain(':href="e.picture.src"');
+    expect(read("docs-site/extend.md")).not.toContain("/community/");
+  });
+
+  it("a planted entry with no picture says so on every generated surface", () => {
+    const planted: Community = {
+      ...c,
+      community: c.community.map((e, i) => (i === 1 ? { ...e, picture: null } : e)),
+    };
+    const gone = c.community[1]!;
+    const readme = renderBlock(planted, "readme");
+    expect(readme).toContain(
+      `<td width="50%" align="center" valign="top">${attr(c.noPicture)}<br><sub>${attr(gone.name)} by ${attr(gone.author)}</sub></td>`,
+    );
+    expect(readme).not.toContain(`alt="${attr(gone.picture!.alt)}"`);
+    const llms = renderBlock(planted, "llms").split("\n");
+    expect(llms[llms.findIndex((l) => l.includes(`[${gone.name}](`)) + 1]).toBe(`  - Picture: ${c.noPicture}`);
+    const served = JSON.parse(servedJson(JSON.stringify(planted))) as Community;
+    expect(served.community[1]!.picture).toBeNull();
+    expect(served.community[0]!.picture?.src).toBe(pictureUrl(c, c.community[0]!.picture!));
   });
 });
 
@@ -210,7 +411,7 @@ describe("the /extend page", () => {
 
   it("shows the community cards first, then ArchLang's own, the full list, and the code last", () => {
     const at = [
-      '<PackageCards list="community">',
+      '<PackageCards list="community" />',
       "## ArchLang packages",
       '<PackageCards list="official" />',
       START,
@@ -244,19 +445,18 @@ describe("the /extend page", () => {
     ).toEqual([]);
   });
 
-  it("puts the one picture on the first community card, whose name and author it credits", () => {
-    const slot = page.slice(page.indexOf('<PackageCards list="community">'), page.indexOf("</PackageCards>"));
-    const alt = /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(slot)?.[1];
-    expect(alt).toContain(c.community[0]!.name);
-    expect(alt).toContain(c.community[0]!.author);
-    expect(cardsVue).toMatch(/v-if="i === 0 && \$slots\.default"[^>]*><slot \/>/);
+  it("gives every community card its own picture from community.json, no special slot", () => {
+    // The page hands the cards nothing: each card reads its entry's picture (test "community pictures").
+    expect(page).not.toContain("</PackageCards>");
+    expect(cardsVue).not.toContain("<slot");
+    expect(cardsVue).toMatch(/<a v-if="e\.picture" class="package-cards__picture" :href="e\.picture\.src"/);
   });
 
   it("reads community.json on every card, with each entry's own marking, and retypes none of it", () => {
     expect(cardsVue).toMatch(
-      /import \{ community, entryNote, official \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
+      /import \{ community, entryNote, noPicture, official \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
     );
-    expect(cardsVue).toContain('v-for="(e, i) in community"');
+    expect(cardsVue).toContain('v-for="e in community"');
     expect(cardsVue).toContain('v-for="e in official"');
     for (const field of [
       "{{ entryNote }}",
@@ -269,9 +469,11 @@ describe("the /extend page", () => {
       expect(cardsVue, field).toContain(field);
     const values = [
       ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source, e.use]),
+      ...c.community.flatMap((e) => (e.picture ? [e.picture.src, e.picture.alt, e.picture.made.with] : [])),
       ...c.official.flatMap((e) => [e.name, e.page, e.source]),
       c.entryNote,
       c.communityNote,
+      c.noPicture,
     ];
     for (const vue of [cardsVue, cardVue]) expect(values.filter((v) => vue.includes(v))).toEqual([]);
     // The home band shares the tile rather than copying it.
@@ -282,21 +484,19 @@ describe("the /extend page", () => {
 /**
  * The docs home's "Built with ArchLang" band (card RM9.229, RM-D315) shows community.json's entries
  * and note, and the listings a reader can open, without retyping any of them: a name, an author or a
- * URL typed into the component would drift from the list every other surface reads. The one
- * exception is the composed picture's alt, the credit sentence every surface carries word for word
- * (test/site-markdown.test.ts).
+ * URL typed into the component would drift from the list every other surface reads. Since card
+ * RM9.241 that holds for the pictures too: each tile's picture and its alt are community.json's.
  */
 describe("the docs home's Built with band", () => {
   const FILE = "docs-site/.vitepress/theme/components/BuiltWith.vue";
   const vue = read(FILE);
   const identity = JSON.parse(read("site-shared/identity.json")) as { softwareSameAs: string[] };
-  /** The component without its one credited picture. */
-  const withoutPicture = (src: string) => src.replace(/<img src="\/community\/furnished-flat-mep\.svg"[^>]*>/, "");
-  /** Every name, author and URL the component would be retyping, found in `src` outside the picture. */
+  /** Every name, author, URL, picture or alt the component would be retyping, found in `src`. */
   const retyped = (src: string): string[] => {
-    const rest = withoutPicture(src);
     const values = [
       ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source]),
+      ...c.community.flatMap((e) => (e.picture ? [e.picture.src, e.picture.alt] : [])),
+      c.noPicture,
       ...c.official.flatMap((e) => [e.name, e.page, e.source]),
       c.criteria,
       c.json,
@@ -304,12 +504,12 @@ describe("the docs home's Built with band", () => {
       ...identity.softwareSameAs,
       doors.doors.chatgpt.url,
     ];
-    return [...new Set(values)].filter((v) => rest.includes(v));
+    return [...new Set(values)].filter((v) => src.includes(v));
   };
 
   it("reads community.json, identity.json and the doors, and shows the note", () => {
     expect(vue).toMatch(
-      /import \{ community, communityNote, criteria \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
+      /import \{ community, communityNote, criteria, noPicture \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
     );
     expect(vue).toMatch(/import \{ softwareSameAs \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/identity\.json";/);
     expect(vue).toMatch(/import \{ doors \} from "\.\.\/doors";/);
@@ -318,14 +518,16 @@ describe("the docs home's Built with band", () => {
     expect(vue).toContain(':href="criteria"');
   });
 
-  it("retypes no package name, author or URL outside its one credited picture", () => {
-    expect(withoutPicture(vue)).not.toBe(vue);
+  it("retypes no package name, author, URL, picture or alt", () => {
     expect(retyped(vue)).toEqual([]);
-    // Canaries: a retyped entry, author or listing URL is caught.
+    // Canaries: a retyped entry, author, listing URL, picture or alt is caught.
     const tail = vue.indexOf("</template>");
-    for (const v of [c.community[0]!.name, c.community[0]!.author, identity.softwareSameAs[0]!, c.criteria]) {
-      expect(retyped(`${vue.slice(0, tail)}${v}${vue.slice(tail)}`), v).toEqual([v]);
-    }
+    const first = c.community.find((e) => e.picture !== null)!.picture!;
+    const planted = (v: string) => retyped(`${vue.slice(0, tail)}${v}${vue.slice(tail)}`);
+    for (const v of [c.community[0]!.name, c.community[0]!.author, identity.softwareSameAs[0]!, c.criteria, first.src])
+      expect(planted(v), v).toEqual([v]);
+    // An alt names its entry and author, so those are caught with it.
+    expect(planted(first.alt)).toContain(first.alt);
   });
 
   it("links only listings identity.json holds, and prints no counts", () => {
@@ -337,6 +539,6 @@ describe("the docs home's Built with band", () => {
         `${h} is not a softwareSameAs host`,
       ).toBe(true);
     }
-    expect(withoutPicture(vue)).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
+    expect(vue).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
   });
 });

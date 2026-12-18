@@ -93,16 +93,25 @@ Limits: plan drawings in the core; no BIM or IFC, not permit drawings; it does n
 
 Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-elevator-escalator-v1-21) across [several floors](https://archlang.uk/reference#levels-—-a-multi-storey-building-v1-21) and enter lengths in [feet and inches](https://archlang.uk/reference#imperial-input).
 
-[archlang-mep](https://archlang.uk/extend#community-packages) by bytesCaleb (MIT) draws the preliminary electrical and plumbing sheets shown here. It is an independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.
-
-<a href="https://archlang.uk/extend#community-packages"><img src="./docs-site/public/community/furnished-flat-mep.svg" width="100%" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." /></a>
-
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
 <!-- community:start -->
 ## Packages and extensions
 
 The packages and tools built on ArchLang that we know of, in one list (also [as JSON](https://archlang.uk/community.json)).
+
+What the community projects make, one picture each:
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/furnished-flat-mep.svg"><img src="./docs-site/public/community/furnished-flat-mep.svg" width="100%" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." /></a><br><sub>archlang-mep by bytesCaleb</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/floor-plan-editor.webp"><img src="./docs-site/public/community/floor-plan-editor.webp" width="100%" alt="A furnished studio being edited in @webwriter/floor-plan, an independent community project by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check." /></a><br><sub>@webwriter/floor-plan by webwriter-app</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-section.svg"><img src="./docs-site/public/community/two-storey-section.svg" width="100%" alt="The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check." /></a><br><sub>archlang-section by gerontec</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec</sub></td>
+</tr>
+</table>
 
 **Official**, maintained in this repository:
 

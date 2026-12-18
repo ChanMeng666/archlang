@@ -4,12 +4,12 @@
 // count. `list="community"`: one card per community entry, each with its author, its licence in plain
 // words ("Free to use": every listed project is under an open-source licence, which the criteria
 // require), where to get it and its source (one link when the two are the same page), community.json's
-// own marking for one entry (`entryNote`, never retyped) and its start line in a fold. The page's one real picture comes in as the default slot (Markdown in extend.md, so the
-// credit sentence stays where test/site-markdown.test.ts reads it) and goes on the first entry's
-// card; test/site-community.test.ts holds that picture to the first entry's name and author.
+// own marking for one entry (`entryNote`, never retyped) and its start line in a fold. Each card shows
+// its entry's own picture (card RM9.241): community.json's `picture`, registered once there with its
+// alt and how it was made, linked to the full-size file; an entry with none says `noPicture` in words.
 // `list="official"`: ArchLang's own packages as plain tiles. site-markdown.mjs writes both for
 // /extend.md.
-import { community, entryNote, official } from "../../../../site-shared/community.json";
+import { community, entryNote, noPicture, official } from "../../../../site-shared/community.json";
 import { textParts } from "../package-text";
 import PackageCard from "./PackageCard.vue";
 
@@ -18,13 +18,17 @@ defineProps<{ list: "community" | "official" }>();
 
 <template>
   <ul v-if="list === 'community'" class="package-cards package-cards--community">
-    <li
-      v-for="(e, i) in community"
-      :key="e.name"
-      class="package-cards__item"
-      :class="{ 'package-cards__item--pictured': i === 0 && $slots.default }"
-    >
-      <div v-if="i === 0 && $slots.default" class="package-cards__picture"><slot /></div>
+    <li v-for="e in community" :key="e.name" class="package-cards__item package-cards__item--pictured">
+      <a v-if="e.picture" class="package-cards__picture" :href="e.picture.src"
+        ><img
+          :src="e.picture.src"
+          :alt="e.picture.alt"
+          :width="e.picture.width"
+          :height="e.picture.height"
+          loading="lazy"
+          decoding="async"
+      /></a>
+      <p v-else class="package-cards__picture package-cards__picture--none">{{ noPicture }}</p>
       <div class="package-cards__text">
         <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         <p class="package-cards__where">
@@ -43,6 +47,17 @@ defineProps<{ list: "community" | "official" }>();
               ><a v-else-if="p.kind === 'link'" :href="p.href" target="_blank" rel="noopener">{{ p.text }} ↗</a
               ><template v-else>{{ p.text }}</template></template
             >
+          </p>
+        </details>
+        <details v-if="e.picture" class="package-cards__start">
+          <summary>How the picture was made</summary>
+          <p>
+            Made with {{ e.picture.made.with }}. Input:
+            <template v-for="(p, j) in textParts(e.picture.made.input)" :key="j"
+              ><code v-if="p.kind === 'code'">{{ p.text }}</code
+              ><template v-else>{{ p.text }}</template></template
+            >.<template v-if="e.picture.made.command"> Command: {{ e.picture.made.command }}.</template>
+            Changes: {{ e.picture.made.changes }}
           </p>
         </details>
       </div>
@@ -73,12 +88,15 @@ defineProps<{ list: "community" | "official" }>();
   gap: 8px;
   margin: 0;
 }
-/* The pictured card takes the whole row: the picture first, its words beside it on a wide screen. */
+/* A community card takes the whole row: its picture first, its words beside it on a wide screen. */
+.package-cards--community {
+  gap: 40px;
+}
 .package-cards__item--pictured {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: 20px;
   align-items: start;
 }
 @media (max-width: 640px) {
@@ -92,24 +110,29 @@ defineProps<{ list: "community" | "official" }>();
   gap: 8px;
 }
 .package-cards__picture {
+  display: block;
+  margin: 0;
   border: 1px solid var(--hairline);
   border-radius: 3px;
   background: var(--paper-panel);
 }
-.package-cards__picture :deep(p) {
-  margin: 0;
-}
-.package-cards__picture :deep(a) {
-  display: block;
-}
-.package-cards__picture :deep(a:focus-visible) {
+.package-cards__picture:focus-visible {
   outline: 2px solid var(--redline);
   outline-offset: 2px;
 }
-.package-cards__picture :deep(img) {
+.package-cards__picture img {
   display: block;
   width: 100%;
   height: auto;
+}
+/* No picture yet: the words in the picture's place, at the pictures' proportions. */
+.package-cards__picture--none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 5 / 3;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
 }
 .package-cards__where,
 .package-cards__note {

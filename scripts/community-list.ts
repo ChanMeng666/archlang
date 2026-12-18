@@ -38,6 +38,21 @@ export interface CommunityEntry extends Entry {
   tier: "package" | "tool";
   /** Where it is published: "npm" or "GitHub". */
   on: string;
+  /** One real picture of what it produces (card RM9.241, RM-D317), or null when there is none yet. */
+  picture: Picture | null;
+}
+/**
+ * A community entry's picture, registered once here and shown on every surface from this record: the
+ * file under `docs-site/public` by its site path (`/community/…`), the size it is shown at, its alt
+ * text (which credits the author and says the maintainers have not reviewed it) and how it was made.
+ */
+export interface Picture {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  /** The tool and its pinned version or commit, the input, the command (when there is one) and what was changed afterwards. */
+  made: { with: string; input: string; command?: string; changes: string };
 }
 export interface Community {
   criteria: string;
@@ -45,9 +60,30 @@ export interface Community {
   communityNote: string;
   /** The marking each served community entry carries, worded for one entry read on its own. */
   entryNote: string;
+  /** What every surface says, in words, for an entry whose `picture` is null. */
+  noPicture: string;
   official: Entry[];
   community: CommunityEntry[];
 }
+
+/** A picture's address on the docs site, absolute: its site path resolved against the served list's URL. */
+export const pictureUrl = (c: Community, p: Picture): string => new URL(p.src, c.json).href;
+
+/** A picture's path in this repository, relative as the README writes its images. */
+export const pictureFile = (p: Picture): string => `./docs-site/public${p.src}`;
+
+/** How a picture was made, as one line of prose. */
+export const madeLine = (p: Picture): string =>
+  [
+    `Made with ${p.made.with}.`,
+    `Input: ${p.made.input}.`,
+    ...(p.made.command ? [`Command: ${p.made.command}.`] : []),
+    `Changes: ${p.made.changes}`,
+  ].join(" ");
+
+/** An HTML attribute value (a character map, not a replace chain). */
+const ATTR_ESC: Record<string, string> = { "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" };
+export const attr = (s: string): string => Array.from(s, (ch) => ATTR_ESC[ch] ?? ch).join("");
 
 export type Style = "readme" | "extend" | "llms";
 
@@ -141,7 +177,12 @@ export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(RO
  */
 export function servedJson(raw: string): string {
   const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown> & Community;
-  data.community = data.community.map((e) => ({ ...e, marking: data.entryNote }));
+  // A picture's address is absolute here, so a reader of the file alone can open it.
+  data.community = data.community.map((e) => ({
+    ...e,
+    picture: e.picture === null ? null : { ...e.picture, src: pictureUrl(data, e.picture) },
+    marking: data.entryNote,
+  }));
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
@@ -174,6 +215,32 @@ function communityTable(c: Community): string {
 const listLine = (e: Entry, by?: string): string =>
   `- [${e.name}](${e.page})${by ? ` (by ${by}, independent ${(e as CommunityEntry).tier})` : ""}: ${e.what} Start: ${COMMAND.test(e.use) ? `\`${e.use}\`` : e.use}. Licence ${e.licence}.`;
 
+/** A community entry's picture for an AI reader: the image at its absolute address, its alt and how it was made. */
+const llmsPicture = (c: Community, e: CommunityEntry): string =>
+  e.picture === null
+    ? `  - Picture: ${c.noPicture}`
+    : `  - Picture: ![${e.picture.alt}](${pictureUrl(c, e.picture)}) ${madeLine(e.picture)}`;
+
+/**
+ * The README's picture grid (card RM9.241): one cell per community entry, two to a row, each picture
+ * linked to its full-size file on the docs site and captioned "name by author"; an entry with no
+ * picture says so in words. HTML, as the README's other picture tables are, with repository paths.
+ */
+function pictureGrid(c: Community): string {
+  const cellOf = (e: CommunityEntry): string => {
+    const p = e.picture;
+    const shown =
+      p === null
+        ? `${attr(c.noPicture)}<br>`
+        : `<a href="${attr(pictureUrl(c, p))}"><img src="${attr(pictureFile(p))}" width="100%" alt="${attr(p.alt)}" /></a><br>`;
+    return `<td width="50%" align="center" valign="top">${shown}<sub>${attr(e.name)} by ${attr(e.author)}</sub></td>`;
+  };
+  const rows: string[] = [];
+  for (let i = 0; i < c.community.length; i += 2)
+    rows.push("<tr>", ...c.community.slice(i, i + 2).map(cellOf), "</tr>");
+  return ["<table>", ...rows, "</table>"].join("\n");
+}
+
 /** The block for one surface, markers included. */
 export function renderBlock(c: Community, style: Style): string {
   let body: string;
@@ -187,13 +254,17 @@ export function renderBlock(c: Community, style: Style): string {
       ...c.official.map((e) => listLine(e)),
       "",
       `Community: ${c.communityNote}`,
-      ...c.community.map((e) => listLine(e, e.author)),
+      ...c.community.flatMap((e) => [listLine(e, e.author), llmsPicture(c, e)]),
     ].join("\n");
   } else if (style === "readme") {
     body = [
       "## Packages and extensions",
       "",
       `The packages and tools built on ArchLang that we know of, in one list (also [as JSON](${c.json})).`,
+      "",
+      "What the community projects make, one picture each:",
+      "",
+      pictureGrid(c),
       "",
       "**Official**, maintained in this repository:",
       "",
