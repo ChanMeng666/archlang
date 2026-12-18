@@ -19,7 +19,7 @@ import { mountSnapshots } from "./snapshots.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
-import { levelFileName } from "./levels.js";
+import { levelFileName, withLinkLevel } from "./levels.js";
 import { paperSizeMm, saveBlob, svgToCanvas } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
@@ -68,6 +68,8 @@ interface ActionsCtx {
    * must be NAMED for it too, with the CLI's own `<stem>.L<n>.<ext>` scheme.
    */
   getLevel: () => number | null;
+  /** The full link follows the visible view. All in 3D has no storey, even with a Plan page. */
+  getLinkLevel: () => number | null | undefined;
   /** Surface an export failure in the status/errors UI. */
   onExportError: (format: string, err: unknown) => void;
   /** Say on the stage that something is under way (`null`: it is over, the status goes back). */
@@ -217,6 +219,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // Embed — build an <iframe> snippet pointing at the chrome-less embed page.
   els.embedBtn?.addEventListener("click", () => void showEmbed());
 
+  const fullLink = () => shareableHref(withLinkLevel(location.href, ctx.getLinkLevel()));
+
   // Copy permalink (B5) — the hash carries the source; copy the full URL. A shared link carries
   // the plan and never the edit-mode flag, so whoever opens it sees the drawing first; copied from
   // the 3D preview it keeps `&3d` (card X5), so it opens on the 3D preview.
@@ -224,7 +228,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     closeMenu(els.shareMenu);
     await updateHash(getSource(), isEditing, is3d); // ensure the URL reflects the latest edit
     try {
-      await navigator.clipboard.writeText(shareableHref());
+      await navigator.clipboard.writeText(fullLink());
       flash("Link copied");
       countEvent({ e: "share", fmt: "full" });
     } catch {
@@ -240,12 +244,12 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   els.copyShortLinkBtn?.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
     await updateHash(getSource(), isEditing, is3d);
-    const full = shareableHref();
+    const full = fullLink();
     // The server call can take a few seconds (share.ts's timeout): say so while it runs.
     working("Making a short link…");
     let short: string | null;
     try {
-      short = await createShortLink(set3dFlag(new URL(full).hash, false));
+      short = await createShortLink(set3dFlag(new URL(shareableHref()).hash, false));
     } finally {
       working(null);
     }

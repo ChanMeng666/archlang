@@ -4,6 +4,18 @@
 
 ### Added
 
+- A storey that writes `level … slab <mm>` gets a 3D slab that thick (card RM6.1b). The adapter
+  reads the value from the core's public `describe()` (`heights.slab`), and only for a plan whose
+  `level` blocks write a `slab`; the Scene3D carries it as `Level.slab` (µm, absent when not
+  written; `BuildOptions.slabs`). The slab is [elevation − slab, elevation], its node's
+  `thickness_mm` the author's value, and a wall or column of the storey below stops under it
+  (`stops-under-slab-above`), so its top is the core's derived clear height. A storey that writes
+  none keeps the 200 mm default; the `slab-default-200` row is left out only when every storey
+  writes its own. A slab as thick as the storey below, or thicker (the core omits that storey's clear
+  height, `slab-above-too-thick`), is laid down to that storey's floor and ledgered under the same
+  name, and what stands under it stops there; a slab that rounds to 0 µm is laid 1 µm thick, ledgered
+  `slab-rounded-up` (`Level.slab` is at least 1). A plan that writes no `slab` builds the Scene3D,
+  Mesh3D and GLB it always did.
 - The Scene3D carries two facts a section reader needs (card DS12), both read from the
   core's public resolved plan and neither read by the mesh. `meta.groundZ`: the plan's
   `site { ground <mm> }` on the levels' z: measured from the floor of its `datum level`
