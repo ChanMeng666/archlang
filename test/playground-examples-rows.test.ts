@@ -96,6 +96,7 @@ const where = (await import("../playground/scripts/example-rows.mjs")) as {
   exampleFile(repo: string, name: string): string;
   playgroundLibs(repo: string): Record<string, string>;
   isVariant(name: string): boolean;
+  readDefaultExampleRow(repo: string): Row;
 };
 
 /** The playground's World: the library modules it bundles (card SR8.2), as gen-static.mjs compiles with. */
@@ -526,24 +527,33 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
 });
 
 describe("the plan a first visit opens", () => {
-  // `EXAMPLE_ROWS[0]` is `DEFAULT_EXAMPLE`: the first thing a visitor and an agent see. It
-  // must open clean, or the front door greets them with warnings. The playground cannot be
-  // imported here (`?raw` imports), so the row is parsed exactly as the other tests do.
-  // Its own file (a showcase plan lives in examples/showcase/), compiled as gen-static.mjs and the
-  // playground compile it: against the playground's library (card SR8.2).
-  const first = readRows()[0]!;
-  const source = readFileSync(where.exampleFile(".", first.name), "utf8");
+  // `DEFAULT_EXAMPLE` is the row `DEFAULT_EXAMPLE_NAME` names (card RM9.232): the first thing a
+  // visitor and an agent see. It must open clean, or the front door greets them with warnings. The
+  // playground cannot be imported here (`?raw` imports), so the row is read by the parser the builds
+  // read it with (example-rows.mjs `readDefaultExampleRow`, which throws when the name is gone or
+  // names no row). Its own file, compiled as gen-static.mjs and the playground compile it: against
+  // the playground's library (card SR8.2).
+  const first = where.readDefaultExampleRow(".");
+  const name = first.name;
+  const source = readFileSync(where.exampleFile(".", name), "utf8");
+
+  it("is a row of the table, which examples.ts looks up by the same name", () => {
+    expect(readRows().map((r) => r.name)).toContain(name);
+    expect(readFileSync(EXAMPLES_TS, "utf8")).toContain("EXAMPLE_ROWS.find(([name]) => name === DEFAULT_EXAMPLE_NAME)");
+  });
 
   it("compiles with no diagnostics", () => {
-    expect(compile(source, { noCache: true, world: libs }).diagnostics, `${first.name} (row 0)`).toEqual([]);
+    expect(compile(source, { noCache: true, world: libs }).diagnostics, `${name} (the default)`).toEqual([]);
   });
 
   it("lints clean under the default profile", () => {
-    expect(lint(source, { world: libs }), `${first.name} (row 0)`).toEqual([]);
+    expect(lint(source, { world: libs }), `${name} (the default)`).toEqual([]);
   });
 
-  it("is a showcase plan, and `Start here` opens on First Room (card SR4c)", () => {
-    expect(where.exampleFile(".", first.name), "row 0").toMatch(/^examples[\\/]showcase[\\/]/);
+  it("is a small plan, three rooms on one storey, and `Start here` opens on First Room (card RM9.232)", () => {
+    const d = describePlan(source, { world: libs });
+    expect(d.rooms?.length, `${name}: rooms`).toBe(3);
+    expect(compile(source, { noCache: true, world: libs }).pages ?? [], `${name}: storeys`).toHaveLength(0);
     expect(readRows().find((r) => r.group === "Start here")?.name).toBe("first-room");
   });
 });

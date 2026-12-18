@@ -50,8 +50,10 @@ two starting points separate. The operator followed a known route. Do not show
 these instructions to a new visitor.
 
 1. On the home route, follow the Playground link under the two primary choices.
-   On both routes, find **Living** on Riverside House. Pick **First Room**, then
-   identify **Bedroom**, 4200 × 3600 mm and 15.1 m².
+   On both routes, find **Living / Kitchen** on Laneway House, the plan the root
+   opens. Pick **First Room**, then identify **Bedroom**, 4200 × 3600 mm and 15.1 m².
+   On 11 December the root opened Riverside House, and the **Label** timings below
+   sample its **Living**.
 2. Open **Source** or use **Make your own** and its local editing action.
    Change only the 2 in `4200x3600` to 6. On a narrow screen return to Plan.
    Require 4600 and 16.6 m² on the drawing. The outer dimension changes from
@@ -193,7 +195,7 @@ The decision records share the prefix `/adr/`. Append each of these suffixes.
 ### Playground
 
 Paths are relative to `https://playground.archlang.uk`. The root `/` opens
-Riverside House. The index `/examples/` leads to 50 static pages. Append
+Laneway House (Riverside House on 11 December). The index `/examples/` leads to 50 static pages. Append
 each slug below and `.html` to `/examples/`. Each page contained a drawing,
 a source block and an editor link. Only First Room was followed through the
 edit task from this template. Omitting `.html` on First Room returned 404.

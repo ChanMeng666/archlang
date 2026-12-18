@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { srcFromHash } from "../src/share.js";
 import {
   ARC_RADIUS_ERROR_PLAN,
   AUTOSAVE_KEY,
@@ -50,8 +51,13 @@ test.describe("editing", () => {
     const row = errors.locator(".diagrow", { has: page.locator("code", { hasText: "E_ARC_RADIUS" }) });
     await expect(row).toBeVisible();
     await expect(page.locator("#status")).toHaveClass(/err/);
-    // The remedy is visible without a click.
+    // Written for a person (card RM9.232): the message and the buttons show; the code, the place and
+    // the remedy's words wait behind the row's closed Details.
+    await expect(row.locator(".diag-msg")).toBeVisible();
+    await expect(row.locator(".diag-fix")).toBeHidden();
+    await row.locator(".diag-more > summary").click();
     await expect(row.locator(".diag-fix")).toBeVisible();
+    await expect(row.locator(".diag-more code")).toHaveText("E_ARC_RADIUS");
 
     // Apply it for real — the same edit `arch fix` would make.
     const apply = row.locator(".diag-apply");
@@ -87,11 +93,50 @@ test.describe("editing", () => {
     const row = page.locator("#errors .diagrow").first();
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-offset", /^\d+$/);
-    await row.click();
-    // The row discloses its catalogued cause/example…
+    // Its message, not the row's middle: the row now holds buttons (Undo my last change, Apply fix).
+    await row.locator(".diag-msg").click();
+    // The row discloses its Details (the code, the remedy, the catalogued cause/example)…
     await expect(row).toHaveClass(/open/);
+    await expect(row.locator(".diag-more")).toHaveAttribute("open", "");
     // …and focus lands back in the editor at the offending span.
     await expect(page.locator(".cm-content")).toBeFocused();
+  });
+
+  test("Undo my last change puts back the last plan without errors, as one undo step", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(page.locator("#status")).not.toHaveClass(/err/);
+    const broken = `${SIMPLE_PLAN.slice(0, -1)}  romo at (0,0) size 4000x3000\n}`;
+    await setEditorSource(page, broken);
+    const errors = page.locator("#errors");
+    await expect(errors.locator(".diagrow").first()).toBeVisible();
+    // The first line is the compiler's own message; the one button after it is the way back.
+    const undo = errors.locator(".diagrow").first().getByRole("button", { name: "Undo my last change" });
+    await expect(undo).toBeVisible();
+    await expect(errors.getByRole("button", { name: "Undo my last change" })).toHaveCount(1);
+    await undo.click();
+    // Through the editor's own change path: the text, the drawing, the draft and the link follow.
+    await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(SIMPLE_PLAN);
+    // The error and its button are gone. The drawer may stay: this plan has a warning of its own
+    // (its wall thickness is snapped to the grid), and a warning offers no Undo.
+    await expect(errors.locator(".diag-error")).toHaveCount(0);
+    await expect(errors.getByRole("button", { name: "Undo my last change" })).toHaveCount(0);
+    await expect(page.locator("#status")).not.toHaveClass(/err/);
+    await expect.poll(async () => srcFromHash(await page.evaluate(() => location.hash))).toBe(SIMPLE_PLAN);
+    // The button is gone: the focus is in the editor, not on the page.
+    await expect(page.locator(".cm-content")).toBeFocused();
+    // One undo step: Ctrl+Z brings the broken text back.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(broken);
+  });
+
+  test("no Undo my last change before any plan has drawn without errors", async ({ page }) => {
+    // No drawing to wait for (the plan does not compile): wait for the app instead.
+    await page.goto(`/${await shareHash(BROKEN_PLAN)}&edit`);
+    await expect(page.locator("html[data-booting]")).toHaveCount(0);
+    await expect(page.locator("#errors .diagrow").first()).toBeVisible();
+    await expect(page.locator("#errors .diag-msg").first()).toBeVisible();
+    await expect(page.locator("#errors .diag-undo")).toHaveCount(0);
   });
 
   test("the Checks tab's Lint section reports soundness separately from compile errors", async ({ page }) => {

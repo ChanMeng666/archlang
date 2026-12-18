@@ -1,14 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import {
-  DEFAULT_PLAN,
-  embedHash,
-  expectPlanNamed,
-  SIMPLE_PLAN,
-  shareHash,
-  waitForPlan,
-  watchForProblems,
-} from "./fixtures.js";
+import { embedHash, expectPlanNamed, SIMPLE_PLAN, shareHash, waitForPlan, watchForProblems } from "./fixtures.js";
 
 /**
  * The shared-plan notice, in the assembled page.
@@ -92,11 +84,12 @@ test.describe("shared-plan notice", () => {
   });
 
   // Card SR4c (finding M1): a showcase plan's source is a chunk of its own, so the page knows it by
-  // its fingerprint (`#planData` `builtIns`), not by its text. The default's own permalink (Share →
-  // Copy link, the static page's "Open in the editor") and Start here's First Room, in their files'
-  // CRLF and LF forms alike: named, and not attributed to a stranger. An edit of one is a stranger's.
+  // its fingerprint (`#planData` `builtIns`), not by its text. Riverside House's permalink (the
+  // README's and the docs home's, Share → Copy link, the static page's "Open in the editor"; the
+  // default until card RM9.232) and Start here's First Room, in their files' CRLF and LF forms
+  // alike: named, and not attributed to a stranger. An edit of one is a stranger's.
   for (const [name, label] of [
-    [DEFAULT_PLAN.name, DEFAULT_PLAN.label],
+    ["riverside-house", "Riverside House (2 levels)"],
     ["first-room", "First Room"],
   ] as const) {
     test(`a permalink to the showcase plan ${name} is named and not attributed`, async ({ context }) => {
