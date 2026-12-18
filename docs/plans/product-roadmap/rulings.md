@@ -1146,7 +1146,7 @@ RM-D289 由所有者在决策卡上选定（选项原文如下）；RM-D290 是�
 
 | 编号 | 问题 | 所有者原话与选项 | 决定 |
 |---|---|---|---|
-| <a id="rm-d308"></a>RM-D308 | RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D281 的放行范围 | 选项「放行测试侧让步」，未选上 vitest 4 弃 Node 18、再暂停 | **仍用 vitest 3、保留 Node 18。** 允许一个 setup 文件在测试之间让出事件循环、单个超过 60 s 的同步测试内部让步或拆分、`vitest.config.ts` 的 `server.fs.allow` 一行；不改断言、金样本、钉住值，不抬全局 `testTimeout`。 |
+| <a id="rm-d308"></a>RM-D308 | RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D281 的放行范围 | 选项「放行测试侧让步」，未选上 vitest 4 弃 Node 18、再暂停 | **仍用 vitest 3、保留 Node 18。** 允许一个 setup 文件在测试之间让出事件循环、单个超过 60 s 的同步测试内部让步或拆分、`vitest.config.ts` 的 `server.fs.allow` 一行；不改断言、金样本、钉住值，不抬全局 `testTimeout`。 **2026-12-18 延伸：** `test/fuzz.test.ts` 在 SLOW_ALLOWED 加一行，三个性质（finish 不动点、finish 不变差、repair 幂等）字面 300 s；不在分支上手动触发夜间，合并后第一次定时夜间为证。 |
 | <a id="rm-d309"></a>RM-D309 | RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬 | 「批准 +180 B」 | **stdio 与托管两份基线各 +180 B**（35,034 / 35,087），仅此一次。 |
 | <a id="rm-d310"></a>RM-D310 | RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、finish-furnish、repair、fix）随之移动；SVG、`describe()`、`lint()` 载荷不动 | 「是，我批准过（或现在批准）」 | **批准这几处回显摘要重钉。** |
 | <a id="rm-d311"></a>RM-D311 | 外部 PR #1657 嵌入路径约超上限 533 B，抬上限归所有者 | 选项「先让贡献者削字节」 | **暂不抬上限**；贡献者削减后按实测数再问所有者，抬上限另开 PR。 |

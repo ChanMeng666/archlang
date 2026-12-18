@@ -227,7 +227,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.173 | WoFlV 表的标题与表头没有图纸文字键 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-173) |
 | RM9.174 | 弧墙带在 WoFlV 里不是切割者 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-174) |
 | RM9.175 | WoFlV 表超出 `MODEL_RANGE_MM` 时被悄悄丢弃 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-175) |
-| RM9.176 | Dependabot 的 20 条开发与 CI 依赖告警 | `doing` | 依赖无 | RM-D262 RM-D281 RM-D282 RM-D283 RM-D308 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-176) |
+| RM9.176 | Dependabot 的 20 条开发与 CI 依赖告警 | `done` | 依赖无 | RM-D262 RM-D281 RM-D282 RM-D283 RM-D308 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-176) |
 | RM9.180 | 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-180) |
 | RM9.181 | `reroll` 的基线 `lint()` 没有自己的"画得下"检查，方案自身的分析不计步，CHANGELOG 耗时互相矛盾 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-181) |
 | RM9.182 | 300 道重叠弧墙：`compile()` 约 5.8 s 才报错 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-182) |
@@ -283,6 +283,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.236 | 首页与 README 改版的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-236) |
 | RM9.237 | 首页补全“收录与报道”一行，并把步骤段与画廊排紧 | `todo` | 依赖无 | RM-D315 | 从首次修改到下游复核 | [↗](cards.md#rm9-237) |
 | RM9.238 | 演练场首次打开时指向可拖数字的提示 | `todo` | 依赖 RM9.232 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-238) |
+| RM9.239 | mcp 部署后冒烟在渲染版本变化时读到未固定副本 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-239) |
 
 ## Closed cards (tombstones)
 

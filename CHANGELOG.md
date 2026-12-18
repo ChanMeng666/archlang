@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dev and CI tooling moves to `vitest` 3.2.7 and `vite` 6.4.6, with `minimatch` 11 overridden in `.github/publish-tools` (card RM9.176, #1761); 12 of the 20 Dependabot alerts on dev dependencies close, and the other 8 need `vitest` 4 or Node 20+. Nothing that ships changes.
 - `takeoff` and the playground's takeoff panel share one summary, and a plan that writes `status` gets a `status` column, last, in the walls table, with a demolished wall on its own row (card RM9.48); a plan with no `status` prints the same bytes as before.
 - The playground's "copy full link" on a plan with storeys carries the storey you are viewing, and the share menu says which storey or all of them the full link opens (card RM9.213); the plain address does not promise to restore it. A link to a storey the plan does not have opens the lowest storey and says once that the linked one is missing.
 - `compile({ accessible })` no longer measures room adjacency for the caption, which never reads it: a plan of 300 overlapping round rooms compiles with a caption in about 1.9 s instead of about 3.4 s (one machine), the SVG is byte for byte the same, and the embed path grows by 7 B (card RM9.195).

@@ -2686,13 +2686,15 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：绘图。观察：表的坐标越过范围时不印也不报。要做：按 `E_OUT_OF_RANGE` 的规矩报告。证明：构造输入得到诊断。
 
 <a id="rm9-176"></a>
-### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `doing`（RM-D308；#1694 关闭，#1761 重做中） · M · opus · 依赖无
+### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `done`（RM-D308） · M · opus · 依赖无
 
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
 
 **2026-12-17 一轮（RM-D281–RM-D283）：** #1694（草稿）把 vitest 2.1.9 升到 3.2.7、vite 6.4.6，`publish-tools` 的 minimatch 用 11 覆盖，并改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较以对齐 vitest 3（RM-D281）。CI 红，暂停（RM-D283）：vitest 3 让跑过 5 s 的同步测试失败（42 个，要逐个给超时，不许抬全局 `testTimeout`）；Linux 上从 `/tmp` 导入模块失败（`test/helpers/tmp.ts:49`）。另：垫片的 Error 规则缺测试，符号键、自引用 `cause` 未处理；仍开 8 条告警（#6–#9、#15、#16、#18、#20）。保留 Node 18（RM-D282）；去掉 Node 18 或上 vitest 4 归所有者。重做时按 7 天冷却重取版本，单独一趟列车。
 
 **2026-12-18 重做（#1761）：** 版本按冷却重取（vitest 3.2.7、vite 6.4.6）；逐测试超时；`/tmp` 导入由 `vitest.config.ts` 的 `server.fs.allow` 修复；vitest 3 工作进程 60 s 固定 RPC 超时由测试间让步与长测试内让步解决（RM-D308）。评审后余：夜间 `fuzz-deep` 在 FC_SCALE=10 下的超时、Dependabot 告警逐条说明、publish-tools 的 minimatch 11 冒烟、冷却日期证据。
+
+**完成：** #1761（#1694 的重做），train #1781（合入 b223a5b8d）；此前列车 #1772、#1775、#1779 因 Windows 计时与一次 Playground 3D e2e 等待被关闭。版本 vitest 3.2.7、vite 6.4.6、minimatch 覆盖 11.0.12（publish-tools 冒烟通过）。测试侧让步（RM-D308）：逐测试超时（字面量，≤120 s）；`yieldToEventLoop` 在测试之间让出（setup 文件经 `test/setup/fast-check.ts` 引入）；24 个长同步测试开头调 `settleWorkerRpc()`（`test/helpers/event-loop.ts`）；21 个 fuzz 性质改为带让步的 `fc.asyncProperty`；`SLOW_ALLOWED` 为 `test/fuzz.test.ts` 加一行，三个测试 300 s（RM-D308 延伸，所有者 2026-12-18）。**余项：** (1) 合并后第一次定时夜间是 `fuzz-deep`（FC_SCALE=10）、`full-matrix` 与 `coverage` 的证据，要读；仍为 30 s 的 fuzz 性质与未定种子的最可能红。(2) 四个测试在 Windows 上用到超时的 54–66%（sheet-annotations reissue 79.8 s/120 s、merge-train 构建 73.1 s/120 s、repair-no-worse 普查 64.6 s/120 s、finish-sheet-degrade 156 s/240 s）：在那里超时须加 `SLOW_ALLOWED` 行（所有者）。(3) 8 条 Dependabot 告警仍开，各自只能由 vitest 4 或 Node 20+ 修复（表在 #1761 正文）。(4) `taste-invisible` 的收集很重（Node 22 上约 39 s），未动。(5) `lint-messages-id-free` 把清扫的 promise 记住，首次失败会让第二个测试一并失败。
 
 <a id="rm9-177"></a>
 - RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） → done （#1683）
@@ -2890,7 +2892,7 @@ Playground 的楼层选择与分享。`main.ts` 在替换文档时主动重置�
 
 验收 L2 重开能定位 Reading room，切回 L1 后链接跟着变。另测地下层、指定层被删除、换成单层与全楼预览，缺失时退到有效页并如实显示。已有链接正确就不改协议。不自动往地址写源、不新建短链、不用全局记忆把旧楼层带给另一份图。
 
-**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。
+**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。`playground/e2e/preview3d.spec.ts:260`（“All” → `data-view="all"`）现等 15 s（#1761）：CI 的软件 GL 上 Riverside 两层合并重建在页面线程约 5.5 s；更快的 3D 重建是产品工作，不在此卡。
 
 <a id="rm9-214"></a>
 ### RM9.214 · 切层时用同一坐标看楼梯和墙（N2、N4） — `todo` · 1.5 日 · opus · 依赖 RM9.213
@@ -3043,7 +3045,7 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 
 回归：`test/finish-furnish-laws.test.ts` 钉住收缩后的反例。断言 `finish(finish(x)) == finish(x)`、不出现 did not settle、两种 reissue 都要满足；阶段在自身输出上不再改动，检查次数在上界内；另有一个非空验证：单放 r2 的餐桌会引出 W_CIRCUITOUS_PATH，与 r3 的餐桌同放则不会。fuzz 性质本身不改。
 
-**完成：** 分支 `fix/rm9-234-furnish-fixpoint`。**余项：** (1) 守卫是全有或全无：一轮里的每间都要付得起一整份 18 次检查才开这一轮，付不起就整轮不开（例如两间被拒的厨房排在一间摆上家具的房间之前），这时仍会报 did not settle。可选做法：只重判付得起的前缀（逐间各付 18 次），或由所有者修订 ADR 0025 第 6 条的上界（最坏情况是房间数的平方）。(2) 1,500 个生成图与 105 个语料文件的对照都没走到新路径，新路径只由收缩后的反例与 `test/finish-furnish-bounds.test.ts` 的两个桩测量用例覆盖。(3) ADR 0025 第 6 条与 Bounded 律那一行写的是 `1 + 17 × rooms`，代码是 18（13 + 1 + 4），另开文档修正。
+**完成：** #1773，train #1776（main f40d99cd4）。**余项：** (1) 守卫是全有或全无：一轮里的每间都要付得起一整份 18 次检查才开这一轮，付不起就整轮不开（例如两间被拒的厨房排在一间摆上家具的房间之前），这时仍会报 did not settle。可选做法：只重判付得起的前缀（逐间各付 18 次），或由所有者修订 ADR 0025 第 6 条的上界（最坏情况是房间数的平方）。(2) 1,500 个生成图与 105 个语料文件的对照都没走到新路径，新路径只由收缩后的反例与 `test/finish-furnish-bounds.test.ts` 的两个桩测量用例覆盖。(3) ADR 0025 第 6 条与 Bounded 律那一行写的是 `1 + 17 × rooms`，代码是 18（13 + 1 + 4），另开文档修正。(4) CHANGELOG 与本卡写的“付不起这一轮时 `finish` 像以前一样原样退回源”说重了：若留空的房间在最终图上仍被拒，`finish` 返回的是已摆家具的结果（桩测试 (a) 即此情形）。
 
 <a id="rm9-235"></a>
 ### RM9.235 · “看图识词”页：约十个词，一词一图一句 — `todo` · 1 日 · opus · 依赖无
@@ -3064,3 +3066,8 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 ### RM9.238 · 演练场首次打开时指向可拖数字的提示 — `todo` · 1 日 · opus · 依赖 RM9.232
 
 Playground 前端。[RM9.232](cards.md#rm9-232) 第 (1) 项没有交付的一半。现状：`gen-static` 拒绝带顶层 `let` 的默认示例，所以首次打开的图（Laneway House）没有滑块；改过文案的提示仍在第三次切换示例时才出现，且多个启动测试要求普通访问时不显示提示条。先出方案再动手，二选一或另提：(a) 允许默认示例带一个滑块，并说明预渲染页如何在不编译的前提下画出它；(b) 在预渲染 HTML 里放一行不依赖脚本的静态提示。两种都要先量启动 chunk：`compilerPath` 在 #1777 后是 343,612 / 344,000，只剩 388 字节，调高预算须所有者决定。
+
+<a id="rm9-239"></a>
+### RM9.239 · mcp 部署后冒烟在渲染版本变化时读到未固定副本 — `todo` · 0.5 日 · sonnet · 依赖无
+
+部署与冒烟脚本。观察：Deploy (Cloudflare) 运行 50295891637，main f40d99cd4：只有 “Deploy mcp (scripted Worker)” 的部署后冒烟红，`/svg/<studio.arch 载荷>` 报 “the pinned copy is not immutable: public, max-age=300, stale-while-revalidate=86400”。docs 与 playground 部署绿；随后在同一棵树上本地跑 `node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk` 4/4 通过。读法（未证实）：#1773 改了 `src/`，渲染版本随之变；冒烟先取未固定的 `/svg/`，再跟它的 content-location 到 `/v/<渲染版本>/…`；若两次请求在传播期间落在新旧两个 Worker 版本上，或未固定的回答是边缘的 stale-while-revalidate 副本，固定段就对不上，`app.ts` 302 回未固定地址（max-age=300）。任何一次渲染版本变化都会复现。做法：在 `scripts/smoke.mjs` 的 mcp 站点，取部署刚发布的渲染版本（或从 Worker 报告的版本取固定路径）再取图，或对固定路径的取用做有界次数、短间隔的重试；不削弱不可变检查。验收：渲染版本变化的部署上冒烟通过；一个测试钉住重试与顺序。
