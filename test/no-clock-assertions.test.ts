@@ -121,6 +121,8 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/finish-levels.test.ts":
     "the compile-check count over every storey of the corpus, and a generated-storeys property",
   "test/finish-sheet-degrade.test.ts": "sheet-stage candidates measured on every example and every planted refusal",
+  "test/fuzz.test.ts":
+    "three round-trip properties (finish fixpoint, finish never worse, repair idempotent) at the nightly's FC_SCALE=10, 300 s each",
   "test/huge-coordinates.test.ts":
     "one case: transit-hall scaled x1000 must be refused with E_OUT_OF_RANGE, never thrown",
   "test/keep-byte-identity.test.ts": "digest and evaluation steps of every corpus file (the weak keep law)",

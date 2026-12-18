@@ -256,8 +256,12 @@ test.describe("3D preview tab follows the editor", () => {
     await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
     await open3d(page);
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    // "All" recompiles, then rebuilds the combined building on the page's thread. On CI's software GL
+    // that took about 5.5 s for Riverside (260 lines, two storeys) in both attempts of
+    // run 50296715177 (the trace has data-view="all" landing after the default 5 s ran out). So this
+    // waits as long as the view-mode storey test's rebuilds and `waitFor3d` (15 s).
     await page.locator('#storeys button[data-level="all"]').click();
-    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all");
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all", { timeout: 15_000 });
     await openShare(page);
     await expect(page.locator("#linkLevel")).toContainText("all storeys");
     await page.evaluate(() => navigator.clipboard.writeText(""));

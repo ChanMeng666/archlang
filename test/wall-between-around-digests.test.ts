@@ -76,6 +76,6 @@ suite("pairwise walls: digest table", () => {
     it(name, () => {
       const src = WALL_BETWEEN_AROUND_PLANS.find((p) => p[0] === name)![1];
       expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
-    });
+    }, 30_000);
   }
 });

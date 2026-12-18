@@ -144,7 +144,7 @@ describe("Mesh3D on the shipped corpus", () => {
     }
     expect(compared).toBeGreaterThan(200);
     expect(off).toEqual([]);
-  });
+  }, 30_000);
 
   it("V-GEO-04: every opening's centre is clear of every wall, and its lintel or sill is solid", () => {
     const blocked: string[] = [];

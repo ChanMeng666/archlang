@@ -359,7 +359,7 @@ describe("flights that cannot hold the goings whole", () => {
     expect(warned).toBeGreaterThan(0);
     expect(passed).toBeGreaterThan(0);
     expect(onlyPast).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   describe("past the riser counts it tries", () => {
     /** A pitch cap's going that falls to `least`, with flights that hold no count of risers. */

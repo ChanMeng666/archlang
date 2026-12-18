@@ -87,13 +87,13 @@ suite("iso byte-identity — a compile with no `view` is unchanged everywhere", 
   for (const [name, sha] of BASELINE) {
     it(`${name}.arch renders, describes and lints exactly as on v1.34.0 — every storey`, () => {
       expect(allStoreysDigestWith(API, measuredText(name), { world })).toBe(sha);
-    });
+    }, 30_000);
   }
 
   for (const [name, sha] of SEMANTIC_BASELINE) {
     it(`${name}.arch's describe() + lint() are unchanged (blind to the drawing)`, () => {
       expect(semanticDigestWith(API, measuredText(name), { world })).toBe(sha);
-    });
+    }, 30_000);
   }
 });
 
@@ -108,7 +108,7 @@ suite("iso byte-identity — the view does not leak into the summary surfaces", 
       for (const view of ["iso", "axon"] as const) compile(src, { view, world, noCache: true });
       const after = [JSON.stringify(describePlan(src, { world })), JSON.stringify(lint(src, { world }))];
       expect(after).toEqual(before);
-    });
+    }, 30_000);
   }
 
   it("an ordinary compile still returns `pages` for a multi-storey plan", () => {

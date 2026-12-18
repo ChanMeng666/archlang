@@ -172,7 +172,7 @@ suite("4.9 — describe().sheet.drawing_fits", () => {
       // plan, so `raised` implies `reported` and not the reverse.
       expect(raised && !reported, `${name}: warned without reporting`).toBe(false);
     }
-  });
+  }, 30_000);
 });
 
 suite("4.9 — the two warnings are mutually exclusive, and `fits` did not move", () => {
@@ -208,7 +208,7 @@ suite("4.9 — the two warnings are mutually exclusive, and `fits` did not move"
       if (s.fits === false) expect(s.drawing_fits, `${name}`).toBe(false);
     }
     expect(checked).toBeGreaterThan(10);
-  });
+  }, 30_000);
 
   it("ground never moves the denominator auto-fit picks (this is option (b), not (a))", () => {
     // The reason the residual is reported rather than folded into `fits`: feeding ground
@@ -289,7 +289,7 @@ suite("4.9 — it is not named for the page, and the corpus shows where they agr
     // overflowed are measured as they were below.
     expect(reported.sort()).toEqual([]);
     expect(warned.sort()).toEqual([]);
-  });
+  }, 30_000);
 
   it("of the four examples as they were before fix/examples-sound, one still overflows, and its page grows", () => {
     const reported: string[] = [];

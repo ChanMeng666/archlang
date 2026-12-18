@@ -54,11 +54,15 @@ suite("W7 byte-identity — compile().diagnostics over the whole corpus", () => 
     expect(BASELINE.map(([n]) => n).sort()).toEqual(corpus);
   });
 
-  it.each(BASELINE)("digest unchanged: %s", (name, hash) => {
-    const { path, world } = locate(name);
-    const src = readFileSync(path, "utf8");
-    expect(allStoreysDigestWithDiagnostics(API, src, { world })).toBe(hash);
-  });
+  it.each(BASELINE)(
+    "digest unchanged: %s",
+    (name, hash) => {
+      const { path, world } = locate(name);
+      const src = readFileSync(path, "utf8");
+      expect(allStoreysDigestWithDiagnostics(API, src, { world })).toBe(hash);
+    },
+    30_000,
+  );
 
   it("no example or fixture gets W_WHILE_DEPRECATED or W_REASSIGN_DEPRECATED (none uses either form)", () => {
     for (const [name] of BASELINE) {

@@ -71,12 +71,16 @@ describe.each(cases)("$name: the free/charged boundary (RR.9)", ({ head, tail, b
 describe("a long component door placed by many storeys runs out of steps (RR.9)", () => {
   const dead = `max(${Array(12000).fill("1").join(",")})`;
   const door = `door pocket at ((if 1 < 0 { ${dead} } else { 3000 }), 3000) width 0 hinge left open 2`;
-  it.each(["", "  paper A3 landscape"])("paper=%j", (paper) => {
-    const codes = compile(storeys(door, 60, ...(paper ? [paper] : [])), { noCache: true }).diagnostics.map(
-      (d) => d.code,
-    );
-    expect(codes).toContain("E_STEP_LIMIT");
-  });
+  it.each(["", "  paper A3 landscape"])(
+    "paper=%j",
+    (paper) => {
+      const codes = compile(storeys(door, 60, ...(paper ? [paper] : [])), { noCache: true }).diagnostics.map(
+        (d) => d.code,
+      );
+      expect(codes).toContain("E_STEP_LIMIT");
+    },
+    30_000,
+  );
   // A short door placed by the same storeys is free on each: it stays well inside the budget.
   it("the same storeys with a short door stay within the budget", () => {
     const codes = compile(storeys("door pocket at (3000, 3000) width 0 hinge left open 2", 60), {

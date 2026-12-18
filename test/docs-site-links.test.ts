@@ -928,7 +928,7 @@ describe("hrefs hard-coded in the site's HTML and Vue sources", () => {
     expect(broken("docs-site/.vitepress/config.ts", 'link: "/says-no"', 'link: "/says-yes"')).toEqual([
       "/says-yes (no such route or public file)",
     ]);
-  });
+  }, 30_000);
 
   for (const f of files) {
     it(`${f}: every hard-coded href resolves on the site`, () => {

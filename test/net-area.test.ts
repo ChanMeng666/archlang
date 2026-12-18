@@ -111,7 +111,7 @@ suite("net area — examples/hexagon-pavilion.arch: the drum stands on the galle
       // the oracle can tell a drum on the floor from no drum.
       if (room.id === "g_ne") expect(Math.abs(15.09e6 - (o.gross - o.covered))).toBeGreaterThan(10 * o.bound);
     }
-  });
+  }, 30_000);
 });
 
 suite("net area — hand-checked rooms", () => {

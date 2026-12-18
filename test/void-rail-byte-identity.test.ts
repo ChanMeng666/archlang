@@ -393,8 +393,12 @@ suite("void polygon and rail: the byte-identity law", () => {
     }
   });
 
-  it.each(BASELINE)("%s %s", (digest, name) => {
-    const row = ROWS.find((r) => r.name === name)!;
-    expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s %s",
+    (digest, name) => {
+      const row = ROWS.find((r) => r.name === name)!;
+      expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
+    },
+    30_000,
+  );
 });

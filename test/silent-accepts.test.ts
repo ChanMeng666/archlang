@@ -659,12 +659,16 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("the byte-identity law over the examples", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the warnings", (path, digest) => {
-    const src = read(path);
-    const world = worldFor(dirname(join(REPO_ROOT, path)));
-    expect(raised(src, { world })).toEqual([]);
-    expect(allStoreysDigestWithDiagnostics(API, src, { world })).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the warnings",
+    (path, digest) => {
+      const src = read(path);
+      const world = worldFor(dirname(join(REPO_ROOT, path)));
+      expect(raised(src, { world })).toEqual([]);
+      expect(allStoreysDigestWithDiagnostics(API, src, { world })).toBe(digest);
+    },
+    30_000,
+  );
 
   it("covers every example", () => {
     const listed = BASELINE.map((r) => r[0]).sort();

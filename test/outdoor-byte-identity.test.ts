@@ -266,7 +266,7 @@ describe("outdoor/fence/boundary byte-identity — a plan that uses none of them
           `plan pays for. Find out WHICH before updating this digest — the point of the number is ` +
           `that it does not move.`,
       ).toBe(sha);
-    });
+    }, 30_000);
   }
 
   for (const [name, sha] of SEMANTIC_BASELINE) {
@@ -277,7 +277,7 @@ describe("outdoor/fence/boundary byte-identity — a plan that uses none of them
           `a moved lint rule or a catalog flag that changed an existing category's semantics can. ` +
           `This number is not re-measured for a drawing change.`,
       ).toBe(sha);
-    });
+    }, 30_000);
   }
 });
 

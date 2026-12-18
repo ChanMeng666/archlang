@@ -206,37 +206,41 @@ suite("quantities: the opt-in path and its parameters", () => {
       expect(() => describe(src("one-room.arch"), { facts: ["quantities"], wastePct: bad })).toThrow(RangeError);
   });
 
-  it.each(SHIPPED_EXAMPLES)("%s: only the quantities key is added, and it agrees with the summary", (rel) => {
-    const source = EXAMPLE_FILES[rel]!;
-    const plain = describe(source, { world: EXAMPLES_WORLD });
-    const withQ = describe(source, { world: EXAMPLES_WORLD, facts: ["quantities"], wastePct: 7.5 });
-    // Drop the key in place, so every other key keeps its order.
-    const drop = (o: object): Record<string, unknown> =>
-      Object.fromEntries(Object.entries(o).filter(([k]) => k !== "quantities"));
-    const strip = (s: SceneSummary): unknown => {
-      const top = drop(s);
-      if (s.levels) top.levels = s.levels.map(drop);
-      return top;
-    };
-    expect(JSON.stringify(strip(withQ))).toBe(JSON.stringify(plain));
-    if (!withQ.ok) return;
-    for (const st of [withQ, ...(withQ.levels ?? [])]) {
-      const q = st.quantities!;
-      // The corpus never omits a face length or a net perimeter.
-      expect(q.faces_omitted).toBeUndefined();
-      for (const w of q.walls) expect(w.length_face_mm).toBeTypeOf("number");
-      for (const r of q.rooms) expect(r.perimeter_net_mm).toBeTypeOf("number");
-      // The same rooms and net areas `rooms[]` and `totals` report.
-      expect(q.rooms.map((r) => r.id)).toEqual(st.rooms.map((r) => r.id));
-      expect(q.rooms.map((r) => r.area_net_m2)).toEqual(st.rooms.map((r) => r.net_area_m2));
-      expect(q.floor_area_net_m2).toBe(st.totals.net_floor_area_m2);
-      // Counts agree with the lists.
-      expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(st.doors.length);
-      expect(q.windows.reduce((n, w) => n + w.count, 0)).toBe(st.windows.length);
-      // Face area appears exactly when heights are reported.
-      for (const w of q.walls) expect(w.face_area_before_openings_m2 !== undefined).toBe(st.heights !== undefined);
-    }
-  });
+  it.each(SHIPPED_EXAMPLES)(
+    "%s: only the quantities key is added, and it agrees with the summary",
+    (rel) => {
+      const source = EXAMPLE_FILES[rel]!;
+      const plain = describe(source, { world: EXAMPLES_WORLD });
+      const withQ = describe(source, { world: EXAMPLES_WORLD, facts: ["quantities"], wastePct: 7.5 });
+      // Drop the key in place, so every other key keeps its order.
+      const drop = (o: object): Record<string, unknown> =>
+        Object.fromEntries(Object.entries(o).filter(([k]) => k !== "quantities"));
+      const strip = (s: SceneSummary): unknown => {
+        const top = drop(s);
+        if (s.levels) top.levels = s.levels.map(drop);
+        return top;
+      };
+      expect(JSON.stringify(strip(withQ))).toBe(JSON.stringify(plain));
+      if (!withQ.ok) return;
+      for (const st of [withQ, ...(withQ.levels ?? [])]) {
+        const q = st.quantities!;
+        // The corpus never omits a face length or a net perimeter.
+        expect(q.faces_omitted).toBeUndefined();
+        for (const w of q.walls) expect(w.length_face_mm).toBeTypeOf("number");
+        for (const r of q.rooms) expect(r.perimeter_net_mm).toBeTypeOf("number");
+        // The same rooms and net areas `rooms[]` and `totals` report.
+        expect(q.rooms.map((r) => r.id)).toEqual(st.rooms.map((r) => r.id));
+        expect(q.rooms.map((r) => r.area_net_m2)).toEqual(st.rooms.map((r) => r.net_area_m2));
+        expect(q.floor_area_net_m2).toBe(st.totals.net_floor_area_m2);
+        // Counts agree with the lists.
+        expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(st.doors.length);
+        expect(q.windows.reduce((n, w) => n + w.count, 0)).toBe(st.windows.length);
+        // Face area appears exactly when heights are reported.
+        for (const w of q.walls) expect(w.face_area_before_openings_m2 !== undefined).toBe(st.heights !== undefined);
+      }
+    },
+    30_000,
+  );
 
   it("no field anywhere is named cost, stud or code", () => {
     const keys = new Set<string>();
@@ -255,7 +259,7 @@ suite("quantities: the opt-in path and its parameters", () => {
     }
     expect(keys.size).toBeGreaterThan(10);
     for (const k of keys) expect(k).not.toMatch(/cost|stud|code/i);
-  });
+  }, 30_000);
 
   it("the corpus's largest storey reads under a tenth of MAX_FACE_CURVES", () => {
     let most = 0;

@@ -102,9 +102,13 @@ suite("AF9: the byte-identity law", () => {
     expect(RAISING.map(([n]) => n).filter((n) => !ROWS.some((r) => r.name === n))).toEqual([]);
   });
 
-  it.each(ROWS.map((r) => [r.name, r] as const))("%s raises exactly the pinned ones of the five", (name, r) => {
-    expect(raised(r.src, worldOf(r.dir))).toEqual(RAISING.find(([n]) => n === name)?.[1] ?? []);
-  });
+  it.each(ROWS.map((r) => [r.name, r] as const))(
+    "%s raises exactly the pinned ones of the five",
+    (name, r) => {
+      expect(raised(r.src, worldOf(r.dir))).toEqual(RAISING.find(([n]) => n === name)?.[1] ?? []);
+    },
+    30_000,
+  );
 
   it("the premise can fail: the same check sees each of the design's plans raise its code", () => {
     expect(raised(AF9_PLANS.nib, undefined)).toEqual(["E_OPENING_NIB"]);

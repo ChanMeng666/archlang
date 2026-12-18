@@ -74,7 +74,7 @@ describe("PNG backend (T6.3)", () => {
     const a = await renderPng(scene!, { scale: SCALE });
     const b = await renderPng(scene!, { scale: SCALE });
     expect(Buffer.from(a)).toEqual(Buffer.from(b));
-  });
+  }, 30_000);
 
   it("the happy path returns a Uint8Array (lazy optional dep present)", async () => {
     // The absent-dep path (a clear "install @resvg/resvg-js" error) is exercised

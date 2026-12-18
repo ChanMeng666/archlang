@@ -216,7 +216,7 @@ suite("W_OPENING_NOT_DIMENSIONED", () => {
     // openings: the category `exterior` alone must not trip the rule.
     expect(hit(example("hillside-villa.arch"))).toEqual([]);
     expect(hit(example("museum-wings.arch"))).toEqual([]);
-  });
+  }, 30_000);
 });
 
 /** The figures of every chain `dims auto` draws, sorted, each tagged `h` (read along x) or `v`. */

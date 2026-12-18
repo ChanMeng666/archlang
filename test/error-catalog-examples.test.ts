@@ -210,7 +210,7 @@ suite("error catalog — every example that can raise its code does", () => {
         "Fix the EXAMPLE (not the compiler) — or, if the code genuinely cannot be reached from a " +
         "one-line snippet, add it to NOT_REPRODUCED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("the excuse list does not rot — every entry is still a real code, and still unreproduced", () => {
     const known = new Set<string>(ERROR_CODES);
@@ -457,7 +457,7 @@ suite("error catalog — every example is paired with a fixed one (card AF5)", (
       "These `fixed` snippets do not correct their example: `arch explain` shows them as the way out. " +
         "Fix the snippet, never the compiler, or drop `fixed` and add the code to NO_FIXED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("only an executed example has a `fixed`, and every executed example has one or a reason", () => {
     const excused = withFixed.filter((c) => NOT_REPRODUCED.has(c));

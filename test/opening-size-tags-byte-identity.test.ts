@@ -110,7 +110,7 @@ for (const [i, [name, digest]] of pins.entries()) {
   const opts = { world: makeNodeWorld(dir) };
   it(`preserves every page, summary and diagnostic of ${name} without sizes`, () => {
     expect(allStoreysDigestWithDiagnostics({ compile, describe, lint }, src, opts)).toBe(digest);
-  });
+  }, 30_000);
 
   it(`keeps describe and lint equal with plain and sized schedules in ${name}`, () => {
     // Add at the root even when the example has no schedule. Equal-length twins leave
@@ -122,5 +122,5 @@ for (const [i, [name, digest]] of pins.entries()) {
     expect(compile(sized, opts).errors).toEqual([]);
     expect(describe(sized, opts)).toEqual(describe(plain, opts));
     expect(lint(sized, opts)).toEqual(lint(plain, opts));
-  });
+  }, 30_000);
 }

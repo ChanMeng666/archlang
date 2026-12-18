@@ -16,6 +16,7 @@ import { ruleRefOf } from "../src/lint/rule-ref.js";
 import type { LintContext } from "../src/lint/context.js";
 import { pasteFailureWhy } from "../src/lint/rules/per-room.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const CODE = "W_HOB_NO_LANDING";
 const ROOT = join(__dirname, "..");
@@ -166,7 +167,8 @@ suite("W_HOB_NO_LANDING", () => {
   const ALL = ["default", ...LINT_PROFILE_NAMES];
   const KITCHENS_SHORT_OF_A_LANDING: Readonly<Record<string, readonly string[]>> = {};
 
-  it("is silent over every plan under examples/ under every profile", () => {
+  it("is silent over every plan under examples/ under every profile", async () => {
+    await settleWorkerRpc();
     const files = Object.entries(EXAMPLE_FILES);
     expect(files.length).toBeGreaterThan(40);
     const got: Record<string, string[]> = {};

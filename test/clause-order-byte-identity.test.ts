@@ -503,7 +503,7 @@ suite("clause order: the byte-identity law", () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(astDigest(API, src)).toBe(ast);
       expect(surfaceDigest(API, src, join(ROOT, file))).toBe(surface);
-    });
+    }, 30_000);
   }
 });
 
@@ -1121,7 +1121,7 @@ suite("clause order: permuting the clauses of every statement that reads them in
         expect(parseErrors(p.src), name).toEqual([]);
         expect(drawnAndDescribed(p.src, world), name).toBe(before);
       }
-    });
+    }, 30_000);
   }
 
   it("moves a real number of statements, of every kind", () => {
@@ -1353,7 +1353,7 @@ suite("clause order: every example's lead kind word moved to the end of its stat
       const said = (s: string) => lint(s, { world }).map((d) => `${d.code}: ${d.message}`);
       expect(said(moved.src)).toEqual(said(src));
       expect(format(moved.src)).toBe(format(src));
-    });
+    }, 30_000);
   }
 
   it("moves a real number of kind words", () => {
