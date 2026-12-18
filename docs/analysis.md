@@ -1218,10 +1218,22 @@ caps has no `perimeter_net_mm`. Both are charged to the storey's net-area total 
 `perimeter_net_mm` and the storey reports `faces_omitted: "plan-budget"`, so the walls never take
 a room's share. No shipped plan comes near either.
 
-`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure with columns
+`archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure. Its first six columns are
 `level,section,item,width_mm,field,value`. A multi-storey
 plan is taken off storey by storey (`level` set, the top-level repeat left out). `--json`
 reports the same room fields in `quantities.rooms[]` and in each `levels[].quantities.rooms[]`.
+If any wall on any storey declares `status`, the CLI and the Playground's Takeoff tab split
+each wall category on each storey into **existing, demolish, new**, in that order in Markdown
+and JSON. Empty groups are skipped. Unmarked walls count as `existing`. The wall table and
+CSV append `status` as the last column. CSV leaves it blank for other sections. Without any
+status declaration, CSV keeps its six columns and the wall table has no status column.
+
+A demolition row gives the count and original centreline length only. Existing and new walls
+share one exposed outline before the faces are credited to each group. Demolished walls
+contribute no faces or floor area. `describe --facts quantities` continues to report the
+standing walls by category.
+
+Use `takeoffCsv(takeoffSummary(source))` for the CLI's CSV including any demolition rows.
 The library’s `takeoffCsv` reads `rooms` alongside `quantities` for a single storey. Passing
 only the quantity block as `{ quantities }` leaves the centreline value empty when the block lacks it.
 

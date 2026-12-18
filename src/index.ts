@@ -190,9 +190,8 @@ export { describe } from "./describe.js";
 export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
-// The CSV `arch takeoff --format csv` writes, from a summary read with the `quantities` fact, so
-// the Playground's Takeoff tab exports the same bytes.
-export { takeoffCsv } from "./analyze/takeoff.js";
+// The CLI and Playground use the same takeoff summary and CSV, including demolition rows.
+export { takeoffCsv, takeoffSummary } from "./analyze/takeoff.js";
 // An instance's rigid map as one canonical D4 value: `mirror y` and `rotate 180 mirror x`
 // describe differently (the summary echoes the spelling) and compare equal here.
 export { instanceTransform } from "./describe.js";

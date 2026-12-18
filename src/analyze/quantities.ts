@@ -34,10 +34,10 @@
 import { netRoomTotal } from "./room-union.js";
 import type { Point } from "../ast.js";
 import { arcLength } from "../geometry/arc.js";
-import { type EdgeLoop, loopBBox, loopsContain, PointInterner, wallBand } from "../geometry/band.js";
-import type { GridBox } from "../geometry/grid-index.js";
+import { loopBBox, loopsContain, PointInterner, unionBBox, wallBand } from "../geometry/band.js";
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoom, RWall, RWindow } from "../ir.js";
+import type { WallStatus } from "../grammar/tokens.js";
 import { fmt0 } from "../num-format.js";
 import {
   memoRoomNetAreaMm2,
@@ -72,16 +72,18 @@ export const MAX_FACE_CURVES = 8000;
 /** One wall category on a storey. */
 export interface WallQuantity {
   category: string;
-  /** How many wall statements (or derived runs) of this category stand on the storey. */
+  /** How many wall statements (or derived runs) of this category belong to the row. */
   count: number;
   /** Sum of centreline lengths, whole mm. */
   length_centreline_mm: number;
   /** Length of the wall solid's exposed outline credited to this category, whole mm. Absent when
-   *  the storey's faces are omitted ({@link QuantityFacts.faces_omitted}). */
+   *  the wall is demolished or the storey's faces are omitted ({@link QuantityFacts.faces_omitted}). */
   length_face_mm?: number;
   /** Σ face length × the wall's own height, m², openings not deducted. Present only when the plan
    *  authors a height, and the faces are measured. */
   face_area_before_openings_m2?: number;
+  /** Only takeoff splits a remodel's rows by status. */
+  status?: WallStatus;
 }
 
 /** One room's perimeters. */
@@ -141,6 +143,13 @@ export function wallCentrelineLength(w: RWall): number {
   return n;
 }
 
+/** Both exposed faces and net room perimeters test the same wall solid. */
+function inBands(bands: readonly NetAreaBand[], p: Point): boolean {
+  return bands.some(
+    (b) => p.x >= b.box.minX && p.x <= b.box.maxX && p.y >= b.box.minY && p.y <= b.box.maxY && loopsContain(b.loops, p),
+  );
+}
+
 /**
  * Each wall's share of the storey's wall-solid outline (mm), by index into `walls`, or why it is
  * omitted. See the module header for the definition.
@@ -150,22 +159,13 @@ export function wallFaceLengths(
   admit?: NetAreaAdmit,
 ): { ok: true; byWall: number[] } | { ok: false; reason: "too-many-edges" | "too-much-work" | "plan-budget" } {
   const intern = new PointInterner();
-  const bands: Array<{ loops: EdgeLoop[]; box: GridBox }> = [];
+  const bands: NetAreaBand[] = [];
   const curves: Curve[] = [];
   const owner: number[] = [];
   walls.forEach((w, i) => {
     const loops = wallBand(w, intern);
     if (loops.length === 0) return;
-    const boxes = loops.map(loopBBox);
-    bands.push({
-      loops,
-      box: {
-        minX: Math.min(...boxes.map((b) => b.minX)),
-        minY: Math.min(...boxes.map((b) => b.minY)),
-        maxX: Math.max(...boxes.map((b) => b.maxX)),
-        maxY: Math.max(...boxes.map((b) => b.maxY)),
-      },
-    });
+    bands.push({ loops, box: unionBBox(loops.map(loopBBox)) });
     for (const l of loops)
       for (const c of curvesOfLoop(l)) {
         curves.push(c);
@@ -183,14 +183,9 @@ export function wallFaceLengths(
   const work = netAreaProbeWork(pieceCount(splits), bands.length + curves.length, 0);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
-  const inSolid = (p: Point): boolean =>
-    bands.some(
-      (b) =>
-        p.x >= b.box.minX && p.x <= b.box.maxX && p.y >= b.box.minY && p.y <= b.box.maxY && loopsContain(b.loops, p),
-    );
   regionBoundary(
     curves,
-    inSolid,
+    (p) => inBands(bands, p),
     { x: 0, y: 0 },
     (piece) => {
       byWall[owner[piece.curve]!]! += piece.length;
@@ -218,11 +213,6 @@ export function roomNetPerimeter(r: RRoom, bands: readonly NetAreaBand[], admit?
   if (!(region.gross > 0)) return 0;
   const near = bands.filter((b) => boxesMeet(b.box, region.box, 0));
   if (near.length === 0) return curvesLength(region.curves);
-  const inBands = (p: Point): boolean =>
-    near.some(
-      (b) =>
-        p.x >= b.box.minX && p.x <= b.box.maxX && p.y >= b.box.minY && p.y <= b.box.maxY && loopsContain(b.loops, p),
-    );
   const curves: Curve[] = [...region.curves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return undefined;
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
@@ -234,7 +224,7 @@ export function roomNetPerimeter(r: RRoom, bands: readonly NetAreaBand[], admit?
   let len = 0;
   regionBoundary(
     curves,
-    (p) => region.inside(p) && !inBands(p),
+    (p) => region.inside(p) && !inBands(near, p),
     { x: region.box.minX, y: region.box.minY },
     (piece) => {
       len += piece.length;
@@ -252,8 +242,32 @@ export function withWaste(floorM2: number, pct: number): number {
   return Math.round((Math.round(floorM2 * 100) * (100 + pct)) / 100) / 100;
 }
 
+/** Aggregate after measuring the standing solid once. Face credits correspond to runs by index. */
+export function wallQuantities(runs: readonly RWall[], heights: boolean, faces?: readonly number[]): WallQuantity[] {
+  const cats = new Map<string, { count: number; centre: number; face: number; area: number }>();
+  runs.forEach((w, i) => {
+    const c = cats.get(w.category) ?? { count: 0, centre: 0, face: 0, area: 0 };
+    c.count++;
+    c.centre += wallCentrelineLength(w);
+    if (faces) {
+      c.face += faces[i]!;
+      c.area += faces[i]! * w.height;
+    }
+    cats.set(w.category, c);
+  });
+  return [...cats]
+    .sort(([a], [b]) => byText(a, b))
+    .map(([category, c]) => ({
+      category,
+      count: c.count,
+      length_centreline_mm: mm(c.centre),
+      ...(faces ? { length_face_mm: mm(c.face) } : {}),
+      ...(faces && heights ? { face_area_before_openings_m2: r2(c.area / 1_000_000) } : {}),
+    }));
+}
+
 /** One storey's quantities. `wastePct`, when given, is a finite, non-negative percentage. */
-export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
+export function quantityFacts(ir: ResolvedPlan, wastePct?: number, groupWalls = wallQuantities): QuantityFacts {
   // Rooms: the same rooms, bands and rounding `describe().rooms[]` reads, under the storey's own
   // net-area total (U.22): every room's area first, in element order, as `rooms[]` is decided,
   // so the two omit the same rooms; the net perimeters take what is left, then the wall faces
@@ -267,29 +281,6 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
     );
     return [a, p, wallFaceLengths(ir.walls, storeyFigureAdmit())] as const;
   });
-
-  // Walls by category.
-  const heights = ir._heightsAuthored === true;
-  const cats = new Map<string, { count: number; centre: number; face: number; area: number }>();
-  ir.walls.forEach((w, i) => {
-    const c = cats.get(w.category) ?? { count: 0, centre: 0, face: 0, area: 0 };
-    c.count++;
-    c.centre += wallCentrelineLength(w);
-    if (faces.ok) {
-      c.face += faces.byWall[i]!;
-      c.area += faces.byWall[i]! * w.height;
-    }
-    cats.set(w.category, c);
-  });
-  const walls: WallQuantity[] = [...cats.entries()]
-    .sort(([a], [b]) => byText(a, b))
-    .map(([category, c]) => ({
-      category,
-      count: c.count,
-      length_centreline_mm: mm(c.centre),
-      ...(faces.ok ? { length_face_mm: mm(c.face) } : {}),
-      ...(faces.ok && heights ? { face_area_before_openings_m2: r2(c.area / 1_000_000) } : {}),
-    }));
 
   const rooms: RoomQuantity[] = roomEls.map((r, i) => {
     const net = nets[i];
@@ -326,7 +317,7 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
   const windows = [...windowRows.values()].sort((a, b) => a.width_mm - b.width_mm);
 
   return {
-    walls,
+    walls: groupWalls(ir.walls, ir._heightsAuthored === true, faces.ok ? faces.byWall : undefined),
     ...(faces.ok ? {} : { faces_omitted: faces.reason }),
     rooms,
     ...(floor !== undefined ? { floor_area_net_m2: floor } : {}),
