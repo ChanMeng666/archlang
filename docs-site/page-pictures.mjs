@@ -1,0 +1,694 @@
+// Pictures on the content pages that showed none (card RM9.245): each page gets something true to
+// look at in its first screen, and a long page one picture per idea where a picture says it faster
+// than the paragraph beside it. The method is the /words and /features pages' (words.mjs,
+// features.mjs): the one hand-written part is the table below (`PAGE_PICTURES`: where each figure
+// goes, its alt texts and captions, and what it shows); everything a picture shows is the
+// compiler's own output for a plan in the repository, or the page's own example, read at build
+// time. A part is emphasised by copying the elements the compiled drawing labels
+// (`compile(…, { annotate: true })`: `data-span`, `data-arch-id`, `data-arch-kind`) or the layer
+// group it draws them in onto the top of the drawing, with words.mjs's helpers. Messages and check
+// results are quoted from `lint()`, `compile()`, `impact()` and `validateIntent()`, never typed.
+//
+// `pagePictures()` fails the build when a figure cannot show what it claims: a plan stops
+// compiling, a line it names is not on its page, a finding it marks is not raised or marks nothing,
+// an emphasised layer or label is missing, an edit moves what it says stays, or a reused /features
+// tile has no such picture.
+//
+// Where the pictures go:
+// - a canonical doc (`PAGES` in sync-docs.mjs, `docs/*.md`): the figure's HTML goes into the SITE
+//   copy only, before the line `at` names (`insertFigures`). The canonical file, its raw `/<route>.md`
+//   copy and everything generated from it (llms*.txt) keep their bytes, and GitHub shows the file as
+//   before;
+// - a hand-written site page (`docs-site/*.md`): the page writes `<PagePictures id="<page>/<key>" />`
+//   where the figure goes; the component renders the same HTML, and the page's raw copy
+//   (site-markdown.mjs) carries each picture as a Markdown image.
+// The pictures are served at `/page-pictures/<page>/<key>.svg` (`<key>.<n>.svg` after the first of a
+// figure); a picture reused from /features keeps its own `/feature-pictures/` address.
+//
+// sync-docs.mjs runs it with the built core (`dist/`); test/docs-page-pictures.test.ts runs it on
+// `src/`. Pure apart from reading the repo.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { reframe } from "./features.mjs";
+import { EMPHASIS, emphasise, emphasisCss, layers, SHAPES, STYLE, token, viewBoxOf } from "./words.mjs";
+
+/** Where the pictures are served (`docs-site/public/page-pictures/`). */
+export const PICTURE_ROUTE = "/page-pictures";
+
+/** An `<img>`'s intrinsic width for a compiled picture; the height keeps the drawing's proportions. */
+const PICTURE_WIDTH = 800;
+
+/** The class every figure carries, and the attribute naming it (`<page>/<key>`). */
+export const FIGURE_CLASS = "page-pictures";
+
+/**
+ * The figures, in page order. Each names its page (the repo path `sync-docs.mjs` publishes), a key
+ * (unique on its page; the picture files are named after it), where it goes (`at`: the figure goes
+ * before the one line outside fenced code that starts with this text; `component` for a hand-written
+ * page, which places `<PagePictures id="<page>/<key>" />` itself), whether it is the first thing to
+ * look at (`first`: loaded at once, every other picture lazily), the alt text of each picture, the
+ * captions, and what it shows (`show`):
+ * - `{ plan, layer, kinds }`: the plan with everything its layer group `layer` draws in purple on
+ *   top; `{kinds}` in the alt is replaced by the pieces `describe()` lists, each of which must be a
+ *   catalogued family (`FIXTURE_FAMILY_MATERIALS`), so it draws its symbol;
+ * - `{ lines, plan }`: per line (each written once in the plan and once on the page, verbatim), the
+ *   plan faded with what that line draws on top;
+ * - `{ feature, pictures }`: the /features tile `feature`'s pictures (by index), its facts and its
+ *   finding, as that page shows them;
+ * - `{ edit, set, lock }`: the first `arch` fence of page `edit`, before and after `impact --set
+ *   <name>=<value>`, in one frame: after the edit, the rooms `impact()` lists as changed are in
+ *   purple; each id in `lock` must be unchanged (impact's lock check, and its drawing byte for byte);
+ * - `{ pair, wrong, code, mark }`: the plan `pair` written the wrong way (`wrong`: `[as written, as
+ *   the mistake writes it]`, one replacement), with `code`'s finding marked in red, then as written,
+ *   with what the changed line draws in purple (or the layer `mark`); an error (`E_*`) shows the
+ *   card `compile(…, { onError: "svg" })` draws instead of a drawing;
+ * - `{ fence, fix }`: the same, for the first `arch` fence after the page's line `fence` as the
+ *   wrong plan, and `fix` (`[as written, as fixed]`) giving the right one;
+ * - `{ finding }`: the first `arch` fence after the page's line `finding`, with every element a
+ *   finding of `lint()` or `compile()` points at in red, and the findings' messages;
+ * - `{ overlay, plan, layer }`: the plan faded, with the overlay `overlay` (its layer group
+ *   `layer`, which the plain drawing lacks) on top in purple;
+ * - `{ intent, plan, after }`: the plan, and `validateIntent()`'s result for the first `json` fence
+ *   after the line `after` of page `intent`: every expectation with its verdict. The plan must pass
+ *   every gating one.
+ */
+export const PAGE_PICTURES = [
+  {
+    page: "docs/furniture.md",
+    key: "room",
+    at: "Where you put it matters to the",
+    first: true,
+    alt: ["A bedroom drawn from above, with its furniture in purple: {kinds}."],
+    caption: "One room, its furniture drawn from the catalogue below.",
+    show: { plan: "examples/showcase/first-room.arch", layer: "A-FURN", kinds: true },
+  },
+  {
+    page: "docs/furniture.md",
+    key: "placement",
+    at: "- **`rotate`** turns the footprint",
+    alt: [
+      "A small flat, faded, with a bed in purple placed at a point in the bedroom.",
+      "The same flat with a kitchen counter in purple, standing against the top wall.",
+      "The same flat with a toilet in purple, set against the bottom wall of the bath.",
+    ],
+    captions: ["At a point", "Against a wall", "In a room"],
+    show: {
+      plan: "docs/lessons/pages/placement.arch",
+      lines: [
+        "furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed",
+        "furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen",
+        "furniture wc in r_bath anchor bottom flush size 400x700",
+      ],
+    },
+  },
+  {
+    page: "docs-site/embed.md",
+    key: "element",
+    component: true,
+    first: true,
+    caption: "What the element draws on a page: the plan at the address it is given.",
+    show: { feature: "web-page", pictures: [0] },
+  },
+  {
+    page: "docs/edit-one-room.md",
+    key: "split",
+    at: "## The plan",
+    first: true,
+    alt: [
+      "A small studio before the edit: a living room above, an entry and a bath below it.",
+      "The same studio after the edit: {changed} in purple have changed, and {kept} is just as it was.",
+    ],
+    captions: ["Before", "After: one number changed"],
+    show: {
+      edit: "docs/from-an-image.md",
+      after: "## A worked example",
+      set: ["split", "3200"],
+      lock: ["r_main", "w_main"],
+    },
+  },
+  {
+    page: "docs/common-mistakes.md",
+    key: "door-off-wall",
+    at: "## Writing the plan",
+    first: true,
+    alt: [
+      "A living room and a bath with the front door drawn in the middle of the living room, away from every wall, marked in red.",
+      "The same plan with the front door set in the bottom wall, in purple.",
+    ],
+    captions: ["Wrong", "Right"],
+    show: {
+      pair: "docs/lessons/pages/mistakes.arch",
+      wrong: [
+        "door id=d_front on r_main.bottom at center width 900 swing in",
+        "door id=d_front at (2100,2800) width 900 swing in",
+      ],
+      code: "W_DOOR_OFF_WALL",
+    },
+  },
+  {
+    page: "docs/common-mistakes.md",
+    key: "no-walls",
+    at: "## Checking and editing",
+    alt: [
+      "The card ArchLang draws instead of a plan when the plan has errors, listing each one.",
+      "The same plan with its walls drawn in purple around the rooms.",
+    ],
+    captions: ["Wrong: rooms but no walls", "Right"],
+    show: {
+      pair: "docs/lessons/pages/mistakes.arch",
+      wrong: ["  walls from rooms exterior 200 partition 100\n", ""],
+      code: "E_OPENING_NO_SHARED_WALL",
+      mark: "A-WALL",
+    },
+  },
+  {
+    page: "docs/common-mistakes.md",
+    key: "empty-bath",
+    at: "## Checking and editing",
+    alt: [
+      "The same plan with nothing in the bath, the bath marked in red.",
+      "The same plan with a shower, a toilet and a basin in the bath, in purple.",
+    ],
+    captions: ["Wrong: a bath with nothing in it", "Right"],
+    show: {
+      pair: "docs/lessons/pages/mistakes.arch",
+      wrong: [
+        "  furniture shower in r_bath anchor top-right flush\n  furniture wc in r_bath anchor bottom flush\n  furniture basin against r_bath.left offset 800\n",
+        "",
+      ],
+      code: "W_ROOM_NO_FIXTURE",
+    },
+  },
+  {
+    page: "docs/says-no.md",
+    key: "door",
+    at: "Two kinds of answer come back.",
+    first: true,
+    alt: [
+      "Two rooms side by side. The bedroom door swings into the bed, and the door is marked in red.",
+      "The same plan with the door swinging the other way, into the living room, in purple.",
+    ],
+    captions: ["What ArchLang says no to", "Fixed: the door opens the other way"],
+    show: {
+      fence: "## A door that cannot open",
+      fix: ["hinge left swing into r_bed", "hinge left swing into r_main"],
+      code: "W_SWING_OBSTRUCTED",
+    },
+  },
+  {
+    page: "docs/says-no.md",
+    key: "partition",
+    at: "The 200 mm exterior wall puts its outer face",
+    alt: [
+      "The plan above: a partition standing outside the building, with the partition and its opening marked in red.",
+    ],
+    show: { finding: "## A misplaced partition and an overlong opening" },
+  },
+  {
+    page: "docs/says-no.md",
+    key: "unreachable",
+    at: "The pantry and the store are joined to each other by a door",
+    alt: [
+      "The plan above: three rooms in a row, the pantry and the store marked in red because no door leads to them from the living room.",
+    ],
+    show: { finding: "## A room nobody can reach" },
+  },
+  {
+    page: "docs/says-no.md",
+    key: "no-window",
+    at: "The bedroom has a door but no `window` on any of its walls",
+    alt: ["The plan above: a living room with a window and a bedroom with none, the bedroom marked in red."],
+    show: { finding: "## A bedroom with no window" },
+  },
+  {
+    page: "docs/says-no.md",
+    key: "through-a-wall",
+    at: "## An edit that moves what you locked",
+    alt: ["The plan above, with the piece of furniture that pokes into the wall marked in red."],
+    show: { finding: "## Furniture through a wall" },
+  },
+  {
+    page: "docs/intent.md",
+    key: "brief",
+    at: "> **One judge, two places.**",
+    first: true,
+    alt: [
+      "A two-bedroom flat: a kitchen and living room across the top, two bedrooms with windows on the south side, and a bathroom.",
+    ],
+    caption: "The example brief below, checked against this flat. Each line is the checker's own answer.",
+    show: { intent: "docs/intent.md", after: "## The shape", plan: "docs/lessons/pages/intent-flat.arch" },
+  },
+  {
+    page: "docs/analysis.md",
+    key: "facts",
+    at: "Both are exported from the package",
+    first: true,
+    caption: "What describe reads back from a plan, and what lint points out.",
+    show: { feature: "facts", pictures: [0], also: { feature: "checks", pictures: [0] } },
+  },
+  {
+    page: "docs/analysis.md",
+    key: "circulation",
+    at: "| Field | Meaning |\n|-------|---------|\n| `entranceId` |",
+    alt: [
+      "The studio plan faded, with the walks from the front door to each room drawn in purple, and the narrowest point on each way marked with its width.",
+    ],
+    caption: "The walks circulation measures, drawn by the compiler's circulation overlay.",
+    show: { overlay: "circulation", plan: "examples/studio.arch", layer: "A-ANNO" },
+  },
+];
+
+/** Text as written inside HTML: `&`, `<`, `>` and quotes escaped. */
+export const html = (s) =>
+  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** The page's route segment for picture files: `docs/says-no.md` → `says-no`. */
+export const pageSlug = (page) => page.replace(/^.*\//, "").replace(/\.md$/, "");
+
+/** The id a figure is known by: `<page slug>/<key>`. */
+export const figureId = (f) => `${pageSlug(f.page)}/${f.key}`;
+
+/** A count of a piece in words, as a reader says it: "a double bed", "two nightstands". */
+const NUMBER_WORDS = ["no", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const pieceWords = (family, n) => {
+  const name = family.replace(/_/g, " ");
+  if (n === 1) return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+  return `${NUMBER_WORDS[n] ?? n} ${name}${name.endsWith("s") ? "es" : "s"}`;
+};
+/** "a, b and c". */
+const listWords = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The source of the first fenced block of `lang` after the line that starts with `after` in `page`. */
+export function fenceAfter(page, after, lang) {
+  const at = page.split("\n").findIndex((l) => l.startsWith(after));
+  if (at < 0) return null;
+  const lines = page.split("\n").slice(at + 1);
+  const open = lines.findIndex((l) => l === `\`\`\`${lang}` || l.startsWith(`\`\`\`${lang} `));
+  if (open < 0) return null;
+  const close = lines.findIndex((l, i) => i > open && l.startsWith("```"));
+  return close < 0 ? null : `${lines.slice(open + 1, close).join("\n")}\n`;
+}
+
+/**
+ * `markdown` with each figure's HTML before the one line outside fenced code that starts with its
+ * `at` (a multi-line `at` matches that many lines), separated by blank lines. Throws when a figure's
+ * line is missing or not unique, so a page edit cannot leave a figure out or put it somewhere else.
+ * @param {string} markdown
+ * @param {Array<{ id: string, at: string, html: string }>} figures
+ * @param {string} where the page, for the error
+ */
+export function insertFigures(markdown, figures, where) {
+  const lines = markdown.split("\n");
+  // Which lines sit inside fenced code (a ``` or ~~~ fence opened at a line's start).
+  const inFence = [];
+  let fence = null;
+  for (const l of lines) {
+    const m = /^ {0,3}(`{3,}|~{3,})/.exec(l);
+    if (fence) {
+      inFence.push(true);
+      if (m && m[1][0] === fence[0] && m[1].length >= fence.length && l.trim() === m[1]) fence = null;
+    } else if (m) {
+      inFence.push(true);
+      fence = m[1];
+    } else inFence.push(false);
+  }
+  const before = new Map();
+  for (const f of figures) {
+    const want = f.at.split("\n");
+    const hits = [];
+    for (let i = 0; i + want.length <= lines.length; i++)
+      if (
+        !inFence[i] &&
+        want.every((w, j) => {
+          const l = lines[i + j].replace(/\r$/, "");
+          return j === want.length - 1 ? l.startsWith(w) : l === w;
+        })
+      )
+        hits.push(i);
+    if (hits.length !== 1)
+      throw new Error(
+        `page-pictures: ${where} has ${hits.length} lines starting with ${JSON.stringify(f.at)}, not one (figure ${f.id})`,
+      );
+    before.set(hits[0], [...(before.get(hits[0]) ?? []), f.html]);
+  }
+  const out = [];
+  for (const [i, l] of lines.entries()) {
+    for (const h of before.get(i) ?? []) out.push(h, "");
+    out.push(l);
+  }
+  return out.join("\n");
+}
+
+/**
+ * The figure's HTML: one block with no blank line (Markdown passes it through as it is). Pictures
+ * side by side, each with its caption; then a finding quoted, a list, a caption for the whole.
+ * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, caption?: string }} fig
+ */
+export function figureHtml(fig) {
+  const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
+  const pics = fig.pictures
+    .map(
+      (p) =>
+        `<div class="${FIGURE_CLASS}__one"><img src="${html(p.src)}" width="${p.width}" height="${p.height}" alt="${html(p.alt)}" ${load}>` +
+        `${p.caption ? `<span class="${FIGURE_CLASS}__cap">${html(p.caption)}</span>` : ""}</div>`,
+    )
+    .join("");
+  const parts = [`<div class="${FIGURE_CLASS}__pics" style="--n: ${fig.pictures.length}">${pics}</div>`];
+  for (const m of fig.messages ?? []) parts.push(`<p class="${FIGURE_CLASS}__msg">${html(m)}</p>`);
+  if (fig.facts) {
+    const rows = fig.facts.rooms.map((r) => `<tr><th>${html(r.label)}</th><td>${html(r.area)}</td></tr>`);
+    rows.push(`<tr class="${FIGURE_CLASS}__total"><th>All rooms</th><td>${html(fig.facts.total)}</td></tr>`);
+    parts.push(`<table class="${FIGURE_CLASS}__facts"><tbody>${rows.join("")}</tbody></table>`);
+    parts.push(`<p class="${FIGURE_CLASS}__counts">${html(fig.facts.counts)}</p>`);
+  }
+  if (fig.checks) {
+    const items = fig.checks.map(
+      (c) =>
+        `<li class="${FIGURE_CLASS}__check ${FIGURE_CLASS}__check--${c.pass ? "pass" : "miss"}">` +
+        `<span class="${FIGURE_CLASS}__mark" aria-hidden="true">${c.pass ? "✓" : "–"}</span>` +
+        `<span>${html(c.detail)}${c.gate ? "" : " (advice)"}</span></li>`,
+    );
+    parts.push(`<ul class="${FIGURE_CLASS}__checks" aria-label="What the check reports">${items.join("")}</ul>`);
+    if (fig.verdict) parts.push(`<p class="${FIGURE_CLASS}__verdict">${html(fig.verdict)}</p>`);
+  }
+  if (fig.caption) parts.push(`<figcaption class="${FIGURE_CLASS}__caption">${html(fig.caption)}</figcaption>`);
+  return `<figure class="${FIGURE_CLASS}" data-page-picture="${html(fig.id)}">${parts.join("")}</figure>`;
+}
+
+/**
+ * The figures for every page and the files their pictures are served from.
+ *
+ * @param {string} repo the repository root
+ * @param {object} core the compiler, as the caller has it built: `compile`, `describe`, `lint`,
+ *   `impact`, `applyLetOverride`, `validateIntent`, `intentFromJson`, `FIXTURE_FAMILY_MATERIALS`
+ * @param {{ cards: Array<{ key: string, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, facts?: object, message?: string }> }} features
+ *   the /features tiles (`featuresPage()`), whose pictures a figure may reuse
+ * @param {typeof PAGE_PICTURES} [table] the figures (the tests plant broken ones)
+ * @returns {{ files: Record<string, string>, figures: Array<{ id: string, page: string, key: string, at?: string, component?: boolean, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, messages?: string[], facts?: object, checks?: object[], verdict?: string, caption?: string, html: string }> }}
+ */
+export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
+  const {
+    compile,
+    describe,
+    lint,
+    impact,
+    applyLetOverride,
+    validateIntent,
+    intentFromJson,
+    FIXTURE_FAMILY_MATERIALS,
+  } = core;
+  const failures = [];
+  const fail = (why) => failures.push(why);
+  const read = (p) => readFileSync(join(repo, p), "utf8").replace(/\r\n/g, "\n");
+  const css = read(STYLE);
+  const plum = token(css, "plum");
+  const plumDeep = token(css, "plum-deep");
+  const redline = token(css, "redline");
+  const redlineInk = token(css, "redline-ink");
+
+  /** The drawing alone with its elements labelled, or a failure naming `what`. */
+  const drawing = (text, what, extra = {}) => {
+    const { svg, diagnostics } = compile(text, { noCache: true, drawingOnly: true, annotate: true, ...extra });
+    const err = diagnostics.find((d) => d.severity === "error");
+    if (err || !svg) fail(`${what} does not compile: ${err ? `${err.code ?? ""} ${err.message}` : "no SVG"}`);
+    return svg ?? "";
+  };
+  /** Every leaf of a drawing, by layer and in drawing order; a layer that draws more than leaves is refused. */
+  const leavesOf = (svg, what) => {
+    const groups = layers(svg);
+    for (const g of groups) if (g.rest) fail(`${what}: layer ${g.id} draws markup that is not a leaf shape`);
+    return { groups, all: groups.flatMap((g) => g.leaves) };
+  };
+  const faded = (svg, picked) =>
+    emphasise(svg, picked, `svg>g:not(#${EMPHASIS}) :is(${SHAPES}){opacity:.16}${emphasisCss(plum, plumDeep)}`);
+  const marked = (svg, picked, color, ink) => emphasise(svg, picked, emphasisCss(color, ink));
+  /** The leaves a statement drew: those whose source span starts where the statement does. */
+  const drawnBy = (all, start) => all.filter((l) => l.includes(` data-span="${start}:`));
+  /** The leaves a finding points at: those with its span. */
+  const pointedAt = (all, span) => all.filter((l) => l.includes(` data-span="${span.start}:${span.end}"`));
+  /** Where the one line of `source` that holds `text` starts (past its indent), or -1 unless exactly one does. */
+  const lineStart = (source, text) => {
+    const found = [];
+    let at = 0;
+    for (const l of source.split("\n")) {
+      if (text.trim() && l.includes(text.trim())) found.push(at + (l.length - l.trimStart().length));
+      at += l.length + 1;
+    }
+    return found.length === 1 ? found[0] : -1;
+  };
+  /** `[x, y, w, h]` that holds both frames, as a root `viewBox` value. */
+  const frameOf = (svg) => {
+    const at = svg.indexOf('viewBox="') + 9;
+    return svg.slice(at, svg.indexOf('"', at));
+  };
+  const holds = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[0] + a[2] >= b[0] + b[2] && a[1] + a[3] >= b[1] + b[3];
+  /** Every finding of `lint()` and `compile()` on `source`. */
+  const findings = (source) => [
+    ...compile(source, { noCache: true }).diagnostics.filter((d) => d.severity !== "info"),
+    ...lint(source),
+  ];
+
+  const files = {};
+  const figures = [];
+  const seen = new Set();
+  for (const f of table) {
+    const id = figureId(f);
+    if (seen.has(id)) fail(`${id}: two figures have this id`);
+    seen.add(id);
+    const { show } = f;
+    const alts = f.alt ?? [];
+    const captions = f.captions ?? [];
+    const fig = {
+      id,
+      page: f.page,
+      key: f.key,
+      ...(f.at ? { at: f.at } : {}),
+      ...(f.component ? { component: true } : {}),
+    };
+    if (f.first) fig.first = true;
+    if (f.caption) fig.caption = f.caption;
+    const pictures = [];
+    /** Write `svg` as this figure's next picture. */
+    const add = (svg, what) => {
+      const n = pictures.length;
+      const file = `${pageSlug(f.page)}/${n === 0 ? f.key : `${f.key}.${n + 1}`}.svg`;
+      files[file] = svg;
+      const box = viewBoxOf(svg);
+      if (!box || !(box[2] > 0) || !(box[3] > 0)) fail(`${id}: ${what}'s drawing has no viewBox on its root`);
+      const height = box ? Math.round((PICTURE_WIDTH * box[3]) / box[2]) : PICTURE_WIDTH;
+      pictures.push({
+        src: `${PICTURE_ROUTE}/${file}`,
+        width: PICTURE_WIDTH,
+        height,
+        alt: alts[n],
+        ...(captions[n] ? { caption: captions[n] } : {}),
+      });
+    };
+    const page = f.page.startsWith("docs/") || f.page.startsWith("docs-site/") ? read(f.page) : "";
+
+    if (show.layer && show.plan && !show.overlay) {
+      const source = read(show.plan);
+      const svg = drawing(source, show.plan);
+      const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      if (picked.length === 0) fail(`${id}: ${show.plan}'s drawing has no shape in a layer ${show.layer}`);
+      add(marked(svg, picked, plum, plumDeep), show.plan);
+      if (show.kinds) {
+        const counts = new Map();
+        for (const p of describe(source).furniture ?? []) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+        if (counts.size === 0) fail(`${id}: describe() lists no furniture in ${show.plan}`);
+        for (const family of counts.keys())
+          if (!Object.hasOwn(FIXTURE_FAMILY_MATERIALS, family))
+            fail(`${id}: ${show.plan} places ${family}, which is not a catalogued family`);
+        if (!alts[0]?.includes("{kinds}")) fail(`${id}: alt must say {kinds}`);
+        else pictures[0].alt = alts[0].replace("{kinds}", listWords([...counts].map(([k, n]) => pieceWords(k, n))));
+      }
+    } else if (show.lines) {
+      const source = read(show.plan);
+      const svg = drawing(source, show.plan);
+      const { all } = leavesOf(svg, show.plan);
+      for (const line of show.lines) {
+        if (page.split("\n").filter((l) => l.trim() === line).length !== 1)
+          fail(`${id}: ${f.page} does not write \`${line}\` exactly once`);
+        const start = lineStart(source, line);
+        if (start < 0) fail(`${id}: ${show.plan} does not write \`${line}\` exactly once`);
+        const picked = start < 0 ? [] : drawnBy(all, start);
+        if (picked.length === 0) fail(`${id}: ${show.plan}'s drawing has nothing from \`${line}\``);
+        add(faded(svg, picked), show.plan);
+      }
+    } else if (show.feature) {
+      const reuse = [show, ...(show.also ? [show.also] : [])];
+      for (const r of reuse) {
+        const card = features?.cards?.find((c) => c.key === r.feature);
+        if (!card) {
+          fail(`${id}: /features has no tile ${r.feature}`);
+          continue;
+        }
+        for (const i of r.pictures) {
+          const p = card.pictures[i];
+          if (!p?.src?.startsWith("/feature-pictures/")) fail(`${id}: /features tile ${r.feature} has no picture ${i}`);
+          else
+            pictures.push({
+              src: p.src,
+              width: p.width,
+              height: p.height,
+              alt: p.alt,
+              ...(p.caption ? { caption: p.caption } : {}),
+            });
+        }
+        if (card.facts) fig.facts = card.facts;
+        if (card.message) fig.messages = [...(fig.messages ?? []), card.message];
+      }
+    } else if (show.edit) {
+      const before = fenceAfter(read(show.edit), show.after, "arch");
+      if (!before) fail(`${id}: ${show.edit} has no arch fence after ${show.after}`);
+      const [name, value] = show.set;
+      const over = before ? applyLetOverride(before, name, value) : null;
+      const after = over?.source;
+      if (!after) fail(`${id}: \`--set ${name}=${value}\` does not apply to ${show.edit}'s plan`);
+      // The page's claim, in its own words, must stay true: `--set` with `--lock` leaves the locks alone.
+      const cmd = `archlang impact old.arch --set ${name}=${value} --lock ${show.lock.join(",")}`;
+      if (!page.includes(cmd)) fail(`${id}: ${f.page} does not run \`${cmd}\``);
+      if (before && after) {
+        const report = impact(before, after, { lock: show.lock });
+        if (!report.ok) fail(`${id}: impact() does not resolve both sides`);
+        if ((report.lock?.violations ?? []).length > 0) fail(`${id}: the edit changes a locked element`);
+        const rooms = describe(before).rooms ?? [];
+        const changed = report.changed.filter((c) => c.kind === "room" && c.id).map((c) => c.id);
+        if (changed.length === 0) fail(`${id}: impact() lists no room the edit changes`);
+        const kept = rooms.filter((r) => !changed.includes(r.id));
+        if (kept.length === 0) fail(`${id}: the edit changes every room`);
+        const a = drawing(before, `${show.edit}'s plan`);
+        const b = drawing(after, `${show.edit}'s plan with ${name}=${value}`);
+        const [ba, bb] = [viewBoxOf(a), viewBoxOf(b)];
+        const frame = ba && bb && holds(ba, bb) ? frameOf(a) : ba && bb && holds(bb, ba) ? frameOf(b) : "";
+        if (!frame) fail(`${id}: neither drawing's frame holds the other's`);
+        const la = leavesOf(a, id).all;
+        const lb = leavesOf(b, id).all;
+        const of = (all, rid) =>
+          all
+            .filter((l) => l.includes(` data-arch-id="${rid}" data-arch-kind="room"`))
+            .map((l) => l.replace(/ data-span="[^"]*"/, ""));
+        // What the reader is told stayed: each kept room and each lock draws the same, byte for byte.
+        for (const rid of [...kept.map((r) => r.id), ...show.lock]) {
+          const was = la
+            .filter((l) => l.includes(` data-arch-id="${rid}" `))
+            .map((l) => l.replace(/ data-span="[^"]*"/, ""));
+          const now = lb
+            .filter((l) => l.includes(` data-arch-id="${rid}" `))
+            .map((l) => l.replace(/ data-span="[^"]*"/, ""));
+          if (was.length === 0) fail(`${id}: the drawing labels nothing ${rid}`);
+          else if (was.join("\n") !== now.join("\n")) fail(`${id}: ${rid} is drawn differently after the edit`);
+        }
+        const picked = changed.flatMap((rid) =>
+          lb.filter((l) => l.includes(` data-arch-id="${rid}" data-arch-kind="room"`)),
+        );
+        for (const rid of changed)
+          if (of(la, rid).join("\n") === of(lb, rid).join("\n")) fail(`${id}: ${rid} is drawn the same after the edit`);
+        add(reframe(a, frame || frameOf(a)), show.edit);
+        add(marked(reframe(b, frame || frameOf(b)), picked, plum, plumDeep), show.edit);
+        const label = (rid) => rooms.find((r) => r.id === rid)?.label ?? rid;
+        const named = (ids) => listWords(ids.map((rid) => `the ${label(rid)}`));
+        if (!alts[1]?.includes("{changed}") || !alts[1].includes("{kept}"))
+          fail(`${id}: the second alt must say {changed} and {kept}`);
+        else
+          pictures[1].alt = alts[1]
+            .replace("{changed}", named(changed))
+            .replace("{kept}", named(kept.map((r) => r.id)));
+      }
+    } else if (show.pair || show.fence) {
+      const right = show.pair
+        ? read(show.pair)
+        : (() => {
+            const wrongPlan = fenceAfter(page, show.fence, "arch static");
+            if (!wrongPlan) fail(`${id}: ${f.page} has no arch fence after ${show.fence}`);
+            return wrongPlan && wrongPlan.split(show.fix[0]).length === 2
+              ? wrongPlan.replace(show.fix[0], show.fix[1])
+              : "";
+          })();
+      const [asWritten, asWrong] = show.pair ? show.wrong : [show.fix[1], show.fix[0]];
+      if (right?.split(asWritten).length !== 2) fail(`${id}: \`${asWritten.trim()}\` is not written once`);
+      const wrong = right.replace(asWritten, asWrong);
+      const what = show.pair ?? `${f.page} (${show.fence})`;
+      const raised = findings(wrong).filter((d) => d.code === show.code);
+      if (raised.length === 0) fail(`${id}: the wrong plan raises no ${show.code}`);
+      if (findings(right).some((d) => d.code === show.code)) fail(`${id}: the right plan still raises ${show.code}`);
+      if (show.code.startsWith("E_")) {
+        // Refused: what the compiler draws in its place is the card listing the errors.
+        const card = compile(wrong, { noCache: true, onError: "svg" }).svg ?? "";
+        if (!card.includes(show.code)) fail(`${id}: the error card does not name ${show.code}`);
+        add(card, what);
+      } else {
+        const svg = drawing(wrong, `${what}, wrong`);
+        const picked = raised.flatMap((d) => (d.span ? pointedAt(leavesOf(svg, id).all, d.span) : []));
+        if (picked.length === 0) fail(`${id}: ${show.code} points at nothing drawn`);
+        add(marked(svg, picked, redline, redlineInk), what);
+      }
+      fig.messages = [...new Set(raised.map((d) => d.message))].slice(0, 1);
+      const svg = drawing(right, `${what}, right`);
+      const { groups, all } = leavesOf(svg, id);
+      let picked;
+      if (show.mark) picked = groups.find((g) => g.id === show.mark)?.leaves ?? [];
+      else {
+        const starts = asWritten
+          .split("\n")
+          .filter((l) => l.trim())
+          .map((l) => lineStart(right, l));
+        picked = starts.flatMap((s) => (s < 0 ? [] : drawnBy(all, s)));
+      }
+      if (picked.length === 0) fail(`${id}: the right plan draws nothing for what changed`);
+      add(marked(svg, picked, plum, plumDeep), what);
+    } else if (show.finding) {
+      const source = fenceAfter(page, show.finding, "arch static");
+      if (!source) fail(`${id}: ${f.page} has no arch fence after ${show.finding}`);
+      else {
+        const svg = drawing(source, `${f.page} (${show.finding})`);
+        const found = findings(source).filter((d) => d.severity !== "error");
+        if (found.length === 0) fail(`${id}: the plan under ${show.finding} raises nothing`);
+        const { all } = leavesOf(svg, id);
+        const picked = [...new Set(found.flatMap((d) => (d.span ? pointedAt(all, d.span) : [])))];
+        if (picked.length === 0) fail(`${id}: no finding under ${show.finding} points at anything drawn`);
+        add(marked(svg, picked, redline, redlineInk), f.page);
+        fig.messages = found.map((d) => d.message);
+      }
+    } else if (show.overlay) {
+      const source = read(show.plan);
+      const plain = drawing(source, show.plan);
+      if (layers(plain).some((g) => g.id === show.layer))
+        fail(`${id}: ${show.plan} draws ${show.layer} without the overlay`);
+      const svg = drawing(source, show.plan, { overlays: [show.overlay] });
+      const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      if (picked.length === 0) fail(`${id}: the ${show.overlay} overlay draws nothing in ${show.layer}`);
+      add(faded(svg, picked), show.plan);
+    } else if (show.intent) {
+      const json = fenceAfter(read(show.intent), show.after, "json");
+      let intent = null;
+      try {
+        ({ intent } = intentFromJson(JSON.parse(json ?? "null")));
+      } catch {
+        intent = null;
+      }
+      if (!intent) fail(`${id}: ${show.intent} has no intent in a json fence after ${show.after}`);
+      else {
+        const source = read(show.plan);
+        const result = validateIntent(source, intent);
+        if (!result.ok)
+          fail(`${id}: ${show.plan} does not meet the intent: ${result.violations.map((v) => v.code).join(", ")}`);
+        fig.checks = result.assertions.map((a) => ({ pass: a.pass, gate: a.predicate.gate, detail: a.detail }));
+        const advice = result.assertions.some((a) => !a.pass && !a.predicate.gate);
+        fig.verdict =
+          `${result.satisfied} of ${result.total} met. Every required one is met, so the check passes` +
+          (advice ? "; a missed line marked (advice) does not fail it." : ".");
+        add(drawing(source, show.plan), show.plan);
+      }
+    } else fail(`${id}: unknown picture ${JSON.stringify(show)}`);
+
+    fig.pictures = pictures;
+    if (pictures.length === 0) fail(`${id}: no picture`);
+    for (const [i, p] of pictures.entries()) if (!p.alt) fail(`${id}: picture ${i + 1} has no alt text`);
+    if (!f.component && !f.at) fail(`${id}: no place on its page (at)`);
+    fig.html = figureHtml(fig);
+    figures.push(fig);
+  }
+  if (failures.length > 0) throw new Error(`page-pictures: ${failures.join("; ")}`);
+  return { files, figures };
+}

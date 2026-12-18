@@ -1,0 +1,23 @@
+# The placement modes of docs/furniture.md, each line written exactly as that page writes it, in
+# rooms that hold them. Not an example: only the /furniture page's pictures read it
+# (docs-site/page-pictures.mjs).
+plan "Three ways to place a piece" {
+  units mm
+  north up
+
+  room id=r_kitchen at (-1000,0) size 5250x3000 label "Kitchen" uses kitchen
+  room id=r_bed at (4250,0) size 3000x3000 label "Bedroom" uses bedroom
+  room id=r_bath at (-1000,3000) size 2400x2000 label "Bath" uses bath
+
+  wall id=north exterior thickness 200 { (0,0) (4250,0) }
+  wall id=w_west exterior thickness 200 { (-1000,800) (-1000,5000) }
+  wall exterior thickness 200 { (-1000,800) (-1000,0) (0,0) }
+  wall exterior thickness 200 { (4250,0) (7250,0) (7250,3000) (1400,3000) (1400,5000) (-1000,5000) }
+  wall partition thickness 100 { (4250,0) (4250,3000) }
+  wall partition thickness 100 { (-1000,3000) (1400,3000) }
+
+  furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed
+  furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen
+  furniture fridge against wall w_west offset 400 in r_kitchen
+  furniture wc in r_bath anchor bottom flush size 400x700
+}
