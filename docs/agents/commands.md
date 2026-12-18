@@ -119,6 +119,13 @@ job map is `ci.yml` itself: its header and each job's comment.
 
 ### Merging a PR
 
+For the coordinator, check the newest `ci.yml` push run for the current `main` SHA before
+landing. Wait for success. A green ordinary PR alone cannot establish platform coverage.
+Follow the red-main repair procedure above for a designated fix. Check the remote branch
+with `git rev-parse origin/<branch>` after a sync and compare it to the intended head.
+Verify the resulting push CI, then each applicable deployment against its commit.
+A merge does not establish a package release.
+
 **The laws every merge keeps:**
 1. A merge is pinned to the reviewed commit (`--match-head-commit <full sha>`, never `--auto`), after a
    `reviewed <sha>` comment (medium and high tier).

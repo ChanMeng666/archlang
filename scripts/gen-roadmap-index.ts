@@ -53,7 +53,7 @@ export interface Tombstone {
   id: string;
   title: string;
   closed: string;
-  topic: string;
+  anchor?: string;
 }
 
 export interface Ruling {
@@ -204,7 +204,11 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
     const t = TOMBSTONE.exec(line);
     if (t) {
       const [, id, title, closed] = t as unknown as [string, string, string, string];
-      tombstones.push({ id, title, closed, topic: topic() });
+      if (ids.has(id)) throw new Error(`${CARDS}:${i + 1}: duplicate card id ${id}`);
+      ids.add(id);
+      const anchor = cardAnchor(id);
+      const linked = prevNonBlank(lines, i) === `<a id="${anchor}"></a>`;
+      tombstones.push({ id, title, closed, ...(linked ? { anchor } : {}) });
       return;
     }
     body?.push(line);
@@ -336,7 +340,7 @@ export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombsto
     "",
     HEADER("docs/plans/product-roadmap/cards.md"),
     "",
-    "One row per card, in the order of `cards.md`; no totals, so an edit to one heading moves only its row.",
+    "One row per card, in source order within each table. Closed records are grouped at the end.",
     `A card's status lives only in its heading (${CARD_STATUSES.map((s) => `\`${s}\``).join(", ")}); the order of work is \`v3.md\` §3.`,
     "Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites ([rulings-index.md](rulings-index.md)).",
     "",
@@ -351,11 +355,15 @@ export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombsto
     "",
     "A closed card's body moved to the private lab; its tombstone line stays in `cards.md`.",
     "",
-    "| Id | Title | Closed | Topic |",
-    "|---|---|---|---|",
-    ...tombstones.map(
-      (t) => `| ${cell(t.id)} | ${cell(t.title)} | ${cell(short(plain(t.closed), 70))} | ${cell(t.topic)} |`,
-    ),
+    "| Id | Title | Closed |",
+    "|---|---|---|",
+    ...tombstones.map((t) => {
+      const evidence = plain(t.closed).match(/#\d+|`[0-9a-f]{7,40}`/g) ?? [];
+      const note = t.anchor
+        ? [`[done](cards.md#${t.anchor})`, ...evidence].join(" ")
+        : cell(short(plain(t.closed), 70));
+      return `| ${cell(t.id)} | ${cell(t.title)} | ${note} |`;
+    }),
     "",
   ].join("\n");
 }

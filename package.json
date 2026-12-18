@@ -109,6 +109,7 @@
     "gen:plugin": "tsx scripts/gen-plugin.ts",
     "gen:docs-headers": "tsx scripts/gen-docs-headers.ts",
     "gen:backlog-index": "tsx scripts/gen-backlog-index.ts",
+    "lookup": "tsx scripts/lookup.ts",
     "gen:roadmap-index": "tsx scripts/gen-roadmap-index.ts",
     "gen:agent-manifests": "tsx scripts/gen-agent-manifests.ts",
     "gen:arch-plan": "tsx scripts/gen-arch-plan.ts",

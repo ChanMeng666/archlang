@@ -7,6 +7,18 @@ merge procedure and the CI job map in `commands.md`. Notes that hold only on the
 (memory limits, the heavy lock, the shared primary checkout, junctioned worktrees, Claude in Chrome,
 off-site messages) are in `archlang-lab/agents/local-machine.md`.
 
+## Starting and closing a task
+
+Read the matching path rules even when the client does not load them automatically. Check the
+remote default branch, open PRs and worktrees before changing a file. Preserve pending work.
+Use `npm run -s lookup -- next` for the handoff, `order` for the queue and exact ids for
+requirements. Reconcile the premise with merged changes and tests before scheduling a fix.
+
+Triage each new issue and external PR. Link actionable work to a card and schedule it promptly,
+or close it with a reason. Check the ruling and outbound authority before replying. Keep
+proposals, decisions, implemented behaviour and published versions distinct. In a handoff, name
+the checkout and changed files, evidence, open decisions and which delivery steps actually ran.
+
 ## Dispatching an executor
 
 - **A worktree agent starts at `main`**, whatever branch the coordinator is on (`isolation:
@@ -20,7 +32,7 @@ off-site messages) are in `archlang-lab/agents/local-machine.md`.
 - **Check the card's premise before dispatching**: read what merged since the card was written; a card can
   describe work an earlier PR already did. An executor that finds this reports and stops; the real residue becomes a new card.
 - **The limits every card repeats**: `npm run check:quick` once per stable tree, at the end (plus
-  `npm run docs:build` after a published `docs/*.md` edit), started with `run_in_background`. The executor
+  `npm run docs:build` after a docs edit), started with `run_in_background`. The executor
   ends its turn with an interim note naming what it waits for (not its report), is woken by the completion
   notification, finds the `check:quick EXIT=<code>` line (none: the run failed or was killed) and only then
   reports; it never polls the log with `sleep` loops nor reruns on an unchanged tree. An interim note with

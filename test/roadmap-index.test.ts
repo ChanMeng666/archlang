@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseEntries } from "../scripts/gen-backlog-index.js";
 import {
   CARD_STATUSES,
   CARDS,
@@ -22,10 +23,50 @@ import {
   renderRulingsIndex,
   withAnchors,
 } from "../scripts/gen-roadmap-index.js";
+import { records } from "../scripts/lookup.js";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const cards = read(CARDS);
 const rulings = read(RULINGS);
+
+describe("on-demand roadmap lookup", () => {
+  const index = records(read);
+
+  it("finds every indexed id in the right source, including archived cards", () => {
+    const { cards: active, tombstones } = parseCards(cards);
+    for (const [file, entries] of [
+      [CARDS, [...active, ...tombstones]],
+      [RULINGS, parseRulings(rulings)],
+      ["docs/backlog.md", parseEntries(read("docs/backlog.md"))],
+    ] as const) {
+      for (const { id } of entries) {
+        const hits = index.get(id.toUpperCase()) ?? [];
+        expect(
+          hits.filter((hit) => hit.startsWith(`${file}:`)),
+          id,
+        ).toHaveLength(1);
+      }
+    }
+  });
+
+  it("keeps continuation rows and heading decisions, stopping before the next record", () => {
+    const table = index.get("RM-D49")?.join("");
+    expect(table).toContain("RM-D49 ⑥");
+    expect(table).not.toContain('id="rm-d50"');
+    expect(index.get("RM-D188")?.join("")).toContain("### 6.77");
+    expect(index.get("RM-D188")?.join("")).not.toContain("### 6.78");
+    expect(index.get("NEXT")?.join("")).not.toContain("## 3.");
+    expect(index.get("ORDER")?.join("")).not.toContain("## 4.");
+  });
+
+  it("matches whole ids, ignores fenced headings and returns both sources for a collision", () => {
+    const fixture = ["### ZZ1 · one", "```", "### ZZ2 · text", "```", "### ZZ10 · ten"].join("\r\n");
+    const results = records((file) => (file === CARDS || file === "docs/backlog.md" ? fixture : read(file)));
+    expect(results.get("ZZ1")).toHaveLength(2);
+    expect(results.get("ZZ1")?.[0]).toBe(`${CARDS}:1\n### ZZ1 · one\n\`\`\`\n### ZZ2 · text\n\`\`\``);
+    expect(results.has("ZZ2")).toBe(false);
+  });
+});
 
 /** One well-formed card, for the negative cases. */
 const card = (heading: string, id = "ZZ9.1"): string => `\n<a id="${cardAnchor(id)}"></a>\n\n${heading}\n\nbody\n`;
@@ -51,6 +92,16 @@ describe("cards.md headings", () => {
     expect(
       parseCards(cards + card("### ZZ9.1 · A thing — `todo`（1a 已做） · 1 日 · opus · 依赖 RM9.8")).cards.at(-1),
     ).toMatchObject({ id: "ZZ9.1", status: "todo", depends: "依赖 RM9.8" });
+  });
+
+  it("links retained anchors, accepts older unanchored records and guards closed ids against reuse", () => {
+    const record = "- ZZ1 · Old → done (lab)";
+    const src = `<a id="zz1"></a>\n\n${record}\n- ZZ2 · Earlier → done (lab)`;
+    const index = renderCardsIndex(parseCards(src));
+    expect(index).toContain("[done](cards.md#zz1)");
+    expect(index).not.toContain("cards.md#zz2");
+    expect(() => parseCards(`${src}\n${record}`)).toThrow(/duplicate/);
+    expect(() => parseCards(src + card("### ZZ2 · Again — `todo`", "ZZ2"))).toThrow(/duplicate/);
   });
 
   it("refuses a card with no anchor, a wrong anchor, or an id seen before", () => {
