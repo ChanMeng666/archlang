@@ -25,12 +25,22 @@ import * as featuresModule from "../docs-site/features.mjs";
 
 const SITE = "https://archlang.uk";
 
-/** The READMEs and the number of pictures each shows first. */
+/**
+ * The READMEs and what each first screen shows: the `/features` tile (`tile`) whose pictures it
+ * uses, in order.
+ */
 const READMES = [
-  { file: "packages/archlang-3d/README.md", pictures: 2 },
-  { file: "packages/web-component/README.md", pictures: 1 },
-  { file: "packages/markdown/README.md", pictures: 1 },
+  { file: "packages/archlang-3d/README.md", tile: "3d-preview", pictures: 2 },
+  { file: "packages/web-component/README.md", tile: "web-page", pictures: 1 },
+  { file: "packages/markdown/README.md", tile: "markdown", pictures: 1 },
 ];
+
+/**
+ * `@chanmeng666/archlang-font-cjk` has no picture on purpose: an SVG shows CJK labels in the reader's
+ * own font, so a truthful picture needs a PNG or PDF export drawn with and without the package's font
+ * (a follow-up card). When a picture is added, delete this constant and the test that reads it.
+ */
+const NO_PICTURE_YET = { file: "packages/font-cjk/README.md" };
 
 const read = (f: string): string => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 
@@ -71,10 +81,20 @@ function firstFence(text: string): number {
   return at < 0 ? text.length : at;
 }
 
+interface Card {
+  key: string;
+  pictures: Array<{ src: string; alt: string }>;
+  code?: { text: string };
+}
+const manifest = JSON.parse(read("docs-site/public/3d/manifest.json")) as {
+  assets: { files: { path: string }[] }[];
+};
+const manifestFiles = new Set(manifest.assets.flatMap((a) => a.files.map((f) => f.path)));
 let served: Set<string>;
+let cards: Card[];
 beforeAll(() => {
   const { featuresPage } = featuresModule as {
-    featuresPage: (repo: string, core: object) => { files: Record<string, string> };
+    featuresPage: (repo: string, core: object) => { files: Record<string, string>; cards: Card[] };
   };
   const core = {
     compile,
@@ -87,7 +107,9 @@ beforeAll(() => {
     THEMES,
     REL_DIRS,
   };
-  served = new Set(Object.keys(featuresPage(process.cwd(), core).files));
+  const page = featuresPage(process.cwd(), core);
+  served = new Set(Object.keys(page.files));
+  cards = page.cards;
 }, 120_000);
 
 /** Whether the docs build serves `src` (an absolute `https://archlang.uk/…` address). */
@@ -99,7 +121,7 @@ function isServed(src: string): boolean {
   return existsSync(`docs-site/public${path}`);
 }
 
-describe.each(READMES)("$file has a first-screen picture", ({ file, pictures }) => {
+describe.each(READMES)("$file has a first-screen picture", ({ file, tile, pictures }) => {
   const text = read(file);
   const all = images(text);
   const fence = firstFence(text);
@@ -110,6 +132,16 @@ describe.each(READMES)("$file has a first-screen picture", ({ file, pictures }) 
   });
   it("addresses only files the docs build serves", () => {
     for (const p of before) expect(isServed(p.src), `${file}: ${p.src} is not served under ${SITE}`).toBe(true);
+  });
+  it("shows the tile's own pictures, with the tile's alt text", () => {
+    const card = cards.find((c) => c.key === tile);
+    expect(card, `${file}: no /features tile ${tile}`).toBeTruthy();
+    // The 3D tile's second picture is checked on its own below (a poster under /3d/).
+    for (const [i, p] of before.entries()) {
+      const own = card!.pictures[i];
+      expect(p.src, `${file}: picture ${i + 1} is not the tile's`).toBe(`${SITE}${own?.src}`);
+      expect(p.alt, `${file}: picture ${i + 1}'s alt differs from the tile's`).toBe(own?.alt);
+    }
   });
   it("gives each picture alt text and a width", () => {
     for (const p of before) {
@@ -125,8 +157,12 @@ describe("the 3D package shows its preview beside its plan", () => {
   const fence = firstFence(text);
   const before = images(text).filter((p) => p.at < fence);
   it("puts the plan first and the 3D preview next, in one block", () => {
-    expect(before[0]?.src, `${file}: first picture`).toBe(`${SITE}/feature-pictures/3d-preview.svg`);
-    expect(before[1]?.src, `${file}: second picture`).toMatch(/^https:\/\/archlang\.uk\/3d\/[a-z-]+\.poster\.png$/);
+    const tile = cards.find((c) => c.key === "3d-preview")!;
+    expect(before[0]?.src, `${file}: first picture`).toBe(`${SITE}${tile.pictures[0]!.src}`);
+    expect(before[1]?.src, `${file}: second picture`).toBe(`${SITE}${tile.pictures[1]!.src}`);
+    const name = tile.pictures[1]!.src.slice("/3d/".length);
+    expect(tile.pictures[1]!.src.startsWith("/3d/"), `${file}: the poster is not under /3d/`).toBe(true);
+    expect(manifestFiles.has(name), `${file}: ${name} is not in docs-site/public/3d/manifest.json`).toBe(true);
     expect(text.slice(before[0]!.at, before[1]!.at), `${file}: the pictures are not side by side`).not.toContain(
       "\n\n",
     );
@@ -139,5 +175,29 @@ describe("the 3D package shows its preview beside its plan", () => {
   });
   it("calls it a 3D preview in the alt text", () => {
     expect(before[1]!.alt, `${file}: second alt`).toContain("3D preview");
+  });
+});
+
+describe("the Markdown package shows the text its picture is drawn from", () => {
+  const file = "packages/markdown/README.md";
+  it("has the tile's fenced block under the picture", () => {
+    const text = read(file);
+    const open = "````markdown\n";
+    const from = text.indexOf(open) + open.length;
+    const block = text.slice(from, text.indexOf("\n````\n", from));
+    const code = cards.find((c) => c.key === "markdown")?.code?.text;
+    expect(code, "the markdown tile has no code").toBeTruthy();
+    expect(block.trimEnd(), `${file}: the fenced block is not the tile's text`).toBe(code!.trimEnd());
+    expect(text.indexOf(open), `${file}: the block is above the picture`).toBeGreaterThan(images(text)[0]!.at);
+  });
+});
+
+describe("the font package's exception", () => {
+  it("has no picture yet; delete NO_PICTURE_YET when it gets one", () => {
+    const text = read(NO_PICTURE_YET.file);
+    expect(
+      images(text),
+      `${NO_PICTURE_YET.file} now has a picture: delete NO_PICTURE_YET in test/readme-package-pictures.test.ts and guard it like the others`,
+    ).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@
 
 ### Added
 
+- The README shows the plan and its 3D preview side by side before the install section (card RM9.242), both files the docs site serves; the picture reaches the npm page when this version is next published.
 - A storey that writes `level … slab <mm>` gets a 3D slab that thick (card RM6.1b). The adapter
   reads the value from the core's public `describe()` (`heights.slab`), and only for a plan whose
   `level` blocks write a `slab`; the Scene3D carries it as `Level.slab` (µm, absent when not

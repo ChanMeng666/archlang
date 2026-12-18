@@ -9,8 +9,29 @@ and other unified pipelines.
 > uses it. It is not on npm until the owner decides to publish it.
 
 <p align="center">
-  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="A small house with a living room and a guest room: the drawing the plugin puts in place of a fenced arch block." width="600">
+  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="The drawing that takes the place of that text: a small house with a living room and a guest room." width="600">
 </p>
+
+The picture is what the plugin draws in place of this fenced block:
+
+````markdown
+```arch
+plan "Little House" {
+  units mm
+  scale hidden
+  north up hidden
+  dims auto overall
+
+  room id=living at (0, 0) size 4000x3600 label "Living room" uses living
+  room id=bedroom at (4000, 0) size 3000x3600 label "Guest room" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at 1200 from start width 900 swing inward
+  door between living and bedroom at center width 800 swing into bedroom
+  window on living.top width 1400
+  window on bedroom.right width 1000
+}
+```
+````
 
 Each plan is compiled once, at build time, and the SVG goes into the page: no script runs in the
 reader's browser and nothing is fetched while the site builds. The package has no dependencies.
