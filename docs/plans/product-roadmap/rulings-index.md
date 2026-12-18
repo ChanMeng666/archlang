@@ -328,3 +328,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D317 | 四个社区条目里只有 `archlang-mep` 有成果图，其余三个只有名字；图用作者仓库里的，还是我们自己出 | 钉住版本，在本机用我们自己的示例出图。 | §6.112 |  |  | [↗](rulings.md#rm-d317) |
 | RM-D318 | 本机试跑之后，要不要自研替代品，把生态握在自己手里 | 不自研水电、屋架与编辑器。 | §6.112 |  |  | [↗](rulings.md#rm-d318) |
 | RM-D319 | RM9.233 的 README 动图把整幅画面给了演示，违反所有者个人资料库指南“每张卡片都有身份面板” | 只为这一张卡片破例。 | §6.112 |  |  | [↗](rulings.md#rm-d319) |
+| RM-D320 | RM9.140 的外部 PR #1657 与 main（9b7695caa）合并后，embed 路径 331,854 / 329,000（… | `embedPathBudget` 329,000 → 332,500，`compilerPathBudget` 344,000 → 34… | §6.113 |  |  | [↗](rulings.md#rm-d320) |
