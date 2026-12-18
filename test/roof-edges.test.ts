@@ -218,7 +218,7 @@ describe("the hips are canonical: the same roof from any start point and either 
 
 describe("a notched outline: the clip's zero-area spike is no second piece", () => {
   // Each clip runs a face out along a clip line into the notch and straight back; that fold has no area
-  // and was read as a split face (E_ROOF_EDGES) until dropFolds took it out.
+  // and was read as a split face (E_ROOF_EDGES) until tidy() took it out.
   it.each([
     [
       "a notch cut into a wall side, eaves on the other three",
@@ -244,19 +244,18 @@ describe("a notched outline: the clip's zero-area spike is no second piece", () 
 describe("the fold test holds wherever the notch's corner lies, not only at power-of-two clip fractions", () => {
   // The notch's far corner (x,1500) swept along the wall side: the clips cross the notch's sides at
   // parameters like 1500 / 2300 (x = 5300) that are no power-of-two fractions, so a spike tip lands a
-  // rounding off its line. Between x = 3500 and 4000 the left eave's face (x < 4000 and x < 5000 − y)
-  // behind the notch reaches only y < 5000 − x ≤ 1500, the notch's depth: a real second piece (at
-  // 3500 the two touch in a point), still refused.
+  // rounding off its line. From x = 3500 up to (not at) 4000 the left eave's face (x < 4000 and
+  // x < 5000 − y) behind the notch reaches only y < 5000 − x ≤ 1500, the notch's depth: a real second
+  // piece (at 3500 the two touch in a point), still refused. At 4000 that piece has no width, a spike
+  // with no area, and is dropped.
   const xs = [...Array.from({ length: 48 }, (_, i) => 3100 + 100 * i), 3333, 4001, 4123, 5300, 5301, 6777, 7999];
   it.each(xs)("notch corner at (%i,1500)", (x) => {
     const line =
       `roof polygon (0,0) (3000,0) (3000,1500) (${x},1500) (${x},0) (8000,0) (8000,5000) (0,5000) ` +
       "edges wall wall wall wall wall eave eave eave pitch 30 eaves 2700";
     const src = plan(`  ${line}`);
-    if (x >= 3500 && x <= 4000) {
-      expect(errors(src).map((d) => d.message)).toEqual([
-        'Roof "roof_1" splits the face of eave 7 into pieces: each face must come out as one piece',
-      ]);
+    if (x >= 3500 && x < 4000) {
+      expect(errors(src).map((d) => d.message)).toEqual(['Roof "roof_1" splits the face of eave 7 into pieces']);
       return;
     }
     expect(errors(src)).toEqual([]);

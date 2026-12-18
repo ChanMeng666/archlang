@@ -114,9 +114,7 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
     if (turn === 0 && u.dx * v.dx + u.dy * v.dy < 0) return { refused: `doubles back on itself at point ${i}` };
     if (turn < 0 && words[p] === "eave" && words[i] === "eave")
       return {
-        refused:
-          `turns inward at point ${i}, between eaves ${p} and ${i}: that corner is a valley, and only hips are built ` +
-          "(valleys are a later card, RM9.78)",
+        refused: `turns inward at point ${i}, between eaves ${p} and ${i}: that corner is a valley, and only hips are built`,
       };
     if (turn === 0 && words[p] !== words[i])
       return {
@@ -133,8 +131,8 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
       return {
         refused:
           other >= 0
-            ? `has eave ${other} partly behind the line of eave ${e} (point ${v} lies outside it): each eave must lie on or inside every other eave's line`
-            : `has point ${v} outside the line of eave ${e}: every point of the outline must lie on or inside every eave's line`,
+            ? `has eave ${other} partly behind the line of eave ${e} (point ${v} lies outside it)`
+            : `has point ${v} outside the line of eave ${e}`,
       };
     }
   }
@@ -195,16 +193,16 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
       poly = out;
     }
     // A clip against a notched outline can leave a zero-area spike: a vertex where the ring runs out
-    // along one clip line and straight back. It has no area of its own, so drop it before the simplicity
-    // test reads the fold-back as two pieces.
-    poly = dropFolds(tidy(poly));
+    // along one clip line and straight back. It has no area of its own, so tidy() drops it before the
+    // simplicity test reads the fold-back as two pieces.
+    poly = tidy(poly);
     const face = tidy(poly.map((v) => ({ p: { x: atDblDig(v.p.x), y: atDblDig(v.p.y) }, lab: v.lab })));
     const m = face.length;
     if (m < 3) return { refused: `leaves eave ${pk.edges[0]} no face of its own` };
     chargeSteps((m * (m - 1)) / 2);
     if (!simple(face.map((v) => v.p)))
       return {
-        refused: `splits the face of eave ${pk.edges[0]} into pieces: each face must come out as one piece`,
+        refused: `splits the face of eave ${pk.edges[0]} into pieces`,
       };
     // Clockwise on the page (positive shoelace, y down), least y then least x first.
     let ord = face;
@@ -257,46 +255,12 @@ export function canonicalHips(hips: readonly (readonly [Point, Point])[]): [Poin
   return hips.map(([a, b]) => sorted(a, b)).sort((u, v) => cmp(u[0], v[0]) || cmp(u[1], v[1]));
 }
 
-/**
- * The clipped ring with the vertices it folds back on dropped: a vertex whose two edges leave it the
- * same way (one collinear with, and pointing back along, the other) has no area of its own — a
- * zero-area spike a clip against a notched outline can leave running out along a clip line and back.
- * Collinear is read with the tolerance {@link simple} reads it with ({@link folds}): a clip parameter
- * that is no power-of-two fraction leaves the tip a rounding off its line, and an exact test would keep
- * it for {@link simple} to read as two pieces. The tip lies (to that rounding) between its neighbours
- * on the ring's own closure, so the remaining edges join end to end and the ring keeps its area and
- * its winding.
- */
-function dropFolds(ring: LV[]): LV[] {
-  let out = ring.slice();
-  for (let changed = true; changed && out.length > 2; ) {
-    changed = false;
-    for (let i = 0; i < out.length && out.length > 2; i++) {
-      const prev = out[(i - 1 + out.length) % out.length]!;
-      const cur = out[i]!;
-      const next = out[(i + 1) % out.length]!;
-      const ux = cur.p.x - prev.p.x;
-      const uy = cur.p.y - prev.p.y;
-      const vx = next.p.x - cur.p.x;
-      const vy = next.p.y - cur.p.y;
-      // A spike tip is one direction reversed, read with simple()'s tolerance: a clip parameter that is
-      // no power-of-two fraction leaves the two edges a rounding off collinear.
-      if (folds(ux, uy, vx, vy, -1)) {
-        out = out.filter((_, k) => k !== i);
-        changed = true;
-        break;
-      }
-    }
-  }
-  return out;
-}
-
 /** Relative tolerance on `|u × v| / (|u| |v|)` below which two edges are collinear. */
 const COLLINEAR_SIN = 1e-12;
 
 /**
  * Whether `u` and `v` lie on one line within {@link COLLINEAR_SIN} and point the same way (`way` 1) or
- * opposite ways (`way` −1). One test for {@link dropFolds} and {@link simple}, so the two agree.
+ * opposite ways (`way` −1). One test for {@link tidy}'s spike tips and {@link simple}, so the two agree.
  */
 function folds(ux: number, uy: number, vx: number, vy: number, way: 1 | -1): boolean {
   const lu = Math.hypot(ux, uy);
@@ -306,8 +270,13 @@ function folds(ux: number, uy: number, vx: number, vy: number, way: 1 | -1): boo
 
 /**
  * The clipped ring with its noise taken out: a vertex within {@link SAME_POINT_MM} of the one before is
- * the same vertex (the edge that leaves it is the later one's), and a vertex where one line runs
- * straight on (the same label on both sides, the same direction) is no corner.
+ * the same vertex (the edge that leaves it is the later one's), a vertex where one line runs straight
+ * on (the same label on both sides, the same direction) is no corner, and a vertex whose two edges
+ * fold back along one line is a spike tip with no area of its own. Collinear is read with the
+ * tolerance {@link simple} reads it with ({@link folds}): a clip parameter that is no power-of-two
+ * fraction leaves the tip a rounding off its line, and an exact test would keep it for {@link simple}
+ * to read as two pieces. The tip lies (to that rounding) between its neighbours on the ring's own
+ * closure, so the remaining edges join end to end and the ring keeps its area and its winding.
  */
 function tidy(ring: LV[]): LV[] {
   let out = ring.slice();
@@ -333,7 +302,7 @@ function tidy(ring: LV[]): LV[] {
       const uy = cur.p.y - prev.p.y;
       const vx = next.p.x - cur.p.x;
       const vy = next.p.y - cur.p.y;
-      if (prev.lab === cur.lab && ux * vx + uy * vy > 0) {
+      if ((prev.lab === cur.lab && ux * vx + uy * vy > 0) || folds(ux, uy, vx, vy, -1)) {
         out = out.filter((_, k) => k !== i);
         changed = true;
         break;
