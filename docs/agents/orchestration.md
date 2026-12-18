@@ -1,8 +1,7 @@
 # Orchestration notes
 
-For the coordinator (the session that plans, dispatches executors, reviews and merges). An
-executor reads `AGENTS.md`, `gotchas.md` and the rule for its paths; it reads this file only when its
-card says it is also the coordinator. Hard rules stay in `AGENTS.md`; owner decisions in `iron-laws.md`;
+Executors read the Executor contract below. The remaining sections guide the coordinator.
+Hard rules stay in `AGENTS.md`, owner decisions in `iron-laws.md`, and the
 merge procedure and the CI job map in `commands.md`. Notes that hold only on the owner's machine
 (memory limits, the heavy lock, the shared primary checkout, junctioned worktrees, Claude in Chrome,
 off-site messages) are in `archlang-lab/agents/local-machine.md`.
@@ -19,27 +18,35 @@ or close it with a reason. Check the ruling and outbound authority before replyi
 proposals, decisions, implemented behaviour and published versions distinct. In a handoff, name
 the checkout and changed files, evidence, open decisions and which delivery steps actually ran.
 
+## Executor contract
+
+- Read `AGENTS.md`, `docs/agents/gotchas.md`, `docs/agents/iron-laws.md` and matching path rules.
+  For core or cross-module work read `docs/agents/architecture.md`. For a new lint rule, element,
+  fixture family, CLI flag or MCP tool read the matching file in `.claude/commands/`.
+- Work on one card in your own worktree and branch, never `train/*`. Fetch origin and verify
+  the named integration tip (default `origin/main`) against the brief. Provision the branch
+  from that tip. Isolation may start at local main instead. In a fresh, clean worktree
+  with no pending work, create the task branch there with `git switch -c <new-branch> <tip>`
+  before editing. Never reset an existing branch. Confirm `git merge-base --is-ancestor <tip> HEAD`.
+  On a wrong tip, unexpected commits, conflicting edits or a false premise, stop and report.
+- Stay in scope. Leave `docs/plans/*/cards.md` to the coordinator. Diff each moved body against
+  its original. Preserve instruction budgets and assertions. For digest or golden movement
+  read `docs/testing.md` § 2–3 and explain the change. Never bless it to pass.
+- Serialize heavy local work. Run `npm run check:quick` once per stable tree at the end,
+  plus `npm run docs:build` for docs or docs-site edits. With background execution, leave an
+  interim note and resume on notification. No sleep polling or hook bypass. Missing
+  `check:quick EXIT=<code>` means an incomplete run. Leave CI-only work to CI.
+- Commit or push only with explicit authority for each. Use Conventional Commits and the
+  supplied attribution. Never merge or tag. Return files, findings, omissions, raw evidence
+  per `.claude/commands/verify-loop.md`, commit log and `git diff --stat` against the named tip.
+
 ## Dispatching an executor
 
-- **A worktree agent starts at `main`**, whatever branch the coordinator is on (`isolation:
-  "worktree"` checks out the default branch). The card names the integration branch (default `main`);
-  the executor's first step is `git fetch` and re-pointing its branch to it, and the coordinator checks
-  each worktree's base with `git merge-base --is-ancestor <integration> HEAD` before merging.
+- Give each executor the contract, exact integration ref and scope. Recheck ancestry before merge.
+  Resume an executor that left only an interim note after its check finished.
 - **A fix round is an executor too**: write the coordinator's rulings to a file in the scratchpad
   (`coord-round<n>-rulings.md`) and resume the executor with a pointer to it, so nothing is lost while it queues.
-- **Name the reading in the brief**: the card lists every doc beyond `AGENTS.md`, `gotchas.md` and the path rule
-  that the executor needs (architecture, testing § 2–3, a recipe); the agent definitions only default to the three.
-- **Check the card's premise before dispatching**: read what merged since the card was written; a card can
-  describe work an earlier PR already did. An executor that finds this reports and stops; the real residue becomes a new card.
-- **The limits every card repeats**: `npm run check:quick` once per stable tree, at the end (plus
-  `npm run docs:build` after a docs edit), started with `run_in_background`. The executor
-  ends its turn with an interim note naming what it waits for (not its report), is woken by the completion
-  notification, finds the `check:quick EXIT=<code>` line (none: the run failed or was killed) and only then
-  reports; it never polls the log with `sleep` loops nor reruns on an unchanged tree. An interim note with
-  no report after it: resume the executor with `SendMessage`. Heavy commands are CI's (AGENTS.md); heavy
-  local commands go one at a time; never edit `docs/plans/*/cards.md` (adjacent card
-  headings conflict on every merge; the coordinator records status in a records PR); no push or tag unless
-  the card says so.
+- Check the card against merged work before dispatch. Name additional reading and evidence.
 - **A non-Claude executor (the Codex CLI) loads no `.claude/` hook, rule or agent definition.** Its brief
   carries what those would enforce: the local gate is only `npm run check:quick` (plus the build it needs and
   `npm run docs:build`); vitest, e2e and `npm run check` are CI's; no assertion is deleted or weakened to follow a
@@ -85,6 +92,11 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - **How a day's work continues**: take the first `todo` card of the lowest open wave, honour
   `depends`, dispatch one executor into a worktree from `main` with the card text plus the finding's
   section from the audit report. Merge by tier (`scripts/risk-tier.mjs`; `commands.md` § Merging a PR).
+- Give `redteam` a matching read-only checkout, full head and base SHAs, card or re-review
+  focus, diff including moved originals and available CI step evidence. Supply large diffs as
+  readable files outside the checkout. The coordinator obtains git and CI data and checks
+  anything still pending before merge. Select Sonnet for mechanical checks and Opus for
+  judgement, never Fable.
 - **Review depth**: a medium PR gets one fresh-context review against `REVIEW.md` and one fix round, a
   second round only for a new mechanism; CI reds found during a round are folded into it. Every
   pure-move PR repoints the source-text guards.
