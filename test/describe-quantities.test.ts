@@ -278,6 +278,45 @@ function cli(args: string[]): Promise<{ status: number | null; stdout: string; s
 }
 
 suite("arch takeoff", () => {
+  it("lists the removed 8 m partition only in takeoff, leaving the standing walls and net floor alone", async () => {
+    const partition = "wall partition thickness 100 status demolish { (4500,0) (4500,8000) }";
+    const input = `plan "Remodel" {
+      wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+      ${partition}
+      room id=r_bed at (0,0) size 4500x8000 label "Bedroom"
+      room id=r_live at (4500,0) size 7500x8000 label "Living"
+    }`;
+    const kept = describe(input.replace(partition, ""), { facts: ["quantities"] }).quantities!;
+    expect(describe(input, { facts: ["quantities"] }).quantities).toEqual(kept);
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(md.status).toBe(0);
+    expect(md.stdout).toContain("| category | status | count | length_centreline_mm | length_face_mm |");
+    expect(md.stdout).toContain("| partition | demolish | 1 | 8000 |  |");
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    const q = JSON.parse(json.stdout).quantities;
+    expect(q.walls).toEqual([
+      { ...kept.walls[0], status: "existing" },
+      { category: "partition", status: "demolish", count: 1, length_centreline_mm: 8000 },
+    ]);
+    expect(q.floor_area_net_m2).toBe(kept.floor_area_net_m2);
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.stdout).toContain(",walls,partition,demolish,,length_centreline_mm,8000\n");
+    expect(csv.stdout).not.toContain("demolish,,length_face_mm");
+  });
+
+  it("separates declared existing and new runs and totals both demolished kitchen and dining walls", async () => {
+    const input = src("remodel.arch").replace("100 { (6000,0)", "100 status existing { (6000,0)");
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout).quantities.walls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: "partition", status: "existing", count: 4, length_centreline_mm: 19800 }),
+        expect.objectContaining({ category: "partition", status: "new", count: 1, length_centreline_mm: 4000 }),
+        { category: "partition", status: "demolish", count: 2, length_centreline_mm: 7600 + 3000 },
+      ]),
+    );
+  });
+
   it("prints the drawing's centreline area beside the net area in both tables", async () => {
     const input = `plan "Area basis" {
       wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }

@@ -49,8 +49,8 @@ import type {
 } from "../index.js";
 import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
-import { cell, takeoffCsv, takeoffStoreys } from "../analyze/takeoff.js";
-import { MAX_WASTE_PCT } from "../describe.js";
+import { cell, takeoffCsv, takeoffQuantities, takeoffStoreys } from "../analyze/takeoff.js";
+import { MAX_WASTE_PCT, summarizeResolved } from "../describe.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
@@ -642,11 +642,20 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
     if (bad) return usageErrorFor(io, "takeoff", bad);
   }
   return withSource(io, args, (source, input) => {
-    const s = describe(source, {
-      world: makeNodeWorld(baseDirOf(io, input)),
-      facts: ["quantities"],
-      ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
-    });
+    const { ir, diagnostics, levels, plan } = resolvePlan(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    // If any storey declares a status, all tables use the same columns.
+    const split = (levels.length ? levels : [{ ir }]).some(
+      ({ ir }) => ir?.drawn || ir?.walls.some((w) => w.status !== undefined),
+    );
+    const s = summarizeResolved(
+      ir,
+      diagnostics,
+      levels,
+      { facts: ["quantities"], wastePct: args.waste },
+      undefined,
+      plan,
+      split ? takeoffQuantities : undefined,
+    );
     if (!s.ok || !s.quantities) {
       if (args.json)
         emitJson(io, { ok: false, plan: s.plan, diagnostics: s.diagnostics.map((d) => diagnosticToJson(source, d)) });

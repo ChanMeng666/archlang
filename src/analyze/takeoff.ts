@@ -5,13 +5,33 @@
 
 import type { SceneSummary } from "../describe.js";
 import { fmt2 } from "../num-format.js";
-import type { QuantityFacts } from "./quantities.js";
+import { WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
+import type { ResolvedPlan, RWall } from "../ir.js";
+import { type QuantityFacts, quantityFacts, wallQuantities, type WallQuantity } from "./quantities.js";
+
+/** A remodel's standing walls still share one exposed outline, including at new/existing joints.
+ * Demolition is a count and centreline only. It never joins that solid or any room measurement. */
+export function takeoffQuantities(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
+  return quantityFacts(ir, wastePct, (standing, heights, faces) => {
+    const rows: WallQuantity[] = [];
+    for (const status of WALL_STATUSES) {
+      const matches = (w: RWall) => (w.status ?? "existing") === status;
+      const removed = status === "demolish";
+      const runs = (removed ? (ir.drawn?.walls ?? []) : standing).filter(matches);
+      const credits = removed ? undefined : faces?.filter((_, i) => matches(standing[i]!));
+      for (const { category, ...figures } of wallQuantities(runs, heights, credits))
+        rows.push({ category, status, ...figures });
+    }
+    return rows.sort((a, b) => (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
+  });
+}
 
 /** One figure of a takeoff: the long form both formats are written from. */
 interface TakeoffRow {
   level: number | undefined;
   section: "walls" | "rooms" | "floor" | "doors" | "windows";
   item: string;
+  status?: WallStatus;
   width_mm?: number;
   field: string;
   value: number | string;
@@ -20,13 +40,20 @@ interface TakeoffRow {
 /** Every figure of one storey's block, in the block's own order and with its own field names. */
 function takeoffRows(q: QuantityFacts, level: number | undefined): TakeoffRow[] {
   const rows: TakeoffRow[] = [];
-  const add = (section: TakeoffRow["section"], item: string, obj: object, skip: readonly string[], width?: number) => {
+  const add = (
+    section: TakeoffRow["section"],
+    item: string,
+    obj: object,
+    skip: readonly string[],
+    width?: number,
+    status?: WallStatus,
+  ) => {
     for (const [field, value] of Object.entries(obj)) {
       if (skip.includes(field) || (typeof value !== "number" && typeof value !== "string")) continue;
-      rows.push({ level, section, item, ...(width !== undefined ? { width_mm: width } : {}), field, value });
+      rows.push({ level, section, item, status, ...(width !== undefined ? { width_mm: width } : {}), field, value });
     }
   };
-  for (const w of q.walls) add("walls", w.category, w, ["category"]);
+  for (const w of q.walls) add("walls", w.category, w, ["category", "status"], undefined, w.status);
   if (q.faces_omitted) add("walls", "*", { faces_omitted: q.faces_omitted }, []);
   for (const r of q.rooms) add("rooms", r.id, r, ["id"]);
   const { floor_area_net_m2, waste_pct, floor_area_with_waste_m2 } = q;
@@ -71,10 +98,13 @@ export function takeoffCsv(
   s: Pick<SceneSummary, "quantities" | "levels"> | Pick<SceneSummary, "rooms" | "quantities" | "levels">,
 ): string {
   const rows = takeoffStoreys(s).flatMap((st) => takeoffRows(st.q, st.level));
-  const lines = ["level,section,item,width_mm,field,value"];
+  const split = rows.some((r) => r.status !== undefined);
+  const lines = [`level,section,item,${split ? "status," : ""}width_mm,field,value`];
   for (const r of rows)
     lines.push(
-      [cell(r.level), r.section, r.item, cell(r.width_mm), r.field, cell(r.value)].map((s) => csvField(s)).join(","),
+      [cell(r.level), r.section, r.item, ...(split ? [cell(r.status)] : []), cell(r.width_mm), r.field, cell(r.value)]
+        .map((s) => csvField(s))
+        .join(","),
     );
   return `${lines.join("\n")}\n`;
 }

@@ -72,6 +72,8 @@ export const MAX_FACE_CURVES = 8000;
 /** One wall category on a storey. */
 export interface WallQuantity {
   category: string;
+  /** Only the CLI takeoff splits a remodel's rows by status. */
+  status?: RWall["status"];
   /** How many wall statements (or derived runs) of this category stand on the storey. */
   count: number;
   /** Sum of centreline lengths, whole mm. */
@@ -252,8 +254,32 @@ export function withWaste(floorM2: number, pct: number): number {
   return Math.round((Math.round(floorM2 * 100) * (100 + pct)) / 100) / 100;
 }
 
+/** Aggregate after measuring the standing solid once. Face credits correspond to runs by index. */
+export function wallQuantities(runs: readonly RWall[], heights: boolean, faces?: readonly number[]): WallQuantity[] {
+  const cats = new Map<string, { count: number; centre: number; face: number; area: number }>();
+  runs.forEach((w, i) => {
+    const c = cats.get(w.category) ?? { count: 0, centre: 0, face: 0, area: 0 };
+    c.count++;
+    c.centre += wallCentrelineLength(w);
+    if (faces) {
+      c.face += faces[i]!;
+      c.area += faces[i]! * w.height;
+    }
+    cats.set(w.category, c);
+  });
+  return [...cats.entries()]
+    .sort(([a], [b]) => byText(a, b))
+    .map(([category, c]) => ({
+      category,
+      count: c.count,
+      length_centreline_mm: mm(c.centre),
+      ...(faces ? { length_face_mm: mm(c.face) } : {}),
+      ...(faces && heights ? { face_area_before_openings_m2: r2(c.area / 1_000_000) } : {}),
+    }));
+}
+
 /** One storey's quantities. `wastePct`, when given, is a finite, non-negative percentage. */
-export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
+export function quantityFacts(ir: ResolvedPlan, wastePct?: number, groupWalls = wallQuantities): QuantityFacts {
   // Rooms: the same rooms, bands and rounding `describe().rooms[]` reads, under the storey's own
   // net-area total (U.22): every room's area first, in element order, as `rooms[]` is decided,
   // so the two omit the same rooms; the net perimeters take what is left, then the wall faces
@@ -267,29 +293,6 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
     );
     return [a, p, wallFaceLengths(ir.walls, storeyFigureAdmit())] as const;
   });
-
-  // Walls by category.
-  const heights = ir._heightsAuthored === true;
-  const cats = new Map<string, { count: number; centre: number; face: number; area: number }>();
-  ir.walls.forEach((w, i) => {
-    const c = cats.get(w.category) ?? { count: 0, centre: 0, face: 0, area: 0 };
-    c.count++;
-    c.centre += wallCentrelineLength(w);
-    if (faces.ok) {
-      c.face += faces.byWall[i]!;
-      c.area += faces.byWall[i]! * w.height;
-    }
-    cats.set(w.category, c);
-  });
-  const walls: WallQuantity[] = [...cats.entries()]
-    .sort(([a], [b]) => byText(a, b))
-    .map(([category, c]) => ({
-      category,
-      count: c.count,
-      length_centreline_mm: mm(c.centre),
-      ...(faces.ok ? { length_face_mm: mm(c.face) } : {}),
-      ...(faces.ok && heights ? { face_area_before_openings_m2: r2(c.area / 1_000_000) } : {}),
-    }));
 
   const rooms: RoomQuantity[] = roomEls.map((r, i) => {
     const net = nets[i];
@@ -326,7 +329,7 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number): QuantityFact
   const windows = [...windowRows.values()].sort((a, b) => a.width_mm - b.width_mm);
 
   return {
-    walls,
+    walls: groupWalls(ir.walls, ir._heightsAuthored === true, faces.ok ? faces.byWall : undefined),
     ...(faces.ok ? {} : { faces_omitted: faces.reason }),
     rooms,
     ...(floor !== undefined ? { floor_area_net_m2: floor } : {}),

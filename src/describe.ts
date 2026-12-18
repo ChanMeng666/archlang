@@ -1163,13 +1163,15 @@ export function describeWithAutoIds(
   };
 }
 
-function summarizeResolved(
+/** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. */
+export function summarizeResolved(
   ir: ReturnType<typeof resolvePlan>["ir"],
   diagnostics: Diagnostic[],
   levels: ReturnType<typeof resolvePlan>["levels"],
   opts: DescribeOptions,
   statements?: StatementIndex,
   plan?: PlanNode,
+  quantities = quantityFacts,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
@@ -1281,9 +1283,9 @@ function summarizeResolved(
   // B4: the geometric quantities, after the clearances, on each storey and the top (the lowest
   // storey's, as every top-level fact is).
   if (opts.facts?.includes("quantities")) {
-    top.quantities = quantityFacts(ir, opts.wastePct);
+    top.quantities = quantities(ir, opts.wastePct);
     for (const l of perLevel ?? [])
-      l.quantities = quantityFacts(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
+      l.quantities = quantities(levels.find((x) => x.level === l.level)!.ir, opts.wastePct);
   }
   // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
   // lowest storey's, as every top-level fact is).
