@@ -7,9 +7,10 @@
  * Static on purpose: running every generator against a planted artifact would cost the whole of
  * `gen:all` per test run, and every generator reads through `readFileSync` (directly or through a
  * one-line helper such as `read`/`readJson`) with a path that is a string literal, an exported constant
- * or a local variable bound to one. The scan follows exactly those three forms; a read it cannot place
- * (a variable built from a loop value, as `gen:doors` does) counts against every artifact of the row, so
- * it errs towards "reads its own output".
+ * or a local variable bound to one, or `resolve(ROOT, s.file)` inside `for (const s of TABLE)` over an
+ * array literal of this script whose rows name `file: "…"` (as `gen:doors` reads its block surfaces).
+ * The scan follows exactly those four forms; a read it cannot place counts against every artifact of the
+ * row, so it errs towards "reads its own output".
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -80,6 +81,27 @@ export function selfReadArtifacts(root: string): string[] {
       const helper = /\b(?:const|let|function)\s+([A-Za-z_$][\w$]*)\b.*\breadFileSync\(/.exec(line);
       if (helper && helper[1] !== undefined) readers.push(helper[1]);
     }
+    /**
+     * The `file: "…"` paths of the tables a loop variable walks: `for (const s of TABLE)` with `TABLE` an
+     * array literal in this script. Null when the variable walks anything else.
+     */
+    const loopFiles = (variable: string): string[] | null => {
+      const tables = [...src.matchAll(new RegExp(`for \\(const ${variable} of ([A-Z][A-Z0-9_]*)\\)`, "g"))].map(
+        (m) => m[1] as string,
+      );
+      if (tables.length === 0) return null;
+      const files: string[] = [];
+      for (const table of tables) {
+        const start = src.search(new RegExp(`\\bconst ${table}\\b[^=\\n]*= \\[`));
+        const end = start < 0 ? -1 : src.indexOf("\n]", start);
+        if (end < 0) return null;
+        const body = src.slice(start, end);
+        const before = files.length;
+        for (const m of body.matchAll(/\bfile: "([^"\n]+)"/g)) files.push(m[1] as string);
+        if (files.length === before) return null;
+      }
+      return files;
+    };
     /** The artifacts one path expression names: literals and exported constants, or a local bound to one. */
     const named = (expr: string, seen = new Set<string>()): string[] | null => {
       const hits = artifacts.filter(
@@ -88,6 +110,13 @@ export function selfReadArtifacts(root: string): string[] {
           [...constants].some(([name, path]) => path === a && new RegExp(`\\b${name}\\b`).test(expr)),
       );
       if (hits.length > 0) return hits;
+      // A path built from a loop over a table of this script (`resolve(ROOT, s.file)` inside
+      // `for (const s of SURFACES)`, as `gen:doors` reads its block surfaces): that table's files.
+      const field = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\.file\s*\)$/.exec(expr);
+      if (field?.[1] !== undefined) {
+        const files = loopFiles(field[1]);
+        if (files !== null) return artifacts.filter((a) => files.includes(a));
+      }
       const local = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\s*\)$|^([A-Za-z_$][\w$]*)$/.exec(expr);
       const name = local?.[1] ?? local?.[2];
       if (name === undefined || seen.has(name)) return null;

@@ -262,9 +262,16 @@ describe("partial artifacts in the real generator table", () => {
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
-      "docs-site/extend.md",
-      "docs-site/public/community.json",
+      // Not docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
+      // not docs-site/public/community.json (written whole from site-shared/community.json).
     ]);
+  });
+
+  it("places gen:doors' loop read: its block surfaces, not the files it writes whole", () => {
+    const selfRead = selfReadArtifacts(ROOT);
+    for (const f of ["README.md", "packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
+      expect(selfRead, f).toContain(f);
+    for (const f of ["docs-site/extend.md", "docs-site/public/community.json"]) expect(selfRead, f).not.toContain(f);
   });
 
   /** Read by their own generator only to compare with the new rendering; written whole. */

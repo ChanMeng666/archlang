@@ -191,4 +191,13 @@ export const DOORS_ARTIFACTS: readonly string[] = [
   ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
 ];
 
+/**
+ * The files `gen:doors` rewrites only in part (`partial` in `scripts/generators.ts`): every surface it
+ * reads back to keep what lies outside its block. A templated surface (`docs-site/extend.md`) and the
+ * served `community.json` are written whole from their sources.
+ */
+export const DOORS_PARTIAL: readonly string[] = [
+  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.filter((s) => !s.template).map((s) => s.file)]),
+];
+
 if (isDirectRun(import.meta.url)) main();
