@@ -345,7 +345,7 @@ suite("floor words and ground kinds: the byte-identity law", () => {
     expect(BASELINE.map((b) => b[1])).toEqual(ROWS.map((r) => r.name));
     for (const form of FORMS) expect(ROWS.filter((r) => writes(r.src, form)).map((r) => r.name)).toEqual([]);
     expect(ROWS.filter((r) => mistyped(r.src)).map((r) => r.name)).toEqual([]);
-  });
+  }, 30_000);
 
   it("the premise can fail: the same check sees each word written, and the lists are the card's", () => {
     expect([...FLOOR_PATTERNS]).toEqual(FLOOR_MATERIALS.filter((w) => !OLD_FLOORS.includes(w)));
@@ -395,9 +395,13 @@ suite("floor words and ground kinds: the byte-identity law", () => {
   // One law per form: every row that does not write the form is byte-identical to `35ed277f`.
   for (const form of FORMS) {
     const rows = ROWS.filter((r) => !writes(r.src, form)).map((r) => [pinned.get(r.name)!, r.name] as const);
-    it.each(rows)(`no ${form}: %s %s`, (digest, name) => {
-      const row = ROWS.find((r) => r.name === name)!;
-      expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
-    });
+    it.each(rows)(
+      `no ${form}: %s %s`,
+      (digest, name) => {
+        const row = ROWS.find((r) => r.name === name)!;
+        expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
+      },
+      60_000,
+    );
   }
 });

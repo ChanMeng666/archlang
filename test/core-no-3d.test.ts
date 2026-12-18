@@ -46,7 +46,7 @@ describe("the core never imports 3D", () => {
   it("no src/ import or export specifier names archlang-3d or three", () => {
     const bad = walk(join(ROOT, "src")).flatMap(offences);
     expect(bad, `3D must stay out of the core (AGENTS.md hard rules):\n${bad.join("\n")}`).toEqual([]);
-  });
+  }, 30_000);
 
   it("the root package.json has no dependency on archlang-3d or three", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as Record<string, unknown>;

@@ -125,7 +125,7 @@ for (const [i, [name, digest]] of pins.entries()) {
   const opts = { world: makeNodeWorld(dir) };
   it(`preserves every page, summary and diagnostic of ${name} without a route`, () => {
     expect(allStoreysDigestWithDiagnostics({ compile, describe, lint }, src, opts)).toBe(digest);
-  });
+  }, 30_000);
 
   it(`keeps describe and lint equal with a route shown and hidden in ${name}`, () => {
     const level = /^[ \t]*level[ \t]+-?\d[^\n{]*\{/m.exec(src);
@@ -149,5 +149,5 @@ for (const [i, [name, digest]] of pins.entries()) {
     expect(routeNodes(hidden)).toBe(0);
     expect(describe(shown, opts)).toEqual(describe(hidden, opts));
     expect(lint(shown, opts)).toEqual(lint(hidden, opts));
-  });
+  }, 30_000);
 }

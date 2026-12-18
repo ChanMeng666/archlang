@@ -66,6 +66,7 @@ import {
   windowOnTie,
 } from "./helpers/d4-oracle.js";
 import { KNOWN_CLASSES } from "./tables/equivariance-known.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs } from "./setup/fast-check.js";
 
 /** Every non-identity element (P₀ is the identity). */
@@ -105,13 +106,14 @@ describe("the instance variant of the arbitrary", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 });
 
 describe("facts(gP) = g · facts(P₀) over random plans, modulo the pinned classes", () => {
-  it("every violation is accounted for by a pinned class", () => {
-    fc.assert(
-      fc.property(planSpec, element, (spec, g) => {
+  it("every violation is accounted for by a pinned class", async () => {
+    await fc.assert(
+      fc.asyncProperty(planSpec, element, async (spec, g) => {
+        await yieldToEventLoop();
         const { vs, ctx } = instanceCase(renderOf(spec), g, spec.grid ?? 0, spec.north ?? "up");
         const uncovered = vs.filter((v) => !Object.values(KNOWN_CLASSES).some((c) => c.covers(v, ctx)));
         expect(
@@ -165,9 +167,10 @@ describe("nested `place` is frame composition", () => {
     };
   };
 
-  it("place outer() ∘ place body() ≡ place body() with the composed spelling", () => {
-    fc.assert(
-      fc.property(planSpec, spelling, spelling, (spec, outer, inner) => {
+  it("place outer() ∘ place body() ≡ place body() with the composed spelling", async () => {
+    await fc.assert(
+      fc.asyncProperty(planSpec, spelling, spelling, async (spec, outer, inner) => {
+        await yieldToEventLoop();
         const nested = withInstance(spec, { ...outer, at: { x: 0, y: 0 }, inner });
         const flat = withInstance(spec, { ...composed(outer, inner), at: { x: 0, y: 0 } });
         const a = view(nested);

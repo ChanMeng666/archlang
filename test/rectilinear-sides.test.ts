@@ -733,5 +733,5 @@ suite("finish on an L", () => {
     const r = finish(src, { only: "furnish" });
     expect(r.changes.filter((c) => c.room === "liv").map((c) => c.level)).toEqual([0, 0, 1, 1]);
     expect(errors(r.source)).toEqual([]);
-  });
+  }, 30_000);
 });

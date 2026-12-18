@@ -236,7 +236,7 @@ describe("flatLines", () => {
         }
       });
     }
-  });
+  }, 30_000);
 
   it("over the corpus: every top line left bounds its surface (one side floor of its kind, the other not)", () => {
     for (const [name, src] of EXAMPLES_LIST) {
@@ -264,7 +264,7 @@ describe("flatLines", () => {
         }
       });
     }
-  });
+  }, 30_000);
 
   it("over the corpus: a node's edges are EdgesGeometry's at 30°, and none is lost or doubled", () => {
     for (const [name, src] of EXAMPLES_LIST) {

@@ -63,6 +63,7 @@
 
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath, dirname } from "node:path";
 import fc from "fast-check";
@@ -514,10 +515,12 @@ describe("label classification: the one-split matcher against the per-word one",
     }
   });
 
-  it("very long labels: M.19's 500,003-character array, and a long suffix-heavy one", () => {
+  it("very long labels: M.19's 500,003-character array, and a long suffix-heavy one", async () => {
+    await settleWorkerRpc();
     const deep = deepArrayLabel();
     expect(deep.length).toBe(500_003);
     expect(compareLabel(deep, false).uses).toEqual([]);
+    await yieldToEventLoop();
     // 60,000 tokens, most of them a word with a fused suffix, the matching words at the end.
     const parts: string[] = [];
     for (let k = 0; k < 60_000; k++) parts.push(k % 3 === 0 ? `hall${k}` : k % 3 === 1 ? `x${k}` : `\uff12${k}`);

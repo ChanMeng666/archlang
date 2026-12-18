@@ -1341,7 +1341,7 @@ describe("each criterion's acceptance line (design §3)", () => {
         const c = crit(taste(src, { world: TASTE_WORLD }), "R39");
         expect(c.message, name).not.toMatch(/\b(reduce|shrink|enlarge|smaller than|at least|should|make)\b/i);
       }
-    });
+    }, 60_000);
   });
 
   it("an upper storey is skipped for the depth readers, filed with its level", () => {

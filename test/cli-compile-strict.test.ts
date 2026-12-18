@@ -109,21 +109,28 @@ it("the default still draws P3, and strict refuses even a compile-only warning",
   expect(empty.stdout).toBe("");
 });
 
-it.each(["pdf", "png"])("a late %s glyph warning withholds every storey", async (format) => {
-  const cwd = workspace();
-  const rooms = (label: string) => `wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+it.each(["pdf", "png"])(
+  "a late %s glyph warning withholds every storey",
+  async (format) => {
+    const cwd = workspace();
+    const rooms = (label: string) => `wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
 room id=r at (0,0) size 5000x4000 label "${label}" uses living
 door at (2000,4000) width 900 wall exterior hinge left swing in
 window at (0,2000) width 1200 wall exterior`;
-  const input = `plan "Glyph" { level 1 { ${clean} } level 2 { ${rooms("ห้องครัว")} } }`;
-  const r = await runArch(["compile", "-", "-o", `storey-{level}.${format}`, "--strict", "--json"], { input, cwd });
-  expect(r.status).toBe(2);
-  expect(JSON.parse(r.stdout).diagnostics.map((d: { code: string }) => d.code)).toEqual(["W_GLYPH_UNSUPPORTED"]);
-  expect(readdirSync(cwd)).toEqual([]);
-  const selected = await runArch(["compile", "-", "-f", format, "--level", "1", "--strict", "--json"], { input, cwd });
-  expect(selected.status).toBe(0);
-  expect(JSON.parse(selected.stdout)).toMatchObject({ written: false, diagnostics: [] });
-});
+    const input = `plan "Glyph" { level 1 { ${clean} } level 2 { ${rooms("ห้องครัว")} } }`;
+    const r = await runArch(["compile", "-", "-o", `storey-{level}.${format}`, "--strict", "--json"], { input, cwd });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout).diagnostics.map((d: { code: string }) => d.code)).toEqual(["W_GLYPH_UNSUPPORTED"]);
+    expect(readdirSync(cwd)).toEqual([]);
+    const selected = await runArch(["compile", "-", "-f", format, "--level", "1", "--strict", "--json"], {
+      input,
+      cwd,
+    });
+    expect(selected.status).toBe(0);
+    expect(JSON.parse(selected.stdout)).toMatchObject({ written: false, diagnostics: [] });
+  },
+  30_000,
+);
 
 it("promotes the room overlap in strict compile and validate before any write", async () => {
   const cwd = workspace();

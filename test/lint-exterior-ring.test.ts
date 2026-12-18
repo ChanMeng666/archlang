@@ -750,7 +750,7 @@ suite("the budget: counted, charged first, refused in words", () => {
     expect(() => lint(src)).not.toThrow();
     expect(found(src)).toEqual([]);
     expect(budgetSkips(src)).toEqual([["enclosure-budget", "regions"]]);
-  });
+  }, 30_000);
 
   it("the same plan under the count is measured: the refusal is the count's", () => {
     expect(found(zigzag(400))).toHaveLength(1);

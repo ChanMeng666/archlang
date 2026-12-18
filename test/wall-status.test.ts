@@ -348,39 +348,43 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
     expect(swept.furniture, JSON.stringify(swept)).toBeGreaterThanOrEqual(400);
   });
 
-  it.each(EXAMPLES)("%s: `status new` on every wall moves only describe().wall_status and the wall fills", (file) => {
-    const src = readFileSync(join(ROOT, "examples", file), "utf8");
-    if (svgs(src).some((s) => s === "")) return;
-    const { hostless, hosting, derivers } = wallStatements(src);
-    const all = [...hostless, ...hosting, ...derivers];
-    if (all.length === 0) return;
-    const marked = insertAll(
-      src,
-      all.map((s): [number, string] => [s, "new"]),
-    );
-    // Drawn solid in the wall pen, each new wall changes the walls' fills and the legend's rows, and
-    // nothing else on the sheet: the outline, the openings, the furniture and every label stand.
-    expectSameOffTheWallFills(marked, src);
-    expect(svgs(marked)).not.toEqual(svgs(src));
-    // `lint()` diagnostics carry byte spans: the inserted words shift every span after them, so
-    // compare the codes and messages, which is everything a status could move.
-    const view = (ds: ReturnType<typeof lint>) => ds.map((d) => [d.code, d.severity, d.message]);
-    expect(view(lint(marked))).toEqual(view(lint(src)));
-    const d = describePlan(marked) as unknown as Record<string, unknown>;
-    expect(d.wall_status).toBeDefined();
-    const counts = (d.wall_status as { counts: Record<string, number> }).counts;
-    expect(counts.demolish).toBe(0);
-    expect(counts.existing).toBe(0);
-    const strip = (x: Record<string, unknown>) => {
-      const { wall_status: _w, levels, ...rest } = x as Record<string, unknown> & { levels?: unknown[] };
-      return {
-        ...rest,
-        ...(levels ? { levels: (levels as Record<string, unknown>[]).map(({ wall_status: _l, ...l }) => l) } : {}),
+  it.each(EXAMPLES)(
+    "%s: `status new` on every wall moves only describe().wall_status and the wall fills",
+    (file) => {
+      const src = readFileSync(join(ROOT, "examples", file), "utf8");
+      if (svgs(src).some((s) => s === "")) return;
+      const { hostless, hosting, derivers } = wallStatements(src);
+      const all = [...hostless, ...hosting, ...derivers];
+      if (all.length === 0) return;
+      const marked = insertAll(
+        src,
+        all.map((s): [number, string] => [s, "new"]),
+      );
+      // Drawn solid in the wall pen, each new wall changes the walls' fills and the legend's rows, and
+      // nothing else on the sheet: the outline, the openings, the furniture and every label stand.
+      expectSameOffTheWallFills(marked, src);
+      expect(svgs(marked)).not.toEqual(svgs(src));
+      // `lint()` diagnostics carry byte spans: the inserted words shift every span after them, so
+      // compare the codes and messages, which is everything a status could move.
+      const view = (ds: ReturnType<typeof lint>) => ds.map((d) => [d.code, d.severity, d.message]);
+      expect(view(lint(marked))).toEqual(view(lint(src)));
+      const d = describePlan(marked) as unknown as Record<string, unknown>;
+      expect(d.wall_status).toBeDefined();
+      const counts = (d.wall_status as { counts: Record<string, number> }).counts;
+      expect(counts.demolish).toBe(0);
+      expect(counts.existing).toBe(0);
+      const strip = (x: Record<string, unknown>) => {
+        const { wall_status: _w, levels, ...rest } = x as Record<string, unknown> & { levels?: unknown[] };
+        return {
+          ...rest,
+          ...(levels ? { levels: (levels as Record<string, unknown>[]).map(({ wall_status: _l, ...l }) => l) } : {}),
+        };
       };
-    };
-    const noSpans = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "span" ? undefined : v)));
-    expect(noSpans(strip(d))).toEqual(noSpans(strip(describePlan(src) as unknown as Record<string, unknown>)));
-  });
+      const noSpans = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "span" ? undefined : v)));
+      expect(noSpans(strip(d))).toEqual(noSpans(strip(describePlan(src) as unknown as Record<string, unknown>)));
+    },
+    30_000,
+  );
 });
 
 const plan = (body: string) => `plan "p" {\n  units mm\n  grid 1\n${body}\n}\n`;

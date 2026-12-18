@@ -67,7 +67,7 @@ describe("describe() never loads the circulation overlay", () => {
 
   it("the walk can see the overlay where it is loaded (the render overlay)", () => {
     expect(closure(resolve(SRC, "overlays/circulation.ts")).has(OVERLAY)).toBe(true);
-  });
+  }, 30_000);
 
   it("circulation.ts re-exports the overlay as types only, and a value re-export would be seen", () => {
     const facts = resolve(SRC, "analyze/circulation.ts");

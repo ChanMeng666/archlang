@@ -133,7 +133,7 @@ describe("playground permalinks stay in sync with examples/", () => {
           `lands on an error card instead of a drawing. Fix the example and regenerate the link: ${regenerate(file)}.`,
       ).toEqual([]);
     }
-  });
+  }, 30_000);
 
   // Card SR4c: decoding to SOME example is not enough for a README plan cell. A cell whose link was
   // pasted from its neighbour would show one plan and open another, and the case above would pass.

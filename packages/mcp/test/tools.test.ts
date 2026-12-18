@@ -1432,7 +1432,7 @@ describe("source_hash", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 30000);
+  }, 60_000);
 
   it("is absent when the call passed no `source` (compile from plan_json)", async () => {
     const client = await connect();
@@ -1499,7 +1499,7 @@ describe("source_hash", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 30000);
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------

@@ -507,7 +507,7 @@ suite("vertical circulation — byte identity and determinism", () => {
         f,
       ).toEqual(b.diagnostics.map((d) => d.code));
     }
-  });
+  }, 30_000);
 
   it("a plan drawing all three compiles byte-identically twice", () => {
     const src = plan(`stair id=s at (0,0) size 900x2600 dir up

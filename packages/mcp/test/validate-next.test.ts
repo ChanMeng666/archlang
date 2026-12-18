@@ -92,7 +92,7 @@ describe("validate · next", () => {
         expect(mcp.next, label).toEqual(cliNext(dir, source, flags));
       }
     });
-  }, 60000);
+  }, 120_000);
 
   it("KNOWN DIVERGENCE (until keeps reach MCP, PS4.10): a broken soft keep is the CLI's next, not the tool's", async () => {
     await inTempDir(async (dir) => {

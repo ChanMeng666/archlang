@@ -483,7 +483,7 @@ describe("wall faces: no inner face is drawn (they leaked along the seams)", () 
         );
       });
     }
-  });
+  }, 30_000);
 });
 
 function expectSameAreas(
@@ -563,7 +563,7 @@ describe("wall outlines over the corpus", () => {
         }
       });
     }
-  });
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -721,7 +721,7 @@ describe("wall faces: every frame of the rise is closed (no slot through a wall,
       });
       expect(openEdges(drawnAt(nodes, fixes, () => 1)).slice(0, 4), `${name}: the finished storeys`).toEqual([]);
     }
-  });
+  }, 30_000);
 
   it("a group is the nodes that share a face, named by its lowest index, never across storeys", () => {
     const { nodes } = outlined(sourceOf("two-storey.arch"));

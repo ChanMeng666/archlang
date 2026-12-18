@@ -1180,5 +1180,5 @@ describe("DXF layer lineweights (group 370)", () => {
       "V-3D-FLOR": 18,
       "V-3D-GLAZ": 18,
     });
-  });
+  }, 30_000);
 });

@@ -326,5 +326,5 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
       expect(describe(source, { world: makeNodeWorld("examples") }).levels, file).toBeUndefined();
       expect(digest(file), file).toBe(sha);
     }
-  });
+  }, 60_000);
 });

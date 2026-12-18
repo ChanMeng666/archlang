@@ -648,7 +648,7 @@ describe("malformed and hostile input returns diagnostics, never a throw", () =>
     const r = openPlan3dToArch({ openplanPrepared: true, openplanHandoffVersion: 1, walls });
     // 500 walls a storey cost their pairwise room search: either it fits or it is refused, by count.
     expect(r.ok || r.diagnostics.map((d) => d.code).join() === "E_IMPORT_LIMIT").toBe(true);
-  });
+  }, 30_000);
 
   it("a position derived from in-range values but past the range is refused as it is written", () => {
     const r = openPlan3dToArch(

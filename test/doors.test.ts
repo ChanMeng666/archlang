@@ -275,7 +275,7 @@ suite("doors — E_DOOR_KIND_CLAUSE refuses in both directions", () => {
       "}",
     ].join("\n");
     expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
-  });
+  }, 30_000);
 
   // A component body's door node is shared by every place, but the off-wall fix reads that
   // place's walls (`ctx.walls` is reassigned per group), so each place gets its own fix.

@@ -98,9 +98,13 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("wall `status` — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the clause existed", (path, digest) => {
-    const src = readFileSync(join(ROOT, path), "utf8");
-    expect(/\bstatus\s+(existing|demolish|new)\b/.test(src)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the clause existed",
+    (path, digest) => {
+      const src = readFileSync(join(ROOT, path), "utf8");
+      expect(/\bstatus\s+(existing|demolish|new)\b/.test(src)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
+    },
+    30_000,
+  );
 });

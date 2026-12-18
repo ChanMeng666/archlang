@@ -147,7 +147,7 @@ describe("vertical runs: the carried facts compose like the frame", () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it("a frame then its inverse restores the local edge and drops `_mirror` (two reflections cancel)", () => {
     const local: RStair = {

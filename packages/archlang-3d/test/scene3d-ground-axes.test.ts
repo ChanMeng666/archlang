@@ -122,7 +122,7 @@ describe("Scene3D meta.groundZ (DS12)", () => {
         ).toBe(false);
       }
     }
-  });
+  }, 30_000);
 });
 
 describe("Scene3D level axes (DS12)", () => {

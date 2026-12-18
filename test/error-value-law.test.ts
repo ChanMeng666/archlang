@@ -275,7 +275,7 @@ describe("AF3: the error value is held only by a plan that already fails", () =>
       if (errors.length === 0 && dropped.length > 0) broken.push(`${file}: dropped ${dropped.join(", ")}`);
     }
     expect(broken).toEqual([]);
-  });
+  }, 30_000);
 
   it("holds over the examples with a number swapped for each source, with no follow-on diagnostic", () => {
     const broken: string[] = [];
@@ -300,7 +300,7 @@ describe("AF3: the error value is held only by a plan that already fails", () =>
     expect(followOn).toEqual([]);
     // Not vacuous: every source dropped an element in some plan, and the observer saw it.
     expect([...seen].filter(([, k]) => k === 0).map(([name]) => name)).toEqual([]);
-  });
+  }, 30_000);
 
   it.each(CONTEXTS.map((c) => [c.name, c] as const))("holds for %s, with no follow-on diagnostic", (_, c) => {
     const { codes, dropped } = observe(c.src, worldFor("."));

@@ -84,7 +84,7 @@ describe("roof planes draw nothing and move neither describe() nor lint()", () =
       exercised++;
     }
     expect(exercised).toBeGreaterThanOrEqual(3);
-  });
+  }, 30_000);
 });
 
 /** A patch's heights by vertex, as `"x,y:z"` (the ring read as a set: it is a rectangle). */

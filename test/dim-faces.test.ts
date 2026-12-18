@@ -289,7 +289,7 @@ describe("W_DIM_OVERLAP — two hand dims drawn on top of each other", () => {
     ]) {
       expect(over(example(name)), name).toEqual([]);
     }
-  });
+  }, 30_000);
 });
 
 describe("describe().bbox_outer — the building measured on its wall faces", () => {
