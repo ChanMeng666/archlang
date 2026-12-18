@@ -869,7 +869,7 @@ Totals: 714 exports (245 values, 469 types), 456 flagged (78 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `EXPORT_FORMATS` | value | `packages/mcp`, `src/cli` |
+| `EXPORT_FORMATS` | value | `packages/mcp`, `src/cli`, `test` |
 | `ExportFormat` | type | `src/cli` |
 | `MANIFEST_COMMAND_NAMES` | value | `packages/mcp`, `test` |
 | `Manifest` | type | none |

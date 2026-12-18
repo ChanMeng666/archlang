@@ -247,6 +247,10 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    // The words in pictures (card RM9.235): its page, its cards' words and its component.
+    "docs-site/words.md",
+    "docs-site/words.mjs",
+    `${THEME}/components/WordCards.vue`,
     // The film and chapter titles /start shows.
     "site-shared/films.json",
   ];

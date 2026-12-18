@@ -150,11 +150,13 @@ export function dropFolds(text, where = "page") {
  *   playground: string,
  *   exampleCount: number,
  *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
+ *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
- *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero)
+ *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
+ *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs)
  */
 export function siteMarkdown(src, deps) {
-  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero } = deps;
+  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero, words } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
@@ -241,6 +243,28 @@ export function siteMarkdown(src, deps) {
   text = text.replace(/^<MoreFilms \/>$/m, () =>
     films.more.map((f) => `- ${filmLink(f)}${f.page ? ` · [the page on this](${f.page})` : ""}`).join("\n"),
   );
+
+  // /words (components/WordCards.vue): each word as a heading, then its picture and its sentence, as
+  // the component renders the cards sync-docs computed; the source text beside the drawing on the
+  // source card (the compile card's small copy of it is a picture, hidden from screen readers too),
+  // the finding the check card quotes and the formats the export card lists.
+  text = text.replace(/^<WordCards \/>$/m, () => {
+    if (!words) throw new Error(`${src}: <WordCards /> needs the cards sync-docs computed (deps.words)`);
+    return words.cards
+      .map((c) =>
+        [
+          `## ${c.word}`,
+          c.source && c.show === "source" ? fence(c.source) : "",
+          `![${c.alt}](${c.picture.src})`,
+          c.message ? `> ${c.message}` : "",
+          c.formats ? c.formats.map((f) => `- ${f.id.toUpperCase()}: ${f.name}`).join("\n") : "",
+          c.sentence,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      )
+      .join("\n\n");
+  });
 
   // The 3D preview (card X6): its lines (PreviewLine.vue), the home band (SameSource.vue) and the
   // /3d page's plans (ThreeDPlans.vue), from the package's constants and the 3D manifest, which
@@ -379,6 +403,12 @@ export function siteMarkdown(src, deps) {
       throw new Error(`site-markdown: parsed ${steps.length} of 4 HowSteps — the STEPS table changed shape`);
     // The formats, in small print under the tiles.
     const note = pull(vue, /const NOTE =\s*"([^"]+)";/, "HowSteps' NOTE")[1];
+    // The link line under it, to the words in pictures.
+    const [, wordsHref, wordsLabel] = pull(
+      vue,
+      /<p class="how__words"><a href="([^"]+)">([^<]+)<\/a><\/p>/,
+      "HowSteps' words link",
+    );
     const film = read(theme, "components", "FilmFacade.vue");
     const filmId = pull(film, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
     const filmTitle = pull(film, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
@@ -390,6 +420,7 @@ export function siteMarkdown(src, deps) {
         `## ${heading}`,
         steps.map(([, t, b], i) => `${i + 1}. **${t}.** ${b}`).join("\n"),
         note,
+        `[${plain(wordsLabel)}](${wordsHref})`,
         ...doors,
         `[${filmTitle} (YouTube)](https://youtu.be/${filmId})`,
       ].join("\n\n") + "\n\n"

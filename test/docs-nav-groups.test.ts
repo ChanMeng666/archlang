@@ -113,6 +113,17 @@ describe("the Docs menu and the sidebar, grouped by task", () => {
     }
   });
 
+  it("opens the words in pictures from the first group, in the menu and the sidebar (card RM9.235)", () => {
+    // A reader with no background meets the words first, so the page sits with the first steps.
+    for (const [label, gs] of [
+      ["menu", menuGroups],
+      ["sidebar", sideGroups],
+    ] as const) {
+      expect(gs[0]!.name, label).toBe("start");
+      expect(gs[0]!.links, label).toContain("/words");
+    }
+  });
+
   /** Pages left out of the sidebar on purpose, each with the reason; held to still exist below. */
   const NOT_IN_SIDEBAR: Record<string, string> = {
     "/index": "the home page: the site title opens it",

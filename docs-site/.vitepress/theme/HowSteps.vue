@@ -70,6 +70,8 @@ const NOTE =
         </li>
       </ol>
       <p class="how__note">{{ NOTE }}</p>
+      <!-- One link line where a new reader meets these words, to each word in a picture (/words). -->
+      <p class="how__words"><a href="/words">New to these words? See them in pictures&nbsp;→</a></p>
       <div class="how__doors">
         <DoorsCard />
         <FilmFacade :poster="HOME.check.cleared" />
@@ -177,11 +179,25 @@ const NOTE =
   color: var(--ink-muted);
 }
 .how__note {
-  margin: clamp(20px, 3vw, 28px) 0 clamp(28px, 4vw, 40px);
+  margin: clamp(20px, 3vw, 28px) 0 0;
   max-width: 62ch;
   font-size: 0.85rem;
   line-height: 1.5;
   color: var(--ink-muted);
+}
+.how__words {
+  margin: 8px 0 clamp(28px, 4vw, 40px);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.how__words a {
+  color: var(--redline-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.how__words a:hover {
+  color: var(--redline-ink);
 }
 .how__doors {
   display: grid;
