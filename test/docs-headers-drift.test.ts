@@ -38,7 +38,12 @@ describe("docs-site/public/_headers", () => {
       else if (path && /^\s+X-Robots-Tag:/i.test(line)) tagged.push(path);
     }
     expect(tagged.sort()).toEqual([...routes.map((r) => `/${r}`), ...RAW_FILE_RULES.map((r) => r.path)].sort());
-    expect(RAW_FILE_RULES.map((r) => r.path)).toEqual(["/examples/*.arch", "/gallery/*.arch", "/3d/*.glb"]);
+    expect(RAW_FILE_RULES.map((r) => r.path)).toEqual([
+      "/examples/*.arch",
+      "/gallery/*.arch",
+      "/recipes/*.arch",
+      "/3d/*.glb",
+    ]);
     // One splat per path (Cloudflare `_headers`), and a rule cap of 100.
     for (const r of RAW_FILE_RULES) expect(r.path.split("*").length - 1).toBe(1);
     expect(headers.split("\n").filter((l) => l.startsWith("/")).length).toBeLessThan(100);
@@ -47,6 +52,12 @@ describe("docs-site/public/_headers", () => {
   it("serves the gallery plans' `.arch` sources as UTF-8 text (an unknown extension otherwise downloads)", () => {
     // scripts/smoke.mjs asserts the header itself after a deploy; the local preview applies no _headers.
     expect(headers).toContain("\n/examples/*.arch\n  Content-Type: text/plain; charset=utf-8\n");
+  });
+
+  it("serves the downloadable recipes as UTF-8 source and keeps them out of the search index", () => {
+    expect(headers).toContain(
+      "\n/recipes/*.arch\n  Content-Type: text/plain; charset=utf-8\n  X-Robots-Tag: noindex\n",
+    );
   });
 
   it("only the generated routes carry a markdown Content-Type (no glob, no placeholder)", () => {

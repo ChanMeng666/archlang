@@ -49,7 +49,7 @@ export function markdownRoutes(syncSrc: string): string[] {
 
 /**
  * The raw plan and model files the docs host publishes (`sync-docs.mjs` writes `public/examples/*.arch`
- * and `public/gallery/*.arch`; `npm run gen:3d-assets` writes `public/3d/*.glb`), de-indexed like the `.md`
+ * and `public/gallery/*.arch`, authors supply `public/recipes/*.arch`, and `npm run gen:3d-assets` writes `public/3d/*.glb`), de-indexed like the `.md`
  * copies (GSC listed them "Crawled - currently not indexed", 2026-11-09). One single-splat rule per
  * directory and extension: Cloudflare's `_headers` allows ONE splat per path, which matches greedily
  * (`/examples/*.arch` is the rule smoke-tested since the gallery shipped). A `.arch` source is also
@@ -59,6 +59,7 @@ export function markdownRoutes(syncSrc: string): string[] {
 export const RAW_FILE_RULES: ReadonlyArray<{ path: string; contentType?: string }> = [
   { path: "/examples/*.arch", contentType: "text/plain; charset=utf-8" },
   { path: "/gallery/*.arch", contentType: "text/plain; charset=utf-8" },
+  { path: "/recipes/*.arch", contentType: "text/plain; charset=utf-8" },
   { path: "/3d/*.glb" },
 ];
 
