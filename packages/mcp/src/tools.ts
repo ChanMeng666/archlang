@@ -746,6 +746,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: "pass `overlay` or `overlays`, not both",
           diagnostics: [],
         });
+      if (a.overlays !== undefined && a.overlays.length === 0)
+        return failed("arguments", {
+          format,
+          error: "`overlays` is empty; name at least one overlay, or drop it",
+          diagnostics: [],
+        });
       // The core's order (as the CLI's `--overlay a,b`), repeats dropped, so any listing draws the same bytes.
       const wantedOverlays = a.overlays ?? (a.overlay === undefined ? [] : [a.overlay]);
       const overlays = (["circulation", "headroom", "woflv"] as const).filter((n) => wantedOverlays.includes(n));

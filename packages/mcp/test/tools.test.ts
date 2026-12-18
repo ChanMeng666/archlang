@@ -935,6 +935,11 @@ describe("compile tool", () => {
     expect(both.output as string).toContain("WoFlV AREAS");
     const one = await call(client, "compile", { source: LOFT, overlay: "woflv" });
     expect(both.output).not.toBe(one.output);
+    const headroomOnly = await call(client, "compile", { source: LOFT, overlay: "headroom" });
+    expect(both.output).not.toBe(headroomOnly.output);
+    const empty = await call(client, "compile", { source: LOFT, overlays: [] });
+    expect(empty.ok).toBe(false);
+    expect(empty.error_kind).toBe("arguments");
     const single = await call(client, "compile", { source: LOFT, overlays: ["woflv"] });
     expect(single.output).toBe(one.output);
     const dir = mkdtempSync(join(tmpdir(), "mcp-overlays-"));
