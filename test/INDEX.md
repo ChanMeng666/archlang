@@ -186,6 +186,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
+- `test/docs-repair-lesson.test.ts` — `docs/repair-a-room.md` (card RM9.211) teaches one plan through three saves, and this keeps the lesson true. Imports `src/index.ts`.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
 - `test/docs-site-links.test.ts` — The site copies of the canonical docs (PAGES + docs/adr/*.md) must not carry repo-relative links: `../CHANGELOG.md` or `README.md` resolve on GitHub and 404 on archlang.uk (GSC "Not found", 2026-11-09).
 - `test/docs-sync-list.test.ts` — Docs-site sync gate — the two things about `docs-site/sync-docs.mjs` that no build step checks: what it deliberately leaves OUT, and what it writes that git must never hold. Imports `test/helpers/corpus.ts`.

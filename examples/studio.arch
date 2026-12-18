@@ -1,8 +1,8 @@
 # A compact studio apartment — the canonical ArchLang example.
 #
-# Default lint reports no warning; `uk-residential-advisory` reports one W_ROOM_TOO_SMALL (the
-# bedroom). The front door opens into the living room, a cased opening joins it to the
-# hall; bedroom and bath each have a door off the hall. No door sweeps onto furniture.
+# Default lint reports one W_SCALE_WITHOUT_PAPER (scale 1:50, no paper); `uk-residential-advisory`
+# adds W_ROOM_TOO_SMALL (the bedroom). The front door opens into the living room, a cased opening
+# joins it to the hall; bedroom and bath each have a door off the hall.
 # Self-contained (no imports).
 plan "Studio 1BR" {
   units mm
