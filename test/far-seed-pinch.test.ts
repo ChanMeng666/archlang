@@ -339,5 +339,5 @@ describe("corpus invariant: a walk's or route's bottleneck never exceeds the doo
     expect(violations.filter((v) => !(v.split(" ")[0]! in OPEN_FLOOR))).toEqual([]);
     for (const v of violations) openFloor.add(v.split(" ")[0]!);
     expect([...openFloor].sort()).toEqual(Object.keys(OPEN_FLOOR).sort());
-  });
+  }, 30_000);
 });

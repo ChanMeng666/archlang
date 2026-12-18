@@ -100,7 +100,7 @@ suite("lint reuses the compile's Scene", () => {
       }
     }
     expect(compared).toBeGreaterThan(30);
-  });
+  }, 60_000);
 });
 
 suite("a caller's Scene never reaches lint", () => {

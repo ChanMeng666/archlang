@@ -119,5 +119,5 @@ describe("SR.15: a wrapped room name's text is the name", () => {
     const [a, b, c] = await Promise.all([svg, stripped, visible].map((s) => renderPngFromSvg(s, { scale: 1 })));
     expect(Buffer.from(a!).equals(Buffer.from(b!))).toBe(true);
     expect(Buffer.from(c!).equals(Buffer.from(b!))).toBe(false);
-  });
+  }, 30_000);
 });

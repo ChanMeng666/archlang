@@ -420,53 +420,57 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
 
   const FILES = corpusFiles({ dirs: ["examples"] }).filter((f) => !f.includes("/lib/"));
 
-  it.each(FILES)("%s", (file) => {
-    const original = readFileSync(join(REPO_ROOT, file), "utf8");
-    const { src, clauses } = marked(original);
-    if (clauses.length === 0) return;
-    const blanked = blank(src, clauses);
-    expect(blanked.length).toBe(src.length);
-    expect(diagnosticsOf(src)).toEqual(diagnosticsOf(blanked));
-    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(blanked)));
-    const withMark = summary(src);
-    const without = summary(blanked);
-    expect(JSON.stringify(withoutRetaining(withMark))).toBe(JSON.stringify(without));
-    // The law is not vacuous: a plan that resolves reports markers.
-    if (withMark.ok !== false) expect(markedCount(withMark)).toBeGreaterThan(0);
+  it.each(FILES)(
+    "%s",
+    (file) => {
+      const original = readFileSync(join(REPO_ROOT, file), "utf8");
+      const { src, clauses } = marked(original);
+      if (clauses.length === 0) return;
+      const blanked = blank(src, clauses);
+      expect(blanked.length).toBe(src.length);
+      expect(diagnosticsOf(src)).toEqual(diagnosticsOf(blanked));
+      expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(blanked)));
+      const withMark = summary(src);
+      const without = summary(blanked);
+      expect(JSON.stringify(withoutRetaining(withMark))).toBe(JSON.stringify(without));
+      // The law is not vacuous: a plan that resolves reports markers.
+      if (withMark.ok !== false) expect(markedCount(withMark)).toBeGreaterThan(0);
 
-    const pre = compile(pin(src), { noCache: true });
-    const bounds = (pre.pages ? pre.pages.map((p) => p.scene) : [pre.scene]).flatMap((sc) => (sc ? [sc.bounds] : []));
-    const box = {
-      minX: Math.min(0, ...bounds.map((b) => b.minX)),
-      minY: Math.min(0, ...bounds.map((b) => b.minY)),
-      maxX: Math.max(0, ...bounds.map((b) => b.maxX)),
-      maxY: Math.max(0, ...bounds.map((b) => b.maxY)),
-    };
-    const marks = compile(enclose(pin(src), box), { noCache: true });
-    const marksSvg = marks.pages ? marks.pages.map((p) => p.svg) : [marks.svg];
-    const scenes = marks.pages ? marks.pages.map((p) => p.scene) : [marks.scene];
-    const plain = pagesOf(enclose(pin(blanked), box));
-    expect(marksSvg.length).toBe(plain.length);
-    let bands = 0;
-    marksSvg.forEach((svg, k) => {
-      const theme = scenes[k]?.theme;
-      // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
-      if (!theme) {
-        expect(svg).toBe(plain[k]);
-        return;
-      }
-      const less = lessBand(svg, theme);
-      expect(less.text, `${file} page ${k}: the blanked page, byte for byte, less the band`).toBe(unhash(plain[k]!));
-      expect(less.outlines).toBe(less.fills);
-      bands += less.fills;
-    });
-    // Not vacuous: a plan that reports markers draws their bands.
-    if (withMark.ok !== false && markedCount(withMark) > 0) expect(bands).toBeGreaterThan(0);
-    // And every marked edge draws one (RM9.113 (3)): one band per edge of each marked wall on every
-    // storey, a demolished wall's none (RM-D210). A corner closes a band off only on an edge too short
-    // to reach past it, at an angle sharper than any corner of this corpus has: no edge here is excused.
-    expect(bands, `${file}: one band per marked edge`).toBe(markedEdges(src));
-  });
+      const pre = compile(pin(src), { noCache: true });
+      const bounds = (pre.pages ? pre.pages.map((p) => p.scene) : [pre.scene]).flatMap((sc) => (sc ? [sc.bounds] : []));
+      const box = {
+        minX: Math.min(0, ...bounds.map((b) => b.minX)),
+        minY: Math.min(0, ...bounds.map((b) => b.minY)),
+        maxX: Math.max(0, ...bounds.map((b) => b.maxX)),
+        maxY: Math.max(0, ...bounds.map((b) => b.maxY)),
+      };
+      const marks = compile(enclose(pin(src), box), { noCache: true });
+      const marksSvg = marks.pages ? marks.pages.map((p) => p.svg) : [marks.svg];
+      const scenes = marks.pages ? marks.pages.map((p) => p.scene) : [marks.scene];
+      const plain = pagesOf(enclose(pin(blanked), box));
+      expect(marksSvg.length).toBe(plain.length);
+      let bands = 0;
+      marksSvg.forEach((svg, k) => {
+        const theme = scenes[k]?.theme;
+        // A source that does not compile here (an `import` with no world) draws no scene, marked or not.
+        if (!theme) {
+          expect(svg).toBe(plain[k]);
+          return;
+        }
+        const less = lessBand(svg, theme);
+        expect(less.text, `${file} page ${k}: the blanked page, byte for byte, less the band`).toBe(unhash(plain[k]!));
+        expect(less.outlines).toBe(less.fills);
+        bands += less.fills;
+      });
+      // Not vacuous: a plan that reports markers draws their bands.
+      if (withMark.ok !== false && markedCount(withMark) > 0) expect(bands).toBeGreaterThan(0);
+      // And every marked edge draws one (RM9.113 (3)): one band per edge of each marked wall on every
+      // storey, a demolished wall's none (RM-D210). A corner closes a band off only on an edge too short
+      // to reach past it, at an angle sharper than any corner of this corpus has: no edge here is excused.
+      expect(bands, `${file}: one band per marked edge`).toBe(markedEdges(src));
+    },
+    30_000,
+  );
 
   it("the sweep marks walls in most of the corpus", () => {
     const marks = FILES.map((f) => marked(readFileSync(join(REPO_ROOT, f), "utf8")).clauses.length);

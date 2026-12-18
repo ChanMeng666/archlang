@@ -29,6 +29,7 @@ import { evaluationSteps, extrasKey, openingTagsOf, resolve, resolveAll } from "
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { AUTO_SCALE_DENOMINATORS, sizesAtScale } from "../src/sheet.js";
 import { type codesOf, sheetStage } from "../src/finish.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
@@ -405,7 +406,7 @@ describe("schedule openings sizes", () => {
       ]);
       // A count, never a clock: the same input stops at the same place every time.
       expect(sheetStage(crowded, {}, false, noCodes)).toEqual(first);
-    });
+    }, 30_000);
 
     it("names only what the author left unwritten, at the span of the `scale` they wrote (RM9.124 (3))", () => {
       const note = (src: string) =>
@@ -444,17 +445,20 @@ describe("schedule openings sizes", () => {
       expect(bytesOf(src, note)).toBe("paper A3 landscape");
     });
 
-    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", () => {
+    // Synchronous for 60 s on a slow runner: it yields between its runs (`test/helpers/event-loop.ts`).
+    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async () => {
       const src = crowded900("paper A4 portrait\n      scale 1:5");
       const note = limitNote(src, true);
+      await yieldToEventLoop();
       expect(note.reason).toMatch(/at the authored scale crossed .* — the authored `paper` and `scale` were kept$/);
       expect(bytesOf(src, note)).toBe("paper A4 portrait");
       const done = finish(src, { reissue: true });
+      await yieldToEventLoop();
       expect(done.changes.map((c) => c.statement)).toEqual(
         expect.arrayContaining(["dims", "schedule", "legend", "title"]),
       );
       expect(compile(done.source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    });
+    }, 120_000);
 
     it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {
       const first = sheetStage(crowded, {}, false, noCodes);

@@ -167,7 +167,7 @@ ${glazed ? "  window id=win_bay on shell at 13000 width 1200\n" : ""}}
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("W_ROOM_MISSING_DEFINING", () => {

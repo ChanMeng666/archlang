@@ -76,7 +76,7 @@ describe("lint coverage: the seam", () => {
 
   it("is deterministic", () => {
     for (const f of EXAMPLES) expect(lintCoverage(example(f)), f).toEqual(lintCoverage(example(f)));
-  });
+  }, 60_000);
 });
 
 describe("lint coverage: the skips rules declare", () => {

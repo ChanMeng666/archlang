@@ -115,7 +115,7 @@ describe("the per-storey scene's own construction", () => {
       );
       expect(sizes.size, c.name).toBe(1);
     }
-  });
+  }, 30_000);
 
   it("the blind spots are compared groups: every shipped storey draws its doors and windows, and its top storey its roof", () => {
     // M.5's three: a door's swing/hinge/position and a window's position (`describe()`

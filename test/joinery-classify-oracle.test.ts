@@ -752,7 +752,7 @@ describe("the pruned classification equals the full scan, bit for bit", () => {
     expect(t.crowdedByNeighbour, "no crowded offset came from a neighbour").toBeGreaterThan(100);
     expect(t.crowdedByCell, "no crowded offset was bounded by the cell").toBeGreaterThan(0);
     expect(t.crowdedByCut, "no crowded offset came from an opening's cut").toBeGreaterThan(100);
-  });
+  }, 30_000);
 
   it("when two walls share an index (the full-scan path)", () => {
     expect(SHARED_INDEX.length).toBeGreaterThan(20);

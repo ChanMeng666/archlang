@@ -13,6 +13,9 @@
  * seed and path of a counterexample, which then becomes a pinned regression case.
  */
 import fc from "fast-check";
+// The other per-file setup, loaded through this entry: `setupFiles` stays one file, as
+// `test/digest-preview.test.ts` pins it (header of the imported file).
+import "./yield-between-tests.js";
 
 const parsed = Number(process.env.FC_SCALE ?? 1);
 /** The scale factor; a missing, non-numeric or non-positive `FC_SCALE` is 1. */

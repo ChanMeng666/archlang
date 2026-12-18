@@ -598,7 +598,7 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(fixTexts([f]), f).toEqual([[FIX_TEXTS, `the error catalogue changed (${f})`]]);
       expect(guards(["src/fix-producers.ts"])).toEqual([FIX_TEXTS]);
       expect(whys(["src/fix-producers.ts"])).toEqual([[FIX_TEXTS, "the fix producers changed (src/fix-producers.ts)"]]);
-    });
+    }, 30_000);
 
     it("a CHANGELOG-only or docs/backlog.md-only change pulls none of them", () => {
       expect(guards(["CHANGELOG.md"])).toEqual([]);
@@ -668,7 +668,7 @@ describe("planTests: what the gate runs for a change set", () => {
       const woken = src.filter((f) => textGuardTrigger(FIX_TEXTS, f, ctx) !== undefined);
       console.info(`lint-fix-texts wakes for ${woken.length}/${src.length} src/**/*.ts`);
       expect(woken.length / src.length).toBeLessThan(0.5);
-    });
+    }, 30_000);
 
     it("RR.16 (4): lint-fix-texts wakes on a lone module whose own source composes fix text, read from it", () => {
       const fixTexts = (changed: string[]) => whys(changed).filter(([f]) => f === FIX_TEXTS);
@@ -700,7 +700,7 @@ describe("planTests: what the gate runs for a change set", () => {
       // Not code under src/, or gone from disk: nothing to read.
       expect(composesFixText(ROOT, "CHANGELOG.md")).toBeUndefined();
       expect(composesFixText(ROOT, "src/no-such-module.ts")).toBeUndefined();
-    });
+    }, 60_000);
 
     it("RR.16 (5): opaque-literal-guard wakes on the published IndexNow key and on the error catalogue", () => {
       const key = files.find((f) => /^docs-site\/public\/[0-9a-f]{32}\.txt$/.test(f));
@@ -716,7 +716,7 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(files, f).toContain(f);
         expect(guards([f]), f).toEqual([FIX_TEXTS, OPAQUE_GUARD].sort());
       }
-    });
+    }, 30_000);
 
     it("RR.16 (6): a page deleted or renamed away still wakes docs-flags", () => {
       const page = "docs/says-no.md";

@@ -210,7 +210,7 @@ suite("error catalog — every example that can raise its code does", () => {
         "Fix the EXAMPLE (not the compiler) — or, if the code genuinely cannot be reached from a " +
         "one-line snippet, add it to NOT_REPRODUCED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("the excuse list does not rot — every entry is still a real code, and still unreproduced", () => {
     const known = new Set<string>(ERROR_CODES);

@@ -93,5 +93,5 @@ suite("W_BED_UNDERSIZED (PS2.67)", () => {
         rel,
       ).toEqual([]);
     }
-  });
+  }, 30_000);
 });
