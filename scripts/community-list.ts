@@ -50,12 +50,31 @@ export interface Community {
 
 export type Style = "readme" | "extend" | "llms";
 
-/** One surface: the file, how its block is written, and the heading to insert before on the first run. */
-export const SURFACES: readonly { file: string; style: Style; anchor: string }[] = [
+/**
+ * One surface: the file, how its block is written, and the heading to insert before on the first run.
+ * A surface with a `template` is written whole: the template (hand-written, with an empty block where
+ * the list goes) with the block filled in. `docs-site/extend.md` is one (card RM9.231): the local hook
+ * refuses a hand edit of any `gen:doors` artifact, hand-written part included, so the page's words
+ * live in the template and the page is only ever written by this generator. The template sits outside
+ * `docs-site/`, where every Markdown file would be a page.
+ */
+export const SURFACES: readonly { file: string; style: Style; anchor: string; template?: string }[] = [
   { file: "README.md", style: "readme", anchor: "## For your agent" },
-  { file: "docs-site/extend.md", style: "extend", anchor: "### The archlang-mep sheets" },
+  {
+    file: "docs-site/extend.md",
+    style: "extend",
+    anchor: "### The archlang-mep sheets",
+    template: "scripts/templates/extend.md",
+  },
   { file: "llms.txt", style: "llms", anchor: "## Machine-native artifacts (served at the docs-site root)" },
 ];
+
+/** A template's text, refused unless it holds the block empty: words between its markers would never be published. */
+export function templateText(text: string, template: string): string {
+  if (!text.includes(`${START}\n${END}`) && !text.includes(`${START}\r\n${END}`))
+    throw new Error(`${template}: keep the community block empty (${START} then ${END} on the next line)`);
+  return text;
+}
 
 export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(ROOT, SOURCE), "utf8")) as Community;
 
@@ -176,8 +195,12 @@ export function writeCommunity(): void {
   const c = JSON.parse(raw) as Community;
   for (const s of SURFACES) {
     const path = resolve(ROOT, s.file);
-    writeFileSync(path, withCommunity(s.file, readFileSync(path, "utf8"), c));
-    process.stdout.write(`✓ community block in ${s.file}\n`);
+    // A templated surface is written whole from its template; any other keeps what is outside its block.
+    const text = s.template
+      ? templateText(readFileSync(resolve(ROOT, s.template), "utf8"), s.template)
+      : readFileSync(path, "utf8");
+    writeFileSync(path, withCommunity(s.file, text, c));
+    process.stdout.write(`✓ community ${s.template ? `page from ${s.template}` : "block"} in ${s.file}\n`);
   }
   writeFileSync(resolve(ROOT, SERVED), servedJson(raw));
   process.stdout.write(`✓ ${SERVED}\n`);

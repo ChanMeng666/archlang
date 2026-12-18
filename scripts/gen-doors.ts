@@ -13,8 +13,8 @@
  * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
  *
  * It also writes the package list from `site-shared/community.json` (card RM9.205,
- * `scripts/community-list.ts`): a block in the README, `llms.txt` and `docs-site/extend.md`, and the
- * served `docs-site/public/community.json`.
+ * `scripts/community-list.ts`): a block in the README and `llms.txt`, the whole of `docs-site/extend.md`
+ * from its template `scripts/templates/extend.md`, and the served `docs-site/public/community.json`.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
