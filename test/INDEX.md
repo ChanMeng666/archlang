@@ -185,6 +185,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2). Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
+- `test/docs-nav-groups.test.ts` — The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231): try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with the contributors' "Desi...
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
 - `test/docs-repair-lesson.test.ts` — `docs/repair-a-room.md` (card RM9.211) teaches one plan through three saves, and this keeps the lesson true. Imports `src/index.ts`.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
@@ -597,7 +598,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground). Imports `src/manifest.ts`.
 - `test/site-films.test.ts` — `site-shared/films.json` is the single source of the how-to films the public pages show.
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
-- `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`.
+- `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`, `test/helpers/tmp.ts`.
 - `test/site-parking-fixture.test.ts` — gerontec's site parking plan (issues #1382 and #1383, card RM9.114), kept as a test fixture with the author's permission: `test/site-fixtures/parking-1383.arch`. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/site-street-optional-byte-identity.test.ts` — `site` without `street` (card BW19, ruling RM-D144 as amended): the byte-identity law. Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/site-street-optional-plans.ts`.
 - `test/site-street-optional.test.ts` — `site` may leave out `street` (card BW19, ruling RM-D144 as amended): any one of `street`, `hemisphere`, `boundary` and `ground` makes a site; only an empty `site { }` is `E_SITE_NO_STREET`. Imports `src/index.ts`, `src/intent.ts`, `src/lint/coverage.ts`, `src/parser.ts`, `src/registry.ts`, `src/site.ts`, `src/taste/index.ts`.

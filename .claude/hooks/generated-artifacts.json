@@ -94,8 +94,6 @@
     "README.md",
     "packages/mcp/README.md",
     "editors/vscode/README.md",
-    "llms.txt",
-    "docs-site/extend.md",
-    "docs-site/public/community.json"
+    "llms.txt"
   ]
 }

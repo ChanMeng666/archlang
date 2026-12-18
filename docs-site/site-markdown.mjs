@@ -107,6 +107,39 @@ export function doorMarkdown(file, id) {
 }
 
 /**
+ * The fold `gen:doors` writes /extend's full list in (`FOLD_CLASS` in scripts/community-list.ts, held
+ * equal by test/site-markdown.test.ts).
+ */
+export const FOLD_CLASS = "full-list";
+
+/**
+ * `text` without the chrome of each `<details class="full-list">` fold: its opening line, its
+ * one-line `<summary>` and its own closing `</details>` go, its content stays. Any other `<details>`
+ * is left whole, so the copy stays balanced. Sliced with indexOf, not a lazy pattern.
+ */
+export function dropFolds(text, where = "page") {
+  const opening = `<details class="${FOLD_CLASS}">\n<summary>`;
+  const closing = "\n</details>";
+  let out = text;
+  for (let at = out.indexOf(opening); at >= 0; at = out.indexOf(opening, at)) {
+    if (at > 0 && out[at - 1] !== "\n") {
+      at += opening.length;
+      continue;
+    }
+    const summaryEnd = out.indexOf("</summary>\n", at);
+    const close = summaryEnd < 0 ? -1 : out.indexOf(closing, summaryEnd);
+    const inner = close < 0 ? -1 : out.indexOf("<details", summaryEnd);
+    if (close < 0 || out.slice(at + opening.length, summaryEnd).includes("\n"))
+      throw new Error(`${where}: a <details class="${FOLD_CLASS}"> without a one-line <summary> and its </details>`);
+    // Its own `</details>` is the first one only when no other fold opens inside it.
+    if (inner >= 0 && inner < close) throw new Error(`${where}: a <details> inside a <details class="${FOLD_CLASS}">`);
+    out =
+      out.slice(0, at) + out.slice(summaryEnd + "</summary>\n".length, close + 1) + out.slice(close + closing.length);
+  }
+  return out;
+}
+
+/**
  * @param {string} src repo-relative path of the page (e.g. `docs-site/guide.md`)
  * @param {{
  *   repo: string,
@@ -125,6 +158,11 @@ export function siteMarkdown(src, deps) {
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
+  // A one-line HTML comment opening the page, or opening it right after the frontmatter dropped
+  // above, is a note to editors (gen:doors names a generated page's template there,
+  // scripts/community-list.ts `generatedNote`); the site does not render it, nor does the copy.
+  const noteEnd = text.startsWith("<!--") ? text.indexOf("-->\n") : -1;
+  if (noteEnd > 0 && !text.slice(0, noteEnd).includes("\n")) text = text.slice(noteEnd + "-->\n".length);
   const alias = {}; // `const hero = EXAMPLES["one-room"]` in the page's own script
   for (const m of raw.matchAll(/const (\w+) = EXAMPLES\["([^"]+)"\]/g)) alias[m[1]] = m[2];
   // A top-level example, or a showcase plan as the widget compiles it (its import-free twin; card SR2).
@@ -394,6 +432,35 @@ export function siteMarkdown(src, deps) {
       ].join("\n\n") + "\n\n"
     );
   });
+  // The /extend page's cards (components/PackageCards.vue): every field a community card shows, read
+  // from community.json as the component reads it (its one-entry marking included), after the
+  // picture the page hands the first card; then ArchLang's own packages as the official tiles show
+  // them. A start line that is a command is code, as the full list's tables write it.
+  const startLine = (use) => (/^(npx|npm|git|claude)\b/.test(use) ? `\`${use}\`` : use);
+  /** Where a card says to get the project and its source: one link when they are the same page. */
+  const getIt = (e) =>
+    e.page === e.source
+      ? `[Source code on ${e.on}](${e.source}).`
+      : `Get it on [${e.on}](${e.page}), [source code](${e.source}).`;
+  const cardsOpen = '\n<PackageCards list="community">\n';
+  const cardsClose = "\n</PackageCards>\n";
+  const open = text.indexOf(cardsOpen);
+  if (open >= 0) {
+    const close = text.indexOf(cardsClose, open + cardsOpen.length - 1);
+    if (close < 0) throw new Error(`${src}: <PackageCards list="community"> is not closed`);
+    const picture = text.slice(open + cardsOpen.length, close).trim();
+    const c = JSON.parse(read("site-shared", "community.json"));
+    const cards = c.community.map(
+      (e) =>
+        `- [${e.name}](${e.page}) by ${e.author}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}`,
+    );
+    text = `${text.slice(0, open + 1)}${[picture, cards.join("\n")].join("\n\n")}${text.slice(close + cardsClose.length - 1)}`;
+  }
+  text = text.replace(/^<PackageCards list="official" \/>$/m, () => {
+    const c = JSON.parse(read("site-shared", "community.json"));
+    return c.official.map((e) => `- [${e.name}](${e.page}): ${e.what}`).join("\n");
+  });
+  text = dropFolds(text, src);
   text = text.replace(/^<HomeGallery \/>\n*/m, () => {
     const vue = read(theme, "HomeGallery.vue");
     const heading = plain(pull(vue, /<h2 id="home-gallery-title"[^>]*>([\s\S]*?)<\/h2>/, "HomeGallery's heading")[1]);
