@@ -66,14 +66,25 @@ async function outlineLook(page: Page) {
     });
 }
 
+/** Whether the drawing's screen scale holds still over 150 ms: no glide is running. */
+const atRest = (page: Page) =>
+  page.evaluate(async () => {
+    const scale = () => document.querySelector<SVGSVGElement>(".pz-stage svg")?.getScreenCTM()?.a;
+    const before = scale();
+    await new Promise((r) => setTimeout(r, 150));
+    return before !== undefined && before === scale();
+  });
+
 /**
- * The outline is 3 screen px where a glide ends, not where it began: wait for the stage's glide
- * (a CSS transition, `.pz-glide-*`) to end, then measure. At a glide's start the width is right
- * whatever its scale, so measuring then would prove nothing.
+ * The outline is 3 screen px where a zoom comes to rest, not where its glide began: wait until the
+ * drawing's scale stops changing and the width is 3 px. (A glide is a CSS transition; a press that
+ * changes nothing runs none, so its class is no signal. At a glide's start the width is right
+ * whatever the scale, so a read then would prove nothing.)
  */
-async function expectThreePxAfterGlide(page: Page) {
-  await expect(page.locator(".pz-stage")).not.toHaveClass(/pz-glide/);
-  await expect.poll(async () => (await outlineLook(page)).px).toBeCloseTo(3, 1);
+async function expectThreePxAtRest(page: Page) {
+  await expect
+    .poll(async () => ((await atRest(page)) ? Number((await outlineLook(page)).px.toFixed(1)) : "gliding"))
+    .toBe(3);
 }
 
 /** Every outlined shape is one of `span`'s, and all of them are outlined. */
@@ -143,11 +154,24 @@ test.describe("the marked statement (RM9.64)", () => {
     const look = await outlineLook(page);
     expect(look.stroke).toBe(look.plum);
     expect(look.px).toBeCloseTo(3, 1);
-    // Zoom in, out and fit: each glides, and the outline is 3 px where it ends.
+    // Zoom in, out and fit: the outline is 3 px where each comes to rest.
     for (const control of ["in", "out", "fit"]) {
       await page.locator(`[data-pz="${control}"]`).click();
-      await expectThreePxAfterGlide(page);
+      await expectThreePxAtRest(page);
     }
+  });
+
+  test("an edit that puts the drawn text back marks the caret's statement again", async ({ page }) => {
+    await caretOn(page, SOFA);
+    await expectOutlined(page, spanOf(SOFA));
+    // A typo and its undo, inside one render's wait: the text drawn is back, and no new drawing comes.
+    await page.keyboard.press("End");
+    await page.keyboard.type("x");
+    await expect(band(page)).toHaveCount(0);
+    await page.keyboard.press("Backspace");
+    await expect(band(page)).toHaveCount(1);
+    await expect(band(page)).toContainText(SOFA);
+    await expectOutlined(page, spanOf(SOFA));
   });
 
   test("a broken source leaves nothing highlighted", async ({ page }) => {
@@ -187,7 +211,51 @@ test.describe("the marked statement in view mode (RM9.64)", () => {
     await expect(band(page)).toContainText(SOFA);
     await expectOutlined(page, span);
     // Opening Source shrinks the stage and the drawing glides into its new fit.
-    await expectThreePxAfterGlide(page);
+    await expectThreePxAtRest(page);
+  });
+
+  test("a click whose code arrives after another plan was drawn marks nothing", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    // Hold the mark's code (loaded by the first click) until another plan is on screen.
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    await page.route("**/mark-live-*.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const sofa = page.locator('.pz-stage svg [data-arch-kind="furniture"][data-arch-primary][data-arch-id^="sofa"]');
+    const asked = page.waitForRequest(/mark-live-/);
+    await sofa.click({ force: true });
+    await asked;
+    await pickPlan(page, "Studio (1BR)");
+    const arrived = page.waitForResponse(/mark-live-/);
+    release();
+    await arrived;
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(band(page)).toHaveCount(0);
+    await expect(marked(page)).toHaveCount(0);
+  });
+
+  test("a click whose code fails to load marks nothing, and the next click marks", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`/${await shareHash(PLAN)}`);
+    await waitForPlan(page);
+    await page.route("**/mark-live-*.js", (route) => route.abort());
+    const shape = page.locator(`.pz-stage svg [data-span="${spanOf(SOFA)}"][data-arch-primary]`);
+    const failed = page.waitForEvent("requestfailed", (r) => r.url().includes("mark-live-"));
+    await shape.click({ force: true });
+    await failed;
+    await expect(marked(page)).toHaveCount(0);
+    await page.unroute("**/mark-live-*.js");
+    await shape.click({ force: true });
+    await expectOutlined(page, spanOf(SOFA));
+    expect(errors).toEqual([]);
   });
 
   test("a plan opened by a link with CRLF line ends: Source bands the statement clicked", async ({ page }) => {
