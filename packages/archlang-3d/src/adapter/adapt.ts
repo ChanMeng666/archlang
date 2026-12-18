@@ -1,8 +1,11 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. A plan the core does not resolve, or one with nothing to raise, is refused
- * with a code and the reason; nothing is guessed.
+ * content is present. Two facts the resolved plan keeps only in underscore fields come from the
+ * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
+ * (Plan JSON, `mirroredIds`) and a storey's `slab` (`describe()`, `authoredSlabs`). A plan the
+ * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
+ * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, World } from "@chanmeng666/archlang";
@@ -77,6 +80,23 @@ export function mirroredIds(source: string, world: World | undefined, n: number)
   return pages.map((j) => new Set(j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : []))));
 }
 
+/**
+ * Per storey (by level number, in `levels` order), its own `level … slab` in mm (card RM6.1b), read
+ * from the core's public `describe()` (`heights.slab`, the value the core resolved). The resolved
+ * plan's own copy is an underscore field, outside the core's promise (ADR 0031), so it is not read.
+ * `undefined` where the storey writes none or the core gives no summary for it: never guessed.
+ * Called only for a plan whose `level` blocks write a `slab`, so every other plan is resolved once,
+ * as before.
+ */
+export function authoredSlabs(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<number | undefined> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => d.levels?.find((l) => l.level === n)?.heights?.slab);
+}
+
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
@@ -119,6 +139,16 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
     ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
     ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
     ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
+    // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
+    ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
+      ? {
+          slabs: authoredSlabs(
+            source,
+            opts.world,
+            storeys.map((s) => s.level),
+          ),
+        }
+      : {}),
   });
   return {
     ok: true,

@@ -55,6 +55,7 @@ import type {
   Stair,
   StairFlight,
   VoidRail,
+  Um,
   Wall,
 } from "./types.js";
 
@@ -85,6 +86,12 @@ export interface BuildOptions {
    * it from the core's parsed plan.
    */
   datumLevel?: number;
+  /**
+   * Per storey (in `storeys` order), its own `level … slab` in mm, or `undefined` where the plan
+   * writes none (card RM6.1b): `Level.slab`, the thickness the mesh lays. Omitted: no storey writes
+   * one, and every slab is the default. `adaptPlan` fills it from the core's `describe()`.
+   */
+  slabs?: ReadonlyArray<number | undefined>;
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -496,7 +503,32 @@ function jambsOf(at: Point, width: number, host: RDoor["host"]): [Pt, Pt] {
   return s ? [umPoint(s.hinge), umPoint(s.farJamb)] : [umPoint(at), umPoint(at)];
 }
 
-function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: ReadonlySet<string> | null): Level {
+/**
+ * A written `level … slab` (mm) in micrometres (card RM6.1b). The core takes any positive value, so
+ * one under half a micrometre rounds to 0: it is laid 1 µm thick, the least the Scene3D holds, and
+ * ledgered `slab-rounded-up`, never replaced by the 200 mm default (that would guess).
+ */
+function slabOf(level: number, slab: number, ledger: Assumption[]): Um {
+  const v = um(slab);
+  if (v >= 1) return v;
+  ledger.push({
+    kind: "slab",
+    id: "slab",
+    field: `slab_um(L${level})`,
+    value: { written_mm: slab, built_um: 1 },
+    provenance: "derived",
+    rule: "slab-rounded-up",
+  });
+  return 1;
+}
+
+function levelOf(
+  s: Storey,
+  ledger: Assumption[],
+  tol: number,
+  mirrored: ReadonlySet<string> | null,
+  slab: number | undefined,
+): Level {
   const { ir } = s;
   const els = ir.elements;
   const byId = new Map(els.map((e) => [e.id, e] as const));
@@ -564,6 +596,8 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
     ...(s.name ? { name: s.name } : {}),
     elevation: um(ir.elevation),
     storeyHeight: um(ir.storeyHeight),
+    // The storey's own `level … slab` (card RM6.1b); not written, no key.
+    ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
     floors,
     walls,
@@ -601,7 +635,7 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
       rule: "curve-tol",
     },
   ];
-  const levels = storeys.map((s, i) => levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null));
+  const levels = storeys.map((s, i) => levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i]));
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
     version: 0,

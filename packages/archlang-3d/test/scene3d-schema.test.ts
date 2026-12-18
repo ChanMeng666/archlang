@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, type Scene3D, validateScene3D } from "../src/index.js";
-import { EXAMPLES_LIST, WORLD } from "./corpus.js";
+import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(join(HERE, "../src/scene3d/scene3d.schema.json"), "utf8"));
@@ -69,6 +69,9 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       set((s) => Object.assign(s.levels[0], { axes: [{ axis: "y", pos: 0.5, label: "A" }] })),
       true,
     ],
+    // Card RM6.1b: a level's `slab`, integer µm like every length.
+    ["a millimetre float slab", set((s) => Object.assign(s.levels[0], { slab: 320.5 })), true],
+    ["a zero slab", set((s) => Object.assign(s.levels[0], { slab: 0 })), true],
     // What a JSON Schema cannot state, the validator still catches.
     [
       "an opening hosted by no wall",
@@ -95,6 +98,17 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       expect(validateScene3D(bad).length, `${n} points`).toBeGreaterThan(0);
       expect(schemaValid(bad), `${n} points`).toBe(false);
     }
+  });
+
+  // Card RM6.1b: no shipped example writes a `slab`, so the corpus never shows `Level.slab`. The
+  // core's RM6.1 fixture does (320 mm on two of its three storeys): both judges accept it.
+  it("accepts a level's `slab` (the core's slab-clear fixture)", () => {
+    const r = adaptPlan(readFileSync(join(REPO, "test/fixtures/slab-clear/levels.arch"), "utf8"), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(sc.levels.map((l: any) => l.slab)).toEqual([undefined, 320_000, 320_000]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    expect(validateScene3D(sc)).toEqual([]);
   });
 
   // Card RM1.2g: no shipped example has a `winders` landing, so the corpus never shows the field.

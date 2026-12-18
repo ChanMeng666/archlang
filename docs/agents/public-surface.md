@@ -700,7 +700,7 @@ Totals: 714 exports (245 values, 469 types), 456 flagged (78 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `levelBlocks` | value | `test` |
+| `levelBlocks` | value | `packages/archlang-3d`, `test` |
 | `resolve` | value | `test` |
 | `resolveAll` | value | `test` |
 
