@@ -5,8 +5,8 @@ disable-model-invocation: true
 
 # Add a new lint rule
 
-A rule is one module under `src/lint/rules/` plus the places below. `test/lint-rule-order.test.ts`
-goes red for every derivable place a new rule missed, naming each file: fix what it lists.
+`test/lint-rule-order.test.ts` goes red for every derivable place a new rule missed, naming each
+file: fix what it lists.
 
 ## Steps, in dependency order
 

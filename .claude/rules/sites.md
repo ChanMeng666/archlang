@@ -10,7 +10,7 @@ paths:
   (ADR 0014). A logo variant is a fill-swap of the byte-sacred master, never a re-trace.
 - The brand token block is byte-identical in `docs-site/.vitepress/theme/style.css` and
   `playground/src/styles/tokens.css`; the `--syn-*` palette also lives in `scripts/gen-grammars.ts` and
-  the `archlangLight` Shiki theme — change every copy, then `npm run gen:grammars`
+  the `archlangLight` Shiki theme: change every copy, then `npm run gen:grammars`
   (`test/site-lockstep.test.ts`).
 - The playground has a Worker (`playground/worker/`, ADR 0034) for `/s/*` and `/api/*` only; every
   other path stays a byte-identical static asset (`scripts/playground-static-sweep.mjs`, `scripts/smoke.mjs`).
@@ -18,7 +18,7 @@ paths:
   (`docs/agents/iron-laws.md`, hosting).
 - Every way in (ChatGPT app, claude.ai connector, agent prompt, VS Code, playground) lives once in
   `site-shared/doors.json`; `npm run gen:doors` writes the "Try it" blocks into the READMEs and
-  `llms.txt`, and `test/site-doors.test.ts` fails on any retyped URL. Copy rules and the plan:
+  `llms.txt`, and `test/site-doors.test.ts` fails on any retyped URL. Copy rules:
   `docs/plans/public-surfaces/`.
 - The package list lives once in `site-shared/community.json`; `gen:doors` writes it out.
 - The playground opens in view mode: the drawing first, the header at ≤ 5 controls (the brand's
@@ -32,11 +32,10 @@ paths:
 
 ## Docs loading and first use
 
-- Derive example data and links together in `sync-docs.mjs`. Keep SSR links and Markdown. Deferred hydration
-  still downloads static imports. Count preload and prefetch through restore.
-- Check cold and warm mobile `/javascript` paint. On `/examples`, separate direct visits,
-  navigation from `/start` and Back/Forward. Time first edit and restore separately. Verify source
-  and area. Report paired differences, including slower runs.
+- Derive example data and links together in `sync-docs.mjs`. Keep SSR links and Markdown. Deferred
+  hydration still downloads static imports.
+- Count preload and prefetch hints through restore, and check cold and warm mobile `/javascript`
+  paint; the steps are in [the measurement guide](docs-perf.md).
 - See [first use](../../docs/plans/public-surfaces/first-use.md) and sibling `archlang-lab/README.md`.
   Rehearsals cannot prove unaided comprehension or design preference.
 
@@ -44,7 +43,7 @@ paths:
 
 - **VitePress `.vp-doc a:hover` (0,2,1) outranks a two-class rule (0,2,0).** A control whose colour
   must survive hover re-asserts `color` in its own `:hover` rule. Check hover/focus/active states.
-- **A fixed hex in the site CSS is a fossil** — convert it to a token. The one legitimate literal is
+- **A fixed hex in the site CSS is a fossil**: convert it to a token. The one legitimate literal is
   the CodeMirror lint squiggle's data-URI hex (a `var()` cannot enter an SVG data URI).
 - **Changing a public host**: grep the host prefix without dots (`archlang-playground`), because some
   references are regexes with escaped dots. Schema `$id`s live in `src/plan-json/schema.ts`/`src/intent.ts`
@@ -55,7 +54,7 @@ paths:
   request path, so `/` and `/index.html` each need their own rule.
 - **`vitepress preview` caches its file index at startup.** A page can return 200 while its hashed
   CSS returns 404. Restart after each build on a dedicated port and verify a marker unique to that
-  build. For loading and editing comparisons, follow [the measurement guide](docs-perf.md).
+  build.
 - **`check:quick` picks the nearest tests**, so `docs-page-meta`, `docs-sync-list`, `docs-fences`
   and `docs-topics` may run only in CI for a docs-site PR; read its CI before calling it green.
 - **No PR check executes `_redirects`**: the first proof is the post-deploy `smoke.mjs` run, so a

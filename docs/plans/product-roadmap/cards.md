@@ -1106,7 +1106,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr40"></a>
 
-### TR40 · 2026-12-10 线束审计的余项（2026-12-10 加，出自 RM-D177） — `todo` · 小 · sonnet · 依赖无（线下）
+### TR40 · 2026-12-10 线束审计的余项（2026-12-10 加，出自 RM-D177） — `done`（上下文治理第 4 轮删除 `.claude/commands/verify-loop.md`；前提更正：删除时它有 3 处引用，即 `docs/agents/orchestration.md` 执行者契约、`new-element.md` 第 6 步与 `test/docs-flags.test.ts` 的扫描清单，证据要求并进执行者契约一句，另两处删去；代理 `verifier.md` 已在 `24455d883` 删除） · 小 · sonnet · 依赖无（线下）
 
 留给下一轮清理，免得重推：近 30 天对话记录里没用过也不需要的两处。命令 `.claude/commands/verify-loop.md`（0 次调用，`.claude/commands` 之外没有文件引用：`git grep -l -F verify-loop -- AGENTS.md docs .claude ':!.claude/commands'` 核实）；代理 `.claude/agents/verifier.md`（窗口里 0 次派发，只有 `.claude/commands/release-check.md` 点名：`git grep -l verifier -- AGENTS.md docs/agents .claude` 核实），要删只能连同改发布检查，而每次打标签前都按那份检查走。**不是候选**，虽然审计的原始计数列了它们：`release-check`（AGENTS.md 要求打标签前走它，是读，不是调用）；`new-cli-flag`、`new-element`、`new-fixture-family`（少见工作的清单，窗口里没有这类工作）；npm 脚本 `prepublishOnly`（`npm publish` 跑的生命周期脚本）；`test:watch`、`bench:json`、`build:workspaces`（便利脚本，没有代理成本）。验收：两个候选删除，或带理由保留，在一个层级对的 PR 里。
 

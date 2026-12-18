@@ -6,11 +6,11 @@ paths:
 ---
 
 # Editing Markdown docs
-- A bare `|` inside inline code in a table cell breaks the docs build — write `\|`
+- A bare `|` inside inline code in a table cell breaks the docs build: write `\|`
   (`test/docs-table-pipes.test.ts`).
 - A plain `arch` fence on a published page compiles live in the reader's browser; mark fragments and
   error demos `arch static` (`test/docs-fences.test.ts`).
-- ADRs are copied flat to the site, so a link from `docs/adr/` to anything outside it is dead — cite
+- ADRs are copied flat to the site, so a link from `docs/adr/` to anything outside it is dead: cite
   the path as inline code.
 - An ADR is public copy: no ruling or card id, PR/issue number or private path
   (`test/adr-public-copy.test.ts`); write "owner ruling, <date>" and leave the id to git history.
