@@ -6,7 +6,7 @@ also runs in browsers. Build once in a new checkout (`npm run build`) before usi
 
 ## How to work
 
-- Prove a change through the CLI (`arch compile|describe|lint --json`), not by eyeballing SVG.
+- Prove a change through the CLI (`npm run cli -- compile|describe|lint --json`), not by eyeballing SVG.
 - The local gate is exactly `npm run check:quick` (+ `npm run docs:build` for docs), and executor
   briefs list only that. `check`, drift, `typecheck:all`, vitest runs, e2e and bench are CI's, and
   only CI green is merge evidence (`.claude/hooks/local-gate.mjs` blocks them).
