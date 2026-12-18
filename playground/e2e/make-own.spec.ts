@@ -289,9 +289,10 @@ test.describe("make your own", () => {
     await expect(sheet(page).getByRole("button", { name: "Close" })).toBeInViewport();
   });
 
-  // The nudge is the stage notice (`#status`) with a "Make your own" action (audit U18): it sits
-  // where every message does, and is read out by the notice's live mirror, `#statusLive`.
-  const NUDGE = "Want a plan of your own?";
+  // The nudge is the stage notice (`#status`) with one action (audit U18): it sits where every
+  // message does, and is read out by the notice's live mirror, `#statusLive`. Since card RM9.232 it
+  // is a plain hint whose action opens the source beside the drawing (it pointed at this sheet).
+  const NUDGE = "Change a number and watch it redraw";
   const nudgeShown = (page: Page) => page.locator("#status.show").filter({ hasText: NUDGE });
 
   test("one quiet nudge after the third plan switch, never again once shown", async ({ page }) => {
@@ -307,10 +308,10 @@ test.describe("make your own", () => {
     // Quiet: no modal, and the focus is where the visitor left it.
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator("#status :focus")).toHaveCount(0);
-    await nudge.getByRole("button", { name: "Make your own" }).click();
-    await expect(sheet(page)).toBeVisible();
+    await nudge.getByRole("button", { name: "Edit this plan" }).click();
+    await expect(page.locator(".cm-content")).toBeVisible();
     await expect(nudge).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await page.locator("#sourceToggle").click();
 
     await page.reload();
     await waitForPlan(page);

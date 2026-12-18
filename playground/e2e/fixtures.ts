@@ -9,15 +9,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Download, expect, type Locator, type Page } from "@playwright/test";
-import { exampleFile, readExampleRows } from "../scripts/example-rows.mjs";
+import { exampleFile, readDefaultExampleRow } from "../scripts/example-rows.mjs";
 import { encodeSrc } from "../src/share.js";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const FIRST_ROW = readExampleRows(REPO)[0]!;
+const FIRST_ROW = readDefaultExampleRow(REPO);
 const FIRST_SOURCE = readFileSync(join(REPO, exampleFile(REPO, FIRST_ROW.name)), "utf8");
 
 /**
- * The plan a first visit opens (`DEFAULT_EXAMPLE`, `EXAMPLE_ROWS`' first row), read from the table
+ * The plan a first visit opens (`DEFAULT_EXAMPLE`, the row `DEFAULT_EXAMPLE_NAME` names), read from the table
  * and its file, never retyped: `label` is its gallery label, `title` the `plan "…"` name its title
  * block draws and its source starts with, `source` its file as the build reads it.
  */

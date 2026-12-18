@@ -629,13 +629,15 @@ const shell = mountShell({
 // Share → Export → GLB's note, from the one home of its words.
 fillGlbNote(document.getElementById("glbNote")!);
 shell.setMode(editing);
-// The one quiet pointer at Make your own (nudge.ts), after the third plan switch or the first knob
-// let go; it stands down once the sheet has been opened.
-// It is the stage notice, with a "Make your own" action; opening the sheet another way takes it down.
+// The one quiet hint (nudge.ts), "Change a number and watch it redraw", after the third plan switch
+// or the first knob let go; it stands down once the sheet or the editor has been opened.
+// It is the stage notice, with an "Edit this plan" action; opening the sheet another way takes it down.
 let nudgeAction: NoticeAction | undefined;
 const nudge = mountNudge(
-  () => void shell.openMakeOwn(),
+  () => void enterEdit(),
   (msg, action, ms) => {
+    // Already beside the source: the hint has nothing to point at (and is spent all the same).
+    if (editing) return;
     nudgeAction = action;
     flash(msg, { action, ms });
   },
