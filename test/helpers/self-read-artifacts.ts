@@ -12,7 +12,9 @@
  * one-line helper such as `read`/`readJson`) with a path that is a string literal, an exported constant
  * or a local variable bound to one, or `resolve(ROOT, s.file)` inside `for (const s of TABLE)` over an
  * array literal of the same module whose rows name `file:` as a literal or an exported constant (as
- * `gen:doors` reads its block surfaces). The scan follows exactly those four forms; a read it cannot
+ * `gen:doors` reads its block surfaces), or `resolve(ROOT, NAME.file)` with `const NAME = { file: … }`
+ * one object literal of the same module (as `gen:doors` names the README it writes whole, card
+ * RM9.241). The scan follows exactly those five forms; a read it cannot
  * place but whose path the same module also writes counts against every artifact of the row, so it
  * errs towards "reads its own output".
  */
@@ -144,6 +146,15 @@ function moduleReads(src: string, artifacts: readonly string[], constants: Map<s
     }
     return files;
   };
+  /**
+   * The `file:` of `const NAME = { … }`, one object literal of this module on one line (as
+   * `gen:doors`' `README_SURFACE`), when it is a literal or an exported constant; else null.
+   */
+  const objectFile = (name: string): string | null => {
+    const decl = new RegExp(`\\bconst ${name}\\b[^=\\n]*= \\{([^}\\n]*)\\}`).exec(src);
+    const row = decl?.[1] === undefined ? undefined : /\bfile:\s*([^,}\n]+)/.exec(decl[1])?.[1];
+    return row === undefined ? null : pathValue(row.trim());
+  };
   /** The artifacts one path expression names: literals and exported constants, or a local bound to one. */
   const named = (expr: string, seen = new Set<string>()): string[] | null => {
     const hits = artifacts.filter(
@@ -158,6 +169,9 @@ function moduleReads(src: string, artifacts: readonly string[], constants: Map<s
     if (field?.[1] !== undefined) {
       const files = loopFiles(field[1]);
       if (files !== null) return artifacts.filter((a) => files.includes(a));
+      // …or the `file:` of one object literal of this module (`resolve(ROOT, README_SURFACE.file)`).
+      const file = objectFile(field[1]);
+      if (file !== null) return artifacts.filter((a) => a === file);
     }
     const local = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\s*\)$|^([A-Za-z_$][\w$]*)$/.exec(expr);
     const name = local?.[1] ?? local?.[2];

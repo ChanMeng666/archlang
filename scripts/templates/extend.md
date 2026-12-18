@@ -9,18 +9,14 @@ from it. Packages other people made come first; ArchLang's own follow.
 
 ## Community packages
 
-<PackageCards list="community">
-
-[![The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.](/community/furnished-flat-mep.svg)](/community/furnished-flat-mep.svg)
-
-</PackageCards>
+<PackageCards list="community" />
 
 **Made something with ArchLang?** [Add your project](/reference#community-packages): the listing
 criteria say what a project needs.
 
 ### The archlang-mep sheets
 
-The picture in the first card shows the same furnished flat three times. ArchLang drew the floor plan.
+The picture on the archlang-mep card shows the same furnished flat three times. ArchLang drew the floor plan.
 The independent community package `archlang-mep` by bytesCaleb (MIT) drew the two service sheets.
 ArchLang's maintainers have not reviewed the package.
 Its sheets are not a compliance check. See the [community listing criteria](/reference#community-packages).
