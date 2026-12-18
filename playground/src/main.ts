@@ -543,12 +543,20 @@ const markCtx: MarkCtx = {
   drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
   currentSource,
 };
-/** A shape clicked: its statement is marked, in the editor too once there is one. */
-const pickSpan = (span: string) =>
-  void import("./mark-live.js").then((m) => {
-    marks = m.marks(markCtx);
-    marks.pick(span);
-  });
+/**
+ * A shape clicked: its statement is marked, in the editor too once there is one; not when another
+ * text was drawn before the chunk came (its spans are none of that text's).
+ */
+const pickSpan = (span: string) => {
+  const drawn = markCtx.drawnSrc();
+  void import("./mark-live.js").then(
+    (m) => {
+      marks = m.marks(markCtx);
+      if (markCtx.drawnSrc() === drawn) marks.pick(span);
+    },
+    () => undefined, // a failed chunk load marks nothing; the next click loads it again
+  );
+};
 
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {

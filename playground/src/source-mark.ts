@@ -7,7 +7,8 @@
  *
  * A mark stays until the caret moves to another statement, another shape is clicked or the text
  * changes. A caret move never moves the focus. An edit (typing, a knob, Format, a fix, another
- * plan) clears the band at once: its text is not drawn yet. While the drawing does not index the
+ * plan) clears the band at once, its text not drawn yet, unless it puts the drawn text back (a typo
+ * undone), which marks the caret's statement again. While the drawing does not index the
  * editor's text (`drawing` null: an edit not yet drawn, a text that does not compile, a plan that
  * imports) nothing is marked; once a new drawing is on the stage the mark is taken again: the
  * statement a click revealed while the caret has not moved since, else the one under the caret,
@@ -19,8 +20,8 @@ import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import { spanAtCaret, spanRange } from "./mark-span.js";
 
 export interface SourceMarkCtx {
-  /** The drawing on screen while its spans index the editor's text (mark-live.ts), else null. */
-  drawing: () => Element | null;
+  /** The drawing on screen while its spans index `text`, the editor's (mark-live.ts), else null. */
+  drawing: (text: string) => Element | null;
   /** The statement now marked (null: none): the page outlines what it drew. Told on every change. */
   setMark: (span: string | null) => void;
 }
@@ -67,9 +68,9 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   /** A click revealed a statement while the editor was off screen: centre it once it is on. */
   let centreLater = false;
   let cached: { svg: Element; spans: string[] } | undefined;
-  /** The distinct spans of the drawing, while it indexes the editor's text; else null. */
-  const spansNow = (): string[] | null => {
-    const svg = ctx.drawing();
+  /** The distinct spans of the drawing, while it indexes `doc`; else null. */
+  const spansNow = (doc: Text = view.state.doc): string[] | null => {
+    const svg = ctx.drawing(doc.toString());
     if (!svg) return null;
     if (cached?.svg !== svg)
       cached = {
@@ -79,7 +80,7 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
     return cached.spans;
   };
   const atCaret = (doc: Text, head: number): string | null => {
-    const spans = spansNow();
+    const spans = spansNow(doc);
     return spanAtCaret(head, doc.lineAt(head), spans ?? [], spans === null);
   };
   const shown = () => view.dom.getClientRects().length > 0;
@@ -89,15 +90,14 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   view.dispatch({
     effects: StateEffect.appendConfig.of([
       markField,
-      // In the same transaction: an edit clears the mark (its text is not drawn yet); a caret move
-      // marks the statement it is on. A transaction that sets the mark itself (`reveal`, a new
-      // drawing) is left alone.
+      // In the same transaction, a caret move or an edit marks the statement under the caret in the
+      // new text: none after an edit whose text is not drawn yet, and the caret's statement again
+      // after one that puts the drawn text back (a typo undone, which renders no new drawing). A
+      // transaction that sets the mark itself (`reveal`, a new drawing) is left alone.
       EditorState.transactionExtender.of((tr) => {
         if (tr.effects.some((e) => e.is(setMark)) || !(tr.docChanged || tr.selection)) return null;
         pinned = null;
-        return {
-          effects: setMark.of(tr.docChanged ? null : atCaret(tr.startState.doc, tr.newSelection.main.head)),
-        };
+        return { effects: setMark.of(atCaret(tr.newDoc, tr.newSelection.main.head)) };
       }),
       EditorView.updateListener.of((u) => {
         if (u.transactions.some((t) => t.effects.some((e) => e.is(setMark))))

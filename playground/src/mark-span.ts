@@ -99,12 +99,16 @@ export function codeOf(text: string): string {
   return out;
 }
 
+let scanned: { text: string; has: boolean } | undefined;
 /**
  * Whether `text` holds an `import` statement: the keyword as code, never in a comment or a label.
- * An imported component's shapes carry spans into its library file, not into `text`.
+ * An imported component's shapes carry spans into its library file, not into `text`. The last
+ * text's answer is kept: every caret move asks again of the same text.
  */
 export function hasImport(text: string): boolean {
-  return text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line)));
+  if (scanned?.text !== text)
+    scanned = { text, has: text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line))) };
+  return scanned.has;
 }
 
 /**

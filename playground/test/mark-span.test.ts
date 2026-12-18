@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compile } from "archlang";
 import { marksIndex } from "../src/mark-live.js";
 import {
@@ -181,6 +181,17 @@ describe("hasImport and codeOf: code as the lexer reads it", () => {
     expect(hasImport('  # import "lib/a.arch": sofa')).toBe(false);
     expect(hasImport('  room id=a label "import \\"x\\" # import"')).toBe(false);
     expect(hasImport("  room id=my_import at (0,0) size 1x1")).toBe(false);
+  });
+  it("scans a text once: every caret move asks again of the same text", () => {
+    const text = `${PLAN}\n  # scanned once`;
+    const split = vi.spyOn(String.prototype, "split");
+    try {
+      expect(hasImport(text)).toBe(false);
+      expect(hasImport(text)).toBe(false);
+      expect(split.mock.contexts.filter((self) => String(self) === text)).toHaveLength(1);
+    } finally {
+      split.mockRestore();
+    }
   });
   it("blanks a string's contents, escapes too, and cuts the comment", () => {
     // The string holds 15 units (`a # b `, the escape `\"`, ` import`): all blanked.
