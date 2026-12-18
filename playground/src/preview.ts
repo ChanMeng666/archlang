@@ -52,14 +52,16 @@ interface PreviewOpts {
   getSummary: () => SceneSummary | null;
   /** Whether the editor is open (a room's card then offers "Jump to source"). */
   isEditing: () => boolean;
-  /** Move the editor caret to a source byte offset (click-to-source). */
+  /** Move the editor caret to a source byte offset (a room card's Jump to source). */
   jumpToOffset: (offset: number) => void;
+  /** A click on a drawn shape: the `data-span` of its statement (click-to-source, card RM9.64). */
+  pick: (span: string) => void;
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
 
 export function createPreview(opts: PreviewOpts): Preview {
-  const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, onPathsChange } = opts;
+  const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, pick, onPathsChange } = opts;
 
   // Pan/zoom controller for the preview (created once; survives every re-render).
   const pz = createPanZoom(viewport, stage);
@@ -103,9 +105,10 @@ export function createPreview(opts: PreviewOpts): Preview {
   });
 
   // Preview interactions: hover a room for facts (C2), click it for its card, click any element
-  // to jump the editor caret to its source (C3, via the annotate data-span attributes).
+  // to mark its statement and jump the editor caret to it (C3, card RM9.64, via the annotate
+  // data-span attributes).
   const card = mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOffset });
-  mountInteract({ viewport, stage, getRooms, jumpToOffset, onRoomClick: (room) => card.show(room) });
+  mountInteract({ viewport, stage, getRooms, pick, onRoomClick: (room) => card.show(room) });
   // The same card from the keyboard: the drawing takes no focus, so a list of its rooms does (PG.1).
   mountRoomIndex({ viewport, getRooms, openCard: (room) => card.show(room, true) });
 

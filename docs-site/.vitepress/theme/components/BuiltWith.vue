@@ -10,6 +10,8 @@
 import { community, communityNote, criteria } from "../../../../site-shared/community.json";
 import { softwareSameAs } from "../../../../site-shared/identity.json";
 import { doors } from "../doors";
+// The tile itself is shared with the /extend page's cards (PackageCards.vue).
+import PackageCard from "./PackageCard.vue";
 
 /** The listings shown, by the host of an identity.json `softwareSameAs` URL, and what each is. */
 const LISTED = [
@@ -37,11 +39,7 @@ const listings = [
         </a>
         <ul class="built-with__list">
           <li v-for="e in community" :key="e.name" class="built-with__item">
-            <a class="built-with__card" :href="e.page" target="_blank" rel="noopener">
-              <span class="built-with__name">{{ e.name }} ↗</span>
-              <span class="built-with__by">by {{ e.author }}</span>
-              <span class="built-with__what">{{ e.what }}</span>
-            </a>
+            <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
           </li>
         </ul>
       </div>
@@ -120,47 +118,6 @@ const listings = [
 .built-with__item {
   margin: 0;
 }
-/* A quiet typographic tile: the name is the picture. A control, not a prose link, so it outranks
-   doc-pages.css §7's link colour and hover underline (0,4,1 with :visited) by its own selector. */
-.vp-doc .built-with .built-with__list a.built-with__card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  height: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  background: var(--paper-panel);
-  color: var(--ink);
-  text-decoration: none;
-  transition: border-color var(--dur-press) var(--ease-out);
-}
-.vp-doc .built-with .built-with__list a.built-with__card:hover {
-  border-color: color-mix(in srgb, var(--redline) 45%, var(--hairline));
-  color: var(--ink);
-  text-decoration: none;
-}
-.built-with__card:focus-visible {
-  outline: 2px solid var(--redline);
-  outline-offset: 2px;
-}
-.built-with__name {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  color: var(--ink);
-}
-.built-with__by {
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-}
-.built-with__what {
-  margin-top: 4px;
-  font-size: 0.85rem;
-  line-height: 1.45;
-  color: var(--ink-muted);
-}
 .built-with__note,
 .built-with__listed {
   max-width: 72ch;
@@ -180,10 +137,5 @@ const listings = [
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vp-doc .built-with .built-with__list a.built-with__card {
-    transition: none;
-  }
 }
 </style>

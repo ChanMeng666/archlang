@@ -13,8 +13,8 @@
  * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
  *
  * It also writes the package list from `site-shared/community.json` (card RM9.205,
- * `scripts/community-list.ts`): a block in the README, `llms.txt` and `docs-site/extend.md`, and the
- * served `docs-site/public/community.json`.
+ * `scripts/community-list.ts`): a block in the README and `llms.txt`, the whole of `docs-site/extend.md`
+ * from its template `scripts/templates/extend.md`, and the served `docs-site/public/community.json`.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -22,7 +22,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
-import { SERVED as COMMUNITY_JSON, SURFACES as COMMUNITY_SURFACES, writeCommunity } from "./community-list.js";
+import {
+  BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
+  SERVED as COMMUNITY_JSON,
+  SURFACES as COMMUNITY_SURFACES,
+  writeCommunity,
+} from "./community-list.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -189,6 +194,15 @@ export function main(): void {
 /** Every file `gen:doors` writes (`scripts/generators.ts`). */
 export const DOORS_ARTIFACTS: readonly string[] = [
   ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
+];
+
+/**
+ * The files `gen:doors` rewrites only in part (`partial` in `scripts/generators.ts`): every surface it
+ * reads back to keep what lies outside its block. A templated surface (`docs-site/extend.md`) and the
+ * served `community.json` are written whole from their sources.
+ */
+export const DOORS_PARTIAL: readonly string[] = [
+  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_BLOCK_SURFACES.map((s) => s.file)]),
 ];
 
 if (isDirectRun(import.meta.url)) main();
