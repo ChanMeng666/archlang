@@ -244,12 +244,16 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
 6. **Reads its own plans** (shortened), **For agents** (keeps the sentence "An interface, not just
    an image."), and a **Topics** row.
 
-Revised 2026-12-18 ([RM-D312](../product-roadmap/rulings.md#rm-d312)–[RM-D314](../product-roadmap/rulings.md#rm-d314),
-card RM9.229). Open on the page: the hero, the 3D band, each Why card's title with a demo (a slider,
-two switches), four How tiles, a new **Built with ArchLang** band after How, the gallery, and each
+Revised 2026-12-18 (card RM9.229). The owner asked for pages that show before they tell
+([RM-D312](../product-roadmap/rulings.md#rm-d312)); commands, codes and function names sit one
+layer down ([RM-D314](../product-roadmap/rulings.md#rm-d314)). Open on the page: the hero, the 3D
+band, each Why card's title with a demo (a slider, two switches), four How tiles
+([RM-D313](../product-roadmap/rulings.md#rm-d313): a caption, not a slogan), a **Built with
+ArchLang** band after How ([RM-D315](../product-roadmap/rulings.md#rm-d315)), the gallery, and each
 later section's heading with one line. In a fold on the same page: each Why card's PS-D1 sentence
 and proof, the language paragraph, the is/isn't table and its links, the facts band's drawing and
-schedule, and the agents band's long sentence and terminal sample. Nothing was deleted.
+schedule, and the agents band's long sentence and terminal sample. Reworded, not kept: the three
+How steps' titles and bodies, and the facts band's eyebrow.
 
 New page **/start**, titled "Get a floor plan from your AI in 60 seconds": the doors by friction,
 one screen each with a real capture of the result.

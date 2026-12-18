@@ -13,7 +13,6 @@ import { doors } from "../doors";
 
 /** The listings shown, by the host of an identity.json `softwareSameAs` URL, and what each is. */
 const LISTED = [
-  { host: "registry.modelcontextprotocol.io", label: "MCP Registry" },
   { host: "marketplace.visualstudio.com", label: "Visual Studio Marketplace" },
   { host: "open-vsx.org", label: "Open VSX" },
 ] as const;
@@ -39,7 +38,7 @@ const listings = [
         <ul class="built-with__list">
           <li v-for="e in community" :key="e.name" class="built-with__item">
             <a class="built-with__card" :href="e.page" target="_blank" rel="noopener">
-              <span class="built-with__name">{{ e.name }}</span>
+              <span class="built-with__name">{{ e.name }} ↗</span>
               <span class="built-with__by">by {{ e.author }}</span>
               <span class="built-with__what">{{ e.what }}</span>
             </a>
@@ -53,7 +52,7 @@ const listings = [
         <span class="built-with__listed-label">Also listed in</span>
         <template v-for="(l, i) in listings" :key="l.url"
           ><template v-if="i > 0"> · </template
-          ><a :href="l.url" target="_blank" rel="noopener">{{ l.label }}</a></template
+          ><a :href="l.url" target="_blank" rel="noopener">{{ l.label }} ↗</a></template
         >
       </p>
     </div>

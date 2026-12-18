@@ -93,6 +93,17 @@ export function homeHero(): HomeHero {
 }
 
 /**
+ * Wait until Vue has taken over the server-rendered page. A control pressed before that does
+ * nothing (a button) or is reset when the app mounts (a range input), and an assertion that already
+ * holds on the server's HTML does not wait for it.
+ */
+export async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => !!(document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null)?.__vue_app__,
+  );
+}
+
+/**
  * The whole `HOME` out of the GENERATED `docs-site/.vitepress/theme/home-data.js` (HOME_PROOFS in
  * sync-docs.mjs): what the Why cards' demos show, so a spec checks the page against the build.
  */

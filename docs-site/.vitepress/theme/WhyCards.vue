@@ -99,7 +99,7 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
                 loading="lazy"
               />
             </div>
-            <p class="demo__reading" aria-live="polite">
+            <p class="demo__reading">
               {{ exact.knob.room }} <strong>{{ areaText(frame().net_area_m2, frame().area_m2) }}</strong>
             </p>
             <label class="demo__slider">
@@ -174,7 +174,9 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
           </div>
 
           <details class="why-card__fold">
-            <summary>{{ MORE }}</summary>
+            <summary>
+              {{ MORE }}<span class="visually-hidden">: {{ c.title }}</span>
+            </summary>
             <p class="why-card__body">
               <template v-for="(r, i) in runs(c.body)" :key="i"
                 ><code v-if="r.code">{{ r.text }}</code
@@ -188,7 +190,10 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
             </p>
 
             <table v-if="c.key === 'exact'" class="why-card__table">
-              <caption>describe() on {{ exact.example }}.arch</caption>
+              <caption>
+                describe() on {{ exact.example }}.arch as written ({{ exact.knob.label.toLowerCase() }}
+                {{ exact.frames[exact.knob.at]!.value }} {{ exact.knob.unit }})
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">Room</th>

@@ -26,6 +26,7 @@ import {
   HOME_3D_PLAN,
   homeData,
   homeHero,
+  hydrated,
   previewLines,
   ROOT,
   readExampleRows,
@@ -328,6 +329,7 @@ test.describe("the Why demos", () => {
 
   test("the slider opens on the plan as written, and each step shows that frame and its area", async ({ page }) => {
     await page.goto("/");
+    await hydrated(page);
     const card = page.locator('.why-card[data-why="exact"]');
     const { frames, knob } = HOME.exact;
     expect(frames.length).toBeGreaterThan(1);
@@ -354,6 +356,7 @@ test.describe("the Why demos", () => {
 
   test("the change switch flips between the two drawings and says what moved", async ({ page }) => {
     await page.goto("/");
+    await hydrated(page);
     const card = page.locator('.why-card[data-why="change"]');
     const { from, to, noun, changed, held, before, after } = HOME.change;
     const group = card.locator(".demo__switch");
@@ -377,6 +380,7 @@ test.describe("the Why demos", () => {
 
   test("the check switch raises the compiler's message, then says it is gone", async ({ page }) => {
     await page.goto("/");
+    await hydrated(page);
     const card = page.locator('.why-card[data-why="check"]');
     const { message, words } = HOME.check;
     const group = card.locator(".demo__switch");

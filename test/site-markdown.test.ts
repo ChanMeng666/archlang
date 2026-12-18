@@ -196,7 +196,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Built with ArchLang"));
     const howVue = readFileSync("docs-site/.vitepress/theme/HowSteps.vue", "utf8");
     const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => m[1]!);
-    expect(steps).toEqual(["You ask", "Your AI writes", "ArchLang draws and checks", "You decide"]);
+    expect(steps).toHaveLength(4);
     for (const [i, t] of steps.entries()) expect(how).toContain(`${i + 1}. **${t}.** `);
     expect(how).toContain("or PNG with one optional download");
     // Built with ArchLang: between How and the gallery, every community.json entry with its author,
@@ -208,7 +208,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(built).toContain(community.communityNote);
     expect(built).toContain(`[Add your project](${community.criteria})`);
     expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
-    expect(built).toMatch(/\[MCP Registry\]\(https:\/\/registry\.modelcontextprotocol\.io\//);
+    expect(built).toMatch(/\[Open VSX\]\(https:\/\/open-vsx\.org\//);
     // The picture appears once on the home copy: in the Built with band, no longer in is/isn't.
     expect(md.split("(/community/furnished-flat-mep.svg)").length - 1).toBe(1);
     expect(built).toContain("(/community/furnished-flat-mep.svg)");
