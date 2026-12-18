@@ -62,6 +62,8 @@ export interface Community {
   entryNote: string;
   /** What every surface says, in words, for an entry whose `picture` is null. */
   noPicture: string;
+  /** The marking a picture's caption ends with, after "independent <tier>" ({@link pictureCaption}). */
+  pictureNote: string;
   official: Entry[];
   community: CommunityEntry[];
 }
@@ -71,6 +73,13 @@ export const pictureUrl = (c: Community, p: Picture): string => new URL(p.src, c
 
 /** A picture's path in this repository, relative as the README writes its images. */
 export const pictureFile = (p: Picture): string => `./docs-site/public${p.src}`;
+
+/**
+ * The one line under a picture (RM-D317): the entry, its author, its licence and its marking, all from
+ * the registration. `BuiltWith.vue` writes the same line from the same fields.
+ */
+export const pictureCaption = (c: Community, e: CommunityEntry): string =>
+  `${e.name} by ${e.author} · ${e.licence} licence · independent ${e.tier}, ${c.pictureNote}`;
 
 /** How a picture was made, as one line of prose. */
 export const madeLine = (p: Picture): string =>
@@ -223,7 +232,7 @@ const llmsPicture = (c: Community, e: CommunityEntry): string =>
 
 /**
  * The README's picture grid (card RM9.241): one cell per community entry, two to a row, each picture
- * linked to its full-size file on the docs site and captioned "name by author"; an entry with no
+ * linked to its full-size file on the docs site and captioned with {@link pictureCaption}; an entry with no
  * picture says so in words. HTML, as the README's other picture tables are, with repository paths.
  */
 function pictureGrid(c: Community): string {
@@ -233,7 +242,7 @@ function pictureGrid(c: Community): string {
       p === null
         ? `${attr(c.noPicture)}<br>`
         : `<a href="${attr(pictureUrl(c, p))}"><img src="${attr(pictureFile(p))}" width="100%" alt="${attr(p.alt)}" /></a><br>`;
-    return `<td width="50%" align="center" valign="top">${shown}<sub>${attr(e.name)} by ${attr(e.author)}</sub></td>`;
+    return `<td width="50%" align="center" valign="top">${shown}<sub>${attr(pictureCaption(c, e))}</sub></td>`;
   };
   const rows: string[] = [];
   for (let i = 0; i < c.community.length; i += 2)

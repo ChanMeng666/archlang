@@ -347,6 +347,32 @@ describe("partial artifacts in the real generator table", () => {
     }
   });
 
+  it("would flag a read of the README gen:doors writes whole, through README_SURFACE (card RM9.241)", () => {
+    const root = mkTmp("archlang-self-read-readme-");
+    try {
+      const source = readFileSync(join(ROOT, "scripts/gen-doors.ts"), "utf8");
+      const table = [{ script: "gen:doors", artifacts: ["README.md", "llms.txt"] }];
+      const plant = (text: string) => {
+        mkdirSync(join(root, "scripts"), { recursive: true });
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ scripts: { "gen:doors": "tsx scripts/gen-doors.ts" } }),
+        );
+        writeFileSync(join(root, "scripts/gen-doors.ts"), text);
+      };
+      // The module as it is reads its block surfaces back, never the README.
+      plant(source);
+      expect(selfReadArtifacts(root, table)).toEqual(["llms.txt"]);
+      // A read of the README through its surface row is placed and flagged.
+      plant(
+        `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
   /** Read by their own generator only to compare with the new rendering; written whole. */
   const READ_TO_COMPARE: Record<string, string> = {
     "src/context-size.ts": "gen:llms reads it to decide whether the measured size moved, then writes it whole",

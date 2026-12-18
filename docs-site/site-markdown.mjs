@@ -438,6 +438,14 @@ export function siteMarkdown(src, deps) {
       "BuiltWith's picture",
     )[1];
     const c = JSON.parse(read("site-shared", "community.json"));
+    // The caption line under each picture, as the component words it, its fields filled in.
+    const captionOf = pull(vue, /<p class="built-with__caption">([^<]+)<\/p>/, "BuiltWith's caption")[1];
+    const caption = (e) =>
+      captionOf.replace(/\{\{ (e\.)?(\w+) \}\}/g, (m, entry, key) => {
+        const v = entry ? e[key] : c[key];
+        if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
+        return v;
+      });
     const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
     const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
     const listed = [
@@ -460,7 +468,7 @@ export function siteMarkdown(src, deps) {
         c.community
           .map(
             (e) =>
-              `- [${e.name}](${e.page}) by ${e.author}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}`,
+              `- [${e.name}](${e.page}) by ${e.author}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}\n  ${caption(e)}`,
           )
           .join("\n"),
         `${c.communityNote} [${add}](${c.criteria})`,

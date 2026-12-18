@@ -28,6 +28,7 @@ import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
 import {
   BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
+  PAGE_SURFACES as COMMUNITY_PAGE_SURFACES,
   SERVED as COMMUNITY_JSON,
   SURFACES as COMMUNITY_SURFACES,
   writeCommunity,
@@ -218,7 +219,9 @@ export function readmeFill(
   return (file, text) => {
     if (file !== README_SURFACE.file) return text;
     const s = README_SURFACE;
-    const doors = applyDoors(doorsTemplateText(text, file), renderDoorsBlock(d, s.order), s.anchor);
+    const template = COMMUNITY_PAGE_SURFACES.find((p) => p.file === file)?.template;
+    if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
+    const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
     return refreshPermalinks(doors, examples);
   };
 }

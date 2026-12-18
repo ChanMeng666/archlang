@@ -7,8 +7,16 @@
 // `softwareSameAs` (chosen by host) and doors.json's ChatGPT app. One tile per entry (card RM9.241),
 // each with the entry's own picture as community.json registers it (file, size and the alt that
 // credits its author), lazy, with its width and height set so nothing shifts; an entry with none
-// says `noPicture` in words. site-markdown.mjs reads this component for /index.md.
-import { community, communityNote, criteria, noPicture } from "../../../../site-shared/community.json";
+// says `noPicture` in words. Under it one quiet line names the entry, its author, its licence and its
+// marking, worded as the README's caption (`pictureCaption` in scripts/community-list.ts).
+// site-markdown.mjs reads this component for /index.md.
+import {
+  community,
+  communityNote,
+  criteria,
+  noPicture,
+  pictureNote,
+} from "../../../../site-shared/community.json";
 import { softwareSameAs } from "../../../../site-shared/identity.json";
 import { doors } from "../doors";
 // The tile itself is shared with the /extend page's cards (PackageCards.vue).
@@ -46,6 +54,7 @@ const listings = [
               decoding="async"
           /></a>
           <p v-else class="built-with__picture built-with__picture--none">{{ noPicture }}</p>
+          <p class="built-with__caption">{{ e.name }} by {{ e.author }} · {{ e.licence }} licence · independent {{ e.tier }}, {{ pictureNote }}</p>
           <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         </li>
       </ul>
@@ -117,6 +126,13 @@ const listings = [
   display: block;
   width: 100%;
   height: auto;
+}
+/* The picture's credit: one quiet line, right under it. */
+.built-with__caption {
+  margin: -4px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
 }
 /* No picture yet: the words in the picture's place, at the pictures' proportions. */
 .built-with__picture--none {

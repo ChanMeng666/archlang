@@ -14,6 +14,7 @@ import {
   FOLD_CLASS as LIST_FOLD_CLASS,
   loadCommunity,
   PAGE_SURFACES,
+  pictureCaption,
   templatedPage,
 } from "../scripts/community-list.js";
 import { compile, describe, EXPORT_FORMATS, lint } from "../src/index.js";
@@ -435,6 +436,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         // Shown once: every other mention of the file is a link to it (/extend's full-size link).
         expect(count(md, `](${p.src})`) - count(md, `)](${p.src})`), `${route}: ${e.name}`).toBe(1);
       }
+      // The home tile's caption, worded as the README's, on the line under its picture.
+      expect(count(home, `(/extend#community-packages)\n  ${pictureCaption(c, e)}\n`), `/index.md: ${e.name}`).toBe(1);
     }
   });
 
@@ -466,6 +469,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         hero: HERO,
       });
       expect(md.split(`\n  ${c.noPicture}`).length - 1, "the home tile and the /extend card").toBe(2);
+      // The home tile still carries its caption under the words.
+      expect(md).toContain(`\n  ${c.noPicture}\n  ${pictureCaption(c, gone)}\n`);
       expect(md).not.toContain(gone.picture!.alt);
       expect(md).toContain(`![${c.community[0]!.picture!.alt}](${c.community[0]!.picture!.src})`);
     } finally {
