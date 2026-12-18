@@ -23,10 +23,12 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - Read `AGENTS.md`, `docs/agents/gotchas.md`, `docs/agents/iron-laws.md` and matching path rules.
   For core or cross-module work read `docs/agents/architecture.md`. For a new lint rule, element,
   fixture family, CLI flag or MCP tool read the matching file in `.claude/commands/`.
-- Work on one card in your own worktree and branch, never `train/*`. Fetch origin. Check the
-  named integration tip (default `origin/main`) against the brief and run
-  `git merge-base --is-ancestor <tip> HEAD`. Check for unexpected commits or edits.
-  On a mismatch or false premise stop and report. Never reset someone else's work.
+- Work on one card in your own worktree and branch, never `train/*`. Fetch origin and verify
+  the named integration tip (default `origin/main`) against the brief. Provision the branch
+  from that tip. Isolation may start at local main instead. In a fresh, clean worktree
+  with no pending work, create the task branch there with `git switch -c <new-branch> <tip>`
+  before editing. Never reset an existing branch. Confirm `git merge-base --is-ancestor <tip> HEAD`.
+  On a wrong tip, unexpected commits, conflicting edits or a false premise, stop and report.
 - Stay in scope. Leave `docs/plans/*/cards.md` to the coordinator. Diff each moved body against
   its original. Preserve instruction budgets and assertions. For digest or golden movement
   read `docs/testing.md` § 2–3 and explain the change. Never bless it to pass.

@@ -15,4 +15,6 @@ per command. Keep long logs in the assigned scratch directory.
 | After authorized push | `gh pr checks <n>` on the exact head, each required check and steps actually run |
 
 Mark missing, pending or skipped evidence explicitly. For a red guard consult
-`docs/testing.md` § 3 and `.claude/rules/generated-artifacts.md`.
+`docs/testing.md` § 3 and `.claude/rules/generated-artifacts.md`. An authorized author
+fixes drift with the matching `npm run gen:*` and inspects the generated diff, including
+`docs/cli-reference.md` after a CLI change.
