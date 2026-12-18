@@ -269,7 +269,7 @@ const PAGE_META = [
   [
     "/extend",
     "Extensions and community packages",
-    "Build on ArchLang without a fork: room statistics and a drawing element in your own program, then community packages that the maintainers have not reviewed.",
+    "Packages built on ArchLang: community projects the maintainers have not reviewed, then ArchLang's own, then how to build on it in your own program without a fork.",
   ],
   [
     "/vs-mermaid",

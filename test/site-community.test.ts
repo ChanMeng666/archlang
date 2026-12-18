@@ -18,8 +18,12 @@ import {
   START,
   servedJson,
   SURFACES,
+  templateText,
+  withCommunity,
 } from "../scripts/community-list.js";
 import { loadDoors } from "../scripts/gen-doors.js";
+// @ts-expect-error a plain .mjs module, outside the TypeScript program
+import { headingIds } from "../docs-site/link-rewrite.mjs";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const c = loadCommunity();
@@ -111,6 +115,91 @@ describe("the generated surfaces", () => {
     expect(() => applyBlock(`${block}\n${block}`, block, "## X")).toThrow(/more than one/);
     expect(() => applyBlock(`${START}\n`, block, "## X")).toThrow(/unpaired/);
     expect(applyBlock("a\n## X\n", block, "## X")).toBe(`a\n${block}\n\n## X\n`);
+  });
+});
+
+/**
+ * The /extend page (card RM9.231): community packages first, as cards read from community.json, then
+ * ArchLang's own, then the full list folded, then the programming interface under its own heading.
+ * The page is written whole by `gen:doors` from `scripts/templates/extend.md` (the local hook refuses a
+ * hand edit of any gen:doors artifact), so its words are checked in the output and its source is the
+ * template. Every heading anchor other pages link to keeps working.
+ */
+describe("the /extend page", () => {
+  const FILE = "docs-site/extend.md";
+  const surface = SURFACES.find((s) => s.file === FILE)!;
+  const page = read(FILE);
+  const cardsVue = read("docs-site/.vitepress/theme/components/PackageCards.vue");
+  const cardVue = read("docs-site/.vitepress/theme/components/PackageCard.vue");
+
+  it("is its template with the list filled in, written whole", () => {
+    expect(surface.template).toBeDefined();
+    const template = read(surface.template!);
+    expect(withCommunity(FILE, templateText(template, surface.template!), c)).toBe(page);
+    // The template holds the block empty; words there would never be published.
+    const filled = template.replace(`${START}\n${END}`, `${START}\nhand-written\n${END}`);
+    expect(() => templateText(filled, surface.template!)).toThrow(/keep the community block empty/);
+  });
+
+  it("shows the community cards first, then ArchLang's own, the full list, and the code last", () => {
+    const at = [
+      '<PackageCards list="community">',
+      "## ArchLang packages",
+      '<PackageCards list="official" />',
+      START,
+      "## For developers",
+      "### Without a fork",
+      "```js",
+    ].map((m) => page.indexOf(m));
+    for (const [i, pos] of at.entries()) expect(pos, `marker ${i}`).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // Nothing before the first card is code or a command.
+    const first = page.slice(page.indexOf("# "), at[0]);
+    expect(first).not.toMatch(/`|npx |npm /);
+  });
+
+  it("keeps every heading anchor other pages link to", () => {
+    const ids = (headingIds(page) as { vp: string }[]).map((h) => h.vp);
+    for (const id of [
+      "community-packages",
+      "archlang-packages",
+      "the-archlang-mep-sheets",
+      "without-a-fork",
+      "contribute-to-archlang-itself",
+    ]) {
+      expect(ids, id).toContain(id);
+    }
+    expect(
+      ids.filter((id) => /-\d+$/.test(id)),
+      "a heading repeated",
+    ).toEqual([]);
+  });
+
+  it("puts the one picture on the first community card, whose name and author it credits", () => {
+    const slot = page.slice(page.indexOf('<PackageCards list="community">'), page.indexOf("</PackageCards>"));
+    const alt = /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(slot)?.[1];
+    expect(alt).toContain(c.community[0]!.name);
+    expect(alt).toContain(c.community[0]!.author);
+    expect(cardsVue).toMatch(/v-if="i === 0 && \$slots\.default"[^>]*><slot \/>/);
+  });
+
+  it("reads community.json on every card, with each entry's own marking, and retypes none of it", () => {
+    expect(cardsVue).toMatch(
+      /import \{ community, entryNote, official \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
+    );
+    expect(cardsVue).toContain('v-for="(e, i) in community"');
+    expect(cardsVue).toContain('v-for="e in official"');
+    for (const field of ["{{ entryNote }}", "{{ e.on }}", ':href="e.source"', "{{ e.licence }}", "textParts(e.use)"])
+      expect(cardsVue, field).toContain(field);
+    const values = [
+      ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source, e.use]),
+      ...c.official.flatMap((e) => [e.name, e.page, e.source]),
+      c.entryNote,
+      c.communityNote,
+    ];
+    for (const vue of [cardsVue, cardVue]) expect(values.filter((v) => vue.includes(v))).toEqual([]);
+    // The home band shares the tile rather than copying it.
+    expect(read("docs-site/.vitepress/theme/components/BuiltWith.vue")).toMatch(/<PackageCard\b/);
   });
 });
 

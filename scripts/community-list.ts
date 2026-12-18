@@ -51,6 +51,13 @@ export interface Community {
 export type Style = "readme" | "extend" | "llms";
 
 /**
+ * The fold the /extend block's tables sit in. `docs-site/site-markdown.mjs` drops exactly these two
+ * lines and the closing tag from `/extend.md`, keeping everything between them.
+ */
+export const FOLD_CLASS = "full-list";
+export const FOLD_SUMMARY = "Show the tables";
+
+/**
  * One surface: the file, how its block is written, and the heading to insert before on the first run.
  * A surface with a `template` is written whole: the template (hand-written, with an empty block where
  * the list goes) with the block filled in. `docs-site/extend.md` is one (card RM9.231): the local hook
@@ -63,7 +70,7 @@ export const SURFACES: readonly { file: string; style: Style; anchor: string; te
   {
     file: "docs-site/extend.md",
     style: "extend",
-    anchor: "### The archlang-mep sheets",
+    anchor: "## For developers",
     template: "scripts/templates/extend.md",
   },
   { file: "llms.txt", style: "llms", anchor: "## Machine-native artifacts (served at the docs-site root)" },
@@ -149,18 +156,26 @@ export function renderBlock(c: Community, style: Style): string {
       `${c.communityNote} [Listing criteria](${c.criteria}).`,
     ].join("\n");
   } else {
+    // /extend shows these packages as cards first (components/PackageCards.vue, card RM9.231), so
+    // here they are the full list, folded: the same order (community first), every field, and no
+    // heading of their own, because the cards own `#community-packages` and `#archlang-packages`.
     body = [
-      "## ArchLang packages",
+      "## The full list",
       "",
-      "Maintained in the ArchLang repository.",
+      "Every package above in two tables, with how to start each one and its licence. The whole list is also [JSON](/community.json).",
+      "",
+      `<details class="${FOLD_CLASS}">`,
+      `<summary>${FOLD_SUMMARY}</summary>`,
+      "",
+      `**Community packages.** ${c.communityNote} See the [community listing criteria](/reference#community-packages).`,
+      "",
+      communityTable(c),
+      "",
+      "**ArchLang packages**, maintained in the ArchLang repository:",
       "",
       officialTable(c),
       "",
-      "## Community packages",
-      "",
-      `${c.communityNote} See the [community listing criteria](/reference#community-packages); the whole list is also [JSON](/community.json).`,
-      "",
-      communityTable(c),
+      "</details>",
     ].join("\n");
   }
   return `${START}\n${body}\n${END}`;

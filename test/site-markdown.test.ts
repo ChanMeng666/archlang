@@ -295,6 +295,32 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toContain("https://youtu.be/");
   });
 
+  it("the /extend copy carries every card's facts, the picture, both tables and the developer section", () => {
+    const md = render("docs-site/extend.md");
+    const c = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const cards = md.slice(md.indexOf("## Community packages"), md.indexOf("### The archlang-mep sheets"));
+    expect(cards).toMatch(
+      /^\[!\[[^\]]*independent community package[^\]]*\]\(\/community\/furnished-flat-mep\.svg\)\]/m,
+    );
+    for (const e of c.community) {
+      const line = cards.split("\n").find((l: string) => l.startsWith(`- [${e.name}](${e.page}) by ${e.author}: `));
+      expect(line, e.name).toBeDefined();
+      for (const v of [e.what, e.on, `[source](${e.source})`, e.licence, c.entryNote, "How to start: "])
+        expect(line, `${e.name}: ${v}`).toContain(v);
+    }
+    const own = md.slice(md.indexOf("## ArchLang packages"), md.indexOf("## The full list"));
+    for (const e of c.official) expect(own, e.name).toContain(`- [${e.name}](${e.page}): ${e.what}`);
+    // The fold's chrome goes, both tables stay; the version is the core's, never the token.
+    expect(md).not.toMatch(/<\/?(details|summary)\b/);
+    expect(md).toContain("| Project | By | What it does | Start | Where | Listed as | Licence |");
+    expect(md).toContain("| Package | What it does | Start | Licence |");
+    const version = JSON.parse(readFileSync("package.json", "utf8")).version as string;
+    expect(md).toContain(`Checked against \`@chanmeng666/archlang\`\n${version};`);
+    expect(md).not.toContain("%ARCHLANG_VERSION%");
+    expect(md.indexOf("## For developers")).toBeGreaterThan(md.indexOf("## The full list"));
+    expect(md).toContain("### Without a fork");
+  });
+
   it("the gallery copy keeps the provenance sentence and the drawings of every entry", () => {
     const md = render("docs-site/gallery.md");
     const entries = (readFileSync("docs-site/gallery.md", "utf8").match(/<AgentPlan /g) ?? []).length;

@@ -1,10 +1,52 @@
+<script setup>
+import PackageCards from "./.vitepress/theme/components/PackageCards.vue";
+</script>
+
 # Packages built on ArchLang
+
+Things other people have made with ArchLang come first. ArchLang's own packages follow.
+
+## Community packages
+
+<PackageCards list="community">
+
+[![The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.](/community/furnished-flat-mep.svg)](/community/furnished-flat-mep.svg)
+
+</PackageCards>
+
+**Made something with ArchLang?** [Add your project](/reference#community-packages): the listing
+criteria say what a project needs.
+
+### The archlang-mep sheets
+
+The picture in the first card shows the same furnished flat three times. ArchLang drew the floor plan.
+The independent community package `archlang-mep` by bytesCaleb (MIT) drew the two service sheets.
+ArchLang's maintainers have not reviewed the package.
+Its sheets are not a compliance check. See the [community listing criteria](/reference#community-packages).
+
+`archlang-mep` includes `nz`, `au`, `us` and `cn` rules. Setting-out schedules and a material take-off
+are available only with the `nz` rules.
+
+With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
+
+## ArchLang packages
+
+Made and kept up to date in the ArchLang repository.
+
+<PackageCards list="official" />
+
+<!-- community:start -->
+<!-- community:end -->
+
+## For developers
+
+The rest of this page is for programmers who use ArchLang from their own code.
 
 The [JavaScript library](/javascript) lets your own program read a plan's facts and add element
 types to a single compile, with no fork of ArchLang. Checked against `@chanmeng666/archlang`
-1.74.1; import only from the package root, `@chanmeng666/archlang`.
+%ARCHLANG_VERSION%; import only from the package root, `@chanmeng666/archlang`.
 
-## Without a fork
+### Without a fork
 
 Three complete programs are in the repository's
 [`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork)
@@ -77,26 +119,9 @@ What is not supported:
   release.
 - A plugin's own diagnostic codes are not in ArchLang's [error catalogue](/errors).
 
-## Contribute to ArchLang itself
+### Contribute to ArchLang itself
 
 A built-in element, a fixture symbol or a language change goes to the repository as a pull request:
 see [CONTRIBUTING.md](https://github.com/ChanMeng666/archlang/blob/main/CONTRIBUTING.md). A package
-of your own can be listed below once it meets the
+of your own can be listed above once it meets the
 [community listing criteria](/reference#community-packages).
-
-<!-- community:start -->
-<!-- community:end -->
-
-### The archlang-mep sheets
-
-`archlang-mep` includes `nz`, `au`, `us` and `cn` rules. Setting-out schedules and a material take-off
-are available only with the `nz` rules.
-
-The drawings below show the same furnished flat. ArchLang drew the floor plan.
-The independent community package `archlang-mep` by bytesCaleb (MIT) drew the two service sheets.
-ArchLang's maintainers have not reviewed the package.
-Its sheets are not a compliance check. See the [community listing criteria](/reference#community-packages).
-
-[![The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.](/community/furnished-flat-mep.svg)](/community/furnished-flat-mep.svg)
-
-With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)

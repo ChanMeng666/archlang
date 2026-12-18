@@ -394,6 +394,25 @@ export function siteMarkdown(src, deps) {
       ].join("\n\n") + "\n\n"
     );
   });
+  // The /extend page's cards (components/PackageCards.vue): every field a community card shows, read
+  // from community.json as the component reads it (its one-entry marking included), after the
+  // picture the page hands the first card; then ArchLang's own packages as the official tiles show
+  // them. A start line that is a command is code, as the full list's tables write it.
+  const startLine = (use) => (/^(npx|npm|git|claude)\b/.test(use) ? `\`${use}\`` : use);
+  text = text.replace(/^<PackageCards list="community">\n+([\s\S]*?)\n+<\/PackageCards>$/m, (_, picture) => {
+    const c = JSON.parse(read("site-shared", "community.json"));
+    const cards = c.community.map(
+      (e) =>
+        `- [${e.name}](${e.page}) by ${e.author}: ${e.what} On ${e.on}, [source](${e.source}), ${e.licence} licence. ${c.entryNote} How to start: ${startLine(e.use)}`,
+    );
+    return [picture.trim(), cards.join("\n")].join("\n\n");
+  });
+  text = text.replace(/^<PackageCards list="official" \/>$/m, () => {
+    const c = JSON.parse(read("site-shared", "community.json"));
+    return c.official.map((e) => `- [${e.name}](${e.page}): ${e.what}`).join("\n");
+  });
+  // A fold (`<details>`, as gen:doors writes /extend's full list): its chrome goes, its content stays.
+  text = text.replace(/^<details class="[\w-]+">\n<summary>[^<\n]+<\/summary>\n/gm, "").replace(/^<\/details>$/gm, "");
   text = text.replace(/^<HomeGallery \/>\n*/m, () => {
     const vue = read(theme, "HomeGallery.vue");
     const heading = plain(pull(vue, /<h2 id="home-gallery-title"[^>]*>([\s\S]*?)<\/h2>/, "HomeGallery's heading")[1]);
