@@ -310,7 +310,7 @@ const PAGE_META = [
   [
     "/features",
     "What ArchLang can do, in pictures",
-    "What ArchLang can do, one picture each: from measurements and furniture to checks, repair and a 3D preview, each drawn from a real plan.",
+    "What ArchLang can do, one card each: from measurements and furniture to checks, repair and a 3D preview, with drawings made from real plans.",
   ],
   [
     "/adr",

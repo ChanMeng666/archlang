@@ -38,11 +38,18 @@ const columns = (ps: Picture[]): string => ps.map((p) => `minmax(0, ${(p.width /
     >
       <h2 class="feature__title">{{ c.title }}</h2>
       <figure class="feature__pic">
-        <!-- A block of text can scroll, so it takes the focus and says what it holds. -->
         <!-- Everything highlightArch emits is escaped. -->
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <pre v-if="c.code && c.code.lang === 'arch'" class="feature__src" tabindex="0" role="region" :aria-label="c.code.label"><code v-html="highlightArch(c.code.text)"></code></pre>
-        <pre v-else-if="c.code" class="feature__src" tabindex="0" role="region" :aria-label="c.code.label"><code>{{ c.code.text }}</code></pre>
+        <pre v-if="c.code && c.code.lang === 'arch'" class="feature__src"><code v-html="highlightArch(c.code.text)"></code></pre>
+        <!-- The Markdown block is a whole plan that scrolls, so it takes the focus and says what it holds. -->
+        <pre
+          v-else-if="c.code && c.code.lang === 'markdown'"
+          class="feature__src"
+          tabindex="0"
+          role="region"
+          :aria-label="c.code.label"
+        ><code>{{ c.code.text }}</code></pre>
+        <pre v-else-if="c.code" class="feature__src"><code>{{ c.code.text }}</code></pre>
         <div class="feature__pics" :style="{ '--cols': columns(c.pictures) }">
           <div v-for="p in c.pictures" :key="p.src" class="feature__one">
             <picture v-if="p.webp">

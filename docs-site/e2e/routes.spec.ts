@@ -29,6 +29,7 @@ import {
   BANNER_MARKER,
   FEATURE_PICTURES,
   FEATURES,
+  featureCards,
   firstHeading,
   GALLERY_EXAMPLES,
   galleryLevelSvgRoutes,
@@ -305,20 +306,26 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
     await hydrated(page);
     await expect(page.locator("h1")).toHaveText(firstHeading(readRepoFile("docs-site/features.md")).slice(2));
     const tiles = page.locator(".vp-doc ol.features > li.feature");
-    await expect(tiles).toHaveCount(FEATURES.length);
-    for (const [i, f] of FEATURES.entries()) {
+    // The tiles as the page derives them (every alt filled in), in the table's order.
+    const cards = featureCards();
+    expect(cards.map((c) => c.key)).toEqual(FEATURES.map((f) => f.key));
+    await expect(tiles).toHaveCount(cards.length);
+    for (const [i, c] of cards.entries()) {
       const tile = tiles.nth(i);
-      await expect(tile.locator("h2")).toHaveText(f.title);
-      await expect(tile.locator(".feature__text")).toHaveText(f.sentence);
-      await expect(tile.locator(".feature__link a")).toHaveAttribute("href", f.link.href);
+      await expect(tile.locator("h2")).toHaveText(c.title);
+      await expect(tile.locator(".feature__text")).toHaveText(c.sentence);
+      await expect(tile.locator(".feature__link a")).toHaveAttribute("href", c.link.href);
       const imgs = tile.locator("figure img");
-      expect(await imgs.count(), f.key).toBeGreaterThan(0);
-      await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${f.key}.svg`);
-      if (Array.isArray(f.alt)) await expect(imgs.first()).toHaveAttribute("alt", f.alt[0]);
-      for (const src of await imgs.evaluateAll((els) => els.map((e) => e.getAttribute("src") ?? ""))) {
-        const picture = await request.get(src);
-        expect(picture.ok(), `${f.key}: ${src}`).toBe(true);
-        if (src.endsWith(".svg")) expect(await picture.text(), `${src} is a drawing, not a page`).toMatch(/^<svg\b/);
+      await expect(imgs, c.key).toHaveCount(c.pictures.length);
+      await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${c.key}.svg`);
+      // Every picture's src and alt text, as derived.
+      for (const [j, p] of c.pictures.entries()) {
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("src", p.src);
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("alt", p.alt);
+        const picture = await request.get(p.src);
+        expect(picture.ok(), `${c.key}: ${p.src}`).toBe(true);
+        if (p.src.endsWith(".svg"))
+          expect(await picture.text(), `${p.src} is a drawing, not a page`).toMatch(/^<svg\b/);
       }
     }
   });

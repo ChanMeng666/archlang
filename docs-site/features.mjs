@@ -1,6 +1,7 @@
 // The /features page ("What it can do, in pictures", card RM9.243): every feature one tile, with the
 // drawing(s) the compiler makes at build time (the 3D preview's tile adds the poster the 3D add-on
-// made, which the site already serves), one plain sentence and one link to the page that explains it. The method is the /words page's (words.mjs): the tiles are the one hand-written table
+// made, which the site already serves), one plain sentence and one link to the page that explains it.
+// The method is the /words page's (words.mjs): the tiles are the one hand-written table
 // (`FEATURES`), and everything a picture shows is the compiler's own output, read from a plan in the
 // repository; a part is emphasised by copying the elements the compiled drawing labels
 // (`compile(…, { annotate: true })`) or the layer group it draws them in onto the top of the
@@ -259,6 +260,73 @@ export function reframe(svg, frame) {
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" `,
   );
 }
+/**
+ * The points of a drawn outline, from its shape: a `<polygon>`'s vertices, or a `<path>`'s vertices
+ * and, for each circular arc (its rounded corners), the arc's midpoint as well as its ends, so a
+ * corner that bulges out of a room is seen. Never a bounding box or a centroid. Undefined for a shape
+ * or a path command this does not read.
+ */
+export function outlinePoints(leaf) {
+  const attr = (name) => {
+    const at = leaf.indexOf(` ${name}="`);
+    return at < 0 ? undefined : leaf.slice(at + name.length + 3, leaf.indexOf('"', at + name.length + 3));
+  };
+  if (leaf.startsWith("<polygon")) {
+    const nums = (attr("points") ?? "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const pts = [];
+    for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+    return pts.length >= 3 && pts.every((p) => p.every(Number.isFinite)) ? pts : undefined;
+  }
+  if (!leaf.startsWith("<path")) return undefined;
+  const tokens = (attr("d") ?? "").replace(/,/g, " ").trim().split(/\s+/);
+  const pts = [];
+  for (let i = 0; i < tokens.length; ) {
+    const cmd = tokens[i++];
+    if (cmd === "M" || cmd === "L") pts.push([Number(tokens[i++]), Number(tokens[i++])]);
+    else if (cmd === "A") {
+      const [rx, ry, , large, sweep, x1, y1] = tokens.slice(i, i + 7).map(Number);
+      i += 7;
+      const [x0, y0] = pts[pts.length - 1] ?? [Number.NaN, Number.NaN];
+      if (rx !== ry) return undefined;
+      // The arc's centre (SVG 1.1 F.6.5, no rotation, a circle), then the point halfway along it.
+      const hx = (x0 - x1) / 2;
+      const hy = (y0 - y1) / 2;
+      const k = Math.sqrt(Math.max(0, (rx * rx - (hx * hx + hy * hy)) / (hx * hx + hy * hy)));
+      const sign = large === sweep ? -1 : 1;
+      const cx = sign * k * hy + (x0 + x1) / 2;
+      const cy = -sign * k * hx + (y0 + y1) / 2;
+      const a0 = Math.atan2(y0 - cy, x0 - cx);
+      let da = Math.atan2(y1 - cy, x1 - cx) - a0;
+      if (sweep === 1 && da < 0) da += 2 * Math.PI;
+      if (sweep === 0 && da > 0) da -= 2 * Math.PI;
+      pts.push([cx + rx * Math.cos(a0 + da / 2), cy + rx * Math.sin(a0 + da / 2)]);
+      pts.push([x1, y1]);
+    } else if (cmd === "Z" || cmd === "z") continue;
+    else return undefined;
+  }
+  return pts.length >= 3 && pts.every((p) => p.every(Number.isFinite)) ? pts : undefined;
+}
+
+/** Whether point `p` is inside polygon `poly` (`[{x, y}]`) or on its edge, to a tenth of a millimetre. */
+export function insidePolygon([px, py], poly) {
+  const EPS = 0.1;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j];
+    const b = poly[i];
+    // On the edge a-b: within EPS of the line, and between its ends.
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+    const dot = (px - a.x) * (b.x - a.x) + (py - a.y) * (b.y - a.y);
+    if (len > 0 && Math.abs(cross) / len <= EPS && dot >= -EPS * len && dot <= len * len + EPS * len) return true;
+    if (a.y > py !== b.y > py && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
 /** A root's `viewBox` value, verbatim. */
 const frameOf = (svg) => {
   const at = svg.indexOf('viewBox="') + 9;
@@ -502,6 +570,24 @@ export function featuresPage(repo, core, table = FEATURES) {
         const after = drawing(fixed.source, `${show.repair} after repair()`, true);
         const moved = leavesOf(after, key).all.filter((l) => ids.has(/ data-arch-id="([^"]+)"/.exec(l)?.[1]));
         if (moved.length === 0) fail(`${key}: the repaired drawing has no element with the id ${[...ids].join(", ")}`);
+        // "Back into its room", from the shape: each moved piece's outline (its primary element) pokes
+        // out of every room before the repair, and lies inside one room's floor polygon after it.
+        const rooms = (plan) => (describe(plan).rooms ?? []).map((r) => r.floor_polygon ?? []);
+        const outline = (leaves, id) => {
+          const primary = leaves.find((l) => l.includes(` data-arch-id="${id}" `) && l.includes(" data-arch-primary="));
+          return primary ? outlinePoints(primary) : undefined;
+        };
+        for (const id of ids) {
+          const [was, now] = [outline(picked, id), outline(moved, id)];
+          if (!was || !now) {
+            fail(`${key}: the drawing gives ${id} no outline to check`);
+            continue;
+          }
+          if (rooms(source).some((poly) => was.every((p) => insidePolygon(p, poly))))
+            fail(`${key}: before repair(), ${id}'s outline already lies inside a room`);
+          if (!rooms(fixed.source).some((poly) => now.every((p) => insidePolygon(p, poly))))
+            fail(`${key}: after repair(), ${id}'s outline is not inside a room`);
+        }
         // Both in the frame that holds the other, so before and after are at one scale.
         const [a, b] = [boxOf(before), boxOf(after)];
         const frame = a && b && holds(a, b) ? frameOf(before) : a && b && holds(b, a) ? frameOf(after) : "";

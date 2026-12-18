@@ -15,8 +15,8 @@
  *   preview's lines) equals what the core or the package says;
  * - the build fails, rather than show nothing or a stale claim, when what a tile looks for is gone
  *   (a broken core planted in memory);
- * - the component draws each tile once, its pictures lazy with a size, and the docs home and
- *   /start each link to the page once.
+ * - the component draws each tile once, its pictures with a size (lazy after the first row), and
+ *   the docs home and /start each link to the page once.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
@@ -226,19 +226,20 @@ suite("the /features page", () => {
     const alts = page.cards.flatMap((c) => c.pictures.map((p) => p.alt));
     expect(new Set(alts).size).toBe(alts.length);
     // The component draws one tile per card: its figure, each picture with its size (lazy after the
-    // first row), each block of text focusable and named, the sentence once and the link once.
+    // first row), the block of text that scrolls (the Markdown tile's) focusable and named, the
+    // sentence once and the link once.
     const vue = read("docs-site/.vitepress/theme/components/FeatureCards.vue");
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
     expect(template.match(/<li\s+v-for="\(c, ci\) in CARDS"/g)).toHaveLength(1);
     expect(vue).toContain('const EAGER = FULL.has(CARDS[0]?.show ?? "") ? 1 : 2;');
     const pres = template.match(/<pre\b[^>]*>/g) ?? [];
-    expect(pres.length).toBeGreaterThan(0);
-    for (const pre of pres) {
-      expect(pre).toContain('tabindex="0"');
-      expect(pre).toContain('role="region"');
-      expect(pre).toContain(':aria-label="c.code.label"');
-    }
-    for (const c of page.cards) if (c.code) expect(c.code.label.length, c.key).toBeGreaterThan(10);
+    expect(pres).toHaveLength(3);
+    const focusable = pres.filter((pre) => pre.includes('tabindex="0"'));
+    expect(focusable).toHaveLength(1);
+    expect(focusable[0]).toContain(`c.code.lang === 'markdown'`);
+    expect(focusable[0]).toContain('role="region"');
+    expect(focusable[0]).toContain(':aria-label="c.code.label"');
+    expect(card("markdown").code!.label.length).toBeGreaterThan(10);
     expect(template.match(/<figure\b/g)).toHaveLength(1);
     expect(template.match(/v-for="p in c\.pictures"/g)).toHaveLength(1);
     const imgs = template.match(/<img\b[^>]*>/g) ?? [];
@@ -507,6 +508,16 @@ suite("the /features page", () => {
     expect(run(withSvg((svg) => svg.replace(">2026-10-13</text>", "></text>")))).toThrow(
       /does not draw its title block's date/,
     );
+    // A repair that leaves the bed outside every room: its outline, from the shape, is checked.
+    expect(
+      run({
+        ...core,
+        repair: ((s: string) => ({
+          ...repair(s),
+          source: s.replace("(5300, -800)", "(5300, -500)"),
+        })) as unknown as typeof repair,
+      }),
+    ).toThrow(/repair: after repair\(\), bed_1's outline is not inside a room/);
     // A drawing's room area no longer the one-decimal net area.
     expect(run(withSvg((svg) => svg.replace(">22.3 m²</text>", ">22.4 m²</text>")))).toThrow(
       /labels Living \/ Kitchen 22\.4 m², not 22\.3 m²/,

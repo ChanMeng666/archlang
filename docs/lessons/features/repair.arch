@@ -1,4 +1,4 @@
-# The /features page's "Automatic repair" tile (docs-site/features.mjs): the /words house
+# The /features page's "Repair" tile (docs-site/features.mjs): the /words house
 # (docs/lessons/words/house.arch, without its dimensions) with a bed drawn through the guest room's
 # outside wall on purpose. lint() reports W_FURNITURE_WALL_COLLISION, and repair() moves the bed
 # back inside the room, after which lint() reports nothing.
