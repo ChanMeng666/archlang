@@ -544,7 +544,11 @@ const markCtx: MarkCtx = {
   currentSource,
 };
 /** A shape clicked: its statement is marked, in the editor too once there is one. */
-const pickSpan = (span: string) => void import("./mark-live.js").then((m) => (marks = m.marks(markCtx)).pick(span));
+const pickSpan = (span: string) =>
+  void import("./mark-live.js").then((m) => {
+    marks = m.marks(markCtx);
+    marks.pick(span);
+  });
 
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {
