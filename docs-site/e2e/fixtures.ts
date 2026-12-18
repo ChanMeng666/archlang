@@ -89,10 +89,18 @@ export interface HomeHero {
  * suite compares the page with what the build emitted, never with the gallery's own files.
  */
 export function homeHero(): HomeHero {
+  return homeData<{ hero: HomeHero }>().hero;
+}
+
+/**
+ * The whole `HOME` out of the GENERATED `docs-site/.vitepress/theme/home-data.js` (HOME_PROOFS in
+ * sync-docs.mjs): what the Why cards' demos show, so a spec checks the page against the build.
+ */
+export function homeData<T>(): T {
   const file = join(ROOT, "docs-site", ".vitepress", "theme", "home-data.js");
   const m = /export const HOME = (\{[\s\S]*?\n\});\n/.exec(readFileSync(file, "utf8"));
   if (!m) throw new Error(`could not find \`export const HOME = { … };\` in ${file} — run the docs build first`);
-  return (JSON.parse(m[1]!) as { hero: HomeHero }).hero;
+  return JSON.parse(m[1]!) as T;
 }
 
 /**

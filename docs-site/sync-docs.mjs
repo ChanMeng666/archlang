@@ -585,13 +585,23 @@ const HOME_PROOFS = {
   // The hero: one agent-gallery pair, its brief in a chat bubble, its source streamed. `fallback`
   // is the example shown, with no brief, if the gallery has no compiled entry at all.
   hero: { gallery: "studio", fallback: "laneway-house" },
-  // "Exact": areas and reachability, computed, on one plan.
-  exact: { example: "garden-cottage" },
+  // "Exact": areas and reachability, computed, on one plan; and its slider: the plan drawn at each
+  // of `values` of one top-level `let` (the plan's own value among them), with `room`'s area read
+  // by describe() at each. The flat grows to the east: the living room gets wider.
+  exact: { example: "kit-of-parts", let: "W", values: [12300, 12600, 12900, 13200, 13500], room: "r_living" },
   // "Change one line, see what moved": one `let`, and the ids that must hold. One house fewer in
   // the terrace: the houses that stay keep their front doors.
   change: { example: "row-houses", let: "HOUSES", to: "4", lock: ["h1.d_front", "h2.d_front", "h3.d_front"] },
   // "It checks itself": the starter room with its window taken out.
   check: { example: "first-room", drop: "window on bedroom.right", code: "W_BEDROOM_NO_WINDOW" },
+  // The plain words each Why demo shows a reader for the edit above, since a `let`'s name and a
+  // line of source are the developer's words: what `exact.let` measures and its unit (the plan's
+  // own comment on that line), what `change.let` counts, and the two states `check.drop` makes.
+  words: {
+    exact: { label: "Length of the flat", unit: "mm" },
+    change: { noun: "houses" },
+    check: { raised: "Without a window", cleared: "With a window" },
+  },
 };
 
 const homeDest = join(publicDir, "home");
@@ -652,6 +662,48 @@ for (const name of new Set([...galleryPlans, HOME_3D_PLAN, HOME_PROOFS.exact.exa
   );
   console.log(`  ${plans.length} plans' 3D preview + drawings → .vitepress/theme/three-d-data.js, public/home/`);
 }
+/** The `viewBox` of an SVG's root, as its four numbers as printed (strings). */
+const viewBoxOf = (svg) => {
+  const m = /<svg\b[^>]*?\sviewBox="([^"]+)"/.exec(svg);
+  return m ? m[1].trim().split(/[\s,]+/) : null;
+};
+/** Three decimals at most, so a sum of two printed numbers prints no float noise. */
+const vbNum = (v) => String(Math.round(v * 1000) / 1000);
+/**
+ * One window for several drawings of one plan: the union of their own boxes, as printed numbers
+ * (strings), or null when one has no viewBox on its root.
+ */
+const unionWindow = (svgs) => {
+  const boxes = svgs.map(viewBoxOf);
+  if (boxes.some((b) => !b)) return null;
+  const [first, ...rest] = boxes.map((b) => b.map(Number));
+  let [x, y, x1, y1] = [first[0], first[1], first[0] + first[2], first[1] + first[3]];
+  for (const b of rest) {
+    x = Math.min(x, b[0]);
+    y = Math.min(y, b[1]);
+    x1 = Math.max(x1, b[0] + b[2]);
+    y1 = Math.max(y1, b[1] + b[3]);
+  }
+  return [x, y, x1 - x, y1 - y].map(vbNum);
+};
+/**
+ * `svg` framed on `window`: the root's viewBox, and the page's background rectangle (drawn over the
+ * drawing's own box) stretched to the window, so the ground a smaller drawing leaves reads as page,
+ * not as a strip past the page's edge. A frame, never an edit. `fail` hears of a drawing with no
+ * page rectangle, which is returned as it is.
+ */
+const framedOn = (window, svg, fail) => {
+  if (!window) return svg;
+  const [x, y, w, h] = viewBoxOf(svg);
+  const page = `<rect x="${x}" y="${y}" width="${w}" height="${h}" `;
+  if (!svg.includes(page)) {
+    fail();
+    return svg;
+  }
+  return svg
+    .replace(/<svg\b[^>]*>/, (root) => root.replace(/\sviewBox="[^"]*"/, ` viewBox="${window.join(" ")}"`))
+    .replace(page, `<rect x="${window[0]}" y="${window[1]}" width="${window[2]}" height="${window[3]}" `);
+};
 {
   // Exact.
   const name = HOME_PROOFS.exact.example;
@@ -674,14 +726,44 @@ for (const name of new Set([...galleryPlans, HOME_3D_PLAN, HOME_PROOFS.exact.exa
   }
   // The card's picture: the plan's drawing alone (HOME_DRAWINGS).
   home.exact.drawing = homeDrawings[name];
+
+  // The slider: the plan's drawing alone at each value, all on one window (the union of their
+  // boxes), so the scale never jumps between frames and what grew shows as grown. The reading
+  // beside it is describe()'s, of the named room, at that value.
+  const { let: knob, values, room } = HOME_PROOFS.exact;
+  const fail = (why) => homeFailures.push(`HOME_PROOFS.exact: ${knob} on ${exampleFiles[name]}: ${why}`);
+  const runs = [];
+  for (const value of values.map(String)) {
+    const set = applyLetOverride(sources[name], knob, value);
+    if (!set.ok) {
+      fail(`\`--set ${knob}=${value}\` is refused`);
+      continue;
+    }
+    const { svg, diagnostics } = compile(set.source, { noCache: true, drawingOnly: true });
+    const err = diagnostics.find((x) => x.severity === "error");
+    const r = describe(set.source).rooms.find((x) => x.id === room);
+    if (err || !svg) fail(`${value} does not compile${err ? ` (${err.code ?? err.message})` : ""}`);
+    else if (!r) fail(`it has no room \`${room}\` at ${value}`);
+    else runs.push({ value, own: set.before === value, svg, label: r.label, area_m2: r.area_m2, net: r.net_area_m2 });
+  }
+  const at = runs.findIndex((x) => x.own);
+  if (runs.length === values.length) {
+    // The page opens on the plan as it is written, and every step moves the room's area.
+    if (at < 0) fail(`none of ${values.join(", ")} is the value the plan writes`);
+    if (runs.some((x, i) => i > 0 && x.area_m2 === runs[i - 1].area_m2)) fail(`a step leaves ${room}'s area as it was`);
+    const window = unionWindow(runs.map((x) => x.svg));
+    if (!window) fail("a drawing has no viewBox on its root to frame");
+    home.exact.knob = { let: knob, ...HOME_PROOFS.words.exact, room: runs[0].label, at };
+    home.exact.frames = runs.map((x) => {
+      const file = `${name}.${knob}-${x.value}.svg`;
+      writeFileSync(
+        join(homeDest, file),
+        framedOn(window, x.svg, () => fail("a drawing has no page rectangle")),
+      );
+      return { value: x.value, drawing: `/home/${file}`, area_m2: x.area_m2, net_area_m2: x.net };
+    });
+  }
 }
-/** The `viewBox` of an SVG's root, as its four numbers as printed (strings). */
-const viewBoxOf = (svg) => {
-  const m = /<svg\b[^>]*?\sviewBox="([^"]+)"/.exec(svg);
-  return m ? m[1].trim().split(/[\s,]+/) : null;
-};
-/** Three decimals at most, so a sum of two printed numbers prints no float noise. */
-const vbNum = (v) => String(Math.round(v * 1000) / 1000);
 {
   // Change one line.
   const { example, let: name, to, lock } = HOME_PROOFS.change;
@@ -690,37 +772,19 @@ const vbNum = (v) => String(Math.round(v * 1000) / 1000);
     homeFailures.push(`HOME_PROOFS.change: \`--set ${name}=${to}\` is refused on ${exampleFiles[example]}`);
   } else {
     // Both pictures are the drawing alone (card SR4c), framed on one window: the union of the two
-    // drawings' own boxes. So the pair is at one scale, and what moved shows as moved, not as a
-    // drawing grown to fill its card. A frame, never an edit: the root's viewBox, and the page's
-    // background rectangle (drawn over the drawing's own box) stretched to the window, so the
-    // ground a smaller drawing leaves reads as page, not as a strip past the page's edge.
+    // drawings' own boxes (`unionWindow`, `framedOn`). So the pair is at one scale, and what moved
+    // shows as moved, not as a drawing grown to fill its card.
     const before = compile(sources[example], { noCache: true, drawingOnly: true });
     const after = compile(set.source, { noCache: true, drawingOnly: true });
     const report = impact(sources[example], set.source, { lock });
-    const [vb0, vb1] = [viewBoxOf(before.svg), viewBoxOf(after.svg)];
-    let window = null;
-    if (vb0 && vb1) {
-      const [a, b] = [vb0.map(Number), vb1.map(Number)];
-      const x = Math.min(a[0], b[0]);
-      const y = Math.min(a[1], b[1]);
-      const w = Math.max(a[0] + a[2], b[0] + b[2]) - x;
-      const h = Math.max(a[1] + a[3], b[1] + b[3]) - y;
-      window = [x, y, w, h].map(vbNum);
-    } else {
+    const window = unionWindow([before.svg, after.svg]);
+    if (!window) {
       homeFailures.push(`HOME_PROOFS.change: the drawing of ${example} has no viewBox on its root to frame`);
     }
-    const framed = (svg) => {
-      if (!window) return svg;
-      const [x, y, w, h] = viewBoxOf(svg);
-      const page = `<rect x="${x}" y="${y}" width="${w}" height="${h}" `;
-      if (!svg.includes(page)) {
-        homeFailures.push(`HOME_PROOFS.change: the drawing of ${example} has no page rectangle over its box`);
-        return svg;
-      }
-      return svg
-        .replace(/<svg\b[^>]*>/, (root) => root.replace(/\sviewBox="[^"]*"/, ` viewBox="${window.join(" ")}"`))
-        .replace(page, `<rect x="${window[0]}" y="${window[1]}" width="${window[2]}" height="${window[3]}" `);
-    };
+    const framed = (svg) =>
+      framedOn(window, svg, () =>
+        homeFailures.push(`HOME_PROOFS.change: the drawing of ${example} has no page rectangle over its box`),
+      );
     // The `let`'s expression as written names the file: kept to characters a URL path takes as is.
     const beforeFile = `${example}.${name}-${set.before.replace(/[^A-Za-z0-9.-]/g, "_")}.svg`;
     const file = `${example}.${name}-${to}.svg`;
@@ -737,6 +801,8 @@ const vbNum = (v) => String(Math.round(v * 1000) / 1000);
       held: report.held.length,
       lock,
       lockOk: report.lock?.ok === true,
+      // What the `let` counts, so the switch reads "5 houses" / "4 houses" (HOME_PROOFS.words).
+      noun: HOME_PROOFS.words.change.noun,
     };
     if (after.errors.length || !home.change.lockOk || home.change.changed === 0) {
       homeFailures.push(
@@ -804,6 +870,8 @@ const vbNum = (v) => String(Math.round(v * 1000) / 1000);
       fix: diagnosticToJson(variant, raised).fix ?? null,
       raised: `/home/${file}`,
       cleared: `/home/${id}.${code}.cleared.svg`,
+      // The two states in plain words (HOME_PROOFS.words): the plan without `drop`, and as it is.
+      words: HOME_PROOFS.words.check,
     };
   }
 }
