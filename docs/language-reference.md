@@ -5422,4 +5422,7 @@ A community entry is listed in one of two tiers:
   plans or their exports, whether or not it is also on npm. The list itself carries the independence
   and no-compliance marking.
 
+A new entry comes with one picture of what it produces, or names an example we can run to make one; an
+entry without a picture is listed as having none.
+
 We remove entries that stop meeting these conditions.

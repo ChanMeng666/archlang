@@ -426,17 +426,26 @@ export function siteMarkdown(src, deps) {
       ].join("\n\n") + "\n\n"
     );
   });
-  // Built with ArchLang (components/BuiltWith.vue): its picture as written there, community.json's
-  // entries and note, and the listings it links, read the way it reads them.
+  // Built with ArchLang (components/BuiltWith.vue): community.json's entries, each with its picture
+  // (registered there, linked where the tile links it) or the no-picture words, its note, and the
+  // listings it links, read the way it reads them.
   text = text.replace(/^<BuiltWith \/>\n*/m, () => {
     const vue = read(theme, "components", "BuiltWith.vue");
     const heading = plain(pull(vue, /<h2 id="built-with-title"[^>]*>([\s\S]*?)<\/h2>/, "BuiltWith's heading")[1]);
-    const [, picHref, picSrc, picAlt] = pull(
+    const picHref = pull(
       vue,
-      /<a class="built-with__picture" href="([^"]+)">\s*<img src="([^"]+)" alt="([^"]+)"/,
+      /<a v-if="e\.picture" class="built-with__picture" href="([^"]+)"/,
       "BuiltWith's picture",
-    );
+    )[1];
     const c = JSON.parse(read("site-shared", "community.json"));
+    // The caption line under each picture, as the component words it, its fields filled in.
+    const captionOf = pull(vue, /<p class="built-with__caption">([^<]+)<\/p>/, "BuiltWith's caption")[1];
+    const caption = (e) =>
+      captionOf.replace(/\{\{ (e\.)?(\w+) \}\}/g, (m, entry, key) => {
+        const v = entry ? e[key] : c[key];
+        if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
+        return v;
+      });
     const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
     const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
     const listed = [
@@ -456,37 +465,45 @@ export function siteMarkdown(src, deps) {
     return (
       [
         `## ${heading}`,
-        `[![${picAlt}](${picSrc})](${picHref})`,
-        c.community.map((e) => `- [${e.name}](${e.page}) by ${e.author}: ${e.what}`).join("\n"),
+        c.community
+          .map(
+            (e) =>
+              `- [${e.name}](${e.page}) by ${e.author}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}\n  ${caption(e)}`,
+          )
+          .join("\n"),
         `${c.communityNote} [${add}](${c.criteria})`,
         `${also}: ${[`[${chatgpt}](${doorsFile.doors.chatgpt.url})`, ...listed].join(" · ")}`,
       ].join("\n\n") + "\n\n"
     );
   });
   // The /extend page's cards (components/PackageCards.vue): every field a community card shows, read
-  // from community.json as the component reads it (its one-entry marking included), after the
-  // picture the page hands the first card; then ArchLang's own packages as the official tiles show
-  // them. A start line that is a command is code, as the full list's tables write it.
+  // from community.json as the component reads it (its one-entry marking included), each card's
+  // picture linked to its full-size file with how it was made, or the no-picture words; then
+  // ArchLang's own packages as the official tiles show them. A start line that is a command is code,
+  // as the full list's tables write it.
   const startLine = (use) => (/^(npx|npm|git|claude)\b/.test(use) ? `\`${use}\`` : use);
   /** Where a card says to get the project and its source: one link when they are the same page. */
   const getIt = (e) =>
     e.page === e.source
       ? `[Source code on ${e.on}](${e.source}).`
       : `Get it on [${e.on}](${e.page}), [source code](${e.source}).`;
-  const cardsOpen = '\n<PackageCards list="community">\n';
-  const cardsClose = "\n</PackageCards>\n";
-  const open = text.indexOf(cardsOpen);
-  if (open >= 0) {
-    const close = text.indexOf(cardsClose, open + cardsOpen.length - 1);
-    if (close < 0) throw new Error(`${src}: <PackageCards list="community"> is not closed`);
-    const picture = text.slice(open + cardsOpen.length, close).trim();
+  /** A card's picture as the card shows it, its "How the picture was made" fold opened. */
+  const cardPicture = (c, p) => {
+    if (!p) return c.noPicture;
+    const command = p.made.command ? ` Command: ${p.made.command}.` : "";
+    return `[![${p.alt}](${p.src})](${p.src})\n  How the picture was made: Made with ${p.made.with}. Input: ${p.made.input}.${command} Changes: ${p.made.changes}`;
+  };
+  text = text.replace(/^<PackageCards list="community" \/>$/m, () => {
     const c = JSON.parse(read("site-shared", "community.json"));
-    const cards = c.community.map(
-      (e) =>
-        `- [${e.name}](${e.page}) by ${e.author}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}`,
-    );
-    text = `${text.slice(0, open + 1)}${[picture, cards.join("\n")].join("\n\n")}${text.slice(close + cardsClose.length - 1)}`;
-  }
+    return c.community
+      .map(
+        (e) =>
+          `- [${e.name}](${e.page}) by ${e.author}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture)}`,
+      )
+      .join("\n");
+  });
+  if (text.includes('<PackageCards list="community">'))
+    throw new Error(`${src}: <PackageCards list="community"> takes no content now; write it self-closing`);
   text = text.replace(/^<PackageCards list="official" \/>$/m, () => {
     const c = JSON.parse(read("site-shared", "community.json"));
     return c.official.map((e) => `- [${e.name}](${e.page}): ${e.what}`).join("\n");

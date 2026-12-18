@@ -1,9 +1,11 @@
 {
-  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. Community wording comes from each project's own README.",
+  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. The one exception is a picture's `made`, which records what the picture was made with (RM-D317). Each community entry has one `picture` of what it produces, or null, which every surface shows as `noPicture`; under a picture, its caption names the entry, its author and licence, and `independent <tier>, <pictureNote>`. Community wording comes from each project's own README.",
   "criteria": "https://archlang.uk/reference#community-packages",
   "json": "https://archlang.uk/community.json",
   "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
   "entryNote": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check.",
+  "noPicture": "No picture yet.",
+  "pictureNote": "not reviewed by ArchLang's maintainers",
   "official": [
     {
       "name": "@chanmeng666/archlang",
@@ -64,7 +66,18 @@
       "page": "https://www.npmjs.com/package/archlang-mep",
       "source": "https://github.com/bytesCaleb/archlang-mep",
       "licence": "MIT",
-      "on": "npm"
+      "on": "npm",
+      "picture": {
+        "src": "/community/furnished-flat-mep.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check.",
+        "made": {
+          "with": "archlang-mep 0.2.0",
+          "input": "ArchLang's furnished flat example",
+          "changes": "ArchLang's plan and the package's electrical and plumbing sheets set side by side. Titles and credit lines added."
+        }
+      }
     },
     {
       "name": "@webwriter/floor-plan",
@@ -75,7 +88,19 @@
       "page": "https://www.npmjs.com/package/@webwriter/floor-plan",
       "source": "https://github.com/webwriter-app/floor-plan",
       "licence": "MIT",
-      "on": "npm"
+      "on": "npm",
+      "picture": {
+        "src": "/community/floor-plan-editor.webp",
+        "width": 1080,
+        "height": 648,
+        "alt": "A furnished studio being edited in @webwriter/floor-plan, an independent community project by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check.",
+        "made": {
+          "with": "@webwriter/floor-plan 1.1.0 at commit 0f90561058c68c782f31e806e6c6463bdfb51387 (the dist/ build committed in its repository)",
+          "input": "its own snippets/studio.html, in editing mode, with the Bedroom selected",
+          "command": "a 1148 × 760 Chromium screenshot at 2× of the widget served from loopback",
+          "changes": "Title and credit lines added; saved as WebP."
+        }
+      }
     },
     {
       "name": "archlang-section",
@@ -86,7 +111,19 @@
       "page": "https://github.com/gerontec/archlang-section",
       "source": "https://github.com/gerontec/archlang-section",
       "licence": "MIT",
-      "on": "GitHub"
+      "on": "GitHub",
+      "picture": {
+        "src": "/community/two-storey-section.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check.",
+        "made": {
+          "with": "archlang-section at commit 348fe45dc89043fdcdd0d84ffdc62ce0ee54774e",
+          "input": "examples/two-storey.arch with two comment lines added at the end: `# @section A x=550 look east` and `# @section B y=1800 look north`",
+          "command": "python arch_section.py two-storey.arch -o out --no-png",
+          "changes": "Section A-A set beside ArchLang's ground floor plan and cropped to the drawing. The tool's last line, which prints the command with the machine's paths, is left out. Titles and credit lines added."
+        }
+      }
     },
     {
       "name": "archlang-roof",
@@ -97,7 +134,19 @@
       "page": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "source": "https://github.com/gerontec/archlang-section/tree/main/roof",
       "licence": "MIT",
-      "on": "GitHub"
+      "on": "GitHub",
+      "picture": {
+        "src": "/community/two-storey-roof.svg",
+        "width": 1080,
+        "height": 648,
+        "alt": "The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check.",
+        "made": {
+          "with": "archlang-roof 0.1.0 at commit 348fe45dc89043fdcdd0d84ffdc62ce0ee54774e of gerontec/archlang-section (roof/)",
+          "input": "examples/two-storey.arch and a config: level 2, ridge along x at y = 3500, pitch 30°, ridge beam 160 × 240, rafters 100 × 200 at 680 clear",
+          "command": "node roof/src/cli.js two-storey.arch --config two-storey.roof.json -o out/two-storey",
+          "changes": "The framing plan set beside ArchLang's first floor plan. Titles and credit lines added."
+        }
+      }
     }
   ]
 }
