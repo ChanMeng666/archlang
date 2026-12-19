@@ -247,7 +247,12 @@ function wcFacts(ctx: LintContext): WcFact[] {
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
     const front = frontClearanceMm(f.category);
-    return { id: f.id, category: f.category, ...roomKey(f, ctx), ...(front > 0 ? { catalogue_front_mm: len(front) } : {}) };
+    return {
+      id: f.id,
+      category: f.category,
+      ...roomKey(f, ctx),
+      ...(front > 0 ? { catalogue_front_mm: len(front) } : {}),
+    };
   });
 }
 
