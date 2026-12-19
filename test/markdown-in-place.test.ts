@@ -6,7 +6,7 @@
  * block, the write guard, and the default path left as it was.
  */
 
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -89,6 +89,8 @@ describe("inPlaceEdit (pure)", () => {
     expect(isInPlaceImageTarget("plan(1)", "plan%281%29-7.svg")).toBe(true);
     expect(isInPlaceImageTarget("plan(1)", "plan%281%29-x.svg")).toBe(false);
     expect(isInPlaceImageTarget("d", "docs/shot.png")).toBe(false);
+    expect(inPlaceImageTarget("C#", 1, "svg")).toBe("C%23-1.svg");
+    expect(inPlaceImageTarget("notes?&a", 1, "svg")).toBe("notes%3F%26a-1.svg");
   });
 
   it("a block folded by hand with no image gets its image above the fold, not a second fold", () => {
@@ -218,6 +220,20 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(0);
     expect(snapshot(dir)).toEqual(before);
   }, 120_000);
+
+  it("a file named with # links its image percent-encoded (a bare # would start a fragment)", async () => {
+    const { doc } = docDir("C#.md", `\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`);
+    expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(0);
+    expect(readFileSync(doc, "utf8")).toContain("![Floor plan 1](C%23-1.svg)");
+  }, 60_000);
+
+  it("an image that cannot be written leaves its block as it was and exits 1", async () => {
+    const text = `\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;
+    const { dir, doc } = docDir("w.md", text);
+    mkdirSync(join(dir, "w-1.svg")); // a directory where the image would go
+    expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(1);
+    expect(readFileSync(doc, "utf8")).toBe(text);
+  }, 60_000);
 
   it("without --in-place the input file is untouched and <name>.out.md is what it was", async () => {
     const text = `# doc\n\n\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;

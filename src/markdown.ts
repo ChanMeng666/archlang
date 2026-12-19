@@ -227,7 +227,7 @@ export function applyEdits(md: string, edits: ReadonlyArray<InPlaceEdit>): strin
 /**
  * The link target `md --in-place` writes for a block's image: `<base>-<n>.<ext>`, with the
  * characters an unbracketed CommonMark link target cannot hold as they are (space, parentheses,
- * angle brackets, `%`, controls) percent-encoded, so `plan(1).md` and `Design Notes.md` still
+ * angle brackets, `%`, controls) or that a URL reads otherwise (`#`, `?`, `&`) percent-encoded, so `plan(1).md` and `Design Notes.md` still
  * link to their images and a rerun reads the line back as its own.
  */
 export function inPlaceImageTarget(base: string, n: number, ext: string): string {
@@ -241,11 +241,11 @@ export function isInPlaceImageTarget(base: string, target: string): boolean {
 }
 
 function encodeTarget(s: string): string {
-  const manual: Record<string, string> = { "(": "%28", ")": "%29", "\\": "%5C" };
+  const manual: Record<string, string> = { "(": "%28", ")": "%29", "\\": "%5C" }; // encodeURIComponent keeps ( )
   let out = "";
   for (const c of s) {
     const code = c.codePointAt(0)!;
-    const encode = code < 0x20 || code === 0x7f || /[\s()<>%\\]/.test(c);
+    const encode = code < 0x20 || code === 0x7f || /[\s()<>%\\#?&]/.test(c);
     out += encode ? (manual[c] ?? encodeURIComponent(c)) : c;
   }
   return out;

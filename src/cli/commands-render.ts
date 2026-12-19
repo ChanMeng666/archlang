@@ -1016,8 +1016,10 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
  * match the file's own. A block that fails to render stays as it is (with `--error-svg` its image
  * is the error card). The write goes through the in-place guard (`src/cli/source-hash.ts`):
  * every block is rendered first, then `--expected-hash` is checked again just before the first
- * image is written and once more before the Markdown, so a stale file is refused with nothing
- * written. A file that is not valid UTF-8 is refused (writing it back as text would replace its
+ * image is written (a file stale by then is refused with nothing written) and once more before
+ * the Markdown (a file changed in between keeps its Markdown; images already written stay). An
+ * image that cannot be written drops its block's edit and ends the run with exit 1, so the
+ * Markdown never links a missing or stale image. A file that is not valid UTF-8 is refused (writing it back as text would replace its
  * undecodable bytes). Image link targets are percent-encoded where CommonMark needs it, so
  * `plan(1).md` still links its images (`inPlaceImageTarget`).
  */
@@ -1046,7 +1048,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const blocks = extractArchBlocks(md);
   const edits: InPlaceEdit[] = [];
   const images: PerFile[] = [];
-  const pending: Array<{ abs: string; bytes: Buffer; index: number }> = [];
+  const pending: Array<{ abs: string; bytes: Buffer; index: number; edit: InPlaceEdit }> = [];
 
   // Render every block first; nothing is written until the file is checked unchanged.
   for (const b of blocks) {
@@ -1071,7 +1073,9 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
     } catch {
       same = false; // no image yet
     }
-    if (!same) pending.push({ abs: imgAbs, bytes, index: images.length });
+    const edit = inPlaceEdit(md, b, inPlaceImageTarget(base, b.index + 1, format), blockAlt(b.index), isOwnImage);
+    edits.push(edit);
+    if (!same) pending.push({ abs: imgAbs, bytes, index: images.length, edit });
     images.push({
       input: `block ${b.index + 1}`,
       ok: !hasErrors(r.diagnostics),
@@ -1081,27 +1085,33 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
       diagnostics: r.diagnostics,
       source: b.source,
     });
-    edits.push(inPlaceEdit(md, b, inPlaceImageTarget(base, b.index + 1, format), blockAlt(b.index), isOwnImage));
   }
 
-  const rewritten = applyEdits(md, edits);
-  const changed = rewritten !== md;
   // With `--expected-hash`, the file must still be the revision it names before the first image
-  // is written (and `writeBack` checks again before the Markdown), so a refusal writes nothing.
-  if (pending.length > 0 || changed) {
+  // is written (and `writeBack` checks again before the Markdown).
+  if (pending.length > 0 || applyEdits(md, edits) !== md) {
     const stop = read.recheck();
     if (stop !== undefined) return stop;
   }
   const updated: string[] = [];
+  const failed = new Set<InPlaceEdit>();
   for (const p of pending) {
     try {
       writeOutput(p.abs, p.bytes);
       updated.push(p.abs);
     } catch (e) {
+      // The image was not written: its block's edit is dropped too, so the Markdown never links
+      // an image that is missing or stale, and the run ends as an IO error.
+      failed.add(p.edit);
       const row = images[p.index]!;
       images[p.index] = { ...row, ok: false, output: undefined, bytes: undefined, error: (e as Error).message };
     }
   }
+  const rewritten = applyEdits(
+    md,
+    edits.filter((e) => !failed.has(e)),
+  );
+  const changed = rewritten !== md;
   let writtenHash: string | undefined;
   if (changed) {
     const out = crlf ? rewritten.replace(/\n/g, "\r\n") : rewritten;
@@ -1129,5 +1139,5 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
       `✓ ${input} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered, ${what})\n`,
     );
   }
-  return aggregateExit(images);
+  return failed.size > 0 ? EXIT.INTERNAL : aggregateExit(images);
 }
