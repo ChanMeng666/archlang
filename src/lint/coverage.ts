@@ -175,7 +175,8 @@ export type LintSkipReason =
    *  ceiling is not known (`room-past-roof`). */
   | "overlapping-roofs"
   /** Reading the roofs carried onto the storey, or the rooms against their lines, passed the step budget:
-   *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`). */
+   *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`), and the ends of the exterior
+   *  walls are reported as if no roof met them (`exterior-ring-open`). */
   | "roof-line-budget";
 
 /** What each family checks, as the human coverage line names it. */

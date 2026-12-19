@@ -1,11 +1,11 @@
 /**
  * `describeWithoutClearHeights` (`src/describe.ts`), the `describe` the playground's compiler chunk
- * serves: `describe()` without the readers of its opt-in `headroom` and `woflv` facts.
+ * serves: `describe()` without the readers of its opt-in `headroom` and `woflv` facts and net floor rings.
  *
  * Held here: over every example, single and multi storey, and over broken plans, its summary is the
  * public `describe()`'s byte for byte, with no `facts` and with every fact it can read; and asked for
- * one of the two it cannot read, it is refused by type and throws a `RangeError` that names the fact,
- * whatever the source, where the public `describe()` answers. That its import graph holds neither
+ * one of the two facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
+ * names it, whatever the source, where the public `describe()` answers. That its import graph holds neither
  * reader is `test/compile-path-intent.test.ts`.
  */
 import { readFileSync } from "node:fs";

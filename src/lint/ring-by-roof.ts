@@ -1,0 +1,171 @@
+/**
+ * **The exterior ring closed by the roof of a storey below** (the design
+ * `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The ring closed by the roof"), for
+ * `W_EXTERIOR_RING_OPEN`. An attic's gables have nothing to meet at the eaves: the roof comes down to the
+ * floor there and closes the storey. So the line where it does ({@link FloorLine}, the line the clear-height
+ * facts report) is read as a piece of exterior wall, in three steps:
+ *
+ *  1. An open shell's end **reaches** a line when it lies within the line's length, widened at each end by half
+ *     the thickness of the wall the roof covers, and either past the line or inside it by no more than half its
+ *     own wall's thickness (the cap it is drawn with) and {@link MEETS_ROOF_MM}.
+ *  2. An end that stops inside is carried on to the line, and the line counts as wall between the outermost
+ *     ends that reach it.
+ *  3. The ends count as closed only when the exterior walls with those pieces leave **no room out**, on the
+ *     reading the rule already uses (`roomsOutside`, `src/analyze/open-shell.ts`). It is asked of the whole
+ *     storey: with any room still outside, nothing is closed.
+ *
+ * **Whose line counts.** A roof closes a room only where it is that room's ceiling, so a line is read only when
+ * its roof is the one `carriedOver` gives every room left outside with floor over its ring (a storey's own roof
+ * over a room settles it, and the line is not read), and when no other roof stands over the floor past the line
+ * or just inside it (`roofedOver`): under a dormer that floor may be open to the outside. The stretch of a line
+ * beside a valley does count. The question is whether the walls written meet the declared roof; nothing is said
+ * about the floor beyond it.
+ *
+ * Nothing here is drawn, and `describe()` still says `no-closed-exterior-ring`: its areas are the author's walls'.
+ *
+ * The roofs and ends are read under a step meter of the storey's own, charged before each piece of work; the
+ * second reading of the walls runs under the caps of the first. Past either nothing is closed, and the rule
+ * says so in the coverage report.
+ */
+
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
+import { charge } from "../analyze/charged-slabs.js";
+import { type OpenShells, type OpenShellsRefused, roomsOutside, type ShellEnd } from "../analyze/open-shell.js";
+import type { Point } from "../ast.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { roomRing } from "../geometry/room-ring.js";
+import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
+import type { RRoom, RWall } from "../ir.js";
+import type { LintContext, RoofsAbove } from "./context.js";
+
+/**
+ * How far inside the line a wall's drawn end may stop and still meet the roof (mm). The line is worked out from
+ * an eaves height and a pitch, and is only as good as they are: 5 cm and 1° move it by 66 and 65 mm at 37°,
+ * 93 mm together as independent errors. It is this rule's own figure and no ruleset number: `wallGapMm` has the
+ * same default and the opposite job, as it reports every slit between two walls up to that width.
+ */
+export const MEETS_ROOF_MM = 100;
+
+/** An end that stops inside a line by no more than this is said to stop short of it, in the message (mm). */
+const NEAR_ROOF_MM = 1000;
+
+/** The line as a wall: thin, so that it covers no floor a room should not have past it (mm). */
+const LINE_MM = 2;
+
+/** Float noise on a coordinate, mm. */
+const NOISE = 1e-6;
+
+/** An end of an open shell against the line of a roof carried onto the storey. */
+export interface EndAtRoof {
+  roof: CarriedRoof;
+  line: FloorLine;
+  /** How far inside the line the end stops; 0 or less past it, mm. */
+  inside: number;
+  /** Whether it counts as meeting the roof there (step 1). */
+  reaches: boolean;
+}
+
+/** What the roofs of the storeys below close of a storey's open shells. */
+export interface RingByRoof {
+  /** The ends that reach a line or stop short of one, by {@link endKey}. */
+  ends: ReadonlyMap<string, EndAtRoof>;
+  /** The walls and the lines between them leave no room out. */
+  closed: boolean;
+  /** The rooms they do leave out, in source order. */
+  left: readonly RRoom[];
+}
+
+/** One end of one wall. */
+export const endKey = (e: Pick<ShellEnd, "wall" | "which">): string => `${e.wall.id}|${e.which}`;
+
+/** Does the wall run inward, away from the line, as it comes to this end? A hole's edge does. */
+function runsInward({ wall, which, at }: ShellEnd, { axis, up }: FloorLine): boolean {
+  const from = which === 0 ? wall.points[1]! : wall.points[wall.points.length - 2]!;
+  return up * (at[axis] - from[axis]) > NOISE;
+}
+
+/** The floor past `line` up to the ring's edge, and as far inside it as a wall's drawn end may stop. */
+function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: FloorLine): PlanBox {
+  const inside = at + up * MEETS_ROOF_MM;
+  if (axis === "y") return up > 0 ? [x0, y0, x1, inside] : [x0, inside, x1, y1];
+  return up > 0 ? [x0, y0, inside, y1] : [inside, y0, x1, y1];
+}
+
+/** The carried roofs that are the ceiling of every room left outside over their ring, each with half the
+ *  thickness of the wall it covers. */
+function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: CarriedRoof; half: number }[] {
+  const read = rooms.map((r) => {
+    charge(3 * (r.poly?.length ?? 4));
+    const ring = roomRing(r);
+    return { ring, over: carriedOver(layers, ring) };
+  });
+  return layers.flatMap((layer) => {
+    charge(layer.length * (1 + read.length));
+    return layer.flatMap(({ carried: roof, half }) => {
+      if (!roof || !read.some((r) => r.over.includes(roof))) return [];
+      const other = read.some(({ ring, over }) => {
+        if (over.includes(roof)) return false;
+        charge(4 * (ring.length + 4));
+        return Math.abs(ringArea2(clipToBox(ring, ...roof.box))) > 1;
+      });
+      return other ? [] : [{ roof, half }];
+    });
+  });
+}
+
+/** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for. */
+function piecesOfRoof(open: OpenShells, roofs: RoofsAbove, ends: Map<string, EndAtRoof>): RWall[] {
+  const out: RWall[] = [];
+  const piece = (of: RWall, thickness: number, a: Point, b: Point): void => {
+    const { arcs: _arcs, _derived: _from, ...wall } = of;
+    out.push({ ...wall, id: `roof|${out.length}`, thickness, points: [a, b], closed: false, openings: [] });
+  };
+  for (const { roof, half } of ceilings(roofs, open.rooms)) {
+    for (const line of roof.lines) {
+      if (roofedOver(roofs.layers, roof, edgeFloor(roof, line))) continue;
+      const { axis, at, up } = line;
+      const o = axis === "y" ? "x" : "y";
+      const [lo, hi] = axis === "y" ? [roof.box[0], roof.box[2]] : [roof.box[1], roof.box[3]];
+      const onLine = (u: number): Point => (axis === "y" ? { x: u, y: at } : { x: at, y: u });
+      chargeSteps(1 + 3 * open.ends.length);
+      const met: ShellEnd[] = [];
+      for (const e of open.ends) {
+        if (e.at[o] < lo - half - NOISE || e.at[o] > hi + half + NOISE) continue;
+        const inside = up * (e.at[axis] - at);
+        const reaches = inside <= e.wall.thickness / 2 + MEETS_ROOF_MM + NOISE;
+        if (reaches) met.push(e);
+        else if (inside > NEAR_ROOF_MM + e.wall.thickness / 2 || runsInward(e, line)) continue;
+        const known = ends.get(endKey(e));
+        if (!known || inside < known.inside) ends.set(endKey(e), { roof, line, inside, reaches });
+      }
+      if (met.length === 0) continue;
+      for (const e of met)
+        if (up * (e.at[axis] - at) > LINE_MM / 2) piece(e.wall, e.wall.thickness, e.at, onLine(e.at[o]));
+      const along = met.map((e) => e.at[o]);
+      const [from, to] = [Math.min(...along), Math.max(...along)];
+      if (to - from > LINE_MM) piece(met[0]!.wall, LINE_MM, onLine(from), onLine(to));
+    }
+  }
+  return out;
+}
+
+/**
+ * The storey's open shells against the roofs carried onto it; `undefined` with none carried. `"budget"`: the
+ * step meter ran out; `refused`: the second reading of the walls did. The meter starts at `used`.
+ */
+export function ringByRoof(
+  ctx: LintContext,
+  open: OpenShells,
+  used = 0,
+): RingByRoof | OpenShellsRefused | "budget" | undefined {
+  const roofs = ctx.building.roofs?.();
+  if (!roofs || roofs === "budget") return roofs;
+  const ends = new Map<string, EndAtRoof>();
+  const run = withStepMeter(used, () => piecesOfRoof(open, roofs, ends));
+  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
+  if ("signal" in run) return "budget";
+  if (run.value.length === 0) return { ends, closed: false, left: open.rooms };
+  const left = roomsOutside([...ctx.ir.walls, ...run.value], ctx.rooms);
+  return "refused" in left ? left : { ends, closed: left.length === 0, left };
+}

@@ -1,0 +1,208 @@
+/**
+ * `W_EXTERIOR_RING_OPEN` under the roof of a storey below (`src/lint/ring-by-roof.ts`): the line where that roof
+ * meets the attic's floor closes the ring between two gables. The design's table row by row
+ * (`docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The ring closed by the roof"), each row in all
+ * eight frames, then plans with a real opening that must keep every warning (`test/tables/ring-by-roof-plans.ts`).
+ *
+ * Proved able to fail, once each, by what it takes out of the module: the question whether a room is left out
+ * (step 3) turns nine rows red, the missing gables, the hole, the uncut rooms and the mono-pitch among them; the
+ * question whether another roof stands at the line, the two dormers and the two roofs that disagree; the question
+ * whose ceiling the roof is, the lantern.
+ */
+import { describe as suite, expect, it } from "vitest";
+import { resolvePlan } from "../src/analyze.js";
+import { openShells } from "../src/analyze/open-shell.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { compile, describe, lint, lintWithCoverage, parse } from "../src/index.js";
+import { type BuildingContext, buildLintContext } from "../src/lint/context.js";
+import { MEETS_ROOF_MM, ringByRoof } from "../src/lint/ring-by-roof.js";
+import { exteriorRingOpen } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { makeVirtualWorld } from "../src/world.js";
+import { ALSO_CLOSED, atticOf, gable, placed, RING_TABLE, STILL_OPEN } from "./tables/ring-by-roof-plans.js";
+import { edited } from "./tables/room-past-roof-plans.js";
+
+const CODE = "W_EXTERIOR_RING_OPEN";
+const ROOM = 'room id=a at (0,1552) size 9000x3896 label "A" uses storage';
+const ROWS = [...RING_TABLE, ...ALSO_CLOSED, ...STILL_OPEN];
+const rowOf = (name: string): string => ROWS.find((r) => r.name === name)!.src;
+
+/** The rule's findings on a plan that compiles. */
+function of(src: string, modules?: Record<string, string>) {
+  const opts = modules ? { world: makeVirtualWorld(modules) } : {};
+  expect(compile(src, { ...opts, noCache: true }).errors).toEqual([]);
+  return lint(src, opts).filter((d) => d.code === CODE);
+}
+
+/** How far each end named in the messages stops inside its line. */
+const stops = (src: string, modules?: Record<string, string>): string[] =>
+  of(src, modules)
+    .flatMap((d) => d.message.match(/stops [\d.]+ mm inside it/g) ?? [])
+    .sort();
+
+/** The attic's lint context, with `building` over what the storeys give. */
+function atticContext(src: string, skips: string[] = [], building: Partial<BuildingContext> = {}) {
+  const { ir, levels, plan } = resolvePlan(src);
+  const st = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove })[1]!;
+  return buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, { ...st.building!, ...building }, (why, _room, cap) =>
+    skips.push(cap ? `${why}: ${cap}` : why),
+  );
+}
+
+suite("the ring closed by the roof", () => {
+  it.each(ROWS.map((r) => [r.name, r] as const))("%s", (_name, { src, open, bare }) => {
+    expect(of(src)).toHaveLength(open);
+    // Without the roof the same walls are read as they always were.
+    expect(exteriorRingOpen.check(atticContext(src, [], { roofs: () => undefined }))).toHaveLength(bare);
+    expect(open === 0 || open === bare).toBe(true);
+  });
+
+  const FRAMES = [0, 90, 180, 270].flatMap((r) => [false, true].map((m) => [r as 0 | 90 | 180 | 270, m] as const));
+  it.each(FRAMES)(
+    "every row placed at rotate %d, mirror %s: the same gaps, at the same distances",
+    (rotate, mirror) => {
+      for (const { name, src, open } of ROWS) {
+        const { src: turned, modules } = placed(src, rotate, mirror);
+        expect(of(turned, modules), name).toHaveLength(open);
+        expect(stops(turned, modules), name).toEqual(stops(src));
+      }
+    },
+    60_000,
+  );
+
+  it("changes only this warning: the summary still says no exterior ring closes, and gives no area", () => {
+    const src = rowOf("gables on the line");
+    expect(of(src)).toEqual([]);
+    const bare = edited(src, ["height 2570 slab 250", "slab 250"]);
+    const attic = (s: string) => JSON.stringify(describe(s).levels!.find((l) => l.level === 3)!.totals);
+    expect(attic(src)).toContain('"gross_internal_area_omitted":"no-closed-exterior-ring"');
+    expect(attic(src)).toBe(attic(bare));
+  });
+
+  it("the 100 mm are this rule's own: `wallGapMm` moves nothing", () => {
+    expect(MEETS_ROOF_MM).toBe(100);
+    for (const name of ["100 mm gables ending 140 mm inside the line", "100 mm gables ending 151 mm inside the line"])
+      for (const wallGapMm of [null, 10, 400])
+        expect(lint(rowOf(name), { ruleset: { wallGapMm } }).filter((d) => d.code === CODE)).toHaveLength(
+          of(rowOf(name)).length,
+        );
+  });
+
+  it("the parsed plan is not touched, and a second run says the same", () => {
+    for (const { src } of ROWS) {
+      const before = JSON.stringify(parse(src).plan);
+      const first = lint(src);
+      expect(lint(src)).toEqual(first);
+      expect(JSON.stringify(parse(src).plan)).toBe(before);
+    }
+  }, 30_000);
+});
+
+suite("what the warning says", () => {
+  it("an end that stops short of the line: how far, and where the line is", () => {
+    const [d, ...more] = of(rowOf("gables 1 m short of the line"));
+    expect(more).toHaveLength(1);
+    // 2552 − 1551.70.
+    expect(d!.message).toBe(
+      "The exterior walls do not close: their ends stop 9000 mm apart on the line y 2552, x 0–9000, centreline to " +
+        "centreline on level 3. No wall joins them, so the shell encloses no floor and counts in no gross internal area. " +
+        "The roof of level 2 meets this floor on the line y 1551.7, and the end at (0, 2552) stops 1000.3 mm inside it " +
+        "and the end at (9000, 2552) stops 1000.3 mm inside it.",
+    );
+    expect(d!.hints![0]).toBe(
+      "Carry the wall on to the line y 1551.7, where the roof comes down to the floor and closes the storey. A wall " +
+        "whose drawn end is within 100 mm of the line, or past it, counts as meeting the roof.",
+    );
+    expect(d!.fixes).toBeUndefined();
+    // Following the hint is quiet: 1652 is 100.3 mm inside, and the 400 mm wall is drawn 200 mm further.
+    expect(of(atticOf(gable(0, 1652, 5348), gable(9000, 1652, 5348), ROOM))).toEqual([]);
+  });
+
+  it("ends on the line and a room past it: which room keeps the ring open", () => {
+    for (const d of of(rowOf("gables on the line, the room still written 7000 deep"))) {
+      expect(d.message).not.toContain("inside it");
+      expect(d.hints![0]).toMatch(
+        /^The roof of level 2 meets this floor on the line y (1551\.7|5448\.3) and would close the gap there, but .* leave floor of "A" outside: end the room at the line/,
+      );
+    }
+  });
+
+  it("the edges of a hole do not point at the line, and nothing is said of it there", () => {
+    const src = atticOf(gable(0, 1552, 2000), gable(0, 2900, 5448), gable(9000, 1552, 5448), ROOM);
+    const said = of(src).map((d) => d.message);
+    expect(said).not.toEqual([]);
+    expect(said.join(" ")).not.toContain("inside it");
+  });
+
+  it("a plan no roof is carried over reads as it did", () => {
+    for (const d of of(rowOf("a lower storey with no written height"))) {
+      expect(`${d.message} ${d.hints!.join(" ")}`).not.toContain("roof");
+    }
+  });
+});
+
+suite("past a budget: a coverage skip, and every warning stays", () => {
+  const src = rowOf("gables on the line");
+  const openOf = (ctx: ReturnType<typeof atticContext>) => {
+    const open = openShells({ walls: ctx.ir.walls, segs: ctx.wallSegs, rooms: ctx.rooms, rects: ctx.roomRects });
+    if ("refused" in open) throw new Error(open.refused);
+    return open;
+  };
+
+  it("the roofs' own", () => {
+    const skips: string[] = [];
+    expect(exteriorRingOpen.check(atticContext(src, skips))).toEqual([]);
+    expect(skips).toEqual([]);
+    expect(exteriorRingOpen.check(atticContext(src, skips, { roofs: () => "budget" }))).toHaveLength(2);
+    expect(skips).toEqual(["roof-line-budget"]);
+  });
+
+  it("the ends' against the lines: charged before it is read", () => {
+    const ctx = atticContext(src);
+    const open = openOf(ctx);
+    expect(ringByRoof(ctx, open)).toMatchObject({ closed: true, left: [] });
+    expect(ringByRoof(ctx, open, MAX_EVAL_STEPS - 1)).toBe("budget");
+  });
+
+  it("the second reading's: the walls and the roof's pieces run under the caps of the first", () => {
+    const ctx = atticContext(src);
+    const open = openOf(ctx);
+    const many = Array.from({ length: 2000 }, (_, i) => ({
+      ...ctx.ir.walls[0]!,
+      id: `m${i}`,
+      points: [
+        { x: 1000 * i, y: 90000 },
+        { x: 1000 * i, y: 90500 },
+      ],
+    }));
+    const crowded = { ...ctx, ir: { ...ctx.ir, walls: [...ctx.ir.walls, ...many] } };
+    expect(ringByRoof(crowded, open)).toEqual({ refused: "too-much-work" });
+  });
+
+  it("the plan that reaches it in full: the skip names the cap, and the warnings stay", () => {
+    // A closed wall of `n` corners beside the house spends the joinery's contacts, one per corner; the walls alone
+    // fit, and with the pieces of the roof they do not.
+    const beside = (n: number): string => {
+      const pts = Array.from({ length: n }, (_, i) => {
+        const a = (2 * Math.PI * i) / n;
+        return `(${Math.round(400000 + 300000 * Math.cos(a))},${Math.round(300000 * Math.sin(a))})`;
+      });
+      return edited(src, [
+        "    room id=a ",
+        `    wall exterior thickness 100 { ${pts.join(" ")} close }\n    room id=a `,
+      ]);
+    };
+    const skipped = (s: string) =>
+      lintWithCoverage(s)
+        .coverage!.families.find((f) => f.family === "enclosure")!
+        .skipped?.filter((k) => k.reason === "enclosure-budget")
+        .map((k) => k.cap) ?? [];
+    expect(of(beside(1590))).toEqual([]);
+    expect(skipped(beside(1590))).toEqual([]);
+    expect(of(beside(1598))).toHaveLength(2);
+    expect(skipped(beside(1598))).toEqual(["regions"]);
+  }, 60_000);
+});

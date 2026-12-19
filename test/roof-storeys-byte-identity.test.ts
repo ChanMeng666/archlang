@@ -9,6 +9,11 @@
  *   a lower storey's roof: `test/roof-storeys.test.ts` holds their figures. On any other row the two overlays
  *   draw and report nothing, which is asserted instead of a digest.
  *
+ * Since a roof closes the exterior ring of the storey above it, three of those four attics ({@link RING_CLOSED})
+ * lose their two `W_EXTERIOR_RING_OPEN` warnings. Their digests did not move: they are held with the lint run as
+ * it was, no roof handed to its rules, and beside it `lint()` is that list without those two findings and nothing
+ * else. The fourth's gables are 1500 high, which that rule does not read.
+ *
  * The digests were measured against `main`'s `src/` from before the change, that tree's compiler handed these
  * very rows and bodies.
  *
@@ -23,7 +28,12 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
+import type { Diagnostic } from "../src/diagnostics.js";
 import type { RRoof } from "../src/ir.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
 import { clearHeightDigest, defaultDigest, roofStoreysLawRows } from "./helpers/roof-storeys-law.js";
 
@@ -240,6 +250,18 @@ const CLEAR_HEIGHT: [string, string][] = [
 /** The rows whose attic stands under a lower storey's roof: what the change is for. */
 const CARRIED = ["inline:gable-attic", "inline:wing-attic", "inline:section-attic", "inline:low-attic"];
 
+/** Those whose gables, on that roof's line, leave the exterior ring open without it. */
+const RING_CLOSED = ["inline:wing-attic", "inline:section-attic", "inline:low-attic"];
+
+/** `lint()` of a plan of several storeys with no lower roof handed to its rules: what it was before one was read. */
+function lintWithoutRoofs(src: string): Diagnostic[] {
+  const { ir, levels, plan } = resolvePlan(src);
+  return lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: () => () => undefined }).flatMap((st) => {
+    const ctx = buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building, () => {});
+    return LINT_RULES.flatMap((r) => r.check(ctx)).map((d) => ({ ...d, level: st.level! }));
+  });
+}
+
 const ROWS = new Map(roofStoreysLawRows().map((r) => [r.name, r]));
 const CLEAR = new Map(CLEAR_HEIGHT);
 
@@ -273,7 +295,8 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     (name, standard) => {
       const { src } = ROWS.get(name)!;
       const world = worldOf(name);
-      expect(defaultDigest(API, src, world)).toBe(standard);
+      const closed = RING_CLOSED.includes(name);
+      expect(defaultDigest(closed ? { ...API, lint: lintWithoutRoofs } : API, src, world)).toBe(standard);
       if (CARRIED.includes(name)) return;
       const clear = CLEAR.get(name);
       if (clear !== undefined) {
@@ -288,4 +311,12 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     },
     30_000,
   );
+
+  it.each(RING_CLOSED)("%s: lint() moves by its two ring warnings, and by nothing else", (name) => {
+    const { src } = ROWS.get(name)!;
+    const before = lintWithoutRoofs(src);
+    const ring = before.filter((d) => d.code === "W_EXTERIOR_RING_OPEN");
+    expect(ring.map((d) => d.level)).toEqual([3, 3]);
+    expect(lint(src)).toEqual(before.filter((d) => !ring.includes(d)));
+  });
 });

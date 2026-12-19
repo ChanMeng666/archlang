@@ -261,6 +261,12 @@ function roomsLeftOut(
   return out;
 }
 
+/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps. */
+export function roomsOutside(walls: readonly RWall[], rooms: readonly RRoom[]): readonly RRoom[] | OpenShellsRefused {
+  const read = exteriorRuns(walls);
+  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings);
+}
+
 /** The storey's open shells (see the module header), or the count that refused them. */
 export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefused {
   const { walls, segs, rooms, rects } = input;
