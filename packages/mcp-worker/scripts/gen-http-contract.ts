@@ -1498,7 +1498,7 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
   const properties: Record<string, Json> = {};
   for (const n of names) properties[n] = field(n);
   const required = names.filter((n) => !optional.has(n));
-  const queryParams: Json[] = [...query].map(([key, variable]) => {
+  const queryParams: Json[] = [...query].map(([key, variable]): Json => {
     const lits = compared.get(variable);
     const schema: Schema = lits ? { type: "string", enum: [...lits] } : field(variable);
     if (schema.type === undefined) schema.type = "string";
