@@ -4,7 +4,7 @@
  * monolithic `src/cli.ts` (mechanical; behavior unchanged).
  */
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, basename } from "node:path";
 import { cpus } from "node:os";
 import {
@@ -20,7 +20,9 @@ import {
   strictDiagnostics,
 } from "../index.js";
 import type { Diagnostic, PlanJsonDropped } from "../index.js";
-import { keepSourceReplacement } from "../markdown.js";
+import { applyEdits, inPlaceEdit, keepSourceReplacement } from "../markdown.js";
+import type { InPlaceEdit } from "../markdown.js";
+import { readGuarded, sha256Hex } from "./source-hash.js";
 import {
   type Args,
   type CliIo,
@@ -52,6 +54,7 @@ import {
   usageError,
   usageErrorFor,
   formatOfOutput,
+  writeBack,
 } from "./io.js";
 import {
   type PageSelect,
@@ -895,6 +898,9 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const th = resolveTheme(io, args, format, "md");
   if ("code" in th) return th.code;
   if (args.json && args.o === "-") return stdoutJsonConflict(io, "md");
+  if (args.inPlace) return mdInPlace(args, io, input, format);
+  if (args.expectedHash !== undefined || Object.hasOwn(args, "expectedHash"))
+    return usageErrorFor(io, "md", "--expected-hash guards the file --in-place rewrites; add --in-place");
 
   let md: string;
   try {
@@ -986,6 +992,122 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
     const rendered = images.filter((i) => i.ok).length;
     io.stdout.write(
       `✓ ${input} → ${target} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered)\n`,
+    );
+  }
+  return aggregateExit(images);
+}
+
+/**
+ * `md --in-place` (card EMB.15): update the Markdown file itself, so a README keeps its ` ```arch `
+ * blocks and shows each plan above its block. Every block is folded under its image the way
+ * `--keep-source` folds it; a block already folded (by an earlier run or by hand) keeps its fold
+ * and only its image line is written again (`inPlaceEdit`, `src/markdown.ts`). Images are
+ * `<name>-<n>.<ext>` next to the file, named by the block's position and never by its content.
+ *
+ * A second run with no source change writes nothing: an image is written only when its bytes
+ * differ from the file already there, and the Markdown only when its text changed. A file whose
+ * every line ends in CRLF is edited as LF text and written back with CRLF, so the lines a run adds
+ * match the file's own. A block that fails to render stays as it is (with `--error-svg` its image
+ * is the error card). The write goes through the in-place guard (`src/cli/source-hash.ts`):
+ * `--expected-hash` refuses a stale file before anything is written, and the file is re-read just
+ * before the Markdown is written.
+ */
+async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "png"): Promise<number> {
+  if (input === "-") return usageErrorFor(io, "md", "--in-place rewrites a file by path, and stdin (`-`) is not one");
+  if (args.o !== undefined) return usageErrorFor(io, "md", "--in-place writes the input file itself; drop -o");
+  const read = readGuarded(io, args, "md", input);
+  if ("code" in read) return read.code;
+
+  const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
+  const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
+  const mdAbs = resolvePath(input);
+  const dir = dirname(mdAbs);
+  const base = basename(mdAbs).replace(/\.[^.]+$/, "");
+  const baseDir = baseDirOf(io, input);
+
+  const blocks = extractArchBlocks(md);
+  const edits: InPlaceEdit[] = [];
+  const images: PerFile[] = [];
+  const updated: string[] = [];
+
+  for (const b of blocks) {
+    const imgName = `${base}-${b.index + 1}.${format}`;
+    const imgAbs = resolvePath(dir, imgName);
+    const r = await renderArtifact(b.source, format, args, baseDir, "first", undefined, io);
+    if (r.error || r.bytes === undefined) {
+      images.push({
+        input: `block ${b.index + 1}`,
+        ok: false,
+        format,
+        error: r.error,
+        errorCode: r.errorCode,
+        diagnostics: r.diagnostics,
+        source: b.source,
+      });
+      continue; // the block, and any image it already has, stay as they are
+    }
+    const bytes = typeof r.bytes === "string" ? Buffer.from(r.bytes, "utf8") : Buffer.from(r.bytes);
+    let same = false;
+    try {
+      same = readFileSync(imgAbs).equals(bytes);
+    } catch {
+      same = false; // no image yet
+    }
+    if (!same) {
+      try {
+        writeOutput(imgAbs, bytes);
+      } catch (e) {
+        images.push({
+          input: `block ${b.index + 1}`,
+          ok: false,
+          format,
+          error: (e as Error).message,
+          diagnostics: r.diagnostics,
+          source: b.source,
+        });
+        continue;
+      }
+      updated.push(imgAbs);
+    }
+    images.push({
+      input: `block ${b.index + 1}`,
+      ok: !hasErrors(r.diagnostics),
+      format,
+      output: imgAbs,
+      bytes: bytes.length,
+      diagnostics: r.diagnostics,
+      source: b.source,
+    });
+    edits.push(inPlaceEdit(md, b, imgName, blockAlt(b.index)));
+  }
+
+  const rewritten = applyEdits(md, edits);
+  const changed = rewritten !== md;
+  let writtenHash: string | undefined;
+  if (changed) {
+    const out = crlf ? rewritten.replace(/\n/g, "\r\n") : rewritten;
+    const w = writeBack({ io, args, read, target: input, bytes: out });
+    if ("code" in w) return w.code;
+    writtenHash = sha256Hex(out);
+  }
+
+  if (args.json) {
+    emitJson(io, {
+      ok: images.every((i) => i.ok),
+      output: mdAbs,
+      blocks: blocks.length,
+      changed,
+      updated_images: updated,
+      source_hash: read.hash,
+      ...(writtenHash === undefined ? {} : { written_hash: writtenHash }),
+      images: images.map(perFileJson),
+    });
+  } else if (!args.quiet) {
+    const rendered = images.filter((i) => i.ok).length;
+    const what =
+      changed || updated.length > 0 ? `${updated.length} image${updated.length === 1 ? "" : "s"} updated` : "unchanged";
+    io.stdout.write(
+      `✓ ${input} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered, ${what})\n`,
     );
   }
   return aggregateExit(images);
