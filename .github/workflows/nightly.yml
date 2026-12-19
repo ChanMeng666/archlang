@@ -290,9 +290,15 @@ jobs:
   # artifact. See `docs/testing.md` §1.
   # ---------------------------------------------------------------------------
   # Three shards, then one merge: the instrumented suite outgrew one 90-minute job. Each shard
-  # writes a vitest blob (its results and its raw coverage); `coverage-report` merges the blobs, and
-  # `reportOnFailure` keeps the report when a test failed. A shard that never finished leaves its
-  # part out, so the merge first says how many of the three it has.
+  # writes a vitest blob: its results and its coverage, already converted from v8 to an istanbul
+  # map, written whether or not a test failed. `coverage-report` merges the maps and always writes
+  # the report (vitest's merge has no failure gate, so `reportOnFailure` would do nothing there).
+  # A shard that never finished leaves its part out: the merge records how many of the three it
+  # has in the step summary and in `coverage-shards.json` of the `coverage-summary` artifact, and
+  # with fewer than three the totals are partial and the zero-coverage report is skipped (a module
+  # only the missing shard reaches would read as never entered). Shards balance by uninstrumented
+  # durations (`test/sequencer.ts`); the first run's three took 25.5, 30.4 and 34.1 min (RM9.275),
+  # well inside the 90-minute limit, so they are left as they are.
   coverage:
     name: Coverage shard ${{ matrix.shard }}/3 (report-only)
     runs-on: ubuntu-latest
@@ -314,7 +320,7 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
+        run: npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=blob
 
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}
@@ -333,6 +339,9 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
+    env:
+      # The number of `coverage` shards: the length of its `matrix.shard` (a matrix cannot read env).
+      SHARD_TOTAL: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -351,9 +360,18 @@ jobs:
           merge-multiple: true
 
       - name: Merge the shards
+        if: ${{ !cancelled() }}
         run: |
-          echo "Coverage shards merged: $(ls .vitest-reports/blob-*.json | wc -l) of 3" | tee -a "$GITHUB_STEP_SUMMARY"
-          npx vitest run --merge-reports --coverage --coverage.reportOnFailure
+          shopt -s nullglob
+          blobs=(.vitest-reports/blob-*.json)
+          n=${#blobs[@]}
+          echo "SHARDS_MERGED=${n}" >> "$GITHUB_ENV"
+          echo "Coverage shards merged: ${n} of ${SHARD_TOTAL}" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The count is written first, so the artifact carries it even when no shard arrived and
+          # the merge below cannot run (`--merge-reports` does not clean `coverage/`).
+          mkdir -p coverage
+          printf '{"shards_merged":%d,"shards_total":%d}\n' "${n}" "${SHARD_TOTAL}" > coverage/coverage-shards.json
+          npx vitest run --merge-reports --coverage
 
       - name: Coverage summary
         if: ${{ !cancelled() }}
@@ -367,6 +385,13 @@ jobs:
             [
               "## Coverage — `src/` (report-only, never gates)",
               "",
+              ...(process.env.SHARDS_MERGED === process.env.SHARD_TOTAL
+                ? []
+                : [
+                    "**Partial: " + (process.env.SHARDS_MERGED || "0") + " of " + process.env.SHARD_TOTAL +
+                      " shards merged.** These totals leave out the missing shards' tests, so they read low.",
+                    "",
+                  ]),
               "| Metric | % | Covered / Total |",
               "| --- | --- | --- |",
               ...rows,
@@ -381,6 +406,8 @@ jobs:
       # `docs/testing.md` §1 (coverage is report-only).
       - name: Zero-coverage modules (advisory)
         if: ${{ !cancelled() }}
+        env:
+          SHARDS_MERGED: ${{ env.SHARDS_MERGED || '0' }}
         run: node scripts/coverage-zero-report.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage summary
@@ -388,7 +415,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summary
-          path: coverage/coverage-summary.json
+          path: |
+            coverage/coverage-summary.json
+            coverage/coverage-shards.json
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------

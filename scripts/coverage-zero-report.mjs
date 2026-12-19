@@ -21,6 +21,10 @@
  * Neither is filtered out. An allowlist here would be the same "nobody notices the zero"
  * failure one level up.
  *
+ * With `SHARDS_MERGED` and `SHARD_TOTAL` set (the nightly merge exports them) and unequal, it
+ * prints the heading and a skip note instead: a partial merge would list as "never entered" a
+ * module only a missing shard reaches.
+ *
  * Usage: node scripts/coverage-zero-report.mjs [coverage/coverage-summary.json]
  * Writes GitHub-flavoured Markdown to stdout (CI appends it to $GITHUB_STEP_SUMMARY).
  */
@@ -38,6 +42,19 @@ function shortPath(absOrRel) {
 
 function main() {
   const file = process.argv[2] ?? "coverage/coverage-summary.json";
+
+  // The nightly merge exports how many coverage shards it merged and how many there are. With one
+  // missing, a module only that shard's tests enter would be listed as never entered: say so instead.
+  const merged = process.env.SHARDS_MERGED;
+  const total = process.env.SHARD_TOTAL;
+  if (merged !== undefined && total !== undefined && merged !== total) {
+    console.log(HEADING);
+    console.log();
+    console.log(
+      `_Skipped: ${merged} of ${total} coverage shards merged, so a module only a missing shard's tests enter would be listed as never entered._`,
+    );
+    return;
+  }
 
   let summary;
   try {
