@@ -6,9 +6,10 @@
  * (units, lines, columns).
  */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { LEAD_EXAMPLE } from "../scripts/gen-llm-spec.js";
 import { SECTION_NAMES } from "../src/cli/commands-meta.js";
 import {
@@ -25,6 +26,7 @@ import {
   STARTER_PROBE,
   STARTER_SHEET,
   STARTER_SIZED,
+  STARTER_STOP_WARNING,
   STARTER_UNSIZED,
   withLabel,
 } from "../src/cli/context-starter.js";
@@ -133,7 +135,7 @@ describe("every quoted snippet comes from its source", () => {
         seen.add(f);
       }
     }
-    expect([...seen].sort()).toEqual(["--json", "--section", "--taste", "-o"]);
+    expect([...seen].sort()).toEqual(["--intent", "--json", "--section", "--strict", "--taste", "-o"]);
   });
 
   it("names only JSON keys the real validate and lint output carry", async () => {
@@ -304,5 +306,57 @@ describe("archlang context --level", () => {
     const r = await run(["describe", "examples/two-bed.arch", "--level", "starter"]);
     expect(r.status).toBe(3);
     expect(r.stdout + r.stderr).not.toContain("expected one of: starter");
+  });
+});
+
+describe("the loop's stop condition and readings (AF29)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "starter-stop-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  /** The lead plan with its bedroom window taken out, and the brief that asks for that window. */
+  const windowLine = LEAD_EXAMPLE.split("\n").find((l) => l.trim().startsWith("window on bedroom"))!;
+  const noWindow = LEAD_EXAMPLE.replace(`${windowLine}\n`, "");
+  const brief = join(dir, "brief.json");
+  writeFileSync(brief, JSON.stringify({ roomsInclude: [{ concept: "bedroom", windows: { min: 1 } }] }));
+  const validate = async (src: string, ...flags: string[]) => {
+    const r = await run(["validate", "-", "--json", ...flags], src);
+    return { status: r.status, out: JSON.parse(r.stdout) as Record<string, any> };
+  };
+
+  it("names the warning that leaves `ok` true, and the four answers apart", () => {
+    expect(starter).toContain(`\`${STARTER_STOP_WARNING}\``);
+    for (const s of ["validate", "validate --strict", "validate --intent brief.json"])
+      expect(starter).toContain(`(\`${s}\``);
+    expect(starter).not.toContain("Repeat until `ok` is true");
+  });
+
+  it("without the bedroom window: `validate` stays ok with the warning, `--strict` fails, the brief fails", async () => {
+    expect(noWindow).not.toBe(LEAD_EXAMPLE);
+    const plain = await validate(noWindow);
+    expect([plain.status, plain.out.ok, plain.out.next?.code]).toEqual([0, true, STARTER_STOP_WARNING]);
+    expect(plain.out.diagnostics.map((d: any) => d.code)).toEqual([STARTER_STOP_WARNING]);
+    const strict = await validate(noWindow, "--strict");
+    expect([strict.status, strict.out.ok]).toEqual([2, false]);
+    const intent = await validate(noWindow, "--intent", brief);
+    expect([intent.status, intent.out.intent.ok]).toEqual([2, false]);
+  }, 60_000);
+
+  it("with the window back, all three pass, and the brief is still read", async () => {
+    for (const flags of [[], ["--strict"], ["--intent", brief]]) {
+      const r = await validate(LEAD_EXAMPLE, ...flags);
+      expect([flags.join(" "), r.status, r.out.ok]).toEqual([flags.join(" "), 0, true]);
+    }
+    const intent = await validate(LEAD_EXAMPLE, "--intent", brief);
+    expect([intent.out.intent.ok, intent.out.intent.satisfied, intent.out.intent.total]).toEqual([true, 2, 2]);
+  }, 60_000);
+
+  it("names area and extent keys `describe --json` carries, each with its basis", async () => {
+    const r = await run(["describe", "-", "--json"], LEAD_EXAMPLE);
+    const d = JSON.parse(r.stdout) as Record<string, any>;
+    const room = d.rooms.find((x: any) => x.id === "bedroom");
+    // The net area is the smaller reading (inside the walls), the outer extent the larger one.
+    expect(room.net_area_m2).toBeLessThan(room.area_m2);
+    expect(d.bbox_outer.w).toBeGreaterThan(d.bbox.w);
+    expect(starter).toContain("`net_area_m2` is inside the walls, `area_m2` to their centrelines");
+    expect(starter).toContain("`bbox_outer` to the walls' outer faces, `bbox` to centrelines");
   });
 });
