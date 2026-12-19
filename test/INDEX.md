@@ -188,6 +188,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
 - `test/docs-nav-groups.test.ts` — The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231): try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with the contributors' "Desi...
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
+- `test/docs-page-pictures.test.ts` — Pictures on the content pages that showed none (card RM9.245). Imports `src/index.ts`.
 - `test/docs-repair-lesson.test.ts` — `docs/repair-a-room.md` (card RM9.211) teaches one plan through three saves, and this keeps the lesson true. Imports `src/index.ts`.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
 - `test/docs-site-links.test.ts` — The site copies of the canonical docs (PAGES + docs/adr/*.md) must not carry repo-relative links: `../CHANGELOG.md` or `README.md` resolve on GitHub and 404 on archlang.uk (GSC "Not found", 2026-11-09).

@@ -1,0 +1,21 @@
+# A small flat written the right way, for the wrong/right pairs on docs/common-mistakes.md: each
+# pair takes one line of it and writes it the wrong way. Not an example: only that page's pictures
+# read it (docs-site/page-pictures.mjs).
+plan "Living room and bath" {
+  units mm
+  north up
+
+  room id=r_main at (0,0) size 4200x3600 label "Living" uses living
+  room id=r_bath at (4200,0) size 2400x3600 label "Bath" uses bath
+
+  walls from rooms exterior 200 partition 100
+
+  door id=d_front on r_main.bottom at center width 900 swing in
+  door id=d_bath between r_main and r_bath at 2700 from start width 800 swing into r_bath
+  window id=w_main on r_main.top width 1600
+  window on r_bath.top width 600
+
+  furniture shower in r_bath anchor top-right flush
+  furniture wc in r_bath anchor bottom flush
+  furniture basin against r_bath.left offset 800
+}

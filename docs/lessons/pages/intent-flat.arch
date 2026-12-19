@@ -1,0 +1,27 @@
+# A flat that meets the example intent on docs/intent.md ("a two-bedroom flat, one bathroom about
+# 6 m², around 55 m² total"). Not an example: only the /intent page's picture reads it
+# (docs-site/page-pictures.mjs).
+plan "Two-bedroom flat" {
+  units mm
+  north up
+
+  room id=r_living at (0,0) size 8800x3100 label "Kitchen / living room" uses living kitchen
+  room id=r_bed1 at (0,3100) size 3200x3000 label "Bedroom 1" uses bedroom
+  room id=r_bed2 at (3200,3100) size 3200x3000 label "Bedroom 2" uses bedroom
+  room id=r_bath at (6400,3100) size 2400x2700 label "Bathroom" uses bath
+
+  walls from rooms exterior 200 partition 100
+
+  door id=d_front on r_living.top at 1200 from start width 900 swing in
+  door between r_living and r_bed1 at center width 800 swing into r_bed1
+  door between r_living and r_bed2 at center width 800 swing into r_bed2
+  door between r_living and r_bath at center width 800 swing into r_bath
+  window on r_living.top at 4000 from start width 1800
+  window on r_bed1.bottom width 1400
+  window on r_bed2.bottom width 1400
+  window on r_bath.right width 600
+
+  furniture shower in r_bath anchor bottom-right flush
+  furniture wc in r_bath anchor left flush
+  furniture basin against r_bath.bottom offset 600
+}

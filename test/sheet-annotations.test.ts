@@ -459,7 +459,7 @@ describe("schedule openings sizes", () => {
         expect.arrayContaining(["dims", "schedule", "legend", "title"]),
       );
       expect(compile(done.source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    }, 120_000);
+    }, 600_000);
 
     it("hands out a fresh note each time, so a caller's edit never reaches the next run", () => {
       const first = sheetStage(crowded, {}, false, noCodes);

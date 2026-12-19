@@ -6,7 +6,11 @@
  * `describe(src, { facts: ["headroom"] })` reports: the one measurement {@link measureHeadroom} with
  * the same storey caps ({@link headroomCaps}), so a roof edit moves the line and the number together.
  *
- * Only these lines and their labels are drawn; nothing else moves. They are appended after every node
+ * The ridge of a `ridge x|y` roof is drawn with them: the line its two planes share, in the roof's own
+ * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
+ * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it.
+ *
+ * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
  * where they stood (the opt-in overlay discipline of ADR 0008), and the Scene `lint()` reads is offered
  * before they are drawn. `describe()` and `lint()` never learn the option.
@@ -17,7 +21,7 @@
  * (`hidden`). A label reads along its line, beside it as a shown route's label does (`labelPrim`,
  * `src/elements/route.ts`), at the first of six places that stays inside its room and clear of every
  * wall band, every text already on the page, every furniture and fixture symbol, every other headroom
- * line and every label placed before it; a line with no such place, or too short to hold its label,
+ * line, every ridge and every label placed before it; a line with no such place, or too short to hold its label,
  * is drawn without one.
  *
  * A room the measurement leaves out (a curved wall, overlapping linings, a figure out of range, the
@@ -27,12 +31,12 @@
  *
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
  * than {@link MAX_HEADROOM_LINES} over the plan is one `E_DRAWING_LIMIT` before anything is drawn,
- * and the strokes and labels (at most one each per line) join the drawing budget's estimate
+ * and the strokes and labels (at most one each per line, and one ridge per roof) join the drawing budget's estimate
  * (`drawBudgetDiagnostic`). Each label place tested is charged its reads against
  * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
  * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room,
- * so inside the drawing's bounds.
+ * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room, or on a
+ * ridge inside its roof's outline, so inside the drawing's bounds.
  */
 
 import type { Point } from "../ast.js";
@@ -42,6 +46,7 @@ import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { arcSteps } from "../geometry/arc.js";
+import { roofLine } from "../elements/roof.js";
 import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
@@ -139,9 +144,10 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     });
   });
   const share = MAX_HEADROOM_LABEL_WORK / storeys.length;
+  const ridges = irs.map(ridgesOf);
   return {
-    // A stroke and at most one label per line.
-    units: 2 * count,
+    // A stroke and at most one label per line; one stroke per ridge.
+    units: ridges.reduce((n, r) => n + r.length, 2 * count),
     diagnostics,
     draw: (i, scene) => {
       const ir = irs[i]!;
@@ -154,7 +160,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         return left >= 0;
       };
       // Every line of the storey, which a label must not straddle.
-      const all = measured[i]!.flatMap((m) => m.lines ?? []);
+      const all = [...measured[i]!.flatMap((m): { a: Point; b: Point }[] => m.lines ?? []), ...ridges[i]!];
       // Built only once a label is to be placed: the obstacles already on the page.
       let fixed: Box[] | undefined;
       let taken: Box[] | undefined;
@@ -215,6 +221,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           });
         }
       });
+      for (const { a, b } of ridges[i]!)
+        nodes.push({ ...roofLine({ t: "line", a: { ...a }, b: { ...b } }, theme, sizes), overlay: true });
       for (const n of nodes) scene.nodes.push(n);
     },
   };
@@ -275,6 +283,15 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
     const box = boxOf(roomRing(room));
     return linings.some((l) => boxesMeet(box, l));
   };
+}
+
+/** The ridge of every `ridge x|y` roof on the storey; an `edges` roof's is among the hips it draws itself. */
+function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
+  return ir.elements.flatMap((e) => {
+    if (e.kind !== "roof" || (e as RRoof).hips) return [];
+    const ridge = (e as RRoof).surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+    return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
+  });
 }
 
 /** The boxes of every roof's ceiling lining on the storey. */

@@ -771,10 +771,11 @@ function collectTexts(scene: Scene): string[] {
 }
 
 /**
- * A node drawn after the chrome: a headroom line or its label (`overlays: ["headroom"]`), or the WoFlV
+ * A node drawn after the chrome: a headroom line, its label or a ridge (`overlays: ["headroom"]`), or the WoFlV
  * table (`overlays: ["woflv"]`), so either changes no operator drawn before it.
  */
-const isLast = (node: SceneNode): boolean => node.layerName === HEADROOM_LAYER || node.layerName === WOFLV_TABLE_LAYER;
+const isLast = (node: SceneNode): boolean =>
+  node.overlay === true || node.layerName === HEADROOM_LAYER || node.layerName === WOFLV_TABLE_LAYER;
 
 /**
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them

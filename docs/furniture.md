@@ -32,12 +32,13 @@ non-absolute modes derive the piece's rotation for you.
 | **Against a room edge** | `furniture <kind> against <room>.<edge> [offset <mm>] [size <along>x<depth>]` | which room edge, how far along | the position and the rotation, from the wall standing on that edge (a derived wall too) or the edge line |
 
 ```arch static
-# Absolute: a bed in the top-left, turned a quarter turn so its head is on the left wall.
-furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed
+# Absolute: a bed by its top-left corner, 2000 mm across and 1500 mm down, turned three
+# quarter-turns (`rotate 270`) so its head is on the left wall.
+furniture bed at (4250,300) size 2000x1500 rotate 270 in r_bed
 
 # Against a wall: a 600-mm-deep counter run 1800 mm long, snapped to the north wall,
-# starting 300 mm in from the wall's start, sitting on the interior (room) side.
-furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen
+# its centre 1800 mm along the wall from the wall's start, on the interior (room) side.
+furniture counter against wall north offset 1800 side left size 1800x600 in r_kitchen
 
 # Against a wall with NO size: the catalogued footprint is used (a fridge is 600 along
 # the wall by 650 deep), so the only numbers left are the ones this plan chooses.
@@ -48,12 +49,14 @@ furniture fridge against wall w_west offset 400 in r_kitchen
 furniture wc in r_bath anchor bottom flush size 400x700
 ```
 
-- **`rotate`** turns the footprint a whole quarter-turn about its centre (`0`, `90`,
-  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). It is
-  exact integer geometry, so the output stays byte-stable.
+- **`rotate`** turns the symbol by whole quarter-turns about its centre (`0`, `90`,
+  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). A written
+  `size` is the drawn box as written, across then down; a catalogued footprint (no `size`)
+  turns with the symbol. It is exact integer geometry, so the output stays byte-stable.
 - **`against wall <ref>`** snaps the piece's back onto a wall named by `id` or kind.
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
-  - `offset <mm>` slides the piece along that segment from its start.
+  - `offset <mm>` puts the piece's centre that far along the segment from its start (the
+    segment's midpoint when omitted).
   - `side left|right` picks which face of the wall to sit on (relative to the
     segment's direction); when you also give `in <room>`, the interior side is
     inferred for you.
