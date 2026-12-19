@@ -340,7 +340,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.301 | T0 放样工具的评审余项（RM8.11） | `todo` | 依赖 RM8.11 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-301) |
 | RM9.302 | 楼梯与下层屋面比较的评审余项（RM9.298） | `todo` | 依赖 RM9.298 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-302) |
 | RM9.303 | 本轮列车与测试的余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-303) |
-| RM9.304 | 楼梯进剖面的评审余项（DS15，#1907） | `todo` | 依赖 DS15 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-304) |
+| RM9.304 | 楼梯进剖面的评审余项（DS15，#1907） | `todo` | 依赖 DS15 | RM-D336 | 从首次修改到下游复核 | [↗](cards.md#rm9-304) |
 | RM9.305 | 阁楼页屋脊的评审余项（RM9.300，#1908） | `todo` | 依赖 RM9.300 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-305) |
 | RM9.306 | `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） | `done` | 依赖无 | RM-D333 | 从首次修改到下游复核 | [↗](cards.md#rm9-306) |
 | RM9.307 | 屋面的读取者认 `status`（RM9.306 的余项） | `todo` | 依赖 RM9.306、RM9.77 的跨层部分（改同几个文件） |  | 从首次修改到下游复核 | [↗](cards.md#rm9-307) |
