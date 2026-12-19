@@ -29,7 +29,7 @@
 // `src/`. Pure apart from reading the repo.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { reframe } from "./features.mjs";
+import { outlinePoints, reframe } from "./features.mjs";
 import { EMPHASIS, emphasise, emphasisCss, layers, SHAPES, STYLE, token, viewBoxOf } from "./words.mjs";
 
 /** Where the pictures are served (`docs-site/public/page-pictures/`). */
@@ -37,6 +37,28 @@ export const PICTURE_ROUTE = "/page-pictures";
 
 /** An `<img>`'s intrinsic width for a compiled picture; the height keeps the drawing's proportions. */
 const PICTURE_WIDTH = 800;
+
+/**
+ * The tallest a picture is shown, in CSS pixels (60% of an 800-pixel-high screen), unless its figure
+ * says less (`fit`); a picture that would be taller at the page's 688-pixel text width gets a
+ * `max-width` that keeps it to this height.
+ */
+const TALLEST = 480;
+const TEXT_WIDTH = 688;
+
+/** The overview's marks: how opaque a coloured fill is, and how wide a coloured line (plan mm). */
+const LEGEND_FILL = 0.18;
+const LEGEND_STROKE = 36;
+
+/**
+ * What every failure says last: where a figure is placed, and so where to fix it when a page's line
+ * or heading changed.
+ */
+export const WHERE_TO_FIX =
+  "To fix: each figure named above as <page>/<key> is the row of PAGE_PICTURES in docs-site/page-pictures.mjs " +
+  "with that key, placed by the text of a line of its page. When that line or heading was edited, change the " +
+  "row's `at` (the line the figure goes before) or `section` (the heading it stands under) to the new text; " +
+  "when the plan or code changed, fix the row's `show`.";
 
 /** The class every figure carries, and the attribute naming it (`<page>/<key>`). */
 export const FIGURE_CLASS = "page-pictures";
@@ -46,9 +68,12 @@ export const FIGURE_CLASS = "page-pictures";
  * (unique on its page; the picture files are named after it), where it goes (`at`: the figure goes
  * before the one line outside fenced code that starts with this text; `component` for a hand-written
  * page, which places `<PagePictures id="<page>/<key>" />` itself), whether it is the first thing to
- * look at (`first`: loaded at once, every other picture lazily), the section it belongs to
- * (`section`: its heading line; `at` must then be a line under it, up to and including the next `##`
- * or `###` heading), the alt text of each picture, the captions, and what it shows (`show`):
+ * look at (`first`: loaded at once, every other picture lazily), how tall its pictures may be shown
+ * (`fit`, CSS pixels; `TALLEST` otherwise), the section it belongs to (`section`: its heading line,
+ * which may leave out a trailing "(v1.13)"; `at` must then be a line under it, up to and including
+ * the next `##` or `###` heading; `end` instead of `at` puts the figure last in the section, before
+ * that heading as the page writes it), the alt text of each picture, the captions, and what it shows
+ * (`show`):
  * - `{ plan, layer, kinds }`: the plan with everything its layer group `layer` draws in purple on
  *   top; `{kinds}` in the alt is replaced by the pieces `describe()` lists, each of which must be a
  *   catalogued family (`FIXTURE_FAMILY_MATERIALS`), so it draws its symbol;
@@ -56,19 +81,27 @@ export const FIGURE_CLASS = "page-pictures";
  *   plan faded with what that line draws on top;
  * - `{ feature, pictures }`: the /features tile `feature`'s pictures (by index, or `"all"`), its facts
  *   and its finding, as that page shows them;
- * - `{ code: { lang, n }, wrap, change, sheet, texts, mark }`: the section's own code, its `n`th fence
- *   (from 0) whose info string is `lang` ("" for a bare fence), compiled. A fragment goes inside
- *   `wrap` (a plan with `{code}` where the fence goes), and `change` (`[[as written, as compiled]]`,
- *   each written once) completes it; both are written out in the table, so what the picture adds to
- *   the page's code is in plain sight. `sheet` draws the sheet around the drawing; `texts` are words
- *   the drawing must draw (which the alt or caption may then quote). `mark` puts on top in purple,
- *   over the faded rest, what its `lines` (each written once in the fence) draw, every element of
- *   kind `kind`, or the layer group `layer`; `outline` as for `finding`. With no `mark` the drawing
- *   is shown as it is;
+ * - `{ code: { lang, has }, wrap, change, sheet, texts, walls, relations, mark, crop }`: the section's
+ *   own code, the one fenced block whose info string is `lang` ("" for a bare fence) and which writes
+ *   the line `has` (trimmed), compiled. A fragment goes inside `wrap` (a plan with `{code}` where the
+ *   block goes), and `change` (`[[as written, as compiled]]`, each written once) completes it; both
+ *   are written out in the table, so what the picture adds to the page's code is in plain sight.
+ *   `sheet` draws the sheet around the drawing; `texts` are words the drawing must draw (which the
+ *   alt or caption may then quote). What the alt or caption says is checked: `walls` (`{ existing,
+ *   demolish, new }`: how many walls of each status `describe()` lists and the drawing draws hatched,
+ *   dashed and filled solid), `relations` (`[[layer, "below" | "inside", layer]]`, from the layers'
+ *   shapes), `mark.count` (how many statements the mark picks). `mark` puts on top in purple, over
+ *   the faded rest, what its `lines` (each written once in the block) draw, every element of kind
+ *   `kind`, or the layer group `layer`; `outline` as for `finding`. With no `mark` the drawing is
+ *   shown as it is. `crop` frames the picture closer, from the shapes themselves: `around: "marked"`
+ *   (`within`: only the marked shapes inside that room; `count`: how many elements that leaves) with
+ *   `pad` around them; or `text`: a second picture, the one sheet box that draws that text;
  * - `{ example, mark }`: the same, for a plan in the repository, when the section has no code to draw;
  * - `{ example, legend }`: the plan with each kind of part in its own colour (`legend`: in drawing
- *   order, each `{ word, kind | layer, color, ink? }`, the colours by their token in the site's style
- *   sheet) over the faded rest, and a key of the words and colours under it.
+ *   order, each `{ word, shape, kind | layer, color, ink?, swatch }`, the colours by their token in
+ *   the site's style sheet; `swatch` is how the part is drawn, `fill`, `box` or `line`, and is
+ *   checked against its shapes) over the faded rest, and a key under it: each colour's swatch and
+ *   words, "Doors: the arcs".
  * - `{ edit, set, lock }`: the first `arch` fence of page `edit`, before and after `impact --set
  *   <name>=<value>`, in one frame: after the edit, the rooms `impact()` lists as changed are in
  *   purple; each id in `lock` must be unchanged (impact's lock check, and its drawing byte for byte);
@@ -292,27 +325,41 @@ export const PAGE_PICTURES = [
     caption: "The walks circulation measures, drawn by the compiler's circulation overlay.",
     show: { overlay: "circulation", plan: "examples/studio.arch", layer: "A-ANNO" },
   },
-  // The language reference (card RM9.246): one overview in the first screen, then a picture in each
-  // section that describes something drawn and had none. A section's own fence is drawn as written;
-  // a fragment goes into the smallest plan around it (`wrap`, `change`), written out here.
+  // The language reference (card RM9.246): one overview in the first screen, then a picture in the
+  // sections that describe something drawn and showed nothing, but for Route and Per-element styles.
+  // A section's own code block is drawn as written; a fragment goes into the smallest plan around it
+  // (`wrap`, `change`), written out here.
   {
     page: "docs/language-reference.md",
     key: "overview",
     at: "It is also a small, pure **scripting language**",
     first: true,
+    fit: 300,
     alt: [
-      "The floor plan of a small flat, each kind of part in its own colour: the rooms, the walls, the doors, the windows, the furniture, and the measurements written around the outside.",
+      "The floor plan of a small flat, each kind of part in its own colour: the rooms as tinted floors, the walls as thick bands, the doors as arcs, the windows as bars in the walls, the furniture inside the rooms, and the measurements written around the outside.",
     ],
     caption: "What the language draws: one of the examples, each kind of part in its own colour.",
     show: {
       example: "examples/studio.arch",
       legend: [
-        { word: "Rooms", kind: "room", color: "plum", ink: "plum-deep" },
-        { word: "Furniture", layer: "A-FURN", color: "syn-propertyname" },
-        { word: "Walls", layer: "A-WALL", color: "ink" },
-        { word: "Doors", kind: "door", color: "redline", ink: "redline-ink" },
-        { word: "Windows", kind: "window", color: "syn-atom" },
-        { word: "Measurements", layer: "A-ANNO-DIMS", color: "syn-typename" },
+        { word: "Rooms", shape: "the tinted floors", kind: "room", color: "plum", ink: "plum-deep", swatch: "fill" },
+        {
+          word: "Furniture",
+          shape: "the shapes inside the rooms",
+          layer: "A-FURN",
+          color: "syn-propertyname",
+          swatch: "box",
+        },
+        { word: "Walls", shape: "the thick bands", layer: "A-WALL", color: "ink", swatch: "box" },
+        { word: "Doors", shape: "the arcs", kind: "door", color: "redline", ink: "redline-ink", swatch: "line" },
+        { word: "Windows", shape: "the bars in the walls", kind: "window", color: "syn-atom", swatch: "box" },
+        {
+          word: "Measurements",
+          shape: "the lines and numbers outside",
+          layer: "A-ANNO-DIMS",
+          color: "syn-typename",
+          swatch: "line",
+        },
       ],
     },
   },
@@ -322,11 +369,13 @@ export const PAGE_PICTURES = [
     section: "### Paper and scale (the sheet)",
     at: "The fit test is closed-form",
     alt: [
-      "A whole A3 sheet with one walled room small in its middle, a north arrow, a scale bar at the bottom left and, at the bottom right, a box with the scale the sheet chose: 1:50.",
+      "A whole A3 sheet with one walled room on it, a north arrow, a scale bar and a box with the scale the sheet chose.",
+      "That box close up: SCALE 1:50.",
     ],
+    captions: ["The whole sheet.", "Its scale box, close up."],
     caption: "The example above with one room in it: no scale is written, so the sheet chose 1:50.",
     show: {
-      code: { lang: "arch static", n: 1 },
+      code: { lang: "arch static", has: "paper A3        # no `scale` — auto-fit chooses one" },
       change: [
         [
           "  paper A3        # no `scale` — auto-fit chooses one\n",
@@ -334,7 +383,8 @@ export const PAGE_PICTURES = [
         ],
       ],
       sheet: true,
-      texts: ["1:50"],
+      texts: ["1:50", "SCALE", "N", "1 m"],
+      crop: { text: "1:50", pad: 40 },
     },
   },
   {
@@ -342,12 +392,13 @@ export const PAGE_PICTURES = [
     key: "lot",
     section: "### Site and orientation",
     at: "An implicitly-closed ring naming the piece of ground",
-    alt: ["A walled house, faded, with the lot line around it in purple: a dashed line well clear of the walls."],
+    alt: ["A walled house, faded, with the lot line around it in purple: a dash-dot line."],
     caption: "The lot line above, round a house added to show where the house sits on it.",
     show: {
-      code: { lang: "arch static", n: 1 },
+      code: { lang: "arch static", has: "boundary (-4000,-4000) (14000,-4000) (14000,11000) (-4000,11000)" },
       wrap: 'plan "Site" {\n{code}  room id=r_house at (0,0) size 10000x7000 label "House"\n  walls from rooms exterior 200 partition 100\n}\n',
       mark: { layer: "C-PROP" },
+      relations: [["A-WALL", "inside", "C-PROP"]],
     },
   },
   {
@@ -359,25 +410,37 @@ export const PAGE_PICTURES = [
       "The three walls above drawn from above: the outer wall hatched, a dashed outline where the kitchen wall comes down, and a wall filled solid black where the new study wall goes up.",
     ],
     caption: "The remodel above: dashed comes down, solid goes up.",
-    show: { code: { lang: "arch static", n: 0 }, wrap: 'plan "Remodel" {\n{code}}\n' },
+    show: {
+      code: {
+        lang: "arch static",
+        has: "wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000) }",
+      },
+      wrap: 'plan "Remodel" {\n{code}}\n',
+      walls: { existing: 1, demolish: 1, new: 1 },
+    },
   },
   {
+    // The section ends with the code this draws: the figure goes last in it.
     page: "docs/language-reference.md",
     key: "retaining",
     section: "### Wall",
-    at: "### Walls from rooms",
-    alt: ["The terrace wall above, faded, with the band of earth along its lower side in purple."],
+    end: true,
+    alt: ["The terrace wall above, faded, with the band of earth below it in purple."],
     caption: "The terrace wall above, with the earth drawn on the side the line names.",
     show: {
-      code: { lang: "arch static", n: 1 },
+      code: {
+        lang: "arch static",
+        has: "wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # earth below, on the page",
+      },
       wrap: 'plan "Terrace" {\n{code}}\n',
       mark: { layer: "L-PLNT" },
+      relations: [["L-PLNT", "below", "A-WALL"]],
     },
   },
   {
     page: "docs/language-reference.md",
     key: "curve",
-    section: "### Dimensioning a curve (v1.24)",
+    section: "### Dimensioning a curve",
     at: "`dims auto` synthesizes one `R` leader",
     alt: [
       "A six-sided pavilion with a round room in its middle, faded, and the measurement across the round room in purple.",
@@ -388,14 +451,14 @@ export const PAGE_PICTURES = [
   {
     page: "docs/language-reference.md",
     key: "strip",
-    section: "### Strip (v1.13)",
+    section: "### Strip",
     at: "`strip` is pure sugar",
     alt: [
       "Three rooms outlined in purple, one under the other with no gap between them: a bedroom, a hall and a bath.",
     ],
     caption: "The strip below, on its own: three rooms laid end to end, top to bottom.",
     show: {
-      code: { lang: "", n: 1 },
+      code: { lang: "", has: 'room id=r_hall size 1400 label "Hall"    uses hall' },
       wrap: 'plan "Strip" {\n{code}}\n',
       mark: {
         lines: [
@@ -403,18 +466,23 @@ export const PAGE_PICTURES = [
           'room id=r_hall size 1400 label "Hall"    uses hall',
           'room id=r_bath size 1600 label "Bath"    uses bath',
         ],
+        count: 3,
       },
     },
   },
   {
+    // The section ends with the code this draws: the figure goes last in it.
     page: "docs/language-reference.md",
     key: "opening",
-    section: "### Opening (v1.3)",
-    at: "### Furniture",
+    section: "### Opening",
+    end: true,
     alt: ["Three rooms with walls, faded, and two openings in purple: gaps in the inside walls with no door in them."],
     caption: "The two lines above, in three rooms added to hold them.",
     show: {
-      code: { lang: "", n: 1 },
+      code: {
+        lang: "",
+        has: "opening on w_part at 50% width 900                            # centred on the partition",
+      },
       wrap:
         'plan "Opening" {\n' +
         "  wall exterior thickness 200 { (0,0) (7000,0) (7000,6000) (0,6000) close }\n" +
@@ -424,26 +492,31 @@ export const PAGE_PICTURES = [
         '  room id=r_bed at (4000,0) size 3000x3000 label "Bedroom"\n' +
         '  room id=r_hall at (4000,3000) size 3000x3000 label "Hall"\n' +
         "{code}}\n",
-      mark: { kind: "opening", outline: "opening" },
+      mark: { kind: "opening", outline: "opening", count: 2 },
     },
   },
   {
     page: "docs/language-reference.md",
     key: "column",
     section: "### Column",
-    at: "### Vertical circulation",
-    alt: ["A museum floor plan, faded, with its columns in purple: small filled squares in rows."],
-    caption: "The columns of the museum example, examples/museum.arch.",
-    show: { example: "examples/museum.arch", mark: { kind: "column", outline: "column" } },
+    at: "A solid structural column (filled square)",
+    alt: ["One gallery of the museum example close up, faded, with its four columns in purple: filled squares."],
+    caption: "Gallery 1 of the museum example, examples/museum.arch, and its columns.",
+    show: {
+      example: "examples/museum.arch",
+      texts: ["Gallery 1"],
+      mark: { kind: "column", outline: "column" },
+      crop: { around: "marked", within: "g1", count: 4, pad: 2400 },
+    },
   },
   {
     page: "docs/language-reference.md",
     key: "fence",
-    section: "### Fence — a boundary line on the ground (v1.31)",
-    at: "### Route — a way across the site",
-    alt: ["The ground floor of a house with a garden, faded, and its fences in purple."],
-    caption: "The fences of the garden house example the paragraph above describes, examples/garden-house.arch.",
-    show: { example: "examples/garden-house.arch", mark: { kind: "fence" } },
+    section: "### Fence — a boundary line on the ground",
+    at: "`examples/garden-house.arch` uses both of the styles",
+    alt: ["The ground floor of a house with a garden, faded, and its two fences in purple."],
+    caption: "The two fences of examples/garden-house.arch, which the paragraph below describes.",
+    show: { example: "examples/garden-house.arch", mark: { kind: "fence", count: 2 } },
   },
   {
     page: "docs/language-reference.md",
@@ -455,20 +528,20 @@ export const PAGE_PICTURES = [
     ],
     caption: "The two marks above, on two rooms added to cut.",
     show: {
-      code: { lang: "arch static" },
+      code: { lang: "arch static", has: "section A (3000,-1200)->(3000,7200) look east" },
       wrap:
         'plan "Section" {\n' +
         '  room id=r_living at (0,0) size 4000x6000 label "Living"\n' +
         '  room id=r_bed at (4000,0) size 3000x6000 label "Bedroom"\n' +
         "  walls from rooms exterior 200 partition 100\n" +
         "{code}}\n",
-      mark: { kind: "section" },
+      mark: { kind: "section", count: 2 },
     },
   },
   {
     page: "docs/language-reference.md",
     key: "levels",
-    section: "## Levels — a multi-storey building (v1.21)",
+    section: "## Levels — a multi-storey building",
     at: "**A plan is either single-storey or entirely levels.**",
     caption: "examples/two-storey.arch, the worked version of the sketch above: one drawing per floor.",
     show: { feature: "floors", pictures: "all" },
@@ -531,18 +604,22 @@ export function fencedLines(lines) {
   return inFence;
 }
 
+/** A heading line without the version it was added in: `### Strip (v1.13)` → `### Strip`. */
+const unversioned = (l) => l.replace(/\s+\(v\d+(\.\d+)*\)$/, "");
+
 /**
- * The section of `page` under its one heading line `heading` (outside fenced code), or null: the
- * heading's line index, the index of the line that ends it (the next `##` or `###` heading, or the
- * page's last line), and its fenced blocks in order, each `{ info, body }` (`info` is what follows
- * the opening fence, trimmed: "" for a bare fence, "arch static"; `body` ends with a newline).
+ * The section of `page` under its one heading line `heading` (outside fenced code; a trailing
+ * "(v1.13)" on the page's heading need not be written), or null: the heading's line index, the index
+ * of the line that ends it (the next `##` or `###` heading, or the page's last line), and its fenced
+ * blocks in order, each `{ info, body }` (`info` is what follows the opening fence, trimmed: "" for a
+ * bare fence, "arch static"; `body` ends with a newline).
  * @param {string} page
  * @param {string} heading
  */
 export function sectionOf(page, heading) {
   const lines = page.split("\n");
   const inFence = fencedLines(lines);
-  const hits = lines.flatMap((l, i) => (!inFence[i] && l === heading ? [i] : []));
+  const hits = lines.flatMap((l, i) => (!inFence[i] && (l === heading || unversioned(l) === heading) ? [i] : []));
   if (hits.length !== 1) return null;
   const start = hits[0];
   let end = lines.findIndex((l, i) => i > start && !inFence[i] && /^#{2,3} /.test(l));
@@ -589,7 +666,7 @@ export function insertFigures(markdown, figures, where) {
         hits.push(i);
     if (hits.length !== 1)
       throw new Error(
-        `page-pictures: ${where} has ${hits.length} lines starting with ${JSON.stringify(f.at)}, not one (figure ${f.id})`,
+        `page-pictures: ${where} has ${hits.length} lines starting with ${JSON.stringify(f.at)}, not one (figure ${f.id}). ${WHERE_TO_FIX}`,
       );
     before.set(hits[0], [...(before.get(hits[0]) ?? []), f.html]);
   }
@@ -603,25 +680,39 @@ export function insertFigures(markdown, figures, where) {
 
 /**
  * The figure's HTML: one block with no blank line (Markdown passes it through as it is). Pictures
- * side by side, each with its caption; then the key to its colours, a finding quoted, a list, a
- * caption for the whole.
- * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, color: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
+ * side by side, each with its caption and no taller than `fit` (or `TALLEST`) pixels; then the key to
+ * its colours (each swatch drawn as the picture draws its part), a finding quoted, a list, a caption
+ * for the whole.
+ * @param {{ id: string, first?: boolean, fit?: number, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
+  const tallest = fig.fit ?? TALLEST;
   const pics = fig.pictures
-    .map(
-      (p) =>
-        `<div class="${FIGURE_CLASS}__one"><img src="${html(p.src)}" width="${p.width}" height="${p.height}" alt="${html(p.alt)}" ${load}>` +
-        `${p.caption ? `<span class="${FIGURE_CLASS}__cap">${html(p.caption)}</span>` : ""}</div>`,
-    )
+    .map((p) => {
+      // Narrower than the text where the text's width would make the picture too tall.
+      const most = Math.floor((tallest * p.width) / p.height);
+      const cap = most < TEXT_WIDTH ? ` style="max-width:${most}px"` : "";
+      return (
+        `<div class="${FIGURE_CLASS}__one"><img src="${html(p.src)}" width="${p.width}" height="${p.height}" alt="${html(p.alt)}"${cap} ${load}>` +
+        `${p.caption ? `<span class="${FIGURE_CLASS}__cap">${html(p.caption)}</span>` : ""}</div>`
+      );
+    })
     .join("");
   const parts = [`<div class="${FIGURE_CLASS}__pics">${pics}</div>`];
   if (fig.legend) {
+    const swatch = (k) => {
+      const c = html(k.color);
+      if (k.swatch === "line") return `<line x1="0" y1="6" x2="12" y2="6" stroke="${c}" stroke-width="2"/>`;
+      const tint = `fill="${c}" fill-opacity="${k.opacity}"`;
+      if (k.swatch === "box")
+        return `<rect x="1" y="1" width="10" height="10" ${tint} stroke="${c}" stroke-width="2"/>`;
+      return `<rect width="12" height="12" ${tint}/>`;
+    };
     const keys = fig.legend.map(
       (k) =>
         `<li><svg class="${FIGURE_CLASS}__swatch" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">` +
-        `<rect width="12" height="12" fill="${html(k.color)}"/></svg>${html(k.word)}</li>`,
+        `${swatch(k)}</svg>${html(k.shape ? `${k.word}: ${k.shape}` : k.word)}</li>`,
     );
     parts.push(`<ul class="${FIGURE_CLASS}__legend" aria-label="Colours in the picture">${keys.join("")}</ul>`);
   }
@@ -712,6 +803,44 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     (Boolean(outline) && leaf.includes(` data-arch-kind="${outline}"`));
   /** The leaves a statement drew: those whose source span starts where the statement does. */
   const drawnBy = (all, start) => all.filter((l) => l.includes(` data-span="${start}:`));
+  /**
+   * The corners of the box that holds what the leaves draw, read from their own shapes (a polygon's or
+   * a path's points, a rect's corners, a line's ends), as `[x0, y0, x1, y1]`; null when one of them is
+   * a shape this does not read, or there is none.
+   */
+  const boxOf = (leaves) => {
+    const pts = [];
+    for (const l of leaves) {
+      const num = (name) => Number(new RegExp(` ${name}="([^"]*)"`).exec(l)?.[1]);
+      let p = outlinePoints(l);
+      if (!p && l.startsWith("<rect")) {
+        const [x, y, w, h] = ["x", "y", "width", "height"].map(num);
+        p = [
+          [x, y],
+          [x + w, y + h],
+        ];
+      } else if (!p && l.startsWith("<line"))
+        p = [
+          [num("x1"), num("y1")],
+          [num("x2"), num("y2")],
+        ];
+      if (!p?.every((q) => q.every(Number.isFinite)) || / transform="/.test(l)) return null;
+      pts.push(...p);
+    }
+    if (pts.length === 0) return null;
+    const xs = pts.map((q) => q[0]);
+    const ys = pts.map((q) => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  /**
+   * `svg` framed to the box `[x0, y0, x1, y1]` grown by `pad` on each side; a sheet's size on paper
+   * (its root's `width` and `height`) is dropped, so the frame alone gives the picture its shape.
+   */
+  const cropTo = (svg, [x0, y0, x1, y1], pad) => {
+    const out = reframe(svg, [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].join(" "));
+    const root = out.indexOf(">");
+    return out.slice(0, root).replace(/ (width|height)="[^"]*"/g, "") + out.slice(root);
+  };
   /** The leaves a finding points at: those with its span. */
   const pointedAt = (all, span) => all.filter((l) => l.includes(` data-span="${span.start}:${span.end}"`));
   /**
@@ -775,6 +904,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       ...(f.component ? { component: true } : {}),
     };
     if (f.first) fig.first = true;
+    if (f.fit) fig.fit = f.fit;
     if (f.caption) fig.caption = f.caption;
     const pictures = [];
     /** Write `svg` as this figure's next picture. */
@@ -1023,10 +1153,17 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       let body = "";
       let source = "";
       if (show.code) {
-        const lang = show.code.lang;
-        const n = show.code.n ?? 0;
-        body = where?.fences.filter((b) => b.info === lang)[n]?.body ?? "";
-        if (!body) fail(`${id}: ${f.page} has no ${lang ? `\`${lang}\`` : "bare"} fence ${n + 1} under ${f.section}`);
+        // The one fence of the section, of its kind, that writes the line `has`.
+        const { lang, has } = show.code;
+        if (!has) fail(`${id}: show.code names no line (has) to find its fence by`);
+        const hit = (where?.fences ?? []).filter(
+          (b) => b.info === lang && b.body.split("\n").some((l) => l.trim() === has),
+        );
+        if (hit.length !== 1)
+          fail(
+            `${id}: ${f.page} has ${hit.length} ${lang ? `\`${lang}\`` : "bare"} fences under ${f.section} writing \`${has}\`, not one`,
+          );
+        body = hit.length === 1 ? hit[0].body : "";
         if (!show.wrap) source = body;
         else if (show.wrap.split("{code}").length !== 2) fail(`${id}: the wrapper must write {code} once`);
         else source = show.wrap.split("{code}").join(body);
@@ -1041,10 +1178,39 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       for (const t of show.texts ?? [])
         if (!svg.includes(`>${html(t)}</text>`)) fail(`${id}: the drawing has no text "${t}"`);
       const { groups, all } = leavesOf(svg, id);
+      const layer = (name) => groups.find((g) => g.id === name)?.leaves ?? [];
+      // A remodel: the walls `describe()` says come down and go up are drawn as many times in their
+      // pens (a dashed outline; a fill in the wall pen with no hatch), and the standing ones hatched.
+      if (show.walls) {
+        const walls = layer("A-WALL");
+        const drawn = {
+          demolish: walls.filter((l) => l.includes(" stroke-dasharray=")).length,
+          new: walls.filter((l) => / fill="#[0-9a-fA-F]{6}"/.test(l) && !l.includes(" stroke=")).length,
+          existing: walls.filter((l) => l.includes(' fill="url(#')).length,
+        };
+        const said = describe(source).wall_status?.counts ?? {};
+        for (const [status, n] of Object.entries(show.walls))
+          if (drawn[status] !== n || said[status] !== n)
+            fail(
+              `${id}: ${n} ${status} wall${n === 1 ? "" : "s"} expected; describe() lists ${said[status] ?? 0} and the drawing draws ${drawn[status] ?? 0}`,
+            );
+      }
+      // Where one layer's shapes stand against another's, as the alt or caption says.
+      for (const [a, rel, b] of show.relations ?? []) {
+        const [pa, pb] = [boxOf(layer(a)), boxOf(layer(b))];
+        const ok =
+          pa && pb
+            ? rel === "below"
+              ? pa[1] >= pb[3] - 1
+              : rel === "inside"
+                ? pa[0] > pb[0] && pa[1] > pb[1] && pa[2] < pb[2] && pa[3] < pb[3]
+                : false
+            : false;
+        if (!ok) fail(`${id}: the drawing's ${a} is not ${rel} its ${b}`);
+      }
       const mark = show.mark;
-      if (!mark) add(svg, what);
-      else {
-        const picked = [];
+      let picked = [];
+      if (mark) {
         for (const line of mark.lines ?? []) {
           // The one line of the source that is `line` (a comment quoting it does not count).
           let start = -1;
@@ -1066,16 +1232,70 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
           picked.push(...hit);
         }
         if (mark.layer) {
-          const hit = groups.find((g) => g.id === mark.layer)?.leaves ?? [];
-          if (hit.length === 0) fail(`${id}: the drawing has no shape in a layer ${mark.layer}`);
-          picked.push(...hit);
+          if (layer(mark.layer).length === 0) fail(`${id}: the drawing has no shape in a layer ${mark.layer}`);
+          picked.push(...layer(mark.layer));
         }
+        picked = [...new Set(picked)];
         if (picked.length > 0 && !picked.some((l) => paints(l, mark.outline)))
           fail(`${id}: the mark puts no ink on anything it picks`);
-        add(faded(svg, [...new Set(picked)], mark.outline), what);
+        // As many elements as the alt or caption counts: one source statement each.
+        if (mark.count !== undefined) {
+          const spans = new Set(picked.map((l) => / data-span="([^"]*)"/.exec(l)?.[1]).filter(Boolean));
+          if (spans.size !== mark.count) fail(`${id}: the mark picks ${spans.size} elements, not ${mark.count}`);
+        }
+      }
+      let picture = mark ? faded(svg, picked, mark.outline) : svg;
+      // Closer in: the box of what one element draws (`around`: its id), or of the marked shapes inside
+      // one room (`within`), read from their own shapes.
+      const crop = show.crop;
+      if (crop?.around) {
+        let inside =
+          crop.around === "marked" ? picked : all.filter((l) => l.includes(` data-arch-id="${crop.around}"`));
+        inside = inside.filter((l) => !l.startsWith("<text"));
+        if (crop.within) {
+          const room = boxOf(
+            all.filter(
+              (l) => l.includes(` data-arch-id="${crop.within}" data-arch-kind="room"`) && l.startsWith("<polygon"),
+            ),
+          );
+          inside = room
+            ? inside.filter((l) => {
+                const b = boxOf([l]);
+                return b && b[0] >= room[0] && b[1] >= room[1] && b[2] <= room[2] && b[3] <= room[3];
+              })
+            : [];
+          if (!room) fail(`${id}: the drawing has no room ${crop.within}`);
+        }
+        const held = new Set(inside.map((l) => / data-arch-id="([^"]*)"/.exec(l)?.[1])).size;
+        if (crop.count !== undefined && held !== crop.count)
+          fail(`${id}: the picture holds ${held} marked elements, not ${crop.count}`);
+        const box = boxOf(inside);
+        if (!box) fail(`${id}: nothing to frame the picture around (${crop.around})`);
+        else picture = cropTo(picture, box, crop.pad);
+      }
+      add(picture, what);
+      // A second picture of the same drawing: the one sheet group that draws the text `crop.text`,
+      // framed by its own box (its first rect), so the words can be read.
+      if (crop?.text) {
+        const groupsWith = [];
+        for (let at = svg.indexOf("<g>"); at >= 0; at = svg.indexOf("<g>", at + 1)) {
+          const g = svg.slice(at, svg.indexOf("</g>", at));
+          if (g.includes(`>${html(crop.text)}</text>`)) groupsWith.push(g);
+        }
+        const frame = groupsWith.length === 1 ? boxOf([/<rect\b[^>]*\/>/.exec(groupsWith[0])?.[0] ?? ""]) : null;
+        // The text's own anchor point stands inside the box, so the crop shows it.
+        const text =
+          groupsWith.length === 1 ? new RegExp(`<text\\b[^>]*>${html(crop.text)}</text>`).exec(groupsWith[0])?.[0] : "";
+        const [tx, ty] = ["x", "y"].map((k) => Number(new RegExp(` ${k}="([^"]*)"`).exec(text ?? "")?.[1]));
+        if (!frame) fail(`${id}: the sheet has no one box drawing "${crop.text}"`);
+        else if (!(tx > frame[0] && tx < frame[2] && ty > frame[1] && ty < frame[3]))
+          fail(`${id}: "${crop.text}" is not inside the box drawn around it`);
+        else add(cropTo(svg, frame, crop.pad), what);
       }
     } else if (show.legend) {
-      // One plan, each kind of part in its own colour on top of the faded rest, and a key below it.
+      // One plan, each kind of part in its own colour on top of the faded rest, with a key under it
+      // that says each colour's kind and what it looks like. Strokes keep their own width; fills are
+      // light; rooms are their floor's tint only, so no outline runs across a doorway.
       const svg = drawing(read(show.example), show.example);
       const { groups, all } = leavesOf(svg, id);
       const copies = [];
@@ -1088,35 +1308,52 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         if (hit.length === 0)
           fail(`${id}: ${show.example}'s drawing has no ${k.kind ?? `shape in a layer ${k.layer}`}`);
         else if (!hit.some((l) => paints(l))) fail(`${id}: the mark for ${k.word} puts no ink on anything it picks`);
+        // The key's swatch draws what the picture draws for it: a tint only, a tinted box with an
+        // outline, or a line.
+        const shapes = hit.filter((l) => !l.startsWith("<text"));
+        const stroked = shapes.some((l) => / stroke="(?!none")/.test(l));
+        const filled = shapes.some((l) => / fill="(?!none")/.test(l));
+        const drawnAs = filled && stroked ? "box" : filled ? "fill" : stroked ? "line" : "nothing";
+        if (k.swatch !== drawnAs && !(k.swatch === "line" && stroked))
+          fail(`${id}: ${k.word} is drawn as ${drawnAs}; its swatch says ${k.swatch}`);
         const color = token(css, k.color);
+        const ink = token(css, k.ink ?? k.color);
+        const sel = `#${EMPHASIS} .key-${i}`;
         copies.push(`<g class="key-${i}">${hit.join("")}</g>`);
-        rules += emphasisCss(color, token(css, k.ink ?? k.color)).replaceAll(
-          `#${EMPHASIS} `,
-          `#${EMPHASIS} .key-${i} `,
-        );
-        fig.legend.push({ word: k.word, color });
+        rules +=
+          `${sel} [stroke]:not([stroke="none"]){stroke:${color};stroke-width:${LEGEND_STROKE}}` +
+          `${sel} [fill]:not([fill="none"]):not(text){fill:${color};fill-opacity:${LEGEND_FILL}}` +
+          `${sel} text{fill:${ink}}`;
+        fig.legend.push({ word: k.word, shape: k.shape, color, swatch: k.swatch, opacity: LEGEND_FILL });
       }
       add(emphasise(svg, copies, rules), show.example);
     } else fail(`${id}: unknown picture ${JSON.stringify(show)}`);
 
-    // A figure that names its section stands in it: its line is under that heading, before the next.
+    // A figure that names its section stands in it: its line is under that heading, before the next
+    // one (the page's last line ends the last section); `end` puts it last in the section, before
+    // whatever heading follows, as the page writes it, so the table never types the next heading.
     if (f.section) {
       const where = sectionOf(page, f.section);
       const first = (f.at ?? "").split("\n")[0];
+      const stop = where && where.end === where.lines.length - 1 ? where.end + 1 : where?.end;
       const inside = where
-        ? where.lines.filter((l, i) => i > where.start && i <= where.end && !where.inFence[i] && l.startsWith(first))
+        ? where.lines.filter((l, i) => i > where.start && i < stop && !where.inFence[i] && l.startsWith(first))
         : [];
       if (!where) fail(`${id}: ${f.page} has no one heading \`${f.section}\``);
-      else if (!first || inside.length !== 1) fail(`${id}: \`${first}\` is not one line of ${f.section}`);
+      else if (f.end) {
+        if (where.end === where.lines.length - 1)
+          fail(`${id}: ${f.section} is the last section; it has no end to stand at`);
+        else fig.at = where.lines[where.end];
+      } else if (!first || inside.length !== 1) fail(`${id}: \`${first}\` is not one line of ${f.section}`);
     }
 
     fig.pictures = pictures;
     if (pictures.length === 0) fail(`${id}: no picture`);
     for (const [i, p] of pictures.entries()) if (!p.alt) fail(`${id}: picture ${i + 1} has no alt text`);
-    if (!f.component && !f.at) fail(`${id}: no place on its page (at)`);
+    if (!f.component && !fig.at) fail(`${id}: no place on its page (at)`);
     fig.html = figureHtml(fig);
     figures.push(fig);
   }
-  if (failures.length > 0) throw new Error(`page-pictures: ${failures.join("; ")}`);
+  if (failures.length > 0) throw new Error(`page-pictures: ${failures.join("; ")}. ${WHERE_TO_FIX}`);
   return { files, figures };
 }

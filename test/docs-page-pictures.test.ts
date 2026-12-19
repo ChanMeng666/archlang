@@ -55,7 +55,8 @@ interface Figure {
   component?: boolean;
   first?: boolean;
   pictures: Picture[];
-  legend?: Array<{ word: string; color: string }>;
+  fit?: number;
+  legend?: Array<{ word: string; shape?: string; color: string; swatch?: string }>;
   caption?: string;
   messages?: string[];
   checks?: Array<{ pass: boolean; gate: boolean; detail: string }>;
@@ -66,10 +67,11 @@ type Core = Record<string, unknown>;
 type Features = { files: Record<string, string>; cards: Array<{ key: string; pictures: Picture[]; message?: string }> };
 
 const { featuresPage } = featuresModule as unknown as { featuresPage: (repo: string, core: Core) => Features };
-const { PAGE_PICTURES, PICTURE_ROUTE, fenceAfter, insertFigures, pagePictures, sectionOf } =
+const { PAGE_PICTURES, PICTURE_ROUTE, WHERE_TO_FIX, fenceAfter, insertFigures, pagePictures, sectionOf } =
   pagePicturesModule as unknown as {
     PAGE_PICTURES: Entry[];
     PICTURE_ROUTE: string;
+    WHERE_TO_FIX: string;
     fenceAfter: (page: string, after: string, lang: string) => string | null;
     insertFigures: (md: string, figures: Array<{ id: string; at: string; html: string }>, where: string) => string;
     sectionOf: (
@@ -405,9 +407,9 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
 });
 
 /**
- * The language reference (card RM9.246): an overview in the first screen, and a picture in each
- * section that describes something drawn and had none, drawn from that section's own code where it
- * has some.
+ * The language reference (card RM9.246): an overview in the first screen, and a picture in the
+ * sections that describe something drawn and had none (but Route and Per-element styles), drawn from
+ * that section's own code where it has some.
  */
 suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => {
   const PAGE = "docs/language-reference.md";
@@ -430,13 +432,40 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     expect(lines.slice(0, at).filter((l) => l.trim()).length).toBeLessThanOrEqual(5);
     expect(f.html).not.toContain('loading="lazy"');
     expect(f.legend!.map((k) => k.word)).toEqual(["Rooms", "Furniture", "Walls", "Doors", "Windows", "Measurements"]);
-    // Each colour once, and each drawn in the picture in that colour.
+    // Each colour once, and each drawn in the picture in that colour: as a fill for every key, as a
+    // line too where the key's swatch has one.
     expect(new Set(f.legend!.map((k) => k.color)).size).toBe(6);
     const svg = OUT.files["language-reference/overview.svg"]!;
-    for (const k of f.legend!) expect(svg, k.word).toContain(`stroke:${k.color}`);
-    for (const s of [...f.legend!.map((k) => k.word), f.pictures[0]!.alt, f.caption ?? ""])
+    for (const [i, k] of f.legend!.entries()) {
+      expect(svg, k.word).toContain(`.key-${i} [fill]:not([fill="none"]):not(text){fill:${k.color};`);
+      if (k.swatch !== "fill")
+        expect(svg, k.word).toContain(`.key-${i} [stroke]:not([stroke="none"]){stroke:${k.color};`);
+    }
+    // Rooms are a tint only: no shape of theirs has a line of its own, so none runs across a doorway.
+    expect(f.legend![0]!.swatch).toBe("fill");
+    const rooms = svg.slice(svg.indexOf('<g class="key-0">'), svg.indexOf('<g class="key-1">'));
+    expect(rooms).toContain('data-arch-kind="room"');
+    expect(rooms.split("<text")[0]).not.toMatch(/ stroke="(?!none")/);
+    // The key says what each colour looks like, not only its name, in plain words.
+    for (const k of f.legend!) expect(k.shape, k.word).toBeTruthy();
+    expect(f.html).toContain("Doors: the arcs");
+    for (const s of [...f.legend!.map((k) => `${k.word}: ${k.shape}`), f.pictures[0]!.alt, f.caption ?? ""])
       expect(JARGON.exec(s)?.[0], s).toBeUndefined();
     expect(f.html).toContain('class="page-pictures__legend"');
+    // Small enough for the picture and its key to sit in the first screen.
+    const p = f.pictures[0]!;
+    expect(f.fit).toBe(300);
+    expect(f.html).toContain(`style="max-width:${Math.floor((300 * p.width) / p.height)}px"`);
+  });
+
+  it("shows no picture taller than 480 pixels at the page's 688-pixel text width", () => {
+    for (const f of figures)
+      for (const p of f.pictures) {
+        const img = f.html.slice(f.html.indexOf(`src="${p.src}"`));
+        const cap = /^[^>]*style="max-width:(\d+)px"/.exec(img);
+        const shown = Math.min(688, cap ? Number(cap[1]) : 688);
+        expect((shown * p.height) / p.width, p.src).toBeLessThanOrEqual(f.fit ?? 480);
+      }
   });
 
   it("puts every other picture in the section it shows, lazily, and draws a section's own code from its fence", () => {
@@ -444,14 +473,28 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
       const heading = e.section as string;
       const where = sectionOf(page, heading);
       expect(where, `${e.key}: ${heading}`).not.toBeNull();
-      const at = where!.lines.findIndex((l, i) => i > where!.start && i <= where!.end && l.startsWith(e.at!));
-      expect(at, `${e.key}: ${e.at}`).toBeGreaterThan(where!.start);
-      const code = e.show.code as { lang: string; n?: number } | undefined;
+      const fig = figures.find((f) => f.key === e.key)!;
+      if (e.end) {
+        // Last in its section: before the heading that follows, as the page writes it.
+        expect(e.at, e.key).toBeUndefined();
+        expect(fig.at, e.key).toBe(where!.lines[where!.end]);
+        expect(where!.lines[where!.end], e.key).toMatch(/^#{2,3} /);
+      } else {
+        expect(fig.at).toBe(e.at);
+        const at = where!.lines.findIndex((l, i) => i > where!.start && i < where!.end && l.startsWith(e.at!));
+        expect(at, `${e.key}: ${e.at} is a line inside the section, not the heading after it`).toBeGreaterThan(
+          where!.start,
+        );
+      }
+      const code = e.show.code as { lang: string; has: string } | undefined;
       if (!code) continue;
-      // What was drawn is the fence as written, inside the table's own wrapper and nothing else.
-      const body = where!.fences.filter((b) => b.info === code.lang)[code.n ?? 0]!.body;
+      // What was drawn is the one fence that writes the table's line, inside the table's own wrapper.
+      const hit = where!.fences.filter(
+        (b) => b.info === code.lang && b.body.split("\n").some((l) => l.trim() === code.has),
+      );
+      expect(hit.length, e.key).toBe(1);
       const wrap = (e.show.wrap as string | undefined) ?? "{code}";
-      let source = wrap.split("{code}").join(body);
+      let source = wrap.split("{code}").join(hit[0]!.body);
       for (const [was, now] of (e.show.change as Array<[string, string]> | undefined) ?? [])
         source = source.split(was).join(now);
       const { diagnostics } = compile(source, { noCache: true });
@@ -476,19 +519,40 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     expect(walls).toMatch(/<path d="[^"]*" fill="#[0-9a-f]{6}" fill-rule/);
     // The sheet: auto-fit's scale, which the caption names, is the one describe() reports.
     const paper = entries.find((e) => e.key === "paper")!;
-    const body = sectionOf(page, paper.section as string)!.fences.filter((b) => b.info === "arch static")[1]!.body;
+    const has = (paper.show.code as { has: string }).has;
+    const body = sectionOf(page, paper.section as string)!.fences.find((b) =>
+      b.body.split("\n").some((l) => l.trim() === has),
+    )!.body;
     const [was, now] = (paper.show.change as Array<[string, string]>)[0]!;
     const sheet = describe(body.split(was).join(now)).sheet as { scale_denominator?: number; scale_auto?: boolean };
     expect([sheet.scale_denominator, sheet.scale_auto]).toEqual([50, true]);
     expect(figures.find((f) => f.id === "language-reference/paper")!.caption).toContain("1:50");
+    // Its second picture is the scale box alone: the box's rect and the scale in it, framed close.
+    const box = OUT.files["language-reference/paper.2.svg"]!;
+    expect(box).toContain(">1:50</text>");
+    const [, , w, h] = /viewBox="([^"]*)"/.exec(box)![1]!.split(" ").map(Number);
+    expect(w! * h!).toBeLessThan(2000 * 400);
+    expect(box.slice(0, box.indexOf(">"))).not.toMatch(/ (width|height)=/);
+    // The column picture is one gallery: its four columns at least 12 px wide on a 342-px phone column.
+    const column = OUT.files["language-reference/column.svg"]!;
+    const cw = Number(/viewBox="[^ ]* [^ ]* ([^ ]*) /.exec(column)![1]);
+    expect((600 * 342) / cw).toBeGreaterThanOrEqual(12);
   });
 
   it("fails the build when a picture's line, its marked element or its wrapper is gone", { timeout: 120_000 }, () => {
     const one = (key: string) => entries.filter((e) => e.key === key);
     const entry = one("section-mark")[0]!;
-    // The line it goes before, missing from its section (here: named wrongly).
+    // The line it goes before, missing from its section (here: named wrongly); the failure says
+    // where to fix it.
     expect(() => pagePictures(repo, core, FEATURES, [{ ...entry, at: "- **The names** are" }])).toThrow(
       /language-reference\/section-mark: `- \*\*The names\*\* are` is not one line of ### Section mark/,
+    );
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...entry, at: "- **The names** are" }])).toThrow(WHERE_TO_FIX);
+    expect(WHERE_TO_FIX).toContain("docs-site/page-pictures.mjs");
+    // The heading after the section is not a line of it: a figure last in a section says `end`.
+    const column = one("column")[0]!;
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...column, at: "### Vertical circulation" }])).toThrow(
+      /column: `### Vertical circulation` is not one line of ### Column/,
     );
     // The element it marks, no longer labelled in the drawing.
     const unlabelled = {
@@ -511,6 +575,16 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     expect(() =>
       pagePictures(repo, core, FEATURES, [{ ...entry, show: { ...entry.show, wrap: 'plan "x" {\n}\n' } }]),
     ).toThrow(/the wrapper must write \{code\} once/);
+    // A fence picked by a line no fence of the section writes.
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...entry, show: { ...entry.show, code: { lang: "arch static", has: "section B (0,0)->(1,1) look east" } } },
+      ]),
+    ).toThrow(/has 0 `arch static` fences under ### Section mark.*writing `section B/);
+    // A count the alt says that the mark does not pick.
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [{ ...entry, show: { ...entry.show, mark: { kind: "section", count: 3 } } }]),
+    ).toThrow(/section-mark: the mark picks 2 elements, not 3/);
     // A marked line the section's code does not write, and a key whose kind the plan does not draw.
     const curve = one("curve")[0]!;
     expect(() =>
@@ -524,6 +598,47 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     );
     expect(() => pagePictures(repo, core, FEATURES, [{ ...overview, show: { ...overview.show, legend } }])).toThrow(
       /has no column/,
+    );
+    // A swatch that is not how the part is drawn: rooms are a tint, not a line.
+    const lined = (overview.show.legend as Array<Record<string, string>>).map((k) =>
+      k.word === "Rooms" ? { ...k, swatch: "line" } : k,
+    );
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [{ ...overview, show: { ...overview.show, legend: lined } }]),
+    ).toThrow(/Rooms is drawn as fill; its swatch says line/);
+    // The earth on the other side, the house outside its lot, walls of another status.
+    const retaining = one("retaining")[0]!;
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...retaining, show: { ...retaining.show, relations: [["A-WALL", "below", "L-PLNT"]] } },
+      ]),
+    ).toThrow(/retaining: the drawing's A-WALL is not below its L-PLNT/);
+    const lot = one("lot")[0]!;
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...lot, show: { ...lot.show, relations: [["C-PROP", "inside", "A-WALL"]] } },
+      ]),
+    ).toThrow(/lot: the drawing's C-PROP is not inside its A-WALL/);
+    const remodel = one("remodel")[0]!;
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...remodel, show: { ...remodel.show, walls: { existing: 1, demolish: 1, new: 2 } } },
+      ]),
+    ).toThrow(/remodel: 2 new walls expected; describe\(\) lists 1 and the drawing draws 1/);
+    // A gallery with another number of columns than the alt says, and a scale box that is not drawn.
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...column, show: { ...column.show, crop: { ...(column.show.crop as object), count: 5 } } },
+      ]),
+    ).toThrow(/column: the picture holds 4 marked elements, not 5/);
+    const paper = one("paper")[0]!;
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [{ ...paper, show: { ...paper.show, crop: { text: "1:100", pad: 40 } } }]),
+    ).toThrow(/paper: the sheet has no one box drawing "1:100"/);
+    // A figure last in a section that is the last on the page has no heading to stand before.
+    const opening = one("opening")[0]!;
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...opening, section: "### Community packages" }])).toThrow(
+      /opening: ### Community packages is the last section; it has no end to stand at/,
     );
   });
 });
