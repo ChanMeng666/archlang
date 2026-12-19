@@ -2890,8 +2890,10 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay, and `describe()` and `lint()` read the
-same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
+compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
+[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
+same with or without them, unless it is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
@@ -2968,7 +2970,9 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
   its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
 - Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
   are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
-  without `edges` draws as before. `describe()` and `lint()` read the same with or without them.
+  without `edges` draws as before. `describe()` reads the same with or without them; `lint()` reads the
+  faces where it compares an opening's written `head` with the roof over it
+  ([`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)).
 - Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
   refuses, rather than approximates: a word count that differs from the point count, no `eave`, a
   reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave

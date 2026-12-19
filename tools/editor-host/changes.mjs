@@ -19,14 +19,14 @@ export const IMPACT_RULES = "default";
  * not measure. The package exports `LintSkipReason` as a type only, so this host cannot read the
  * list of reasons; every skip not named here, a reason added later among them, counts as a check
  * cut short (`check-truncated`): the budgets (`enclosure-budget`, `stair-budget`,
- * `annotation-budget`, `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`),
- * the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a floor that could
- * not be measured (`unmeasured-floor`), and the skips filed for one element the rule does not
- * measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
- * `curved-landing-wall`, `wide-wc-pan`): the coverage folds those per storey, so a window that
- * moves onto a curved wall beside another leaves it the same, and the finding over it would read
- * as fixed. Fail closed: a reason wrongly left out of this list refuses an edit, never lets one
- * through.
+ * `annotation-budget`, `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`,
+ * `slope-budget`), the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a
+ * floor that could not be measured (`unmeasured-floor`), and the skips filed for one element the
+ * rule does not measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
+ * `curved-landing-wall`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`, `curved-opening-host`):
+ * the coverage folds those per storey, so a window that moves onto a curved wall beside another
+ * leaves it the same, and the finding over it would read as fixed. Fail closed: a reason wrongly
+ * left out of this list refuses an edit, never lets one through.
  */
 export const PLAN_SKIPS = Object.freeze([
   "no-uses",
