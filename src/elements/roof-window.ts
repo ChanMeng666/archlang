@@ -41,7 +41,7 @@ import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
-import { ROOF_LAYER } from "./roof.js";
+import { ROOF_LAYER, isClause } from "./roof.js";
 import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
@@ -161,16 +161,14 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       `has a \`width\` of ${fmtMessage(width)} and a \`length\` of ${fmtMessage(length)} mm: both must be greater than 0 to give it a footprint`,
     );
   const contains = (r: RRoof) => facesOf(r).some((s) => pointInPolygon(at.x, at.y, s.ring));
+  // A `status demolish` roof is coming out: it hosts only a window that comes out too.
+  const leaving = n.status === "demolish";
+  const COMING_OUT = "which is marked `status demolish`: only a `status demolish` window sits in a roof coming out";
   let host: RRoof | undefined;
   if (n.roof !== undefined) {
     host = roofs.find((r) => r.id === n.roof);
     if (!host) return fail(HOST, `names roof "${n.roof}", which is not a roof of this storey`, n.roofSpan);
-    if (host.status === "demolish")
-      return fail(
-        HOST,
-        `names roof "${n.roof}", which is marked \`status demolish\`: a roof coming out hosts no window`,
-        n.roofSpan,
-      );
+    if (host.status === "demolish" && !leaving) return fail(HOST, `names roof "${n.roof}", ${COMING_OUT}`, n.roofSpan);
     if (facesOf(host).length === 0)
       return fail(
         HOST,
@@ -178,8 +176,11 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         n.roofSpan,
       );
   } else {
-    // A `status demolish` roof is coming out: the window sits in the roof that stays.
-    const under = roofs.filter((r) => r.status !== "demolish" && contains(r));
+    // A window that comes out belongs to the roof that comes out with it, where one lies over `at`;
+    // every other window, and one taken out of a roof that stays, to the roof that stays.
+    const over = roofs.filter(contains);
+    const out = over.filter((r) => r.status === "demolish");
+    const under = leaving && out.length > 0 ? out : over.filter((r) => r.status !== "demolish");
     if (under.length > 1)
       return fail(
         HOST,
@@ -192,7 +193,9 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         HOST,
         bare
           ? `stands under roof "${bare.id}", which declares no planes: a roof window sits in a \`ridge\`, \`rise\` or \`edges\` plane`
-          : "stands under no roof of this storey with declared planes",
+          : out[0]
+            ? `stands under roof "${out[0].id}", ${COMING_OUT}`
+            : "stands under no roof of this storey with declared planes",
       );
     }
   }
@@ -272,18 +275,13 @@ export const roofWindow: ElementDef = {
     const length = ctx.parseExpr();
     const node: RoofWindowNode = { kind: "roof_window", id, at, width, length, line: kw.line };
     // On the window's own line only, and never before `=` or `(`: a `roof` on the next line is a statement.
-    if (
-      ctx.peek().line === ctx.peek(-1).line &&
-      ctx.isKeyword("roof") &&
-      ctx.peek(1).type !== "equals" &&
-      ctx.peek(1).type !== "lparen"
-    ) {
+    if (isClause(ctx, "roof")) {
       const start = ctx.next().start;
       node.roof = ctx.eatIdent().value;
       node.roofSpan = ctx.spanFrom(start);
     }
     // `status existing|demolish|new`, the last clause, on the window's line.
-    if (ctx.peek().line === ctx.peek(-1).line && ctx.isKeyword("status")) node.status = parseWallStatus(ctx);
+    if (isClause(ctx, "status")) node.status = parseWallStatus(ctx);
     return node;
   },
 

@@ -892,7 +892,7 @@ export interface RoofNode extends NodeBase {
   /**
    * `status existing|demolish|new`, the statement's last clause: what becomes of the
    * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. Data: it draws
-   * nothing; a `demolish` roof hosts no `roof_window`.
+   * nothing; a `demolish` roof hosts only a `demolish` `roof_window`.
    */
   status?: WallStatus;
 }

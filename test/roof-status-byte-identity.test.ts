@@ -6,7 +6,8 @@
  * The digests are {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()` and
  * `lint()`, plus `compile().diagnostics`), measured against `src/` at `92b416c47` (`main`, which this
  * branch is based on) with that tree extracted by `git archive` and this suite's own digest body
- * (`test/helpers/byte-identity-digest.ts`) run against it: all 57 digests identical with the branch.
+ * (`test/helpers/byte-identity-digest.ts`) run against it: all 57 digests identical with the branch. The 58th,
+ * `measured-living-room`, was measured the same way at `c53a24b53`.
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -79,6 +80,10 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
+  [
+    "test/fixtures/roof-planes/measured-living-room.arch",
+    "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b", // measured at c53a24b53
+  ],
 ];
 
 suite("roof and roof window `status` — the byte-identity law", () => {

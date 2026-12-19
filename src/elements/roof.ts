@@ -551,7 +551,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
 /** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
  *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
  *  would be the clause (AF4, `expected`). */
-function isClause(ctx: ParseCtx, word: string): boolean {
+export function isClause(ctx: ParseCtx, word: string): boolean {
   if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
   const after = ctx.peek(1).type;
   return after !== "equals" && after !== "lparen";

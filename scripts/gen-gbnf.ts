@@ -726,10 +726,11 @@ function rules(): [string, string][] {
     /*
      * `edges` (card RM9.140) follows only the `polygon` ring, never `overhang`, and excludes
      * `ridge`/`rise`: a split tail for the same reason as the split spelling above.
+     * `status` (card RM9.306) is the last clause of either spelling.
      */
     [
       "roof-stmt",
-      `"roof" rws ( roof-overhang ( rws roof-slope )? | roof-polygon ( rws ( roof-edges | roof-slope ) )? )`,
+      `"roof" rws ( roof-overhang ( rws roof-slope )? | roof-polygon ( rws ( roof-edges | roof-slope ) )? ) ( rws wall-status )?`,
     ],
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],

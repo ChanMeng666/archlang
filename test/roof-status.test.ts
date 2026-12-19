@@ -1,9 +1,9 @@
 /**
  * `status existing|demolish|new` on `roof` and `roof_window`: what becomes of a roof
- * and a roof window in a remodel, the vocabulary of a walls status. The clause is the statements
+ * and a roof window in a remodel, the vocabulary of a wall's status. The clause is the statement's
  * last, on its line; it is data (the IR, `describe().roof_windows[]`, `fmt`) and draws nothing. A
- * `status demolish` roof hosts no roof window: found by default, the window sits in the roof that
- * stays; named, it is `E_ROOF_WINDOW_HOST`. The byte-identity law is `roof-status-byte-identity.test.ts`.
+ * `status demolish` roof hosts only a `status demolish` roof window: any other window, found by
+ * default, sits in the roof that stays; naming the demolished roof, it is `E_ROOF_WINDOW_HOST`. The byte-identity law is `roof-status-byte-identity.test.ts`.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -57,8 +57,22 @@ suite("roof `status`", () => {
     expect(format(out)).toBe(out);
   });
 
+  it.each([
+    "roof overhang 300 wall w ridge x pitch 30 status new",
+    "roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave verge eave verge pitch 30 status demolish",
+    `${OLD.trim()}\n  roof_window id=rw at (2000,1500) width 680 length 980 roof roof_1 status existing`,
+  ])("fmt keeps the clause last: %s", (body) => {
+    const src = plan(`${BOX}  ${body}`);
+    expect(errors(src)).toEqual([]);
+    expect(format(src)).toBe(src);
+  });
+
   it("refuses another word", () => {
-    expect(compile(plan(`${BOX}${OLD} status old`)).diagnostics.some((d) => d.code === "E_PARSE")).toBe(true);
+    const src = plan(`${BOX}${OLD} status old`);
+    const e = errors(src);
+    expect(e.map((d) => d.code)).toEqual(["E_PARSE"]);
+    expect(e[0]!.message).toContain("after `status`");
+    expect(src.slice(e[0]!.span!.start, e[0]!.span!.end)).toBe("old");
   });
 });
 
@@ -92,5 +106,30 @@ suite("roof window `status`, and the host of a remodel", () => {
     const e = errors(src);
     expect(e.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_HOST"]);
     expect(e[0]!.message).toContain("status demolish");
+  });
+
+  const NEW = "  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 status new";
+  const WIN = "  roof_window id=rw at (2000,1500) width 680 length 1180";
+
+  it("a demolished window sits in the demolished roof, by its point and by name", () => {
+    const alone = windows(plan(`${BOX}${OLD}\n${WIN}`))[0]!;
+    for (const name of ["", " roof roof_1"]) {
+      const src = plan(`${BOX}${OLD} status demolish\n${NEW}\n${WIN}${name} status demolish`);
+      expect(errors(src)).toEqual([]);
+      const w = windows(src)[0]!;
+      expect([w.roof, w.sill, w.head]).toEqual(["roof_1", alone.sill, alone.head]);
+    }
+  });
+
+  it("a demolished window comes out of a roof that stays", () => {
+    const src = plan(`${BOX}${OLD} status existing\n${WIN} status demolish`);
+    expect(errors(src)).toEqual([]);
+    expect(windows(src)[0]!.roof).toBe("roof_1");
+  });
+
+  it("under a demolished roof alone, a window that stays is refused, and the message says why", () => {
+    const e = errors(plan(`${BOX}${OLD} status demolish\n${WIN}`));
+    expect(e.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_HOST"]);
+    expect(e[0]!.message).toContain('stands under roof "roof_1", which is marked `status demolish`');
   });
 });

@@ -3024,9 +3024,16 @@ outline and the planes, on the roof's line: what becomes of the roof in a
 remodel. It is data for the tools that read the plan, a roof framing tool among them (which
 members are there and which are to be made): the roof draws, measures and bounds exactly as it
 does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
-hosts no [roof window](#roof-window--a-window-in-the-roof-plane): a window found by its point sits
-in the roof that stays, and one that names a demolished roof is refused with
-[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host). Without the clause nothing changes.
+hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
+too. Found by its point, such a window sits in the roof that comes out, or in the roof that stays
+when none over it comes out; every other window sits in the roof that stays, and is refused with
+[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) when it names a roof that comes out.
+Without the clause nothing changes.
+
+The other readers of a roof do not read its status yet: the clear heights, the lint rules that
+compare a plan with its roof and the 3D preview take an old roof and its replacement as two
+roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
+`overlapping-ceilings`.
 
 ```arch
 plan "Roof in a remodel" {
@@ -3039,6 +3046,7 @@ plan "Roof in a remodel" {
   roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 26 status demolish
   roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 status new
   roof_window id=rw1 at (4200,1500) width 780 length 1180 status new
+  roof_window id=rw0 at (2000,1500) width 780 length 980 status demolish
 }
 ```
 
@@ -3073,7 +3081,8 @@ and the `--overlay headroom` lines are the same with it and without it. `describ
 it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
 door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
 (`z(at) ∓ length/2 · sin(pitch)`). A written `status` (a wall's vocabulary, the
-last clause) is listed as `status`; like a roof's, it draws nothing.
+last clause) is listed as `status`; like a roof's, it draws nothing. It also says which roof hosts
+the window where [one roof replaces another](#status-in-a-remodel).
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.
 
