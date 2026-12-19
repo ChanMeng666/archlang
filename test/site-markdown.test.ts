@@ -28,7 +28,12 @@ import {
   repair,
   THEMES,
 } from "../src/index.js";
+import * as coreModule from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
+// The same, for demos.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as demosModule from "../docs-site/demos.mjs";
 // Imported statically, not by a computed specifier like the two below, so that the local gate's
 // import graph runs this file when words.mjs changes; its export is typed where it is used.
 // @ts-expect-error plain .mjs module without declarations
@@ -182,6 +187,16 @@ const FEATURES = featuresPage(process.cwd(), {
   REL_DIRS,
 });
 
+/** The simulated demos sync-docs injects (docs-site/demos.mjs), the command line run in-process. */
+const { demosPage } = demosModule as unknown as {
+  demosPage: (
+    repo: string,
+    core: object,
+    run: (argv: string[], cwd: string) => Promise<{ status: number | null; stdout: string; stderr: string }>,
+  ) => Promise<{ demos: Record<string, { label: string }> }>;
+};
+const DEMOS = await demosPage(process.cwd(), coreModule, (argv, cwd) => runArch(argv, { cwd }));
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -194,6 +209,7 @@ const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO
     hero,
     words: WORDS,
     features: FEATURES,
+    demos: DEMOS,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -375,6 +391,20 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).not.toContain("<FeatureCards");
     expect(md).toContain("[Get a floor plan from your AI →](/start)");
     expect(md).toContain("](/extend)");
+  });
+
+  it("the /mcp, /vs-code and /agents copies carry their demo as text, labelled a demo, under the opening", () => {
+    for (const [src, key] of [
+      ["docs-site/mcp.md", "chat"],
+      ["docs-site/vs-code.md", "editor"],
+      ["docs-site/agents.md", "cli"],
+    ] as const) {
+      const md = render(src);
+      const at = md.indexOf(`**Demo: ${DEMOS.demos[key]!.label.toLowerCase()}.**`);
+      expect(at, src).toBeGreaterThan(0);
+      expect(md.indexOf("\n## "), src).toBeGreaterThan(at);
+      expect(md).not.toContain("<SimDemo");
+    }
   });
 
   it("the /words copy carries every word as a heading, then its picture and its sentence, in order", () => {

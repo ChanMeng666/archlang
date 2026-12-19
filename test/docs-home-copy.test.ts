@@ -255,6 +255,10 @@ describe("the copy keeps the guardrails", () => {
     "docs-site/features.md",
     "docs-site/features.mjs",
     `${THEME}/components/FeatureCards.vue`,
+    // The simulated demos (card RM9.244): their script, their component and the editor's page.
+    "docs-site/demos.mjs",
+    `${THEME}/components/SimDemo.vue`,
+    "docs-site/vs-code.md",
     // The film and chapter titles /start shows.
     "site-shared/films.json",
   ];

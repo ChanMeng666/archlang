@@ -150,7 +150,11 @@ export type FeatureCard = {
   sentence: string;
   link: { href: string; text: string };
   pictures: Array<{ src: string; alt: string; caption?: string }>;
+  /** A demo tile's demo (card RM9.244, `docs-site/demos.mjs`), which it plays in place of its pictures. */
+  demo?: string;
 };
+/** The simulated demos' script: each demo's key and the page it opens (`docs-site/demos.mjs`). */
+export { DEMOS } from "../demos.mjs";
 let featureCardsMemo: FeatureCard[] | undefined;
 /**
  * The /features tiles as sync-docs.mjs derives them for the page (`featuresPage()` on this checkout's

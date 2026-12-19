@@ -27,6 +27,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BANNER_MARKER,
+  DEMOS,
   FEATURE_PICTURES,
   FEATURES,
   featureCards,
@@ -315,6 +316,15 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
       await expect(tile.locator("h2")).toHaveText(c.title);
       await expect(tile.locator(".feature__text")).toHaveText(c.sentence);
       await expect(tile.locator(".feature__link a")).toHaveAttribute("href", c.link.href);
+      if (c.demo) {
+        // A demo tile (card RM9.244) plays its demo in place of its pictures; the picture, the
+        // drawing the demo ends on, is still served at its URL for the Markdown copy.
+        await expect(tile.locator(".sim .sim__tag"), c.key).toHaveText("Demo");
+        await expect(tile.locator(".feature__pics"), c.key).toHaveCount(0);
+        expect(c.pictures[0]!.src).toBe(`${FEATURE_PICTURES}/${c.key}.svg`);
+        for (const p of c.pictures) expect((await request.get(p.src)).ok(), p.src).toBe(true);
+        continue;
+      }
       const imgs = tile.locator("figure img");
       await expect(imgs, c.key).toHaveCount(c.pictures.length);
       await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${c.key}.svg`);
@@ -347,6 +357,32 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
     await hydrated(page);
     await expect(page.locator(".vp-doc a[href='/features']")).toHaveCount(1);
   });
+});
+
+/**
+ * The simulated demos (card RM9.244, `docs-site/demos.mjs`): each in the first screen of the page it
+ * opens, labelled a demo, with a real Replay button; with reduced motion the last frame shows at once
+ * and nothing is hidden. Navigates and reads only.
+ */
+test.describe("the simulated demos", { tag: "@prod" }, () => {
+  test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  for (const d of DEMOS) {
+    test(`${d.page} shows the ${d.key} demo in its first screen, its last frame at once`, async ({ page }) => {
+      const res = await page.goto(d.page);
+      expect(res?.status()).toBe(200);
+      await hydrated(page);
+      const sim = page.locator(".vp-doc .sim").first();
+      await expect(sim.locator(".sim__tag")).toHaveText("Demo");
+      const box = await sim.boundingBox();
+      expect(box?.y ?? Number.POSITIVE_INFINITY, `${d.page}: the demo's top edge`).toBeLessThan(800);
+      await expect(sim.locator(".sim__later")).toHaveCount(0);
+      if (d.key !== "image") await expect(sim.getByRole("button", { name: /^Replay/ })).toBeEnabled();
+      for (const img of await sim.locator("img").all()) {
+        await expect(img).toHaveAttribute("width", /^\d+$/);
+        await expect(img).toHaveAttribute("height", /^\d+$/);
+      }
+    });
+  }
 });
 
 test.describe("the example gallery", { tag: "@prod" }, () => {

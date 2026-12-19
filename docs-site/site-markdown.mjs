@@ -10,6 +10,7 @@
 // with a hole in it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { demoMarkdown } from "./demos.mjs";
 import { HOME_3D_PLAN, pageOrder, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
 import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
@@ -151,15 +152,28 @@ export function dropFolds(text, where = "page") {
  *   exampleCount: number,
  *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
  *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
- *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string } }> },
+ *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string }, demo?: string }> },
+ *   demos?: { demos: Record<string, object> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
  *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
  *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs), `features` the /features
- *   page's tiles (`featuresPage()` in features.mjs)
+ *   page's tiles (`featuresPage()` in features.mjs), `demos` the simulated demos (`demosPage()` in
+ *   demos.mjs)
  */
 export function siteMarkdown(src, deps) {
-  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero, words, features } =
-    deps;
+  const {
+    repo,
+    compile,
+    describe,
+    encodePlanHash,
+    levelSvgName,
+    playground,
+    exampleCount,
+    hero,
+    words,
+    features,
+    demos,
+  } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
@@ -303,6 +317,14 @@ export function siteMarkdown(src, deps) {
           .join("\n\n"),
       )
       .join("\n\n");
+  });
+
+  // A simulated demo (components/SimDemo.vue, card RM9.244): what it shows, in order, as plain text
+  // with its "Demo" label (`demoMarkdown()` in demos.mjs, from the demos sync-docs computed).
+  text = text.replace(/^<SimDemo which="([a-z]+)" \/>$/gm, (_, key) => {
+    const demo = demos?.demos?.[key];
+    if (!demo) throw new Error(`${src}: <SimDemo which="${key}"> needs the demos sync-docs computed (deps.demos)`);
+    return demoMarkdown(demo);
   });
 
   // The 3D preview (card X6): its lines (PreviewLine.vue), the home band (SameSource.vue) and the
