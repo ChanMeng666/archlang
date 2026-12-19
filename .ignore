@@ -30,6 +30,7 @@ docs/showcase.json
 src/error-catalog-fixes.ts
 src/error-catalog-fixes-intent.ts
 packages/mcp/capabilities.md
+packages/mcp-worker/http-contract.openapi.json
 .claude/hooks/generated-artifacts.json
 test/INDEX.md
 docs/agents/public-surface.md

@@ -86,6 +86,7 @@ public/llms-full.txt
 public/plan.schema.json
 public/intent.schema.json
 public/archlang.gbnf
+public/mcp-http.openapi.json
 public/reference.md
 public/showcase.md
 public/cli.md
