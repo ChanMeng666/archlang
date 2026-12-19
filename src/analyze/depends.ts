@@ -154,6 +154,9 @@ export interface StatementIndex {
   /** Whether an element of `kind` whose statement is not found may still be given a row: a
    *  kind the core reads itself, with no plugin def for it. */
   readable(kind: string): boolean;
+  /** Whether elements of `kind` come from a def the core cannot read (`pluginDefOf`): their
+   *  resolved shape is the plugin's, never read as the built-in's (AF27). */
+  plugin(kind: string): boolean;
 }
 
 const key = (span: Span, file: string | undefined): string => `${file ?? ""}\u0000${span.start}:${span.end}`;
@@ -195,6 +198,7 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
       return memo.get(s);
     },
     readable: (kind) => !pluginOf(kind) && hasStatementRow(kind),
+    plugin: (kind) => pluginOf(kind) !== undefined,
   };
 }
 
@@ -320,7 +324,8 @@ function roomSet(stmt: RWallsFromRooms, rooms: readonly RRoom[]): string[] {
 
 /** The `depends` fact of one storey. */
 export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  // A plugin's room is not read as a built-in room (AF27): `kind` is all the core knows of it.
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room" && !index.plugin(e.kind));
   const wallsById = new Map(ir.walls.map((w) => [w.id, w]));
   const statements = ir.elements.filter((e): e is RWallsFromRooms => e.kind === "walls");
   const ns = (e: { _instance?: string }) => (id: string) => (e._instance ? `${e._instance}.${id}` : id);
@@ -381,17 +386,22 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
         for (const id of r.ids) on.add(prefix(id));
       }
     }
+    // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
+    // neither its host nor its contacts are read off it as a built-in's would be.
+    const core = !index.plugin(e.kind);
     // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
-    if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
-    else if (e.kind === "furniture") hostWallId = (e as RFurniture)._againstWall;
-    else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
+    if (core) {
+      if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
+      else if (e.kind === "furniture") hostWallId = (e as RFurniture)._againstWall;
+      else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
+    }
     if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
     // it: it is reached through `hostWallId` and its own `derived_walls[]` row.
     for (const id of [...on]) if (wallsById.get(id)?._derived) on.delete(id);
     on.delete(e.id);
     const touches =
-      (e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture"
+      core && ((e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture")
         ? contacts.of(e as RWall | RFurniture, on)
         : [];
     elements.push({

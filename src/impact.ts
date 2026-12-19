@@ -71,11 +71,12 @@
  * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
  * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
  * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
- * entry comes from, the after side's for an id on both. Its own statement gives it no edge:
- * only the names its instance's `place … at (x, y)` reads do, so outside a `place` it is never
- * `held` and a change of it ends `edited` or `unexplained` with an empty chain. The list says
- * so, where silence would read as "follows nothing"; the summary gives it its own section,
- * `Unknown dependencies (n)`, after Held.
+ * entry comes from, the after side's for an id on both. Its own statement gives it no edge,
+ * and an element the after side lists is not given the before side's row (or contacts)
+ * either: only the names its instance's `place … at (x, y)` reads do, so outside a `place` it
+ * is never `held` and a change of it ends `edited` or `unexplained` with an empty chain. The
+ * list says so, where silence would read as "follows nothing"; the summary gives it its own
+ * section, `Unknown dependencies (n)`, after Held.
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`); only the
@@ -388,20 +389,49 @@ interface PlaceReads {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Drop what is not semantic: spans, source lines and every internal `_` field. */
-function stripped(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(stripped);
+/** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
+ *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
+const CORE_STAMPS: ReadonlySet<string> = new Set([
+  "_zone",
+  "_file",
+  "_instance",
+  "_component",
+  "_placement",
+  "_idAuthored",
+  "_unplaced",
+  "_errorValue",
+]);
+const isSpan = (v: unknown): boolean =>
+  v !== null &&
+  typeof v === "object" &&
+  Object.keys(v).length === 2 &&
+  typeof (v as { start?: unknown }).start === "number" &&
+  typeof (v as { end?: unknown }).end === "number";
+
+/**
+ * Drop what is not semantic: spans, source lines and every internal `_` field. A plugin's
+ * resolved element (`plugin`, AF27) is its author's shape, so only the core's own bookkeeping
+ * goes: a `span`/`…Span` key whose value is a span, and the {@link CORE_STAMPS}. Every other
+ * field is a value (a `clearSpan` of 400, a `_w`), and a `Map` or `Set` is kept by its entries.
+ */
+function stripped(v: unknown, plugin = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => stripped(x, plugin));
+  if (plugin && v instanceof Map)
+    return { "\u0000map": [...v].map(([k, x]) => [stripped(k, true), stripped(x, true)]) };
+  if (plugin && v instanceof Set) return { "\u0000set": [...v].map((x) => stripped(x, true)) };
   if (v !== null && typeof v === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      if (k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_")) continue;
-      out[k] = stripped(val);
+      const drop = plugin
+        ? ((k === "span" || k.endsWith("Span")) && isSpan(val)) || CORE_STAMPS.has(k)
+        : k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_");
+      if (!drop) out[k] = stripped(val, plugin);
     }
     return out;
   }
   return v;
 }
-const keyOf = (v: unknown): string => JSON.stringify(stripped(v)) ?? "";
+const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
 
 /** Names an expression reads (a `ref` without a dot, a called name), its own `fnlit`
  *  parameters excluded. Linear in the expression. */
@@ -594,8 +624,11 @@ function readSide(source: string, opts: ImpactOptions): Side {
     if (n.derived) side.derived.add(e.id);
     if (e._instance !== undefined) side.instance.set(e.id, e._instance);
     // An opening's host segment is `diffPlans`' business (re-hosted); its own place is `at`.
+    // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
+    const plugin = index?.plugin(e.kind) === true;
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
-    side.fp.set(e.id, keyOf(e.kind === "door" || e.kind === "window" || e.kind === "opening" ? rest : e));
+    const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
+    side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
     const p = e as { at?: { x: number; y: number }; size?: { w: number; h: number } };
@@ -943,6 +976,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
     if (key.startsWith("axis\u0000")) return `axis ${key.slice(5)}`;
     return nameOfId(key);
   };
+  const unknownAfter = new Set(B.unknown.map((u) => u.id));
   const placeOf = (path: string): PlaceReads | undefined => B.places.get(path) ?? A.places.get(path);
   /** A node's dependency edges in a fixed order: on, host, axes, params, joins. */
   const edges = (key: string): Array<{ via: ImpactStep["via"]; key: string }> => {
@@ -952,7 +986,9 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
       return out;
     }
     if (key.startsWith("axis\u0000")) return out;
-    const row = B.rows.get(key) ?? A.rows.get(key);
+    // The before side's row only for an element the after side does not list as unknown (AF27):
+    // an unknown element has no proven edge, so nothing it once read can hold it.
+    const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
     const drow = B.derivedRows.get(key) ?? A.derivedRows.get(key);
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
@@ -1076,7 +1112,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
   // it lay on (before) whose line moved (PS4.5).
   const contactSteps = (id: string): ImpactStep[] => {
     const out: ImpactStep[] = [];
-    for (const c of A.rows.get(id)?.contacts ?? []) {
+    for (const c of unknownAfter.has(id) ? [] : (A.rows.get(id)?.contacts ?? [])) {
       const ra = A.rooms.get(c.room);
       const rb = B.rooms.get(c.room);
       const la = ra && roomEdgeLine(ra, c.edge);

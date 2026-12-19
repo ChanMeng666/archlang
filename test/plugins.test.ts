@@ -804,4 +804,95 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     const round = BASE.replace(TREE, "column at (1000,1000) r 200");
     expect(codes(round, [roundColumn(false)])).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
   });
+
+  it("impact sees every field a plugin resolves: `clearSpan`, `_w`, a Map, a Set; a lock on it fails", () => {
+    const BASE_T1 = BASE.replace("tree (", "tree id=t1 (");
+    /** A tree that draws at a fixed radius and keeps the written one in `field`. */
+    const keeping = (field: (v: number) => object): ElementDef =>
+      registerElement({
+        ...named(true),
+        resolve(node: any, ctx: ResolveCtx) {
+          const v = ctx.snap(ctx.evaluate(node.r));
+          return {
+            kind: "tree",
+            id: ctx.id,
+            at: ctx.snapPt(ctx.evalPt(node.at)),
+            r: 300,
+            ...field(v),
+            span: node.span,
+          } as any;
+        },
+      });
+    for (const field of [
+      (v: number) => ({ clearSpan: v }),
+      (v: number) => ({ _w: v }),
+      (v: number) => ({ m: new Map([["r", v]]) }),
+      (v: number) => ({ s: new Set([v]) }),
+    ]) {
+      const plugins = [keeping(field)];
+      const moved = impact(BASE_T1, BASE_T1.replace("r 400", "r 600"), { plugins, lock: ["t1"] });
+      expect(moved.changed.map((c) => c.id)).toEqual(["t1"]);
+      expect(moved.lock?.violations.map((v) => [v.code, v.id])).toEqual([["E_LOCKED_ELEMENT_CHANGED", "t1"]]);
+      // Its span is the core's bookkeeping: moved by a line above it, the tree is unchanged.
+      const shifted = impact(BASE_T1, BASE_T1.replace("  tree", "  # a note\n  tree"), { plugins, lock: ["t1"] });
+      expect([shifted.changed, shifted.lock?.ok]).toEqual([[], true]);
+    }
+  });
+
+  it("the dependency facts never read a replaced built-in's resolved shape: no throw, no contacts", () => {
+    /** A round piece of furniture (`furniture at (x,y) r <n>`): no `size`, declaring its reads. */
+    const roundFurniture = registerElement({
+      ...makeTreePlugin(),
+      kind: "furniture",
+      keyword: "furniture",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("furniture");
+        ctx.eatKeyword("at");
+        const at = ctx.parsePoint();
+        ctx.eatKeyword("r");
+        return { kind: "furniture", id: "", at, r: ctx.parseExpr(), line: kw.line } as any;
+      },
+      idPrefix: () => "furniture",
+      resolve(node: any, ctx: ResolveCtx) {
+        return {
+          kind: "furniture",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+          span: node.span,
+        } as any;
+      },
+      reads: treeReads,
+    });
+    const round = BASE.replace(TREE, "furniture at (1000,1000) r 400");
+    expect(depends(round, [roundFurniture]).elements).toContainEqual({
+      id: "furniture_1",
+      kind: "furniture",
+      on: [],
+      params: [],
+      axes: [],
+    });
+    // A wall replaced with its own `resolve` (the same shape here): the core does not measure it.
+    const wallDef = BUILTIN_REGISTRY.byKind.get("wall")!;
+    const ownWall = registerElement({
+      ...wallDef,
+      resolve: (n: any, ctx: ResolveCtx) => wallDef.resolve(n, ctx),
+      reads: () => ({ exprs: [] }),
+    });
+    const walled = BASE.replace(`  ${TREE}\n`, "  wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\n");
+    const row = (plugins: ElementDef[]) => depends(walled, plugins).elements.find((e) => e.id === "w1");
+    expect(row([])?.contacts).toEqual([{ room: "a", edge: "top" }]);
+    expect(row([ownWall])).toEqual({ id: "w1", kind: "wall", on: [], params: [], axes: [] });
+  });
+
+  it("an element unknown after the edit is never held by what it read before", () => {
+    /** A tree declaring that it reads room `a`; the edit deletes `a`, so its declaration names nothing. */
+    const readsA = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a"] }) });
+    const ROOM_A = `  room id=a at (0,0) size 4000x3000 label "R"\n`;
+    const before = BASE.replace(ROOM_A, `${ROOM_A}  room id=b at (5000,0) size 3000x3000\n`);
+    const report = impact(before, before.replace(ROOM_A, ""), { plugins: [readsA] });
+    expect(report.unknown?.map((u) => [u.id, u.reason, u.side])).toEqual([["tree_1", "reads-invalid", "after"]]);
+    expect(report.held.map((h) => h.id ?? h.name)).toEqual([]);
+    expect(report.changed.map((c) => c.id ?? c.name)).toEqual(["a"]);
+  });
 });

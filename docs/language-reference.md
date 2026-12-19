@@ -5516,10 +5516,21 @@ of three reasons:
 
 The other two carry the statement's byte `span`. The `impact()` summary lists
 these elements under `Unknown dependencies (n)`. Their own statement gives them
-no dependency, so outside a `place` they are never `held`, and a change of one
-ends with an empty `why`. Inside a `place`, the names the instance's `at (x, y)`
-reads still reach them. A lock on such an element is still checked: a change to
-any resolved field is a violation.
+no dependency, and one unknown after the edit is not given what it read before
+it either, so outside a `place` they are never `held`, and a change of one ends
+with an empty `why`. Inside a `place`, the names the instance's `at (x, y)`
+reads still reach them. A lock on such an element is still checked. For any
+element of a plugin's def (unknown or not), `impact()` compares every resolved
+field the plugin wrote: only the core's own bookkeeping is left out (a `span`
+key, or one ending in `Span`, that holds a span; the `_zone`, `_file`,
+`_instance`, `_component`, `_placement`, `_idAuthored`, `_unplaced` and
+`_errorValue` stamps). A `clearSpan` of 400 or a `_w` is a value, and a `Map` or
+`Set` is compared by its entries, so a change to any of them is a change, and a
+violation of a lock on the element.
+
+The dependency facts do not read a plugin's element as a built-in's either: a
+replaced `furniture` or `wall` gets no `hostWallId` and no `contacts` from the
+core, and a replaced `room` is no room the contacts are measured against.
 
 **`lint()` with plugins.** `lint(src, { plugins })` draws the plan with the
 plugins' elements, as `compile()` does. The drafting rules that read the drawn

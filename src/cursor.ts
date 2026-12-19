@@ -300,9 +300,9 @@ export function statementReads(s: Statement, plugin?: ElementDef): StatementRead
  * Whether a plugin's declared expressions are what every walker of them assumes (AF27): each
  * node an object, its children nodes, a `ref` with a string name, a `call` with a string callee
  * and an argument list, a `fnlit` with a parameter list, and the whole a tree as the parser
- * makes it: a node reached twice (a cycle, or a shared subtree a walk would repeat) fails it. A
- * throw while checking is the caller's to catch. Spans are the editor's to check (`src/lsp.ts`):
- * nothing else reads a plugin expression's span.
+ * makes it: a node reached twice (a cycle, or a shared subtree a walk would repeat), or a hole
+ * in a child list, fails it. A throw while checking is the caller's to catch. Spans are the
+ * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
  */
 function wellFormed(exprs: readonly unknown[]): boolean {
   const seen = new Set<unknown>();
@@ -314,7 +314,7 @@ function wellFormed(exprs: readonly unknown[]): boolean {
       typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") === "string" &&
       (e.t !== "fnlit" || Array.isArray(e.params)) &&
       Array.isArray(kids) &&
-      kids.every(ok)
+      [...kids].every(ok)
     );
   };
   return exprs.every((e) => ok(e as Expr));

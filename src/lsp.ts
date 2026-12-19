@@ -250,8 +250,9 @@ interface Analysis {
   opaque: Span[];
 }
 
-/** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`. */
-const within = (e: Expr, sp: Span): boolean => {
+/** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
+ *  and a `ref`'s span holds its name as written in `source` (an edit replaces exactly that). */
+const within = (e: Expr, sp: Span, source: string): boolean => {
   const x = exprSpan(e);
   return (
     (!x ||
@@ -259,8 +260,9 @@ const within = (e: Expr, sp: Span): boolean => {
         Number.isInteger(x.end) &&
         sp.start <= x.start &&
         x.start <= x.end &&
-        x.end <= sp.end)) &&
-    exprChildren(e).every((c) => within(c, sp))
+        x.end <= sp.end &&
+        (e.t !== "ref" || source.slice(x.start, x.end) === e.name))) &&
+    exprChildren(e).every((c) => within(c, sp, source))
   );
 };
 
@@ -279,7 +281,7 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
     if (!p) return;
     const r = statementReads(s, p);
     const sp = s.span;
-    const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp));
+    const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
     plugged.set(s, ok ? r.exprs : []);
     if (!ok && sp) opaque.push(sp);
   });

@@ -1077,7 +1077,8 @@ its expressions read. It answers "if I change this, what follows?" before you ch
 Opt-in like `symmetry`; without `--facts` the key is absent.
 
 `depends.elements[]` has one row per element (every element of the storey except the
-`walls from rooms` statement itself), sorted by `id`:
+`walls from rooms` statement itself, and except a plugin's element whose dependencies
+nothing proves, which `depends.unknown` lists instead), sorted by `id`:
 
 | Field | Meaning |
 |-------|---------|
@@ -1087,6 +1088,16 @@ Opt-in like `symmetry`; without `--facts` the key is absent.
 | `axes` | the positioning-axis labels it is placed at (`at axis 3`, `at axis B`) or reads (`axis.3`), sorted. Always present, like `on` and `params`, and empty when it reads none |
 | `hostWallId` | the wall it is hosted on or backed onto, authored or derived: a door's, window's or cased opening's host (as in `access.edges[]`), an `against wall` piece's wall, the ring a `roof … overhang` follows. Absent when there is none |
 | `contacts` | on an authored wall or a furniture piece only: the rectangular rooms' edges it lies ON, as `{ room, edge }` sorted by room then edge. A wall's straight segment lies on an edge when its centreline is on the edge's line and overlaps it by a positive length; a piece's back edge (the footprint side its `rotate` puts the back on) the same way. "On the line" is equal on the 0.001 mm lattice, so even 0.001 mm off is not a contact; each value is put on the lattice by itself, not the difference rounded once as a `keep` residual is. A room already in `on` is left out (the element follows it), and so are a curved segment, a corner-only touch, and polygon or circle rooms (they have no named edges). The edge is spelled as the datum reads at the plan root (`top` is the smaller `y`), not as a turned component spells it, so in a turned instance it turns with the instance. At most 64 per element, taken as whole rooms in room-id order (so the room set does not depend on how the plan is turned). Absent when there is none; a derived wall never has one. When a contact was left out (an element past 64, or a storey past the search's budget), `depends.contacts_truncated` is `true` |
+
+`depends.unknown[]`, present only when there is one, lists the elements of a plugin's
+def (`compile(src, { plugins })`) that the core cannot read and whose `ElementDef.reads`
+does not prove what they read, as `{ id, kind, reason, span?, file? }` sorted by `id`.
+`reason` is `reads-undeclared` (no `reads`), `reads-invalid` (a malformed one, or an id
+naming no element of the storey) or `no-statement` (the element carries no span that finds
+its statement; no `span` then). Such an element gets no row, so an empty list never means
+"depends on nothing". A plugin's element with a row gets no `hostWallId` or `contacts`
+from the core: its resolved shape is its own. The language reference gives the details
+(`reads`).
 
 `depends.derived_walls[]` has one row per wall `walls from rooms` derived, sorted by
 `name` (the name `derived_walls[]` and `heights.walls[]` use): `on` is the pair of rooms a
