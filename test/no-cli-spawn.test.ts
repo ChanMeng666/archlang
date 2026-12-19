@@ -38,7 +38,7 @@ function testFiles(dir = join(ROOT, "test")): string[] {
   });
 }
 
-const CHILD_CALL = /(?<![\w.$])(?:spawnSync|spawn|execFileSync|execFile|execSync|exec|fork)\s*\(/;
+const CHILD_CALL = /(?<![\w.$])(?:(?:spawnSync|spawn|execFileSync|execFile|execSync|exec|fork)\s*\(|promisify\(exec)/;
 /** The CLI's entry, as source, as the built binary, or as the helper's argv. */
 const CLI_ENTRY = /src\/cli\.ts|dist\/cli\.js|\bARCH_ARGV\b/;
 
@@ -73,6 +73,7 @@ describe("no test spawns the CLI unless it is about the process", () => {
     expect(spawnsCli('spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", ...args])')).toBe(true);
     expect(spawnsCli('execFileSync(process.execPath, ["dist/cli.js", "lint"])')).toBe(true);
     expect(spawnsCli("spawn(process.execPath, [...ARCH_ARGV, ...args])")).toBe(true);
+    expect(spawnsCli("const run = promisify(execFile); run(process.execPath, ARCH_ARGV)")).toBe(true);
     expect(spawnsCli('const r = spawnArch(["watch"], { timeout: 30_000 });')).toBe(true);
     expect(spawnsCli('const r = await runArch(["lint", "examples/studio.arch"]);')).toBe(false);
     expect(spawnsCli('const m = /x/.exec("src/cli.ts");')).toBe(false);
