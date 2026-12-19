@@ -55,6 +55,8 @@ interface Figure {
   component?: boolean;
   first?: boolean;
   pictures: Picture[];
+  legend?: Array<{ word: string; color: string }>;
+  caption?: string;
   messages?: string[];
   checks?: Array<{ pass: boolean; gate: boolean; detail: string }>;
   html: string;
@@ -64,18 +66,23 @@ type Core = Record<string, unknown>;
 type Features = { files: Record<string, string>; cards: Array<{ key: string; pictures: Picture[]; message?: string }> };
 
 const { featuresPage } = featuresModule as unknown as { featuresPage: (repo: string, core: Core) => Features };
-const { PAGE_PICTURES, PICTURE_ROUTE, fenceAfter, insertFigures, pagePictures } = pagePicturesModule as unknown as {
-  PAGE_PICTURES: Entry[];
-  PICTURE_ROUTE: string;
-  fenceAfter: (page: string, after: string, lang: string) => string | null;
-  insertFigures: (md: string, figures: Array<{ id: string; at: string; html: string }>, where: string) => string;
-  pagePictures: (
-    repo: string,
-    core: Core,
-    features: Features,
-    table?: Entry[],
-  ) => { files: Record<string, string>; figures: Figure[] };
-};
+const { PAGE_PICTURES, PICTURE_ROUTE, fenceAfter, insertFigures, pagePictures, sectionOf } =
+  pagePicturesModule as unknown as {
+    PAGE_PICTURES: Entry[];
+    PICTURE_ROUTE: string;
+    fenceAfter: (page: string, after: string, lang: string) => string | null;
+    insertFigures: (md: string, figures: Array<{ id: string; at: string; html: string }>, where: string) => string;
+    sectionOf: (
+      page: string,
+      heading: string,
+    ) => { start: number; end: number; lines: string[]; fences: Array<{ info: string; body: string }> } | null;
+    pagePictures: (
+      repo: string,
+      core: Core,
+      features: Features,
+      table?: Entry[],
+    ) => { files: Record<string, string>; figures: Figure[] };
+  };
 
 const repo = process.cwd();
 const core: Core = {
@@ -393,6 +400,130 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     const wrongCode = { ...pair, show: { ...pair.show, code: "W_BATH_VIA_BEDROOM" } };
     expect(() => pagePictures(repo, core, FEATURES, [wrongCode])).toThrow(
       /the wrong plan raises no W_BATH_VIA_BEDROOM/,
+    );
+  });
+});
+
+/**
+ * The language reference (card RM9.246): an overview in the first screen, and a picture in each
+ * section that describes something drawn and had none, drawn from that section's own code where it
+ * has some.
+ */
+suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => {
+  const PAGE = "docs/language-reference.md";
+  const page = read(PAGE);
+  const figures = OUT.figures.filter((f) => f.page === PAGE);
+  const entries = PAGE_PICTURES.filter((e) => e.page === PAGE);
+  /** Words a reader with no technical background would have to look up (test/docs-features.test.ts's list). */
+  const JARGON =
+    /\b(AST|DSL|deterministic\w*|lint\w*|SVG|DXF|PDF|PNG|JSON|TXT|CLI|API|syntax|pars(e|er|ing)|compiler|render\w*|annotat\w*|diagnostic\w*|Markdown|HTML|MCP)\b/i;
+
+  it("opens with one overview before the first section, loaded at once, its key in plain words", () => {
+    const first = figures.filter((f) => f.first);
+    expect(first.map((f) => f.id)).toEqual(["language-reference/overview"]);
+    const f = first[0]!;
+    const lines = page.split("\n");
+    const at = lines.findIndex((l) => l.startsWith(f.at!));
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(lines.findIndex((l) => l.startsWith("## ")));
+    // The first paragraph, then the picture: nothing else above it but the title.
+    expect(lines.slice(0, at).filter((l) => l.trim()).length).toBeLessThanOrEqual(5);
+    expect(f.html).not.toContain('loading="lazy"');
+    expect(f.legend!.map((k) => k.word)).toEqual(["Rooms", "Furniture", "Walls", "Doors", "Windows", "Measurements"]);
+    // Each colour once, and each drawn in the picture in that colour.
+    expect(new Set(f.legend!.map((k) => k.color)).size).toBe(6);
+    const svg = OUT.files["language-reference/overview.svg"]!;
+    for (const k of f.legend!) expect(svg, k.word).toContain(`stroke:${k.color}`);
+    for (const s of [...f.legend!.map((k) => k.word), f.pictures[0]!.alt, f.caption ?? ""])
+      expect(JARGON.exec(s)?.[0], s).toBeUndefined();
+    expect(f.html).toContain('class="page-pictures__legend"');
+  });
+
+  it("puts every other picture in the section it shows, lazily, and draws a section's own code from its fence", () => {
+    for (const e of entries.filter((x) => !x.first)) {
+      const heading = e.section as string;
+      const where = sectionOf(page, heading);
+      expect(where, `${e.key}: ${heading}`).not.toBeNull();
+      const at = where!.lines.findIndex((l, i) => i > where!.start && i <= where!.end && l.startsWith(e.at!));
+      expect(at, `${e.key}: ${e.at}`).toBeGreaterThan(where!.start);
+      const code = e.show.code as { lang: string; n?: number } | undefined;
+      if (!code) continue;
+      // What was drawn is the fence as written, inside the table's own wrapper and nothing else.
+      const body = where!.fences.filter((b) => b.info === code.lang)[code.n ?? 0]!.body;
+      const wrap = (e.show.wrap as string | undefined) ?? "{code}";
+      let source = wrap.split("{code}").join(body);
+      for (const [was, now] of (e.show.change as Array<[string, string]> | undefined) ?? [])
+        source = source.split(was).join(now);
+      const { diagnostics } = compile(source, { noCache: true });
+      expect(
+        diagnostics.filter((d) => d.severity === "error"),
+        e.key,
+      ).toEqual([]);
+    }
+    // The figures stand where the table says, and only there: the canonical page keeps its bytes.
+    const out = insertFigures(page, figures as Array<{ id: string; at: string; html: string }>, PAGE);
+    expect(out.length).toBe(page.length + figures.reduce((n, f) => n + f.html.length + 2, 0));
+  });
+
+  it("shows what the alt texts say is drawn", () => {
+    // The remodel: a dashed outline (the wall that comes down) and a wall filled solid (the new one).
+    const remodel = OUT.files["language-reference/remodel.svg"]!;
+    const walls = remodel.slice(
+      remodel.indexOf('<g id="A-WALL"'),
+      remodel.indexOf("</g>", remodel.indexOf('<g id="A-WALL"')),
+    );
+    expect(walls).toContain("stroke-dasharray");
+    expect(walls).toMatch(/<path d="[^"]*" fill="#[0-9a-f]{6}" fill-rule/);
+    // The sheet: auto-fit's scale, which the caption names, is the one describe() reports.
+    const paper = entries.find((e) => e.key === "paper")!;
+    const body = sectionOf(page, paper.section as string)!.fences.filter((b) => b.info === "arch static")[1]!.body;
+    const [[was, now]] = paper.show.change as Array<[string, string]>;
+    const sheet = describe(body.split(was!).join(now!)).sheet as { scale_denominator?: number; scale_auto?: boolean };
+    expect([sheet.scale_denominator, sheet.scale_auto]).toEqual([50, true]);
+    expect(figures.find((f) => f.id === "language-reference/paper")!.caption).toContain("1:50");
+  });
+
+  it("fails the build when a picture's line, its marked element or its wrapper is gone", { timeout: 120_000 }, () => {
+    const one = (key: string) => entries.filter((e) => e.key === key);
+    const entry = one("section-mark")[0]!;
+    // The line it goes before, missing from its section (here: named wrongly).
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...entry, at: "- **The names** are" }])).toThrow(
+      /language-reference\/section-mark: `- \*\*The names\*\* are` is not one line of ### Section mark/,
+    );
+    // The element it marks, no longer labelled in the drawing.
+    const unlabelled = {
+      ...core,
+      compile: ((src: string, opts?: object) => {
+        const out = compile(src, opts);
+        return { ...out, svg: out.svg.split(' data-arch-kind="section"').join("") };
+      }) as typeof compile,
+    };
+    expect(() => pagePictures(repo, unlabelled, FEATURES, [entry])).toThrow(
+      /language-reference\/section-mark: the drawing has no section/,
+    );
+    // A wrapper that no longer compiles.
+    const broken = {
+      ...entry,
+      show: { ...entry.show, wrap: (entry.show.wrap as string).replace("{code}}", "{code}") },
+    };
+    expect(() => pagePictures(repo, core, FEATURES, [broken])).toThrow(/Section mark.*does not compile/);
+    // A wrapper that leaves the section's code out.
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [{ ...entry, show: { ...entry.show, wrap: 'plan "x" {\n}\n' } }]),
+    ).toThrow(/the wrapper must write \{code\} once/);
+    // A marked line the section's code does not write, and a key whose kind the plan does not draw.
+    const curve = one("curve")[0]!;
+    expect(() =>
+      pagePictures(repo, core, FEATURES, [
+        { ...curve, show: { ...curve.show, mark: { lines: ["dim radius rotunda"] } } },
+      ]),
+    ).toThrow(/does not write `dim radius rotunda` exactly once/);
+    const overview = one("overview")[0]!;
+    const legend = (overview.show.legend as Array<Record<string, string>>).map((k) =>
+      k.word === "Doors" ? { ...k, kind: "column" } : k,
+    );
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...overview, show: { ...overview.show, legend } }])).toThrow(
+      /has no column/,
     );
   });
 });

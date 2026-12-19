@@ -46,15 +46,29 @@ export const FIGURE_CLASS = "page-pictures";
  * (unique on its page; the picture files are named after it), where it goes (`at`: the figure goes
  * before the one line outside fenced code that starts with this text; `component` for a hand-written
  * page, which places `<PagePictures id="<page>/<key>" />` itself), whether it is the first thing to
- * look at (`first`: loaded at once, every other picture lazily), the alt text of each picture, the
- * captions, and what it shows (`show`):
+ * look at (`first`: loaded at once, every other picture lazily), the section it belongs to
+ * (`section`: its heading line; `at` must then be a line under it, up to and including the next `##`
+ * or `###` heading), the alt text of each picture, the captions, and what it shows (`show`):
  * - `{ plan, layer, kinds }`: the plan with everything its layer group `layer` draws in purple on
  *   top; `{kinds}` in the alt is replaced by the pieces `describe()` lists, each of which must be a
  *   catalogued family (`FIXTURE_FAMILY_MATERIALS`), so it draws its symbol;
  * - `{ lines, plan }`: per line (each written once in the plan and once on the page, verbatim), the
  *   plan faded with what that line draws on top;
- * - `{ feature, pictures }`: the /features tile `feature`'s pictures (by index), its facts and its
- *   finding, as that page shows them;
+ * - `{ feature, pictures }`: the /features tile `feature`'s pictures (by index, or `"all"`), its facts
+ *   and its finding, as that page shows them;
+ * - `{ code: { lang, n }, wrap, change, sheet, texts, mark }`: the section's own code, its `n`th fence
+ *   (from 0) whose info string is `lang` ("" for a bare fence), compiled. A fragment goes inside
+ *   `wrap` (a plan with `{code}` where the fence goes), and `change` (`[[as written, as compiled]]`,
+ *   each written once) completes it; both are written out in the table, so what the picture adds to
+ *   the page's code is in plain sight. `sheet` draws the sheet around the drawing; `texts` are words
+ *   the drawing must draw (which the alt or caption may then quote). `mark` puts on top in purple,
+ *   over the faded rest, what its `lines` (each written once in the fence) draw, every element of
+ *   kind `kind`, or the layer group `layer`; `outline` as for `finding`. With no `mark` the drawing
+ *   is shown as it is;
+ * - `{ example, mark }`: the same, for a plan in the repository, when the section has no code to draw;
+ * - `{ example, legend }`: the plan with each kind of part in its own colour (`legend`: in drawing
+ *   order, each `{ word, kind | layer, color, ink? }`, the colours by their token in the site's style
+ *   sheet) over the faded rest, and a key of the words and colours under it.
  * - `{ edit, set, lock }`: the first `arch` fence of page `edit`, before and after `impact --set
  *   <name>=<value>`, in one frame: after the edit, the rooms `impact()` lists as changed are in
  *   purple; each id in `lock` must be unchanged (impact's lock check, and its drawing byte for byte);
@@ -278,6 +292,195 @@ export const PAGE_PICTURES = [
     caption: "The walks circulation measures, drawn by the compiler's circulation overlay.",
     show: { overlay: "circulation", plan: "examples/studio.arch", layer: "A-ANNO" },
   },
+  // The language reference (card RM9.246): one overview in the first screen, then a picture in each
+  // section that describes something drawn and had none. A section's own fence is drawn as written;
+  // a fragment goes into the smallest plan around it (`wrap`, `change`), written out here.
+  {
+    page: "docs/language-reference.md",
+    key: "overview",
+    at: "It is also a small, pure **scripting language**",
+    first: true,
+    alt: [
+      "The floor plan of a small flat, each kind of part in its own colour: the rooms, the walls, the doors, the windows, the furniture, and the measurements written around the outside.",
+    ],
+    caption: "What the language draws: one of the examples, each kind of part in its own colour.",
+    show: {
+      example: "examples/studio.arch",
+      legend: [
+        { word: "Rooms", kind: "room", color: "plum", ink: "plum-deep" },
+        { word: "Furniture", layer: "A-FURN", color: "syn-propertyname" },
+        { word: "Walls", layer: "A-WALL", color: "ink" },
+        { word: "Doors", kind: "door", color: "redline", ink: "redline-ink" },
+        { word: "Windows", kind: "window", color: "syn-atom" },
+        { word: "Measurements", layer: "A-ANNO-DIMS", color: "syn-typename" },
+      ],
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "paper",
+    section: "### Paper and scale (the sheet)",
+    at: "The fit test is closed-form",
+    alt: [
+      "A whole A3 sheet with one walled room small in its middle, a north arrow, a scale bar at the bottom left and, at the bottom right, a box with the scale the sheet chose: 1:50.",
+    ],
+    caption: "The example above with one room in it: no scale is written, so the sheet chose 1:50.",
+    show: {
+      code: { lang: "arch static", n: 1 },
+      change: [
+        [
+          "  paper A3        # no `scale` — auto-fit chooses one\n",
+          '  paper A3        # no `scale` — auto-fit chooses one\n  room id=r_main at (0,0) size 6000x4000 label "Room"\n  walls from rooms exterior 200 partition 100\n',
+        ],
+      ],
+      sheet: true,
+      texts: ["1:50"],
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "lot",
+    section: "### Site and orientation",
+    at: "An implicitly-closed ring naming the piece of ground",
+    alt: ["A walled house, faded, with the lot line around it in purple: a dashed line well clear of the walls."],
+    caption: "The lot line above, round a house added to show where the house sits on it.",
+    show: {
+      code: { lang: "arch static", n: 1 },
+      wrap: 'plan "Site" {\n{code}  room id=r_house at (0,0) size 10000x7000 label "House"\n  walls from rooms exterior 200 partition 100\n}\n',
+      mark: { layer: "C-PROP" },
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "remodel",
+    section: "### Wall",
+    at: "**Retaining** (an annotation)",
+    alt: [
+      "The three walls above drawn from above: the outer wall hatched, a dashed outline where the kitchen wall comes down, and a wall filled solid black where the new study wall goes up.",
+    ],
+    caption: "The remodel above: dashed comes down, solid goes up.",
+    show: { code: { lang: "arch static", n: 0 }, wrap: 'plan "Remodel" {\n{code}}\n' },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "retaining",
+    section: "### Wall",
+    at: "### Walls from rooms",
+    alt: ["The terrace wall above, faded, with the band of earth along its lower side in purple."],
+    caption: "The terrace wall above, with the earth drawn on the side the line names.",
+    show: {
+      code: { lang: "arch static", n: 1 },
+      wrap: 'plan "Terrace" {\n{code}}\n',
+      mark: { layer: "L-PLNT" },
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "curve",
+    section: "### Dimensioning a curve (v1.24)",
+    at: "`dims auto` synthesizes one `R` leader",
+    alt: [
+      "A six-sided pavilion with a round room in its middle, faded, and the measurement across the round room in purple.",
+    ],
+    caption: "The hexagon pavilion example: the measurement across its round room, which one line asks for.",
+    show: { example: "examples/hexagon-pavilion.arch", mark: { lines: ["dim diameter rotunda"] } },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "strip",
+    section: "### Strip (v1.13)",
+    at: "`strip` is pure sugar",
+    alt: [
+      "Three rooms outlined in purple, one under the other with no gap between them: a bedroom, a hall and a bath.",
+    ],
+    caption: "The strip below, on its own: three rooms laid end to end, top to bottom.",
+    show: {
+      code: { lang: "", n: 1 },
+      wrap: 'plan "Strip" {\n{code}}\n',
+      mark: {
+        lines: [
+          'room id=r_bed  size 3000 label "Bedroom" uses bedroom',
+          'room id=r_hall size 1400 label "Hall"    uses hall',
+          'room id=r_bath size 1600 label "Bath"    uses bath',
+        ],
+      },
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "opening",
+    section: "### Opening (v1.3)",
+    at: "### Furniture",
+    alt: ["Three rooms with walls, faded, and two openings in purple: gaps in the inside walls with no door in them."],
+    caption: "The two lines above, in three rooms added to hold them.",
+    show: {
+      code: { lang: "", n: 1 },
+      wrap:
+        'plan "Opening" {\n' +
+        "  wall exterior thickness 200 { (0,0) (7000,0) (7000,6000) (0,6000) close }\n" +
+        "  wall partition thickness 100 { (4000,0) (4000,6000) }\n" +
+        "  wall id=w_part partition thickness 100 { (4000,3000) (7000,3000) }\n" +
+        '  room id=r_living at (0,0) size 4000x6000 label "Living"\n' +
+        '  room id=r_bed at (4000,0) size 3000x3000 label "Bedroom"\n' +
+        '  room id=r_hall at (4000,3000) size 3000x3000 label "Hall"\n' +
+        "{code}}\n",
+      mark: { kind: "opening", outline: "opening" },
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "column",
+    section: "### Column",
+    at: "### Vertical circulation",
+    alt: ["A museum floor plan, faded, with its columns in purple: small filled squares in rows."],
+    caption: "The columns of the museum example, examples/museum.arch.",
+    show: { example: "examples/museum.arch", mark: { kind: "column", outline: "column" } },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "fence",
+    section: "### Fence — a boundary line on the ground (v1.31)",
+    at: "### Route — a way across the site",
+    alt: ["The ground floor of a house with a garden, faded, and its fences in purple."],
+    caption: "The fences of the garden house example the paragraph above describes, examples/garden-house.arch.",
+    show: { example: "examples/garden-house.arch", mark: { kind: "fence" } },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "section-mark",
+    section: "### Section mark — where a section cuts the plan",
+    at: "- **The name** is an identifier",
+    alt: [
+      "Two walled rooms, faded, with the two section marks above in purple: at each end of each cut, a heavy stroke, a stroke pointing the way it looks, and its name.",
+    ],
+    caption: "The two marks above, on two rooms added to cut.",
+    show: {
+      code: { lang: "arch static" },
+      wrap:
+        'plan "Section" {\n' +
+        '  room id=r_living at (0,0) size 4000x6000 label "Living"\n' +
+        '  room id=r_bed at (4000,0) size 3000x6000 label "Bedroom"\n' +
+        "  walls from rooms exterior 200 partition 100\n" +
+        "{code}}\n",
+      mark: { kind: "section" },
+    },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "levels",
+    section: "## Levels — a multi-storey building (v1.21)",
+    at: "**A plan is either single-storey or entirely levels.**",
+    caption: "examples/two-storey.arch, the worked version of the sketch above: one drawing per floor.",
+    show: { feature: "floors", pictures: "all" },
+  },
+  {
+    page: "docs/language-reference.md",
+    key: "themes",
+    section: "### Named themes",
+    at: "To draw a plan in one of these themes without editing it",
+    caption: "One plan in each named theme, with no line of it changed.",
+    show: { feature: "themes", pictures: "all" },
+  },
 ];
 
 /** Text as written inside HTML: `&`, `<`, `>` and quotes escaped. */
@@ -311,17 +514,8 @@ export function fenceAfter(page, after, lang) {
   return close < 0 ? null : `${lines.slice(open + 1, close).join("\n")}\n`;
 }
 
-/**
- * `markdown` with each figure's HTML before the one line outside fenced code that starts with its
- * `at` (a multi-line `at` matches that many lines), separated by blank lines. Throws when a figure's
- * line is missing or not unique, so a page edit cannot leave a figure out or put it somewhere else.
- * @param {string} markdown
- * @param {Array<{ id: string, at: string, html: string }>} figures
- * @param {string} where the page, for the error
- */
-export function insertFigures(markdown, figures, where) {
-  const lines = markdown.split("\n");
-  // Which lines sit inside fenced code (a ``` or ~~~ fence opened at a line's start).
+/** Which of `lines` sit inside fenced code (a ``` or ~~~ fence opened at a line's start, its fence lines included). */
+export function fencedLines(lines) {
   const inFence = [];
   let fence = null;
   for (const l of lines) {
@@ -334,6 +528,52 @@ export function insertFigures(markdown, figures, where) {
       fence = m[1];
     } else inFence.push(false);
   }
+  return inFence;
+}
+
+/**
+ * The section of `page` under its one heading line `heading` (outside fenced code), or null: the
+ * heading's line index, the index of the line that ends it (the next `##` or `###` heading, or the
+ * page's last line), and its fenced blocks in order, each `{ info, body }` (`info` is what follows
+ * the opening fence, trimmed: "" for a bare fence, "arch static"; `body` ends with a newline).
+ * @param {string} page
+ * @param {string} heading
+ */
+export function sectionOf(page, heading) {
+  const lines = page.split("\n");
+  const inFence = fencedLines(lines);
+  const hits = lines.flatMap((l, i) => (!inFence[i] && l === heading ? [i] : []));
+  if (hits.length !== 1) return null;
+  const start = hits[0];
+  let end = lines.findIndex((l, i) => i > start && !inFence[i] && /^#{2,3} /.test(l));
+  if (end < 0) end = lines.length - 1;
+  // The fences, by the same rule as fencedLines: a fence closes on a line of its own character, at
+  // least as long, and nothing else.
+  const fences = [];
+  let open = null;
+  for (let i = start + 1; i < end; i++) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+    if (open) {
+      if (m && m[1][0] === open.mark[0] && m[1].length >= open.mark.length && lines[i].trim() === m[1]) {
+        fences.push({ info: open.info, body: `${lines.slice(open.at + 1, i).join("\n")}\n` });
+        open = null;
+      }
+    } else if (m) open = { at: i, mark: m[1], info: m[2].trim() };
+  }
+  return { start, end, lines, inFence, fences };
+}
+
+/**
+ * `markdown` with each figure's HTML before the one line outside fenced code that starts with its
+ * `at` (a multi-line `at` matches that many lines), separated by blank lines. Throws when a figure's
+ * line is missing or not unique, so a page edit cannot leave a figure out or put it somewhere else.
+ * @param {string} markdown
+ * @param {Array<{ id: string, at: string, html: string }>} figures
+ * @param {string} where the page, for the error
+ */
+export function insertFigures(markdown, figures, where) {
+  const lines = markdown.split("\n");
+  const inFence = fencedLines(lines);
   const before = new Map();
   for (const f of figures) {
     const want = f.at.split("\n");
@@ -363,8 +603,9 @@ export function insertFigures(markdown, figures, where) {
 
 /**
  * The figure's HTML: one block with no blank line (Markdown passes it through as it is). Pictures
- * side by side, each with its caption; then a finding quoted, a list, a caption for the whole.
- * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
+ * side by side, each with its caption; then the key to its colours, a finding quoted, a list, a
+ * caption for the whole.
+ * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, color: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
@@ -376,6 +617,14 @@ export function figureHtml(fig) {
     )
     .join("");
   const parts = [`<div class="${FIGURE_CLASS}__pics">${pics}</div>`];
+  if (fig.legend) {
+    const keys = fig.legend.map(
+      (k) =>
+        `<li><svg class="${FIGURE_CLASS}__swatch" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">` +
+        `<rect width="12" height="12" fill="${html(k.color)}"/></svg>${html(k.word)}</li>`,
+    );
+    parts.push(`<ul class="${FIGURE_CLASS}__legend" aria-label="Colours in the picture">${keys.join("")}</ul>`);
+  }
   for (const m of fig.messages ?? []) parts.push(`<p class="${FIGURE_CLASS}__msg">${html(m)}</p>`);
   if (fig.facts) {
     const rows = fig.facts.rooms.map((r) => `<tr><th>${html(r.label)}</th><td>${html(r.area)}</td></tr>`);
@@ -442,11 +691,12 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     for (const g of groups) if (g.rest) fail(`${what}: layer ${g.id} draws markup that is not a leaf shape`);
     return { groups, all: groups.flatMap((g) => g.leaves) };
   };
-  const faded = (svg, picked) =>
-    emphasise(svg, picked, `svg>g:not(#${EMPHASIS}) :is(${SHAPES}){opacity:.16}${emphasisCss(plum, plumDeep)}`);
   /** The rule that outlines the copies of one kind of element (`show.outline`) in the mark's colour. */
   const outlineCss = (kind, color) =>
     kind ? `#${EMPHASIS} [data-arch-kind="${kind}"]{stroke:${color};stroke-width:70}` : "";
+  const fade = `svg>g:not(#${EMPHASIS}) :is(${SHAPES}){opacity:.16}`;
+  const faded = (svg, picked, outline = "") =>
+    emphasise(svg, picked, `${fade}${emphasisCss(plum, plumDeep)}${outlineCss(outline, plum)}`);
   const marked = (svg, picked, color, ink, outline) =>
     emphasise(svg, picked, emphasisCss(color, ink) + outlineCss(outline, color));
   /**
@@ -582,7 +832,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
           fail(`${id}: /features has no tile ${r.feature}`);
           continue;
         }
-        for (const i of r.pictures) {
+        for (const i of r.pictures === "all" ? card.pictures.keys() : r.pictures) {
           const p = card.pictures[i];
           if (!p?.src?.startsWith("/feature-pictures/")) fail(`${id}: /features tile ${r.feature} has no picture ${i}`);
           else
@@ -767,7 +1017,98 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         } else if (show.advice) fail(`${id}: every advice line is met, so show.advice says a reason for nothing`);
         add(drawing(source, show.plan), show.plan);
       }
+    } else if ((show.code || show.example) && !show.legend) {
+      // The section's own code (or, where it has none, an example), with what it is about on top.
+      const where = f.section ? sectionOf(page, f.section) : null;
+      let body = "";
+      let source = "";
+      if (show.code) {
+        const lang = show.code.lang;
+        const n = show.code.n ?? 0;
+        body = where?.fences.filter((b) => b.info === lang)[n]?.body ?? "";
+        if (!body) fail(`${id}: ${f.page} has no ${lang ? `\`${lang}\`` : "bare"} fence ${n + 1} under ${f.section}`);
+        if (!show.wrap) source = body;
+        else if (show.wrap.split("{code}").length !== 2) fail(`${id}: the wrapper must write {code} once`);
+        else source = show.wrap.split("{code}").join(body);
+      } else source = read(show.example);
+      for (const [was, now] of show.change ?? []) {
+        if (source.split(was).length !== 2) fail(`${id}: \`${was.trim()}\` is not written once`);
+        else source = source.split(was).join(now);
+      }
+      const what = show.example ?? `${f.page} (${f.section})`;
+      const svg = drawing(source, what, show.sheet ? { drawingOnly: false } : {});
+      // A word the alt or caption quotes from the drawing must be drawn as one text.
+      for (const t of show.texts ?? [])
+        if (!svg.includes(`>${html(t)}</text>`)) fail(`${id}: the drawing has no text "${t}"`);
+      const { groups, all } = leavesOf(svg, id);
+      const mark = show.mark;
+      if (!mark) add(svg, what);
+      else {
+        const picked = [];
+        for (const line of mark.lines ?? []) {
+          // The one line of the source that is `line` (a comment quoting it does not count).
+          let start = -1;
+          let at = 0;
+          let n = 0;
+          for (const l of source.split("\n")) {
+            if (l.trim() === line) [start, n] = [at + (l.length - l.trimStart().length), n + 1];
+            at += l.length + 1;
+          }
+          if (n !== 1 || (show.code && !body.split("\n").some((l) => l.trim() === line)))
+            fail(`${id}: the ${show.code ? "section's code" : "plan"} does not write \`${line}\` exactly once`);
+          const hit = n === 1 ? drawnBy(all, start) : [];
+          if (hit.length === 0) fail(`${id}: the drawing has nothing from \`${line}\``);
+          picked.push(...hit);
+        }
+        if (mark.kind) {
+          const hit = all.filter((l) => l.includes(` data-arch-kind="${mark.kind}"`));
+          if (hit.length === 0) fail(`${id}: the drawing has no ${mark.kind}`);
+          picked.push(...hit);
+        }
+        if (mark.layer) {
+          const hit = groups.find((g) => g.id === mark.layer)?.leaves ?? [];
+          if (hit.length === 0) fail(`${id}: the drawing has no shape in a layer ${mark.layer}`);
+          picked.push(...hit);
+        }
+        if (picked.length > 0 && !picked.some((l) => paints(l, mark.outline)))
+          fail(`${id}: the mark puts no ink on anything it picks`);
+        add(faded(svg, [...new Set(picked)], mark.outline), what);
+      }
+    } else if (show.legend) {
+      // One plan, each kind of part in its own colour on top of the faded rest, and a key below it.
+      const svg = drawing(read(show.example), show.example);
+      const { groups, all } = leavesOf(svg, id);
+      const copies = [];
+      let rules = fade;
+      fig.legend = [];
+      for (const [i, k] of show.legend.entries()) {
+        const hit = k.kind
+          ? all.filter((l) => l.includes(` data-arch-kind="${k.kind}"`))
+          : (groups.find((g) => g.id === k.layer)?.leaves ?? []);
+        if (hit.length === 0)
+          fail(`${id}: ${show.example}'s drawing has no ${k.kind ?? `shape in a layer ${k.layer}`}`);
+        else if (!hit.some((l) => paints(l))) fail(`${id}: the mark for ${k.word} puts no ink on anything it picks`);
+        const color = token(css, k.color);
+        copies.push(`<g class="key-${i}">${hit.join("")}</g>`);
+        rules += emphasisCss(color, token(css, k.ink ?? k.color)).replaceAll(
+          `#${EMPHASIS} `,
+          `#${EMPHASIS} .key-${i} `,
+        );
+        fig.legend.push({ word: k.word, color });
+      }
+      add(emphasise(svg, copies, rules), show.example);
     } else fail(`${id}: unknown picture ${JSON.stringify(show)}`);
+
+    // A figure that names its section stands in it: its line is under that heading, before the next.
+    if (f.section) {
+      const where = sectionOf(page, f.section);
+      const first = (f.at ?? "").split("\n")[0];
+      const inside = where
+        ? where.lines.filter((l, i) => i > where.start && i <= where.end && !where.inFence[i] && l.startsWith(first))
+        : [];
+      if (!where) fail(`${id}: ${f.page} has no one heading \`${f.section}\``);
+      else if (!first || inside.length !== 1) fail(`${id}: \`${first}\` is not one line of ${f.section}`);
+    }
 
     fig.pictures = pictures;
     if (pictures.length === 0) fail(`${id}: no picture`);
