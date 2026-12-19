@@ -105,7 +105,8 @@ function resolveImport(specifier: string, fromDir: string): string {
   const sub = `.${specifier.slice(pkgName.length)}`;
   const pick = (target: unknown, star = ""): string | undefined => {
     const t = typeof target === "string" ? target : (target as Record<string, unknown> | undefined)?.import;
-    return typeof t === "string" ? t.replace("*", star) : undefined;
+    // Node replaces every `*` of the target with the matched part.
+    return typeof t === "string" ? t.split("*").join(star) : undefined;
   };
   let target = Object.hasOwn(exportsMap, sub) ? pick(exportsMap[sub]) : undefined;
   for (const key of Object.keys(exportsMap)) {
