@@ -203,12 +203,28 @@ describe("community pictures", () => {
   /**
    * What a picture is missing of its credit (RM-D317): an SVG's own text names the author and the
    * licence, as `(author, licence)`, and says it is not reviewed by ArchLang's maintainers; an image
-   * that holds no text (the WebP) carries the credit in its registered alt.
+   * that holds no text (the WebP) carries the credit in its registered alt. Both must stand in one
+   * `<text>` element, the credit line, so words elsewhere in the file do not count.
    */
   const missingCredit = (e: CommunityEntry & { picture: Picture }, svgText: string | null): string[] =>
     svgText === null
       ? [e.author, e.name, "not reviewed by ArchLang's maintainers"].filter((s) => !e.picture.alt.includes(s))
-      : [`(${e.author}, ${e.licence})`, "Not reviewed by ArchLang's maintainers"].filter((s) => !svgText.includes(s));
+      : creditGaps([`(${e.author}, ${e.licence})`, "Not reviewed by ArchLang's maintainers"], svgText);
+  /** `svgText` without its comments. */
+  const uncommented = (svgText: string): string =>
+    svgText
+      .split("<!--")
+      .map((part, i) => (i === 0 ? part : part.slice(part.indexOf("-->") + 3)))
+      .join("");
+  /** What of `wanted` the `<text>` element that holds most of it still lacks; a hidden one holds nothing. */
+  const creditGaps = (wanted: string[], svgText: string): string[] =>
+    uncommented(svgText)
+      .split("<text")
+      .slice(1)
+      .map((t) => t.slice(0, t.indexOf("</text>")))
+      .filter((t) => !/display="none"|visibility="hidden"|opacity="0"/.test(t.slice(0, t.indexOf(">"))))
+      .map((t) => wanted.filter((s) => !t.includes(s)))
+      .reduce((best, gaps) => (gaps.length < best.length ? gaps : best), wanted);
 
   it("each picture keeps its credit: in the SVG's own text, or in the registered alt", () => {
     let svgs = 0;
@@ -230,20 +246,33 @@ describe("community pictures", () => {
       "Not reviewed by ArchLang's maintainers",
     ]);
     expect(missingCredit({ ...e, picture: { ...e.picture, alt: "A plan." } }, null)).toHaveLength(3);
+    // The credit in a comment, or split over two text elements, is not a credit line.
+    const credit = `(${e.author}, ${e.licence})`;
+    const marking = "Not reviewed by ArchLang's maintainers";
+    expect(missingCredit(e, `<svg><!-- ${credit} ${marking} --><text>A plan</text></svg>`)).toHaveLength(2);
+    expect(missingCredit(e, `<svg><text>${credit}</text><text>${marking}</text></svg>`)).toHaveLength(1);
+    expect(missingCredit(e, `<svg><!-- <text>${credit} ${marking}</text> --></svg>`)).toHaveLength(2);
+    expect(missingCredit(e, `<svg><text display="none">${credit} ${marking}</text></svg>`)).toHaveLength(2);
+    expect(missingCredit(e, `<svg><text>${credit} ${marking}</text></svg>`)).toEqual([]);
   });
 
   /**
    * A machine path in `bytes` (a picture file read as latin1, or a registered picture string): a
    * drive-letter path (`X:\` or `X:/` after a non-letter, so not `http://`, then a path character),
-   * `/Users/`, `/home/`, `file://`, `claude-scratch` or a `created by:` stamp. Compressed image data
-   * can hold a letter, `:` and a slash by chance, so a drive letter counts only when a path character
-   * follows; for a WebP that is not all, see {@link webpChunks}.
+   * `/Users/`, `/home/`, `/tmp/`, `/mnt/`, `~/`, a UNC path (`\\host\share`), `file://`,
+   * `claude-scratch` or a `created by:` stamp. The folders count anywhere, also after a drive
+   * (`/c/Users/`), except in a public web address; a local server's address can serve a real path.
+   * Compressed image data can hold short runs by chance, so a drive letter, `~/` and a UNC path count
+   * only when path characters follow; for a WebP that is not all, see {@link webpChunks}.
    */
   const machinePaths = (bytes: string): string[] => {
     const found: string[] = [];
-    const lower = bytes.toLowerCase();
-    for (const needle of ["/users/", "/home/", "file://", "claude-scratch", "created by:"])
-      if (lower.includes(needle)) found.push(needle);
+    const all = bytes.toLowerCase();
+    for (const needle of ["file://", "claude-scratch", "created by:"]) if (all.includes(needle)) found.push(needle);
+    const lower = all.replace(/https?:\/\/(?!localhost|127\.|0\.0\.0\.0|\[)[^\s"'<>(),;?\\]+/g, " ");
+    for (const needle of ["/users/", "/home/", "/tmp/", "/mnt/"]) if (lower.includes(needle)) found.push(needle);
+    for (const m of lower.matchAll(/(?<![\w./~-])~\/(?:[\w.-]{3}|[\w.-]{1,2}\/[\w.-])/g)) found.push(m[0]);
+    for (const m of lower.matchAll(/(?<!\\)\\\\[\w.$-]{2,64}\\[\w.$-]{2}/g)) found.push(m[0]);
     const letter = (ch: string | undefined) => ch !== undefined && /[A-Za-z]/.test(ch);
     for (const sep of [":\\", ":/"])
       for (let at = bytes.indexOf(sep); at >= 0; at = bytes.indexOf(sep, at + 1)) {
@@ -269,6 +298,17 @@ describe("community pictures", () => {
       "python D:\\.claude-scratch\\x\\arch_section.py two-storey.arch",
       "python D:/work/arch_section.py two-storey.arch",
       "node /home/someone/roof/src/cli.js",
+      "node /c/Users/someone/roof/cli.js",
+      "open http://localhost:8000/.claude-scratch/x/index.html",
+      "open http://localhost:5173/@fs/home/someone/repo/a.svg",
+      "open http://127.0.0.1:8080/Users/someone/a.html",
+      "open https://example.org/a,/home/someone/b.svg",
+      "cp /var/home/someone/a.svg out.svg",
+      "cp /home/王/a.svg out.svg",
+      "node ~/a/b.js",
+      "python \\\\wsl$\\Ubuntu\\x.py",
+      "cp /tmp/a.svg out.svg",
+      "node ~/work/cli.js",
       "open file:///tmp/a.svg",
     ])
       expect(registeredMachinePaths({ ...p, made: { ...p.made, command } }), command).not.toEqual([]);
@@ -313,10 +353,17 @@ describe("community pictures", () => {
       "<!-- D:/github_repository/x/a.svg -->",
       "/home/someone/a.svg",
       "file:///c/a.svg",
+      "/tmp/a.svg",
+      "/mnt/d/work/a.svg",
+      "~/work/a.svg",
+      "\\\\server\\share\\a.svg",
     ])
       expect(machinePaths(`<svg>${planted}</svg>`), planted).not.toEqual([]);
     // An SVG's namespace URL is not a drive path.
     expect(machinePaths('<svg xmlns="http://www.w3.org/2000/svg" href="https://archlang.uk/"/>')).toEqual([]);
+    // Nor is a web address with such a folder in it.
+    for (const url of ["https://archlang.uk/home/a.svg", "https://example.org/users/x/tmp/a.svg"])
+      expect(machinePaths(`<svg><a href="${url}"/></svg>`), url).toEqual([]);
     // In image bytes too, whatever byte comes before the planted path.
     const webp = pictureFiles.find((f) => f.endsWith(".webp"));
     if (webp) {
