@@ -1,0 +1,10 @@
+# RM9.77: a mono-pitch canopy over the front door, beside a house that writes no roof of its own.
+plan "Mono canopy" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front at (4000,6000) width 1000
+  column id=p1 at (3000,7480) size 120x120
+  column id=p2 at (4880,7480) size 120x120
+  roof polygon (3000,6100) (5000,6100) (5000,7600) (3000,7600) rise up pitch 10 eaves 2400
+}

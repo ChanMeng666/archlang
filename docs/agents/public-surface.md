@@ -207,7 +207,7 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
-| `PlanNode` | type | `playground` |
+| `PlanNode` | type | `packages/archlang-3d`, `playground` |
 | `Point` | type | `packages/archlang-3d` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
