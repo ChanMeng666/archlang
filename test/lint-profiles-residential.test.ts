@@ -66,7 +66,7 @@ describe("the residential-advisory profiles", () => {
     const text = readFileSync("src/lint/ruleset.ts", "utf8");
     const block = text.slice(text.indexOf(`"${CN}": {`), text.indexOf("export const DEFERRED_PROFILE_NUMBERS"));
     const numbered = block.split("\n").filter((l) => /:\s*\d/.test(l) && !l.trim().startsWith("*"));
-    expect(numbered.length).toBe(40); // cn 14, uk 13, us 13 (the stair figures: PS2.11e; uk's garage depth: PS2.70; us's exit approach: PS2.69)
+    expect(numbered.length).toBe(41); // cn 14, uk 13, us 14 (the stair figures: PS2.11e; uk's garage depth: PS2.70; us's exit approach: PS2.69; us's stair headroom: RM9.298)
     for (const l of numbered) {
       // A literature mark: `[V]`, `[S-full]` (the full text in a third-party copy) or `[S]` (RM1.6a's grades).
       expect(l, l).toMatch(/\/\/ .*\[(V|S-full|S)[\],]/);

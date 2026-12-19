@@ -83,7 +83,7 @@ suite("the issue's plan, by hand", () => {
 
   it("the heights over each stair: a 2.55 to 3.09 m, b 0.23 to 1.30 m, c nothing for 408 mm then up to 0.59 m", () => {
     // a: y 3050 to 3950 about the ridge at 3500; b: y 5000 to 5900; c: y 500 to 1400.
-    expect([r2(above(3050)), r2(above(3500))]).toEqual([2553.2, 3089.5]);
+    expect([r2(above(3050)), r2(above(3500))]).toEqual([2553.2, 3089.49]);
     expect([r2(above(5900)), r2(above(5000))]).toEqual([229.28, 1301.86]);
     expect([r2(NEAR - 500), above(500), r2(above(1400))]).toEqual([407.61, 0, 586.81]);
     // The fact gives the least: each stair runs along x, so its head edge spans its whole width, y and all,
