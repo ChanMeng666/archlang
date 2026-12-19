@@ -64,7 +64,8 @@ import { runRevision } from "./host.mjs";
  *   besides the target's width.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
- *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
+ *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), refused a value out of
+ *   the modelling range (`out-of-range`), or reported
  *   no coverage; the rule labels differ; the drafts' coverage differs; a finding in both drafts reads
  *   differently in each; a finding is gone while the candidate's check skipped rooms, unless one
  *   door's width in place is all that changed; or a diagnostic
@@ -187,7 +188,10 @@ function widenedInPlace(before, after) {
 /**
  * The keeps broken in both drafts whose residuals moved: `describe()`'s `keeps` rows, paired by
  * their text, storey and order among rows with that text and storey (as `impact()` pairs them), each
- * row's `residuals` compared whole. A keep on one side only is `impact()`'s `added` or `removed`.
+ * row's `residuals` compared whole (`describe()` gives them for a keep of three or more targets; a
+ * two-target keep has one residual, which `impact()` already compares). A keep on one side only is
+ * `impact()`'s `added` or `removed`. A broken keep that names the target but whose residuals do not
+ * move is not refused: the edit leaves it exactly as far off as it was.
  */
 function stillBroken(source, candidate) {
   const rowsOf = (src) => {
@@ -211,7 +215,7 @@ function stillBroken(source, candidate) {
     const [keep, level, occurrence] = JSON.parse(key);
     out.push({
       keep,
-      grade: now.grade,
+      grade: was.grade === now.grade ? now.grade : { before: was.grade, after: now.grade },
       level,
       occurrence,
       before: structuredClone(was.residuals ?? null),

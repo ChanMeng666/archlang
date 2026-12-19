@@ -287,22 +287,37 @@ suite("what the host will not write", () => {
       // impact() keys a broken keep by its largest residual, 500 mm at d_back in both drafts, so it
       // counts the keep unchanged though d_front now misses it by 100 mm too.
       expect(p.impact!.keeps).toMatchObject({ broke: [], held: [], healed: [], unchanged_count: 1 });
-      expect(p.blocked).toContainEqual({
-        reason: "keep-still-broken",
-        keeps: [
-          {
-            keep: "equal width d_inner d_front d_back",
-            grade,
-            level: null,
-            occurrence: 1,
-            before: residuals,
-            after: [{ target: "d_front", residual_mm: 100 }, residuals[1]],
-          },
-        ],
-      });
+      // The one reason against it: before this card the preview could be confirmed.
+      expect(p.blocked).toEqual([
+        {
+          reason: "keep-still-broken",
+          keeps: [
+            {
+              keep: "equal width d_inner d_front d_back",
+              grade,
+              level: null,
+              occurrence: 1,
+              before: residuals,
+              after: [{ target: "d_front", residual_mm: 100 }, residuals[1]],
+            },
+          ],
+        },
+      ]);
     }
-    // A keep broken in both drafts that the edit does not move is no reason to refuse.
-    const still = withLines(`${back}\n  keep equal width d_inner d_back soft`);
+    // A keep of three doors broken in both drafts that the edit does not move is no reason to
+    // refuse: its residuals are listed, and the same in both.
+    const side = "  door id=d_side on main.top at center width 1200 swing into main";
+    const still = withLines(`${back}\n${side}\n  keep equal width d_inner d_back d_side soft`);
+    const rows = (src: string) => describe(src).keeps?.map((k) => [k.holds, k.residuals]);
+    expect(rows(still)).toEqual([
+      [
+        false,
+        [
+          { target: "d_back", residual_mm: 500 },
+          { target: "d_side", residual_mm: 300 },
+        ],
+      ],
+    ]);
     const p: Preview = openEditor(storeOf(still)).preview(ASK);
     expect(p.blocked).toEqual([]);
     expect(p.confirmable).toBe(true);

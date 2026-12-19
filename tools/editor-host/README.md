@@ -193,14 +193,16 @@ compile and check results as returned (`raw`), and lists nothing as new, fixed o
 list is never a pass.
 
 - `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
-- `input-refused`: a draft's compile files a limits-family code that refuses a value or the whole
-  input before any work (`REFUSED_CODES`: `E_OUT_OF_RANGE`, `E_RULESET_VALUE`, `E_INPUT_TOO_LARGE`,
-  `E_RATE_LIMITED`; `cause` is the code), not a count that stopped the check part way.
+- `out-of-range`: a draft's compile files `E_OUT_OF_RANGE` (`RANGE_CODES`; `cause` is the code):
+  a coordinate, length or setting outside the modelling range was refused, a value and not a
+  count or a cap that stopped the check part way. (`E_RULESET_VALUE` is `lint()`'s, and its check
+  reports no coverage: `coverage-missing`. `E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` are a hosted
+  server's and never reach a compile.)
 - `check-skipped`: a draft's check did not run. `check-truncated`: it threw or returned no list
   (`cause: "failed"`); its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
   lacks: no site, no use, one storey, no entrance); or its compile files a code of the
-  catalogue's limits family (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`, `W_LABEL_LIMIT`, the `E_*`
-  limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
+  catalogue's limits family other than `RANGE_CODES` (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`,
+  `W_LABEL_LIMIT`, the other `E_*` limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
   (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
   element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
   `unsupported-host-geometry`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`,

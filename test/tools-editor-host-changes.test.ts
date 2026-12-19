@@ -24,7 +24,7 @@ import {
   LIMIT_CODES,
   NOTES,
   PLAN_SKIPS,
-  REFUSED_CODES,
+  RANGE_CODES,
   UNPAIRABLE_CAUSES,
   diagnosticList,
   presentDiagnostics,
@@ -484,9 +484,9 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       expect(l.notes).toContainEqual({ kind: "check-truncated", draft, cause: "W_DIAGNOSTIC_LIMIT" });
   }, 60_000);
 
-  it("a value out of the modelling range was refused, not cut short (RM9.283)", () => {
-    // REFUSED_CODES are limits-family codes that refuse a value or the whole input before any work.
-    expect(REFUSED_CODES.every((c: string) => LIMIT_CODES.includes(c))).toBe(true);
+  it("a value out of the modelling range was refused, not a check cut short (RM9.283)", () => {
+    // RANGE_CODES are limits-family codes that refuse a value, not a count that stopped the work.
+    expect(RANGE_CODES.every((c: string) => LIMIT_CODES.includes(c))).toBe(true);
     const huge = independent.replace(
       '  room id=main at (3000,0) size 4000x3000 label "Room"\n',
       '  room id=main at (3000,0) size 4000x3000 label "Room"\n  stair id=s at (0,0) size 1000000000000x3000 dir up\n',
@@ -495,10 +495,10 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(l.raw.original.compile.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
     expect(l.compared).toBe(false);
     for (const draft of ["original", "candidate"]) {
-      expect(l.notes).toContainEqual({ kind: "input-refused", draft, cause: "E_OUT_OF_RANGE" });
+      expect(l.notes).toContainEqual({ kind: "out-of-range", draft, cause: "E_OUT_OF_RANGE" });
       expect(l.notes).not.toContainEqual(expect.objectContaining({ kind: "check-truncated", draft }));
     }
-    expect(presentDiagnostics(l)).toContain(`why input-refused: ${NOTES["input-refused"]}`);
+    expect(presentDiagnostics(l)).toContain(`why out-of-range: ${NOTES["out-of-range"]}`);
   }, 60_000);
 
   it("a window that moves onto a curved wall beside another: the finding it leaves is not listed as fixed", () => {
@@ -594,7 +594,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
         "coverage-missing",
         "finding-changed",
         "fixed-or-skipped",
-        "input-refused",
+        "out-of-range",
         "not-resolved",
         "rules-differ",
         "unpairable",
@@ -778,6 +778,9 @@ suite("a diagnostic that cannot be tied to one object", () => {
   door id=d on a.bottom at center width w swing into a
 }
 `;
+    // impact() itself names the derived opening by its clause: room b made shallower changes it.
+    const shallow = plan.replace('size 3000x3000 label "B"', 'size 3000x2500 label "B"');
+    expect(impact(plan, shallow).changed.map((c) => c.id ?? c.name)).toContain("opening between a and b");
     const after = `${plan}# a note\n`;
     const spanOf = (text: string) => ({ start: plan.indexOf(text), end: plan.indexOf(text) + text.length });
     const onDoor = { code: "W_TEST", severity: "warning", message: "m", span: spanOf("door id=d on a.bottom") };

@@ -60,8 +60,8 @@ export const NOTES = Object.freeze({
     "this draft does not parse or resolve, so impact() paired nothing in it; both drafts' results are kept as returned, and no difference is shown as new or fixed",
   "check-skipped":
     "this draft's check did not run, so an empty list says nothing about it; no difference is shown as new or fixed",
-  "input-refused":
-    "this draft was refused before any work (a coordinate, length or setting outside the modelling range, a ruleset value that is not one, or an input the host does not take), so it has no check to compare; no difference is shown as new or fixed",
+  "out-of-range":
+    "this draft holds a coordinate, length or drawing setting outside the modelling range: a value was refused, not a count or a cap that stopped the check part way, and what this draft's compile and check returned does not cover what was refused; no difference is shown as new or fixed",
   "check-truncated":
     "this draft's check stopped part way (it failed, or a count, a cap or a skip this host does not know cut a rule family short), so what it returned is not all there is; no difference is shown as new or fixed",
   "coverage-missing":
@@ -387,18 +387,14 @@ export const LIMIT_CODES = Object.freeze([
 ]);
 
 /**
- * The limits-family codes that refuse a value or the whole input before any work, rather than a
- * count or a cap that stopped the work part way: a coordinate, length or drawing setting outside
- * the modelling range (`E_OUT_OF_RANGE`), a ruleset value that is not a finite number in range
- * (`E_RULESET_VALUE`), and a hosted server's refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`). One
- * in a draft's compile is an `input-refused` note, not `check-truncated`.
+ * The limits-family codes that refuse a value rather than say a count or a cap stopped the work part
+ * way: a coordinate, length or drawing setting outside the modelling range (`E_OUT_OF_RANGE`). One
+ * in a draft's compile is an `out-of-range` note, not `check-truncated`. The other limits codes that
+ * are not a count never reach this host's compile list: `E_INPUT_TOO_LARGE` and `E_RATE_LIMITED`
+ * are a hosted server's refusals, and `E_RULESET_VALUE` is `lint()`'s, in a check that then reports
+ * no coverage (`coverage-missing`).
  */
-export const REFUSED_CODES = Object.freeze([
-  "E_INPUT_TOO_LARGE",
-  "E_OUT_OF_RANGE",
-  "E_RATE_LIMITED",
-  "E_RULESET_VALUE",
-]);
+export const RANGE_CODES = Object.freeze(["E_OUT_OF_RANGE"]);
 
 /**
  * A `finding-changed` note for every object whose findings under one code `impact()` calls unchanged
@@ -498,8 +494,9 @@ function itemOf(draft, d) {
  * - `notes`: every reason the list says less (`NOTES`).
  * - `raw`: both drafts' compile and check results, as returned, always kept.
  *
- * `compared` is false when either draft does not resolve, either check did not run, stopped part
- * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
+ * `compared` is false when either draft does not resolve, holds a value out of the modelling
+ * range (`out-of-range`), either check did not run, stopped part way (it failed, a skip other
+ * than a `PLAN_SKIPS` one, or a limit code in its compile) or reported no coverage, the rule
  * labels differ, the two drafts' coverage differs, a finding in both drafts reads differently in each
  * (`finding-changed`), a finding is gone while the candidate's check skipped rooms, unless
  * `opts.widthOnly`
@@ -536,7 +533,7 @@ export function diagnosticList(original, candidate, opts = {}) {
       notes.push({ kind: "coverage-missing", draft, cause: check.coverageMissing });
     notes.push(...cutShort(draft, check.unchecked));
     for (const d of c)
-      if (REFUSED_CODES.includes(d.code)) notes.push({ kind: "input-refused", draft, cause: d.code });
+      if (RANGE_CODES.includes(d.code)) notes.push({ kind: "out-of-range", draft, cause: d.code });
       else if (LIMIT_CODES.includes(d.code)) notes.push({ kind: "check-truncated", draft, cause: d.code });
     const all = [...c, ...(check.diagnostics ?? [])];
     notes.push(...sameSpan(draft, all), ...sharedStatement(draft, statements[draft], all));
@@ -564,7 +561,7 @@ export function diagnosticList(original, candidate, opts = {}) {
     notes.push({ kind: "coverage-changed" });
   const blocking = new Set([
     "not-resolved",
-    "input-refused",
+    "out-of-range",
     "check-skipped",
     "check-truncated",
     "coverage-missing",
@@ -638,7 +635,7 @@ export function presentDiagnostics(list) {
       n.level === null || n.level === undefined ? "" : `on level ${n.level}`,
       n.count ? `x${n.count}` : "",
       n.ids ? `(${n.ids.join(", ")})` : "",
-      n.kind === "input-refused" ? `(${n.cause})` : "",
+      n.kind === "out-of-range" ? `(${n.cause})` : "",
       n.kind === "check-truncated" ? `(${n.cause}${n.cap ? `/${n.cap}` : ""}${n.family ? ` ${n.family}` : ""})` : "",
       n.kind === "coverage-missing" ? `(${n.cause})` : "",
       n.kind === "fixed-or-skipped" ? `(${n.cause} ${n.family})` : "",
