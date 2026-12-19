@@ -259,7 +259,8 @@ describe("where a roof and what stands under it disagree", () => {
     expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2400);
     expect(rules(mesh, "stops-under-slab-above").map((a) => a.id)).toContain("g");
     // Both heights written, so the core carries the gable onto the upper storey (card RM9.77, after RM9.199): its
-    // walls follow the underside, from the floor at the eaves to the ridge's, 2600 + 3100 tan 40° less 150 and 2600.
+    // walls follow the underside, and their highest point, over its floor at 2600, is the ridge's underside,
+    // 2600 + 3100 tan 40° less the 150 mm build-up.
     expect(rules(mesh, "roof-over-storey-above")).toMatchObject([{ id: "roof_1", field: "over(L1)" }]);
     expect(rules(mesh, "roof-over-storey-above-not-read")).toEqual([]);
     expect(highest(nodeOf(mesh, "L1/wall:u")) - 2600).toBeCloseTo(2600 + 3100 * tan(40) - 150 - 2600, 2);

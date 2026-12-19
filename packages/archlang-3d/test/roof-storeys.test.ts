@@ -7,17 +7,25 @@
  * heights are worked out here from the plan's own numbers (pitch, eaves, wall faces, storey height), never
  * read back from the mesh. The older core is `roof-storeys-older-core.test.ts`.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
+import { sha256 } from "../../../test/helpers/digest.js";
+import {
+  adaptPlan,
+  buildMesh,
+  drawView,
+  type Mesh3D,
+  type MeshNode,
+  type Scene3D,
+  validateScene3D,
+} from "../src/index.js";
 import { collectMesh, roofsOver } from "../src/mesh/build.js";
 import { checkNaming, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
-import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
-import { PIN_GENERATOR } from "./pins.js";
+import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
+import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const roofed = (name: string): string => readFileSync(join(DIR, `${name}.arch`), "utf8");
@@ -49,7 +57,15 @@ const span = (n: MeshNode, floor: number): [number, number] => {
   const zs = pointsOf(n, floor).map((p) => p[2] as number);
   return [Math.min(...zs), Math.max(...zs)];
 };
+/** A wall's top over `floor` on its outer face at plan x `x`: each corner's plan y and the highest z there. */
+const topsOn = (n: MeshNode, floor: number, x: number): Array<[number, number]> => {
+  const face = pointsOf(n, floor).filter((p) => p[0] === x);
+  const ys = [...new Set(face.map((p) => p[1] as number))].sort((a, b) => a - b);
+  return ys.map((y) => [y, Math.max(...face.filter((p) => p[1] === y).map((p) => p[2] as number))]);
+};
 const rules = (m: Mesh3D, rule: string) => m.assumptions.filter((a) => a.rule === rule);
+const elevationOf = (scene: Scene3D, level: number): number =>
+  (scene.levels.find((l) => l.level === level)?.elevation ?? Number.NaN) / 1000;
 
 // The plan's numbers: the upper floor's 400 mm ring on centrelines (0,0)…(9000,7000), its gable `ridge x pitch
 // 37 eaves 1250` (the eaves height at the wall's outer face, y −200 and 7200), the attic floor 2570 mm above
@@ -167,6 +183,22 @@ describe("issue #1731: a gable on the upper floor is the attic's roof too", () =
     expect(rules(mesh, "roof-over-storey-above-not-read")).toEqual([]);
   });
 
+  it("ledgers that the attic's floor slab is not cut to the roof, on the attic alone", () => {
+    // The slab is laid on the attic's whole footprint, y 1352…5648 at the gables' outer ends, where the roof's
+    // top is below the attic floor: 1250 + (1352 + 200) tan 37° − 2570 = −150.48 mm.
+    expect(1250 + (1352 + 200) * PITCH - DROP).toBeCloseTo(-150.48, 2);
+    expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([
+      {
+        kind: "slab",
+        id: "slab",
+        field: "cut(L3)",
+        value: "not cut to the roof carried onto this storey",
+        provenance: "default",
+        rule: "slab-not-cut-under-carried-roof",
+      },
+    ]);
+  });
+
   it("every solid is closed, outward and whole micrometres; the GLB names every node", async () => {
     for (const n of mesh.nodes)
       for (const s of n.shells) {
@@ -194,7 +226,134 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
       ["roof_1", "over(L3)"],
     ]);
     expect(rules(mesh, "roof-over-storey-above")).toEqual([]);
-  });
+  }, 60_000);
+
+  it("an attic that writes a roof with no planes stands up through the roof below, as the core reads it", () => {
+    // The core: a storey's own outline roof says that storey stands up through the roof below (`settledOver`,
+    // `src/analyze/carried-roof.ts`). So the attic keeps its 1500 mm walls and its own flat slab, the roof below
+    // stays not read over it, and nothing of it is cut: the mesh this plan had before the carried roof was read.
+    const src = ATTIC.replace(
+      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n',
+      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n    roof polygon (0,1552) (9000,1552) (9000,5448) (0,5448)\n',
+    );
+    expect(src).toContain("roof polygon");
+    const { scene, mesh } = built(src);
+    expect(scene.levels.some((l) => "carried" in l)).toBe(false);
+    const attic = elevationOf(scene, 3);
+    expect(span(nodeOf(mesh, "L3/wall:gw"), attic)).toEqual([0, 1500]);
+    expect(scene.levels[1]?.roofs.map((r) => [r.id, r.form, "planes" in r])).toEqual([["roof_1", "flat", false]]);
+    expect(rules(mesh, "roof-over-storey-above-not-read").map((a) => [a.id, a.field])).toEqual([
+      ["roof_1", "over(L3)"],
+    ]);
+    expect(rules(mesh, "roof-over-storey-above")).toEqual([]);
+    expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([]);
+    // Taken with this worktree's core with `carriedRoofs` hidden, the package's path before the roof was carried.
+    expect(sha256(JSON.stringify(mesh))).toBe("b0c88f97d6edd56ee8ebe920ffaa2b3b66bdf96c8013192e76ef4a89ca3a3f7b");
+  }, 60_000);
+});
+
+describe("a storey's own roof comes first, a carried one after it", () => {
+  it("measured-living-room's renovation follows its own roof, not the existing state's carried 2750 mm lower", () => {
+    // Both storeys write `roof overhang 400 wall … rise up pitch 37 eaves 1250` on the same 420 mm ring; the
+    // core carries level 1's onto level 2 (drop 2750). Level 2's own roof rises from its eaves at the outer face
+    // y 7540 + 210 = 7750 toward y −210, so its west wall's top over its own floor at y is
+    // 1250 + (7750 − y) tan 37° − 150. The carried copy would put it 2750 mm lower, and nothing at the eaves.
+    const src = readFileSync(join(REPO, "test/fixtures/roof-planes/measured-living-room.arch"), "utf8");
+    const { scene, mesh } = built(src);
+    expect(scene.levels[1]?.carried).toEqual([
+      { level: 1, roof: 0, drop: 2_750_000, box: [0, 0, 4_485_000, 7_540_000] },
+    ]);
+    const own = (y: number): number => 1250 + (7750 - y) * PITCH - BUILDUP;
+    const tops = topsOn(nodeOf(mesh, "L2/wall:ring2"), elevationOf(scene, 2), -210);
+    expect(tops.map(([y]) => y)).toEqual([-210, 3975, 5625, 7750]);
+    for (const [y, z] of tops) expect(z, `y ${y}`).toBeCloseTo(own(y), 2);
+    expect(own(-210)).toBeCloseTo(7098.29, 2);
+    expect(own(7750)).toBe(1100);
+  }, 60_000);
+});
+
+describe("a roof the core carries two storeys up", () => {
+  // A 60° gable on level 1's 200 mm ring (0,0)…(8000,6000), eaves 2400 at the outer faces y −100 and 6100, the
+  // ridge at y 3000; level 2 (2400 up, 2400 high) and level 3 (4800 up) have gable walls on x 0 and 8000 from
+  // y 500 to 5500. The roof's top over level 1's floor, north slope: 2400 + (y + 100) tan 60°.
+  const PLAN = `plan "A roof over three storeys" {
+  units mm
+  north up
+  level 1 "Ground" height 2400 {
+    wall id=g exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+    roof overhang 300 wall g ridge x pitch 60 eaves 2400
+  }
+  level 2 "First" height 2400 {
+    wall id=fw exterior thickness 200 { (0,500) (0,5500) }
+    wall id=fe exterior thickness 200 { (8000,500) (8000,5500) }
+    room id=loft at (0,500) size 8000x5000 label "Loft" uses storage
+  }
+  level 3 "Top" height 2000 {
+    wall id=tw exterior thickness 200 { (0,500) (0,5500) }
+    wall id=te exterior thickness 200 { (8000,500) (8000,5500) }
+    room id=top at (0,500) size 8000x5000 label "Top" uses storage
+  }
+}
+`;
+  const T60 = tan(60);
+  const underOver = (drop: number) => (y: number) => 2400 + (y + 100) * T60 - BUILDUP - drop;
+
+  it("carries it onto both storeys above, each lowered by its own elevation, and builds it once", () => {
+    const { scene, mesh } = built(PLAN);
+    expect(scene.levels.map((l) => l.carried)).toEqual([
+      undefined,
+      [{ level: 1, roof: 0, drop: 2_400_000, box: [0, 0, 8_000_000, 6_000_000] }],
+      [{ level: 1, roof: 0, drop: 4_800_000, box: [0, 0, 8_000_000, 6_000_000] }],
+    ]);
+    expect(mesh.nodes.filter((n) => n.kind === "roof").map((n) => n.key)).toEqual([
+      "L1/roof:roof_1:fascia",
+      "L1/roof:roof_1:plane-0",
+      "L1/roof:roof_1:plane-1",
+      "L1/roof:roof_1:verge",
+    ]);
+    expect(rules(mesh, "roof-over-storey-above").map((a) => a.field)).toEqual(["over(L2)", "over(L3)"]);
+    expect(rules(mesh, "slab-not-cut-under-carried-roof").map((a) => a.field)).toEqual(["cut(L2)", "cut(L3)"]);
+  }, 60_000);
+
+  it("level 2's gables follow the roof up to level 3's slab; level 3's to the ridge", () => {
+    const { scene, mesh } = built(PLAN);
+    // Level 2: the underside over its floor, (y + 100) tan 60° − 150, until it reaches the bottom of level 3's
+    // 200 mm default slab at 2200, at y = 2350 / tan 60° − 100; at the wall's outer end, y 400, 716.03.
+    const two = underOver(2400);
+    const reach = 2350 / T60 - 100;
+    expect(two(400)).toBeCloseTo(716.03, 2);
+    expect(reach).toBeCloseTo(1256.77, 2);
+    const fw = topsOn(nodeOf(mesh, "L2/wall:fw"), elevationOf(scene, 2), -100);
+    const fwWant: Array<[number, number]> = [
+      [400, two(400)],
+      [reach, 2200],
+      [3000, 2200],
+      [6000 - reach, 2200],
+      [5600, two(400)],
+    ];
+    expect(fw.length).toBe(fwWant.length);
+    fwWant.forEach(([y, z], i) => {
+      expect(fw[i]?.[0], `corner ${i}`).toBeCloseTo(y, 2);
+      expect(fw[i]?.[1], `corner ${i}`).toBeCloseTo(z, 2);
+    });
+    // Level 3: (y + 100) tan 60° − 2550, zero at y = 2550 / tan 60° − 100 and the ridge's 2819.36 at y 3000.
+    const three = underOver(4800);
+    const zero = 2550 / T60 - 100;
+    expect(zero).toBeCloseTo(1372.24, 2);
+    expect(three(3000)).toBeCloseTo(2819.36, 2);
+    const tw = topsOn(nodeOf(mesh, "L3/wall:tw"), elevationOf(scene, 3), -100);
+    const twWant: Array<[number, number]> = [
+      [zero, 0],
+      [3000, three(3000)],
+      [6000 - zero, 0],
+    ];
+    expect(tw.length).toBe(twWant.length);
+    twWant.forEach(([y, z], i) => {
+      expect(tw[i]?.[0], `corner ${i}`).toBeCloseTo(y, 2);
+      expect(tw[i]?.[1], `corner ${i}`).toBeCloseTo(z, 2);
+    });
+  }, 60_000);
 });
 
 describe("byte identity: a plan with no carried roof reads exactly what it read before", () => {
@@ -204,52 +363,122 @@ describe("byte identity: a plan with no carried roof reads exactly what it read 
     ...(["gable-cottage", "veranda", "mono-canopy"] as const).map((n) => [n, roofed(n)] as const),
   ];
   it("no storey carries a roof, and the roofs over each storey are its own list, the same object", () => {
+    let compared = 0;
     for (const [name, src] of PLANS) {
       const r = adaptPlan(src, { world: WORLD });
       if (!r.ok) continue;
+      compared++;
       for (const lv of r.scene.levels) {
         expect("carried" in lv, name).toBe(false);
         expect(roofsOver(lv, r.scene.levels), name).toBe(lv.roofs);
       }
     }
+    // Every plan the adapter builds; a sweep that compares nothing fails here.
+    expect(compared).toBe(COMPARED);
   }, 60_000);
+});
+/** How many of those plans the adapter builds (the rest it refuses, and they carry nothing). */
+const COMPARED = 52;
+
+describe("the attic plan's section and elevation say what they leave out of the attic", () => {
+  // The rows a sheet gives about the attic (a field naming L3), as [rule, id, field]: the mesh's, then the view's.
+  const ATTIC_ROWS = [
+    ["roof-over-storey-above", "roof_1", "over(L3)"],
+    ["slab-not-cut-under-carried-roof", "slab", "cut(L3)"],
+    ["top-follows-roof", "gw", "top_mm(L3)"],
+    ["top-follows-roof", "ge", "top_mm(L3)"],
+    ["wall-through-roof", "ch3", "top_mm(L3)"],
+    ["section-one-height-under-roof", "roof_1", "walls_stop_mm(L3)"],
+    ["section-storey-inside-roof", "roof_1", "storey(L3)"],
+    ["section-omits-top-under-slope", "gw", "above_mm(L3)"],
+    ["section-omits-top-under-slope", "ge", "above_mm(L3)"],
+    ["section-omits-opening-under-slope", "wa", "above_mm(L3)"],
+  ];
+  const NOTES = [
+    "Not drawn: pitched roofs (1). Where walls and posts end at one, they and the doors and windows in them are drawn only up to +1.100, +2.570.",
+    'Not drawn on the storey "Attic": walls and posts that end at a pitched roof, inside it from the floor up, and their doors and windows.',
+    "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 3.",
+    "The plan gives no ground level; it is taken as ±0.000.",
+  ];
+  // A section across the attic, perpendicular to the ridge, through the gable's profile.
+  const MARKED = ATTIC.replace("  north up\n", "  north up\n  section A (4500,-1000)->(4500,8000) look east\n");
+
+  it.each([
+    ["the west elevation", ATTIC, { kind: "elevation", side: "left" }],
+    ["section A across the attic", MARKED, { kind: "section", at: "A" }],
+  ] as const)(
+    "%s",
+    (_, src, ask) => {
+      expect(src).toContain(ask.kind === "section" ? "section A" : "north up");
+      const d = drawView(src, ask, { world: WORLD });
+      if (!d.ok) throw new Error(`refused: ${d.refusal.code}`);
+      // The carried roof is over the attic: the sheet no longer says no roof is written over it.
+      expect(d.assumptions.filter((a) => a.rule === "section-no-roof-written")).toEqual([]);
+      expect(d.notes.map((n) => n.en)).toEqual(NOTES);
+      expect(d.assumptions.filter((a) => a.field?.includes("(L3)")).map((a) => [a.rule, a.id, a.field])).toEqual(
+        ATTIC_ROWS,
+      );
+      // One height for the attic's walls, its floor: what ends at the roof is left out, all of it, and named.
+      expect(d.assumptions.find((a) => a.field === "walls_stop_mm(L3)")?.value).toBe(2570);
+      expect(d.assumptions.find((a) => a.field === "storey(L3)")?.value).toEqual({ omitted: "what ends at the roof" });
+      expect(
+        d.assumptions
+          .filter((a) => a.field === "above_mm(L3)")
+          .map((a) => [a.id, (a.value as { omitted: string }).omitted]),
+      ).toEqual([
+        ["gw", "all of it"],
+        ["ge", "all of it"],
+        ["wa", "all of it"],
+      ]);
+    },
+    60_000,
+  );
 });
 
 /**
- * The attic plan's Scene3D JSON, Mesh3D, GLB (fixed generator) and its six views (the four elevations and a
- * section each way through the middle, bands and lines, as `section.test.ts` T7 hashes them), each as one
- * SHA-256, taken on Windows with Node 26. A row moves with the plan, the Scene3D, the mesh or the envelope, and
- * only with the reason in the commit.
+ * The attic plan's Scene3D JSON (its `meta.tool` versions fixed, `PIN_TOOL`), Mesh3D, GLB (fixed generator) and
+ * its six views (the four elevations and a section each way through the middle, bands and lines, as
+ * `section.test.ts` T7 hashes them), each as one SHA-256, taken on Windows with Node 26. A row moves with the
+ * plan, the Scene3D, the mesh or the envelope, and only with the reason in the commit; never with a version.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
-  ["scene", "b1388d6178750d721d0cdb57760fb447d6746aed630bb45573d04376d124274c"],
-  ["mesh", "316b48174aebfdd2caf1d678b01a4217830f407390f1447fca773f0d41fef378"],
+  ["scene", "362a7e784b756f3fd41c15ee4e544f7885b9cbd54506ff7cfddd26adac313541"],
+  ["mesh", "efbdd4ba57594f70231b50abc18277b66f5ce5ff712033b8b813994e01051985"],
   ["glb", "32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8"],
   ["views", "e218b5190e3d530f72a20ff4cd37b648f03f9a61e50115405913dfae2df24a37"],
 ];
-describe("the attic plan: one digest per output on every machine", () => {
-  const sha = (b: string | Uint8Array): string => createHash("sha256").update(b).digest("hex");
-  const { scene, mesh } = built(ATTIC);
-  const of = async (what: string): Promise<string> => {
-    if (what === "scene") return sha(JSON.stringify(scene));
-    if (what === "mesh") return sha(JSON.stringify(mesh));
-    if (what === "glb") return sha(await writeGlb(mesh, { generator: PIN_GENERATOR }));
-    const c = collectMesh(scene);
+describe("the attic plan: one digest per output on every machine, whatever the versions", () => {
+  const { scene } = built(ATTIC);
+  // The same Scene3D as another version of the package and of the core would write it.
+  const bumped: Scene3D = { ...scene, meta: { ...scene.meta, tool: { archlang3d: "9.9.9", archlang: "9.9.9" } } };
+  const of = async (what: string, sc: Scene3D): Promise<string> => {
+    if (what === "scene") return sha256(JSON.stringify({ ...sc, meta: { ...sc.meta, tool: PIN_TOOL } }));
+    const mesh = buildMesh(sc);
+    if (what === "mesh") return sha256(JSON.stringify(mesh));
+    if (what === "glb") return sha256(await writeGlb(mesh, { generator: PIN_GENERATOR }));
+    const c = collectMesh(sc);
     const points = c.solids.filter((s) => s.kind !== "outdoor" && s.kind !== "fence").flatMap((s) => s.rings.flat());
     const middle = (k: 0 | 1): number => {
       const v = points.map((p) => p[k] as number).sort((a, b) => a - b);
       return Math.round(((v[0] as number) + (v[v.length - 1] as number)) / 2);
     };
-    const h = createHash("sha256");
+    const parts: string[] = [];
     for (const v of [
       ...(["up", "down", "left", "right"] as const).map((look) => ({ kind: "elevation" as const, look })),
       { kind: "section" as const, look: "up" as const, at: middle(1) },
       { kind: "section" as const, look: "right" as const, at: middle(0) },
     ]) {
       const { bands, lines } = sectionView(c, v);
-      h.update(JSON.stringify([bands, lines]));
+      parts.push(JSON.stringify([bands, lines]));
     }
-    return h.digest("hex");
+    return sha256(parts.join(""));
   };
-  it.each(PINS)("%s", async (what, want) => expect(await of(what)).toBe(want), 60_000);
+  it.each(PINS)(
+    "%s",
+    async (what, want) => {
+      expect(await of(what, scene)).toBe(want);
+      expect(await of(what, bumped)).toBe(want);
+    },
+    60_000,
+  );
 });

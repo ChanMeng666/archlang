@@ -650,11 +650,15 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
   );
   // Each roof the core carries onto a storey above its own, named by its storey and its place among that
   // storey's roofs (`levelOf` keeps the core's order); one whose planes all dropped out here is no pitched
-  // roof, and is left out (card RM9.77).
+  // roof, and is left out (card RM9.77). So is one under a roof with no planes, an outline, of the storey it is
+  // carried onto or of one between: the core reads that storey as standing up through the roof below
+  // (`settledOver` in the core's `src/analyze/carried-roof.ts`, room by room; here storey by storey, since the
+  // core's export does not say which rooms an outline settles), and it keeps the walls and the slab it had.
   for (const c of opts.carried ?? []) {
     const [from, onto] = [storeys[c.from], levels[c.onto]];
     const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
     if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
+    if (levels.slice(c.from + 1, c.onto + 1).some((l) => l.roofs.some((r) => !r.planes))) continue;
     const record = {
       level: from.level,
       roof,

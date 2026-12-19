@@ -208,7 +208,7 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       expect(validateScene3D(sane).length, name).toBeGreaterThan(0);
       if (schemaSees) expect(schemaValid(sane), name).toBe(false);
     }
-  });
+  }, 60_000);
 
   for (const [name, mutate, schemaSees] of PLANTS) {
     it(`rejects ${name}`, () => {

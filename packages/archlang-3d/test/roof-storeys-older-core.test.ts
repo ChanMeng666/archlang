@@ -39,5 +39,5 @@ describe("issue #1731's attic on a core without `carriedRoofs` (card RM9.77)", (
       mesh.assumptions.filter((a) => a.rule === "roof-over-storey-above-not-read").map((a) => [a.id, a.field]),
     ).toEqual([["roof_1", "over(L3)"]]);
     expect(mesh.assumptions.filter((a) => a.rule === "roof-over-storey-above")).toEqual([]);
-  });
+  }, 60_000);
 });

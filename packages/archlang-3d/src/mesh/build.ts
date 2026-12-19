@@ -2099,6 +2099,17 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         provenance: "derived",
         rule: "roof-over-storey-above",
       });
+    // Its floor slab is laid on the storey's whole footprint, not cut to that roof: where the roof comes down
+    // below this floor, near the eaves, the slab's edge stands out above it.
+    if (lv.carried)
+      ledger.push({
+        kind: "slab",
+        id: "slab",
+        field: `cut(L${lv.level})`,
+        value: "not cut to the roof carried onto this storey",
+        provenance: "default",
+        rule: "slab-not-cut-under-carried-roof",
+      });
     sink?.storey(lv, over);
     const made = levelNodes(
       lv,
