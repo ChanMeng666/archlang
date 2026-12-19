@@ -111,7 +111,9 @@ Who does what:
   [capabilities list](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp/capabilities.md#export-formats)
   says. The library exports `toDxf()`, which turns a compiled plan into DXF text in your own
   program. `toDxf(scene)` writes the first storey only: for a multi-storey plan, loop over
-  `pages[].scene`, or use the command-line tool, which writes one file per storey.
+  `pages[].scene`, or use the command-line tool, which writes one file per storey. The
+  [playground](https://playground.archlang.uk) offers DXF in its download menu too, made in your
+  browser.
 
 ### Route 1: the hosted server, through an agent
 
@@ -132,10 +134,12 @@ source passed in that call.
    was deleted, 800 mm wide (step 3 of the lesson), passes: `ok: true`, no diagnostics.
 4. Asked for a DXF, the agent has no tool that makes one. `compile` accepts `format` `svg`, `txt`
    or `json`, and a call with `"dxf"` is refused before anything is compiled, with
-   `expected one of "svg"|"txt"|"json"`. The hosted route ends here without a DXF. Keep the
+   `expected one of "svg"|"txt"|"json"`. No hosted tool returns a DXF. Keep the
    source: ask the agent for the final plan as text and for a `link`. The playground link reopens
-   the plan, and the plan travels inside the link itself, after the `#`. Then give the `.arch` text
-   to whoever runs route 2, or run it yourself.
+   the plan, and the plan travels inside the link itself, after the `#`. From there you can download
+   the DXF from the playground's menu. The playground does not hold a file back over a warning, so
+   make sure `validate` reported nothing on that source first. To have a program make the file and
+   apply that rule, give the `.arch` text to whoever runs route 2, or run it yourself.
 
 ### Route 2: the library, in your own program
 
