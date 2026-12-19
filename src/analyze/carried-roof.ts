@@ -2,7 +2,8 @@
  * The roof of a storey as the ceiling surface of the storeys above it (card RM9.199; the design is
  * `docs/plans/product-roadmap/design/roof-across-storeys.md`): one record per roof and storey it is
  * carried onto, read by the clear-height measurement (`src/analyze/headroom.ts`) and, through
- * {@link carriedRoofs}, by a reader outside the core.
+ * {@link carriedRoofs}, by a reader outside the core; `lint()` reads it through `src/lint/roofs-above.ts`
+ * for `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED`.
  *
  * Which roofs: a `roof overhang` with declared planes. It names the closed wall ring it covers
  * (`RRoof._follows`), and it is carried over exactly that ring's centreline box. A `roof polygon` names no
@@ -38,7 +39,7 @@ import type { Point } from "../ast.js";
 import { offsetRingOutward } from "../elements/roof.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
-import { ringArea2, sideCover } from "../geometry/slab-area.js";
+import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RWall } from "../ir.js";
 import { area, charge, edges } from "./charged-slabs.js";
 
@@ -272,6 +273,47 @@ export function carriedOver(layers: RoofLayers, ring: readonly Point[]): Carried
     if (over.length > 0) return over.flatMap((r) => r.carried ?? []);
   }
   return [];
+}
+
+/**
+ * Whether another roof than `c` stands over some of `box` (a touch is not an overlap): one of the storey `c` is
+ * carried onto or of a storey between, or one of its own storey that rises above that floor. A `polygon` over
+ * part of a room does not settle the room ({@link carriedOver}), but what is under it may have headroom.
+ */
+export function roofedOver(layers: RoofLayers, c: CarriedRoof, [x0, y0, x1, y1]: PlanBox): boolean {
+  const b: PlanBox = [x0 + REACH, y0 + REACH, x1 - REACH, y1 - REACH];
+  if (!(b[0] < b[2] && b[1] < b[3])) return false;
+  const own = c.onto - c.from;
+  return layers.some((layer, k) => {
+    charge(layer.length);
+    return (
+      k <= own &&
+      layer.some((r) => {
+        if (r.carried === c || (k === own && r.top <= c.drop)) return false;
+        charge(4 * (r.ring.length + 4));
+        return Math.abs(ringArea2(clipToBox(r.ring, ...b))) > 1;
+      })
+    );
+  });
+}
+
+/**
+ * The floor past the carried roofs' lines that has no headroom for certain, of every storey below: the
+ * strips a room standing on one would read ({@link carriedOver}), so none a nearer roof settles, none two
+ * roofs are carried over, none another roof stands over part of ({@link roofedOver}), and none another roof
+ * stands against (a junction is no strip).
+ */
+export function floorPastRoofs(layers: RoofLayers): PlanBox[] {
+  return layers.flatMap((l) =>
+    l.flatMap(({ carried }) =>
+      (carried?.strips ?? []).filter((b) => {
+        // A strip has no depth where the roof meets the floor on the wall's centreline.
+        if (!(b[0] < b[2] && b[1] < b[3])) return false;
+        const over = carriedOver(layers, corners(b));
+        return over.length === 1 && over[0] === carried && !roofedOver(layers, carried!, b);
+      }),
+    ),
+  );
 }
 
 /**

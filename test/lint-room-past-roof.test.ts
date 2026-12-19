@@ -1,0 +1,387 @@
+/**
+ * `W_ROOM_PAST_ROOF`: a room's floor past the line where the roof of a storey below meets it, its fix row by
+ * row of the design's table (`docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The warning and
+ * its fix"), and `W_FLOOR_UNASSIGNED` beside it, which counts the floor past such a line as assigned.
+ *
+ * The plans stand on the gable of `test/tables/roof-storeys-plans.ts`: its roof meets the attic's floor at
+ * y 1551.70 and 5448.30. With the wing it is 5941.70 (x 0 to 5690) and 10398.30. Every figure is worked out in
+ * `test/roof-storeys.test.ts` or here.
+ */
+import { describe, expect, it } from "vitest";
+import { resolvePlan } from "../src/analyze.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import {
+  applyFixes,
+  compile,
+  type Diagnostic,
+  impact,
+  lint,
+  lintReport,
+  lintWithCoverage,
+  taste,
+} from "../src/index.js";
+import { lint as playgroundLint } from "../src/lint-path.js";
+import { type BuildingContext, buildLintContext } from "../src/lint/context.js";
+import type { LintSkipReason } from "../src/lint/coverage.js";
+import { floorUnassigned } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { roomPastRoofMetered } from "../src/lint/rules/room-past-roof.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { makeVirtualWorld } from "../src/world.js";
+import { attic, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
+import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, TWO_OWN_ROOFS, WING_ATTIC } from "./tables/roof-storeys-plans.js";
+
+const CODE = "W_ROOM_PAST_ROOF";
+const EMPTY = "W_FLOOR_UNASSIGNED";
+const SKIPS: readonly LintSkipReason[] = ["curved-room-under-roof", "overlapping-roofs", "roof-line-budget"];
+const FULL = "at (0,0) size 9000x7000";
+
+const optsOf = (modules?: Record<string, string>) => (modules ? { world: makeVirtualWorld(modules) } : {});
+
+/** One code's findings on a plan that compiles. */
+function of(src: string, code = CODE, modules?: Record<string, string>): Diagnostic[] {
+  const opts = optsOf(modules);
+  expect(compile(src, { ...opts, noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return lint(src, opts).filter((d) => d.code === code);
+}
+
+/** The rule's coverage skips, each with the rooms it names. */
+const skipsOf = (src: string): string[] =>
+  lintWithCoverage(src)
+    .coverage!.families.find((f) => f.family === "enclosure")!
+    .skipped?.filter((s) => SKIPS.includes(s.reason))
+    .map((s) => `${s.reason} L${s.level}: ${(s.rooms ?? []).join(", ")}`) ?? [];
+
+/** The lines a message gives: `y 1551.7 (x 0 to 9000)`. */
+const linesIn = (d: Diagnostic): string[] => d.message.match(/[xy] [\d.-]+ \([xy] [\d. to-]+\)/g) ?? [];
+
+/** Every finding, compile and lint, as `code@level`, each time it is raised. */
+const all = (src: string): string[] =>
+  [...compile(src, { noCache: true }).diagnostics, ...lint(src)].map((d) => `${d.code}@${d.level}`).sort();
+
+/** Every element but the attic room as it resolves, storey by storey, without its place in the source. */
+const others = (src: string, modules?: Record<string, string>): string[] =>
+  resolvePlan(src, optsOf(modules)).levels.flatMap(({ level, ir }) =>
+    ir.elements
+      .filter((e) => !(e.kind === "room" && e.id === "attic"))
+      .map((e) => `${level} ${JSON.stringify(e, (k, v) => (/span$/i.test(k) || k === "line" ? undefined : v))}`),
+  );
+
+/** The codes `after` raises more often than `before`. */
+function gained(before: string, after: string): string[] {
+  const had = all(before);
+  return all(after).filter((c) => {
+    const i = had.indexOf(c);
+    if (i >= 0) had.splice(i, 1);
+    return i < 0;
+  });
+}
+
+describe("the warning", () => {
+  it("one per room: every line it passes, the stretch, the storey of the roof and the coordinate to end at", () => {
+    const [d, ...more] = of(ringed(FULL));
+    expect(more).toEqual([]);
+    expect(d!.level).toBe(3);
+    expect(d!.message).toBe(
+      `"Attic" runs on past the roof: the roof of level 2 meets this floor on the lines y 1551.7 (x 0 to 9000) and ` +
+        `y 5448.3 (x 0 to 9000), and the room's floor past them has no headroom at all.`,
+    );
+    expect(d!.hints![0]).toBe("End the room at y 1552 and y 5448, the first whole millimetre under the roof.");
+    expect(d!.hints!.join(" ")).toContain("give this `level` its own `roof`");
+    expect(d!.hints!.at(-1)).toContain("no ceiling lining");
+    const src = ringed(FULL);
+    expect(src.slice(d!.span!.start, d!.span!.end)).toMatch(/^room id=attic /);
+  });
+
+  it("each room past a line is named once", () => {
+    const src = attic(
+      '    room id=a at (0,0) size 4000x7000 label "A" uses storage\n    room id=b at (4000,2000) size 5000x4000 label "B" uses storage\n' +
+        '    room id=c at (4000,1552) size 5000x448 label "C" uses storage\n',
+    );
+    expect(of(src).map((d) => [d.message.slice(0, 3), linesIn(d).length])).toEqual([
+      ['"A"', 2],
+      ['"B"', 1],
+    ]);
+  });
+
+  it("0.70 mm past the line is quiet and 1.70 mm is not", () => {
+    expect(of(ringed("at (0,1551) size 9000x3897"))).toEqual([]);
+    expect(of(ringed("at (0,1550) size 9000x3898")).map(linesIn)).toEqual([["y 1551.7 (x 0 to 9000)"]]);
+  });
+
+  it("the attics drawn to their lines are quiet, and so is a storey with a roof of its own", () => {
+    for (const src of [GABLE_ATTIC, WING_ATTIC, SECTION_ATTIC, LOW_ATTIC, TWO_OWN_ROOFS]) {
+      expect(of(src)).toEqual([]);
+      expect(skipsOf(src)).toEqual([]);
+    }
+    const own = (roof: string) => edited(ringed(FULL), ["    room id=attic", `    roof ${roof}\n    room id=attic`]);
+    expect(of(own("overhang 300 wall aw"))).toEqual([]);
+    expect(of(own("polygon (-300,-300) (9300,-300) (9300,7300) (-300,7300)"))).toEqual([]);
+  });
+
+  it("an unwritten storey height carries no roof, so there is no line", () => {
+    expect(of(edited(ringed(FULL), ["height 2570 slab 250", "slab 250"]))).toEqual([]);
+  });
+
+  it("a valley is no line: the message gives the stretch that is one, and there is no fix", () => {
+    const [d, ...more] = of(edited(WING_ATTIC, ["at (0,6200) size 11500x3940", "at (0,4400) size 11500x7540"]));
+    expect(more).toEqual([]);
+    expect(linesIn(d!)).toEqual(["y 5941.7 (x 0 to 5690)", "y 10398.3 (x 0 to 11500)"]);
+    expect(d!.hints![0]).toContain("along the stretch given");
+    expect(d!.fixes).toBeUndefined();
+    // Over the valley only, x 6000 to 11000 and clear of the far line, it is not past any.
+    expect(of(edited(WING_ATTIC, ["at (0,6200) size 11500x3940", "at (6000,4400) size 5000x5000"]))).toEqual([]);
+  });
+
+  it("a lining above the floor gives the line, and the message says so", () => {
+    /** An upper floor of `height` under a loft: the 45° lining stands at 800 on the inner face, x 0. */
+    const under = (height: number) => `plan "Under" {
+  units mm
+  level 1 "Upper" height ${height} {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=upper at (-150,-150) size 5300x4800
+    roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4
+  }
+  level 2 "Loft" height 1500 slab 200 {
+    wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
+    room id=loft at (-150,-150) size 5300x4800
+  }
+}
+`;
+    for (const [height, line, fixes] of [
+      [1900, "x 1466.67", 1],
+      [2200, "x 1866.67", 1],
+      [2600, "x 2400", 0],
+    ] as const) {
+      const [d, ...more] = of(under(height));
+      expect(more).toEqual([]);
+      expect(linesIn(d!)[0]).toBe(`${line} (y -150 to 4650)`);
+      expect(d!.message).toContain("the roof's lining of level 1");
+      expect(d!.hints).toHaveLength(2);
+      // At 2600 the two lines leave 200 mm between them.
+      expect(d!.fixes ?? []).toHaveLength(fixes);
+    }
+  });
+});
+
+describe("the fix", () => {
+  for (const { name, src, fixed } of FIX_TABLE)
+    it(`${name}: ${fixed ?? "no fix"}`, () => {
+      const mine = of(src).filter((d) => /"(Attic|Bath|Bay)"/.test(d.message));
+      expect(mine).toHaveLength(1);
+      // The line's coordinate is in the message with a fix and without one.
+      expect(linesIn(mine[0]!).length).toBeGreaterThan(0);
+      const fixes = mine[0]!.fixes ?? [];
+      if (fixed === null) {
+        expect(fixes).toEqual([]);
+        return;
+      }
+      expect(fixes.map((f) => [f.applicability, f.fixId])).toEqual([["machine-applicable", "room-past-roof"]]);
+      const out = applyFixes(src, fixes).output;
+      const shape = /room id=attic (.*?) label/;
+      expect(shape.exec(out)![1]).toBe(fixed);
+      // Nothing else in the source moves, the room is quiet, and no other finding appears.
+      expect(out.replace(shape, "")).toBe(src.replace(shape, ""));
+      expect(of(out)).toEqual([]);
+      expect(gained(src, out)).toEqual([]);
+      // Nothing moves but the room.
+      expect(others(out)).toEqual(others(src));
+    });
+
+  it("the check that nothing moves sees a piece that follows the room", () => {
+    const src = ringed("at (0,0) size 9000x5000", "    furniture wardrobe in attic centered size 1200x600\n");
+    const cut = edited(src, ["at (0,0) size 9000x5000", "at (0,1552) size 9000x3448"]);
+    expect(others(cut)).not.toEqual(others(src));
+  });
+
+  it("a component of a module, called bare, is read too", () => {
+    const src = ringed("at (0,0) size 9000x5000", "    kit()\n").replace(
+      "  units mm\n",
+      '  units mm\n  import "k.arch": kit\n',
+    );
+    const module = (drawn: string) => ({
+      "k.arch": `plan "K" {\n  component kit() { furniture wardrobe ${drawn} size 1200x600 }\n}\n`,
+    });
+    expect(of(src, CODE, module("in attic centered")).map((d) => d.fixes)).toEqual([undefined]);
+    const free = module("at (1000,3000)");
+    const [d] = of(src, CODE, free);
+    expect(others(applyFixes(src, d!.fixes!).output, free)).toEqual(others(src, free));
+  });
+
+  it("a room under another roof's overlap: the message does not say that floor has no headroom", () => {
+    const own = "    roof polygon (3000,-300) (6000,-300) (6000,3000) (3000,3000)\n";
+    const [d, ...more] = of(ringed(FULL, own));
+    expect(more).toEqual([]);
+    expect(d!.message).not.toContain("no headroom at all");
+    expect(d!.message).toContain("only what the other roof drawn over it covers can have headroom");
+    expect(d!.hints!.slice(0, 2).join(" ")).toMatch(/except where the other roof covers the floor\..*room of its own/);
+    // A touch is not an overlap.
+    expect(of(ringed(FULL, own.replaceAll("3000)", "0)")))[0]!.message).toContain("no headroom at all");
+  });
+
+  it("an imported room has a warning and no fix", () => {
+    const src = attic("    place u() as u at (0,0)\n").replace("  units mm\n", '  units mm\n  import "u.arch" as u\n');
+    const modules = { "u.arch": 'plan "U" {\n  units mm\n  room id=attic at (0,0) size 9000x7000 label "Attic"\n}\n' };
+    const found = of(src, CODE, modules);
+    expect(found.map((d) => [linesIn(d).length, d.fixes])).toEqual([[2, undefined]]);
+  });
+
+  it("another room's `uses` that is this room's id does not name this room; a datum in a zone does", () => {
+    const beside = (body: string) =>
+      attic(`    room id=storage at (0,0) size 5000x7000 label "Attic" uses storage\n${body}\n`);
+    const fixes = (src: string) => of(src).map((d) => d.fixes?.length ?? 0);
+    expect(fixes(beside('    room id=b at (5000,1552) size 4000x3896 label "B" uses storage'))).toEqual([1]);
+    const datum = "    zone z {\n      column at (storage.right - 200,3000) size 200x200\n    }";
+    expect(fixes(beside(datum))).toEqual([0]);
+  });
+
+  it("a ring 9000 wide on `grid 50`, its edges on 1550: the plan warns until the grid's own step is taken", () => {
+    const src = edited(ringed("at (0,1552) size 9000x3896"), ["  units mm", "  units mm\n  grid 50"]);
+    expect(of(src)[0]!.hints![0]).toBe(
+      "End the room at y 1600 and y 5400, the first multiple of `grid 50` under the roof.",
+    );
+    expect(of(edited(src, ["at (0,1552) size 9000x3896", "at (0,1600) size 9000x3800"]))).toEqual([]);
+  });
+});
+
+describe("what is not judged", () => {
+  it("a room with a curved edge is a coverage skip", () => {
+    for (const shape of [
+      "circle at (3000,3500) radius 2500",
+      "polygon (0,0) (9000,0) (9000,7000) arc (0,7000) radius 9000",
+    ]) {
+      expect(of(ringed(shape))).toEqual([]);
+      expect(skipsOf(ringed(shape))).toEqual(["curved-room-under-roof L3: Attic"]);
+    }
+  });
+
+  it("two roofs of one storey over the same floor are a coverage skip", () => {
+    const src = edited(ringed(FULL), [
+      "    roof overhang 400 wall main",
+      "    roof overhang 400 wall main rise up pitch 30 eaves 1250\n    roof overhang 400 wall main",
+    ]);
+    expect(of(src)).toEqual([]);
+    expect(skipsOf(src)).toEqual(["overlapping-roofs L3: Attic"]);
+  });
+
+  /** The attic's context, with `roofs` in place of what the storeys give. */
+  const contextOf = (src: string, reasons: string[], roofs?: BuildingContext["roofs"]) => {
+    const { ir, levels, plan } = resolvePlan(src);
+    const { building } = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove })[1]!;
+    const skip = (r: string) => void reasons.push(r);
+    return buildLintContext(
+      levels[1]!.ir,
+      DEFAULT_RULESET,
+      LINT_RULES,
+      { ...building!, ...(roofs ? { roofs } : {}) },
+      skip,
+    );
+  };
+
+  it("past the step budget the rooms not yet read are not judged, and a warning already found stands", () => {
+    const src = attic(
+      '    room id=a at (0,0) size 4000x7000 label "A" uses storage\n    room id=b at (4000,0) size 5000x7000 label "B" uses storage\n',
+    );
+    const run = (used: number) => {
+      const reasons: string[] = [];
+      const ctx = contextOf(src, reasons);
+      const { value, steps } = countAnalysisSteps(() => {
+        ctx.building.roofs!();
+        return 0;
+      });
+      expect(value).toBe(0);
+      expect(steps).toBeGreaterThan(0);
+      const counted = countAnalysisSteps(() => roomPastRoofMetered(ctx, used));
+      return {
+        found: counted.value.length,
+        fixes: counted.value.filter((d) => d.fixes).length,
+        reasons,
+        steps: counted.steps,
+      };
+    };
+    const whole = run(0);
+    expect([whole.found, whole.reasons]).toEqual([2, []]);
+    expect(run(MAX_EVAL_STEPS - whole.steps)).toMatchObject({ found: 2, reasons: [] });
+    // Out of steps in the second room's fix: its warning was proven and stands, without the fix.
+    expect(run(MAX_EVAL_STEPS - whole.steps + 1)).toMatchObject({ found: 2, fixes: 1, reasons: ["roof-line-budget"] });
+    const first = run(MAX_EVAL_STEPS - whole.steps / 2);
+    expect(first.found).toBeLessThan(2);
+    expect(first.reasons).toEqual(["roof-line-budget"]);
+    expect(run(MAX_EVAL_STEPS)).toMatchObject({ found: 0, reasons: ["roof-line-budget"] });
+  });
+
+  it("roofs past the budget: neither rule guesses", () => {
+    const src = ringed("at (0,2600) size 9000x2848");
+    const reasons: string[] = [];
+    const known = contextOf(src, reasons);
+    expect(floorUnassigned.check(known)).toHaveLength(1);
+    expect(reasons).toEqual([]);
+    const unknown = contextOf(src, reasons, () => "budget");
+    expect([...floorUnassigned.check(unknown), ...roomPastRoofMetered(unknown, 0)]).toEqual([]);
+    expect(reasons).toEqual(["roof-line-budget", "roof-line-budget"]);
+  });
+});
+
+describe("every reader of lint gets the roofs", () => {
+  const src = ringed(FULL);
+  const names = (x: unknown): boolean => JSON.stringify(x).includes(CODE);
+
+  it.each([
+    ["lint()", () => lint(src)],
+    ["the playground's and its worker's lint (src/lint-path.ts)", () => playgroundLint(src)],
+    ["lintWithCoverage(), which tools/editor-host runs", () => lintWithCoverage(src).diagnostics],
+    ["lintReport(), the CLI's and the hosted check's", () => lintReport(src)],
+    ["impact()", () => impact(ringed("at (0,1552) size 9000x3896"), src)],
+    ["taste()", () => taste(src)],
+  ])("%s", (_name, read) => {
+    expect(names(read())).toBe(true);
+  });
+
+  it("a context built without them throws, never reading as a storey no roof is carried onto", () => {
+    const { ir, levels } = resolvePlan(src);
+    const [lower, upper] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+    expect(lower!.building!.roofs).toBeUndefined();
+    expect(() => upper!.building!.roofs!()).toThrow("without the roof reader");
+  });
+});
+
+describe("W_FLOOR_UNASSIGNED beside the line", () => {
+  it("the closed ring repeated and the room ended at the lines: the floor past them is assigned", () => {
+    // Inside the walls, 8600 × 6600; past the lines 2 × (1551.7 − 200) × 8600 = 23.25 m² in no room.
+    const src = ringed("at (0,1552) size 9000x3896");
+    expect(of(src, EMPTY)).toEqual([]);
+    // Without the roof below the same storey is reported.
+    expect(of(edited(src, ["height 2570 slab 250", "slab 250"]), EMPTY)).toHaveLength(1);
+  });
+
+  it("floor under the roof that no room takes is still reported, at its own area", () => {
+    const [d, ...more] = of(ringed("at (0,2600) size 9000x2848"), EMPTY);
+    expect(more).toEqual([]);
+    // 8600 × (2600 − 1551.7).
+    expect(d!.message).toContain("9.02 m²");
+  });
+
+  it("a strip another roof stands over part of is not assigned; one it only touches is", () => {
+    const own = (y0: number, y1: number) =>
+      ringed("at (0,1552) size 9000x3896", `    roof polygon (3000,${y0}) (6000,${y0}) (6000,${y1}) (3000,${y1})\n`);
+    // The south strip inside the walls: 8600 × 1352, up to the room.
+    expect(of(own(-300, 3000), EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0])).toEqual(["11.63 m²"]);
+    expect(of(own(1552, 3000), EMPTY)).toEqual([]);
+  });
+
+  it("beside a valley the floor is not assigned", () => {
+    const ring = "    wall id=up exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }\n";
+    const src = edited(
+      WING_ATTIC.replace(/ {4}wall id=gw .*\n {4}wall id=ge .*\n/, ring).replace(/ {4}window id=wa .*\n/, ""),
+      ["at (0,6200) size 11500x3940", "at (0,5942) size 11500x4456"],
+    );
+    expect(of(src)).toEqual([]);
+    const [d, ...more] = of(src, EMPTY);
+    expect(more).toEqual([]);
+    // (11290 − 5690) × (5942 − 4610): what the wing's roof stands over, x to the inner face.
+    expect(d!.message).toContain("7.46 m²");
+  });
+});

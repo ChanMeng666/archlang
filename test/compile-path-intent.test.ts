@@ -34,6 +34,8 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/headroom.ts",
     "src/analyze/woflv.ts",
     "src/geometry/slab-area.ts",
+    "src/analyze/carried-roof.ts",
+    "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
   ];
 

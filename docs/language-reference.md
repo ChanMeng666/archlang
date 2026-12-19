@@ -2901,8 +2901,9 @@ opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
 ([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
 a `roof overhang` is also the ceiling of the storeys above its own, where they write no roof over the room
 and every storey between writes its `height`
-([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)). The
-clauses:
+([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
+`lint` reports a room there that runs past the line where the roof meets its floor
+([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)). The clauses:
 
 ```
 roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]

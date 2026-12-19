@@ -10,13 +10,14 @@
  */
 
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
-import type { Point } from "../ast.js";
+import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import type { CarriedRoof, PlanBox, RoofLayers } from "../analyze/carried-roof.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWindow, ResolvedPlan } from "../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWindow, ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
@@ -110,6 +111,32 @@ export interface BuildingContext {
    *  `W_EXTERIOR_DOOR_ONTO_ROOF`). Absent on a plan of fewer
    *  than two storeys. */
   roofDoors?: ReadonlyMap<string, number>;
+  /**
+   * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
+   * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
+   * of its own; `"budget"` past it, and then nothing is known of them. Absent on the lowest storey and on a
+   * single-storey plan. In a context built without {@link RoofReader} (`describe()`'s, `repair`'s) it throws:
+   * no rule that reads it runs there.
+   */
+  roofs?: () => RoofsAbove | "budget" | undefined;
+  /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
+   *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
+   *  know what else a statement feeds is then not offered. */
+  statements?: readonly Statement[];
+  /** The components those statements may call (`PlanNode.components`), beside {@link statements}. */
+  components?: PlanNode["components"];
+}
+
+/** Reads the roofs carried onto each of a plan's storeys, lowest first, by the storey's index. */
+export type RoofReader = (levels: readonly ResolvedLevel[]) => (i: number) => RoofsAbove | "budget" | undefined;
+
+/** The roofs carried onto one storey ({@link BuildingContext.roofs}). */
+export interface RoofsAbove {
+  layers: RoofLayers;
+  /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
+  past: readonly PlanBox[];
+  /** The number of the storey a carried roof is written on. */
+  levelOf: (c: CarriedRoof) => number;
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */

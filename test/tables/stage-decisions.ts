@@ -23,6 +23,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_EXTERIOR_RING_OPEN",
     "W_ROOM_NOT_ENCLOSED",
     "W_ROOM_OUTSIDE_SHELL",
+    "W_ROOM_PAST_ROOF",
     "W_ROOM_TOO_NARROW",
     "W_STAIR_NO_LANDING",
     "W_WALL_END_SHORT",
