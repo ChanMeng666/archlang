@@ -43,17 +43,23 @@ The second case is both of #1733's plans: their linings stop at the `flat 2240` 
 | 1 m line, y | 2878.74 | 3411.45 |
 | 1–2 m band | 10.69 m² | 1.52 m² |
 
-So on an `unlined` room **the overlay draws the 0 m line only**, which RM-D294 allows for the roof. RM-D188 allows the 1 m and 2 m lines from finished surfaces, and there is none here. The room gets one `W_HEADROOM_NOT_DRAWN` naming the missing lining, and the WoFlV table prints no bands for it. The facts keep the bands and the 1 m and 2 m positions, flagged `unlined`. An author whose lining does run on up there can say so today, with `clear 2240` on the lower storey in place of `flat 2240`. Measured: the lower storey's bands are unchanged and the attic reads the right-hand column. In ex. 1 this adds one `W_CLEAR_HEIGHT_MISMATCH`, because 2570 − 220 is 2350.
+So on an `unlined` room **the overlay draws the 0 m line only**, which RM-D294 allows for the roof. RM-D188 allows the 1 m and 2 m lines from finished surfaces, and there is none here. The room gets one `W_HEADROOM_NOT_DRAWN` naming the missing lining. The WoFlV table prints its row without bands; a storey whose every room is `unlined` prints no table, as a storey without a lining does today (neither run). The facts keep the bands and the 1 m and 2 m positions, flagged `unlined`. An author whose lining does run on up there can say so today, with `clear 2240` on the lower storey in place of `flat 2240`. Measured: the lower storey's bands are unchanged and the attic reads the right-hand column. In ex. 1 this adds one `W_CLEAR_HEIGHT_MISMATCH`, because 2570 − 220 is 2350.
 
 **When the upper storey has its own roof.** The search is per room: its own storey first, then the one below, and so on. The first storey with a roof over the room settles it. On every storey an `overhang` roof counts by its **wall ring**, never its eaves outline, and a `polygon` counts only when it covers the whole room. So a neighbour's eaves or a canopy over one corner changes nothing. Measured: an annex beside ex. 1 whose eaves reach 600 mm into the attic leaves the attic's bands, lines and warning as they were.
 
-- An own roof with a lining reads exactly as today. If its ring covers only part of the room, the rest stays `uncovered_m2`, as today; a lower roof does not fill it in.
+- An own roof with a lining reads exactly as today. If its ring covers only part of the room, the rest stays `uncovered_m2`, as today; a lower roof does not fill it in. `uncovered_reason` has one value today (`headroom.ts:93`); a room with both `no-lining` and `roof-junction` floor needs it to hold two.
 - An own roof without planes, or planes without a lining, stays `no-lining`, as today. This is the way to say "this storey stands up through the roof below", and the new warning's hint names it.
 - `clear` on the upper storey, written or derived, caps the carried surface: the attic's flat ceiling, with no new form.
 
 **Several roofs.** Two carried surfaces over the same floor of one room are the existing `overlapping-ceilings` omission (`headroom.ts:274`): no figure, no line, no warning.
 
-**A valley side.** Where another roof's ring meets the eaves edge of this one, the space past the 0 m line may be open into the other roof. In #1733's second plan the wing's roof stands up to 1075 mm above the attic floor there. That side gets no line, no `no_headroom_m2`, no warning and no assigned strip. Its floor is `uncovered_m2` with the reason `roof-junction`, until RM9.78. Measured with that attic written from y 4400 to 11940: 17.73 m² not measured on the wing's side, 17.73 m² without headroom and one warning on the free side. A neighbour at the gable end is not a valley.
+**A valley.** Where another roof of the same storey stands against the eaves edge of this one, the space past the 0 m line may be open into it. In #1733's second plan the wing's roof stands up to 1075 mm above the attic floor there. The stretch of the edge that the other roof covers gets no line, no `no_headroom_m2`, no warning and no assigned strip; its floor is `uncovered_m2` with the reason `roof-junction`, until RM9.78. The rest of the edge reads as usual. The other roof counts when:
+
+- it rises above `D` somewhere, or has no planes to tell. A lean-to porch topping out below the attic floor changes nothing;
+- its outer wall faces reach this roof's outer eaves face, within 1 mm; and
+- it covers more than 1 mm of the edge, its wall centrelines measured against this ring's. A neighbour at the gable end covers none. The stretch then runs to its outer faces.
+
+A `roof polygon` counts by its outline, since it names no ring. Measured on ex. 2 with the attic written from y 4400 to 11940: the wing covers x 5690 to 11500, so 8.96 m² is not measured. The line at 5941.70 is drawn from x 0 to 5690 and the one at 10398.30 in full, with 26.50 m² without headroom. There is one warning for both sides and no fix, because the fix would also cut floor in the valley. With the wing written as a polygon, the line stops at x 5340, its outline.
 
 **Units placed on a level.** The reading works on resolved elements. A placed roof already has its planes and `_follows` transformed (`roof.ts:791`), and a placed room is in plan coordinates.
 
@@ -80,7 +86,7 @@ It is one more contour of the `headroom` overlay, on `A-CLNG-HGHT`, drawn only w
 
 ## The warning and its fix
 
-`W_ROOM_PAST_ROOF`, one per room, when the room covers floor of that roof more than 1 mm past a 0 m line. It sits in the enclosure family and reads the same carried record as the facts, handed over per storey by the building context (`src/lint/context.ts:33`).
+`W_ROOM_PAST_ROOF`, one per room, when the room covers floor of that roof more than 1 mm past a 0 m line, valleys left out. It sits in the enclosure family and reads the same carried record as the facts, handed over per storey by the building context (`src/lint/context.ts:33`).
 
 **Rounding.** Into the room: up to a whole millimetre where the headroom is on the greater side, down on the other, after 1e-6 mm for float noise. On a plan with `grid`, to a multiple of it. Measured on `grid 50`: a room written 1552 is snapped back to 1550 and warned for ever; the fix gives 1600 to 5400 and is quiet.
 
@@ -95,24 +101,28 @@ It is one more contour of the `headroom` overlay, on `A-CLNG-HGHT`, drawn only w
 | `polygon` with a slanted edge | None: clamping would change the slant. Comparing areas is not enough; a room slanting from (1000,0) to (0,7000) has equal areas by symmetry |
 | The line would split the room, or the whole room is past it | None |
 | The room runs on past the roof's ring, so the edge to move also bounds floor this roof does not cover | None (measured: a 12000 wide room over a 9000 ring) |
-| A door, window or opening on an edge to be moved, or furniture placed `in` the room | None: the door would lose its room, the furniture would move |
-| Placed relative to another room, or others placed against it; a `strip`; a computed size; a `for` | None |
-| Drawn by a `place`, from an imported file, or more than once on any storey | None: one edit cannot serve every copy, and `arch fix` does not edit imported files (`src/fix-apply.ts:211`) |
+| A door, window, opening, stair or furniture stands in the strip to be removed or on its edge, side walls included, or furniture is placed `in` the room | None: the door would lose its room, the furniture its floor (measured for a door; the rest not run) |
+| Any other statement takes its position from the room: a room placed against it, an opening `from <room>.<edge>`, `corner <room>.<edge>` or `on <room>.<edge>` (`ast.ts:436`), `walls from rooms` (`:1303`) | None (not run) |
+| The room itself is placed against another, or is in a `strip`, a computed size or a `for` | None (not run) |
+| The room left would be under 700 mm wide, the default clear path (`minPathClearWidthMm`) | None: `UNDER(2600)` would leave 200 mm (not run) |
+| Drawn by a `place`, from an imported file, or more than once on any storey | None: one edit cannot serve every copy, and `arch fix` does not edit imported files (`src/fix-apply.ts:211`) (not run) |
 | `circle` or arc edges | Not judged in v1; a coverage skip names it |
 
 Without a fix the warning still prints the line's coordinates, so nobody has to work out 1552.
 
-**Why lint is quiet afterwards.** The new edge is at most 1 mm (or one grid step) inside the line. When the attic repeats the lower closed ring, though, the fix leaves 23.25 m² inside the walls in no room, and `W_FLOOR_UNASSIGNED` would ask the author to grow the room back. So the strip past a 0 m line must count as assigned floor (`nonRoomCover`, `src/lint/rules/enclosure.ts:805`). Measured with that: fix, then lint, quiet. The table's refusals keep the fix from causing door and window findings.
+**Why lint is quiet afterwards.** The new edge is at most 1 mm (or one grid step) inside the line. When the attic repeats the lower closed ring, though, the fix leaves 23.25 m² inside the walls in no room, and `W_FLOOR_UNASSIGNED` would ask the author to grow the room back. So the strip past a 0 m line must count as assigned floor (`nonRoomCover`, `src/lint/rules/enclosure.ts:805`). Measured with that: fix, then lint, quiet. The refusals above are there so that the fix causes no new finding.
 
 ## The ring closed by the roof
 
 `W_EXTERIOR_RING_OPEN` (`enclosure.ts:1422`) pairs the free ends of the exterior walls. The roof is read as a piece of shell:
 
-1. A free end **reaches** a 0 m line when it lies past the line, or inside it by no more than half the wall's thickness (the drawn cap) plus 100 mm.
-2. Along each 0 m line, the stretch between the outermost ends that reach it counts as wall.
-3. Gaps between such ends are dropped only if the exterior walls and those stretches together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). Otherwise every warning stays.
+1. A free end **reaches** a 0 m line when both hold. Along the line, it lies within the line's extent, widened at each end by half the thickness of the lower storey's wall. Across it, it lies past the line, or inside it by no more than half its own wall's thickness (the drawn cap) plus 100 mm.
+2. Each end that stops inside is **carried on** to the line. Then the stretch of the line between the outermost ends that reach it counts as wall.
+3. Gaps between such ends are dropped only if the exterior walls and those pieces together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). Otherwise every warning stays.
 
-**The 100 mm is the rule's own constant.** It is not `wallGapMm`, which has the same value and the opposite job: `W_WALL_END_SHORT` *reports* every slit between two walls up to that figure (`enclosure.ts:1291`). Here the line is computed from an eaves height and a pitch, and is only as good as they are. The reporter gives his as ±5 cm and ±1°. On these plans that moves the line by 66 mm and 65 mm, 93 mm taken together, so 100. At 37° the roof is then at most 75 mm above the floor at the wall's end. A project that changes `wallGapMm` changes nothing here.
+Step 3 is for the whole storey, so an open annex also keeps the warnings that a sound attic beside it has today (measured: gables with returns go from 2 warnings to 0 alone, and keep them beside an open annex).
+
+**The 100 mm is the rule's own constant.** It is not `wallGapMm`, which has the same value and the opposite job: `W_WALL_END_SHORT` *reports* every slit between two walls up to that figure (`enclosure.ts:1291`). Here the line is computed from an eaves height and a pitch, and is only as good as they are. The reporter gives his as ±5 cm and ±1°. On these plans that moves the line by 66 mm and 65 mm: 131 mm at the plain worst, 93 mm as independent errors (root sum of squares), so 100. At 37° the roof is then at most 75 mm above the floor at the wall's end. A project that changes `wallGapMm` changes nothing here.
 
 Measured, with attic walls 2100 high so that the check reads them:
 
@@ -122,17 +132,22 @@ Measured, with attic walls 2100 high so that the check reads them:
 | Gables written full width `(0,0) (0,7000)`; or one so and one on the line | closed |
 | Gables with short returns along the line, `(600,1552) (0,1552) (0,5448) (600,5448)` | closed |
 | Three exterior gables over two rooms | closed |
+| 200 mm gables flush with the outer face of the 400 mm wall below (centrelines x −100 and 9100) | closed |
+| 100 mm gables ending 140 mm inside the line | closed; at 151 mm, **warns** |
 | A lined attic, gables on the lining's line (2085 to 4915) | closed |
 | #1733 ex. 2 as posted: drawn end 48.3 mm inside | closed |
 | Ex. 2 with each end 51 mm shorter (99.3 mm) | closed |
 | Ex. 2 with each end 53 mm shorter (101.3 mm) | **warns** |
 | Gables 1 m short of the line | **warns** |
+| Gables on the line, the room still written 7000 deep | **warns** twice, until the room is cut |
+| Ex. 2 with the attic written from y 4400 | **warns** twice: the room runs past the walls |
+| Ex. 1 with an annex, x 9000 to 12000, outside the roof and open to the south | **warns**, as today |
 | Two rooms, a gable and a cross wall, the far gable missing | **warns** |
 | Both gables missing, eaves walls only | **warns** |
 | A hole in one gable | **warns** |
 | Mono-pitch with its high side open | **warns** |
 
-Ex. 2's south line is a valley side. It still counts here, because the question is whether the written walls meet the declared roof, and the card asks for this plan to be quiet. The facts make no claim about the floor beyond it.
+Part of ex. 2's south line is a valley. The whole line still counts here, because the question is whether the written walls meet the declared roof, and the card asks for this plan to be quiet. The facts make no claim about the floor beyond it.
 
 Only the warning changes. `describe()` still says `no-closed-exterior-ring` and its areas stay the author's (RM-D294).
 
@@ -169,7 +184,7 @@ A room written at the lower storey's size in ex. 1 is warned once, and the fix g
 
 ## The gables
 
-On 18 December the reporter asked not to work out 1552 and 5448 for the gable walls either. He prefers writing them full width, as on the storey below, and the check accepts that: nothing is recalculated and a window keeps its distance from the house corner. The wall is still drawn as written; the overlay's 0.00 m line shows where it meets the roof. Drawing it only inside the line would make the default drawing follow a height, against RM-D188. His other idea, a fix that also moves the wall ends and keeps the openings in place, needs no rule change. It can be a later card if full-width gables do not serve.
+On 18 December the reporter asked not to work out 1552 and 5448 for the gable walls either. He prefers writing them full width, as on the storey below, and the check accepts that: nothing is recalculated and a window keeps its distance from the house corner. The wall is still drawn as written, so in ex. 1 about 1.55 m of it shows past the roof at each end; the overlay's 0.00 m line shows where they meet. Drawing it only inside the line would make the default drawing follow a height, against RM-D188. His other idea, a fix that also moves the wall ends and keeps the openings in place, needs no rule change. It can be a later card if full-width gables do not serve.
 
 ## Budgets, range, keys
 
@@ -177,7 +192,7 @@ On 18 December the reporter asked not to work out 1552 and 5448 for the gable wa
 - **Drawing.** Each 0 m line is one more line in the existing count (`MAX_HEADROOM_LINES`, `src/overlays/headroom.ts:60`) and label work (`:63`). No new limit.
 - **Range.** Every line is clipped to its wall ring's box, so positions stay within `MODEL_RANGE_MM` (`src/num-format.ts:30`). Heights below the floor are used, never printed. The `out-of-range` omission (`headroom.ts:400`) still covers the areas.
 - **Finding keys.** Each diagnostic carries its `level`, so one attic placed on two storeys with different 0 m lines is two findings, without a fix.
-- **Playground bytes.** Estimated from bundling `src/compile-path.ts` (minified, gzip), the prototype with the parser's `at` span adds **1,331 B**. After #1828 and the two contributor PRs it made room for, about 1,800 B are left on the embed path and 2,000 B on the compiler path. So it fits, with roughly 470 B and 670 B to spare, and no budget is raised. The lint rules are not on that path, and the overlay is handed in (`src/compile-memo.ts:33`).
+- **Playground bytes.** Estimated from bundling `src/compile-path.ts` (minified, gzip), the prototype with the parser's `at` span adds **1,492 B**. After #1828 and the two contributor PRs it made room for, about 1,800 B are left on the embed path and 2,000 B on the compiler path. So it fits, with roughly 310 B and 510 B to spare, and no budget is raised. The embed margin is thin enough that the optional card below may well be needed. The lint rules are not on that path, and the overlay is handed in (`src/compile-memo.ts:33`).
 - **Spec bytes.** None. The `roof` line of `spec.llm.md` says "`--overlay headroom` draws 1 m/2 m headroom lines", which still holds for a declared lining. The 0 m line goes into the language reference.
 
 ## Where it meets open work
@@ -189,18 +204,19 @@ On 18 December the reporter asked not to work out 1552 and 5448 for the gable wa
 
 ## Pull requests
 
-1. **The carried roof, the facts and the 0 m line.** *Accept:* the hand table above, for all four plans; an unwritten and a refused `height`, own roof over all and over part of a room, own outline, neighbour's eaves, `clear` cap, two storeys up, above the ridge, a valley side; an imported attic placed turned and mirrored; an `unlined` room draws 0 m only and says so; a round attic room is named; the overlay off is byte-identical; the corpus law with its planted fault; the record exported for RM9.77. The PR states the real `size:embed` before and after.
+1. **The carried roof, the facts and the 0 m line.** *Accept:* the hand table above, for all four plans; an unwritten and a refused `height`, own roof over all and over part of a room, own outline, neighbour's eaves, `clear` cap, two storeys up, above the ridge; a valley over part of an edge, the same as a polygon, and a porch below the floor; an imported attic placed turned and mirrored; an `unlined` room draws 0 m only and says so; a round attic room is named; the overlay off is byte-identical; the corpus law with its planted fault; the record exported for RM9.77. The PR states the real `size:embed` before and after.
 2. **`W_ROOM_PAST_ROOF` and its fix,** with the `W_FLOOR_UNASSIGNED` change. *Accept:* the fix table row by row, each fix applied and then linted quiet, including `grid 50` and the repeated closed ring; 0.70 mm past is quiet and 1.70 mm warns.
 3. **The ring closed by the roof.** *Accept:* the ring table row by row. Planting "no room-left-out test" turns the missing-gable rows red.
 
 2 and 3 need 1 and not each other.
 
-**Optional card: the fact readers leave the compiler chunk.** The clear-height and WoFlV readers are on the playground's path only because `describe()` imports them (`src/describe.ts:98`), and the playground never asks for `facts`. Without them `main` is 4,496 B smaller and this design adds 44 B. *Trigger:* PR 1 measures less than 300 B left on either path. *Accept:* the measured drop, and every digest law unmoved.
+**Optional card: the fact readers leave the compiler chunk.** The clear-height and WoFlV readers are on the playground's path only because `describe()` imports them (`src/describe.ts:98`), and the playground never asks for `facts`. Without them `main` is 4,496 B smaller and this design adds 44 B. *Trigger:* PR 1, before merge, measures less than 300 B left on either path. *Accept:* the measured drop, and every digest law unmoved.
 
 ## Questions for the owner
 
-1. **May a lower storey's roof become the attic's ceiling surface with no new syntax (a)?** Recommended: yes; (b) needs three relaxed rules and the roof written twice.
-2. **When the lining stops below the attic floor, may the roof's outer surface carry instead, marked `unlined`, with only the 0 m line drawn?** Recommended: yes; it alone gives the reporter's 1552 and 33.2 m², while its 1 m line would be 533 mm off a parallel lining's.
-3. **May a wall end stop up to 100 mm inside the roof line, beyond its drawn cap, and still count as meeting the roof?** Recommended: yes; the reporter's second plan stops 48 mm inside, and RM-D294 set 1 mm for the room only.
-4. **May floor past the 0 m line count as assigned for `W_FLOOR_UNASSIGNED`?** Recommended: yes; otherwise the fix that RM-D294 asks to be quiet raises that warning (23.25 m² in ex. 1 with a closed ring).
-5. **Does the reporter's wish of 18 December for gables drawn only inside the line reopen RM-D294?** Recommended: no; full-width gables already pass the check, so nothing is recalculated by hand.
+Notice, not a question: a lower storey's roof becomes the attic's ceiling surface with no new syntax (a), as RM-D294 already foresees.
+
+1. **When the lining stops below the attic floor, may the roof's outer surface carry instead, marked `unlined`, with only the 0 m line drawn?** Recommended: yes; it alone gives the reporter's 1552 and 33.2 m², but every line it gives, the drawn 0 m line too, is 533 mm further out than a parallel lining's (1551.70 against 2084.40).
+2. **May a wall end stop up to 100 mm inside the roof line, beyond its drawn cap, and still count as meeting the roof?** Recommended: yes; the reporter's second plan stops 48 mm inside, and RM-D294 set 1 mm for the room only.
+3. **May floor past the 0 m line count as assigned for `W_FLOOR_UNASSIGNED`?** Recommended: yes; otherwise the fix that RM-D294 asks to be quiet raises that warning (23.25 m² in ex. 1 with a closed ring).
+4. **RM-D294 may be amended if a user shows that the fix flow is not enough; is the reporter's wish of 18 December, gables drawn only inside the line, that case?** Recommended: not yet; full-width gables pass the check with nothing to recalculate, at the price of about 1.55 m of wall drawn past the roof at each end by default.
