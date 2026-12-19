@@ -333,12 +333,17 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     );
     // The partition the drawing cannot label is exempt by name only, and only while it raises.
     const partition = entry("partition");
-    const pShow = partition.show as { unmarked: string[] };
+    const pShow = partition.show as { unmarked: string[]; outline?: string };
     expect(run(core, [{ ...partition, show: { ...pShow, unmarked: [] } }])).toThrow(
       /says-no\/partition: W_WALL_OUTSIDE_SHELL \(\d+:\d+\) points at nothing drawn/,
     );
     expect(run(core, [{ ...partition, show: { ...pShow, unmarked: [...pShow.unmarked, "W_NO_ENTRANCE"] } }])).toThrow(
       /show.unmarked names W_NO_ENTRANCE, which the plan does not raise/,
+    );
+    // A mark must put ink on what it points at: the opening's footprint has no stroke and no fill, so
+    // without its outline the figure would show nothing in red.
+    expect(run(core, [{ ...partition, show: { ...pShow, outline: undefined } }])).toThrow(
+      /says-no\/partition: W_OPENING_LONGER_THAN_WALL \(\d+:\d+\) points only at shapes the mark puts no ink on/,
     );
 
     // The edit: a leaf of the locked room drawn differently after it, the rooms it changed drawn the

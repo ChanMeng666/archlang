@@ -66,7 +66,9 @@ export const FIGURE_CLASS = "page-pictures";
  *   wrong plan, and `fix` (`[as written, as fixed]`) giving the right one;
  * - `{ finding }`: the first `arch` fence after the page's line `finding`, with every element a
  *   finding of `lint()` or `compile()` points at in red, and the findings' messages (`unmarked`
- *   names a finding that points at nothing drawn; the figure must then say so);
+ *   names a finding that points at nothing drawn; the figure must then say so. `outline` names a
+ *   kind of element the compiler draws with no ink of its own, an opening's footprint, to give an
+ *   outline in the mark's colour; without it the build fails on a finding whose mark would be invisible);
  * - `{ overlay, plan, layer }`: the plan faded, with the overlay `overlay` (its layer group
  *   `layer`, which the plain drawing lacks) on top in purple;
  * - `{ intent, plan, after }`: the plan, and `validateIntent()`'s result for the first `json` fence
@@ -210,6 +212,8 @@ export const PAGE_PICTURES = [
       // finding names is not drawn and has nothing to mark. The alt and the caption say so; the build
       // fails if that finding is no longer raised, or if it ever points at something drawn.
       unmarked: ["W_WALL_OUTSIDE_SHELL"],
+      // The opening's footprint is drawn with no stroke and no fill; nothing else is left to mark.
+      outline: "opening",
     },
   },
   {
@@ -440,7 +444,22 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   };
   const faded = (svg, picked) =>
     emphasise(svg, picked, `svg>g:not(#${EMPHASIS}) :is(${SHAPES}){opacity:.16}${emphasisCss(plum, plumDeep)}`);
-  const marked = (svg, picked, color, ink) => emphasise(svg, picked, emphasisCss(color, ink));
+  /** The rule that outlines the copies of one kind of element (`show.outline`) in the mark's colour. */
+  const outlineCss = (kind, color) =>
+    kind ? `#${EMPHASIS} [data-arch-kind="${kind}"]{stroke:${color};stroke-width:70}` : "";
+  const marked = (svg, picked, color, ink, outline) =>
+    emphasise(svg, picked, emphasisCss(color, ink) + outlineCss(outline, color));
+  /**
+   * Whether the mark's style puts ink on a copied leaf. It mirrors `emphasisCss` (words.mjs) and
+   * `outlineCss`: a stroke of its own, a room's primary polygon, a fill that is not `none`, text,
+   * or the kind the figure outlines. A leaf with none of these is copied and stays invisible.
+   */
+  const paints = (leaf, outline) =>
+    leaf.includes(' stroke="') ||
+    leaf.startsWith("<text") ||
+    (leaf.startsWith("<polygon") && leaf.includes(' data-arch-kind="room"') && leaf.includes(" data-arch-primary")) ||
+    (leaf.includes(' fill="') && !leaf.includes(' fill="none"')) ||
+    (Boolean(outline) && leaf.includes(` data-arch-kind="${outline}"`));
   /** The leaves a statement drew: those whose source span starts where the statement does. */
   const drawnBy = (all, start) => all.filter((l) => l.includes(` data-span="${start}:`));
   /** The leaves a finding points at: those with its span. */
@@ -448,9 +467,9 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   /**
    * The leaves every finding with a span points at. Each such finding must point at something drawn,
    * so a figure never marks one finding and lets the alt claim another (fails naming the figure
-   * and the finding's code).
+   * and the finding's code), and the mark must put ink on at least one of those leaves.
    */
-  const markEach = (id, list, all, unmarked = []) => {
+  const markEach = (id, list, all, unmarked = [], outline = "") => {
     const out = [];
     for (const d of list) {
       if (!d.span) continue;
@@ -460,6 +479,8 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         continue;
       }
       if (hit.length === 0) fail(`${id}: ${d.code} (${d.span.start}:${d.span.end}) points at nothing drawn`);
+      else if (!hit.some((l) => paints(l, outline)))
+        fail(`${id}: ${d.code} (${d.span.start}:${d.span.end}) points only at shapes the mark puts no ink on`);
       out.push(...hit);
     }
     return [...new Set(out)];
@@ -685,12 +706,12 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         const found = findings(source).filter((d) => d.severity !== "error");
         if (found.length === 0) fail(`${id}: the plan under ${show.finding} raises nothing`);
         const { all } = leavesOf(svg, id);
-        const picked = markEach(id, found, all, show.unmarked);
+        const picked = markEach(id, found, all, show.unmarked, show.outline);
         for (const code of show.unmarked ?? [])
           if (!found.some((d) => d.code === code))
             fail(`${id}: show.unmarked names ${code}, which the plan does not raise`);
         if (picked.length === 0) fail(`${id}: no finding under ${show.finding} points at anything drawn`);
-        add(marked(svg, picked, redline, redlineInk), f.page);
+        add(marked(svg, picked, redline, redlineInk, show.outline), f.page);
         fig.messages = found.map((d) => d.message);
       }
     } else if (show.overlay) {
