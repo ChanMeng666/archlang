@@ -44,6 +44,7 @@ type Preview = {
     changed: { id?: string; name: string; change: string; root: string; why: { via: string; name: string }[] }[];
     held: unknown[];
     lock: { ok: boolean; checked: boolean; locked: string[]; violations: { id: string }[]; refused: { id: string }[] };
+    keeps?: unknown;
   } | null;
   blocked: Blocked[];
   confirmable: boolean;
@@ -272,6 +273,54 @@ suite("what the host will not write", () => {
         keeps: [expect.objectContaining({ keep: "offset d_front from hall.left 1500", changed: ["d_front"] })],
       },
     ]);
+  }, 60_000);
+
+  it("a keep broken before and after, which one more door misses after (RM9.283)", () => {
+    const back = "  door id=d_back on main.right at center width 1400 swing into main";
+    const residuals = [
+      { target: "d_front", residual_mm: 0 },
+      { target: "d_back", residual_mm: 500 },
+    ];
+    for (const grade of ["soft", "advisory", "hard"]) {
+      const src = withLines(`${back}\n  keep equal width d_inner d_front d_back ${grade}`);
+      const p = refused(src);
+      // impact() keys a broken keep by its largest residual, 500 mm at d_back in both drafts, so it
+      // counts the keep unchanged though d_front now misses it by 100 mm too.
+      expect(p.impact!.keeps).toMatchObject({ broke: [], held: [], healed: [], unchanged_count: 1 });
+      // The one reason against it: before this card the preview could be confirmed.
+      expect(p.blocked).toEqual([
+        {
+          reason: "keep-still-broken",
+          keeps: [
+            {
+              keep: "equal width d_inner d_front d_back",
+              grade,
+              level: null,
+              occurrence: 1,
+              before: residuals,
+              after: [{ target: "d_front", residual_mm: 100 }, residuals[1]],
+            },
+          ],
+        },
+      ]);
+    }
+    // A keep of three doors broken in both drafts that the edit does not move is no reason to
+    // refuse: its residuals are listed, and the same in both.
+    const side = "  door id=d_side on main.top at center width 1200 swing into main";
+    const still = withLines(`${back}\n${side}\n  keep equal width d_inner d_back d_side soft`);
+    const rows = (src: string) => describe(src).keeps?.map((k) => [k.holds, k.residuals]);
+    expect(rows(still)).toEqual([
+      [
+        false,
+        [
+          { target: "d_back", residual_mm: 500 },
+          { target: "d_side", residual_mm: 300 },
+        ],
+      ],
+    ]);
+    const p: Preview = openEditor(storeOf(still)).preview(ASK);
+    expect(p.blocked).toEqual([]);
+    expect(p.confirmable).toBe(true);
   }, 60_000);
 
   it("an element that reads the parameter but holds still", () => {
