@@ -30,6 +30,7 @@ import {
   parse,
   REL_DIRS,
   repair,
+  roomsMatchingConcept,
   THEMES,
   validateIntent,
 } from "../src/index.js";
@@ -73,7 +74,11 @@ const { PAGE_PICTURES, PICTURE_ROUTE, WHERE_TO_FIX, fenceAfter, insertFigures, p
     PICTURE_ROUTE: string;
     WHERE_TO_FIX: string;
     fenceAfter: (page: string, after: string, lang: string) => string | null;
-    insertFigures: (md: string, figures: Array<{ id: string; at: string; html: string }>, where: string) => string;
+    insertFigures: (
+      md: string,
+      figures: Array<{ id: string; at: string; end?: boolean; html: string }>,
+      where: string,
+    ) => string;
     sectionOf: (
       page: string,
       heading: string,
@@ -95,6 +100,7 @@ const core: Core = {
   applyLetOverride,
   validateIntent,
   intentFromJson,
+  roomsMatchingConcept,
   FIXTURE_FAMILY_MATERIALS,
 };
 const FEATURES = featuresPage(repo, {
@@ -231,10 +237,18 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(() => pagePictures(repo, core, FEATURES, [{ ...spec, fit: 60 }])).toThrow(/pixels wide; crop it/);
   });
 
+  it("reads the last section's code block on a page with no newline at its end", () => {
+    const page = "## One\n\n```arch\nplan\n```";
+    for (const text of [page, `${page}\n`])
+      expect(sectionOf(text, "## One")?.fences).toEqual([{ info: "arch", body: "plan\n" }]);
+  });
+
   it("refuses a figure whose line is missing, or not one line, outside fenced code", () => {
     const fig = { id: "x/y", at: "Hello", html: "<figure></figure>" };
     expect(() => insertFigures("# T\n\nWorld\n", [fig], "x.md")).toThrow(/0 lines starting with "Hello"/);
     expect(() => insertFigures("Hello\n\nHello there\n", [fig], "x.md")).toThrow(/2 lines/);
+    // A figure placed by `end` has no `at` in its row: the error says where its line comes from.
+    expect(() => insertFigures("# T\n", [{ ...fig, end: true }], "x.md")).toThrow(/placed by `end`/);
     expect(insertFigures("```\nHello\n```\n\nHello\n", [fig], "x.md")).toBe(
       "```\nHello\n```\n\n<figure></figure>\n\nHello\n",
     );
@@ -391,6 +405,12 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(run(core, [{ ...partition, show: { ...pShow, unmarked: [...pShow.unmarked, "W_NO_ENTRANCE"] } }])).toThrow(
       /show.unmarked names W_NO_ENTRANCE, which the plan does not raise/,
     );
+    expect(run(core, [{ ...partition, caption: undefined }])).toThrow(/no caption says why/);
+    const twice = {
+      ...core,
+      lint: ((s: string) => lint(s).flatMap((d) => (d.code === "W_WALL_OUTSIDE_SHELL" ? [d, d] : [d]))) as typeof lint,
+    };
+    expect(run(twice, [partition])).toThrow(/names W_WALL_OUTSIDE_SHELL, which the plan raises 2 times/);
     // A mark must put ink on what it points at: the opening's footprint has no stroke and no fill, so
     // without its outline the figure would show nothing in red.
     expect(run(core, [{ ...partition, show: { ...pShow, outline: undefined } }])).toThrow(

@@ -3365,7 +3365,7 @@ cascade — the radius would otherwise be read as the next vertex.)
 
 `examples/garden-house.arch` uses both of the styles that read at a domestic scale: a `panel`
 enclosure round the pool — which is the drawing saying what the model does not, since ground
-obstructs nothing, water included — and a `picket` street frontage that stops either side of
+obstructs nothing, water included — and a `picket` street frontage that stops short of
 the path and the drive.
 
 ### Route — a way across the site
