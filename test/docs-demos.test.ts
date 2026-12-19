@@ -310,9 +310,11 @@ suite("the simulated demos", () => {
     expect(vue).toContain('window.matchMedia?.("(prefers-reduced-motion: reduce)").matches');
     expect(vue).toContain("seen?.disconnect();");
     expect(vue).not.toMatch(/setInterval|\bloop\b|autoplay/);
-    expect(template.match(/<button\b[^>]*>/g)).toEqual([
+    // One button, a real one, that replays (its condition holds a `>`, so it is found by its text).
+    expect(template.split("<button").length - 1).toBe(1);
+    expect(template).toContain(
       '<button v-if="d.steps > 1" type="button" class="sim__replay" :disabled="playing" @click="play">',
-    ]);
+    );
     expect(template).toContain('<span class="sim__tag">Demo</span>');
     for (const img of template.match(/<img\b[^>]*>/g) ?? []) {
       expect(img).toMatch(/:width="/);
