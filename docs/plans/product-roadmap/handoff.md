@@ -17,15 +17,15 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | M：[AF49](cards.md#af49) → AF50 → AF27；D：[AF48](cards.md#af48) → RM9.215；文档线程：[RM9.222](cards.md#rm9-222) → RM9.221。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D（RM-D258） | 云端 thread | M：[AF49](cards.md#af49) → AF50 → AF27；D：[RM9.283](cards.md#rm9-283)；文档线程：无待取卡。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　vitest 3 的夜间已验过（RM-D308）。RM9.199 按设计稿分三张 PR 做（RM-D326–RM-D329）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 取 RM9.239、RM9.251、RM9.47、RM9.217、RM9.36、RM9.56、RM9.192。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　vitest 3 的夜间：深度模糊、Node、Windows 已绿；覆盖率分片的时限修复（#1844）待一次绿的夜间（[RM9.275](cards.md#rm9-275)）。RM9.199 按设计稿分三张 PR 做（RM-D326–RM-D329）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 在做 RM9.47、RM9.217、RM9.36、RM9.56、RM9.192。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线可取 RM9.77 单层的面，跨层延续先看 RM9.199。
 
-**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）余下按 [RM9.244](cards.md#rm9-244)–[RM9.246](cards.md#rm9-246) → [RM9.247](cards.md#rm9-247)、[RM9.248](cards.md#rm9-248) 走，是所有者点名要做的一轮；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.249](cards.md#rm9-249)、[RM9.250](cards.md#rm9-250)、[RM9.261](cards.md#rm9-261)、[RM9.262](cards.md#rm9-262) → RM9.223 → [RM9.227](cards.md#rm9-227)；RM9.222 归云端文档线程。不与剖面、查看器各开一组。
+**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）余下按 [RM9.244](cards.md#rm9-244)–[RM9.246](cards.md#rm9-246) → [RM9.247](cards.md#rm9-247)、[RM9.248](cards.md#rm9-248) 走，是所有者点名要做的一轮；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.249](cards.md#rm9-249)、[RM9.250](cards.md#rm9-250)、[RM9.261](cards.md#rm9-261)、[RM9.262](cards.md#rm9-262) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
