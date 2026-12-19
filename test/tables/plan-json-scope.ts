@@ -191,6 +191,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "hidden (any sheet mark)", status: "dropped", dropped: ["hidden"], note: "sheet layer" },
   {
+    form: "a plugin's own element kind (`opts.plugins`)",
+    status: "dropped",
+    dropped: ["extension"],
+    note: "no row for it; reported per kind and storey, its keyword as `text` (AF28)",
+  },
+  {
     form: "a wall, room, door, window or piece with no `id=` (an auto id)",
     status: "partial",
     dropped: ["auto id"],

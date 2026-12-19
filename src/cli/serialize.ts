@@ -196,6 +196,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   style: ["styles", "`style` block", "`style` blocks"],
   accTitle: ["accessible titles", "`accTitle`", "`accTitle`s"],
   accDescr: ["accessible descriptions", "`accDescr`", "`accDescr`s"],
+  extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 
 /** At most this many ids in a note; `--json` carries them all. */

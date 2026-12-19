@@ -859,7 +859,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 3. 编辑器高亮器把 section、slab、look 在 id 位置上着了关键字色（`sheet` 已处理过）。内容：照 `sheet` 的做法修。
 4. OpenPlan3D 的 `UNRESERVED_KEYWORDS` 过滤没有测试。内容：补测试。
 5. `levelPlanFor` 的缓存键不含注册表（只因每注册表一份解析备忘才安全）。内容：键里加上注册表，或在注释与测试里钉住这一前提。
-6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。
+6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。（已由 AF28 做：用平面自己的注册表。）
 证明：每件各一条测试；字节恒等律不变。不许：顺手改别的。
 
 <a id="rm3-3"></a>
@@ -1273,7 +1273,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af28"></a>
 
-### AF28 · Plan JSON 明报扩展损失 — `todo` · 1 日 · opus · 依赖AF27
+### AF28 · Plan JSON 明报扩展损失 — `done`（本 PR） · 1 日 · opus · 依赖AF27
 
 **内容**　用同一张图加减 tree，再用显式命名的自定义图元重复。复核 RM6.1d 第 6 项对注册表的假设，按层记录无法投影的种类、对象与数量，复用 `dropped` 或明确拒绝。读者为 JSON 导出调用者。
 
