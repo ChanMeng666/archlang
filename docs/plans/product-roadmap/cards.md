@@ -2881,7 +2881,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 
 车道：本地文档（不碰核心车道的文件）。类别：公开入口。观察：只有 `archlang-mep` 列在 README、文档站 /extend 与 `llms.txt`；`gerontec/archlang-section`（Python 剖面、楼梯检查，MIT，只在 GitHub）、`archlang-roof`（木屋架、光伏排布，gerontec；源在 archlang-section 的 `roof/`）、`@webwriter/floor-plan`（WebWriter 的平面编辑组件，MIT，npm 1.0.1）都没列。AI 读仓库也找不到它们。要做：(1) 逐个核对许可、维护者、最近更新、README 的独立声明、所依赖的 ArchLang 版本；(2) 收录条件改成两层（RM-D288），写在语言参考 § Community packages；(3) 文档站 /extend 与 README 各加一张醒目的表（名称、作者、做什么、安装或链接、许可、标注），`llms.txt` 与 `archlang context` 能读到的一处列出，再给一个由单一来源生成的机器可读清单（如 `community.json`；生成器从清单派生各处，不重打）；(4) 演练场或文档站首页给一个入口。木屋架照 RM-D245 不进核心，此处只链接。不写"首个/唯一"，不写对方没说过的功能。证明：生成后无漂移；每条都带独立标注；`docs:build` 通过；链接全部可达。
 
-已做（第 1、2 步与第 3 步的表和 JSON）：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`（RM-D288 补充）。入口：文档站导航与侧栏原已链到 /extend。余项：第 3 步 `archlang context` 能读到的一处（核心输出与 spec 字节，先问所有者）；第 4 步演练场或文档站首页的入口（导航已链 /extend，不算）。`archlang-roof` 已按 [RM-D338](rulings.md#rm-d338) 改列 `package`。
+已做（第 1、2 步与第 3 步的表和 JSON）：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`（RM-D288 补充）。入口：文档站导航与侧栏原已链到 /extend。余项：第 3 步 `archlang context` 能读到的一处（核心输出与 spec 字节，先问所有者）；第 4 步演练场或文档站首页的入口（导航已链 /extend，不算）。`archlang-roof` 已按 [RM-D338](rulings.md#rm-d338) 改列 `package`，待作者在 README 补一句不核合规（#1608）。
 
 <a id="rm9-206"></a>
 ### RM9.206 · 3D 网格：部分在上层楼板下的墙不截短，与楼板重叠（DS12 评审） — `done` · 1 日 · opus · 依赖无
@@ -3536,7 +3536,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **观察。** `diffPlans` 与 `impact --against` 比较房间、门窗、墙和家具，不读屋面。报告人的改建里，旧脊檩正在新屋面下 24 mm，手写的状态把它标成新建，比较两份图才发现。他的两份图里屋面都没写 `id`，各三片，书写顺序相同；保留的两片改了外轮廓（一片北边从 y = −1340 移到 0，另一片南边从 −140 移到 0），第三片没动。
 
-**要做。** `PlanDiff` 追加 `roofs`，比较外轮廓、坡向、坡度、檐口与屋脊高度；屋面窗比较宿主、位置与尺寸。只追加字段，已有字段不改（冻结的公开形状）。按几何配对，自动编号变了不算构件变了；一条外边移动一米多的屋面仍应配成一对、报轮廓变化，所以轮廓不能只按比较容差要求相等，配对规则先写明再写代码。容差只用来判断配上的一对有没有变。配不出唯一一对时如实报增删，不硬配。`impact` 用同一套词报告。只比最低一层的限制照旧写明，跨层归 RM2.3；屋面多在顶层，开工先用报告人那样的多层方案核对这条限制会不会让屋面根本比不到，比不到就先做 RM2.3 或把限制写进回复。不加语法，不动 spec。
+**要做。** `PlanDiff` 追加 `roofs`，比较外轮廓、坡向、坡度、檐口与屋脊高度；屋面窗比较宿主、位置与尺寸。只追加字段，已有字段不改（冻结的公开形状）。按几何配对，自动编号变了不算构件变了；一条外边移动一米多的屋面仍应配成一对、报轮廓变化，所以轮廓不能只按比较容差要求相等，配对规则先写明再写代码。容差只用来判断配上的一对有没有变。配不出唯一一对时如实报增删，不硬配。`impact` 用同一套词报告。只比最低一层的限制照旧写明，跨层归 RM2.3；屋面多在顶层，开工先用报告人那样的多层方案核对这条限制会不会让屋面根本比不到，比不到就停下，把依赖改成 RM2.3 再排。不加语法，不动 spec。
 
 **证明。** `diff(a,a)` 为空，两个方向互为反向；坡度、檐高、轮廓、平移、增删各一例；上面报告人的三片屋面配成三对，报两处轮廓变化；在前面插入一片屋面不误报其余屋面；没有屋面的方案输出只多一个空列表或不多，按现有追加字段的惯例定。
 
@@ -3545,4 +3545,4 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-309"></a>
 ### RM9.309 · 设计稿：由现状图推导 `status`（#1909，RM-D334） — `todo` · 设计 1 日 · opus · 依赖 RM9.308
 
-只写设计稿，不写代码，写完交所有者定。要答的问题：推导结果放在哪里，是比较报告的一栏，还是进 `compile`、`describe()` 与 Plan JSON 并标明 `declared`／`derived`；`compile()` 纯函数下第二份源怎么传入；只在现状图里的构件怎样画进新图，它的编号与尺寸链归谁；移动在容差内的构件算“现状，已调整”还是只报位移，容差取多少（报告人的例子是 24 mm，现有边界容差是 10 mm，他的 `archlang-roof` 配构件时高度方向默认放 50 mm，平面两个方向是 60 与 40 mm）；手写 `status` 与比较结果矛盾时的警告，怎样避免对故意的声明反复报；多楼层；spec 字节。每种做法给出代价，并列一个“不做推导、由下游读 RM9.308 的结果”的选项。已知事实（报告人在 #1909 的答复）：新建图是从现状图的副本改出来的，共三对文件，现状图里手写的 `id` 在新建图里全部保留、没有挪用，新增的只有两根柱；屋面没有 `id`；`walls from rooms` 推出的墙只有由房间对得来的内部名，房间改名它们就跟着变。所以有 `id` 的构件可先按 `id` 配，屋面与推出的墙只能按几何。稿成后在 #1909 贴链接。
+只写设计稿，不写代码，写完交所有者定。要答的问题：推导结果放在哪里，是比较报告的一栏，还是进 `compile`、`describe()` 与 Plan JSON 并标明 `declared`／`derived`；`compile()` 纯函数下第二份源怎么传入；只在现状图里的构件怎样画进新图，它的编号与尺寸链归谁；移动在容差内的构件算“现状，已调整”还是只报位移，容差取多少（报告人的例子是 24 mm，现有边界容差是 10 mm，他的 `archlang-roof` 配构件时高度方向默认放 50 mm，平面两个方向是 60 与 40 mm）；手写 `status` 与比较结果矛盾时的警告，怎样避免对故意的声明反复报；多楼层；spec 字节。每种做法给出代价，并列一个“不做推导、由下游读 RM9.308 的结果”的选项。已知事实（报告人在 #1909 的答复）：新建图是从现状图的副本改出来的，两边各由三个同名文件组成，现状图里手写的 `id` 在新建图里全部保留、没有挪用，新增的只有两根柱；屋面没有 `id`；`walls from rooms` 推出的墙只有由房间对得来的内部名，房间改名它们就跟着变。所以有 `id` 的构件可先按 `id` 配，屋面与推出的墙只能按几何。稿成后在 #1909 贴链接。
