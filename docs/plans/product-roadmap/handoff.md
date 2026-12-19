@@ -17,13 +17,14 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | 云端 thread | M：AF28 → AF30；D：[RM9.283](cards.md#rm9-283)；文档线程：无待取卡。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D（RM-D258） | Claude 云端 | M：AF28 → AF29 → AF30 → AF31；D：[RM9.283](cards.md#rm9-283) → [RM9.287](cards.md#rm9-287)。AF32 等 AF29。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.11 → RM8.14 串行；2D：[RM9.299](cards.md#rm9-299) 第一步，所有者看图后才重画 | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　vitest 3 的夜间已验证，覆盖率也绿（余项 [RM9.275](cards.md#rm9-275)）；评审余项是 RM9.286–RM9.294、RM9.296。RM9.199 的三张 PR 已完成（RM-D326–RM-D329），接 RM9.78 设计。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　先取 [RM9.298](cards.md#rm9-298)（#1878）→ [RM9.300](cards.md#rm9-300) → RM9.78 设计；评审余项是 RM9.286、RM9.289、RM9.293、RM9.294、RM9.296、RM9.275（夜间）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　DS13 第 1 张 #1866 已合（余项 RM9.295），第 2 张（出图）在审，接 DS15、DS23，BW12 另出稿（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线可取 RM9.77 单层的面，跨层延续先看 RM9.199。
+**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。接 [DS15](../drawing-set/cards.md)（设计已定，分两张 PR）→ DS23 → RM9.77 的跨层部分；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
 **第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）是所有者点名要做的一轮：RM9.241–RM9.244、RM9.245、RM9.246、RM9.248、RM9.249 已完成。余下 [RM9.247](cards.md#rm9-247)；余项 RM9.263、RM9.264、RM9.266、RM9.268–RM9.270。评审先把图渲染出来看；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
@@ -54,10 +55,10 @@
 | [#1788 `describe()` 移出嵌入页](https://github.com/ChanMeng666/archlang/issues/1788) | RM9.284、RM9.285 | RM9.285 落地并重取嵌入预算后关；已问报告人是否愿做 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 双扇都滑由 #1783 交付；3D 停开做完后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 平面由 #1787 交付；3D 的洞与框（RM9.282）做完后关。屋架留社区 |
-| #1731 跨层屋面与烟囱 | RM9.199、RM9.77、RM9.78 | 核跨层预览和显式墙高，穿透开洞单列，按原请求逐项验收 |
+| #1731 跨层屋面与烟囱 | RM9.77、RM9.78 | 核跨层预览和显式墙高，穿透开洞单列，按原请求逐项验收 |
 | #1732 不对称双坡 | RM9.207、RM9.208 | 依 RM-D292、RM-D295 核两侧、山墙挑出与矛盾输入 |
-| #1733 阁楼边界 | RM9.199 | 按 RM-D294 核零净高线、围合与修复，面积仍按作者轮廓 |
-| #1734 屋脊与屋顶平面 | RM9.140、DS23 | 两种图分别验收，核对天沟是否还依赖 RM9.78 |
+| #1878 阁楼楼梯 | RM9.298 | 越线、净高数与限值三点交付后关 |
+| #1734 屋脊与屋顶平面（#1733 已关，余项在 RM9.300） | RM9.300、DS23 | 阁楼页的屋脊与屋顶平面分别验收，核对天沟是否还依赖 RM9.78 |
 
 ## 3. 日历
 
@@ -90,10 +91,10 @@
 ## 7. 另一仓库（archcanvas-growth）
 
 - 读数日（2027-01-09、2027-01-31）附 RM7.3 的三项自检。
-- 本仓库欠：所有者在 #532 承诺的 "I will post here when the section-line card has a PR"：触发是**剖切符号那一半**（RM6.1 第二半）开 PR，不是 #721。RM-D5 的 drawing-set D 记录随 RM1.2b 第 3 条的 PR 一起落。
+- RM-D5 的 drawing-set D 记录随 RM1.2b 第 3 条的 PR 一起落。
 
 ## 8. 外部贡献者
 
-- **gerontec 的 fork PR：** 他直接开 3D 包的修复 PR（已合并 #1573、#1580、#1583、#1586）。按所有者"评审后合并"：每张 PR 一次新上下文评审；fork 允许维护者修改时，由我们把修复推到他的分支（`npm run sync:main` 不加 `--push`，再按 URL 推），绿了就合并，留言写清改了什么。
-- **gerontec 的承诺：** RM6.1 剖切符号那一半开 PR 时在 #532 留言；到达 winder 平台进核心（卡 ST.4）：他不提 PR 就排进下一批并在 #532 贴链接；`stair_check.py` 留在下游（RM-D38、RM-D39）；他以 MIT 给的 `haus_winders.arch` 还没当夹具用；跟进 backlog ST.2、ST.3。#1382、#1383 已验收关闭。
+- **gerontec 的 fork PR：** 按所有者"评审后合并"：每张 PR 一次新上下文评审；fork 允许维护者修改时，由我们把修复推到他的分支（`npm run sync:main` 不加 `--push`，再按 URL 推），绿了就合并，留言写清改了什么。
+- **gerontec 的承诺：** 到达 winder 平台进核心（卡 ST.4）：他不提 PR 就排进下一批并在 #532 贴链接；`stair_check.py` 留在下游（RM-D38、RM-D39）；跟进 backlog ST.2、ST.3。
 - **bobsch-io（Daniel）：** 事实说明已发（#362），不再发第二条，不向他提问，不按他的答复排期；RM4.4 的触发只有他的下一批 issue 或所有者一句话。

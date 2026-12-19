@@ -169,7 +169,7 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 **余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。RM9.206（#1855）已修：两处 `shell` 的重叠归零；另外三道墙只碰到楼板边，不重叠。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
 
-### DS13 · Band Envelope：`archlang3d section|elevation` — `doing` · 6–8 日 · opus · 依赖 DS12
+### DS13 · Band Envelope：`archlang3d section|elevation` — `done`（#1866、#1879；余项 [RM9.295](../product-roadmap/cards.md#rm9-295)、[RM9.297](../product-roadmap/cards.md#rm9-297)） · 6–8 日 · opus · 依赖 DS12
 
 分两张 PR：第 1 张是设计稿、棱柱收集器与 `envelope.ts` 的几何（不画图）；第 2 张是线型、标注、SVG 与 CLI。
 
@@ -194,11 +194,11 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
 
-### DS15 · 楼梯进剖面 — `todo` · 4–5 日 · opus · 依赖 DS12、DS13
+### DS15 · 楼梯进剖面 — `todo`（设计已定，见 [design/section.md](design/section.md) § 9） · 4–5 日 · opus · 依赖 DS12、DS13
 
-横向棱柱：沿梯宽拉伸的侧面轮廓。踏步高按层高推导，入台账。只支持轴对齐两种情形。T1 明确放宽。
+楼梯画成封闭踏步加梯板，斜的板底是棱柱的一种底面。踏步数与高度照平面图，不另推导。只支持轴对齐的梯段。分两张 PR：先给包络加斜底，一个钉子都不动；再把楼梯接进去。
 
-**RM-D286 加（借 `archlang-section` 的画法，不搬代码）：** 按工匠作图：踢面全部等高（层高除以不超过 180 mm 的踢面数，入台账）；每个踏步在平面上是一块面积，剖切线穿过的踏步从底面画到踏面并填充；扇步按实际不等的进深画，底面随之弯曲；剖切面后的楼梯只画朝向观者的边并消隐。验收夹具同 DS13（`haus_winders.arch`），并用该仓库的 `stair_quarter_turn.py` 输出作独立对照（只作说明，不进测试）。
+**RM-D286 加（借 `archlang-section` 的画法，不搬代码）：** 按工匠作图：踢面全部等高，数目照平面图（原写的“不超过 180 mm”早于平面图的梯段数据，照它画会和自己的平面图对不上）；每个踏步在平面上是一块面积，剖切线穿过的踏步从底面画到踏面并填充；扇步按实际不等的进深画，底面随之弯曲；剖切面后的楼梯只画朝向观者的边并消隐。验收夹具同 DS13（`haus_winders.arch`），并用该仓库的 `stair_quarter_turn.py` 输出作独立对照（只作说明，不进测试）。
 
 **没有这张卡，剖面穿不过楼梯间，不能宣称完成。**
 

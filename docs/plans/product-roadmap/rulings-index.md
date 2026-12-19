@@ -338,3 +338,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D327 | 墙端离 0 m 线多远仍算接上屋面 | 墙端画出的端头之外，停在线内侧不超过 100 mm 仍算接上。 | §6.118 |  |  | [↗](rulings.md#rm-d327) |
 | RM-D328 | 0 m 线以外的地面是否算未分配 | `W_FLOOR_UNASSIGNED` 把它当作已分配。 | §6.118 |  |  | [↗](rulings.md#rm-d328) |
 | RM-D329 | 报告人 2026-12-18 希望山墙只画到线以内，是否重开 RM-D294 | 先不改。 | §6.118 |  |  | [↗](rulings.md#rm-d329) |
+| RM-D330 | RM-D94 的四张 3D 家具卡一直停放，等所有者说开工；2D 符号没有对应的卡 | RM8.11–RM8.14 开工，由 Codex 云端做；2D 新开 RM9.299，同样归它。 | §6.119 |  |  | [↗](rulings.md#rm-d330) |
