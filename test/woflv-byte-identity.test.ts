@@ -5,15 +5,15 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and every plan of
- * `test/describe-woflv.test.ts` (82 rows).
+ * `test/describe-woflv.test.ts` (83 rows).
  *
  * The digests were **measured against `src/` at `b3c0f3950`** (`main` before the fact; its `src/` is
  * `774d0512a`'s, against which the first 64 rows were measured and read the same): that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 82.
+ * handed this suite's own digest body and these very rows; the head gives the same 83.
  *
  * Proved able to fail: with the fact computed whenever `headroom` was asked for too (a gate that leaks into
- * another fact's request), 78 of the 82 rows went red. The four that stayed green are the four plans that
- * do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
+ * another fact's request), 78 of the first 82 rows went red, and so does the measured room, the row added
+ * since. The four that stayed green are the four plans that do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
  * whose summary carries no facts.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
@@ -72,6 +72,10 @@ const BASELINE: [string, string][] = [
   ["d98082c92c8811d33533e172072041250492b073b0b1084c71aafcf2551c2536", "examples/two-storey.arch"],
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
+  [
+    "8a209a52d647acac95acaf179e6d2e61706afc3251651cd5f55858308fe743e6",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ], // RM9.210
   ["53f8c5783436374ccca27524f84a9a15f74cb62f4db34f70e283874d5e3edaf2", "inline:gable-ceiling"],
   ["8a881cfabb83af0bfd07d2c67675f512cf39254cc7610b902a64a60c86a7b72b", "inline:gable-ceiling-flat"],
   ["2baf82ebd34f7a9d7b8f1401a0b06cb1e55a230083288fa89c6fa59510f1ca8d", "inline:mono-ceiling-flat"],
