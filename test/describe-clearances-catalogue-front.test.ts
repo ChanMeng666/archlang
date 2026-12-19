@@ -2,7 +2,7 @@
  * `describe --facts clearances`: each piece of furniture carries the front clearance the catalogue
  * lists for its category (`furniture[].catalogue_front_mm`), read through the `frontClearanceMm`
  * that `W_FURN_CLEARANCE` reads. It is what the catalogue lists, not a building standard and not
- * proof the piece fits: whether something stands in front is the rule's to say (`blocked_by` is a
+ * proof the piece fits: whether a freestanding piece stands in front is the rule's to say (`blocked_by` is a
  * doorway's, `doorways[].approach`, not furniture's), so a piece can carry a number and still be
  * blocked, or be clear and carry none.
  */
@@ -118,5 +118,11 @@ place unit() as m at (1500,4500) mirror x`,
     expect(r.stdout).toContain(
       "; 1 piece(s) of furniture, each with the catalogue's front clearance where it lists one (a listed number, not a measure)",
     );
+    const none = join(mkdtempSync(join(tmpdir(), "furn-front-")), "p.arch");
+    writeFileSync(none, plan(`room id=r at (0,0) size 4000x4000`));
+    const bare = await runArch(["describe", none, "--facts", "clearances"]);
+    expect(bare.status).toBe(0);
+    expect(bare.stdout).toContain("stair(s) measured (--json for the figures)");
+    expect(bare.stdout).not.toContain("piece(s) of furniture");
   }, 60_000);
 });

@@ -131,7 +131,8 @@ export function woflvLawRows(root: string): LawRow[] {
   return [...headroomLawRows(root), ...woflvInlineRows(root)];
 }
 
-/** SHA-256 over the whole-surface payload, then `describe()` with every other opt-in fact. */
+/** SHA-256 over the whole-surface payload, then `describe()` with every other opt-in fact
+ *  (its `clearances` without the furniture rows, `withoutCatalogueFronts`). */
 export function woflvLawDigest(api: CompilerApi, src: string, world: World | undefined): string {
   const opts = world ? { world } : {};
   const others = JSON.stringify(withoutCatalogueFronts(api.describe(src, { ...opts, facts: OTHER_FACTS })));
