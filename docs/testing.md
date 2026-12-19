@@ -245,7 +245,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
 - Node below 21.2 has no `deflate-raw` in Web streams; the `#z=` codec falls back to `#src=`, so
   compressed expectations are capability-gated.
 - `test/roof.test.ts`'s PDF export (a dynamic `import("pdfkit")`) can time out under heavy parallel
-  load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10).
+  load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10). `npm run test:coverage` alone
+  passes 30 s on its command line, because instrumentation slows every test (RM-D308).
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
 - `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red
