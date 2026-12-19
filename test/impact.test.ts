@@ -992,6 +992,28 @@ suite("anonymous furniture follows the authored statement before positional coin
     }
   });
 
+  it("identifies identical loop bodies by their enclosing ranges", () => {
+    const source = plan(`let Y = 0
+    for i in 0..2 { furniture chair at (i*1000,Y) size 500x500 }
+    for i in 3..5 { furniture chair at (i*1000,Y) size 500x500 }`);
+    const report = setImpact(source, "Y", "100");
+    expect(report.changed).toHaveLength(4);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.why.map((w) => w.name)).toEqual(["Y"]);
+    }
+    expect(report.held).toEqual([]);
+  });
+
+  it("keeps the overlap on the second identical chair even when both ids shift", () => {
+    const chair = "furniture chair at (0,0) size 500x500";
+    const copies = `${chair}\n${chair}`;
+    const same = plan(copies);
+    for (const before of [same, plan(`furniture bed at (5000,0) size 1800x2000\n${copies}`)]) {
+      expect(impact(before, same).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    }
+  });
+
   it("distinguishes swapped tables by their footprint or label", () => {
     for (const second of ["size 1400x800", 'size 800x800 label "Work"']) {
       const tables = (x: number, y: number) =>

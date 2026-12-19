@@ -321,6 +321,7 @@ const letChangePhrase = (l: ImpactLet): string =>
 const textOf = (l: LetFact | undefined): string | undefined => (l ? l.topText || l.anyText || undefined : undefined);
 
 interface Side {
+  plan: PlanNode | undefined;
   ok: boolean;
   ir: ResolvedPlan | null;
   /** Every storey's elements, for keying diagnostics. */
@@ -529,6 +530,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
   const bound = bindingsOf(source, plan);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
+    plan,
     ok: ir !== null,
     ir,
     allElements: ir ? (levels.length > 0 ? levels.flatMap((l) => l.ir.elements) : ir.elements) : [],
@@ -802,6 +804,43 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
+/** Distinguish identical furniture statements in different ranges. Intern the
+ * enclosing loop headers across both plans, so a nested loop's key stays small.
+ * A span identifies a statement within one plan only, never across edits. */
+function furnitureLoops(plan: PlanNode | undefined, headers: Map<string, number>) {
+  const sites = new Map<string, number>();
+  const walk = (body: readonly Statement[], file: string | undefined, parent: number) => {
+    chargeSteps(body.length);
+    for (const s of body) {
+      let loop = parent;
+      if (s.kind === "for") {
+        const span = "span" in s.iter ? s.iter.span : undefined;
+        chargeSteps(span ? span.end - span.start + 1 : 1);
+        const key = JSON.stringify([parent, s.varName, keyOf(s.iter)]);
+        loop = headers.get(key) ?? headers.size + 1;
+        headers.set(key, loop);
+      }
+      if (s.kind === "furniture" && s.span && loop) sites.set(JSON.stringify([file, s.span.start]), loop);
+      for (const b of statementBodies(s)) walk(b, file, loop);
+    }
+  };
+  const seen = new Set<ComponentDef>();
+  const components = (scope: PlanNode["components"] | undefined) => {
+    for (const c of scope?.values() ?? []) {
+      chargeSteps(1);
+      if (seen.has(c)) continue;
+      seen.add(c);
+      walk(c.body, c.file, 0);
+      components(c.scope);
+    }
+  };
+  if (plan) {
+    walk(plan.body, undefined, 0);
+    components(plan.components);
+  }
+  return sites;
+}
+
 /**
  * Pair only in impact's private indexes. The after id names a match. A removal gets
  * a private key in case that spelling was reused, and prints its original id. Neither
@@ -811,6 +850,9 @@ function alignFurniture(A: Side, B: Side) {
   // Pay for the grouping, statement and geometry passes and index copies up front.
   const result = withStepMeter(0, () => {
     chargeSteps(96 * (A.bodies.size + B.bodies.size));
+    const headers = new Map<string, number>();
+    const loopsA = furnitureLoops(A.plan, headers);
+    const loopsB = furnitureLoops(B.plan, headers);
     const groups = new Map<string, [RFurniture[], RFurniture[]]>();
     for (const [side, index] of [
       [A, 0],
@@ -856,7 +898,8 @@ function alignFurniture(A: Side, B: Side) {
         for (const f of pieces) {
           const text = side.stmt.get(f.id);
           if (!text) continue;
-          const key = JSON.stringify([f._file, text]);
+          const loop = (side === A ? loopsA : loopsB).get(JSON.stringify([f._file, f.span?.start]));
+          const key = JSON.stringify([f._file, loop, text]);
           const group = groups.get(key) ?? [];
           group.push(f);
           groups.set(key, group);
@@ -876,7 +919,9 @@ function alignFurniture(A: Side, B: Side) {
       // Equal copies cancel as a multiset. Never use the sequence numbers to
       // choose between different destinations for the remaining pieces.
       const exact = new Map<string, RFurniture[]>();
-      for (const b of right) {
+      // Pop equal copies in source order: lint blames the later one for an overlap.
+      for (let i = right.length - 1; i >= 0; i--) {
+        const b = right[i]!;
         if (used.has(b.id)) continue;
         const fp = B.fp.get(b.id)!;
         const bucket = exact.get(fp) ?? [];
