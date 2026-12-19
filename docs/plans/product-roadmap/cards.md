@@ -3365,6 +3365,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 只在 `tools/editor-host` 与它的测试。一、原本就不满足的 `keep` 在改动后又多一扇门不满足：`impact` 只把它计入 `keeps.unchanged_count`，预览不提示且仍可确认。例：`independent.arch` 加一扇 1400 的 `d_back` 和 `keep equal width d_inner d_front d_back soft`，`front_w` 由 900 改 1000。先写会失败的测试，再拦下。二、文字没变而问题变重（门扇又碰到第二件家具，警告只写第一件）仍算未变；要先让规则报出全部碰到的物件，不能在宿主里猜。三、由房间推出的开口，`impact` 的名字与宿主用的编号不同，可能多拒一次。四、已写明编号的元素不再查重编号；`E_OUT_OF_RANGE` 也被说成检查中途停下。
 
+进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
 
@@ -3400,6 +3402,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.289 · Codex 批次的评审余项（列车 #1851、#1854） — `todo` · 0.5 日 · sonnet · 依赖无
 
 一、RM9.47：DXF 严格读回只看带房间面积环的输出，默认单参数输出不再经过它；读回要两种都看。`wrong-bulge` 反例取第一个带弧的示例，新示例可能让它失效，应指定示例。二、RM9.217：`test/tools-remodel.test.ts` 两个用例在 Windows 上共 105 s（各限 120 s），先分别量再决定是否收窄。三、RM9.56：同一组件的两次裸调用共用一条语句，配对会跨调用（main 早就如此）。四、RM9.36：草地比下层较低屋顶高出一整层时仍算可踩；落脚面计步没有预算测试；坡地楼层可能误报。
+
+**处理（云 R）：** 一、`check:dxf` 的严格读回现在也读默认单参数输出（每个示例页多一份 `(default)`，示例、用例与展示页都两种都读，并为默认输出单设一个反例；本地 ezdxf 1.4.5 全过）；`wrong-bulge` 等三个房间环反例固定取 `aquarium.arch`，它没有圆弧边时直接报错。二、已量：`main` 两次推送（7c788a5、40b7763）的 Windows 分片里，两个用例各约 28 s 与 55 s（限 120 s），不收窄。三、只记为限制，不改 `impact.ts`：`docs/analysis.md` 与 `src/impact.ts` 文件头写明不带 `place` 的两次调用共用语句、配对跨调用，并给出实测例（删 `wing(0)`、`w` 移 200 mm，报成第一张床移 5,200 mm、第二张删除）；要按实例区分需给裸调用实例身份，另开卡由协调者定。四、未做：落在楼梯 lint 规则（`src/lint/rules/stairs.ts`、`src/lint/stair-facts.ts`，本地车道）。
 
 <a id="rm9-290"></a>
 ### RM9.290 · 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） — `todo` · 1 日 · opus · 依赖 RM9.199

@@ -36,6 +36,10 @@ import { runRevision } from "./host.mjs";
  *   original's do (a backstop over `runRevision()`'s lists, beside `impact()`'s own).
  * - `keep-broken`: a `keep` of any grade (hard, soft or advisory) holds before and not after.
  *   `impact()` reports these under `keeps`, never under `diagnostics`, once both sides resolve.
+ * - `keep-still-broken`: a `keep` of any grade that does not hold before still does not after, and
+ *   what it misses by moved: a target's residual in `describe()`'s `keeps` (`residuals`) differs
+ *   between the drafts (another door now off it). `impact()` keys a broken keep by its largest
+ *   residual, so one more target off it, short of that, reads as unchanged there.
  * - `keep-touched`: a `keep` still holds but names the target, or its margin moved: the author
  *   tied the door to something, and the host cannot tell whether the new width honours that.
  * - `target-unchanged`: the target is not among what changed through this parameter.
@@ -60,7 +64,8 @@ import { runRevision } from "./host.mjs";
  *   besides the target's width.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
- *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
+ *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), refused a value out of
+ *   the modelling range (`out-of-range`), or reported
  *   no coverage; the rule labels differ; the drafts' coverage differs; a finding in both drafts reads
  *   differently in each; a finding is gone while the candidate's check skipped rooms, unless one
  *   door's width in place is all that changed; or a diagnostic
@@ -82,6 +87,7 @@ export const REASONS = Object.freeze([
   "new-diagnostics",
   "new-findings",
   "keep-broken",
+  "keep-still-broken",
   "keep-touched",
   "target-unchanged",
   "not-a-door-width",
@@ -177,6 +183,46 @@ function widenedInPlace(before, after) {
     Math.abs(across(after.start) - across(before.start)) <= JAMB_TOLERANCE_MM &&
     Math.abs(across(after.end) - across(before.end)) <= JAMB_TOLERANCE_MM
   );
+}
+
+/**
+ * The keeps broken in both drafts whose residuals moved: `describe()`'s `keeps` rows, paired by
+ * their text, storey and order among rows with that text and storey (as `impact()` pairs them), each
+ * row's `residuals` compared whole (`describe()` gives them for a keep of three or more targets; a
+ * two-target keep has one residual, which `impact()` already compares). A keep on one side only is
+ * `impact()`'s `added` or `removed`. A broken keep that names the target but whose residuals do not
+ * move is not refused: the edit leaves it exactly as far off as it was.
+ */
+function stillBroken(source, candidate) {
+  const rowsOf = (src) => {
+    const seen = new Map();
+    const out = new Map();
+    for (const k of describe(src).keeps ?? []) {
+      const at = JSON.stringify([k.keep, k.level ?? null]);
+      const n = (seen.get(at) ?? 0) + 1;
+      seen.set(at, n);
+      out.set(JSON.stringify([k.keep, k.level ?? null, n]), k);
+    }
+    return out;
+  };
+  const before = rowsOf(source);
+  const after = rowsOf(candidate);
+  const out = [];
+  for (const [key, was] of before) {
+    const now = after.get(key);
+    if (!now || was.holds !== false || now.holds !== false) continue;
+    if (JSON.stringify(was.residuals ?? null) === JSON.stringify(now.residuals ?? null)) continue;
+    const [keep, level, occurrence] = JSON.parse(key);
+    out.push({
+      keep,
+      grade: was.grade === now.grade ? now.grade : { before: was.grade, after: now.grade },
+      level,
+      occurrence,
+      before: structuredClone(was.residuals ?? null),
+      after: structuredClone(now.residuals ?? null),
+    });
+  }
+  return out;
 }
 
 /** The fields of two `describe()` rows of one door that differ, `width` aside. */
@@ -306,6 +352,11 @@ export function previewEdit(source, request, opts = {}) {
     if (touched.length > 0) block("keep-touched", { keeps: structuredClone(touched) });
     const appear = [...report.keeps.added, ...report.keeps.removed];
     if (appear.length > 0) block("keep-added-or-removed", { keeps: structuredClone(appear) });
+    // Broken before and after: impact() counts it unchanged unless its largest residual moved.
+    if (report.ok) {
+      const worse = stillBroken(source, override.source);
+      if (worse.length > 0) block("keep-still-broken", { keeps: worse });
+    }
   }
   if (!report.ok) {
     if (original.verdict.canDisplay && candidate.verdict.canDisplay) block("scope-unproven", { ok: false });

@@ -22,7 +22,7 @@
  * marks such a piece only by drawing it dashed and exports no height, so the mount is this
  * package's labelled default.
  *
- * A part is a prism over a SECTION: a box, the ellipse inscribed in it (`round`), a box with
+ * A part is a prism over a SECTION: a box, an ellipse (`round`), a superellipse (`squareness`), a box with
  * rounded corners (`radius`, quarter arcs from the exact 16-gon table) or an explicit polygon
  * (`profile`), extruded up (the default) or sideways (`axis`: along the width, `x`, or the depth,
  * `z`), optionally with holes (vertical parts). Each part names its material slot (`mat`,
@@ -391,26 +391,53 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
 const um = (v: number): number => (v < 0 ? -Math.round(-v * 1000) : Math.round(v * 1000)) || 0;
 
 /**
+ * One quadrant, excluding the next axis, in 32nds of the half-extent (64ths of the box).
+ * Offline samples of (cos(t)^(2/n), sin(t)^(2/n)) at 22.5° steps, rounded once. Quarter turns
+ * supply the other three quadrants, so even at rounding ties each point has its exact mirror.
+ */
+function superellipse(side: number, diagonal: number): [number, number][] {
+  const quadrant = [
+    [32, 0],
+    [31, side],
+    [diagonal, diagonal],
+    [side, 31],
+  ] as const;
+  return [
+    ...quadrant.map(([u, v]): [number, number] => [u, v]),
+    ...quadrant.map(([u, v]): [number, number] => [-v, u]),
+    ...quadrant.map(([u, v]): [number, number] => [-u, -v]),
+    ...quadrant.map(([u, v]): [number, number] => [v, -u]),
+  ].map(([u, v]) => [(32 + u) / 64, (32 + v) / 64]);
+}
+const SUPERELLIPSES = { 4: superellipse(20, 27), 6: superellipse(23, 29) };
+
+/**
  * A section's ring in whole micrometres: the box `u0..u1` × `v0..v1` (mm) as a box, the ellipse
- * inscribed in it, a box with rounded corners (four quarter arcs, five points each, from the
+ * or superellipse inscribed in it, a box with rounded corners (four quarter arcs, five points each, from the
  * 16-gon table) or an explicit polygon in fractions of the box (`profile` wins over `round` and
  * `radius`). No repeated points. An empty or inverted box (`u0 ≥ u1` or `v0 ≥ v1`) has no ring:
  * `[]`, which the extruder treats as degenerate (a hole it leaves out, an outer it refuses).
  */
 export function sectionRing(u0: number, u1: number, v0: number, v1: number, shape: SectionShape = {}): Pt[] {
   if (!(u0 < u1 && v0 < v1)) return [];
+  return roundedRing(sectionPoints(u0, u1, v0, v1, shape));
+}
+
+/** Keep the section in mm until after a loft's scaling. */
+function sectionPoints(u0: number, u1: number, v0: number, v1: number, shape: SectionShape): [number, number][] {
   const [cu, cv, ru, rv] = [(u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2, (v1 - v0) / 2];
   let pts: Array<[number, number]>;
-  if (shape.profile) {
+  const profile = shape.profile ?? (shape.squareness && SUPERELLIPSES[shape.squareness]);
+  if (profile) {
     // A generator's own constant, never user input: a point off the box is a programming error.
-    if (shape.profile.some(([fu, fv]) => !(fu >= 0 && fu <= 1 && fv >= 0 && fv <= 1)))
+    if (profile.some(([fu, fv]) => !(fu >= 0 && fu <= 1 && fv >= 0 && fv <= 1)))
       throw new RangeError("a T0 profile point lies outside [0, 1]²");
     // About the box's centre, not from its low corner (red-team S2, PR #463): a point and its
     // mirror partner (`1 − fu` in the mirrored box) are then exact negatives before rounding, so a
     // half-micrometre tie rounds them apart never; the box's own sides are its exact ends.
     const at = (f: number, a: number, b: number, c: number): number =>
       f === 0 ? a : f === 1 ? b : c + (f - 0.5) * (b - a);
-    pts = shape.profile.map(([fu, fv]) => [at(fu, u0, u1, cu), at(fv, v0, v1, cv)]);
+    pts = profile.map(([fu, fv]) => [at(fu, u0, u1, cu), at(fv, v0, v1, cv)]);
   } else if (shape.round) {
     pts = C16.map((c, k) => [cu + ru * c, cv + rv * (S16[k] as number)]);
   } else if (shape.radius && shape.radius > 0) {
@@ -436,6 +463,10 @@ export function sectionRing(u0: number, u1: number, v0: number, v1: number, shap
       [u0, v1],
     ];
   }
+  return pts;
+}
+
+function roundedRing(pts: [number, number][]): Pt[] {
   const ring: Pt[] = [];
   for (const [u, v] of pts) {
     const p: Pt = [um(u), um(v)];
@@ -504,67 +535,52 @@ export function partShell(p: Part, dropped?: { holes: number }): Shell | null {
 }
 
 /**
- * A lofted part's shell (`Part.loft`, RM8.6): its section's ring at the bottom (the table's first
- * scale) and at each of the table's heights, every ring the section of the box scaled about its
- * centre (`sectionRing`, so a round one is the exact 16-gon and a ring's mirror is a ring), joined
- * ring to ring by quads (two triangles each) and capped by a fan at the bottom and the top. `null`
- * when a ring rounds to fewer points than another (too small to loft) or the table is empty.
- * Wound like `prism`: each face's normal turned to point away from the part's axis (the caps down
- * and up), decided numerically per face.
+ * One closed shell, bottom to top. Keep the arithmetic order of the original box and ellipse
+ * rings. For rounded corners, scale the entire section (including the clamped radius) on each
+ * axis. A stadium then stays a stadium and adjacent rings keep corresponding vertices.
  */
 function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
-  if (table.length === 0) return null;
+  const first = table[0];
+  if (!first) return null;
   const [cx, cz, rx, rz] = [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, (p.x1 - p.x0) / 2, (p.z1 - p.z0) / 2];
-  const shape: SectionShape = { ...(p.round ? { round: true } : {}), ...(p.radius ? { radius: p.radius } : {}) };
-  const levels: Array<[number, number]> = [
-    [um(p.y0), (table[0] as readonly [number, number])[1]],
-    ...table.map(([t, f], k): [number, number] => [
-      k === table.length - 1 ? um(p.y1) : um(p.y0 + (p.y1 - p.y0) * t),
-      f,
-    ]),
+  const corners = p.radius && !p.round && !p.squareness ? sectionPoints(p.x0, p.x1, p.z0, p.z1, p) : undefined;
+  const bottom = "width" in first ? 1 : first[1];
+  const levels = [
+    { height: 0, width: bottom },
+    ...table.map((r) => ("width" in r ? r : { height: r[0], width: r[1] })),
   ];
-  const rings = levels.map(([, f]) => sectionRing(cx - rx * f, cx + rx * f, cz - rz * f, cz + rz * f, shape));
-  const n = rings[0]?.length ?? 0;
-  if (n < 3 || rings.some((r) => r.length !== n)) return null;
-  for (let k = 1; k < levels.length; k++)
-    if (!((levels[k] as [number, number])[0] > (levels[k - 1] as [number, number])[0])) return null;
   const positions: number[] = [];
-  rings.forEach((r, k) => {
-    for (const [x, z] of r) positions.push(x, (levels[k] as [number, number])[0], z);
-  });
-  const [ax, az] = [um(cx), um(cz)];
-  const indices: number[] = [];
-  const at = (i: number): [number, number, number] => [
-    positions[3 * i] as number,
-    positions[3 * i + 1] as number,
-    positions[3 * i + 2] as number,
-  ];
-  /** Triangle (a, b, c), flipped unless its normal points along `want`. */
-  const face = (a: number, b: number, c: number, want: [number, number, number]): void => {
-    const [A, B, C] = [at(a), at(b), at(c)];
-    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]] as const;
-    const w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]] as const;
-    const nx = u[1] * w[2] - u[2] * w[1];
-    const ny = u[2] * w[0] - u[0] * w[2];
-    const nz = u[0] * w[1] - u[1] * w[0];
-    if (nx * want[0] + ny * want[1] + nz * want[2] >= 0) indices.push(a, b, c);
-    else indices.push(a, c, b);
-  };
-  const last = rings.length - 1;
-  for (let i = 1; i < n - 1; i++) {
-    face(0, i, i + 1, [0, -1, 0]);
-    face(last * n, last * n + i, last * n + i + 1, [0, 1, 0]);
+  let n = 0;
+  let previous = -Infinity;
+  for (const [k, level] of levels.entries()) {
+    const { width: sx, depth: sz = sx, dx = 0, dz = 0, height = 1 } = level;
+    if (!(sx > 0 && sz > 0 && Math.abs(dx) + rx * sx <= rx && Math.abs(dz) + rz * sz <= rz))
+      throw new RangeError("a T0 loft ring lies outside its part");
+    const y = k === table.length ? um(p.y1) : um(p.y0 + (p.y1 - p.y0) * height);
+    if (!(y > previous)) return null;
+    previous = y;
+    const x = cx + dx;
+    const z = cz + dz;
+    const ring = corners
+      ? roundedRing(corners.map(([u, v]) => [x + (u - cx) * sx, z + (v - cz) * sz]))
+      : sectionRing(x - rx * sx, x + rx * sx, z - rz * sz, z + rz * sz, p);
+    if (k === 0) n = ring.length;
+    if (n < 3 || ring.length !== n) return null;
+    for (const [u, v] of ring) positions.push(u, y, v);
   }
-  for (let k = 0; k < last; k++) {
+  // All allowed rings run counter-clockwise in (x,z), so the bottom fan faces down.
+  // Wind the walls from that order too: a shifted ring can lie entirely to one side of
+  // the original axis, where a normal tested against the axis would flip a face inward.
+  const indices: number[] = [];
+  const top = table.length * n;
+  for (let i = 1; i < n - 1; i++) {
+    indices.push(0, i, i + 1, top, top + i + 1, top + i);
+  }
+  for (let k = 0; k < top; k += n) {
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const [a, b, c, d] = [k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i];
-      // Outward: away from the part's vertical axis, through the quad's middle.
-      const m = [a, b, c, d].map(at);
-      const mx = m.reduce((s, q) => s + q[0], 0) / 4 - ax;
-      const mz = m.reduce((s, q) => s + q[2], 0) / 4 - az;
-      face(a, b, c, [mx, 0, mz]);
-      face(a, c, d, [mx, 0, mz]);
+      const a = k + i;
+      const b = k + ((i + 1) % n);
+      indices.push(a, b + n, b, a, a + n, b + n);
     }
   }
   return { positions, indices };

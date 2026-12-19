@@ -128,7 +128,11 @@ never from a message's words). Each leaves the document untouched:
 - `kept-equal.arch` (`keep equal width d_front d_inner`): `keep-broken`, and for a hard keep also
   `new-findings W_KEEP_VIOLATED`. A soft or advisory keep is refused too: `impact()` reports a
   broken keep under `keeps`, not under `diagnostics`. A keep that still holds but names the door
-  is `keep-touched`.
+  is `keep-touched`. A keep broken before and after is `keep-still-broken` when what it misses by
+  moved (`describe()`'s per-target `residuals`): with `d_back` 1400 wide and
+  `keep equal width d_inner d_front d_back soft`, `front_w` 1000 takes `d_front` off it too, while
+  `impact()`, which keys a broken keep by its largest residual (500 mm at `d_back` both times),
+  counts it unchanged.
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`.
 - A parameter read anywhere besides the door's width, such as a grid axis, the site boundary or a
@@ -189,11 +193,16 @@ compile and check results as returned (`raw`), and lists nothing as new, fixed o
 list is never a pass.
 
 - `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
+- `out-of-range`: a draft's compile files `E_OUT_OF_RANGE` (`RANGE_CODES`; `cause` is the code):
+  a coordinate, length or setting outside the modelling range was refused, a value and not a
+  count or a cap that stopped the check part way. (`E_RULESET_VALUE` is `lint()`'s, and its check
+  reports no coverage: `coverage-missing`. `E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` are a hosted
+  server's and never reach a compile.)
 - `check-skipped`: a draft's check did not run. `check-truncated`: it threw or returned no list
   (`cause: "failed"`); its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
   lacks: no site, no use, one storey, no entrance); or its compile files a code of the
-  catalogue's limits family (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`, `W_LABEL_LIMIT`, the `E_*`
-  limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
+  catalogue's limits family other than `RANGE_CODES` (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`,
+  `W_LABEL_LIMIT`, the other `E_*` limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
   (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
   element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
   `unsupported-host-geometry`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`,
@@ -232,8 +241,13 @@ list is never a pass.
   resolver assigned names a different statement in each draft (read from the statement's text):
   `room_3` moves to another room when a room written ahead of it appears or goes, and
   `impact()`, which pairs by id, would list the same warning as fixed on one id and new on
-  another. An id written in its statement (`id=bed_b`) is the author's and is not checked, so a
-  change to that statement is not a renumbering. `no-element`: a diagnostic with no span
+  another. An id written in its statement (`id=bed_b`) is the author's, so a change to that
+  statement's own text is not a renumbering; but one id written in both branches of an `if` moves
+  to the other statement when the edit flips the branch, with a warning that reads the same, so a
+  written id is read from where its statements stand, carried across the edit: each one outside
+  the edited text must stand where a statement with that id stands in the other draft.
+  A finding is tied to its object as `impact()` names it: an opening `open between a and b`
+  derives is `opening between a and b`, not its resolved id `a|b:open`. `no-element`: a diagnostic with no span
   (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
 
 **What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
