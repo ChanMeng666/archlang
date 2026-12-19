@@ -6,15 +6,21 @@
  * and the same number in other text ahead of it, in LF and in CRLF; the source changes only in the
  * target number and a revert gives the original byte for byte; preview, a view switch and cancel
  * are each shown to write nothing, and a confirm writes once; a shared parameter names the second
- * door and writes nothing, as do a name no one number stands for, a comment inside the value, a
- * candidate that does not draw, an unread parameter, a broken original and a two-storey plan
- * (view-only); a document replaced after the preview (same widths) or after the confirm keeps the
- * later text, and a forged preview confirms nothing; and the program imports only the package root.
+ * door and writes nothing, as do a name no one number stands for, a comment or an expression in
+ * the old or the new value, the same value again, a candidate that does not draw, a keep it breaks
+ * (hard, soft or advisory) or that names the door, an element that holds still, an unread
+ * parameter, a target that is not a door's width, a malformed request, a broken original and a
+ * two-storey plan (view-only); a document replaced after the preview (same widths) or after the
+ * confirm keeps the later text, and a forged preview confirms nothing; and the program imports only
+ * the package root, and runs as a process against the source, with no build.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
+import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { REASONS, confirmEdit, main, openEditor, previewEdit, viewPreview } from "../tools/editor-host/edit.mjs";
 
@@ -41,7 +47,16 @@ const doors = (f: string): string => read(`example/doors/${f}`);
 const independent = doors("independent.arch");
 const crlf = (s: string): string => s.replace(/\n/g, "\r\n");
 const ASK = { name: "front_w", value: "1000", target: "d_front", protect: ["d_inner"] };
-const SESSION = ["independent.arch", "shared.arch", "comment-in-value.arch", "reassigned.arch", "two-storey.arch"];
+const SESSION = [
+  "independent.arch",
+  "shared.arch",
+  "comment-in-value.arch",
+  "reassigned.arch",
+  "two-storey.arch",
+  "kept-equal.arch",
+];
+/** `independent.arch` with `extra` added as the plan's last lines. */
+const withLines = (extra: string): string => independent.replace(/\n\}\n$/, `\n${extra}\n}\n`);
 
 /** A document store that counts its writes, and that someone else can replace. */
 function storeOf(text: string) {
@@ -152,7 +167,7 @@ suite("preview, a view switch and cancel each write nothing", () => {
 });
 
 /** Preview `src` with `ask`, confirm, and show that nothing was written. */
-function refused(src: string, ask: object = ASK): Preview {
+function refused(src: string, ask: object | null = ASK): Preview {
   const store = storeOf(src);
   const editor = openEditor(store);
   const p: Preview = editor.preview(ask);
@@ -198,6 +213,69 @@ suite("what the host will not write", () => {
     const expr = independent.replace("let front_w = 900", "let front_w = 2 * 450");
     expect(widths(expr)).toEqual({ d_front: 900, d_inner: 900 });
     expect(reasons(refused(expr))).toEqual(["not-only-the-number"]);
+    // No blank and no comment in it: only the override's refusal to take `2*450` back as a number
+    // tells this expression from a number.
+    const tight = independent.replace("let front_w = 900", "let front_w = 2*450");
+    const pt = refused(tight);
+    expect(pt.change!.before).toBe("2*450");
+    expect(reasons(pt)).toEqual(["not-only-the-number"]);
+  }, 60_000);
+
+  it("a new value with a comment in it: the override lets it through, the host does not", () => {
+    for (const value of ["1000 # x", "# note\n1000"]) {
+      const p = refused(independent, { ...ASK, value });
+      expect(p.change!.after).toBe(value);
+      expect(p.candidate).toContain("#");
+      expect(reasons(p)).toEqual(["not-only-the-number"]);
+    }
+  }, 60_000);
+
+  it("the same value again: nothing to write", () => {
+    const p = refused(independent, { ...ASK, value: "900" });
+    expect(p.blocked).toEqual([{ reason: "no-change" }]);
+    expect(p.candidate).toBe(null);
+  }, 60_000);
+
+  it("a keep the edit breaks, whatever its grade, and one that names the door", () => {
+    const kept = doors("kept-equal.arch");
+    expect(widths(kept)).toEqual({ d_front: 900, d_inner: 900 });
+    const hard = refused(kept);
+    expect(hard.blocked).toEqual([
+      { reason: "new-findings", codes: ["W_KEEP_VIOLATED"] },
+      {
+        reason: "keep-broken",
+        keeps: [expect.objectContaining({ keep: "equal width d_front d_inner", grade: "hard" })],
+      },
+    ]);
+    // impact() reports a broken keep under keeps, never under diagnostics, when both sides resolve.
+    expect(hard.impact!.ok).toBe(true);
+    for (const grade of ["soft", "advisory"]) {
+      const src = kept.replace("keep equal width d_front d_inner", `keep equal width d_front d_inner ${grade}`);
+      expect(refused(src).blocked).toEqual([
+        { reason: "keep-broken", keeps: [expect.objectContaining({ keep: "equal width d_front d_inner", grade })] },
+      ]);
+    }
+    // Still held after the edit, but it names the door: the host does not judge it.
+    const offset = refused(withLines("  keep offset d_front from hall.left 1500"));
+    expect(offset.blocked).toEqual([
+      {
+        reason: "keep-touched",
+        keeps: [expect.objectContaining({ keep: "offset d_front from hall.left 1500", changed: ["d_front"] })],
+      },
+    ]);
+  }, 60_000);
+
+  it("an element that reads the parameter but holds still", () => {
+    const src = withLines("  window id=w1 on main.top at center width max(front_w, 1200)");
+    const p = refused(src);
+    expect(p.blocked).toEqual([{ reason: "scope-unproven", ids: ["w1"] }]);
+  }, 60_000);
+
+  it("a target that is not a door's width", () => {
+    const src = withLines("  let win_w = 1200\n  window id=w1 on main.top at center width win_w");
+    const p = refused(src, { ...ASK, name: "win_w", value: "1400", target: "w1" });
+    expect(p.impact!.changed.map((c) => c.id)).toEqual(["w1"]);
+    expect(p.blocked).toEqual([{ reason: "not-a-door-width", kind: "window", change: "resized" }]);
   }, 60_000);
 
   it("a candidate that does not draw", () => {
@@ -217,8 +295,14 @@ suite("what the host will not write", () => {
     ]);
   }, 60_000);
 
-  it("a malformed request: the target is also protected", () => {
-    expect(reasons(refused(independent, { ...ASK, protect: ["d_front"] }))).toContain("request");
+  it("a malformed request is refused, never thrown", () => {
+    expect(refused(independent, { ...ASK, protect: ["d_front"] }).blocked[0]).toEqual({
+      reason: "request",
+      field: "target",
+    });
+    for (const protect of ["d_inner", [1], null, { 0: "d_inner" }])
+      expect(refused(independent, { ...ASK, protect }).blocked[0]).toEqual({ reason: "request", field: "protect" });
+    expect(refused(independent, null).blocked[0]).toEqual({ reason: "request", field: "target" });
   }, 60_000);
 
   it("an original that does not draw", () => {
@@ -326,12 +410,25 @@ suite("the program", () => {
     expect(root?.split(",").map((s) => s.trim())).toEqual(["applyLetOverride", "compile", "impact"]);
   });
 
-  it.skipIf(!existsSync("dist/index.js"))(
-    "runs as a process against the built package",
-    () => {
+  // A case about the process itself: the command-line entry and the package import resolving.
+  // There is no build in the test jobs, so tsx runs the source, with the package name mapped to
+  // `src/index.ts` by a tsconfig in a scratch directory (the mapping vitest's alias makes here).
+  it("runs as a process against the source, with no build", () => {
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const tmp = mkTmp("editor-host-edit-");
+    try {
+      const tsconfig = join(tmp, "tsconfig.json");
+      writeFileSync(
+        tsconfig,
+        JSON.stringify({
+          compilerOptions: { allowJs: true, baseUrl: root, paths: { "@chanmeng666/archlang": ["src/index.ts"] } },
+        }),
+      );
       const r = spawnSync(
         process.execPath,
         [
+          "--import",
+          "tsx",
           "edit.mjs",
           "--set",
           "front_w=1000",
@@ -341,11 +438,19 @@ suite("the program", () => {
           "d_inner",
           ...SESSION.map((f) => `example/doors/${f}`),
         ],
-        { cwd: "tools/editor-host", encoding: "utf8" },
+        {
+          cwd: fileURLToPath(dir),
+          encoding: "utf8",
+          env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
+          timeout: 100_000,
+        },
       );
-      expect(r.status).toBe(1);
+      expect(r.error).toBeUndefined();
+      expect(r.stderr).toBe("");
       expect(r.stdout).toBe(doors("session.txt"));
-    },
-    60_000,
-  );
+      expect(r.status).toBe(1);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

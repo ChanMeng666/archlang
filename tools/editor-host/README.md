@@ -91,28 +91,47 @@ the five files there. Writing is `openEditor(store)`'s, over a store the host ow
 (`{ read(), write(text) }`): `preview(request)`, `view("original" | "candidate")`, `cancel()`,
 `confirm()` and `revert()`. Only `confirm()` and `revert()` write, once each.
 
-**What it can write.** One top-level `let` whose value is one numeric literal, which exactly one
-element, the target, reads; with every protected element checked by `impact()`'s lock and
-unchanged, nothing else changed or held still, and no diagnostic the edit adds. The source then
-differs from the original only in that number: the host checks that the one replacement
-`applyLetOverride()` made has no blank or comment in it and that the override takes it back to
+**What it can write.** One door's width, set by one top-level `let` whose value is one numeric
+literal, which that door alone reads. Every protected element is checked by `impact()`'s lock and
+unchanged; nothing else changes or holds still; no `keep` breaks or names the door; and neither
+`impact()` nor the candidate's own compile and check report anything new. The source then differs
+from the original only in that number.
+
+**How it finds the number.** `applyLetOverride()` returns the new text and the old and new value,
+but no offset. The host compares the original and the candidate: their common start and common end
+bound a window, and only the placements of the old value that this window allows are tried, each
+checked against both whole texts. A placement that is not unique is refused. The old and the new
+value must hold no blank and no comment (the override's own check lets a comment through, since
+the lexer drops it), and the override must take the old value back as a numeric literal, giving
 the original byte for byte. In `example/doors/independent.arch`, the first of two 900 mm doors
 becomes 1000 mm and the second stays 900 mm, in LF or CRLF; a Chinese comment and the same number
-in other text stand ahead of the parameter, and the host never searches the text for the number.
+in other text stand ahead of the parameter, so a search for the first `900` would edit a comment.
 
-**What it will not write**, and why (`REASONS` in `edit.mjs`, read from codes and ids, never from
-a message's words). Each leaves the document untouched:
+**What it will not write**, and why (`REASONS` in `edit.mjs`, read from codes, ids and grades,
+never from a message's words). Each leaves the document untouched:
 
-| File or case | Reason |
-|---|---|
-| `shared.arch`: both doors read `front_w` | `also-changes d_inner`, and `protected-changed d_inner` when it is protected |
-| `reassigned.arch`, a name that is not a top-level `let`, or a value that is not a number | `not-a-parameter`, with `applyLetOverride()`'s `E_SET_OVERRIDE` |
-| `comment-in-value.arch` (a comment between `=` and the number), or an expression (`2 * 450`) | `not-only-the-number`: the override would replace the comment or the expression too |
-| A width the wall cannot take (`4000`) | `candidate-cannot-draw` and `new-diagnostics`, with `E_OPENING_NIB` |
-| A parameter the target does not read | `target-unchanged` |
-| An original that does not draw | `original-cannot-draw` |
-| `two-storey.arch` | `multi-storey` |
-| The document changed after the preview, even with the same widths, or after the confirm | `stale`: the later text stays |
+- `shared.arch`, where both doors read `front_w`: `also-changes d_inner`, and
+  `protected-changed d_inner` when it is protected.
+- `reassigned.arch`, a name that is not a top-level `let`, or a value that is not a number:
+  `not-a-parameter`, with `applyLetOverride()`'s `E_SET_OVERRIDE`.
+- The value the parameter already has: `no-change`.
+- `comment-in-value.arch` (a comment between `=` and the number), an expression (`2 * 450`,
+  `2*450`), or a new value given with a comment (`1000 # x`): `not-only-the-number`.
+- A width the wall cannot take (`4000`): `candidate-cannot-draw` and `new-diagnostics`, with
+  `E_OPENING_NIB`.
+- `kept-equal.arch` (`keep equal width d_front d_inner`): `keep-broken`, and for a hard keep also
+  `new-findings W_KEEP_VIOLATED`. A soft or advisory keep is refused too: `impact()` reports a
+  broken keep under `keeps`, not under `diagnostics`. A keep that still holds but names the door
+  is `keep-touched`.
+- An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
+  `scope-unproven`.
+- A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
+  changes other than by its width: `not-a-door-width`.
+- A request with no target, a target that is also protected, or a `protect` that is not a list of
+  ids: `request`.
+- An original that does not draw: `original-cannot-draw`. `two-storey.arch`: `multi-storey`.
+- The document changed after the preview, even with the same widths, or after the confirm:
+  `stale`, and the later text stays.
 
 **View-only plans.** A plan the host can draw but not write in is still shown: one that has
 `level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
@@ -136,6 +155,8 @@ nothing and returns the original to copy out.
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
 reference, the traps above, records with a failure cleared (each caught by an independent run of
 `compile()` and `lint()`), messages that are never read, storey levels, the name table and the
-language switch; `test/tools-editor-host-edit.test.ts` holds the edit above. Under vitest the package name resolves to `src/index.ts`; the cases that run
-`host.mjs` or `edit.mjs` as a process need a build (`dist/`) and are skipped without one. Nothing here is part
-of the npm package, and the core never reads it.
+language switch; `test/tools-editor-host-edit.test.ts` holds the edit above. Under vitest the
+package name resolves to `src/index.ts`. The case that runs `host.mjs` as a process needs a build
+(`dist/`) and is skipped without one; the case that runs `edit.mjs` as a process runs the source
+through tsx, so it needs no build. Nothing here is part of the npm package, and the core never
+reads it.

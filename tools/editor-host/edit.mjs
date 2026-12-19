@@ -20,14 +20,25 @@ import { runRevision } from "./host.mjs";
  * - `original-cannot-draw`: the document as it stands does not compile.
  * - `multi-storey`: the plan has `level` blocks; `impact()` compares the lowest storey only, so the
  *   reach of the edit cannot be shown. The plan is view-only here.
- * - `request`: the request itself is malformed (no target, or the target is also protected).
+ * - `request`: the request itself is malformed (no target, the target is also protected, or
+ *   `protect` is not a list of ids); `field` names the part.
+ * - `no-change`: the value is the text the parameter already has; there is nothing to write.
  * - `not-a-parameter`: `applyLetOverride()` refused: the name is not exactly one top-level `let`,
  *   or the value is not a numeric literal. Its diagnostics are kept.
- * - `not-only-the-number`: the text the override replaced is not one numeric literal (an
- *   expression, or a comment between `=` and the value), so the source would change beyond it.
+ * - `not-only-the-number`: the text the override replaced, or the text it put in, is not one
+ *   numeric literal (an expression, a comment between `=` and the value, or a value given with a
+ *   comment), so the source would change beyond the number.
  * - `candidate-cannot-draw`: the edited plan does not compile. Its diagnostics are kept.
  * - `new-diagnostics`: `impact()` reports a diagnostic the edit broke.
+ * - `new-findings`: the candidate's compile and check return a code more often than the
+ *   original's do (a backstop over `runRevision()`'s lists, beside `impact()`'s own).
+ * - `keep-broken`: a `keep` of any grade (hard, soft or advisory) holds before and not after.
+ *   `impact()` reports these under `keeps`, never under `diagnostics`, once both sides resolve.
+ * - `keep-touched`: a `keep` still holds but names the target, or its margin moved: the author
+ *   tied the door to something, and the host cannot tell whether the new width honours that.
  * - `target-unchanged`: the target is not among what changed through this parameter.
+ * - `not-a-door-width`: the target changed, but it is not a door, or not by its width (`impact()`'s
+ *   `kind` and `change`): this host writes a door's width only.
  * - `also-changes`: something other than the target changes; the ids are listed.
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
@@ -40,11 +51,16 @@ export const REASONS = Object.freeze([
   "original-cannot-draw",
   "multi-storey",
   "request",
+  "no-change",
   "not-a-parameter",
   "not-only-the-number",
   "candidate-cannot-draw",
   "new-diagnostics",
+  "new-findings",
+  "keep-broken",
+  "keep-touched",
   "target-unchanged",
+  "not-a-door-width",
   "also-changes",
   "protected-changed",
   "protected-unchecked",
@@ -55,16 +71,37 @@ export const REASONS = Object.freeze([
 ]);
 
 /** A request as the host keeps it: the parameter, the new value, the door it is for, and the
- *  elements that must not change. */
-function requestOf({ name, value, target, protect = [] }) {
-  return { name: String(name ?? ""), value: String(value ?? ""), target: String(target ?? ""), protect: [...protect] };
+ *  elements that must not change. `protectOk` is false when `protect` is not a list of ids. */
+function requestOf(request) {
+  const { name, value, target, protect = [] } = request ?? {};
+  // A kept request that was refused for its `protect` stays refused when it is read again.
+  const protectOk =
+    request?.protectOk !== false && Array.isArray(protect) && protect.every((id) => typeof id === "string");
+  return {
+    name: String(name ?? ""),
+    value: String(value ?? ""),
+    target: String(target ?? ""),
+    protect: protectOk ? [...protect] : [],
+    protectOk,
+  };
+}
+
+/** How many times each code (or, with none, severity) stands in a record's list of what to handle. */
+function codeCounts(record) {
+  const counts = new Map();
+  for (const d of record.verdict.toHandle) {
+    const key = d.code ?? d.severity;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**
  * Where in `original` the one replacement that turns it into `candidate` stands, given the text it
- * removed and the text it put in (as `applyLetOverride()` reports them). The search reads only the
- * two strings the call returned and the window where they differ; it does not look for the number
- * anywhere else. Returns the start offsets that fit (one, unless the strings repeat around it).
+ * removed and the text it put in (as `applyLetOverride()` reports them; it returns no offset). The
+ * two texts' common start and common end bound a window, and only the placements of the removed
+ * text that this window allows are tried, each checked against both whole texts. Returns the start
+ * offsets that fit: one, unless the texts repeat around the change.
  */
 function placements(original, candidate, before, after) {
   let p = 0;
@@ -116,11 +153,18 @@ export function previewEdit(source, request) {
   };
   if (!original.verdict.canDisplay) block("original-cannot-draw");
   if (original.pages > 1) block("multi-storey", { levels: original.pages });
-  if (req.target === "" || req.protect.includes(req.target)) block("request");
+  if (req.target === "") block("request", { field: "target" });
+  if (!req.protectOk) block("request", { field: "protect" });
+  if (req.protect.includes(req.target)) block("request", { field: "target" });
 
   const override = applyLetOverride(source, req.name, req.value);
   if (!override.ok) {
     block("not-a-parameter", { diagnostics: structuredClone(override.diagnostics) });
+    return preview;
+  }
+  if (override.source === source) {
+    // Same text in, same text out: nothing to preview, nothing to write.
+    block("no-change");
     return preview;
   }
   preview.candidate = override.source;
@@ -131,10 +175,18 @@ export function previewEdit(source, request) {
     after: override.after,
     span: at.length === 1 ? { start: at[0], end: at[0] + override.before.length } : null,
   };
-  // The replaced text is the number and nothing else: one place, no blank or comment inside it,
-  // and the override takes it back as a numeric literal, giving the original byte for byte.
+  // The replaced text and the new text are a number and nothing else: one place, no blank or
+  // comment in either (the override's own check lets a comment through, since the lexer drops
+  // it), and the override takes the old text back as a numeric literal, giving the original.
   const back = applyLetOverride(override.source, req.name, override.before);
-  if (at.length !== 1 || /[\s#]/.test(override.before) || !back.ok || back.source !== source)
+  const trivia = /[\s#]/;
+  if (
+    at.length !== 1 ||
+    trivia.test(override.before) ||
+    trivia.test(override.after) ||
+    !back.ok ||
+    back.source !== source
+  )
     block("not-only-the-number");
 
   const candidate = runRevision(2, override.source);
@@ -144,16 +196,31 @@ export function previewEdit(source, request) {
       diagnostics: candidate.compile.diagnostics.filter((d) => d.severity === "error"),
     });
 
+  if (original.verdict.canDisplay && candidate.verdict.canDisplay) {
+    const was = codeCounts(original);
+    const added = [...codeCounts(candidate)].filter(([code, n]) => n > (was.get(code) ?? 0)).map(([code]) => code);
+    if (added.length > 0) block("new-findings", { codes: added });
+  }
+
   const report = impact(source, override.source, { lock: req.protect });
   preview.impact = report;
   if (report.diagnostics.broke.length > 0)
     block("new-diagnostics", { diagnostics: structuredClone(report.diagnostics.broke) });
+  if (report.keeps) {
+    if (report.keeps.broke.length > 0) block("keep-broken", { keeps: structuredClone(report.keeps.broke) });
+    const touched = report.keeps.held.filter(
+      (k) => k.changed.includes(req.target) || k.residual_mm.before !== k.residual_mm.after,
+    );
+    if (touched.length > 0) block("keep-touched", { keeps: structuredClone(touched) });
+  }
   if (!report.ok) {
     if (original.verdict.canDisplay && candidate.verdict.canDisplay) block("scope-unproven", { ok: false });
   } else {
     const mine = report.changed.find((c) => c.id === req.target);
     const reads = mine?.root === "let" && mine.why.some((w) => w.via === "param" && w.name === req.name);
     if (!reads) block("target-unchanged");
+    else if (mine.kind !== "door" || mine.change !== "resized")
+      block("not-a-door-width", { kind: mine.kind, change: mine.change });
     const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
@@ -185,13 +252,15 @@ export function viewPreview(preview, side) {
 /**
  * Confirm `preview` into `store` (`{ read(): string, write(text): void }`). The document is read
  * again first: anything but the previewed original, byte for byte, is `stale`, and the later text
- * stays. The preview is then rebuilt from that text, so a preview edited or forged after the fact
- * confirms nothing. Writes once, or not at all.
+ * stays. A preview with a reason against it confirms nothing, under its first reason. The preview
+ * is then rebuilt from that text, so a preview edited or forged after the fact confirms nothing.
+ * Writes once, or not at all.
  */
 export function confirmEdit(store, preview) {
   const now = store.read();
   const refuse = (reason, extra = {}) => ({ ok: false, written: false, reason, ...extra });
   if (now !== preview.original) return refuse("stale");
+  if (!preview.confirmable) return refuse(preview.blocked[0]?.reason ?? "request", { blocked: preview.blocked });
   const again = previewEdit(now, preview.request);
   if (!again.confirmable) return refuse(again.blocked[0].reason, { blocked: again.blocked });
   if (again.candidate !== preview.candidate) return refuse("stale");
@@ -267,7 +336,12 @@ export function presentPreview(preview) {
     parts.push(
       `${blocked.some((b) => b.reason === "multi-storey" || b.reason === "original-cannot-draw") ? "view only" : "blocked"}: ${blocked
         .map((b) => {
-          const what = b.ids ?? b.diagnostics?.map((d) => d.code);
+          const what =
+            b.ids ??
+            b.codes ??
+            b.diagnostics?.map((d) => d.code) ??
+            b.keeps?.map((k) => `keep ${k.keep}`) ??
+            (b.field ? [b.field] : b.kind ? [`${b.kind} ${b.change}`] : undefined);
           return what && what.length > 0 ? `${b.reason} ${what.join(", ")}` : b.reason;
         })
         .join("; ")}`,
