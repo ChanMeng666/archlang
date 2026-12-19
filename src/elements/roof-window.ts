@@ -1,13 +1,15 @@
 /**
- * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
- * plane (card RM9.146, `docs/plans/product-roadmap/design/roof-window.md`, option A).
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>] [status existing|demolish|new]` — a
+ * window in a declared roof plane (card RM9.146, `docs/plans/product-roadmap/design/roof-window.md`, option A).
  *
  * ## Where it sits
  *
  * `at` is the window's centre in plan. Its host is a `roof` of the same storey with declared planes
  * (`ridge`, `rise` or `edges`, `RRoof.surfaces`): the one named by `roof <id>`, or, when none is
  * named, the one roof whose declared exterior face contains `at`. No such roof, two of them, or a
- * named roof without planes is `E_ROOF_WINDOW_HOST`. The face is the exterior plane under `at`;
+ * named roof without planes is `E_ROOF_WINDOW_HOST`. A `status demolish` window sits in the `status
+ * demolish` roof over it, else in a roof that stays, never in a `new` one; any other window keeps off a
+ * `demolish` roof. The face is the exterior plane under `at`;
  * `width` runs along the plane's level line and `length` up the slope, as true length in the plane
  * (a maker's 780 × 1180 is `width 780 length 1180`), so the plan footprint is the rectangle
  * `width × length · cos(pitch)` centred on `at`. A footprint not inside that one face (it crosses
@@ -41,7 +43,8 @@ import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
-import { ROOF_LAYER } from "./roof.js";
+import { ROOF_LAYER, isClause } from "./roof.js";
+import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
 const PASSES = 5;
@@ -124,6 +127,117 @@ function footprintOrder(pts: readonly Point[]): Point[] {
   return [...ring.slice(first), ...ring.slice(0, first)];
 }
 
+/** The window's host, footprint, sill and head; `resolve` adds the `status`. */
+function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
+  const id = ctx.id;
+  const at = ctx.snapPt(ctx.evalPt(n.at));
+  const wv = evaluateIn(ctx, n.width);
+  const width = ctx.snap(wv) || wv;
+  const length = evaluateIn(ctx, n.length);
+  // A refused window keeps its statement's facts but no footprint: it draws and bounds nothing.
+  const refused: RRoofWindow = {
+    kind: "roof_window",
+    id,
+    at,
+    width,
+    length,
+    roof: "",
+    footprint: [],
+    sill: 0,
+    head: 0,
+    span: n.span,
+  };
+  // The two codes as `{ code }` literals, so the catalog's source check finds them raised.
+  const FACE = { code: "E_ROOF_WINDOW_FACE" } as const;
+  const HOST = { code: "E_ROOF_WINDOW_HOST" } as const;
+  const fail = ({ code }: typeof FACE | typeof HOST, why: string, span = n.span): RRoofWindow => {
+    ctx.diag({ severity: "error", code, message: `Roof window "${id}" ${why}`, ...(span ? { span } : {}) });
+    return refused;
+  };
+  const roofs = (ctx.group?.() ?? []).filter((e): e is RRoof => e.kind === "roof");
+  const reads = roofs.reduce((k, r) => facesOf(r).reduce((m, s) => m + s.ring.length, k + r.ring.length), 0);
+  chargeSteps(1 + Math.ceil((PASSES * reads) / RING_READS_PER_STEP));
+  if (!(width > 0 && length > 0))
+    return fail(
+      FACE,
+      `has a \`width\` of ${fmtMessage(width)} and a \`length\` of ${fmtMessage(length)} mm: both must be greater than 0 to give it a footprint`,
+    );
+  // A window that comes out (`status demolish`) sits in a roof that is there today, never in a `new`
+  // one; every other window keeps off a roof that comes out.
+  const leaving = n.status === "demolish";
+  const barred = (r: RRoof) => r.status === (leaving ? "new" : "demolish");
+  const WHY = leaving
+    ? "which is marked `status new`: a `status demolish` window comes out of a roof that is there today"
+    : "which is marked `status demolish`: only a `status demolish` window sits in a roof coming out";
+  const NO_PLANES = "which declares no planes: a roof window sits in a `ridge`, `rise` or `edges` plane";
+  let host: RRoof | undefined;
+  if (n.roof !== undefined) {
+    host = roofs.find((r) => r.id === n.roof);
+    if (!host) return fail(HOST, `names roof "${n.roof}", which is not a roof of this storey`, n.roofSpan);
+    if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
+    if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);
+  } else {
+    // Every roof over `at`: by its faces, or by its outline when it declares none.
+    const over = roofs.filter((r) => {
+      const faces = facesOf(r);
+      return (faces.length > 0 ? faces : [r]).some((s) => pointInPolygon(at.x, at.y, s.ring));
+    });
+    // A window that comes out belongs to the roof that comes out with it, where one lies over `at`.
+    const out = leaving ? over.filter((r) => r.status === "demolish") : [];
+    const hosts = out.length > 0 ? out : over.filter((r) => !barred(r));
+    const under = hosts.filter((r) => facesOf(r).length > 0);
+    if (under.length > 1)
+      return fail(
+        HOST,
+        `stands under ${under.length} roofs (${under.map((r) => `"${r.id}"`).join(", ")}): name one with \`roof <id>\``,
+      );
+    host = under[0];
+    if (!host) {
+      const near = hosts[0] ?? over[0];
+      return fail(
+        HOST,
+        near
+          ? `stands under roof "${near.id}", ${hosts[0] ? NO_PLANES : WHY}`
+          : "stands under no roof of this storey with declared planes",
+      );
+    }
+  }
+  const face = facesOf(host).find((s) => pointInPolygon(at.x, at.y, s.ring));
+  const plane = face && planeOf(face);
+  if (!face || !plane) return fail(FACE, `stands outside the declared faces of roof "${host.id}"`);
+  const g = Math.hypot(plane.gx, plane.gy);
+  if (!(g > 0)) return fail(FACE, `stands on a level face of roof "${host.id}", which has no slope`);
+  // Up the slope `u`, along the level line `v`; the footprint's depth is the length foreshortened.
+  const u = { x: plane.gx / g, y: plane.gy / g };
+  const v = { x: -u.y, y: u.x };
+  const cos = 1 / Math.hypot(1, g);
+  const sin = g * cos;
+  const hu = (length * cos) / 2;
+  const hv = width / 2;
+  const corner = (a: number, b: number): Point => ({
+    x: atDblDig(at.x + a * hu * u.x + b * hv * v.x),
+    y: atDblDig(at.y + a * hu * u.y + b * hv * v.y),
+  });
+  const footprint = footprintOrder([corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1)]);
+  if (!insideFace(face.ring, at, u, v, hu, hv))
+    return fail(
+      FACE,
+      `does not fit in one face of roof "${host.id}": its footprint crosses a ridge or a hip, or leaves the outline`,
+    );
+  const z = zAt(plane, at);
+  const sill = atDblDig(z - (length / 2) * sin);
+  const head = atDblDig(z + (length / 2) * sin);
+  for (const [w, h, ok] of [
+    ["sill", sill, isPlacedHeight(sill)],
+    ["head", head, isDrawableHeight(head)],
+  ] as const)
+    if (!ok) {
+      ctx.diag({ ...heightRangeDiagnostic(`Roof window "${id}"`, w, h), ...(n.span ? { span: n.span } : {}) });
+      return refused;
+    }
+  return { kind: "roof_window", id, at, width, length, roof: host.id, footprint, sill, head, span: n.span };
+}
+
 export const roofWindow: ElementDef = {
   kind: "roof_window",
   keyword: "roof_window",
@@ -164,16 +278,13 @@ export const roofWindow: ElementDef = {
     const length = ctx.parseExpr();
     const node: RoofWindowNode = { kind: "roof_window", id, at, width, length, line: kw.line };
     // On the window's own line only, and never before `=` or `(`: a `roof` on the next line is a statement.
-    if (
-      ctx.peek().line === ctx.peek(-1).line &&
-      ctx.isKeyword("roof") &&
-      ctx.peek(1).type !== "equals" &&
-      ctx.peek(1).type !== "lparen"
-    ) {
+    if (isClause(ctx, "roof")) {
       const start = ctx.next().start;
       node.roof = ctx.eatIdent().value;
       node.roofSpan = ctx.spanFrom(start);
     }
+    // `status existing|demolish|new`, the last clause, on the window's line.
+    if (isClause(ctx, "status")) node.status = parseWallStatus(ctx);
     return node;
   },
 
@@ -181,102 +292,8 @@ export const roofWindow: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RRoofWindow {
     const n = node as RoofWindowNode;
-    const id = ctx.id;
-    const at = ctx.snapPt(ctx.evalPt(n.at));
-    const wv = evaluateIn(ctx, n.width);
-    const width = ctx.snap(wv) || wv;
-    const length = evaluateIn(ctx, n.length);
-    // A refused window keeps its statement's facts but no footprint: it draws and bounds nothing.
-    const refused: RRoofWindow = {
-      kind: "roof_window",
-      id,
-      at,
-      width,
-      length,
-      roof: "",
-      footprint: [],
-      sill: 0,
-      head: 0,
-      span: n.span,
-    };
-    // The two codes as `{ code }` literals, so the catalog's source check finds them raised.
-    const FACE = { code: "E_ROOF_WINDOW_FACE" } as const;
-    const HOST = { code: "E_ROOF_WINDOW_HOST" } as const;
-    const fail = ({ code }: typeof FACE | typeof HOST, why: string, span = n.span): RRoofWindow => {
-      ctx.diag({ severity: "error", code, message: `Roof window "${id}" ${why}`, ...(span ? { span } : {}) });
-      return refused;
-    };
-    const roofs = (ctx.group?.() ?? []).filter((e): e is RRoof => e.kind === "roof");
-    const reads = roofs.reduce((k, r) => facesOf(r).reduce((m, s) => m + s.ring.length, k + r.ring.length), 0);
-    chargeSteps(1 + Math.ceil((PASSES * reads) / RING_READS_PER_STEP));
-    if (!(width > 0 && length > 0))
-      return fail(
-        FACE,
-        `has a \`width\` of ${fmtMessage(width)} and a \`length\` of ${fmtMessage(length)} mm: both must be greater than 0 to give it a footprint`,
-      );
-    const contains = (r: RRoof) => facesOf(r).some((s) => pointInPolygon(at.x, at.y, s.ring));
-    let host: RRoof | undefined;
-    if (n.roof !== undefined) {
-      host = roofs.find((r) => r.id === n.roof);
-      if (!host) return fail(HOST, `names roof "${n.roof}", which is not a roof of this storey`, n.roofSpan);
-      if (facesOf(host).length === 0)
-        return fail(
-          HOST,
-          `names roof "${n.roof}", which declares no planes: a roof window sits in a \`ridge\`, \`rise\` or \`edges\` plane`,
-          n.roofSpan,
-        );
-    } else {
-      const under = roofs.filter(contains);
-      if (under.length > 1)
-        return fail(
-          HOST,
-          `stands under ${under.length} roofs (${under.map((r) => `"${r.id}"`).join(", ")}): name one with \`roof <id>\``,
-        );
-      host = under[0];
-      if (!host) {
-        const bare = roofs.find((r) => facesOf(r).length === 0 && pointInPolygon(at.x, at.y, r.ring));
-        return fail(
-          HOST,
-          bare
-            ? `stands under roof "${bare.id}", which declares no planes: a roof window sits in a \`ridge\`, \`rise\` or \`edges\` plane`
-            : "stands under no roof of this storey with declared planes",
-        );
-      }
-    }
-    const face = facesOf(host).find((s) => pointInPolygon(at.x, at.y, s.ring));
-    const plane = face && planeOf(face);
-    if (!face || !plane) return fail(FACE, `stands outside the declared faces of roof "${host.id}"`);
-    const g = Math.hypot(plane.gx, plane.gy);
-    if (!(g > 0)) return fail(FACE, `stands on a level face of roof "${host.id}", which has no slope`);
-    // Up the slope `u`, along the level line `v`; the footprint's depth is the length foreshortened.
-    const u = { x: plane.gx / g, y: plane.gy / g };
-    const v = { x: -u.y, y: u.x };
-    const cos = 1 / Math.hypot(1, g);
-    const sin = g * cos;
-    const hu = (length * cos) / 2;
-    const hv = width / 2;
-    const corner = (a: number, b: number): Point => ({
-      x: atDblDig(at.x + a * hu * u.x + b * hv * v.x),
-      y: atDblDig(at.y + a * hu * u.y + b * hv * v.y),
-    });
-    const footprint = footprintOrder([corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1)]);
-    if (!insideFace(face.ring, at, u, v, hu, hv))
-      return fail(
-        FACE,
-        `does not fit in one face of roof "${host.id}": its footprint crosses a ridge or a hip, or leaves the outline`,
-      );
-    const z = zAt(plane, at);
-    const sill = atDblDig(z - (length / 2) * sin);
-    const head = atDblDig(z + (length / 2) * sin);
-    for (const [w, h, ok] of [
-      ["sill", sill, isPlacedHeight(sill)],
-      ["head", head, isDrawableHeight(head)],
-    ] as const)
-      if (!ok) {
-        ctx.diag({ ...heightRangeDiagnostic(`Roof window "${id}"`, w, h), ...(n.span ? { span: n.span } : {}) });
-        return refused;
-      }
-    return { kind: "roof_window", id, at, width, length, roof: host.id, footprint, sill, head, span: n.span };
+    const r = resolveRoofWindow(n, ctx);
+    return n.status !== undefined ? { ...r, status: n.status } : r;
   },
 
   /** Its footprint's four corners, inside the roof's outline. */
