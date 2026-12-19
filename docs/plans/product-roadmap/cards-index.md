@@ -295,6 +295,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.248 | 守卫：每个公开页面的图片数 | `todo` | 依赖 RM9.245 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-248) |
 | RM9.249 | 演练场端到端用例“worker 与页面逐字节一致”偶发失败 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-249) |
 | RM9.250 | 社区包成果图的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-250) |
+| RM9.251 | vitest 3 下 `test/gate-select.test.ts` 的 “caps own + guards + nearest” 只有默认 5 s | `todo` | 依赖无 | RM-D308 | 从首次修改到下游复核 | [↗](cards.md#rm9-251) |
 | RM9.261 | 字体包 README 的对比图：同一张图，有字体与没字体 | `todo` | 依赖无 | RM-D317 | 从首次修改到下游复核 | [↗](cards.md#rm9-261) |
 | RM9.262 | 功能图鉴与包页首图的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-262) |
 

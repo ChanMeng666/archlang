@@ -3171,6 +3171,10 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 生成器、测试与文档站。[RM9.241](cards.md#rm9-241) 两轮评审留下的：(1) `test/helpers/self-read-artifacts.ts` 新加的对象字面量形式读不到时返回空数组，会盖住旧的回退；模板文件缺失的报错没有测试。(2) SVG 署名的测试在文件任意位置匹配即过，应限定到署名行。(3) `@webwriter/floor-plan` 的替代文字写 “project”，图注写 “tool”，统一。(4) 本机路径守卫漏 `/tmp/`、`/mnt/`、`~/` 与 UNC 路径，且可能误伤网址里的 `/home/`。(5) 首页 Markdown 副本的图注没有转义 `_` 与 `*`。(6) `scripts/templates/README.md` 里约 30 KB 的 `#z=` 链接；“Made with / Input / Command / Changes” 的措辞写了三处；首页格子里名称与作者出现两次。(7) `.claude/rules/docs-prose.md` 仍指向 README 而不是模板；`llms.txt` 生成块之外还有一处手写的水电图说明；`/extend` 两折之间的空隙偏松。(8) 在 GitHub 与 npm 页面上看一次图片表格的实际显示。
 
+<a id="rm9-251"></a>
+### RM9.251 · vitest 3 下 `test/gate-select.test.ts` 的 “caps own + guards + nearest” 只有默认 5 s — `todo` · 0.25 日 · sonnet · 依赖无
+
+测试。观察：2026-12-19 在 #1657 的同步树上跑 `check:quick`，可用内存降到 1.9 GB 时，`test/gate-select.test.ts` 的 “caps own + guards + nearest at --max…” 跑了 6,478 ms，超过 vitest 3 的 5 s 默认而红；内存回到 4.3 GB 后同一测试 1,382 ms。同文件更重的兄弟用例已带 `30_000`。要做：给这一条加字面量逐测试超时（30 s，RM-D308 允许），不动断言；顺带用 `.claude/rules/tests.md` 的标准（Windows 上能过 2 s）扫一遍 `test/gate-select.test.ts` 与 `scripts/` 相关测试里其余只靠默认超时的用例。证明：`check:quick` 绿，`no-clock-assertions` 绿。
 <a id="rm9-261"></a>
 ### RM9.261 · 字体包 README 的对比图：同一张图，有字体与没字体 — `todo` · 1 日 · opus · 依赖无
 
