@@ -24,7 +24,7 @@ import type { Diagnostic } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
-import { polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";
+import { collinearOverlapLength, polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
@@ -32,7 +32,7 @@ import { fmt2, plainDigits } from "./num-format.js";
 import { pure } from "./pure.js";
 import { parse } from "./parser.js";
 import { resolvePlan } from "./analyze.js";
-import { pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
@@ -236,7 +236,26 @@ export interface AssertionResult {
   /** A symbolic `windows.facing` the plan's `site` cannot name because the block writes no
    *  `street` (RM-D144). Present only then, so every other result is what it always was. */
   siteWithoutStreet?: true;
+  /** On a failing `adjacent` assertion only: what the rooms of the two concepts share, read off
+   *  the rooms' real geometry (AF30), so its correction prompt never asks for a door where no
+   *  wall is shared. Absent on every other result. */
+  contact?: AdjacencyContact;
 }
+
+/**
+ * What the rooms of an unmet `adjacency` edge share (AF30), from `describe()`'s own facts: each
+ * room's `adjacent` (an edge shared within the adjacency tolerance), its `floor_polygon`, and the
+ * doors of `input_graph`. Never a bounding box. Rooms pair only on one storey.
+ */
+export type AdjacencyContact =
+  /** A pair shares a wall with no door through it: the first such pair, its shared run on room
+   *  centrelines (`undefined` where a round or curved floor leaves it unmeasured). */
+  | { kind: "shared-wall"; a: string; b: string; level?: number; length_mm?: number }
+  /** No pair shares a wall: the first pair, whether they touch at a corner, and the rooms a door
+   *  joins to both (the way between them today). */
+  | { kind: "no-shared-wall"; a: string; b: string; level?: number; corner: boolean; via: string[] }
+  /** A concept has no room yet, or a storey's adjacency was cut by its step budget. */
+  | { kind: "unknown"; reason: "no-room" | "budget" };
 
 /** The four scored dimensions. `rooms`/`labels` are always present (every brief pins a
  *  room count and named rooms); `area`/`adjacency` are `null` when the brief asserts
@@ -579,6 +598,85 @@ function conceptsAdjacent(a: string, b: string, summary: SceneSummary): boolean 
   });
 }
 
+/** The shortest shared run (mm, on room centrelines) a suggested `door between … at center width
+ *  800` is offered on: the door and 300 mm each side, room for the jamb nib (`E_OPENING_NIB`,
+ *  at least 100 mm) past half a meeting wall up to 400 mm thick. A shorter run gets no statement. */
+export const ADJACENCY_DOOR_MIN_RUN_MM = 1400;
+
+/** The length of the run two floor rings share, on centrelines within `tol`, summed over their
+ *  edge pairs; `undefined` for a round or curved floor (its ring is not its edge). */
+function sharedRunMm(ra: RoomSummary, rb: RoomSummary, tol: number): number | undefined {
+  if (ra.floor_circle || rb.floor_circle || ra.floor_arcs || rb.floor_arcs) return undefined;
+  const pa = ra.floor_polygon;
+  const pb = rb.floor_polygon;
+  let run = 0;
+  for (let i = 0; i < pa.length; i++)
+    for (let j = 0; j < pb.length; j++)
+      run += collinearOverlapLength(pa[i]!, pa[(i + 1) % pa.length]!, pb[j]!, pb[(j + 1) % pb.length]!, tol);
+  return Math.round(run);
+}
+
+/** Does a corner of one floor ring lie on the other's boundary (within `tol`)? */
+function touchAtCorner(ra: RoomSummary, rb: RoomSummary, tol: number): boolean {
+  const onRing = (q: { x: number; y: number }, ring: readonly { x: number; y: number }[]): boolean =>
+    ring.some((u, k) => distToSegment(q, u, ring[(k + 1) % ring.length]!) <= tol);
+  return (
+    ra.floor_polygon.some((q) => onRing(q, rb.floor_polygon)) ||
+    rb.floor_polygon.some((q) => onRing(q, ra.floor_polygon))
+  );
+}
+
+function distToSegment(q: { x: number; y: number }, u: { x: number; y: number }, v: { x: number; y: number }): number {
+  const dx = v.x - u.x;
+  const dy = v.y - u.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - u.x) * dx + (q.y - u.y) * dy) / len2));
+  return Math.hypot(q.x - (u.x + t * dx), q.y - (u.y + t * dy));
+}
+
+/** {@link AdjacencyContact} for an unmet edge: the first pair (storeys lowest first, rooms in
+ *  element order) that shares a wall, else the first pair at all. */
+function adjacencyContact(a: string, b: string, summary: SceneSummary): AdjacencyContact {
+  const multi = (summary.levels?.length ?? 0) > 0;
+  let first: AdjacencyContact | undefined;
+  let budget = false;
+  for (const storey of storeysOf(summary)) {
+    const level = multi ? { level: (storey as { level?: number }).level! } : {};
+    const doors = (x: string, y: string): boolean =>
+      (storey.input_graph[x] ?? []).includes(y) || (storey.input_graph[y] ?? []).includes(x);
+    for (const ra of roomsMatchingConcept(a, storey.rooms))
+      for (const rb of roomsMatchingConcept(b, storey.rooms)) {
+        if (ra.id === rb.id) continue;
+        if (ra.adjacent_omitted || rb.adjacent_omitted) {
+          budget = true;
+          continue;
+        }
+        if (ra.adjacent.includes(rb.id) || rb.adjacent.includes(ra.id)) {
+          const length = sharedRunMm(ra, rb, DEFAULT_TOL);
+          return {
+            kind: "shared-wall",
+            a: ra.id,
+            b: rb.id,
+            ...level,
+            ...(length !== undefined ? { length_mm: length } : {}),
+          };
+        }
+        first ??= {
+          kind: "no-shared-wall",
+          a: ra.id,
+          b: rb.id,
+          ...level,
+          corner: touchAtCorner(ra, rb, DEFAULT_TOL),
+          via: storey.rooms
+            .filter((r) => r.id !== ra.id && r.id !== rb.id && doors(r.id, ra.id) && doors(r.id, rb.id))
+            .map((r) => r.id),
+        };
+      }
+  }
+  if (budget) return { kind: "unknown", reason: "budget" };
+  return first ?? { kind: "unknown", reason: "no-room" };
+}
+
 /** Check one predicate that does NOT participate in the room assignment pool.
  *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
 function checkOne(
@@ -634,7 +732,9 @@ function checkOne(
       const detail = pass
         ? `adjacency: "${p.a}" ↔ "${p.b}" connected`
         : `adjacency: "${p.a}" not connected to "${p.b}" (${p.source})`;
-      return { predicate: p, pass, detail };
+      return pass
+        ? { predicate: p, pass, detail }
+        : { predicate: p, pass, detail, contact: adjacencyContact(p.a, p.b, summary) };
     }
     case "reachable": {
       const unreachable = summary.access.rooms.filter((r) => !r.reachable).map((r) => r.id);
@@ -1480,7 +1580,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_NOT_ADJACENT": {
       const a2 = p.kind === "adjacent" ? p.a : "";
       const b2 = p.kind === "adjacent" ? p.b : "";
-      return `Connect "${a2}" and "${b2}" with an interior door on their shared wall so the rooms are adjacent (${fact}).`;
+      return adjacencyFeedback(a2, b2, a?.contact, fact);
     }
     case "E_INTENT_NO_DOOR":
       return `Add an exterior entrance — a \`door\` on a perimeter wall — so the plan is enterable (${fact}).`;
@@ -1518,6 +1618,36 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
         `give it a rectangular \`size\`, or close the shell with one \`exterior\` wall ring (\`walls from rooms\` derives one).`
       );
   }
+}
+
+/**
+ * The correction prompt for an unmet `adjacency` edge (AF30): who is involved, what holds today
+ * and the next step, from {@link AdjacencyContact}. A door statement is offered only on a wall the
+ * two rooms share, long enough for it; rooms that share none are told so, with the way between
+ * them, and never handed a door that `E_WALL_BETWEEN_NOT_ADJACENT` would refuse. Advisory, as the
+ * edge is: nothing is applied and nothing gates.
+ */
+function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | undefined, fact: string): string {
+  const on = (c: { level?: number }): string => (c.level !== undefined ? ` on level ${c.level}` : "");
+  if (!contact || contact.kind === "unknown")
+    return contact?.reason === "budget"
+      ? `Whether "${a}" and "${b}" share a wall was not measured (the storey's adjacency reached its step budget); if they do, add a \`door between\` them (${fact}).`
+      : `Add a room for each of "${a}" and "${b}" first, placed so the two share a wall, then a \`door between\` them (${fact}).`;
+  const who = `"${a}" (${contact.a}) and "${b}" (${contact.b})`;
+  const door = `\`door between ${contact.a} and ${contact.b} at center width 800\``;
+  if (contact.kind === "shared-wall") {
+    if (contact.length_mm === undefined)
+      return `${who} share a curved or round wall${on(contact)} with no door: add a \`door between ${contact.a} and ${contact.b}\` where that wall runs straight (${fact}).`;
+    if (contact.length_mm >= ADJACENCY_DOOR_MIN_RUN_MM)
+      return `${who} share a ${contact.length_mm} mm wall${on(contact)} with no door: add ${door} (${fact}).`;
+    return `${who} share only ${contact.length_mm} mm of wall${on(contact)}, too short for an 800 mm door; lengthen that shared wall to ${ADJACENCY_DOOR_MIN_RUN_MM} mm or more, then add a \`door between\` them (${fact}).`;
+  }
+  const touch = contact.corner ? "meet only at a corner" : "do not touch";
+  const via = contact.via.length > 0 ? `; today a door joins each to ${contact.via.join(", ")}` : "";
+  return (
+    `${who} share no wall${on(contact)} (they ${touch}${via}), so no door can join them directly. ` +
+    `Move or resize one so the two share a wall, then add a \`door between\` them; or, if the brief accepts the way${contact.via.length > 0 ? ` through ${contact.via.join(", ")}` : " between them"}, leave the plan as it is (${fact}).`
+  );
 }
 
 /** A deterministic, actionable correction prompt per violation (advisory data, ADR
