@@ -132,7 +132,16 @@ import {
   voidRailPieces,
 } from "./outdoor.js";
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
-import { areaUnder, type Follow, ROOF_BOARD_MM, ROOF_BUILDUP_MM, roofField, roofParts } from "./roof.js";
+import {
+  areaUnder,
+  type Follow,
+  type FollowedSolid,
+  ROOF_BOARD_MM,
+  ROOF_BUILDUP_MM,
+  roofField,
+  roofParts,
+} from "./roof.js";
+import { type LeftOut, type Solid, SolidSink } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
@@ -497,6 +506,7 @@ function levelNodes(
   below?: Level,
   above?: Level,
   guards: Guard[] = [],
+  sink?: SolidSink,
 ): MeshNode[] {
   const e = lv.elevation;
   const out: MeshNode[] = [];
@@ -509,7 +519,10 @@ function levelNodes(
   let holesLeftOut = 0;
   const prism: typeof extrude = (poly, z0, z1, splits) => {
     const s = extrude(poly, z0, z1, splits);
-    if (s) holesLeftOut += degenerateHoles(poly);
+    if (s) {
+      holesLeftOut += degenerateHoles(poly);
+      sink?.prism(s, poly, z0, z1);
+    }
     return s;
   };
   const node = (
@@ -545,7 +558,7 @@ function levelNodes(
       holesLeftOut = 0;
     }
     if (ok.length === 0) return;
-    out.push({
+    const made: MeshNode = {
       key: `L${lv.level}/${kind}:${id}${part ? `:${part}` : ""}`,
       level: lv.level,
       kind,
@@ -556,7 +569,9 @@ function levelNodes(
       ...(kind === "roof" ? { hidden: true } : {}),
       extras,
       shells: ok,
-    });
+    };
+    out.push(made);
+    sink?.node(made);
   };
 
   // Slab: the rooms ∪ the storey's wall outline, less its voids, below the floor level (§4.2), as
@@ -697,6 +712,11 @@ function levelNodes(
   // The storey's declared roof planes (card RM9.77): what stands under them ends at their underside.
   // Absent on a storey that declares none, where every top below is as it always was.
   const field = roofField(lv.roofs);
+  /** A solid built under the planes, told to the sink as the prism up to its lowest top. */
+  const underRoof = (poly: Polygon, bottom: number, built: FollowedSolid): FollowedSolid => {
+    sink?.follows(built.shells, poly, e + bottom, e + built.low, e + built.high);
+    return built;
+  };
   const overhead = field && above ? slabRegion(above.footprint, above.floors, []) : [];
   /**
    * How the top of a wall or a column follows the roof, `undefined` when it keeps its own `height`.
@@ -724,7 +744,7 @@ function levelNodes(
     if (field?.over([c.at[0] + c.size.w / 2, c.at[1] + c.size.h / 2])) {
       // A post belongs to the roof its centre is under, and its whole top lies in that roof's plane.
       const { cap } = followOf([box], lv.storeyHeight, stop);
-      const s = field.solid(box, 0, e, cap !== undefined ? { cap } : {});
+      const s = underRoof(box, 0, field.solid(box, 0, e, cap !== undefined ? { cap } : {}));
       if (stop && s.high === ceiling) stopLedger("column", c.id);
       followLedger("column", c.id, s.low, s.high);
       node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
@@ -1082,7 +1102,7 @@ function levelNodes(
       : splits;
     if (field && to) {
       const follow = (x: Piece): Follow => (x.stop ? underSlab : to);
-      const built = bodyOf(w).map((x) => field.solid(x.poly, 0, e, follow(x), splitsHere));
+      const built = bodyOf(w).map((x) => underRoof(x.poly, 0, field.solid(x.poly, 0, e, follow(x), splitsHere)));
       const shells = built.flatMap((b) => b.shells);
       holesLeftOut += bodyOf(w).reduce((s, x) => s + degenerateHoles(x.poly), 0);
       for (const id of w.cuts) {
@@ -1091,7 +1111,8 @@ function levelNodes(
         const low = closed.has(id) ? 0 : (hostTop(o) ?? height);
         for (const x of cutOf(o)) {
           if (Math.min(o.sill, low) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, low)));
-          const lintel = field.solid(x.poly, Math.min(o.head, low), e, follow(x), split && splitsHere);
+          const from = Math.min(o.head, low);
+          const lintel = underRoof(x.poly, from, field.solid(x.poly, from, e, follow(x), split && splitsHere));
           shells.push(...lintel.shells);
           built.push(lintel);
         }
@@ -1911,6 +1932,23 @@ function levelNodes(
  * left out (or `doors: "closed"`) is the default build, byte for byte.
  */
 export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
+  return build(scene, opts);
+}
+
+/** A Mesh3D, the same bytes as `buildMesh`'s, with the prisms it is built of (card DS13). */
+export interface CollectedMesh {
+  mesh: Mesh3D;
+  solids: Solid[];
+  leftOut: LeftOut[];
+}
+/** `buildMesh`, keeping every vertical prism as it is extruded (`solids.ts`): what a section reads. */
+export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMesh {
+  const sink = new SolidSink();
+  const mesh = build(scene, opts, sink);
+  return { mesh, solids: sink.solids, leftOut: sink.leftOut };
+}
+
+function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const doors = opts.doors ?? "closed";
   // The pose is chosen here, so a `plan` build restates the scene's `door-pose-closed` entry.
   const asked: Assumption = {
@@ -2015,7 +2053,7 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
   const nodes = scene.levels.flatMap((lv, i) =>
-    levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1], guards),
+    levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1], guards, sink),
   );
   nodes.sort(
     (a, b) => a.level - b.level || byText(a.kind, b.kind) || byText(a.id, b.id) || byText(a.part ?? "", b.part ?? ""),

@@ -59,6 +59,15 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`T0_HANDED`: L-sofa, chaise, grand piano, reception desk; a bicycle or a motorcycle laid along
   its width, `handedAt`) is built reflected when the core's Plan JSON says the plan reflects it
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
+- `src/mesh/solids.ts` (card DS13): the vertical prisms the mesh is built of, kept beside each shell by
+  `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
+  shell that is no prism is counted in `leftOut`.
+- `src/section/`: one axis-aligned section or elevation as data, not exported yet (card DS13's second
+  part draws it; `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
+  heights the view is one plan problem, the nearest face or the cut solid along each sight line;
+  `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (stairs,
+  sloped roofs and the tops under them, furniture) in its ledger. `test/section-oracle.ts` checks the
+  cells with rays through the mesh's triangles and shares no code with them.
 - `src/materials.ts`: the material slots and the ONE palette the GLB writer and the viewer both
   read (a T0 piece stays one node; one primitive or mesh per slot), the building's kind colours
   (`KIND_PALETTE`) and the floor finishes (`FINISH_PALETTE`; a room's from its authored `floor`
