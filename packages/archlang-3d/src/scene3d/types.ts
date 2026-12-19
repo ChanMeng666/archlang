@@ -5,7 +5,7 @@
  *
  * Version 1 (card RM9.77): `Roof.form` is no longer always `"flat"`, which a reader of version 0 would
  * take for granted, so the version says so. Everything else it adds is optional: a roof's `planes` and
- * `fields`, a wall's `heightAuthored`.
+ * `fields`, a wall's `heightAuthored`, a storey's `carried`.
  *
  * Mirrored by `scene3d.schema.json` and checked by `validateScene3D`; a test holds the three
  * together on the whole corpus.
@@ -270,6 +270,23 @@ export interface Roof {
 }
 
 /**
+ * A pitched roof of a storey below that is this storey's roof too (card RM9.77): the core's
+ * record of a roof carried onto the storey above its own (`carriedRoofs`, the clear-height reading's), never
+ * worked out here. The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over
+ * this storey's floor.
+ */
+export interface CarriedRoof {
+  /** The storey that writes the roof (its `Level.level`). */
+  level: number;
+  /** The roof's index in that storey's `roofs`. */
+  roof: number;
+  /** How far the roof's heights are lowered: this storey's elevation above the roof's own storey's. */
+  drop: Um;
+  /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`. */
+  box: [Um, Um, Um, Um];
+}
+
+/**
  * One positioning axis the plan declares (`axes { … }`), as the core resolves it (`RAxis`): an `x`
  * axis is the vertical line at plan x = `pos`, a `y` axis the horizontal line at plan y = `pos`;
  * `label` is the core's (`1…n` for `x`, `A…` for `y`). Never derived from the walls.
@@ -317,6 +334,11 @@ export interface Level {
   outdoor: Outdoor[];
   fences: Fence[];
   roofs: Roof[];
+  /**
+   * The roofs of storeys below that rise past this storey's floor and cover it (card RM9.77), in the core's
+   * order, nearest storey's first. Absent when the core carries no roof onto it, or is too old to say.
+   */
+  carried?: CarriedRoof[];
   /**
    * The storey's declared positioning axes in the core's label order (`ResolvedPlan.axes`). Absent
    * when the plan declares none: an axis is never guessed.

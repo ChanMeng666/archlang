@@ -39,6 +39,10 @@ const REQUIRED_VALUES = [
   "levelBlocks",
   // The page of a section or an elevation (card DS13): the core's own paper table.
   "paperMm",
+  // A roof that rises past the floor of a storey above (card RM9.77): which storey it covers, the core's own
+  // reading (`carriedRoofs`, card RM9.199), never a plane worked out here. Feature-detected
+  // (`adapter/adapt.ts`): on a core without it the roof is ledgered `roof-over-storey-above-not-read`.
+  "carriedRoofs",
 ];
 
 const walk = (d: string): string[] =>
