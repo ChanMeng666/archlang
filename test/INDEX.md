@@ -514,6 +514,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
+- `test/plugin-shape.test.ts` — `E_PLUGIN_SHAPE` (card RM9.287, ruling RM-D331): a plugin result that names a built-in kind without the fields the core reads for it is refused at the statement, as a `Diagnostic`, and left out of the plan; `compile`,... Imports `src/analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `src/plugin-shape.ts`, `src/registry.ts`, `test/helpers/corpus.ts`.
 - `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/expr.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/world.ts`.
 - `test/png.test.ts` — PNG backend (T6.3). Imports `src/index.ts`.
 - `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26). Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `test/helpers/interiors-meet.ts`.

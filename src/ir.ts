@@ -57,6 +57,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import { pluginShapeGaps, pluginShapeMessage } from "./plugin-shape.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -230,6 +231,21 @@ export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";
 // scene-building reads it read-only.
 const resolveCache = new Map<string, { ir: ResolvedPlan; diagnostics: Diagnostic[] }>();
 const RESOLVE_CACHE_MAX = 32;
+
+/**
+ * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
+ * one is marked in place; a frozen or sealed plain object is marked on a shallow copy, since
+ * writing to it would throw; any other object the plugin will not let the core write to (a frozen
+ * class instance, whose prototype a copy would lose) is left unmarked, as it was before the mark.
+ */
+function markedPlugin<T extends ResolvedElement>(el: T): T {
+  if (el._plugin === true) return el;
+  if (Object.isExtensible(el)) {
+    el._plugin = true;
+    return el;
+  }
+  return Object.getPrototypeOf(el) === Object.prototype ? { ...el, _plugin: true } : el;
+}
 /** Per-level synthetic PlanNodes, memoized so the resolve memo above can hit. */
 const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
@@ -1526,10 +1542,27 @@ function resolveBody(
         ctx.id = e.id;
         ctx.defaults = e.defaults;
         const hits = poisonHits;
-        const r = def.resolve(e.node, ctx);
-        // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287). Its object
-        // is the plugin's: a frozen or sealed one is left as it is, as it was before this mark.
-        if (pluginDefOf(registry, def.kind) !== undefined && Object.isExtensible(r)) r._plugin = true;
+        let r = def.resolve(e.node, ctx);
+        if (pluginDefOf(registry, def.kind) !== undefined) {
+          // A plugin result that names a built-in kind must carry the fields the core reads for
+          // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
+          // is left out of the plan, as a `place` leaves out what it cannot carry. Nothing reads
+          // it: it joins no wall or room list, and `ctx.group()` never sees it.
+          const gaps = pluginShapeGaps(r, def.kind, chargeSteps);
+          if (gaps !== null) {
+            const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
+            pushDiag({
+              severity: "error",
+              code: "E_PLUGIN_SHAPE",
+              message: pluginShapeMessage(named, gaps),
+              span: e.node.span,
+            });
+            dropped.add(e);
+            continue;
+          }
+          // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287).
+          r = markedPlugin(r);
+        }
         if (poisonHits !== hits) e.poisoned = true;
         if (def.yieldsWalls && !e.poisoned && grpRooms.some((x) => x._errorValue) && def.yieldsWalls(r).length === 0) {
           // It derived nothing because a room it derives from went (a clause named it, or the
@@ -1825,6 +1858,8 @@ function resolveBody(
     // kind is one fact, reported once per (instance, kind).
     const refusedKinds = new Set<string>();
     for (const e of grp.entries) {
+      // Refused at resolve (`E_PLUGIN_SHAPE`): there is nothing to carry.
+      if (dropped.has(e)) continue;
       const local = e.resolved!;
       const t = tryTransformElement(f, local, registry.byKind.get(local.kind));
       if (typeof t === "string") {
@@ -1861,11 +1896,14 @@ function resolveBody(
         }
         continue;
       }
-      e.resolved = t;
-      entryOf.set(t, e);
+      // A plugin's own `transform` may build a new object rather than spread `el`: what it
+      // returns is still the plugin's shape, so it keeps the mark (RM9.287).
+      const carriedEl = local._plugin === true && t !== local ? markedPlugin(t) : t;
+      e.resolved = carriedEl;
+      entryOf.set(carriedEl, e);
       // A budget crossed later while testing it (a room pair, a soil band) names this instance.
-      elementFrames.set(t, e.frame);
-      carried.push(t);
+      elementFrames.set(carriedEl, e.frame);
+      carried.push(carriedEl);
     }
     placed.set(grp, { diagnostics: buffer, local: locals, carried });
   }

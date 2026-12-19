@@ -103,6 +103,12 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Give the plugin's `ElementDef` a `transform(el, t)` that maps its geometry with the `TransformCtx` it is handed (`t.point`, `t.rect`, `t.side`, `t.id`, …) — or write the element at plan level instead of inside the component.",
     "component c() { gazebo at (0,0) }   # `gazebo` is a plugin kind with no transform()\nplace c() as g at (5000,0)   # error: cannot be placed",
   ),
+  E_PLUGIN_SHAPE: e(
+    "A plugin resolved a statement to a built-in kind without that kind's shape.",
+    "A third-party `ElementDef` passed through `compile(src, { plugins })` resolves its statements with its own `resolve`, and may return an element whose `kind` is a built-in one (`wall`, `walls`, `room`, `door`, `window`, `opening`, `furniture`, `stair`, `roof`, `void`, `outdoor`, `fence`, `section`, `elevator` or `escalator`): a plugin that replaces a built-in kind, or a new kind that stands for one. The core then reads it as that kind, so it must carry the fields that kind's resolved type declares required (a wall's `points`, a room's or a piece's `at` and `size`, a door's `host`, …). One missing, or holding the wrong kind of value, is reported at the statement, naming every such field, and the element is left out of the plan rather than read half-formed.",
+    "Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.",
+    "furniture at (1000,1000) r 400   # `furniture` replaced by a plugin whose resolve returns no `size`: error",
+  ),
   E_NON_FINITE: e(
     "A number is too large to be finite.",
     "A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it.",

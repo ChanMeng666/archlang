@@ -836,7 +836,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**185 errors** (abort rendering) · **127 warnings** (advisory; `validate --strict` fails on them too).
+**186 errors** (abort rendering) · **127 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -950,6 +950,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_PARTITION_TOO_SHORT` — `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. **Fix:** Line the two rooms' edges up so they meet at a corner, or make the shared edge at least as long as the wall is thick.
 - `E_PLACE_POLY` — A placement clause aimed at a polygon room that has no one edge or corner to stand on. **Fix:** Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`).
 - `E_PLACE_REF` — Furniture placed in an unknown or unplaced room. **Fix:** Reference an existing room, and fix the placement error of the room it names.
+- `E_PLUGIN_SHAPE` — A plugin resolved a statement to a built-in kind without that kind's shape. **Fix:** Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.
 - `E_PNG_DEPENDENCY` — PNG/PDF export needs an optional dependency that is not installed. **Fix:** Render to SVG or DXF (zero-dependency), or render PNG or PDF where the optional renderer `@resvg/resvg-js` is installed (the CLI's `--install` fetches it).
 - `E_RANGE_LIMIT` — Range too large. **Fix:** Use a smaller range, or restructure to avoid materializing it.
 - `E_RATE_LIMITED` — This address sent more requests than the host answers per minute. **Fix:** Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.
