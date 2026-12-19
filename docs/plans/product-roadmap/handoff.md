@@ -17,12 +17,12 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D（RM-D258） | Claude 云端 | M：AF28 → AF29 → AF30 → AF31；D：[RM9.283](cards.md#rm9-283) → [RM9.287](cards.md#rm9-287)。AF32 等 AF29。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF28 → AF29 → AF30 → AF31；D：[RM9.283](cards.md#rm9-283) → [RM9.287](cards.md#rm9-287)；R：RM9.275 → RM9.289 → RM9.294。AF32 等 AF29。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.11 → RM8.14 串行；2D：[RM9.299](cards.md#rm9-299) 第一步，所有者看图后才重画 | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　先取 [RM9.298](cards.md#rm9-298)（#1878）→ [RM9.300](cards.md#rm9-300) → RM9.78 设计；评审余项是 RM9.286、RM9.289、RM9.293、RM9.294、RM9.296、RM9.275（夜间）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　先取 [RM9.298](cards.md#rm9-298)（#1878）→ [RM9.300](cards.md#rm9-300) → RM9.78 设计；评审余项是 RM9.286、RM9.293、RM9.296。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。接 [DS15](../drawing-set/cards.md)（设计已定，分两张 PR）→ DS23 → RM9.77 的跨层部分；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 

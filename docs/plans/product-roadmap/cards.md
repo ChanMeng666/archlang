@@ -3420,9 +3420,9 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 所有者 2026-12-20 点名要做，派给 Codex 云端（[RM-D330](rulings.md#rm-d330)）。3D 那一半是 RM8.11–RM8.14。画法以 [ADR 0023](../../adr/0023-plan-symbol-drawing-language.md) 和 `.claude/rules/glyphs.md` 为准，本卡不改画法，只把画得粗糙、难认、比例不对的符号画好。
 
-**第一步：只看不改，一张 PR。** 把 `FIXTURE_FAMILIES` 的全部家族按 `glyphs-*.ts` 分组，各画一页对照图（`paper` 图上 1:50 与 1:100，默认、`rendered`、`dark` 三种主题）。按“认得出、主次分明、比例合乎实物、与同组一致、缩小后不糊”五项打分，列出最该重画的 20–30 个，每个给现状与建议的并排图和一句理由。所有者看图点头后才进第二步。
+**第一步：只看不改，一张 PR。** 把 `FIXTURE_FAMILIES` 的全部家族按 `glyphs-*.ts` 分组，用 `npx tsx scripts/specimen.ts sheets` 画出对照图（1:50 与 1:100，各主题）。按“认得出、主次分明、比例合乎实物、与同组一致、缩小后不糊”五项打分，列出最该重画的 20–30 个，每个给现状与建议的并排图和一句理由。所有者看图点头后才进第二步。
 
-**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR。** 只动所有者点过头的家族。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。
+**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR。** 只动所有者点过头的家族。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
 
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
