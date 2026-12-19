@@ -484,33 +484,30 @@ suite("the demos fail the build when the script no longer holds", () => {
     );
   });
 
-  it(
-    "runs each command in its own folder, with the plan's name filled in, and removes the folder",
-    timeout,
-    async () => {
-      const seen: Array<{ argv: string[]; cwd: string }> = [];
-      const spy: Run = (argv, cwd) => {
-        seen.push({ argv, cwd });
-        expect(existsSync(join(cwd, "tiny-house.arch"))).toBe(true);
-        return run(argv, cwd);
-      };
-      await demosPage(repo, core, spy, only("cli", {}));
-      expect(seen.map((s) => s.argv)).toEqual([
-        ["compile", "tiny-house.arch", "-o", "tiny-house.svg"],
-        ["lint", "tiny-house.arch", "--json"],
-      ]);
-      expect(existsSync(seen[0]!.cwd)).toBe(false);
-      // Also when a command throws.
-      let left = "";
-      const broken: Run = async (_, cwd) => {
-        left = cwd;
-        throw new Error("planted");
-      };
-      await expect(demosPage(repo, core, broken, only("cli", {}))).rejects.toThrow(/planted/);
-      expect(left).not.toBe("");
-      expect(existsSync(left)).toBe(false);
-    },
-  );
+  it("runs the commands in one temporary folder, with the plan's name filled in, and removes it", timeout, async () => {
+    const seen: Array<{ argv: string[]; cwd: string }> = [];
+    const spy: Run = (argv, cwd) => {
+      seen.push({ argv, cwd });
+      expect(existsSync(join(cwd, "tiny-house.arch"))).toBe(true);
+      return run(argv, cwd);
+    };
+    await demosPage(repo, core, spy, only("cli", {}));
+    expect(seen.map((s) => s.argv)).toEqual([
+      ["compile", "tiny-house.arch", "-o", "tiny-house.svg"],
+      ["lint", "tiny-house.arch", "--json"],
+    ]);
+    expect(new Set(seen.map((s) => s.cwd)).size).toBe(1);
+    expect(existsSync(seen[0]!.cwd)).toBe(false);
+    // Also when a command throws.
+    let left = "";
+    const broken: Run = async (_, cwd) => {
+      left = cwd;
+      throw new Error("planted");
+    };
+    await expect(demosPage(repo, core, broken, only("cli", {}))).rejects.toThrow(/planted/);
+    expect(left).not.toBe("");
+    expect(existsSync(left)).toBe(false);
+  });
 
   it("a command that did not finish: a time-out, a signal or a process that would not start", timeout, async () => {
     const stuck: Run = async () => ({ status: null, stdout: "", stderr: "", failure: "spawnSync node ETIMEDOUT" });

@@ -448,6 +448,13 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     );
     const { advice: _a, ...noReason } = bShow;
     expect(run(core, [{ ...brief, show: noReason }])).toThrow(/an advice line is missed and the table says no reason/);
+    // The reason says one room is both: the compiler's own reading of the two names decides it.
+    const apart = {
+      ...core,
+      roomsMatchingConcept: ((c: string, rooms: never) =>
+        c.startsWith("kitchen") ? [] : roomsMatchingConcept(c, rooms)) as typeof roomsMatchingConcept,
+    };
+    expect(run(apart, [brief])).toThrow(/no one room of docs\/lessons\/pages\/intent-flat\.arch is both/);
   });
 
   it("fails the build when the table names a line its page or plan does not write", { timeout: 120_000 }, () => {
