@@ -1,0 +1,20 @@
+# Survey assumption for this example only. Restore the two old partitions
+# and the unsplit bedroom. No openings or furnishings needed for net floor.
+plan "Apartment before remodel" {
+  units mm
+  grid 100
+  wall id=shell exterior thickness 300 status existing { (0,0) (11000,0) (11000,7600) (0,7600) close }
+  wall id=p_living partition thickness 100 { (6000,0) (6000,7600) }
+  wall id=p_hall_n partition thickness 100 { (6000,4000) (11000,4000) }
+  wall id=p_hall_s partition thickness 100 { (6000,5400) (11000,5400) }
+  wall id=p_bath partition thickness 100 { (9000,5400) (9000,7600) }
+  wall id=x_kitchen partition thickness 100 { (3000,0) (3000,7600) }
+  wall id=x_dining partition thickness 100 { (0,4000) (3000,4000) }
+  room id=r_kitchen at (0,0) size 3000x4000 label "Kitchen"
+  room id=r_dining at (0,4000) size 3000x3600 label "Dining"
+  room id=r_living at (3000,0) size 3000x7600 label "Living"
+  room id=r_bed at (6000,0) size 5000x4000 label "Bedroom"
+  room id=r_hall at (6000,4000) size 5000x1400 label "Hall"
+  room id=r_bath at (6000,5400) size 3000x2200 label "Bathroom"
+  room id=r_util at (9000,5400) size 2000x2200 label "Utility"
+}
