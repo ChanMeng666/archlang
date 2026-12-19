@@ -9,10 +9,12 @@ import { FONTS, INK, PAPER, type PenName, PENS } from "./style.js";
 export type Seg = readonly [x0: number, y0: number, x1: number, y1: number];
 /** A rectangle, `[x, y, width, height]`. */
 export type Box = readonly [x: number, y: number, w: number, h: number];
+/** Four corners in turn, `[x0, y0, x1, y1, x2, y2, x3, y3]`: a cut area a sloping foot leans. */
+export type Quad = readonly [number, number, number, number, number, number, number, number];
 
 export type Mark =
   | { t: "lines"; pen: PenName; segs: readonly Seg[]; dash?: readonly number[]; name?: string }
-  | { t: "fill"; boxes: readonly Box[]; fill: string; name?: string }
+  | { t: "fill"; boxes: readonly Box[]; quads?: readonly Quad[]; fill: string; name?: string }
   | { t: "circle"; pen: PenName; x: number; y: number; r: number }
   | {
       t: "text";
@@ -78,7 +80,20 @@ function markOf(m: Mark): string {
   if (m.t === "fill") {
     // One path: boxes that share a side are filled as one area, with no hairline between them.
     const d = m.boxes.map(([x, y, w, h]) => `M${num(x)} ${num(y)}H${num(x + w)}V${num(y + h)}H${num(x)}Z`).join("");
-    return `<path${named(m.name)} d="${d}" fill="${m.fill}" stroke="none"/>`;
+    // A quad goes round the way a box does (clockwise on the sheet, y down), or under the nonzero rule one
+    // that overlaps a box or another quad would cut a hole in it: the other way round it is written backwards.
+    const q = (m.quads ?? [])
+      .map((c) => {
+        let twice = 0;
+        for (let i = 0; i < 8; i += 2) {
+          const j = (i + 2) % 8;
+          twice += (c[i] as number) * (c[j + 1] as number) - (c[j] as number) * (c[i + 1] as number);
+        }
+        const rest = twice < 0 ? [6, 4, 2] : [2, 4, 6];
+        return `M${num(c[0])} ${num(c[1])}L${rest.map((i) => `${num(c[i] as number)} ${num(c[i + 1] as number)}`).join(" ")}Z`;
+      })
+      .join("");
+    return `<path${named(m.name)} d="${d}${q}" fill="${m.fill}" stroke="none"/>`;
   }
   if (m.t === "circle")
     return `<circle cx="${num(m.x)}" cy="${num(m.y)}" r="${num(m.r)}" stroke-width="${num(PENS[m.pen])}"/>`;
@@ -90,7 +105,7 @@ function markOf(m: Mark): string {
 }
 
 const isEmpty = (m: Mark): boolean =>
-  (m.t === "lines" && m.segs.length === 0) || (m.t === "fill" && m.boxes.length === 0);
+  (m.t === "lines" && m.segs.length === 0) || (m.t === "fill" && m.boxes.length === 0 && !m.quads?.length);
 
 export function writeSvg({ w, h, title, data, layers }: Drawing): string {
   const facts = Object.entries(data)

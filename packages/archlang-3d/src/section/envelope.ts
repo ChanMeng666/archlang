@@ -23,6 +23,7 @@
 import type { Solid } from "../mesh/solids.js";
 import type { NodeKind } from "../mesh/types.js";
 import type { Pt, Um } from "../scene3d/types.js";
+import { footedBands, footedEnvelope, footedLooks } from "./sloped.js";
 
 /** A plan direction, as the sheet shows it: `up` is -y. Never a compass word (the plan has its own north). */
 export type Look = "up" | "down" | "left" | "right";
@@ -65,6 +66,11 @@ export interface Cell {
   /** The face's distance beyond the plane at `u0` and at `u1` (an elevation's: along its look). 0 on a cut cell. */
   d0: Um;
   d1: Um;
+  /**
+   * Present where a sloping foot moves the cell (card DS15): the same at the band's top. The cell is then the
+   * trapezoid from `u0`, `u1` at `z0` to `top.u0`, `top.u1` at `z1`.
+   */
+  top?: { u0: Um; u1: Um; d0: Um; d1: Um };
 }
 
 /** The view between two heights: its cells left to right, none overlapping, a gap where nothing is seen. */
@@ -112,6 +118,8 @@ export interface Face {
   u1: Um;
   /** Its solid's rank: the solids in class, then key, then height and outline order. */
   solid: number;
+  /** Present on an edge that lies in a sloping foot: the soffit, and the stair the foot names. */
+  soffit?: { stair?: string };
 }
 
 /** A cell while it is worked on: its solid's rank and, seen rather than cut, its face. */
@@ -141,7 +149,7 @@ export function crossing(f: Face, g: Face): number {
 }
 
 /** The last index whose value is at most `v` (`v` is at least the first). */
-function indexOf(sorted: readonly number[], v: number): number {
+export function indexOf(sorted: readonly number[], v: number): number {
   let lo = 0;
   let hi = sorted.length - 1;
   while (lo < hi) {
@@ -189,7 +197,7 @@ interface Span {
  * both ends is enough because the nearest of several straight lines is concave: a face nearest at both ends
  * is nearest between them. Each step ends nearer at `b`, so there are at most `over.length`.
  */
-function envelopeOver(
+export function envelopeOver(
   over: readonly Face[],
   a: Um,
   b: Um,
@@ -234,6 +242,8 @@ export interface RawBand {
   z0: Um;
   z1: Um;
   pieces: Piece[];
+  /** Where a sloping foot moves the band (card DS15): the same pieces at `z1`, their faces as they are there. */
+  top?: Piece[];
 }
 export interface RawEnvelope {
   solids: ReadonlyArray<{ s: Solid; cls: SolidClass }>;
@@ -310,7 +320,8 @@ function prepare(solids: readonly Solid[], view: View): Prepared {
  * in every height of its solid, and each breakpoint once a band. No cell is made without one, so it bounds the
  * cells too; and it is counted before the first band is worked out.
  */
-export function viewLooks(solids: readonly Solid[], view: View): number {
+export function viewLooks(solids: readonly Solid[], view: View, limit = Number.POSITIVE_INFINITY): number {
+  if (solids.some((s) => s.foot)) return footedLooks(solids, view, limit);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;
   all.forEach(({ s }, i) => {
@@ -324,6 +335,7 @@ export function viewLooks(solids: readonly Solid[], view: View): number {
 
 /** The envelope of `solids` in `view`, its pieces still naming their faces. */
 export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
+  if (solids.some((s) => s.foot)) return footedEnvelope(solids, view);
   const { all, faces, cuts, grid, ends, zs } = prepare(solids, view);
   const snap = (u: number): number => {
     const i = indexOf(grid, u);
@@ -386,6 +398,7 @@ export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
 
 /** The bands as data: each piece with its class, its node and its depths. */
 export function bandsOf(raw: RawEnvelope): Band[] {
+  if (raw.bands.some((b) => b.top)) return footedBands(raw);
   return raw.bands.map(({ z0, z1, pieces }) => ({
     z0,
     z1,
