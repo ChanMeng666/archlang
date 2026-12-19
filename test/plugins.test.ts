@@ -839,6 +839,70 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     }
   });
 
+  /** A `furniture` a plugin resolves itself (`furniture at (x,y) k <n>`), with no written id: the
+   *  built-in fields, and `k`'s value kept in `field`. `reads` declared only when asked. */
+  const ownFurniture = (field: (v: number) => object, reads: boolean): ElementDef =>
+    registerElement({
+      ...makeTreePlugin(),
+      kind: "furniture",
+      keyword: "furniture",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("furniture");
+        ctx.eatKeyword("at");
+        const at = ctx.parsePoint();
+        ctx.eatKeyword("k");
+        return { kind: "furniture", id: "", at, k: ctx.parseExpr(), line: kw.line } as any;
+      },
+      idPrefix: () => "furniture",
+      resolve(node: any, ctx: ResolveCtx) {
+        return {
+          kind: "furniture",
+          id: ctx.id,
+          category: "chair",
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          size: { w: 500, h: 500 },
+          r: 300,
+          ...field(ctx.snap(ctx.evaluate(node.k))),
+          span: node.span,
+        } as any;
+      },
+      ...(reads ? { reads: (n: any): ElementReads => ({ exprs: [n.at.x, n.at.y, n.k] }) } : {}),
+    });
+
+  it("impact sees every field of an unnamed plugin furniture, written or from a `let`; never held", () => {
+    const piece = BASE.replace(TREE, "furniture at (1000,1000) k 400");
+    const fromLet = BASE.replace("  room id=a", "  let K = 400\n  room id=a").replace(
+      TREE,
+      "furniture at (1000,1000) k K",
+    );
+    for (const field of [
+      (v: number) => ({ clearSpan: v }),
+      (v: number) => ({ _w: v }),
+      (v: number) => ({ m: new Map([["k", v]]) }),
+      (v: number) => ({ s: new Set([v]) }),
+    ]) {
+      const plugins = [ownFurniture(field, true)];
+      const written = impact(piece, piece.replace("k 400", "k 600"), { plugins });
+      expect(written.changed.map((c) => c.id)).toEqual(["furniture_1"]);
+      expect(written.held.map((h) => h.id)).not.toContain("furniture_1");
+      const bound = impact(fromLet, fromLet.replace("K = 400", "K = 600"), { plugins });
+      expect(bound.changed.map((c) => c.id)).toEqual(["furniture_1"]);
+      expect(bound.held.map((h) => h.id)).not.toContain("furniture_1");
+      // A line above it moves only its span: the piece is unchanged.
+      expect(impact(piece, piece.replace("  furniture", "  # a note\n  furniture"), { plugins }).changed).toEqual([]);
+    }
+  });
+
+  it("`unknown` follows the furniture pairing: the removed piece is listed, the kept one once", () => {
+    const plugins = [ownFurniture((v) => ({ clearSpan: v }), false)];
+    const two = BASE.replace(TREE, "furniture at (1000,1000) k 400\n  furniture at (2500,1000) k 500");
+    const one = BASE.replace(TREE, "furniture at (2500,1000) k 500");
+    expect(impact(two, one, { plugins }).unknown?.map((u) => [u.id, u.side, u.reason])).toEqual([
+      ["furniture_1", "after", "reads-undeclared"],
+      ["furniture_1", "before", "reads-undeclared"],
+    ]);
+  });
+
   it("the dependency facts never read a replaced built-in's resolved shape: no throw, no contacts", () => {
     /** A round piece of furniture (`furniture at (x,y) r <n>`): no `size`, declaring its reads. */
     const roundFurniture = registerElement({

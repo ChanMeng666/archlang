@@ -72,7 +72,9 @@
  * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
  * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
  * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
- * entry comes from, the after side's for an id on both. Its own statement gives it no edge,
+ * entry comes from, the after side's for an id on both. Furniture with no written id is one
+ * entry per piece as {@link alignFurniture} paired it: a removed piece is listed under its old
+ * id from the before side, never confused with the piece that took its number. Its own statement gives it no edge,
  * and an element the after side lists is not given the before side's row (or contacts)
  * either: only the names its instance's `place … at (x, y)` reads do, so outside a `place` it
  * is never `held` and a change of it ends `edited` or `unexplained` with an empty chain. The
@@ -114,7 +116,8 @@ import type { DescribeOptions } from "./describe.js";
 import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 
 /** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on.
- *  One entry per id: for an id unknown on both sides, the after side's wins. */
+ *  One entry per element: for one unknown on both sides, the after side's wins. Unnamed
+ *  furniture is paired first, so a removed piece keeps its own entry under its old id. */
 export interface ImpactUnknown extends DependsUnknown {
   side: "before" | "after";
 }
@@ -351,8 +354,10 @@ interface Side {
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
-  /** The lowest storey's `depends.unknown` (AF27). */
+  /** The lowest storey's `depends.unknown` (AF27); {@link alignFurniture} re-keys its ids. */
   unknown: DependsUnknown[];
+  /** The kinds a plugin resolves on this side (AF27): their fingerprints keep every own field. */
+  pluginKinds: Set<string>;
   /** Element (and wall) fingerprints by id: the resolved fields, without spans or internals. */
   fp: Map<string, string>;
   kind: Map<string, string>;
@@ -591,6 +596,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     rows: new Map(),
     derivedRows: new Map(),
     unknown: [],
+    pluginKinds: new Set(),
     fp: new Map(),
     kind: new Map(),
     name: new Map(),
@@ -631,6 +637,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     // An opening's host segment is `diffPlans`' business (re-hosted); its own place is `at`.
     // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
     const plugin = index?.plugin(e.kind) === true;
+    if (plugin) side.pluginKinds.add(e.kind);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
@@ -814,9 +821,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       ["after", B.unknown],
     ] as const)
       for (const u of us) unknown.set(u.id, { ...u, side });
+  // A re-keyed id (a removed or colliding unnamed piece) prints as it was spelled.
+  const shown = [...unknown.values()]
+    .map((u) => ({ ...u, id: match?.displayIds.get(u.id) ?? u.id }))
+    .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
   const tail = {
     ...totals,
-    ...(unknown.size > 0 ? { unknown: [...unknown.values()].sort((x, y) => cmp(x.id, y.id)) } : {}),
+    ...(shown.length > 0 ? { unknown: shown } : {}),
   };
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
@@ -989,9 +1000,10 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
   };
   const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
   const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
-  // The usual fingerprint without the positional id, and with the handedness.
+  // The usual fingerprint without the positional id, and with the handedness; a plugin's
+  // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
   const unnamed = (side: Side, f: RFurniture): void => {
-    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
+    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
   };
   for (const side of [A, B]) {
     for (const f of side.bodies.values()) {
@@ -1187,6 +1199,8 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
   ] as const) {
     for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
       rekey(m as Map<string, unknown>, renames);
+    // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
+    s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
   }
   return { key, displayIds };
 }
