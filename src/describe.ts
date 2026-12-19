@@ -13,11 +13,12 @@
  * just shapes the result. All numbers are rounded deterministically so the summary is
  * byte-stable across runs.
  *
- * This module keeps the options, `describe`/`describeLevel`/`summarize` and the helpers they
- * share; the summary's types live in `describe/types.ts`, room adjacency in
- * `describe/adjacency.ts`, the vertical facts in `describe/verticals.ts` and the diff fabric in
- * `describe/fabric.ts`; the per-kind lists (rooms, doors/windows/openings, furniture) are built in
- * `describe/rooms.ts`, `openings.ts`, `furniture.ts`. Every name that moved is re-exported from here.
+ * This module keeps the options, `describeSource`/`describeLevel`/`summarize` and the helpers they
+ * share; the public `describe` is `describe-full.ts`'s; the summary's types live in
+ * `describe/types.ts`, room adjacency in `describe/adjacency.ts`, the vertical facts in
+ * `describe/verticals.ts` and the diff fabric in `describe/fabric.ts`; the per-kind lists (rooms,
+ * doors/windows/openings, furniture) are built in `describe/rooms.ts`, `openings.ts`,
+ * `furniture.ts`. Every name that moved is re-exported from here.
  * Nothing here charges the step meter; the resolve it calls does.
  *
  * It imports no reader of the clear-height facts (`headroom`, `woflv`): the public `describe()`
@@ -241,7 +242,7 @@ export type {
 export { roomAdjacency } from "./describe/adjacency.js";
 export type { DiffWallFact, DiffHostFact, DiffFabric } from "./describe/fabric.js";
 
-/** Options for {@link describe}; the shared analysis options plus an adjacency tolerance. */
+/** Options for `describe()`; the shared analysis options plus an adjacency tolerance. */
 export interface DescribeOptions extends AnalyzeOptions {
   /** Report net room figures in captions and qualify outline figures and totals. Default false. */
   captionAreaBasis?: boolean;
@@ -297,8 +298,8 @@ type ClearHeightFact = (typeof CLEAR_HEIGHT_FACTS)[number];
 
 /**
  * The readers of the `headroom` and `woflv` facts, handed to the assembly instead of imported by it,
- * so that a build which never asks for either does not carry them (`src/describe-full.ts` is the one
- * place that names them).
+ * so that a build which never asks for either does not carry them (`src/describe-full.ts` hands
+ * them to `describe()`; the clear-height overlays import what they draw themselves).
  */
 export interface ClearHeightReaders {
   /** The one measurement both facts are read from: each storey's rooms, lowest storey first. */
@@ -475,7 +476,7 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * Composed **only** from already-computed summary fields, in the summary's own
  * (source) order, so it is byte-stable. Numbers route through {@link fmt2}. Long
  * plans list the first {@link CAPTION_ROOM_CAP} rooms then "and N more" so the
- * sentence stays bounded. Shared by {@link describe} (`summary.caption`) and the
+ * sentence stays bounded. Shared by `describe()` (`summary.caption`) and the
  * accessible-SVG `<desc>` so the two never diverge.
  *
  * On a plan of two or more storeys the total is the building's, and every figure of the storey
@@ -1208,7 +1209,7 @@ export function describeWithoutClearHeights(
 }
 
 /**
- * @internal {@link describe}, plus the ids of the summary's top-level `rooms[]` whose id was
+ * @internal `describe()`, plus the ids of the summary's top-level `rooms[]` whose id was
  * an assigned positional auto-id (`room_<n>`) rather than author-declared — read from the
  * SAME resolve, so `diffPlans` needs no second resolve and no guess from the id's spelling.
  * Not public API: `describe()`'s own output is exactly what it was (the flag never reaches

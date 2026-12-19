@@ -1,7 +1,7 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in clear-height facts (`headroom`, `woflv`) handed in. Every module that calls `describe()`
- * imports it from here. `describe.ts` itself must not import the readers, since the compile path
+ * opt-in clear-height facts (`headroom`, `woflv`) handed in. `index.ts` exports this one, and
+ * every core module that calls `describe()` imports it from here. `describe.ts` itself must not import the readers, since the compile path
  * reaches it (`src/compile-path.ts`, and `pipeline.ts` for its captions) and esbuild splits shared
  * code by the files each build entry reaches: the playground's compiler chunk then carries neither.
  */

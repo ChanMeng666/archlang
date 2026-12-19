@@ -1947,7 +1947,7 @@ test.describe("startup chunks", () => {
       ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
       ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
       // The readers of describe()'s opt-in clear-height facts, which the door's `describe` leaves out.
-      ["src/analyze/headroom.ts", "overlapping-ceilings", reach([editor]), firstUseAndEmbed],
+      ["src/analyze/headroom.ts", "uncovered_reason", reach([editor]), firstUseAndEmbed],
       ["src/analyze/woflv.ts", "open-air", reach([editor]), firstUseAndEmbed],
     ];
     for (const [src, sentinel, consumer, kept] of sentinels) {
