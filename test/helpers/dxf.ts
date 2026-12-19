@@ -81,6 +81,7 @@ export const DXF_REQUIRED_TABLES: ReadonlyArray<readonly [string, readonly strin
 /** The subclass markers each entity type carries after `AcDbEntity`, in order. */
 const ENTITY_MARKERS: Record<string, readonly string[]> = {
   LINE: ["AcDbLine"],
+  LWPOLYLINE: ["AcDbPolyline"],
   ARC: ["AcDbCircle", "AcDbArc"],
   CIRCLE: ["AcDbCircle"],
   TEXT: ["AcDbText", "AcDbText"],

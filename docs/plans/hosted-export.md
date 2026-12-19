@@ -35,7 +35,7 @@ modelled on `GET /svg/<payload>` (`packages/mcp-worker/src/app.ts`, `handleSvg`)
 - the same caching: a pinned path `/v/<render version>/dxf/<payload>` that is `immutable`, an unpinned
   `/dxf/<payload>` that is fresh for five minutes, a strong `ETag` derived from the render version and the
   payload, the pinned path as the edge-cache key, and a pin from an older compiler redirected;
-- DXF only, from the core's `toDxf(scene)` (`src/export/dxf.ts`), which is already in the hosted bundle;
+- DXF only, from the core's `toDxf(scene, { roomAreas: true })` (`src/export/dxf.ts`), which is already in the hosted bundle;
 - a file download: a DXF content type and `Content-Disposition: attachment` with a filename (open point C).
 
 **Not chosen, and why.**
@@ -124,7 +124,8 @@ Each says what must be decided and by what evidence. None is decided here.
 The card is done when all of these hold, each shown by a test or a recorded measurement.
 
 - [ ] **Bytes.** For every example in `examples/` (and each storey of a multi-storey plan), the bytes the
-  route serves equal `toDxf(compile(source).scene)` from the CLI's `compile -f dxf` at the same core
+  route serves equal `toDxf(compile(source).scene, { roomAreas: true })`, including closed `A-AREA`
+  centrelines with room id and label in `ARCHLANG` XDATA, as in the CLI's `compile -f dxf` at the same core
   version (a golden test; a plan with errors gets 422, not a file).
 - [ ] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
   of `packages/mcp-worker/test/worker.test.ts` (lines 630 to 771), named after the one it mirrors
