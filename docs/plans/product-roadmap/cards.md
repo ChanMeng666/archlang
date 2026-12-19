@@ -2542,7 +2542,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 (1) `describe()` 没给 `clear_height` 时（没写 `slab`/`clear`，或 `slab-above-too-thick`），上面有楼层的那层仍读整条内衬：有上层而无净高时按该层写的 `height` 封顶；`slab-above-too-thick` 时以原因略去该房间；CHANGELOG 那句"never more than the storey's clear height"按实改。只有层高不到 2 m 的构造输入受影响。(2) 嵌入路径余量约 900 B：RM9.74、RM9.75 之前先腾字节（RM-D230 的做法）；候选见 RM9.127。
 
 <a id="rm9-140"></a>
-### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `done`（2D 坡面由外部 #1657 交付；#1734 第 1 点的屋脊线由 #1823、3D 坡面由 #1839 交付，#1603 可关） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
+### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `done`（2D 坡面由外部 #1657 交付；#1734 第 1 点的屋脊线由 #1823、3D 坡面由 #1839 交付，#1603 已关） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
 
 #1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。外部 PR #1657（gerontec，实现）的评审余项记在这里，不另开卡：mn1 单条檐线的费用是平方级；mn2 `tidy()` 未计步；嵌入路径多约 533 B 先请贡献者削字节（RM-D266）；spec 的 `edges` 文字另由维护者 PR 补。
 

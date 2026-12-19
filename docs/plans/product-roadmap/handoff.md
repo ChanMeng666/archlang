@@ -23,7 +23,7 @@
 
 **本地核心**　vitest 3 的夜间已验过（RM-D308）。RM9.199 按设计稿分三张 PR 做（RM-D326–RM-D329）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 取 RM9.239、RM9.251、RM9.47、RM9.217、RM9.36、RM9.56、RM9.192。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线等 RM9.77，跨层延续先看 RM9.199。
+**本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线可取 RM9.77 单层的面，跨层延续先看 RM9.199。
 
 **第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）余下按 [RM9.244](cards.md#rm9-244)–[RM9.246](cards.md#rm9-246) → [RM9.247](cards.md#rm9-247)、[RM9.248](cards.md#rm9-248) 走，是所有者点名要做的一轮；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.249](cards.md#rm9-249)、[RM9.250](cards.md#rm9-250)、[RM9.261](cards.md#rm9-261)、[RM9.262](cards.md#rm9-262) → RM9.223 → [RM9.227](cards.md#rm9-227)；RM9.222 归云端文档线程。不与剖面、查看器各开一组。
 
@@ -51,7 +51,7 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1603 `roof polygon` 坡面](https://github.com/ChanMeng666/archlang/issues/1603) | RM9.140、RM9.77 | 2D 由 #1657 交付；3D 坡面（RM9.77 单层部分）与 #1734 第 1 点屋脊线做完后关 |
+| [#1788 `describe()` 移出嵌入页](https://github.com/ChanMeng666/archlang/issues/1788) | RM9.284、RM9.285 | RM9.285 落地并重取嵌入预算后关；已问报告人是否愿做 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 双扇都滑由 #1783 交付；3D 停开做完后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 平面由 #1787 交付；3D 的洞与框（RM9.282）做完后关。屋架留社区 |
 | #1731 跨层屋面与烟囱 | RM9.199、RM9.77、RM9.78 | 核跨层预览和显式墙高，穿透开洞单列，按原请求逐项验收 |

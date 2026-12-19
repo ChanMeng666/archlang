@@ -214,6 +214,8 @@ On 18 December the reporter asked not to work out 1552 and 5448 for the gable wa
 
 ## Questions for the owner
 
+**Decided 2026-12-19, all four as recommended:** RM-D326 to RM-D329 ([rulings.md](../rulings.md#rm-d326)).
+
 Notice, not a question: a lower storey's roof becomes the attic's ceiling surface with no new syntax (a), as RM-D294 already foresees.
 
 1. **When the lining stops below the attic floor, may the roof's outer surface carry instead, marked `unlined`, with only the 0 m line drawn?** Recommended: yes; it alone gives the reporter's 1552 and 33.2 m², but every line it gives, the drawn 0 m line too, is 533 mm further out than a parallel lining's (1551.70 against 2084.40).
