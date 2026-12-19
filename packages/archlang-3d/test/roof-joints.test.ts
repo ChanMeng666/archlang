@@ -64,6 +64,29 @@ const MID = "wall id=mid partition thickness 100 { (0,3000) (8000,3000) }";
 /** Two mono roofs, one over each half, that meet at their high sides over x = 4000. */
 const MEETING = house(`roof polygon (-500,-500) (4000,-500) (4000,6500) (-500,6500) rise right pitch 30 eaves 2600
   roof polygon (4000,-500) (8500,-500) (8500,6500) (4000,6500) rise left pitch 30 eaves 2600`);
+/**
+ * {@link MEETING} turned by `deg`, its outer eaves `past` mm outside the wall's centreline: at 99.99 they
+ * pass a hundredth of a millimetre inside the 100 mm half-wall, so they cut the walls' corners to slivers.
+ * The points are worked out here, so away from a quarter turn no edge of it lies along an axis.
+ */
+const meetingTurned = (deg: number, past: number): string => {
+  const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  const p = (x: number, y: number): string =>
+    `(${(20000 + x * c - y * s).toFixed(3)},${(20000 + x * s + y * c).toFixed(3)})`;
+  const ring = `${p(0, 0)} ${p(8000, 0)} ${p(8000, 6000)} ${p(0, 6000)}`;
+  const [left, right] = [-past, 8000 + past];
+  return `plan "Turned" {
+  units mm
+  height 2600
+  wall id=shell exterior thickness 200 { ${ring} close }
+  room id=hall polygon ${ring} label "Hall" uses living
+  door id=front on shell at 2000 width 900
+  roof polygon ${p(left, -500)} ${p(4000, -500)} ${p(4000, 6500)} ${p(left, 6500)} edges verge wall verge eave pitch 30 eaves 2600
+  roof polygon ${p(4000, -500)} ${p(right, -500)} ${p(right, 6500)} ${p(4000, 6500)} edges verge eave verge wall pitch 30 eaves 2600
+}`;
+};
+/** {@link MEETING} with its outer eaves at x = -99.99 and 8099.99. */
+const SHARP = MEETING.replaceAll("(-500,", "(-99.99,").replaceAll("(8500,", "(8099.99,");
 /** An L-shaped house: a gable along x over its long arm, and one along y that ends against it at y = 4500. */
 const ELL = `plan "Ell" {
   units mm
@@ -110,6 +133,12 @@ describe("glTF-Validator accepts every roof shape", () => {
     ["two roofs that meet", MEETING],
     ["an L-shaped house", ELL],
     ["a verge on from a wall", WALL_IN_THE_MIDDLE],
+    ["eaves that cut the wall's corners to slivers", SHARP],
+    ...[23, 67, 90, 137, 211].flatMap((deg) =>
+      [99.99, 99.998].map(
+        (past) => [`the same turned ${deg} degrees, eaves ${past} out`, meetingTurned(deg, past)] as const,
+      ),
+    ),
   ] as const)
     it(name, async () => {
       const mesh = meshOf(src);
@@ -124,6 +153,12 @@ describe("a wall under two roofs", () => {
     const shell = nodeOf(meshOf(MEETING), "L1/wall:shell");
     expectTops(shell, (x) => [2450 + Math.min(x + 500, 8500 - x) * tan(30)]);
     expect(highest(shell)).toBeCloseTo(2450 + 4500 * tan(30), 2);
+  });
+
+  it("reaches the same peak when an eave cuts the wall's corners to slivers, turned or not", () => {
+    const peak = 2450 + 4099.99 * tan(30);
+    for (const src of [SHARP, ...[23, 67, 211].map((deg) => meetingTurned(deg, 99.99))])
+      expect(highest(nodeOf(meshOf(src), "L1/wall:shell"))).toBeCloseTo(peak, 2);
   });
 
   it("an L-shaped house: each arm follows its own gable, with a step where one ends against the other", () => {

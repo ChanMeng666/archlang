@@ -160,7 +160,12 @@ function cutCells(cells: readonly Cell[], line: Line, pts: Points): Cell[] {
         right.push(m);
       }
     });
-    out.push(left, right);
+    // Near a sharp corner both edges that leave it can be crossed at points that round to one: a point
+    // named twice running is one corner, and what is left with fewer than three has no area.
+    for (const half of [left, right]) {
+      const once = half.filter((i, k) => i !== half[(k + half.length - 1) % half.length]);
+      if (once.length >= 3) out.push(once);
+    }
   }
   return out;
 }
