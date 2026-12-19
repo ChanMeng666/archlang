@@ -68,8 +68,10 @@
  * a side does not resolve nothing is compared: the code stays a diagnostic and no `keeps`
  * section is built.
  *
- * **Limits** (recorded, not hidden): except for anonymous furniture, elements pair by id, so under `--against` a statement
- * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`); only the
+ * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
+ * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except
+ * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
+ * geometry, and leaves as removed and added when neither says which piece is which; only the
  * lowest storey's elements are compared (as `describe()`'s top-level facts and `diffPlans`
  * do), while diagnostics cover every storey; a bound name is one entry however many places
  * bind it (a component parameter and a `let` of the same name are not told apart, PS4.7); and
@@ -79,8 +81,8 @@
  * furniture whose back is off the edge), cannot be "held" by this definition: the breakage it
  * causes appears under `broke` instead.
  *
- * **Bounds.** Post-compile and outside the evaluator, with a fresh step meter for anonymous furniture
- * (`alignFurniture`), since neither resolution is active. Every loop is bounded by a count:
+ * **Bounds.** Post-compile and outside the evaluator, so nothing is charged to the step meter
+ * (`src/expr.ts`; there is no meter outside a resolution). Every loop is bounded by a count:
  * with E elements and walls per side (at most `MAX_ELEMENTS` = 5,000 elements per
  * resolution, plus the walls they derive), L bound names with R names read in all, D
  * diagnostics and K the largest dependency row: pairing and classifying is O(E) map lookups;
@@ -112,7 +114,7 @@ import {
   type RoomChange,
   type WallChange,
 } from "./diff.js";
-import { chargeSteps, closest, type Expr, withStepMeter } from "./expr.js";
+import { closest, type Expr } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -713,6 +715,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   const A = readSide(before, beforeOpts);
   const B = readSide(after, opts);
   const ok = A.ok && B.ok;
+  const match = ok ? alignFurniture(A, B) : undefined;
   const report: ImpactReport = {
     ok,
     lets: [],
@@ -720,7 +723,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     held: [],
     ...(ok && A.contactsTruncated ? { contacts_truncated: true as const } : {}),
     // Both sides resolved: a broken keep is reported once, in `keeps`, never also here.
-    diagnostics: diagnosticDelta(A, B, ok),
+    diagnostics: diagnosticDelta(A, B, ok, match?.key),
     // After `diagnostics`, before `summary`, as the JSON prints it; only when there is a keep.
     ...(ok && (A.keeps || B.keeps) ? { keeps: keepDelta(A, B) } : {}),
     summary: [],
@@ -741,7 +744,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       { world: opts.world, plugins: opts.plugins },
       areas,
     );
-    buildChanges(A, B, diff, report, areas);
+    buildChanges(A, B, diff, report, areas, match!.removed);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
@@ -801,137 +804,200 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
-/**
- * Pair only in impact's private indexes. The after id names a match. A removal gets
- * a private key in case that spelling was reused, and prints its original id. Neither
- * the IR nor the lock tables receive comparison keys.
- */
-function alignFurniture(A: Side, B: Side): Map<string, string> {
-  // Two sides of at most MAX_ELEMENTS each. Pay for all passes, the row sort
-  // (at most 13 levels for 5,000 pieces) and the index copies up front.
-  const result = withStepMeter(0, () => {
-    chargeSteps(96 * (A.bodies.size + B.bodies.size));
-    const groups = new Map<string, [RFurniture[], RFurniture[]]>();
-    for (const [side, index] of [
-      [A, 0],
-      [B, 1],
-    ] as const) {
-      for (const f of side.bodies.values()) {
-        if (f.kind !== "furniture" || f._idAuthored) continue;
-        // Drop the positional id from the usual semantic fingerprint, keeping handedness.
-        side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
-        const key = JSON.stringify([f._instance, f.category]);
-        let group = groups.get(key);
-        if (!group) {
-          group = [[], []];
-          groups.set(key, group);
-        }
-        group[index].push(f);
-      }
-    }
-    const keys = new Map<string, string>();
-    const removed = new Map<string, string>();
-    for (const [left, right] of groups.values()) {
-      const used = new Set<string>();
-      const pair = (a: RFurniture, b: RFurniture) => {
-        keys.set(a.id, b.id);
-        used.add(b.id);
-      };
-      // Equal copies cancel as a multiset. Never use the sequence numbers to
-      // choose between different destinations for the remaining pieces.
-      const exact = new Map<string, RFurniture[]>();
-      for (const b of right) {
-        const fp = B.fp.get(b.id)!;
-        const bucket = exact.get(fp) ?? [];
-        bucket.push(b);
-        exact.set(fp, bucket);
-      }
-      for (const a of left) {
-        const b = exact.get(A.fp.get(a.id)!)?.pop();
-        if (b) pair(a, b);
-      }
-      const unique = (key: (f: RFurniture) => string) => {
-        const index = (pieces: RFurniture[]) => {
-          const by = new Map<string, RFurniture | null>();
-          for (const f of pieces) {
-            const k = key(f);
-            by.set(k, by.has(k) ? null : f);
-          }
-          return by;
-        };
-        const before = index(left.filter((f) => !keys.has(f.id)));
-        const after = index(right.filter((f) => !used.has(f.id)));
-        for (const [k, a] of before) {
-          const b = after.get(k);
-          if (a && b) pair(a, b);
-        }
-      };
-      // Same position (a resize or turn), then same footprint, then the
-      // sole remaining piece of this category (possibly moved AND resized).
-      unique((f) => JSON.stringify(f.at));
-      unique((f) => JSON.stringify([f.size, f.rotate, f._mirror]));
-      unique((f) => f.category);
-
-      // One unchanged expression can generate a whole row (parametric.arch).
-      // Only accept a move when the old and new positions lie in one another's
-      // disjoint neighbourhoods on that row, independently of their ids.
-      const a = left.filter((f) => !keys.has(f.id));
-      const b = right.filter((f) => !used.has(f.id));
-      if (a.length > 1 && a.length === b.length) {
-        const stmt = A.stmt.get(a[0]!.id);
-        const row = (side: Side, pieces: RFurniture[]) =>
-          pieces.every(
-            (f) => f.at.y === a[0]!.at.y && f.span?.start === pieces[0]!.span?.start && side.stmt.get(f.id) === stmt,
-          );
-        if (stmt && row(A, a) && row(B, b)) {
-          const order = (p: RFurniture, q: RFurniture) => p.at.x - q.at.x;
-          a.sort(order);
-          b.sort(order);
-          const gap = (v: RFurniture[], i: number) =>
-            Math.min(v[i]!.at.x - (v[i - 1]?.at.x ?? -Infinity), (v[i + 1]?.at.x ?? Infinity) - v[i]!.at.x);
-          for (const [i, f] of a.entries())
-            if (2 * Math.abs(f.at.x - b[i]!.at.x) < Math.min(gap(a, i), gap(b, i))) pair(f, b[i]!);
-        }
-      }
-      for (const f of left) {
-        if (keys.has(f.id)) continue;
-        const key = `removed\u0000${f.id}`;
-        keys.set(f.id, key);
-        removed.set(key, f.id);
-      }
-      // An explicit id in the old plan can have the spelling of a new auto id.
-      for (const f of right) {
-        if (A.kind.has(f.id) && A.lock.elements.get(f.id)?.written) {
-          const key = `removed\u0000${f.id}`;
-          keys.set(f.id, key);
-          removed.set(key, f.id);
-        }
-      }
-    }
-    function rekey<T>(map: Map<string, T>) {
-      const moves: [string, T][] = [];
-      for (const [id, key] of keys) {
-        if (id === key || !map.has(id)) continue;
-        moves.push([key, map.get(id)!]);
-        map.delete(id);
-      }
-      for (const [key, value] of moves) map.set(key, value);
-    }
-    rekey(A.kind);
-    rekey(A.name);
-    rekey(A.fp);
-    rekey(A.stmt);
-    rekey(A.rows);
-    rekey(A.bodies);
-    rekey(A.instance);
-    rekey(A.at);
-    rekey(A.size);
-    return removed;
-  });
-  return "value" in result ? result.value : new Map();
+/** How {@link alignFurniture} paired the furniture with no written id. */
+interface FurnitureMatch {
+  /** A before-side piece's comparison key: its partner's id, or a private key when it has none. */
+  key: Map<ResolvedElement, string>;
+  /** The private keys, with the id each removed piece had. */
+  removed: Map<string, string>;
 }
 
-function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, areas: DiffAreas): void {
+/**
+ * Pair the furniture that has no written id, whose automatic ids renumber when a statement is
+ * added or removed, and re-key the before side's private indexes by the partner's id. Neither
+ * the IR nor the lock tables see a comparison key. The evidence, strongest first, within one
+ * instance and category:
+ *
+ * 1. **The statement.** Pieces of an unchanged statement pair in order when both sides have as
+ *    many; a parameter that moves a whole row moves every piece of it, even by its own pitch.
+ *    When one statement in a loop makes another number of them, equal pieces pair, then the rest
+ *    in loop order.
+ * 2. **The same piece**, every resolved field equal (equal copies cancel as a multiset).
+ * 3. **The same id, written on one side only.**
+ * 4. **Position, footprint and label**, each where it is unique on both sides. They must not name
+ *    different partners: two tables that swapped places are not two resized tables.
+ * 5. **The only piece left** on both sides, unless the two carry different labels.
+ *
+ * What is left is reported as removed and added; the automatic numbers never choose a partner.
+ * Every pass is one walk over the pieces, so O(E) map lookups in all.
+ */
+function alignFurniture(A: Side, B: Side): FurnitureMatch {
+  const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
+    const xs = m.get(k);
+    if (xs) xs.push(v);
+    else m.set(k, [v]);
+  };
+  const written = (side: Side, id: string): RFurniture | undefined => {
+    const e = side.bodies.get(id);
+    return e?.kind === "furniture" && e._idAuthored ? e : undefined;
+  };
+  const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
+  const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
+  // The usual fingerprint without the positional id, and with the handedness.
+  const unnamed = (side: Side, f: RFurniture): void => {
+    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
+  };
+  for (const side of [A, B]) {
+    for (const f of side.bodies.values()) {
+      if (f.kind !== "furniture" || f._idAuthored) continue;
+      unnamed(side, f);
+      let g = groups.get(place(f));
+      if (!g) {
+        g = { a: [], b: [] };
+        groups.set(place(f), g);
+      }
+      (side === A ? g.a : g.b).push(f);
+    }
+  }
+  const partner = new Map<RFurniture, RFurniture>();
+  const taken = new Set<RFurniture>();
+  const pair = (a: RFurniture, b: RFurniture): void => {
+    partner.set(a, b);
+    taken.add(b);
+  };
+  const free = (g: { a: RFurniture[]; b: RFurniture[] }) => ({
+    a: g.a.filter((f) => !partner.has(f)),
+    b: g.b.filter((f) => !taken.has(f)),
+  });
+  const pairEqual = (as: RFurniture[], bs: RFurniture[]): void => {
+    const by = new Map<string, RFurniture[]>();
+    for (const b of [...bs].reverse()) bucket(by, B.fp.get(b.id)!, b);
+    for (const a of as) {
+      const b = by.get(A.fp.get(a.id)!)?.pop();
+      if (b) pair(a, b);
+    }
+  };
+  const oneStatement = (fs: RFurniture[]): boolean => fs.every((f) => f.span?.start === fs[0]!.span?.start);
+  for (const g of groups.values()) {
+    const stmts = new Map<string, RFurniture[]>();
+    for (const b of g.b) {
+      const s = B.stmt.get(b.id);
+      if (s !== undefined) bucket(stmts, s, b);
+    }
+    const before = new Map<string, RFurniture[]>();
+    for (const a of g.a) {
+      const s = A.stmt.get(a.id);
+      if (s !== undefined && stmts.has(s)) bucket(before, s, a);
+    }
+    for (const [s, as] of before) {
+      const bs = stmts.get(s)!;
+      if (as.length !== bs.length) {
+        if (!oneStatement(as) || !oneStatement(bs)) continue;
+        pairEqual(as, bs);
+      }
+      const rest = free({ a: as, b: bs });
+      for (let i = 0; i < Math.min(rest.a.length, rest.b.length); i++) pair(rest.a[i]!, rest.b[i]!);
+    }
+    let left = free(g);
+    pairEqual(left.a, left.b);
+    left = free(g);
+    for (const a of left.a) {
+      const b = written(B, a.id);
+      if (!b || place(a) !== place(b)) continue;
+      pair(a, b);
+      unnamed(B, b);
+    }
+    for (const b of left.b) {
+      const a = written(A, b.id);
+      if (!a || place(a) !== place(b)) continue;
+      pair(a, b);
+      unnamed(A, a);
+    }
+
+    left = free(g);
+    const votes = new Map<RFurniture, Set<RFurniture>>();
+    const voted = new Map<RFurniture, Set<RFurniture>>();
+    const vote = (key: (f: RFurniture) => string | undefined): void => {
+      const index = (fs: RFurniture[]): Map<string, RFurniture[]> => {
+        const by = new Map<string, RFurniture[]>();
+        for (const f of fs) {
+          const k = key(f);
+          if (k !== undefined) bucket(by, k, f);
+        }
+        return by;
+      };
+      const bs = index(left.b);
+      for (const [k, as] of index(left.a)) {
+        const b = bs.get(k);
+        if (as.length !== 1 || b?.length !== 1) continue;
+        votes.set(as[0]!, (votes.get(as[0]!) ?? new Set()).add(b[0]!));
+        voted.set(b[0]!, (voted.get(b[0]!) ?? new Set()).add(as[0]!));
+      }
+    };
+    vote((f) => JSON.stringify(f.at));
+    vote((f) => JSON.stringify([f.size, f.rotate, f._mirror]));
+    vote((f) => f.label);
+    for (const [a, bs] of votes) {
+      const [b] = bs;
+      if (bs.size === 1 && voted.get(b!)!.size === 1) pair(a, b!);
+    }
+    left = free(g);
+    const [a, b] = [left.a[0], left.b[0]];
+    if (
+      left.a.length === 1 &&
+      left.b.length === 1 &&
+      votes.size <= 1 &&
+      !(a!.label && b!.label && a!.label !== b!.label)
+    )
+      pair(a!, b!);
+  }
+
+  const key = new Map<ResolvedElement, string>();
+  const removed = new Map<string, string>();
+  const moves = new Map<string, string>();
+  const remove = (f: RFurniture): void => {
+    const k = `removed\u0000${f.id}`;
+    moves.set(f.id, k);
+    removed.set(k, f.id);
+  };
+  for (const g of groups.values()) {
+    for (const a of g.a) {
+      const b = partner.get(a);
+      if (b) moves.set(a.id, b.id);
+      else remove(a);
+      key.set(a, moves.get(a.id)!);
+    }
+    // A new automatic id can be spelled like an id the old plan wrote on another piece.
+    for (const b of g.b) {
+      const was = written(A, b.id);
+      if (was && partner.get(was) !== b) {
+        remove(was);
+        key.set(was, moves.get(was.id)!);
+      }
+    }
+  }
+  const rekey = <T>(map: Map<string, T>): void => {
+    const held: [string, T][] = [];
+    for (const [id, k] of moves) {
+      if (id === k || !map.has(id)) continue;
+      held.push([k, map.get(id)!]);
+      map.delete(id);
+    }
+    for (const [k, v] of held) map.set(k, v);
+  };
+  for (const m of [A.kind, A.name, A.fp, A.stmt, A.rows, A.bodies, A.instance, A.at, A.size])
+    rekey(m as Map<string, unknown>);
+  return { key, removed };
+}
+
+function buildChanges(
+  A: Side,
+  B: Side,
+  diff: PlanDiff,
+  report: ImpactReport,
+  areas: DiffAreas,
+  removals: ReadonlyMap<string, string>,
+): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
   // one in the compiled source.
@@ -957,7 +1023,6 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
   report.lets = [...lets.values()].sort((x, y) => cmp(x.name, y.name));
 
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
-  const removals = alignFurniture(A, B);
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
@@ -1230,7 +1295,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
 
 /** The element whose statement contains `d`'s span (the narrowest; the first in element
  *  order on a tie, e.g. the instances of one loop body). */
-function elementOf(side: Side, d: Diagnostic): string | undefined {
+function elementOf(side: Side, d: Diagnostic): ResolvedElement | undefined {
   const s = d.span;
   if (!s || d.file !== undefined) return undefined;
   let best: ResolvedElement | undefined;
@@ -1239,19 +1304,27 @@ function elementOf(side: Side, d: Diagnostic): string | undefined {
     if (!es || e._file !== undefined || es.start > s.start || es.end < s.end) continue;
     if (!best || es.end - es.start < best.span!.end - best.span!.start) best = e;
   }
-  if (!best) return undefined;
-  return nameOf(best).name;
+  return best;
 }
 
 /** A broken hard keep's compile code, which `keeps` reports instead. */
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
-function diagnosticDelta(A: Side, B: Side, dropKeeps: boolean): ImpactReport["diagnostics"] {
+/** `keys` is how the before side's unnamed furniture is keyed ({@link alignFurniture}), so that a
+ *  finding follows its piece through a renumbering. */
+function diagnosticDelta(
+  A: Side,
+  B: Side,
+  dropKeeps: boolean,
+  keys?: ReadonlyMap<ResolvedElement, string>,
+): ImpactReport["diagnostics"] {
   const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> =>
     side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const element = elementOf(side, d);
+        const e = elementOf(side, d);
+        const element = e && nameOf(e).name;
+        const same = (side === A && e && keys?.get(e)) || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
@@ -1260,7 +1333,7 @@ function diagnosticDelta(A: Side, B: Side, dropKeeps: boolean): ImpactReport["di
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        return { key: `${channel}\u0000${out.code}\u0000${element ?? ""}\u0000${d.level ?? ""}`, out };
+        return { key: `${channel}\u0000${out.code}\u0000${same ?? ""}\u0000${d.level ?? ""}`, out };
       });
   const a = project(A);
   const b = project(B);
