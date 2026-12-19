@@ -113,7 +113,7 @@ Who does what:
   program. `toDxf(scene)` writes the first storey only: for a multi-storey plan, loop over
   `pages[].scene`, or use the command-line tool, which writes one file per storey. The
   [playground](https://playground.archlang.uk) offers DXF in its download menu too, made in your
-  browser.
+  browser, for the storey on screen: download each storey in turn.
 
 ### Route 1: the hosted server, through an agent
 
@@ -137,9 +137,11 @@ source passed in that call.
    `expected one of "svg"|"txt"|"json"`. No hosted tool returns a DXF. Keep the
    source: ask the agent for the final plan as text and for a `link`. The playground link reopens
    the plan, and the plan travels inside the link itself, after the `#`. From there you can download
-   the DXF from the playground's menu. The playground does not hold a file back over a warning, so
-   make sure `validate` reported nothing on that source first. To have a program make the file and
-   apply that rule, give the `.arch` text to whoever runs route 2, or run it yourself.
+   the DXF from the playground's menu, one storey at a time. The playground does not hold a file back
+   over a warning, and for a plan with errors it has no new drawing to save. So first make sure that
+   `validate` with `strict: true` returned `ok: true` and no diagnostics on that source. To have a
+   program refuse to write the file while anything is reported, give the `.arch` text to whoever
+   runs route 2, or run it yourself.
 
 ### Route 2: the library, in your own program
 
