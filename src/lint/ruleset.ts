@@ -387,6 +387,19 @@ export interface LintRuleset {
    */
   stairDrawnMaxRiseMm: number | null;
   /**
+   * The least clear height (mm) at the head of a stair that arrives under the roof of a storey below
+   * (`W_STAIR_HEADROOM_LOW`, product roadmap RM9.298): measured on the storey where it arrives, along the edge
+   * where the top step meets that floor, from the floor to the roof's declared lining, or its outer surface
+   * where none is declared (then an upper limit, so a figure under this one is under it for certain). `null`
+   * turns the rule off.
+   *
+   * **Default 2000:** Approved Document K (2013) 1.11 and Diagram 1.3, at least 2 m of headroom over a flight
+   * and its landings [V]; its 1.13 and Diagram 1.4 accept less for a loft conversion in a dwelling where there
+   * is not room for that (1.9 m at the centre of the stair's width, 1.8 m at its side) [V], which a caller's
+   * ruleset may set. `us-residential-advisory` sets the IRC's figure.
+   */
+  stairHeadroomMm: number | null;
+  /**
    * The least gap (mm) between a cooking surface's side and a fridge or other tall unit beside it
    * (`W_HOB_FRIDGE_GAP`, plan-soundness PS2.11e): the worktop a cook lands a pan on. Measured from
    * the hob's side face, over its depth, to the tall unit's drawn footprint. `null` turns the rule
@@ -552,6 +565,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   stairMinGoingMm: 220,
   stairMaxPitchRatio: null,
   stairDrawnMaxRiseMm: 220,
+  stairHeadroomMm: 2000,
   hobLandingMm: HOB_LANDING_MM,
   hobLandingLongMm: 381,
   maxHingedLeafMm: 1219,
@@ -662,7 +676,8 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
    * Room sizes and hallway widths read from the US model residential code, as ADVICE (ADR
    * 0005). Source: IRC (2021), second-hand: the primary text was not reachable and the figures
    * come from jurisdiction handouts, trade articles, state training copies and, for R304, a forum
-   * quote of the 2012 text (prior-art survey §3.2, taste notes §2.5) [S]. "Habitable" is the IRC's own
+   * quote of the 2012 text (prior-art survey §3.2, taste notes §2.5) [S]; R311.7.2's stair headroom alone was
+   * read in the ICC's own text [V]. "Habitable" is the IRC's own
    * definition (living, sleeping, eating or cooking), so `living`, `dining` and `bedroom`: the
    * kitchen is excepted from both R304 limits and keeps the default floor, and an `office` is
    * not in the definition and is not asked. R10's side clearance is `W_WC_SIDE_CLEARANCE`'s
@@ -687,6 +702,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art survey §3.3]
     stairMaxRiseMm: 196.85, // IRC R311.7.5.1: a riser at most 7¾ in (196.85 mm) [S, jurisdiction handouts, e.g. Placer County "Residential Stairs"]
     stairMinGoingMm: 254, // IRC R311.7.5.2: a tread depth at least 10 in (254 mm) [S, same]
+    stairHeadroomMm: 2032, // IRC (2021) R311.7.2: stair headroom at least 6 ft 8 in (2032 mm), from the nosing line or the landing's floor [V]
     exitApproachMm: 914, // IRC R311.3: a landing inside an exterior door at least 36 in (914 mm) deep, the door's width wide [S, two state copies of the code text]
   },
 });

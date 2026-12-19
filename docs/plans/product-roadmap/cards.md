@@ -732,7 +732,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm8-11"></a>
 
-### RM8.11 · T0 部件工具：放样的补全与超椭圆截面（借鉴 sand3d 的思路） — `todo` · 2 日（主会话估） · opus · 依赖无
+### RM8.11 · T0 部件工具：放样的补全与超椭圆截面（借鉴 sand3d 的思路） — `done`（#1886，余项 RM9.301） · 2 日（主会话估） · opus · 依赖无
 
 今天已有的（不要再造第二套）：`Part.loft` 可以放样 `round`、`radius` 或方框截面（`t0.ts` 的 `loftShell`，`t0-kit.ts` 里 `Part.loft` 的注释）。凉亭顶已用方框截面做出收分放样（`t0-outdoor.ts` 的 `GAZEBO_ROOF`）。放样表每行是"高度比例、尺寸比例"。
 
@@ -2249,7 +2249,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="emb-15"></a>
 
-### EMB.15 · 在同一份 README 里写源码、看图 — `todo` · 1–1.5 日 · opus · 依赖 EMB.1
+### EMB.15 · 在同一份 README 里写源码、看图 — `done`（#1887，余项在卡内） · 1–1.5 日 · opus · 依赖 EMB.1
 
 **现象：** 所有者 2026-12-20 点名要在 GitHub README 里直接看到图。GitHub 只内置渲染 Mermaid 等少数几种代码块，`arch` 代码块会显示成源码，别人的插件改不了这一点，所以只能把图写进 README。今天三条路各差一步：`archlang md` 与 `arch-render` 把结果写进另一份 `README.out.md`，不是读者看到的那份；`actions/compile` 把 `.arch` 文件变成 SVG，图要自己引用；演练场的 Copy Markdown 给出带图的链接，源码一改就要重新复制。
 
@@ -2258,6 +2258,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 **证明：** 连跑两次，第二次零改动；改一处源码只动那一张图；多个代码块、编译失败的代码块、已折叠的代码块、CRLF 文件各一例；缩进和列表里的代码块不被弄坏。不加新开关时输出逐字节不变。在一个测试分支的 README 上用 GitHub 网页看过，桌面与手机宽度各一次。
 
 **不许：** 改 `compile()` 输出或语法；默认覆盖用户的文件；声称 GitHub 原生支持 `arch` 代码块。上架 GitHub Marketplace、发布 npm 包和发版另问所有者：固定到版本号的写法要等下一次发布才对外可用。
+
+**评审余项（#1887 两轮红队，未在该 PR 做）：** (1) 同一目录下主名相同的两份文档（`README.md` 与 `README.markdown`、`x.md` 与 `x.mdx`）写同名图，互相覆盖，带 `commit` 时每次推送都提交；要么在 action 里查重，要么在文档写明。(2) action 的提交路径在 CI 里没跑过：自测只用 `commit: "false"`；游离 HEAD 的拒绝、`git add` 绝对路径、仓库忽略了 `*.svg` 时 `git add` 以 git 的报错退出，都未覆盖；推送前不 rebase，两次快速推送时后一个非快进失败。(3) `--expected-hash` 只测了读时已过期；渲染与写之间的复查（`writeGuardSeam`）没有进程内测试。(4) 行尾混用的文件，折叠行写成 LF；以四格缩进代码块展示的 ```` ```arch ```` 示例也被当作代码块折叠（`extractArchBlocks` 原有行为）；带标题的图片行或 `<img>` 不认作本块的图，会在其下另插一行（之后稳定）；`--keep-source` 与 `--in-place` 同用时被默默隐含。
 
 <a id="emb-2"></a>
 
@@ -3391,9 +3393,11 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
-### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo` · 1 日 · opus · 依赖 AF27
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `parked`（主项等所有者：新目录码需抬 `NOT_REPRODUCED` 上限 69 或换出一条；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
+
+进展（云 D，#1898）：主项停下，界线两条都走不通。给诊断要新的目录码：没有现成码合用（`E_INSTANCE_NO_TRANSFORM` 是现成的模板，`src/frame.ts` 与 `src/ir.ts` 在沿用的内置动作读不了插件形状时 try 住并拒绝，但它的名字只说 `place` 的实例，平面级借用会贴错标签）；插件才触发的码进不了 `.arch` 例子，只能进 `test/error-catalog-examples.test.ts` 的 `NOT_REPRODUCED`，该表已 69 条、上限 69。所有者可选：抬到 70，或让某条 `FRAGMENT` 例子能复现、换出一个位置（这也可能算放宽，归所有者）。只跳过形状不符的同名元素而不报，是静默吞掉作者的错；整类都不看，会破坏依赖形状正确的插件墙和柱的现有测试（`retaining-band`、`plugins`、`transform-seam`）。实测：把每种内置种类换成 `resolve` 只返回 `{ kind, id, span }` 的插件，在 `examples/`、`examples/showcase/` 里写了该关键字的例子上，`compile`、`lint`、`describe` 对 15 种全抛（wall、walls、room、door、window、opening、furniture、stair、roof、void、outdoor、fence、section、elevator、escalator）；一类是核心解析器读形状（墙的 `points`、房间的 `size`），一类是插件沿用的内置 `bounds`、`measures` 在范围与绘制预算检查里读不到自己的形状。AF27 两条余项在 #1898 做完：插件 `reads` 声明的 `ids`、表达式节点、字符串的 `parts` 与函数字面量的 `params` 都先计步再读（各 5,000,001 条由过放变为 `E_STEP_LIMIT`），`walkExprs` 不再在每层函数字面量复制已绑定的名字；新种类插件解析成内置种类且无源位置的元素，`describe --facts depends` 由空行改列 `unknown`（`no-statement`），靠解析时盖上的 `_plugin`。评审余项：插件自己的 `transform` 若新建对象（不展开 `el`），`place` 后的元素丢了 `_plugin`，无源位置时又出空行（`src/ir.ts` 在 `tryTransformElement` 后可补盖）；插件冻结或封住的结果不盖 `_plugin`（写入会抛），同样可能出空行，没有测试钉住。
 
 <a id="rm9-288"></a>
 ### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206
@@ -3448,7 +3452,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 一、室外地面低于首层时，屋外的柱、围栏和室外铺面悬在地坪线上方，没有说明（`veranda` 加 `site { ground -150 }`）：现在只看楼板。二、`A|B:open` 的通道没有门套，也就没有节点；只被视图截短时不计入“截短的洞口”。三、`aquarium` 南立面右端屋檐下多一条细线：弧墙与屋面把同一段弧分成了不同的小面，相差约 2 mm；放宽齐平容差会牵动 `hillside-villa` 与 `s5-door-on-arc`，要另想办法。四、立面与剖面没有 `--scale` 选项，比例自动选：有人要了再加。五、坡屋面下只少了门套顶边、洞口本身完整的门，仍被计入“截短的洞口”。
 
 <a id="rm9-298"></a>
-### RM9.298 · 通往阁楼的楼梯与下层屋面比较（#1878，SunboX） — `todo` · 2–3 日 · opus · 依赖 RM9.199
+### RM9.298 · 通往阁楼的楼梯与下层屋面比较（#1878，SunboX） — `done`（#1891，余项 RM9.302） · 2–3 日 · opus · 依赖 RM9.199
 
 2026-12-20 在 `main` 上复现：issue 里三部楼梯，一部越过 0 m 线、一部到达处最高只有 1.30 m，`lint` 都没有提到楼梯。
 
@@ -3458,12 +3462,16 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **证明：** issue 的方案：`a` 不报，`b` 报净高，`c` 报越线；手算 y 907.61 与 6092.39；八个方位同一结论；没有楼梯到达屋面下的例子逐字节不变。
 
+**交付（#1891）：** `W_STAIR_PAST_ROOF`、`W_STAIR_HEADROOM_LOW`，`describe --facts stairs` 的 `under_roof`，规则集键 `stairHeadroomMm`。issue 的方案：`a` 屋面最高 2553.20 mm 不报，`b` 最高 229.28 mm 报净高，`c` 越线 407.61 mm。限值读过原文才引用（受托）：默认 2000 mm 出自 Approved Document K（2013）1.11 与图 1.3；`us-residential-advisory` 用 2032 mm，出自 IRC 2021 R311.7.2；阁楼改建的 1.9 m、1.8 m（1.13 与图 1.4）只记出处不启用；DIN 18065 读不到原文，不引用。默认开，照 `stairDrawnMaxRiseMm` 的先例。规则判的是屋面自己在梯口的高度，层高封顶另归净高规则。
+
 <a id="rm9-299"></a>
 ### RM9.299 · 2D 家具、家电与物件符号的审美复查与重画 — `todo` · 设计 1–2 日，重画每批 1–2 日 · 依赖无
 
 所有者 2026-12-20 点名要做，派给 Codex 云端（[RM-D330](rulings.md#rm-d330)）。3D 那一半是 RM8.11–RM8.14。画法以 [ADR 0023](../../adr/0023-plan-symbol-drawing-language.md) 和 `.claude/rules/glyphs.md` 为准，本卡不改画法，只把画得粗糙、难认、比例不对的符号画好。
 
 **第一步：只看不改，一张 PR。** 把 `FIXTURE_FAMILIES` 的全部家族按 `glyphs-*.ts` 分组，用 `npx tsx scripts/specimen.ts sheets` 画出对照图（1:50 与 1:100，各主题）。按“认得出、主次分明、比例合乎实物、与同组一致、缩小后不糊”五项打分，列出最该重画的 20–30 个，每个给现状与建议的并排图和一句理由。所有者看图点头后才进第二步。
+
+**第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者，点头前不重画。
 
 **第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR。** 只动所有者点过头的家族。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
 
@@ -3473,3 +3481,20 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.300 · 屋面报告人实测后的小项（#1733、#1734，SunboX） — `todo` · 1 日 · opus · 依赖 RM9.199
 
 一、阁楼那一页有 0 m 线，却没有屋脊：开着 `--overlay headroom` 时，屋脊应画在屋面盖到的每一层（#1734）。二、阁楼自己写了一条不带坡面的 `roof polygon` 时，`describe --facts headroom` 仍只说 `no-lining`，看不出是这条外轮廓挡住了下层屋面：给一个单独的原因，点名那条语句（#1733）。三、[跨层设计稿](design/roof-across-storeys.md)的表里，“#1370 house”一列的 `D` 应是 2570，不是 2550，重核该列其余的数。关着这些选项时逐字节不变。
+
+<a id="rm9-301"></a>
+### RM9.301 · T0 放样工具的评审余项（RM8.11） — `todo` · 0.5 日 · opus · 依赖 RM8.11
+
+只在 `packages/archlang-3d/src/mesh/t0*.ts` 与它的测试；RM8.12 用到毫米偏移之前先做第一项。一、放样环的毫米偏移（`dx`、`dz`）在占地裁剪之后才加，小尺寸家具上会伸出占地，`buildMesh` 就抛异常：改成按比例给，或给每个用到偏移的家族加一遍小尺寸扫描（450×500、600×600）。二、场景里的顶高没有下限。三、单件的 `initial` 三角形数只作记录，没有断言与实测相等。四、退化的放样表（少于两行、高度不增）整件消失，不出诊断。五、`flipZ`、`longFrame.part` 不镜像新加的放样字段。六、公开的 `Part` 用到未导出的 `LoftRing`。
+
+评审时核过（#1886）：61 份能出网格的示例与 468 个“家族×尺寸”的网格摘要，在合并基点与 PR 头上逐个相同；18 个单件的三角形数与所钉读数一致。
+
+<a id="rm9-302"></a>
+### RM9.302 · 楼梯与下层屋面比较的评审余项（RM9.298） — `todo` · 0.5 日 · opus · 依赖 RM9.298
+
+一、覆盖文档里，一份没有楼梯到达屋面下的方案，`stairs` 一族由 `skipped` 变成 `partial`（多了一条什么都不报的规则；#1891 用测试钉住并写明原因）。覆盖只有“跳过”和“跑了”，没有“这一层不适用”：要么加这个概念，要么在文档里说明 `partial` 的这一种读法。二、`heightWords` 先取到 0.001 mm 再向下取两位，印出的“至多”可能比读到的上限低 0.006 mm。三、`roofs-above.ts` 的记忆只认第一次调用给的到达表（今天只有一个调用者，`context.ts` 写了）。规则文件头与 `describe/types.ts`、`manifest.ts` 里没提 `under_roof` 的三处文字归 RM9.300。
+
+<a id="rm9-303"></a>
+### RM9.303 · 本轮列车与测试的余项 — `todo` · 0.5 日 · sonnet · 依赖无
+
+一、`test/local-gate-hook.test.ts` 的 `beforeAll` 在 Windows 上建临时仓库与工作树，一次超过默认的 10 秒（列车 #1897 的 Windows 1/5，重跑即绿）：给这个钩子写明时限（不超过 120 秒，见 `.claude/rules/tests.md`），或把建库移进用到它的用例。二、`scripts/check-dxf.ts` 的成对检查只数名字：一页的两种输出同时丢失时等式仍成立，改成按页配对。三、云端线程在列车组车前后同步或合并自己的 PR，列车两次作废重组（#1894 因 #1890 自行合并，#1901 因 #1896 再次同步）：本地会话给不了云端线程消息。可选做法：线程同步前先查开着的 `train/*` PR 的成员表；或列车组好后在成员 PR 上留一行说明。改 `cloud.md` 与列车脚本前先读 TR16 起各卡。四、RM9.283 的 CHANGELOG 写“更糟”，代码是残差一变就拒，改字。

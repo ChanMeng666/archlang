@@ -115,7 +115,7 @@ export const STAIR_HEADROOM_MM = 2000;
 
 /** How a message names a stair: by the room it stands in, else where it stands; the storey on a
  *  plan of several. Never its id (the id is in the hint). */
-function stairName(v: RStair, ctx: LintContext): string {
+export function stairName(v: RStair, ctx: LintContext): string {
   const roomId = roomOfVertical(v, ctx.rooms);
   const room = roomId === null ? undefined : ctx.rooms.find((r) => r.id === roomId);
   const f = boardedFlight(v);

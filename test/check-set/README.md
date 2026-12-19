@@ -37,8 +37,9 @@ number its finding cites (the `rule` field of `lint --json`), or by none.
   `accessibility-advisory`), each naming the ruleset key that decides it. Every such key is graded
   `V` (the official text was read) or `S-full` (the full text was read in a third-party copy). On
   these plans the default ruleset does not report the case's code, and these numbers stay out of it: they apply only
-  under the profile. `us-residential-advisory` has no case, because each of its numbers was read
-  second-hand (`S-secondary`). A finding must cite its case's key in `rule`, except in a row
+  under the profile. `us-residential-advisory` has no case yet: its one `V` number,
+  `stairHeadroomMm`, has no plan in the column, and its other numbers were read second-hand
+  (`S-secondary`). A finding must cite its case's key in `rule`, except in a row
   marked `"joint": true`: there the key holds the code together with another number (a stair's
   pitch limit with its riser limit), so lint cites neither, and the test proves both that the key
   decides the case and that the finding cites nothing.

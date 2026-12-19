@@ -60,6 +60,7 @@ import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
 import { roomPastRoof } from "./room-past-roof.js";
+import { stairUnderRoof } from "./stair-under-roof.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
 import { roomNotEquatorFacing } from "./site.js";
@@ -260,6 +261,10 @@ export const LINT_RULES: readonly LintRule[] = [
   // A room's floor past the line where the roof of a storey below meets it. Appended LAST, so no existing
   // diagnostic moves within the array; silent on a storey no roof is carried onto.
   roomPastRoof,
+  // A stair that arrives under the roof of a storey below, past the line where it meets the floor or with
+  // too little headroom at its head. Appended LAST, so no existing diagnostic moves within the array; silent
+  // on a storey no roof is carried onto.
+  stairUnderRoof,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

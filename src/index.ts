@@ -314,6 +314,7 @@ export type {
   StairStepFact,
   StairStepFlight,
   StairStepLanding,
+  StairUnderRoofFact,
   HeadroomFacts,
   HeadroomLine,
   HeadroomOmitted,

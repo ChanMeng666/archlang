@@ -123,6 +123,8 @@ export interface Args {
   errorSvg?: boolean;
   /** `--keep-source`: (md) keep each rendered block's source after its image, folded. */
   keepSource?: boolean;
+  /** `--in-place`: (md) update the Markdown file itself: each block keeps its source, its image above it. */
+  inPlace?: boolean;
   /** `--accessible`: emit <title>/<desc>/role/aria accessibility metadata into the SVG. */
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
@@ -288,6 +290,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--force": { key: "force", kind: "boolean" },
   "--error-svg": { key: "errorSvg", kind: "boolean" },
   "--keep-source": { key: "keepSource", kind: "boolean" },
+  "--in-place": { key: "inPlace", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
   "--strict": { key: "strict", kind: "boolean" },

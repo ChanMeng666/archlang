@@ -564,6 +564,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--keep-source",
         description: "keep each rendered block's source after its image, folded in a <details> element",
       },
+      {
+        flag: "--in-place",
+        description:
+          "update the file itself: each block stays, folded, under its image (<name>-<n>.<ext>); a rerun changes only images whose plan changed",
+      },
+      EXPECTED_HASH_FLAG,
       WIDTH_FLAG,
       SCALE_FLAG,
       OVERLAY_FLAG,
@@ -590,6 +596,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang md doc.md --keep-source",
         note: "each image followed by its source, folded, so readers can copy the plan",
+      },
+      {
+        cmd: "archlang md README.md --in-place",
+        note: "show each plan in the README itself, its source kept below; rerun after editing a block",
       },
     ],
   },

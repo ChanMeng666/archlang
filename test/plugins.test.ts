@@ -25,6 +25,7 @@ import type {
 } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluateIn, evaluatorOf, markNativeEvaluator } from "../src/evaluator.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
 import { droppedForErrorValue, resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -643,6 +644,77 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     expect(dropped(poisoned(TREE), [declared]).dropped).toEqual(["a"]);
     expect(dropped(poisoned(TREE), [declaredIds]).dropped).toEqual(["a", "tree_1"]);
   });
+
+  it("the error-value sweep charges what a plugin's `reads` declares to the step meter (RM9.287)", () => {
+    // One more id than the whole plan's budget: the sweep reads every declared id, so the plan
+    // must stop at E_STEP_LIMIT rather than walk a list no budget paid for.
+    const poisoned = BASE.replace("size 4000x3000", "size wdth x 3000").replace(
+      TREE,
+      `room id=b at (5000,0) size 3000x3000\n  ${TREE}`,
+    );
+    const many = new Array<string>(MAX_EVAL_STEPS + 1).fill("a");
+    const flood = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: many }) });
+    const few = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a"] }) });
+    const codes = (plugins: ElementDef[]) =>
+      compile(poisoned, { plugins, noCache: true }).diagnostics.map((d) => d.code);
+    expect(codes([few])).toEqual(["E_UNKNOWN_REF"]);
+    expect(codes([flood])).toContain("E_STEP_LIMIT");
+  }, 60_000);
+
+  it("the sweep charges a declared expression's own lists: a string's parts, a function's parameters (RM9.287)", () => {
+    const poisoned = BASE.replace("size 4000x3000", "size wdth x 3000").replace(
+      TREE,
+      `room id=b at (5000,0) size 3000x3000\n  ${TREE}`,
+    );
+    const over = MAX_EVAL_STEPS + 1;
+    const ref = { t: "ref", name: "a" };
+    const declares = (expr: object) =>
+      registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r, expr], ids: [] }) });
+    const codes = (plugins: ElementDef[]) =>
+      compile(poisoned, { plugins, noCache: true }).diagnostics.map((d) => d.code);
+    // A handful of each is read as declared, and costs nothing visible.
+    expect(codes([declares({ t: "fnlit", params: ["p"], body: ref })])).toEqual(["E_UNKNOWN_REF"]);
+    expect(codes([declares({ t: "str", parts: ["s", ref] })])).toEqual(["E_UNKNOWN_REF"]);
+    // One more entry than the budget, in either list: the plan stops at the step limit.
+    expect(codes([declares({ t: "fnlit", params: new Array<string>(over).fill("p"), body: ref })])).toContain(
+      "E_STEP_LIMIT",
+    );
+    expect(codes([declares({ t: "str", parts: new Array<string>(over).fill("s") })])).toContain("E_STEP_LIMIT");
+  }, 60_000);
+
+  it("a spanless element a new plugin kind resolves to a built-in kind proves nothing: no empty row (RM9.287)", () => {
+    // `tree` resolves to a `column` and drops its span, so no statement can be found for it.
+    const asColumn = registerElement({
+      ...makeTreePlugin(),
+      resolve: (node: any, ctx: ResolveCtx) =>
+        ({ kind: "column", id: ctx.id, at: ctx.snapPt(ctx.evalPt(node.at)), size: { w: 300, h: 300 } }) as any,
+    });
+    const facts = describePlan(BASE, { plugins: [asColumn], facts: ["depends"] }).depends!;
+    expect(facts.elements.map((e) => e.id)).not.toContain("tree_1");
+    expect(facts.unknown).toEqual([{ id: "tree_1", kind: "column", reason: "no-statement" }]);
+    // The core's own column, written in the plan, is still a row.
+    const own = BASE.replace(TREE, "column id=c at (1000,1000) size 300x300");
+    expect(describePlan(own, { facts: ["depends"] }).depends!.elements.map((e) => e.id)).toContain("c");
+  }, 60_000);
+
+  it("a plugin that freezes what it resolves still compiles: the core writes nothing to it (RM9.287)", () => {
+    const frozen = registerElement({
+      ...makeTreePlugin(),
+      resolve: (node: any, ctx: ResolveCtx) =>
+        Object.freeze({
+          kind: "tree",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+          span: node.span,
+        }) as any,
+    });
+    let out: ReturnType<typeof compile> | undefined;
+    expect(() => {
+      out = compile(BASE, { plugins: [frozen], noCache: true });
+    }).not.toThrow();
+    expect(out!.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  }, 60_000);
 
   it("LSP rename: a declared plugin's use is edited; an undeclared one's refuses the rename", () => {
     const src = PARAM;
