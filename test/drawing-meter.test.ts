@@ -420,7 +420,8 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
 
   // One zig-zag wall of 3,500 points counts about 13 million units, of 5,000 points 26 million: two
   // storeys of the first pass, as each storey counts afresh, and the second is refused, naming its storey.
-  it("each storey counts against its own caps, and a crossing names its storey", () => {
+  it("each storey counts against its own caps, and a crossing names its storey", async () => {
+    await settleWorkerRpc();
     const each = most(levels(zigzag(3500)), 0);
     expect(2 * each).toBeGreaterThan(MAX_JOINERY_WORK);
     expect(each).toBeLessThan(MAX_JOINERY_WORK);
@@ -971,7 +972,8 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
 
   // A storey whose relocation stopped is never offered to the memo, so `lint()` draws it itself under
   // its own rule and reaches the verdict it reaches with the memo empty.
-  it("a Scene whose relocation stopped is never handed to lint()", () => {
+  it("a Scene whose relocation stopped is never handed to lint()", async () => {
+    await settleWorkerRpc();
     const card = withStores(crowd(40, 50));
     clearCache();
     const alone = lintWithCoverage(card);

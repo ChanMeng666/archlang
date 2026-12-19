@@ -112,13 +112,16 @@ That is the one-geometric-truth rule of ADR 0030 §4.
   - mixed-height joints at partition T-junctions (`W3D_MIXED_HEIGHT_JOINT`);
   - openings cut into a sloped top;
   - the checks that every solid is closed.
-- **Eaves walls** keep their declared height. If a gap remains between the wall top and the roof
-  underside, it stays open and is ledgered (`wall-below-roof`), never closed silently.
+- **Eaves walls** follow the same rule as every other wall. One that writes no `height` follows the
+  underside of the planes above it, up as well as down, so it meets the roof whether the eaves sit
+  above or below the storey height (`top-follows-roof`). One that writes a `height` keeps it. If a gap
+  then remains between its top and the roof underside, the gap stays open and is ledgered
+  (`wall-below-roof`), never closed silently.
 - **A wall that pierces the roof.** An **authored** height wins (RM-D291): the wall keeps its full
   height through the roof and the crossing is ledgered (`wall-through-roof`), with no warning, so
   a chimney drawn as a small closed wall with a `height` keeps its top. The roof gets no hole yet;
   the hole and the chimney's flashing are RM9.78's. A gable wall's top follows the roof planes; an authored height above the roof keeps the wall above it, as for a chimney. A defaulted height (the storey height,
-  `mesh/build.ts:1000`) is clipped to the roof underside with a ledger row and no warning.
+  `mesh/build.ts:1000`) follows the roof underside, up or down, with a ledger row and no warning.
   Otherwise every plan whose eaves sit below the storey height would show walls through its roof.
   Mixed heights are reported, not repaired, as `W3D_MIXED_HEIGHT_JOINT` already is.
 - **A roof over the storey above.** A roof declared on a storey whose planes rise past the next

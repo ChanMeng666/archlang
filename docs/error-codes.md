@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**185 errors** · **122 warnings**
+**185 errors** · **124 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -259,6 +259,8 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_LEAF_TOO_WIDE`](#w_leaf_too_wide) | warning | A swinging door leaf is wider than a door is made. |
 | [`W_LENGTH_IN_METRES`](#w_length_in_metres) | warning | A length reads as metres where millimetres are the unit. |
 | [`W_NO_ENTRANCE`](#w_no_entrance) | warning | The plan has no exterior door. |
+| [`W_OPENING_ABOVE_LINING`](#w_opening_above_lining) | warning | An opening's head stands above the sloped ceiling over it. |
+| [`W_OPENING_ABOVE_ROOF`](#w_opening_above_roof) | warning | An opening's head stands above the roof plane over it. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
 | [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
@@ -4964,6 +4966,50 @@ room at (0,0) size 4000x3000   # fixed: in millimetres
 
 ```arch static
 wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # lint: no way in
+```
+
+## W_OPENING_ABOVE_LINING
+
+*warning* — An opening's head stands above the sloped ceiling over it.
+
+**Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the room-side lining a `roof … ceiling …` declares is lower than that head: the frame would run up through the ceiling. The lining is read off each face of the host wall that has one over the floor beside it, and the whole width is compared, so a slope that is high enough over one jamb and too low over the other is found, as is a low place between two jambs that both pass. Heights are mm above the storey's finished floor. Only a written `head` is compared, as written; a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head above the roof itself is `W_OPENING_ABOVE_ROOF`, reported beside this one.
+
+**Fix.** Lower the `head` to the figure quoted, or move the opening to where the ceiling is higher, or raise the roof's `ceiling`. Where the head is above a `flat` collar neither a move nor a higher `ceiling` alone helps: raise `flat`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000
+window at (1500,0) width 1000 head 2100   # lint: the ceiling is 1900 mm high at its left jamb
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000
+window at (3000,0) width 1000 head 2100   # fixed: under the ridge
+```
+
+## W_OPENING_ABOVE_ROOF
+
+*warning* — An opening's head stands above the roof plane over it.
+
+**Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the outer roof plane a `roof … pitch …` declares over its wall is lower than that head: the opening would run out through the roof. The plane is read at both faces of the host wall and the lower one governs, because the opening is cut through the whole wall. Only a written `head` is compared, as written; a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head under the roof but above the ceiling lining is `W_OPENING_ABOVE_LINING`.
+
+**Fix.** Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200
+window at (0,2000) width 1000 head 2100   # lint: the roof is 1200 mm high over this wall
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 2200
+window at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head
 ```
 
 ## W_OPENING_AT_JUNCTION

@@ -1,0 +1,30 @@
+# RM9.210: one real room under a 37 degree lining, existing state (level 1) and renovation (level 2).
+# The plan source is the reporter's, unchanged:
+# https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7798461627
+# Heights from photos. Widths, depths and wall thicknesses were taped on the ground floor, and the upper
+# walls are assumed to stand directly above them. The heights, the pitch and the start of the flat
+# ceiling were worked out from seven photos of the room, scaled by its width: clear height at the
+# kneewall 1.34 m (5 cm either way), pitch 37 degrees (1 degree), 2.00 m line 0.88 m from the wall (7 cm),
+# flat ceiling 2.24 m (5 cm).
+plan "One room under the slope, existing state and renovation" {
+  units mm
+  north up
+  level 1 "Existing" height 2750 clear 2240 {
+    wall id=ring1 exterior thickness 420 { (0,0) (4485,0) (4485,7540) (0,7540) close }
+    room id=living_now at (0,0) size 4485x7540 label "Living room" uses living
+    window id=w1 at (0,4800) width 1650 sill 600 head 2000
+    door id=d1 at (4485,1200) width 900
+    roof overhang 400 wall ring1 rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+  }
+  level 2 "Renovation" height 2750 clear 2240 {
+    wall id=ring2 exterior thickness 420 { (0,0) (4485,0) (4485,7540) (0,7540) close }
+    wall id=new partition thickness 160 { (0,1980) (4485,1980) }
+    room id=north at (0,0) size 4485x1980 label "New room" uses bedroom
+    room id=living_new at (0,1980) size 4485x5560 label "Living room" uses living
+    window id=w2 at (0,4800) width 1650 sill 600 head 2000
+    door id=d2 at (4485,2900) width 900
+    door id=d3 at (4485,900) width 900
+    window id=w3 at (2000,0) width 1200
+    roof overhang 400 wall ring2 rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+  }
+}

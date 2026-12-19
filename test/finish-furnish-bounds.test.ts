@@ -20,6 +20,7 @@ import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
 import type { World } from "../src/world.js";
 import { countsByClass, GATED, sweep } from "../scripts/probe-finish-wet-rooms.js";
 import { floorAt, runs } from "./setup/fast-check.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
   world,
   NAMES,
@@ -201,7 +202,8 @@ suite("furnish law — generated rows of rooms: fixpoint, never worse, pure inse
       return `${lines.join("\n")}\n}\n`;
     });
 
-  it("holds every law, and reaches rooms it furnishes and rooms it refuses", () => {
+  it("holds every law, and reaches rooms it furnishes and rooms it refuses", async () => {
+    await settleWorkerRpc();
     let furnished = 0;
     let leftEmpty = 0;
     fc.assert(

@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/archlang-3d/scene3d.schema.json",
-  "title": "Scene3D (v0)",
+  "title": "Scene3D (v1)",
   "description": "Renderer-independent 2.5D building scene read off a resolved ArchLang plan. Plan-aligned: footprints use plan axes (x right, y DOWN); z is height, UP. Every length is integer micrometres (mm x 1000). Handedness is resolved only by exporters.",
   "type": "object",
   "required": ["version", "kind", "meta", "levels"],
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": 0
+      "const": 1
     },
     "kind": {
       "const": "scene3d"
@@ -375,6 +375,10 @@
         "height": {
           "$ref": "#/$defs/um"
         },
+        "heightAuthored": {
+          "const": true,
+          "description": "The plan writes this wall's own height; absent when it takes its storey's."
+        },
         "thickness": {
           "$ref": "#/$defs/um"
         },
@@ -709,13 +713,62 @@
           "$ref": "#/$defs/source"
         },
         "form": {
-          "const": "flat"
+          "enum": ["flat", "gable", "mono", "edges"],
+          "description": "flat: an outline with no pitch. gable, mono, edges: the planes the plan declares (ridge, rise, edges), in planes."
         },
         "ring": {
           "$ref": "#/$defs/ring"
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
+        },
+        "planes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roofPlane"
+          },
+          "minItems": 1
+        },
+        "fields": {
+          "type": "object",
+          "required": ["form", "eaves", "planes"],
+          "additionalProperties": false,
+          "properties": {
+            "form": {
+              "$ref": "#/$defs/provenance"
+            },
+            "eaves": {
+              "$ref": "#/$defs/provenance"
+            },
+            "planes": {
+              "$ref": "#/$defs/provenance"
+            }
+          }
+        }
+      }
+    },
+    "roofPlane": {
+      "type": "object",
+      "required": ["ring", "z", "edges"],
+      "additionalProperties": false,
+      "description": "One declared roof plane: a simple ring, its top surface's height at each vertex above the storey's floor, and what the edge from each vertex to the next is.",
+      "properties": {
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "z": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/um"
+          },
+          "minItems": 3
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "enum": ["eave", "verge", "wall", "high", "join"]
+          },
+          "minItems": 3
         }
       }
     }

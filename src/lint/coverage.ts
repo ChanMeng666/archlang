@@ -156,7 +156,18 @@ export type LintSkipReason =
    *  and `outdoor` labels would pass their own count (`readChainLines`, `src/lint/rules/annotations.ts`,
    *  card SR7.74g): no chain line on the storey is reported, and every other `W_ANNOTATION_OVERLAP`
    *  report stands. */
-  | "chain-line-budget";
+  | "chain-line-budget"
+  /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
+   *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
+  | "no-roof-plane"
+  /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
+   *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
+  | "roof-junction"
+  /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
+  | "curved-opening-host"
+  /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
+   *  not yet compared are not judged (`opening-head-slope`). */
+  | "slope-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -217,6 +228,11 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the empty floor of a walled region could not be split into pieces, so only the share the rooms cover was judged",
   "chain-line-budget":
     "the dimension chains' lines are too much work to read against the symbols, section marks and ground labels, so no chain line is reported; the other collision checks still run",
+  "no-roof-plane": "part of an opening's width stands under no declared roof plane to compare its head with",
+  "roof-junction":
+    "two roofs, or a roof and an undeclared wing, meet over an opening, so which plane is over it is not known",
+  "curved-opening-host": "an opening stands on a curved wall, whose head is not compared with the roof planes",
+  "slope-budget": "too many openings and roof planes on the storey to compare",
 };
 
 /**

@@ -137,9 +137,17 @@ export const opening: ElementDef = {
     // default is the host wall's own height rather than a constant — the one opening whose
     // default is a lookup (see `CASED_OPENING_HEAD`, which is only what this evaluates to
     // in a default storey).
-    const heights = (host: ReturnType<typeof ctx.hostSegment>): { head: number } => {
+    const heights = (host: ReturnType<typeof ctx.hostSegment>): { head: number; _head?: number } => {
       const full = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
-      return { head: resolveOpeningHeights(ctx, `Opening "${id}"`, n, { sill: 0, head: full }, host, n.span).head };
+      const { sill: _, ...heads } = resolveOpeningHeights(
+        ctx,
+        `Opening "${id}"`,
+        n,
+        { sill: 0, head: full },
+        host,
+        n.span,
+      );
+      return heads;
     };
     // Attached or relational: the point + host come from the named wall, or from the rooms
     // (ADR 0028 §5); no off-wall check.

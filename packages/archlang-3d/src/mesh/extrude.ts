@@ -128,6 +128,22 @@ export function splitTJunctions(tris: readonly number[], flat: readonly number[]
 }
 
 /**
+ * A polygon's rings ready to triangulate: no repeated point, the outer one counter-clockwise and the
+ * holes clockwise in plan numbers, a degenerate hole left out (`degenerateHoles` counts those); `null`
+ * when the polygon is degenerate or a hole touches its outer ring or another hole.
+ */
+export function tidyRings(poly: Polygon): Pt[][] | null {
+  const outer = clean(poly.outer);
+  if (!outer) return null;
+  const rings: Pt[][] = [orient(outer, true)];
+  for (const h of poly.holes ?? []) {
+    const c = clean(h);
+    if (c) rings.push(orient(c, false));
+  }
+  return holesApart(rings[0] as Pt[], rings.slice(1)) ? rings : null;
+}
+
+/**
  * A closed prism over `poly` from `z0` to `z1` (µm, z0 < z1), or `null` when the polygon is
  * degenerate or a hole touches its outer ring or another hole (callers cut such voids exactly
  * instead; see `lessVoids` in `build.ts`). Outer ring counter-clockwise and holes clockwise in plan numbers, so the solid lies to
@@ -140,14 +156,8 @@ export function splitTJunctions(tris: readonly number[], flat: readonly number[]
  */
 export function prism(poly: Polygon, z0: number, z1: number, splits?: (p: Pt) => readonly number[]): Shell | null {
   if (!(z1 > z0)) return null;
-  const outer = clean(poly.outer);
-  if (!outer) return null;
-  const rings: Pt[][] = [orient(outer, true)];
-  for (const h of poly.holes ?? []) {
-    const c = clean(h);
-    if (c) rings.push(orient(c, false));
-  }
-  if (!holesApart(rings[0] as Pt[], rings.slice(1))) return null;
+  const rings = tidyRings(poly);
+  if (!rings) return null;
   const flat: number[] = [];
   const holes: number[] = [];
   rings.forEach((r, i) => {

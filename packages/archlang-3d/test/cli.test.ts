@@ -83,6 +83,13 @@ describe("archlang3d manifest", () => {
     expect([...new Set(usage)].sort()).toEqual(listed);
   });
 
+  it("view takes --roof (card RM9.77)", async () => {
+    // The parser reads it: the call fails on the missing -o, not on an unknown flag.
+    const r = await cli(["view", "a.arch", "--replay", "--roof"]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("-o <out.html> is required");
+  });
+
   it("bad usage exits 3: no command, an unknown one, a missing value, a second input", async () => {
     for (const argv of [
       [],

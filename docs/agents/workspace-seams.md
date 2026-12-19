@@ -57,6 +57,7 @@ imports `archlang-3d` or `three`.
 | `packages/web-component/scripts/build.ts` | `path dist/index.js` | the standalone build inlines the repo's built core, and refuses to build when it is missing or stale |
 | `packages/web-component/scripts/build.ts` | `path src` | freshness check: dist/ must be newer than every core source file, or the standalone would inline a stale compiler |
 | `docs-site/sync-docs.mjs` | `path dist/index.js` | the example pages are compiled at build time with the built core (what npm publishes), imported by file URL |
+| `docs-site/sync-docs.mjs` | `path dist/cli.js` | the command-line demo (demos.mjs) shows what the built CLI prints, run as a child process in a temp folder |
 | `docs-site/three-d.mjs` | `path packages/archlang-3d/src/replay/payload.ts` | reads the 3D preview's lines out of the package's source, so the site copy cannot drift from the package's PREVIEW_* constants |
 | `docs-site/three-d.mjs` | `path playground/src/share.ts` | reads the playground's own VIEW3D_FLAG constant, so the docs links open the 3D tab with the flag the playground parses |
 | `playground/scripts/gen-static.mjs` | `path dist/index.js` | the served default drawing and facts line are compiled with the built core, the same file the page loads |

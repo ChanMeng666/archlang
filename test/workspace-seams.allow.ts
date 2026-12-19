@@ -227,6 +227,11 @@ export const ALLOW: readonly Seam[] = [
     why: "the example pages are compiled at build time with the built core (what npm publishes), imported by file URL",
   },
   {
+    file: "docs-site/sync-docs.mjs",
+    specifier: "path dist/cli.js",
+    why: "the command-line demo (demos.mjs) shows what the built CLI prints, run as a child process in a temp folder",
+  },
+  {
     file: "docs-site/three-d.mjs",
     specifier: "path packages/archlang-3d/src/replay/payload.ts",
     why: "reads the 3D preview's lines out of the package's source, so the site copy cannot drift from the package's PREVIEW_* constants",
