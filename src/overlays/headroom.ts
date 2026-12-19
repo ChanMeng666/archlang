@@ -10,7 +10,7 @@
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it.
  *
- * Only these lines and their labels are drawn; nothing else moves. They are appended after every node
+ * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
  * where they stood (the opt-in overlay discipline of ADR 0008), and the Scene `lint()` reads is offered
  * before they are drawn. `describe()` and `lint()` never learn the option.
@@ -21,7 +21,7 @@
  * (`hidden`). A label reads along its line, beside it as a shown route's label does (`labelPrim`,
  * `src/elements/route.ts`), at the first of six places that stays inside its room and clear of every
  * wall band, every text already on the page, every furniture and fixture symbol, every other headroom
- * line and every label placed before it; a line with no such place, or too short to hold its label,
+ * line, every ridge and every label placed before it; a line with no such place, or too short to hold its label,
  * is drawn without one.
  *
  * A room the measurement leaves out (a curved wall, overlapping linings, a figure out of range, the
@@ -35,8 +35,8 @@
  * (`drawBudgetDiagnostic`). Each label place tested is charged its reads against
  * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
  * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room,
- * so inside the drawing's bounds.
+ * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room, or on a
+ * ridge inside its roof's outline, so inside the drawing's bounds.
  */
 
 import type { Point } from "../ast.js";

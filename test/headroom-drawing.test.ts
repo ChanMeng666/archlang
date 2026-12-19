@@ -56,7 +56,7 @@ import {
 import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
-import { HEADROOM_LAYER, MAX_HEADROOM_LINES } from "../src/overlays/headroom.js";
+import { HEADROOM_LAYER, headroomLayer, MAX_HEADROOM_LINES } from "../src/overlays/headroom.js";
 import { labelPrim } from "../src/elements/route.js";
 import { drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.js";
 import { drawnView } from "../src/ir.js";
@@ -243,16 +243,20 @@ suite("the pair read back from the DXF", () => {
     const NOTE = GABLE.replace('label "Attic"', 'label "36.0 m²"');
     for (const src of [GABLE, RAISED, PAPER(GABLE), NOTE, PAPER(NOTE)]) {
       const off = toDxf(compile(src, { noCache: true }).scene!);
-      const on = toDxf(compile(src, { ...ON, noCache: true }).scene!);
+      const scene = compile(src, { ...ON, noCache: true }).scene!;
+      const on = toDxf(scene);
+      // The ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
+      const [ridge] = ridgesOf(scene);
+      const ends = [ridge!.a.x, -ridge!.a.y, ridge!.b.x, -ridge!.b.y].map(fmt2);
       expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
       const added = (r: string[][]) =>
         groupAt(r, "8") === HEADROOM_LAYER ||
         (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER) ||
-        // The ridge: the one LINE on the roof's layer, whose outline is a polyline.
-        (groupAt(r, "8") === ROOF_LAYER && groupAt(r, "0") === "LINE");
+        (groupAt(r, "8") === ROOF_LAYER && ["10", "20", "11", "21"].every((c, i) => groupAt(r, c) === ends[i]));
       const rows = dxfRecords(on);
       const kept = rows.filter((r) => !added(r));
       const fresh = rows.filter(added);
+      expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER)).toHaveLength(1);
       expect(fresh.length).toBeGreaterThan(2);
       // Every other record, byte for byte, but the seed and the count.
       const seedText = (dxf: string) => {
@@ -786,8 +790,9 @@ suite("#1734: the ridge is drawn with them", () => {
   });
 
   it("no label stands across it: a 2.00 m line beside the ridge takes its label on the other side", () => {
-    // The 2.00 m lines stand 115 mm either side of the ridge, less than a label is deep.
-    const s = compile(GABLE.replace(ROOF, "roof overhang 500 ridge y pitch 20 eaves 1150 ceiling 950"), {
+    // The 2.00 m lines stand 198 mm either side of the ridge: the first place of the left one's label is clear of
+    // the other line and lies across the ridge.
+    const s = compile(GABLE.replace(ROOF, "roof overhang 500 ridge y pitch 20 eaves 1150 ceiling 980"), {
       ...ON,
       noCache: true,
     }).scene!;
@@ -795,6 +800,13 @@ suite("#1734: the ridge is drawn with them", () => {
     expect(boxes.length).toBe(2);
     expect(boxes[0]!.maxX).toBeLessThan(linesOf(s)[0]!.a.x);
     expect(boxes[1]!.minX).toBeGreaterThan(linesOf(s)[1]!.a.x);
+  });
+
+  it("counts one unit in the drawing budget, with no headroom line or label", () => {
+    const units = (src: string) => headroomLayer([{ ir: resolvePlan(src).ir! }], undefined).units;
+    expect(units(GABLE.replace(" ceiling 500", ""))).toBe(1);
+    expect(units(GABLE)).toBe(9);
+    expect(units(GABLE.replace(ROOF, "roof overhang 500"))).toBe(0);
   });
 
   it("turned and mirrored with a placed import", () => {

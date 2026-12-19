@@ -807,7 +807,7 @@ export interface RRoof extends RBase {
   /**
    * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
-   * downstream readers (clear height, the 3D preview); nothing draws them.
+   * downstream readers (clear height, the 3D preview); only the `headroom` overlay draws from them.
    */
   surfaces?: RRoofSurface[];
   /**
