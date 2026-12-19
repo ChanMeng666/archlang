@@ -5,7 +5,9 @@
  * law's inline plans (`test/tables/roof-lining-plans.ts`) and the attic plans of the headroom tests.
  *
  * The fact is opt-in, so the payload is every surface WITHOUT it: the whole-surface payload (every storey's SVG,
- * `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact asked for.
+ * `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact asked for,
+ * minus the `clearances.furniture` rows added after the digests were measured (RM9.193;
+ * {@link withoutCatalogueFronts}).
  */
 
 import { readdirSync, readFileSync } from "node:fs";

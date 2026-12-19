@@ -24,6 +24,7 @@ import {
   LIMIT_CODES,
   NOTES,
   PLAN_SKIPS,
+  RANGE_CODES,
   UNPAIRABLE_CAUSES,
   diagnosticList,
   presentDiagnostics,
@@ -483,6 +484,23 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       expect(l.notes).toContainEqual({ kind: "check-truncated", draft, cause: "W_DIAGNOSTIC_LIMIT" });
   }, 60_000);
 
+  it("a value out of the modelling range was refused, not a check cut short (RM9.283)", () => {
+    // RANGE_CODES are limits-family codes that refuse a value, not a count that stopped the work.
+    expect(RANGE_CODES.every((c: string) => LIMIT_CODES.includes(c))).toBe(true);
+    const huge = independent.replace(
+      '  room id=main at (3000,0) size 4000x3000 label "Room"\n',
+      '  room id=main at (3000,0) size 4000x3000 label "Room"\n  stair id=s at (0,0) size 1000000000000x3000 dir up\n',
+    );
+    const l: List = diagnosticList(huge, set(huge, "front_w", "1000"));
+    expect(l.raw.original.compile.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    expect(l.compared).toBe(false);
+    for (const draft of ["original", "candidate"]) {
+      expect(l.notes).toContainEqual({ kind: "out-of-range", draft, cause: "E_OUT_OF_RANGE" });
+      expect(l.notes).not.toContainEqual(expect.objectContaining({ kind: "check-truncated", draft }));
+    }
+    expect(presentDiagnostics(l)).toContain(`why out-of-range: ${NOTES["out-of-range"]}`);
+  }, 60_000);
+
   it("a window that moves onto a curved wall beside another: the finding it leaves is not listed as fixed", () => {
     // w0 already stands on the curved bay, so the furniture rules' `curved-window-host` skip is in
     // both drafts' coverage, folded per storey: the coverage does not change when w1 joins it.
@@ -567,6 +585,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(REASONS).toContain("diagnostics-not-compared");
     expect(REASONS).toContain("coverage-changed");
     expect(REASONS).toContain("door-shape-unread");
+    expect(REASONS).toContain("keep-still-broken");
     expect(Object.keys(NOTES).sort()).toEqual(
       [
         "check-skipped",
@@ -575,6 +594,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
         "coverage-missing",
         "finding-changed",
         "fixed-or-skipped",
+        "out-of-range",
         "not-resolved",
         "rules-differ",
         "unpairable",
@@ -720,6 +740,73 @@ suite("a diagnostic that cannot be tied to one object", () => {
     expect(after).not.toBe(twoBedrooms);
     const l: List = diagnosticList(twoBedrooms, after);
     expect(l.notes.filter((n) => n.cause === "renumbered")).toEqual([]);
+  }, 60_000);
+
+  it("a written id that names another statement in each draft is a renumbering (RM9.283)", () => {
+    // Bedroom B is written twice, `id=bed_b` in both branches of an `if` the edit flips: a deeper
+    // room in one, a shallower in the other. Its "no window" reads the same in both drafts, and
+    // impact() pairs it by the written id, so it would read as unchanged.
+    const gated = twoBedrooms
+      .replace("  let win_x = 3500\n", "  let win_x = 3500\n  let deep = 1\n")
+      .replace(
+        /( {2})(room id=bed_b at \(5000,0\) )size 3000x3000( [^\n]*)\n/,
+        "$1if deep > 0 {\n$1  $2size 3000x3000$3\n$1} else {\n$1  $2size 3000x2500$3\n$1}\n",
+      );
+    const after = set(gated, "deep", "0");
+    const r = impact(gated, after);
+    expect([r.diagnostics.broke, r.diagnostics.healed]).toEqual([[], []]);
+    const noWindow = (src: string) => lint(src).filter((d) => d.code === "W_BEDROOM_NO_WINDOW");
+    expect(noWindow(after).map((d) => d.message)).toEqual(noWindow(gated).map((d) => d.message));
+    const l: List = diagnosticList(gated, after);
+    expect(l.compared).toBe(false);
+    expect(l.notes).toContainEqual({ kind: "unpairable", cause: "renumbered", draft: null, ids: ["bed_b"] });
+    // The same `if`, left as it is: the edit is elsewhere, and every statement keeps its id.
+    expect(
+      diagnosticList(gated, set(gated, "win_x", "3400")).notes.filter((n: Note) => n.cause === "renumbered"),
+    ).toEqual([]);
+  }, 60_000);
+
+  it("a finding on a room-derived opening is named as impact() names it (RM9.283)", () => {
+    // `open between a and b` derives an opening that resolves as `a|b:open`; impact() names it by
+    // its clause. One finding there goes; the same text stays on the door.
+    const plan = `plan "O" {
+  units mm
+  let w = 900
+  room id=a at (0,0) size 3000x3000 label "A" uses living
+  room id=b at (3000,0) size 3000x3000 label "B" uses dining
+  walls from rooms exterior 200 partition 100 { open between a and b }
+  door id=d on a.bottom at center width w swing into a
+}
+`;
+    // impact() itself names the derived opening by its clause: room b made shallower changes it.
+    const shallow = plan.replace('size 3000x3000 label "B"', 'size 3000x2500 label "B"');
+    expect(impact(plan, shallow).changed.map((c) => c.id ?? c.name)).toContain("opening between a and b");
+    const after = `${plan}# a note\n`;
+    const spanOf = (text: string) => ({ start: plan.indexOf(text), end: plan.indexOf(text) + text.length });
+    const onDoor = { code: "W_TEST", severity: "warning", message: "m", span: spanOf("door id=d on a.bottom") };
+    const onOpening = { code: "W_TEST", severity: "warning", message: "m", span: spanOf("open between a and b") };
+    const check = (extra: object[]) => ({
+      rules: "default",
+      run: (s: string) => {
+        const out = lintWithCoverage(s);
+        return { ...out, diagnostics: [...out.diagnostics, ...extra] };
+      },
+    });
+    const report = impact(plan, after);
+    const healed = {
+      code: "W_TEST",
+      severity: "warning",
+      message: "m",
+      element: "opening between a and b",
+      channel: "lint",
+    };
+    const l: List = diagnosticList(plan, after, {
+      impact: { ...report, diagnostics: { ...report.diagnostics, healed: [healed] } },
+      checks: { original: check([onDoor, onOpening]), candidate: check([onDoor]) },
+    });
+    expect(l.notes).toEqual([]);
+    expect(l.compared).toBe(true);
+    expect(l.fixed).toEqual([expect.objectContaining({ code: "W_TEST", object: "opening between a and b" })]);
   }, 60_000);
 
   it("a diagnostic with no span is listed with no object, and said so", () => {
