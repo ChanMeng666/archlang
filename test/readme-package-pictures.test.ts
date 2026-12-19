@@ -19,6 +19,7 @@ import {
   repair,
   THEMES,
 } from "../src/index.js";
+import { FONT_PICTURES, fontPictures } from "../scripts/font-readme-pictures.js";
 import { PREVIEW_LABEL, PREVIEW_LIMITS } from "../packages/archlang-3d/src/replay/payload.js";
 // @ts-expect-error plain .mjs module without declarations
 import * as featuresModule from "../docs-site/features.mjs";
@@ -34,13 +35,6 @@ const READMES = [
   { file: "packages/web-component/README.md", tile: "web-page", pictures: 1 },
   { file: "packages/markdown/README.md", tile: "markdown", pictures: 1 },
 ];
-
-/**
- * `@chanmeng666/archlang-font-cjk` has no picture on purpose: an SVG shows CJK labels in the reader's
- * own font, so a truthful picture needs a PNG or PDF export drawn with and without the package's font
- * (follow-up card RM9.261: the same plan exported to PNG with and without the font). When a picture is added, delete this constant and the test that reads it.
- */
-const NO_PICTURE_YET = { file: "packages/font-cjk/README.md" };
 
 const read = (f: string): string => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 
@@ -240,15 +234,45 @@ describe("the web component shows the lines its picture is drawn from", () => {
   });
 });
 
-describe("the font package's exception", () => {
-  it("has no picture yet; delete NO_PICTURE_YET when it gets one", () => {
-    const text = read(NO_PICTURE_YET.file);
-    expect(
-      images(text),
-      `${NO_PICTURE_YET.file} now has a picture: delete NO_PICTURE_YET (card RM9.261) in test/readme-package-pictures.test.ts and guard it like the others`,
-    ).toEqual([]);
-    // A `<picture>` or an inline drawing is a picture too.
-    for (const tag of ["<picture", "<svg", "<source"])
-      expect(text, `${NO_PICTURE_YET.file}: ${tag}`).not.toContain(tag);
+/**
+ * `@chanmeng666/archlang-font-cjk` has no /features tile: its pictures are one label exported to PNG
+ * without and with the font (scripts/font-readme-pictures.ts), since an SVG draws CJK labels in the
+ * reader's own font. They are committed, so this makes them again and checks what each one shows.
+ */
+describe("the font package shows a label without and with the font", () => {
+  const file = "packages/font-cjk/README.md";
+  const text = read(file);
+  const before = images(text).filter((p) => p.at < firstFence(text));
+  /** A PNG's width and height, from its header. */
+  const sizeOf = (png: Uint8Array): number[] => {
+    const b = Buffer.from(png);
+    expect(b.toString("latin1", 1, 4)).toBe("PNG");
+    return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  };
+
+  it("has the two pictures, in that order, before the first code block", () => {
+    expect(before.map((p) => p.src)).toEqual(["without", "with"].map((n) => `${SITE}/font-cjk/${n}.png`));
+    for (const p of before) {
+      expect(p.bad, p.src).toBe(false);
+      expect(isServed(p.src), p.src).toBe(true);
+      expect(p.alt.trim().length, p.src).toBeGreaterThan(0);
+      expect(Number(p.width) > 0, p.src).toBe(true);
+    }
+    expect(text.slice(before[0]!.at, before[1]!.at), "side by side").not.toContain("\n\n");
+  });
+
+  it("is what the PNG export draws: boxes and a warning without the font, the name with it", {
+    timeout: 60_000,
+  }, async () => {
+    const made = await fontPictures();
+    expect(made.without.codes).toEqual(["W_CJK_FONT_MISSING"]);
+    expect(made.with.codes).toEqual([]);
+    expect(Buffer.from(made.without.png).equals(Buffer.from(made.with.png))).toBe(false);
+    for (const name of ["without", "with"] as const) {
+      const committed = readFileSync(`${FONT_PICTURES}/${name}.png`);
+      expect(sizeOf(committed), name).toEqual(sizeOf(made[name].png));
+    }
+    const [a, b] = (["without", "with"] as const).map((n) => readFileSync(`${FONT_PICTURES}/${n}.png`));
+    expect(a!.equals(b!), "the two committed pictures differ").toBe(false);
   });
 });
