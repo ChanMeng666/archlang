@@ -14,6 +14,7 @@ import type { Pt } from "../src/scene3d/types.js";
 import { aboveGround } from "../src/section/draw.js";
 import { footFault, footHeight } from "../src/section/foot.js";
 import {
+  type Band,
   bandsOf,
   type Face,
   type Look,
@@ -716,12 +717,21 @@ describe("what moves passes what stands still where it is seen", () => {
         3000,
       ),
     ];
-    const heights = bandsOf(rawEnvelope(scene, up)).map((b) => b.z0 / MM);
+    const bands = bandsOf(rawEnvelope(scene, up));
+    const heights = bands.map((b) => b.z0 / MM);
     expect(heights).toContain(666.667);
     const got = wrongIn(scene, up);
     expect(got.wrong).toEqual([]);
     // Points were aimed beside the lines where F's sloping soffit meets G's and H's faces.
     expect(got.meets).toBeGreaterThan(0);
+    // Without the split: the band below 666.667 (G and H, meeting at their crossing, F behind both) runs on to 750,
+    // as one solved under the crossing would. F, which shows above the crossing, is then missing, and it is found.
+    const at = bands.findIndex((b) => b.z1 === 666_667);
+    const below = bands[at] as Band;
+    const upper = bands[at + 1] as Band;
+    const without = [...bands.slice(0, at), { ...below, z1: upper.z1 }, ...bands.slice(at + 2)];
+    expect(below.cells.map((c) => c.key)).toEqual(["L0/wall:g", "L0/wall:h"]);
+    expect(wrongIn(scene, up, without).wrong.length).toBeGreaterThan(0);
   });
 });
 
