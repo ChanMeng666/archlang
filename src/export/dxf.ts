@@ -249,10 +249,11 @@ class DxfBuilder {
         else vertex(e.arc.a, -Math.tan(e.arc.sweep / 4));
     }
     // XDATA string tags hold at most 255 bytes. Concatenate before parsing the
-    // JSON pair. ASCII escapes preserve Unicode, controls and literal backslashes.
+    // JSON pair. Encode each literal backslash as a JSON unicode escape too,
+    // so a CAD reader cannot interpret a label's literal \U+XXXX as DXF text.
     this.pair(1001, "ARCHLANG");
     const data = JSON.stringify([room.id, room.label ?? ""]).replace(
-      /[^ -~]/g,
+      /\\\\|[^ -~]/g,
       (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
     );
     for (let i = 0; i < data.length; i += 250) this.pair(1000, data.slice(i, i + 250));
@@ -1202,6 +1203,7 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     p(70, 0);
     p(62, color);
     p(6, ltype);
+    if (name === "A-AREA") p(290, 0); // Measure in model space without plotting over the walls.
     p(370, lineweight);
     p(390, ids.plotStyleNormal);
   };
@@ -1622,9 +1624,8 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
-  // The headroom lines and the WoFlV table (RM-D241): each written apart, numbered after every other
-  // handle and declared by a LAYER row of its own at the table's end, so turning one on renumbers
-  // nothing already drawn, the other's included.
+  // Buffer overlays so the headroom lines and then the WoFlV table receive
+  // handles after all ordinary entities, including room areas (RM-D241).
   const last = DRAWN_LAST.map(() => new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap));
   const lastOf = (name: string | undefined): DxfBuilder | undefined => {
     const k = DRAWN_LAST.findIndex((l) => l.name === name);
@@ -1649,7 +1650,7 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   // follow one fixed order: the objects every file holds and the linetypes, the block records,
   // the blocks and the entities in the order the file writes them, and last the rows whose
   // number follows from what was drawn (the dimension style, the layers), so a layer more or
-  // less never renumbers an entity; then the area note, and last the headroom lines and their
+  // less never renumbers an entity; then the area note, room areas, the headroom lines and their
   // layer, then the WoFlV table and its layer. `$HANDSEED` is known only after the last.
   const h = new Handles();
   const ids = fixedHandles(h);
@@ -1673,14 +1674,8 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
-  // Each opt-in layer's entities and then its layer row, after all of that.
+  // Reserve the measurement handles before any optional overlay (RM-D241).
   let drawnLast = "";
-  DRAWN_LAST.forEach((layer, k) => {
-    const o = last[k]!;
-    if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
-    if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
-  });
-  // Number the separate measurement layer after every existing handle.
   const areas = options.roomAreas && areaRooms(scene);
   let areaApp: string | undefined;
   if (areas) {
@@ -1699,6 +1694,12 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
       areaApp = h.next();
     }
   }
+  // Each opt-in layer's entities and then its layer row, after all of that.
+  DRAWN_LAST.forEach((layer, k) => {
+    const o = last[k]!;
+    if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
+    if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
+  });
   const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   const objects = objectsSection(ids);
   return (

@@ -4954,7 +4954,7 @@ are pure serializers of the same `scene`:
 | Format | API | CLI | Dependency |
 |--------|-----|-----|------------|
 | SVG | `compile().svg` | `archlang compile p.arch` | none (default) |
-| DXF | `toDxf(scene)` | `archlang compile p.arch -f dxf` | none (zero-dep) |
+| DXF | `toDxf(scene, { roomAreas: true })` | `archlang compile p.arch -f dxf` | none (zero-dep) |
 | TXT | `renderAscii(scene)` | `archlang compile p.arch -f txt` | none (zero-dep ASCII plan) |
 | JSON | `planToJson(source)` | `archlang compile p.arch -f json` | none (the Plan JSON `--from-json` reads; the plan's model, not a drawing of the scene) |
 | PDF | `toPdf(scene)` | `archlang compile p.arch -f pdf` | optional `pdfkit` (vector, text selectable) |
@@ -4977,6 +4977,14 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
+room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
+drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
+in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
+room has an empty label. Library callers can opt in on the original scene from `compile` or
+`toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
+lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program

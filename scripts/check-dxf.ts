@@ -338,7 +338,7 @@ function main(): number {
     ): void => {
       const slug = `${pages.length}-${name.replace(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
       const file = dxf ?? join(dir, `page-${pages.length}.dxf`);
-      if (!dxf) writeFileSync(file, toDxf(scene));
+      if (!dxf) writeFileSync(file, toDxf(scene, { roomAreas: true }));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
       const page = {
@@ -383,11 +383,11 @@ function main(): number {
       if (c.pages)
         for (const p of c.pages) {
           add(`${name} L${p.level}`, p.scene, facts.levels![c.pages.indexOf(p)]!);
-          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
+          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.areas);
         }
       else {
         add(name, c.scene!, facts);
-        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
+        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.areas);
       }
     }
     // The showcase is read back too; the block check above has every case its plans could add.
@@ -462,6 +462,23 @@ function main(): number {
       ],
     ];
     for (const [label, row, expected] of blockPlants) if (!plant(label, runCheck, row, expected)) return 1;
+
+    // Prove the reader can distinguish lost, open and geometrically wrong
+    // room loops. Pick a real arc so changing its bulge changes the area.
+    const curved = rows.find((r) => {
+      const text = readFileSync(r.areas, "utf8").split("\n");
+      return recordsOf(text, "ENTITIES", "LWPOLYLINE").some((at) => groupIn(text, at, "42"));
+    });
+    if (!curved) throw new Error("no circular room edge to plant on");
+    const areaText = readFileSync(curved.areas, "utf8").split("\n");
+    const loop = recordsOf(areaText, "ENTITIES", "LWPOLYLINE").find((at) => groupIn(areaText, at, "42"))!;
+    for (const [label, text, expected] of [
+      ["lost-loop", [...areaText.slice(0, loop), ...areaText.slice(nextEntity(areaText, loop))], "missing room loops"],
+      ["open-loop", setGroup(areaText, loop, "70", "0"), "open room"],
+      ["wrong-bulge", setGroup(areaText, loop, "42", "0"), "wrong centreline area"],
+    ] as const) {
+      if (!plant(label, runCheck, { ...curved, areas: plantFile(label, text) }, expected)) return 1;
+    }
 
     const manifest = join(dir, "manifest.json");
     writeFileSync(manifest, JSON.stringify(rows));

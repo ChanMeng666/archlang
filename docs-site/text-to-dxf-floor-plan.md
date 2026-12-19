@@ -72,8 +72,11 @@ As the [language reference](/reference) states it:
 - **Dimensions.** Every `dim` and `dims auto` figure is a `DIMENSION` entity that measures along its
   own line.
 
-The cabin's file uses seven of those layers: `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
-`A-FLOR`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Compiling the same source again gives the same bytes.
+The cabin's file uses eight of those layers, `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
+`A-FLOR`, `A-AREA`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Each room has a closed centreline
+polyline on the non-plotting layer `A-AREA`. Measure those loops once, leaving the separate
+`A-FLOR` strokes out of the sum. The `ARCHLANG` XDATA on each loop holds its room id and
+label as a JSON pair. Compiling the same source again gives the same bytes.
 
 ## Where it opens
 

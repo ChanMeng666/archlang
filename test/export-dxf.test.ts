@@ -1194,6 +1194,9 @@ describe("DXF centreline measurements (RM9.47)", () => {
     const scene = compile(src).scene!;
     const rooms = summary(src).rooms;
     const dxf = toDxf(scene, { roomAreas: true });
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const old = dxfRecords(dxfSection(toDxf(scene), "ENTITIES"));
+    expect(dxfRecords(dxfSection(dxf, "ENTITIES")).filter((r) => groupOf(r, 8) !== "A-AREA")).toEqual(old);
     const all = dxfEntities(dxf);
     const areas = all.filter((e) => e.layer === "A-AREA");
     expect(areas).toHaveLength(3);
@@ -1227,3 +1230,28 @@ describe("DXF centreline measurements (RM9.47)", () => {
     }
   });
 });
+
+it("keeps room, layer and APPID handles ahead of the headroom and WoFlV overlays", () => {
+  const source = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
+  const records = (overlays: ("headroom" | "woflv")[]) => {
+    const dxf = toDxf(compile(source, { overlays }).scene!, { roomAreas: true });
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const layer = dxfTableRows(dxf, "LAYER").find((r) => groupOf(r, 2) === "A-AREA")!;
+    expect(groupOf(layer, 290)).toBe("0");
+    const app = dxfTableRows(dxf, "APPID").find((r) => groupOf(r, 2) === "ARCHLANG")!;
+    const entities = dxfRecords(dxfSection(dxf, "ENTITIES"));
+    const rooms = entities.filter((r) => groupOf(r, 8) === "A-AREA");
+    expect(rooms.length).toBeGreaterThan(0);
+    for (const overlay of overlays) {
+      const name = overlay === "headroom" ? "A-CLNG-HGHT" : "A-AREA-WOFL";
+      const extra = entities.filter((r) => groupOf(r, 8) === name);
+      expect(extra.length).toBeGreaterThan(0);
+      expect(parseInt(groupOf(extra[0]!, 5)!, 16)).toBeGreaterThan(parseInt(groupOf(app, 5)!, 16));
+    }
+    return { rooms, layer, app };
+  };
+  const base = records([]);
+  expect(records(["headroom"])).toEqual(base);
+  expect(records(["woflv"])).toEqual(base);
+  expect(records(["headroom", "woflv"])).toEqual(base);
+}, 30_000);
