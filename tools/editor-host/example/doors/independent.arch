@@ -1,0 +1,12 @@
+# Two named doors, each 900 mm wide, each with its own parameter. Only front_w is to change.
+plan "Studio" {
+  units mm
+  # 前门宽度（单位 mm），原为 900；里门同为 900
+  let front_w = 900
+  let inner_w = 900
+  room id=hall at (0,0) size 3000x3000 label "Hall 900" uses hall
+  room id=main at (3000,0) size 4000x3000 label "Room"
+  walls from rooms exterior 200 partition 100
+  door id=d_front on hall.bottom at center width front_w swing into hall
+  door id=d_inner between hall and main at center width inner_w swing into main
+}
