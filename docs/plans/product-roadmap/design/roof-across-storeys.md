@@ -80,7 +80,7 @@ It is one more contour of the `headroom` overlay, on `A-CLNG-HGHT`, drawn only w
 
 | Room | Fix |
 |---|---|
-| `at … size …`, numbers written | One edit set on both. The parser records `sizeSpan` (`src/ast.ts:353`) but no span for `at`; it gains one |
+| `at … size …`, numbers written | One edit set on both. The parser records `sizeSpan` (`src/ast.ts:398`) but no span for `at`; it gains one |
 | `polygon` with every edge along x or y, if the result is one simple ring | Coordinates clamped to the line (measured: an L, and a U whose arms stay joined) |
 | `polygon` with a slanted edge | None. Clamping would change the slant |
 | The line would split the room, or the whole room is past it | None |
