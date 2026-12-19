@@ -1346,16 +1346,17 @@ function diagnosticDelta(
   dropKeeps: boolean,
   keys?: ReadonlyMap<ResolvedElement, string>,
 ): ImpactReport["diagnostics"] {
-  // Only the lowest storey's pieces were paired; a storey above keeps the names.
-  const onLowest = (side: Side, d: Diagnostic): boolean =>
-    d.level === undefined || side.levels.length === 0 || d.level === side.levels.find((l) => l.ir === side.ir)?.level;
+  // Only the lowest storeys' pieces were paired. A storey above keeps the names, and so does every
+  // storey when the lowest one is not the same on both sides.
+  const lowest = (side: Side): number | undefined => side.levels.find((l) => l.ir === side.ir)?.level;
+  const paired = lowest(A) === lowest(B) ? keys : undefined;
   const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> =>
     side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
         const e = elementOf(side, d);
         const element = e && nameOf(e).name;
-        const same = (e && onLowest(side, d) && keys?.get(e)) || element;
+        const same = (e && (d.level === undefined || d.level === lowest(side)) && paired?.get(e)) || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,

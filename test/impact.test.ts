@@ -1143,4 +1143,18 @@ ${low}  }
     expect(upper).toEqual([]);
     expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP" && d.level === 1)).toHaveLength(1);
   });
+
+  it("a storey taken away below, or added, leaves the findings of the one above alone", () => {
+    const upper = `  level 2 {
+    room id=b at (0,0) size 4000x4000
+    furniture chair at (0,0) size 500x500
+    furniture chair at (200,0) size 500x500
+  }`;
+    const both = plan(`  level 1 {\n    room id=a at (0,0) size 4000x4000\n  }\n${upper}`);
+    for (const [a, b] of [
+      [both, plan(upper)],
+      [plan(upper), both],
+    ] as const)
+      expect(overlaps(a, b)).toMatchObject({ broke: 0, healed: 0 });
+  });
 });
