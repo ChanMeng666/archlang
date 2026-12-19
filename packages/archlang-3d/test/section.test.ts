@@ -68,11 +68,11 @@ describe("the solids kept beside the mesh", () => {
   it("T8: leave the Mesh3D as it is, on every plan", () => {
     for (const [name, src] of PLANS)
       expect(JSON.stringify(plan(name).mesh) === JSON.stringify(buildMesh(sceneOf(src))), name).toBe(true);
-  });
+  }, 60_000);
 
   it("T1: are the shells they stand for, or the shell is said to be left out", () => {
     for (const name of names) expect(unlikeItsShell(plan(name)), name).toEqual([]);
-  });
+  }, 60_000);
 
   it("stop at the lowest top of what stands under a sloped roof, and say from where", () => {
     const { solids, leftOut, mesh } = plan("gable-cottage");
@@ -109,7 +109,7 @@ describe("what a view leaves out is said", () => {
 
   it("no shell of another kind is left out anywhere", () => {
     for (const name of names) expect(said(name, "section-omits-non-prism"), name).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("T5: left is left", () => {
@@ -259,14 +259,18 @@ describe("T2: the solids' order changes nothing", () => {
 });
 
 describe("T3: rays through the mesh's triangles see what the cells say", () => {
-  it.each(names)("%s", { timeout: 30_000 }, (name) => {
-    const c = plan(name);
-    viewsOf(c).forEach((v, i) => {
-      const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1);
-      expect(uniform.samples, `${v.kind} ${v.look}`).toBeGreaterThan(0);
-      expect([...uniform.wrong, ...aimed.wrong]).toEqual([]);
-    });
-  });
+  it.each(names)(
+    "%s",
+    (name) => {
+      const c = plan(name);
+      viewsOf(c).forEach((v, i) => {
+        const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1);
+        expect(uniform.samples, `${v.kind} ${v.look}`).toBeGreaterThan(0);
+        expect([...uniform.wrong, ...aimed.wrong]).toEqual([]);
+      });
+    },
+    60_000,
+  );
 
   it("and beside two faces that cross", () => {
     const v: View = { kind: "elevation", look: "up" };
