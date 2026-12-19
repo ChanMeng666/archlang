@@ -243,14 +243,23 @@ export function footFault(s: Solid): string | undefined {
   if (s.rings.length !== 1) return "a ring with holes";
   const ring = s.rings[0] as Pt[];
   if (ring.length < 3) return "a ring of fewer than three corners";
-  let [left, right] = [false, false];
+  // Convex: it turns one way at every corner, never back on itself, and once round in all. A star turns one way at
+  // every corner too, but twice round or more: its edges then run left and right along x four times or more, where
+  // a ring that goes round once does so twice.
+  let [left, right, back] = [false, false, false];
+  const along: number[] = [];
   ring.forEach((p, i) => {
     const [q, r] = [ring[(i + 1) % ring.length] as Pt, ring[(i + 2) % ring.length] as Pt];
-    const turn = cross([q[0] - p[0], q[1] - p[1]], [r[0] - q[0], r[1] - q[1]]);
+    const a: Pt = [q[0] - p[0], q[1] - p[1]];
+    const b: Pt = [r[0] - q[0], r[1] - q[1]];
+    const turn = cross(a, b);
     if (turn > 0) left = true;
     if (turn < 0) right = true;
+    if (turn === 0 && a[0] * b[0] + a[1] * b[1] < 0) back = true;
+    if (a[0] !== 0) along.push(Math.sign(a[0]));
   });
-  if (left === right) return "a ring that is not convex";
+  const turnsAlong = along.filter((sign, i) => sign !== along[(i + 1) % along.length]).length;
+  if (left === right || back || turnsAlong !== 2) return "a ring that is not convex";
   if (foot.kind === "plane") return same(foot.from, foot.to) ? "a plane foot whose from is its to" : undefined;
   const { apex } = foot;
   if (same(apex, foot.from) || same(apex, foot.to)) return "a fan foot whose from or to is its apex";

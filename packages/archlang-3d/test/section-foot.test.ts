@@ -709,6 +709,33 @@ describe("a foot's conditions", () => {
       [0, 1000],
     ]);
     expect(footFault({ ...FLIGHT, rings: [notch] })).toBe("a ring that is not convex");
+    // A star turns the same way at every corner, but goes round twice: its edges run right and left along x four
+    // times (59, -154, 190, -154, 59), where a ring that goes round once does so twice.
+    const star = ringOf([
+      [0, 100],
+      [59, -81],
+      [-95, 31],
+      [95, 31],
+      [-59, -81],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [star] })).toBe("a ring that is not convex");
+    // The same five corners taken in order round the ring are convex.
+    const pentagon = ringOf([
+      [0, 100],
+      [95, 31],
+      [59, -81],
+      [-59, -81],
+      [-95, 31],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [pentagon] })).toBeUndefined();
+    // A corner that turns back on itself (a spike along one line) is not convex either.
+    const spike = ringOf([
+      [0, 0],
+      [3000, 0],
+      [1500, 0],
+      [1500, 1000],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [spike] })).toBe("a ring that is not convex");
   });
 
   it("a solid that breaks one is not drawn", () => {
