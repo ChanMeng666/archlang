@@ -46,6 +46,8 @@ const PICTURE_WIDTH = 800;
  */
 const TALLEST = 480;
 const TEXT_WIDTH = 688;
+/** The narrowest that height limit may make a picture, in CSS pixels; a thinner one fails the build. */
+const NARROWEST = 200;
 
 /** The overview's marks: how opaque a coloured fill is, and how wide a coloured line (plan mm). */
 const LEGEND_FILL = 0.18;
@@ -1563,6 +1565,10 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     }
 
     fig.pictures = pictures;
+    for (const p of pictures) {
+      const most = Math.floor(((f.fit ?? TALLEST) * p.width) / p.height);
+      if (!(most >= NARROWEST)) fail(`${id}: ${p.src} would be shown ${most} pixels wide; crop it or raise \`fit\``);
+    }
     if (pictures.length === 0) fail(`${id}: no picture`);
     for (const [i, p] of pictures.entries()) if (!p.alt) fail(`${id}: picture ${i + 1} has no alt text`);
     if (!f.component && !fig.at) fail(`${id}: no place on its page (at)`);

@@ -491,11 +491,12 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
   });
 
   it("shows no picture taller than 480 pixels, even at the docs text column's widest (688 pixels)", () => {
-    for (const f of figures)
+    for (const f of OUT.figures)
       for (const p of f.pictures) {
         const img = f.html.slice(f.html.indexOf(`src="${p.src}"`));
         const cap = /^[^>]*style="max-width:(\d+)px"/.exec(img);
         const shown = Math.min(688, cap ? Number(cap[1]) : 688);
+        expect(shown, p.src).toBeGreaterThanOrEqual(200);
         expect((shown * p.height) / p.width, p.src).toBeLessThanOrEqual(f.fit ?? 480);
       }
     // The circulation walks keep the text's width: their point is the small clear-width numbers.

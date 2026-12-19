@@ -728,7 +728,8 @@
   display: block;
   width: 100%;
   height: auto;
-  margin: 0;
+  /* Centred: a picture kept to a height (`max-width` on the img) is narrower than its box. */
+  margin: 0 auto;
 }
 .vp-doc .page-pictures__cap {
   margin-top: auto;
