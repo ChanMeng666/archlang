@@ -16,13 +16,11 @@
  * the package root, and runs as a process against the source, with no build.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
-import { mkTmp } from "./helpers/tmp.js";
 import {
   REASONS,
   confirmEdit,
@@ -518,48 +516,36 @@ suite("the program", () => {
   });
 
   // A case about the process itself: the command-line entry and the package import resolving.
-  // There is no build in the test jobs, so tsx runs the source, with the package name mapped to
-  // `src/index.ts` by a tsconfig in a scratch directory (the mapping vitest's alias makes here).
+  // Give the child Vitest's package-root alias as a file URL. A scratch tsconfig can
+  // fall through to the self-export in dist/ on Windows, where CI has no build (#1826).
   it("runs as a process against the source, with no build", async () => {
     // The spawn blocks this worker; settle its messages first, and keep the spawn under 60 s.
     await settleWorkerRpc();
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    const tmp = mkTmp("editor-host-edit-");
-    try {
-      const tsconfig = join(tmp, "tsconfig.json");
-      writeFileSync(
-        tsconfig,
-        JSON.stringify({
-          compilerOptions: { allowJs: true, baseUrl: root, paths: { "@chanmeng666/archlang": ["src/index.ts"] } },
-        }),
-      );
-      const r = spawnSync(
-        process.execPath,
-        [
-          "--import",
-          "tsx",
-          "edit.mjs",
-          "--set",
-          "front_w=1000",
-          "--target",
-          "d_front",
-          "--protect",
-          "d_inner",
-          ...SESSION.map((f) => `example/doors/${f}`),
-        ],
-        {
-          cwd: fileURLToPath(dir),
-          encoding: "utf8",
-          env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
-          timeout: 50_000,
-        },
-      );
-      expect(r.error).toBeUndefined();
-      expect(r.stderr).toBe("");
-      expect(r.stdout).toBe(doors("session.txt"));
-      expect(r.status).toBe(1);
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--import",
+        new URL("./helpers/editor-host-source.mjs", import.meta.url).href,
+        "edit.mjs",
+        "--set",
+        "front_w=1000",
+        "--target",
+        "d_front",
+        "--protect",
+        "d_inner",
+        ...SESSION.map((f) => `example/doors/${f}`),
+      ],
+      {
+        cwd: fileURLToPath(dir),
+        encoding: "utf8",
+        timeout: 50_000,
+      },
+    );
+    expect(r.error).toBeUndefined();
+    expect(r.stderr).toBe("");
+    expect(r.stdout).toBe(doors("session.txt"));
+    expect(r.status).toBe(1);
   }, 120_000);
 });
