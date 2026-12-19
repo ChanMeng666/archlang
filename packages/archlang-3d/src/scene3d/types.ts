@@ -1,7 +1,11 @@
 /**
- * Scene3D v0: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan
+ * Scene3D v1: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan
  * (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an
  * integer number of micrometres ({@link Um}); handedness is resolved only by exporters.
+ *
+ * Version 1 (card RM9.77): `Roof.form` is no longer always `"flat"`, which a reader of version 0 would
+ * take for granted, so the version says so. Everything else it adds is optional: a roof's `planes` and
+ * `fields`, a wall's `heightAuthored`.
  *
  * Mirrored by `scene3d.schema.json` and checked by `validateScene3D`; a test holds the three
  * together on the whole corpus.
@@ -83,6 +87,12 @@ export interface Wall {
   /** The same pieces with every opening's cut removed: the wall between each opening's sill and head. */
   body: Polygon[];
   height: Um;
+  /**
+   * `true` when the plan writes this wall's own `height` (card RM9.77, ruling RM-D291); absent on a
+   * wall that takes its storey's. A written height stands through a declared roof; the storey's
+   * follows its underside.
+   */
+  heightAuthored?: true;
   thickness: Um;
   /** Ids of the openings whose cut is hosted by this wall. */
   cuts: string[];
@@ -225,12 +235,38 @@ export interface Fence {
   closed: boolean;
 }
 
+/**
+ * What one edge of a roof plane is: an `eave` (its foot), a `verge` (a gabled or open side), a `wall`
+ * it dies into (`edges … wall`), the `high` level side of a mono-pitch, or a `join` (a ridge or a hip
+ * it shares with another plane).
+ */
+export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join";
+
+/**
+ * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`): any simple ring
+ * (a face of `edges` can be non-convex), the top surface's height at each vertex above its storey's
+ * finished floor, and what each edge (from `ring[i]` to the next vertex) is.
+ */
+export interface RoofPlane {
+  ring: Ring3;
+  z: Um[];
+  edges: RoofEdge[];
+}
+
 export interface Roof {
   id: string;
   source: Source;
-  form: "flat";
+  /**
+   * `flat`: the plan draws an outline and no pitch. `gable`, `mono`, `edges`: the plan declares its
+   * planes (`ridge`, `rise`, `edges`), carried in `planes`. A pitch is never inferred.
+   */
+  form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
   provenance: Provenance;
+  /** The declared planes; present exactly when `form` is not `flat`. */
+  planes?: RoofPlane[];
+  /** Where each stated fact of a pitched roof comes from; present with `planes`. */
+  fields?: { form: Provenance; eaves: Provenance; planes: Provenance };
 }
 
 /**
@@ -289,7 +325,7 @@ export interface Level {
 }
 
 export interface Scene3D {
-  version: 0;
+  version: 1;
   kind: "scene3d";
   meta: Meta;
   levels: Level[];

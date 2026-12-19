@@ -13,7 +13,8 @@
  *   an earlier one is lifted 0.5 mm per step (V-GEO-05, `Floor.lift`); laid in the finish its author
  *   wrote (`room … floor <word>`, `Floor.pattern`, `wordFinish`, card RM8.7), else the one its `uses`
  *   give it (`floorFinish`, ledgered `floor-finish-default`); either way in `extras.finish`;
- * - column: its box, [e, e + storey height];
+ * - column: its box, [e, e + storey height]; under a declared roof plane it stops at (or reaches) the
+ *   plane's underside, as a wall does;
  * - wall: its body pieces [e, e + h]; a wall or column whose whole plan lies under the slab of the
  *   storey above stops at that slab's underside, so the two never overlap or share a face (ledgered
  *   `stops-under-slab-above`). The stop truncates: a wall declared taller than its storey is cut at
@@ -22,6 +23,14 @@
  *   [e + head, e + h] (§4.1 step 2; a cased opening's head at the wall top makes no lintel). The
  *   body's vertical edges are split at every sill and head that meets them, so body, sill and
  *   lintel meet vertex to vertex (no T-junction);
+ * - under declared roof planes (card RM9.77, `roof.ts`): a wall more than half of whose plan lies under
+ *   them and whose height is its storey's follows their underside, a gable end to its peak, an eaves
+ *   wall to its slope, a wall that runs on past the roof back to its own height (ledgered
+ *   `top-follows-roof`), its lintels with it and an opening's head no higher (`head-at-roof`); where a
+ *   slab or any of the storey above stands over it, it is cut by the planes and never raised. A wall
+ *   the plan writes a `height` on keeps it (ruling RM-D291), and a wall mostly outside the roof keeps
+ *   its storey's: where the roof is lower it stands through it (`wall-through-roof`), where it is
+ *   higher the gap stays open (`wall-below-roof`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
  * - door: leaves 40 mm thick, [e + sill, e + head]. Closed by default (Q11): the core's leaves for a
@@ -55,7 +64,12 @@
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
  *   puts it. A stair on the top storey climbs that storey's height; a `dir down` stair on the lowest
  *   storey has nothing to climb from and is not built; both are ledgered;
- * - roof: a 150 mm flat slab on the storey's ring at the top of its tallest wall, hidden (Q7, D3);
+ * - roof: hidden (Q7, D3) until the viewer shows it. Declared planes are built where the plan puts
+ *   them (card RM9.77, `roof.ts`): each a slab whose top is the declared plane, 150 mm thick measured
+ *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
+ *   verges (`roof:<id>:verge`) and none where it dies into a wall. A roof without planes is a 150 mm
+ *   flat slab on its ring at the top of the storey's tallest wall; the top storey gets one on its wall
+ *   footprint when the roofs it declares leave at least half of that footprint open (a canopy does);
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -112,6 +126,7 @@ import {
   voidRailPieces,
 } from "./outdoor.js";
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
+import { type Follow, ROOF_BOARD_MM, ROOF_BUILDUP_MM, roofField, roofParts } from "./roof.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
@@ -427,6 +442,33 @@ function guardOf(id: string, shells: Shell[]): Guard {
   return { id, shells, lo, hi };
 }
 
+/**
+ * The share of a plan region a roof must lie over to be the roof over it (card RM9.77): more than half
+ * of a wall for its top to follow the planes, at least half of the wall footprint for the top storey to
+ * need no default roof. A canopy that laps the wall it leans on is neither.
+ */
+const ROOF_COVERS = 0.5;
+
+/** Whether the declared `roofs` lie over at least {@link ROOF_COVERS} of the storey's wall footprint. */
+function covers(roofs: Level["roofs"], footprint: Level["footprint"]): boolean {
+  const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
+  const under = roofs.reduce(
+    (s, r) => s + footprint.reduce((t, f) => t + overlapArea({ outer: r.ring }, { outer: f }), 0),
+    0,
+  );
+  return roofs.length > 0 && under >= whole * ROOF_COVERS;
+}
+
+/** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
+const CASING_REACH_UM = 110 * MM;
+/** `ring` with every corner moved {@link CASING_REACH_UM} further from `centre`. */
+const grown = (ring: readonly Pt[], centre: Pt): Pt[] =>
+  ring.map((p) => {
+    const [dx, dy] = [p[0] - centre[0], p[1] - centre[1]];
+    const k = 1 + CASING_REACH_UM / (Math.hypot(dx, dy) || 1);
+    return [Math.round(centre[0] + dx * k), Math.round(centre[1] + dy * k)];
+  });
+
 function levelNodes(
   lv: Level,
   ledger: Assumption[],
@@ -594,9 +636,42 @@ function levelNodes(
     });
   };
 
+  // The storey's declared roof planes (card RM9.77): what stands under them ends at their underside.
+  // Absent on a storey that declares none, where every top below is as it always was.
+  const field = roofField(lv.roofs);
+  const overhead = field && above ? slabRegion(above.footprint, above.floors, []) : [];
+  /**
+   * How the top of a wall or a column follows the roof, `undefined` when it keeps its own `height`.
+   * Under a slab, or under anything of the storey above, the roof only lowers it.
+   */
+  const followOf = (polys: readonly Polygon[], height: number, stop: boolean): Follow => {
+    if (stop) return { cap: ceiling, outside: ceiling };
+    const under = overhead.some((r) => polys.some((p) => overlapArea(p, { outer: r.outer }) > FLOOR_OVERLAP_MIN_UM2));
+    return { ...(under ? { cap: height } : {}), outside: height };
+  };
+  const followLedger = (kind: "wall" | "column", id: string, low: number, high: number): void => {
+    ledger.push({
+      kind,
+      id,
+      field: `top_mm(L${lv.level})`,
+      value: { low: low / MM, high: high / MM },
+      provenance: "derived",
+      rule: "top-follows-roof",
+    });
+  };
+
   lv.columns.forEach((c, i) => {
     const box = rect(c.at[0], c.at[1], c.at[0] + c.size.w, c.at[1] + c.size.h);
     const stop = stopped(lv.storeyHeight, [box.outer]);
+    if (field?.over([c.at[0] + c.size.w / 2, c.at[1] + c.size.h / 2])) {
+      // A post belongs to the roof its centre is under, and its whole top lies in that roof's plane.
+      const { cap } = followOf([box], lv.storeyHeight, stop);
+      const s = field.solid(box, 0, e, cap !== undefined ? { cap } : {});
+      if (stop && s.high === ceiling) stopLedger("column", c.id);
+      followLedger("column", c.id, s.low, s.high);
+      node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
+      return;
+    }
     if (stop) stopLedger("column", c.id);
     node("column", c.id, i, [prism(box, e, e + (stop ? ceiling : lv.storeyHeight))]);
   });
@@ -800,6 +875,29 @@ function levelNodes(
   }
 
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));
+  /** The walls that follow the roof (card RM9.77), and the lowest top over each of their openings. */
+  const following = new Map<string, Follow>();
+  const topOver = new Map<string, number>();
+  /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
+  const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number): boolean => {
+    if (!field) return false;
+    if (!w.heightAuthored && field.share(polys) > ROOF_COVERS) return true;
+    const under = field.underside(polys);
+    if (!under) return false;
+    const row = (rule: string, value: Assumption["value"]): void => {
+      ledger.push({
+        kind: "wall",
+        id: w.id,
+        field: `top_mm(L${lv.level})`,
+        value,
+        provenance: w.heightAuthored ? "authored" : "default",
+        rule,
+      });
+    };
+    if (built > under.low) row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
+    if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
+    return false;
+  };
   const wallHeight = new Map(
     lv.walls.map((w) => {
       const cut = w.cuts.flatMap((id) => {
@@ -807,6 +905,29 @@ function levelNodes(
         return o ? [o] : [];
       });
       const stop = stopped(w.height, [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)]);
+      const plan = [...w.body, ...cut.map((o) => ({ outer: o.cut }))];
+      if (field && followsRoof(w, plan, stop ? ceiling : w.height)) {
+        const to = followOf(plan, w.height, stop);
+        following.set(w.id, to);
+        const tops = plan.map((p) => field.solid(p, 0, e, to));
+        const high = Math.max(...tops.map((t) => t.high));
+        if (stop && high === ceiling) stopLedger("wall", w.id);
+        followLedger("wall", w.id, Math.min(...tops.map((t) => t.low)), high);
+        for (const o of cut) {
+          const low = field.solid({ outer: o.cut }, 0, e, to).low;
+          topOver.set(o.id, low);
+          if (o.head > low)
+            ledger.push({
+              kind: o.kind,
+              id: o.id,
+              field: `head_mm(L${lv.level})`,
+              value: low / MM,
+              provenance: "derived",
+              rule: stop && low === ceiling ? "head-at-slab-above" : "head-at-roof",
+            });
+        }
+        return [w.id, high] as const;
+      }
       if (!stop) return [w.id, w.height] as const;
       stopLedger("wall", w.id);
       for (const o of cut.filter((x) => x.head > ceiling)) {
@@ -822,7 +943,8 @@ function levelNodes(
       return [w.id, ceiling] as const;
     }),
   );
-  const hostHeight = wallHeight;
+  /** The built top over an opening (µm over `e`): its host's, or the roof's lowest over its cut. */
+  const hostTop = (o: (typeof lv.openings)[number]): number | undefined => topOver.get(o.id) ?? wallHeight.get(o.host);
   // Every cut corner's sill and head heights (µm above e): where a body's vertical edge is split,
   // so the body meets its sill and lintel vertex to vertex. Keyed by the plan point, not by the
   // host wall, on purpose: another wall with a vertex at a cut corner meets that sill or lintel
@@ -830,9 +952,13 @@ function levelNodes(
   // lintel; keyed by host it would meet the lintel mid-edge, a T-junction between the two nodes).
   const splitAt = new Map<string, number[]>();
   for (const o of lv.openings) {
-    const h = hostHeight.get(o.host);
+    const h = hostTop(o);
     if (h === undefined) continue;
-    const hs = [...(o.sill > 0 ? [Math.min(o.sill, h)] : []), ...(o.head < h ? [o.head] : [])];
+    // Under a roof the lintel starts at the lowest top over the cut when the head is above it.
+    const hs = [
+      ...(o.sill > 0 ? [Math.min(o.sill, h)] : []),
+      ...(o.head < h ? [o.head] : topOver.has(o.id) ? [h] : []),
+    ];
     for (const p of o.cut) {
       const k = `${p[0]},${p[1]}`;
       splitAt.set(k, [...(splitAt.get(k) ?? []), ...hs]);
@@ -841,6 +967,29 @@ function levelNodes(
   const splits = (p: Pt): number[] => (splitAt.get(`${p[0]},${p[1]}`) ?? []).map((h) => e + h);
   lv.walls.forEach((w, i) => {
     const height = wallHeight.get(w.id) ?? w.height;
+    const to = following.get(w.id);
+    if (field && to) {
+      const built = w.body.map((p) => field.solid(p, 0, e, to, splits));
+      const shells = built.flatMap((b) => b.shells);
+      holesLeftOut += w.body.reduce((s, p) => s + degenerateHoles(p), 0);
+      for (const id of w.cuts) {
+        const o = openings.get(id);
+        if (!o) continue;
+        const low = hostTop(o) ?? height;
+        if (o.sill > 0) shells.push(prism({ outer: o.cut }, e, e + Math.min(o.sill, low)));
+        const lintel = field.solid({ outer: o.cut }, Math.min(o.head, low), e, to);
+        shells.push(...lintel.shells);
+        built.push(lintel);
+      }
+      node("wall", w.id, i, shells, {
+        ...(w.category ? { category: w.category } : {}),
+        height_mm: w.height / MM,
+        thickness_mm: w.thickness / MM,
+        top_low_mm: Math.min(...built.map((b) => b.low)) / MM,
+        top_high_mm: Math.max(...built.map((b) => b.high)) / MM,
+      });
+      return;
+    }
     const top = e + height;
     const shells: Array<Shell | null> = w.body.map((p) => prism(p, e, top, splits));
     for (const id of w.cuts) {
@@ -858,11 +1007,14 @@ function levelNodes(
 
   // Demolished walls (B3a): ghosts of the plan as drawn, solid, hosting nothing.
   (lv.demolished ?? []).forEach((w, i) => {
+    const to = field && followsRoof(w, w.body, w.height) ? followOf(w.body, w.height, false) : undefined;
     node(
       "wall",
       w.id,
       lv.walls.length + i,
-      w.body.map((p) => prism(p, e, e + w.height)),
+      field && to
+        ? w.body.flatMap((p) => field.solid(p, 0, e, to).shells)
+        : w.body.map((p) => prism(p, e, e + w.height)),
       {
         ...(w.category ? { category: w.category } : {}),
         height_mm: w.height / MM,
@@ -884,8 +1036,14 @@ function levelNodes(
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
     if (!host || nameless(o)) return [];
-    const head = Math.min(o.head, hostHeight.get(o.host) ?? o.head);
-    return [{ o, t: host.thickness, head, top: hostHeight.get(o.host) ?? host.height }];
+    const head = Math.min(o.head, hostTop(o) ?? o.head);
+    const to = following.get(o.host);
+    // A casing reaches past the cut on every side: under a slope it ends below the lowest top there.
+    const top =
+      field && to
+        ? field.solid({ outer: grown(o.cut, o.centre) }, 0, e, to).low
+        : (wallHeight.get(o.host) ?? host.height);
+    return [{ o, t: host.thickness, head, top }];
   });
   const trims = storeyTrim(
     lv,
@@ -913,7 +1071,7 @@ function levelNodes(
   lv.openings.forEach((o, i) => {
     const [j0, j1] = o.jambs;
     // A leaf or frame never stands above its wall: the head is capped at the host's top.
-    const head = Math.min(o.head, hostHeight.get(o.host) ?? o.head);
+    const head = Math.min(o.head, hostTop(o) ?? o.head);
     const extras = { host: o.host, width_mm: o.width / MM, sill_mm: o.sill / MM, head_mm: o.head / MM };
     // The trim (card RM8.6, `openings.ts`): a doorway's lining and casing, a window's reveal, sill
     // and board, each a part of the opening's node, every size a share of the host's thickness.
@@ -1230,10 +1388,41 @@ function levelNodes(
 
   const roofZ = [e + tallest, e + tallest + ROOF_MM * MM] as const;
   lv.roofs.forEach((r, i) => {
-    node("roof", r.id, i, [prism({ outer: r.ring }, ...roofZ)], { form: r.form });
+    if (!r.planes) {
+      node("roof", r.id, i, [prism({ outer: r.ring }, ...roofZ)], { form: r.form });
+      return;
+    }
+    const { parts, bare } = roofParts(r, e);
+    for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    if (bare > 0)
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: "planes_without_boards",
+        value: bare,
+        provenance: "derived",
+        rule: "roof-plane-too-small-to-board",
+      });
+    // Its planes rise past the floor of a storey that stands over it: that storey is not cut to them
+    // yet (card RM9.77's second part, after RM9.199), and the ledger says so.
+    const rise = Math.max(...r.planes.flatMap((p) => p.z));
+    if (
+      above &&
+      e + rise > above.elevation &&
+      above.footprint.some((f) => overlapArea({ outer: r.ring }, { outer: f }) > FLOOR_OVERLAP_MIN_UM2)
+    )
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: `over(L${above.level})`,
+        value: "not cut to these planes",
+        provenance: "default",
+        rule: "roof-over-storey-above-not-read",
+      });
   });
-  // No roof written on the top storey: a flat one on its wall footprint (plan §4.5 RF1), hidden like any roof.
-  if (isTop && lv.roofs.length === 0 && lv.footprint.length > 0) {
+  // No roof written over the top storey: a flat one on its wall footprint (plan §4.5 RF1), hidden like any
+  // roof. A canopy is no roof over the building (card RM9.77): the declared ones must cover half of it.
+  if (isTop && lv.footprint.length > 0 && !covers(lv.roofs, lv.footprint)) {
     ledger.push({
       kind: "roof",
       id: `L${lv.level}`,
@@ -1244,8 +1433,9 @@ function levelNodes(
     });
     node(
       "roof",
-      "roof",
-      0,
+      // `roof`, unless the plan names one of its own so.
+      lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof",
+      lv.roofs.length,
       lv.footprint.map((ring) => prism({ outer: ring }, ...roofZ)),
       { form: "flat" },
     );
@@ -1593,6 +1783,11 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   // reads (it builds no ground; the viewer's plane is `ground-plane-viewer-only`), so they stay with
   // the scene (DS12).
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
+  const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
+  const last = scene.levels[scene.levels.length - 1];
+  const flat =
+    scene.levels.some((l) => l.roofs.some((r) => !r.planes)) ||
+    (last !== undefined && !covers(last.roofs, last.footprint));
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
     // The default slab, while a storey lays it: a storey that writes its `slab` lays the author's
@@ -1617,7 +1812,36 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
       rule: "window-frame-40x60",
     },
     { kind: "door", field: "leaf_mm", value: LEAF_MM, provenance: "default", rule: "door-leaf-40" },
-    { kind: "roof", field: "thickness_mm", value: ROOF_MM, provenance: "default", rule: "roof-flat-150" },
+    // The flat roof's thickness, unless every roof the mesh builds is a pitched one (card RM9.77).
+    ...(pitched && !flat
+      ? []
+      : [
+          {
+            kind: "roof",
+            field: "thickness_mm",
+            value: ROOF_MM,
+            provenance: "default" as const,
+            rule: "roof-flat-150",
+          },
+        ]),
+    ...(pitched
+      ? [
+          {
+            kind: "roof",
+            field: "pitched_thickness_mm",
+            value: { vertical: ROOF_BUILDUP_MM },
+            provenance: "default" as const,
+            rule: "roof-pitched-buildup-default",
+          },
+          {
+            kind: "roof",
+            field: "edge_board_mm",
+            value: { thickness: ROOF_BOARD_MM, depth: ROOF_BUILDUP_MM },
+            provenance: "default" as const,
+            rule: "roof-edge-board-default",
+          },
+        ]
+      : []),
     // Card RM8.3 builds outdoor surfaces and fences (it replaced the two `m1-omits-outdoor-fences`
     // rows here; their defaults are ledgered per kind and style where they are built). The ground
     // plane the viewer draws round the building is in no node, so it is said here, in every Mesh3D.

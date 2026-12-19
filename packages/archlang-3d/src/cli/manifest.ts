@@ -121,7 +121,7 @@ export const COMMANDS: readonly Command[] = [
     flags: [JSON_FLAG],
     input: "[scene3d]",
     output: "JSON on stdout",
-    examples: [{ cmd: "archlang3d schema scene3d", note: "Scene3D v0's JSON Schema" }],
+    examples: [{ cmd: "archlang3d schema scene3d", note: "Scene3D v1's JSON Schema" }],
   },
   {
     name: "doctor",
@@ -162,7 +162,7 @@ export function buildManifest() {
     globalFlags: [JSON_FLAG],
     commands: COMMANDS,
     d3: {
-      scene3dSchemaVersion: 0,
+      scene3dSchemaVersion: 1,
       formats: ["glb", "scene3d"],
       checks: CHECKS,
       diagnosticCodes: DIAGNOSTIC_CODES,

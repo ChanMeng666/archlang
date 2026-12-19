@@ -21,7 +21,7 @@ const scenes: Array<[string, Scene3D]> = EXAMPLES_LIST.flatMap(([n, s]) => {
   return r.ok ? [[n, JSON.parse(JSON.stringify(r.scene)) as Scene3D] as [string, Scene3D]] : [];
 });
 
-describe("Scene3D v0: the schema and the validator agree", () => {
+describe("Scene3D v1: the schema and the validator agree", () => {
   it("adapts the whole corpus", () => {
     expect(scenes.length).toBe(EXAMPLES_LIST.length);
   });
@@ -55,7 +55,7 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       true,
     ],
     ["a missing required field", set((s) => Reflect.deleteProperty(s.levels[0].walls[0], "height")), true],
-    ["a wrong version", set((s) => Object.assign(s, { version: 1 })), true],
+    ["a wrong version", set((s) => Object.assign(s, { version: 0 })), true],
     ["an empty id", set((s) => Object.assign(s.levels[0].walls[0], { id: "" })), true],
     // `mirror` is recorded only as `true` (cards V5/V6): never a string, never `false`.
     ["a non-boolean mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: "yes" })), true],

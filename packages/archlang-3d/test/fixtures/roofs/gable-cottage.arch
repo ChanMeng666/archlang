@@ -1,0 +1,16 @@
+# RM9.77: a small gable cottage. The ridge runs along x; the top and bottom walls carry the eaves and
+# the left and right walls are the gables. `ch` is a chimney: a closed wall with its own height.
+plan "Gable cottage" {
+  units mm
+  height 2600
+  wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=mid partition thickness 100 { (4500,0) (4500,6000) }
+  wall id=ch partition thickness 120 material brick height 5600 { (6000,3400) (6600,3400) (6600,4000) (6000,4000) close }
+  room id=living at (0,0) size 4500x6000 label "Living" uses living
+  room id=bed at (4500,0) size 3500x6000 label "Bedroom" uses bedroom
+  door id=front on shell at 2000 width 1000
+  door id=inner on mid at 1500 width 800
+  window id=gable_end on shell at 22000 width 1500 sill 900 head 2200
+  window id=south on shell at 16000 width 1500 sill 900 head 2200
+  roof overhang 500 wall shell ridge x pitch 37
+}
