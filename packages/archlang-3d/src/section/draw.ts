@@ -15,7 +15,7 @@ import { type Annotated, layOut, NOT_FOR_CONSTRUCTION, type Words } from "../dra
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
-import { type CollectedMesh, collectMesh } from "../mesh/build.js";
+import { type CollectedMesh, collectMesh, roofsOver } from "../mesh/build.js";
 import { planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
@@ -311,13 +311,16 @@ function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean
   return (p) => planArea([p]) - kept.reduce((sum, k) => sum + overlapArea(p, k), 0) > OPEN_MIN_UM2;
 }
 
-/** The rooms of each storey that neither a roof the plan writes, its own or one further up, nor anything of a storey above covers; none where a roof is assumed. */
+/**
+ * The rooms of each storey that neither a roof the plan writes, its own, one carried onto it from below (the roofs the
+ * mesh reads, `roofsOver`) or one further up, nor anything of a storey above covers; none where a roof is assumed.
+ */
 function unroofed(levels: readonly Level[], rows: readonly Assumption[]): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.some((a) => a.rule === "roof-default-footprint");
   return levels.flatMap((level, i) => {
     if (assumed && i === levels.length - 1) return [];
     const over = [
-      ...level.roofs.map((r) => r.ring),
+      ...roofsOver(level, levels).map((r) => r.ring),
       ...levels
         .slice(i + 1)
         .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]),

@@ -36,7 +36,9 @@
  *   slab or any of the storey above stands over it, it is cut by the planes and never raised. A wall
  *   the plan writes a `height` on keeps it (ruling RM-D291), and a wall mostly outside the roof keeps
  *   its storey's: where the roof is lower it stands through it (`wall-through-roof`), where it is
- *   higher the gap stays open (`wall-below-roof`);
+ *   higher the gap stays open (`wall-below-roof`). A roof of a storey below that the core carries onto
+ *   this one (`Level.carried`) is this storey's too, by the same rule (`roofsOver`): an attic's gables
+ *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
  * - door: leaves 40 mm thick, [e + sill, e + head]. Closed by default (Q11): the core's leaves for a
@@ -75,7 +77,8 @@
  *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
  *   verges (`roof:<id>:verge`) and none where it dies into a wall. A roof without planes is a 150 mm
  *   flat slab on its ring at the top of the storey's tallest wall; the top storey gets one on its wall
- *   footprint when the roofs it declares leave at least half of that footprint open (a canopy does);
+ *   footprint when the roofs over it (its own, and one carried onto it) leave at least half of that
+ *   footprint open (a canopy does);
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -99,7 +102,7 @@ import {
 } from "../materials.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
-import type { Assumption, Level, Polygon, Pt, Scene3D, Stair } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair } from "../scene3d/types.js";
 import {
   cutSector,
   degenerateHoles,
@@ -473,11 +476,26 @@ const ROOF_COVERS = 0.5;
 export const ROOF_VIEW_SHOWN_RULE = "roof-view-shown";
 
 /**
- * Whether the top storey gets a flat roof of its own: it declares none, or it declares planes and all
- * its roofs together lie over less than {@link ROOF_COVERS} of its wall footprint (a canopy). A storey
- * whose roofs are all flat keeps just those.
+ * The roofs a storey stands under: its own, then each pitched roof of a storey below that the core carries
+ * onto it (`Level.carried`, card RM9.77), its planes lowered by the core's `drop` so their heights are over
+ * this storey's floor. Without a carried roof, the storey's own list itself.
  */
-function wantsFlatRoof({ roofs, footprint }: Level): boolean {
+export function roofsOver(lv: Level, levels: readonly Level[]): Roof[] {
+  if (!lv.carried) return lv.roofs;
+  const carried = lv.carried.flatMap((c): Roof[] => {
+    const r = levels.find((l) => l.level === c.level)?.roofs[c.roof];
+    return r?.planes ? [{ ...r, planes: r.planes.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) })) }] : [];
+  });
+  return [...lv.roofs, ...carried];
+}
+
+/**
+ * Whether the top storey gets a flat roof of its own: it stands under no roof, or under planes and all
+ * the roofs over it (`roofsOver`: a roof of a storey below that covers it too) together lie over less
+ * than {@link ROOF_COVERS} of its wall footprint (a canopy). A storey whose roofs are all flat keeps
+ * just those.
+ */
+function wantsFlatRoof({ footprint }: Level, roofs: readonly Roof[]): boolean {
   if (roofs.length === 0) return true;
   if (!roofs.some((r) => r.planes)) return false;
   const rings = roofs.map((r) => r.ring);
@@ -507,6 +525,7 @@ function levelNodes(
   above?: Level,
   guards: Guard[] = [],
   sink?: SolidSink,
+  covering: readonly Roof[] = lv.roofs,
 ): MeshNode[] {
   const e = lv.elevation;
   const out: MeshNode[] = [];
@@ -709,9 +728,10 @@ function levelNodes(
     });
   };
 
-  // The storey's declared roof planes (card RM9.77): what stands under them ends at their underside.
-  // Absent on a storey that declares none, where every top below is as it always was.
-  const field = roofField(lv.roofs);
+  // The declared roof planes over the storey (card RM9.77): its own, then a roof of a storey below that the
+  // core carries onto it (`roofsOver`). What stands under them ends at their underside, by one rule whichever
+  // storey writes the roof. Absent on a storey under none, where every top below is as it always was.
+  const field = roofField(covering);
   /** A solid built under the planes, told to the sink with its lowest and highest top, and its top past the roof's edge. */
   const underRoof = (poly: Polygon, bottom: number, built: FollowedSolid, outside?: number): FollowedSolid => {
     const tops = { low: e + built.low, high: e + built.high };
@@ -1572,11 +1592,13 @@ function levelNodes(
         provenance: "derived",
         rule: "roof-plane-too-small-to-board",
       });
-    // Its planes rise past the floor of a storey that stands over it: that storey is not cut to them
-    // yet (card RM9.77's second part, after RM9.199), and the ledger says so.
+    // Its planes rise past the floor of a storey that stands over it, and the core does not carry it there
+    // (a `roof polygon`, a storey height left to its default, or a core too old to say): that storey is
+    // not cut to them, and the ledger says so.
     const rise = Math.max(...r.planes.flatMap((p) => p.z));
     if (
       above &&
+      !above.carried?.some((c) => c.level === lv.level && c.roof === i) &&
       e + rise > above.elevation &&
       above.footprint.some((f) => overlapArea({ outer: r.ring }, { outer: f }) > FLOOR_OVERLAP_MIN_UM2)
     )
@@ -1590,8 +1612,9 @@ function levelNodes(
       });
   });
   // No roof written over the top storey: a flat one on its wall footprint (plan §4.5 RF1), hidden like any
-  // roof. A canopy is no roof over the building (card RM9.77): declared planes must cover half of it.
-  if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv)) {
+  // roof. A canopy is no roof over the building (card RM9.77): declared planes must cover half of it,
+  // a roof of a storey below that is carried onto this one counting with its own.
+  if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv, covering)) {
     ledger.push({
       kind: "roof",
       id: `L${lv.level}`,
@@ -1973,7 +1996,9 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
-  const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || (last !== undefined && wantsFlatRoof(last));
+  const flat =
+    scene.levels.some((l) => l.roofs.some((r) => !r.planes)) ||
+    (last !== undefined && wantsFlatRoof(last, roofsOver(last, scene.levels)));
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
     // The default slab, while a storey lays it: a storey that writes its `slab` lays the author's
@@ -2062,7 +2087,30 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
   const nodes = scene.levels.flatMap((lv, i) => {
-    sink?.storey(lv);
+    const over = roofsOver(lv, scene.levels);
+    // A roof of a storey below that is this storey's too (card RM9.77): built once, on its own storey, and
+    // read here as the core carries it, how far it is lowered and over which box.
+    for (const c of lv.carried ?? [])
+      ledger.push({
+        kind: "roof",
+        id: scene.levels.find((l) => l.level === c.level)?.roofs[c.roof]?.id ?? `L${c.level}`,
+        field: `over(L${lv.level})`,
+        value: { level: c.level, drop_mm: c.drop / MM, box_mm: c.box.map((v) => v / MM) },
+        provenance: "derived",
+        rule: "roof-over-storey-above",
+      });
+    // Its floor slab is laid on the storey's whole footprint, not cut to that roof: where the roof comes down
+    // below this floor, near the eaves, the slab's edge stands out above it.
+    if (lv.carried)
+      ledger.push({
+        kind: "slab",
+        id: "slab",
+        field: `cut(L${lv.level})`,
+        value: "not cut to the roof carried onto this storey",
+        provenance: "default",
+        rule: "slab-not-cut-under-carried-roof",
+      });
+    sink?.storey(lv, over);
     const made = levelNodes(
       lv,
       ledger,
@@ -2073,8 +2121,9 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       scene.levels[i + 1],
       guards,
       sink,
+      over,
     );
-    sink?.endStorey(lv);
+    sink?.endStorey(lv, over);
     return made;
   });
   nodes.sort(
