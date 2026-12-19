@@ -3,7 +3,7 @@
   "info": {
     "title": "ArchLang hosted HTTP routes",
     "version": "1",
-    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. These rate limits are approximate: the platform counts them per location, not globally, and the Worker lets a request through when its limiter faults. Separately, the Worker's CPU limit (limits.cpu_ms in wrangler.jsonc) can end a request with the platform's own 5xx, which this contract does not describe. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
+    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts, and MAX_ARGUMENT_DEPTH in app.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. These rate limits are approximate: the platform counts them per location, not globally, and the Worker lets a request through when its limiter faults. Separately, the Worker's CPU limit (limits.cpu_ms in wrangler.jsonc) can end a request with the platform's own 5xx, which this contract does not describe. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
   },
   "servers": [
     {
@@ -21,6 +21,10 @@
     "BODY_CAP_BYTES": {
       "value": 262144,
       "description": "The most bytes a request body may carry, read before it is parsed. JSON-escaping a source can grow it (a quote becomes two bytes, a control character six), so this sits well above SOURCE_CAP_BYTES; a body past it is refused with the same diagnostic."
+    },
+    "MAX_ARGUMENT_DEPTH": {
+      "value": 64,
+      "description": "The deepest nesting a tool argument may have; a real `plan_json` or intent is a handful of levels."
     },
     "MAX_BATCH_MESSAGES": {
       "value": 8,
@@ -121,6 +125,7 @@
         },
         "x-archlang-limits": [
           "BODY_CAP_BYTES",
+          "MAX_ARGUMENT_DEPTH",
           "MAX_BATCH_MESSAGES",
           "SOURCE_CAP_BYTES"
         ],

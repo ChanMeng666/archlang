@@ -171,6 +171,12 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
       derived({ limits: { ...base.limits, BODY_CAP_BYTES: (base.limits.BODY_CAP_BYTES as number) + 1 } }),
     ).not.toBe(now);
     expect(derived({ limits: { ...base.limits, MAX_BATCH_MESSAGES: 9 } })).not.toBe(now);
+    // The nesting depth a tool argument may have, declared in app.ts itself: its value moves the contract.
+    const deeper = JSON.parse(
+      derived(edit("export const MAX_ARGUMENT_DEPTH = 64;", "export const MAX_ARGUMENT_DEPTH = 65;")),
+    );
+    expect(deeper["x-archlang-limits"].MAX_ARGUMENT_DEPTH.value).toBe(65);
+    expect(deeper.paths["/mcp"].post["x-archlang-limits"]).toContain("MAX_ARGUMENT_DEPTH");
     // A binding whose number the code's own refusal does not state stops the generator.
     expect(() =>
       derived({
@@ -546,6 +552,37 @@ function cases(c: Doc): Case[] {
             readRefusal(first!);
             expect(second!.error.code).toBe(errorCode);
           },
+        });
+        // A tool argument nested one level past the stated depth is refused as over the cap, though
+        // small; one at the depth is not.
+        expect(op["x-archlang-limits"]).toContain("MAX_ARGUMENT_DEPTH");
+        const depth = limits.MAX_ARGUMENT_DEPTH.value as number;
+        const deepCall = (levels: number) => {
+          let deep: Doc = {};
+          for (let i = 1; i < levels; i++) deep = { a: deep };
+          return {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "lint", arguments: { source: TINY, deep } },
+          };
+        };
+        out.push({
+          key: k(200),
+          req: send(JSON.stringify(deepCall(depth + 1))),
+          check: async (res) => {
+            await fitsStated(op, res.clone());
+            const reply = (await res.json()) as Doc;
+            readRefusal(reply);
+            expect(JSON.parse(reply.result.content[0].text).diagnostics[0].message).toContain(
+              `more than ${depth} levels`,
+            );
+          },
+        });
+        out.push({
+          key: k(200),
+          req: send(JSON.stringify(deepCall(depth))),
+          check: async (res) => expect(await res.text()).not.toContain("E_INPUT_TOO_LARGE"),
         });
         // The transport's normal answer (a ping) fits the stated 200: its open, passthrough alternative.
         out.push({

@@ -14,8 +14,10 @@
  * is stated with the condition that sends it. The methods are what each handler's 405 sets in
  * `allow` (or what an inline branch tests), the request parameters what `checkRequest` reads and
  * checks (a text body held to the cap of the field it fills; a query parameter read only in the
- * `else` of the JSON content-type test is described as ignored for a JSON body), the caps the `src/limits.ts` constants the route's code reads (described by their own
- * doc comments), the rate limits the Workers bindings the route charges, with the numbers
+ * `else` of the JSON content-type test is described as ignored for a JSON body), the caps the
+ * `src/limits.ts` constants the route's code reads and the numbers of `app.ts`'s own that a guard
+ * returning a refusal tests the request against (`MAX_ARGUMENT_DEPTH`), each described by its own
+ * doc comment, the rate limits the Workers bindings the route charges, with the numbers
  * `wrangler.jsonc` declares for them, and the codes, messages and diagnostic keys are what the
  * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, what the
  * transport sends is read from the SDK module the Worker imports: the passthrough statuses stated
@@ -1556,12 +1558,35 @@ function readNeeds(
   const reqHeaders = new Set<string>();
   let requestFn: ts.FunctionLikeDeclaration | undefined;
   const addressOf = src.fns.get("addressOf");
+  // The constants this file declares, by name: a guard may hold the request to one (`MAX_ARGUMENT_DEPTH`).
+  const fileConsts = new Map<string, ts.VariableStatement>();
+  for (const st of src.sf.statements)
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) fileConsts.set(d.name.text, st);
+  const ownCaps = new Map<string, { value: number; description?: string }>();
   for (const f of fns) {
     if (f === addressOf) continue; // the rate key, stated with the rate below
     walk(
       f,
       (n) => {
         if (ts.isIdentifier(n) && src.imports.get(n.text) === "./limits.js") limitNames.add(n.text);
+        // A number of this file's own that a guard returning a refusal tests the request against
+        // (`if (tooDeep(value, MAX_ARGUMENT_DEPTH)) return …`): a cap like the limits constants.
+        if (ts.isIfStatement(n)) {
+          let refuses = false;
+          walk(n.thenStatement, (m) => {
+            if (ts.isReturnStatement(m)) refuses = true;
+          });
+          if (refuses)
+            walk(n.expression, (m) => {
+              const st = ts.isIdentifier(m) ? fileConsts.get(m.text) : undefined;
+              const v = st && r.value(m as ts.Identifier);
+              if (st && typeof v === "number") {
+                const description = src.doc(st);
+                ownCaps.set((m as ts.Identifier).text, { value: v, ...(description ? { description } : {}) });
+              }
+            });
+        }
         if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "env") {
           const b = bindings.get(n.name.text);
           if (b && !rate.some((x) => x.binding === n.name.text))
@@ -1653,8 +1678,8 @@ function readNeeds(
     );
   if (keyHeader) for (const x of rate) x.key = `the caller's address (${keyHeader})`;
   // The caps: the limits constants the route reads, less the numbers its rate binding states.
-  const limits = [...limitNames].filter((n) => !rateArgs.has(n)).sort();
-  return { limits, rate, maxItems, pattern, maxLength, reqHeaders, requestFn };
+  const limits = [...limitNames, ...ownCaps.keys()].filter((n) => !rateArgs.has(n)).sort();
+  return { limits, ownCaps, rate, maxItems, pattern, maxLength, reqHeaders, requestFn };
 }
 
 // ---------------------------------------------------------------------------
@@ -2030,6 +2055,8 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
   const table = headerTable(src);
   const listed = new Set<string>();
   const limitsUsed = new Set<string>();
+  /** The caps `app.ts` declares itself, read by a guard (not in `src/limits.ts`). */
+  const ownLimits = new Map<string, { value: number; description?: string }>();
   const rates: Record<string, Json> = {};
 
   const paths: Record<string, Json> = {};
@@ -2210,6 +2237,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
         if (params.length > 0) op.parameters = params;
         if (needs.limits.length > 0) op["x-archlang-limits"] = needs.limits;
         for (const n of needs.limits) limitsUsed.add(n);
+        for (const [n, cap] of needs.ownCaps) ownLimits.set(n, cap);
         if (needs.rate.length > 0) {
           op["x-archlang-rate-limit"] = needs.rate.map((x) => x.binding as string).join(", ");
           for (const x of needs.rate)
@@ -2307,7 +2335,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
       version: "1",
       description:
         `The routes the hosted ArchLang server answers at ${origin}, for a client that sends HTTP without an MCP client. ` +
-        "Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts; its rate bindings in wrangler.jsonc), " +
+        `Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts${ownLimits.size > 0 ? `, and ${[...ownLimits.keys()].sort().join(", ")} in app.ts` : ""}; its rate bindings in wrangler.jsonc), ` +
         "it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. " +
         `${hedge} ` +
         "A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe.",
@@ -2316,6 +2344,8 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
     "x-archlang-unknown-path": brief(unknown),
     "x-archlang-limits": Object.fromEntries(
       [...limitsUsed].sort().map((n) => {
+        const own = ownLimits.get(n);
+        if (own) return [n, own];
         const v = r.limits[n];
         if (typeof v !== "number") throw new Error(`gen-http-contract: ${n} is not a number in src/limits.ts`);
         return [n, { value: v, ...(docs.has(n) ? { description: docs.get(n)! } : {}) }];
