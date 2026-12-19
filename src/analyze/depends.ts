@@ -205,7 +205,9 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
 /** The names an expression reads (minus those its own function literals bind), and the rooms
  *  of the datums it reads. */
 function walkExprs(exprs: readonly Expr[], names: Set<string>, ids: Set<string>, axes?: Set<string>): void {
-  const go = (e: Expr, bound: ReadonlySet<string>): void => {
+  /** The names a function literal around the node binds, each with how many literals bind it. */
+  const bound = new Map<string, number>();
+  const go = (e: Expr): void => {
     if (e.t === "ref") {
       const axis = axisRead(e.name);
       const d = e.name.includes(".") ? splitDatum(e.name) : undefined;
@@ -213,10 +215,18 @@ function walkExprs(exprs: readonly Expr[], names: Set<string>, ids: Set<string>,
       else if (d) ids.add(d.room);
       else if (!bound.has(e.name)) names.add(e.name);
     } else if (e.t === "call" && !BUILTINS.has(e.callee) && !bound.has(e.callee)) names.add(e.callee);
-    const inner = e.t === "fnlit" ? new Set([...bound, ...e.params]) : bound;
-    for (const c of exprChildren(e)) go(c, inner);
+    // A function literal's parameters are bound inside it: counted in and out, never copied, so
+    // nested literals cost their own parameters only (RM9.287).
+    const params = e.t === "fnlit" ? e.params : [];
+    for (const p of params) bound.set(p, (bound.get(p) ?? 0) + 1);
+    for (const c of exprChildren(e)) go(c);
+    for (const p of params) {
+      const n = bound.get(p)! - 1;
+      if (n === 0) bound.delete(p);
+      else bound.set(p, n);
+    }
   };
-  for (const e of exprs) go(e, new Set());
+  for (const e of exprs) go(e);
 }
 
 /** The bound names expressions read (a `let`, a parameter, a user function), minus built-ins
@@ -360,8 +370,10 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
       const stmt = index.statement(e.span, e._file);
       const r = stmt && index.reads(stmt);
       // A plugin's element that nothing proves the reads of (AF27): listed, never a row.
+      // A spanless element a plugin resolved or yielded is the plugin's, even under a built-in
+      // kind's name: nothing the core reads proves what it depends on (RM9.287).
       const reason = !stmt
-        ? index.readable(e.kind)
+        ? index.readable(e.kind) && e._plugin !== true
           ? undefined
           : "no-statement"
         : r === undefined

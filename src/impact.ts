@@ -412,6 +412,7 @@ const CORE_STAMPS: ReadonlySet<string> = new Set([
   "_idAuthored",
   "_unplaced",
   "_errorValue",
+  "_plugin",
 ]);
 const isSpan = (v: unknown): boolean =>
   v !== null &&
