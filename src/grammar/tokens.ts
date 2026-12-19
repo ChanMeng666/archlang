@@ -158,7 +158,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "levels",
   "fixed",
   // `wall … status existing|demolish|new` and `walls from rooms … status <s>` (preview-and-remodel
-  // B3a): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
+  // B3a), and the last clause of `roof` and `roof_window` (RM9.306): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
   "status",
   // `sheet text { … }`: read only when `text {` follows it, so never a `STATEMENT_STARTS` word and
   // not a `control` one: `room id=sheet` keeps parsing. `text` is already here.
@@ -707,7 +707,7 @@ export const RULES = {
  *
  * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
  * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
- * `status` (a wall clause). So
+ * `status` (a wall or roof clause). So
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
