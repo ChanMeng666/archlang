@@ -196,7 +196,8 @@ list is never a pass.
   limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
   (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
   element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
-  `unsupported-host-geometry`, `wide-wc-pan`); `cause` names it, with its `family`. Those last
+  `unsupported-host-geometry`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`,
+  `curved-opening-host`); `cause` names it, with its `family`. Those last
   are filed once per storey, so a window that moves onto a curved wall beside another leaves the
   coverage as it was, and the tall unit it no longer stands over would read as fixed. The
   package exports its skip reasons as a type only, so the host cannot read the list: a reason
