@@ -4,7 +4,7 @@
  * monolithic `src/cli.ts` (mechanical; behavior unchanged).
  */
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, basename } from "node:path";
 import { cpus } from "node:os";
 import {
@@ -20,7 +20,15 @@ import {
   strictDiagnostics,
 } from "../index.js";
 import type { Diagnostic, PlanJsonDropped } from "../index.js";
-import { keepSourceReplacement } from "../markdown.js";
+import {
+  applyEdits,
+  inPlaceEdit,
+  inPlaceImageTarget,
+  isInPlaceImageTarget,
+  keepSourceReplacement,
+} from "../markdown.js";
+import type { InPlaceEdit } from "../markdown.js";
+import { readGuarded, sha256Hex } from "./source-hash.js";
 import {
   type Args,
   type CliIo,
@@ -52,6 +60,7 @@ import {
   usageError,
   usageErrorFor,
   formatOfOutput,
+  writeBack,
 } from "./io.js";
 import {
   type PageSelect,
@@ -895,6 +904,9 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const th = resolveTheme(io, args, format, "md");
   if ("code" in th) return th.code;
   if (args.json && args.o === "-") return stdoutJsonConflict(io, "md");
+  if (args.inPlace) return mdInPlace(args, io, input, format);
+  if (args.expectedHash !== undefined || Object.hasOwn(args, "expectedHash"))
+    return usageErrorFor(io, "md", "--expected-hash guards the file --in-place rewrites; add --in-place");
 
   let md: string;
   try {
@@ -989,4 +1001,143 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
     );
   }
   return aggregateExit(images);
+}
+
+/**
+ * `md --in-place` (card EMB.15): update the Markdown file itself, so a README keeps its ` ```arch `
+ * blocks and shows each plan above its block. Every block is folded under its image the way
+ * `--keep-source` folds it; a block already folded (by an earlier run or by hand) keeps its fold
+ * and only its image line is written again (`inPlaceEdit`, `src/markdown.ts`). Images are
+ * `<name>-<n>.<ext>` next to the file, named by the block's position and never by its content.
+ *
+ * A second run with no source change writes nothing: an image is written only when its bytes
+ * differ from the file already there, and the Markdown only when its text changed. A file whose
+ * every line ends in CRLF is edited as LF text and written back with CRLF, so the lines a run adds
+ * match the file's own. A block that fails to render stays as it is (with `--error-svg` its image
+ * is the error card). The write goes through the in-place guard (`src/cli/source-hash.ts`):
+ * every block is rendered first, then `--expected-hash` is checked again just before the first
+ * image is written (a file stale by then is refused with nothing written) and once more before
+ * the Markdown (a file changed in between keeps its Markdown; images already written stay). An
+ * image that cannot be written drops its block's edit and ends the run with exit 1, so the
+ * Markdown never links a missing or stale image. A file that is not valid UTF-8 is refused (writing it back as text would replace its
+ * undecodable bytes). Image link targets are percent-encoded where CommonMark needs it, so
+ * `plan(1).md` still links its images (`inPlaceImageTarget`).
+ */
+async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "png"): Promise<number> {
+  if (input === "-") return usageErrorFor(io, "md", "--in-place rewrites a file by path, and stdin (`-`) is not one");
+  if (args.o !== undefined) return usageErrorFor(io, "md", "--in-place writes the input file itself; drop -o");
+  const read = readGuarded(io, args, "md", input);
+  if ("code" in read) return read.code;
+
+  // The file is written back as text, so a file that is not valid UTF-8 would have every
+  // undecodable byte replaced: refuse it before anything is written.
+  if (sha256Hex(read.source) !== read.hash)
+    return ioError(
+      io,
+      `${input} is not valid UTF-8; md --in-place rewrites only UTF-8 files, and nothing was written`,
+      args.json,
+    );
+  const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
+  const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
+  const mdAbs = resolvePath(input);
+  const dir = dirname(mdAbs);
+  const base = basename(mdAbs).replace(/\.[^.]+$/, "");
+  const baseDir = baseDirOf(io, input);
+  const isOwnImage = (target: string): boolean => isInPlaceImageTarget(base, target);
+
+  const blocks = extractArchBlocks(md);
+  const edits: InPlaceEdit[] = [];
+  const images: PerFile[] = [];
+  const pending: Array<{ abs: string; bytes: Buffer; index: number; edit: InPlaceEdit }> = [];
+
+  // Render every block first; nothing is written until the file is checked unchanged.
+  for (const b of blocks) {
+    const imgAbs = resolvePath(dir, `${base}-${b.index + 1}.${format}`);
+    const r = await renderArtifact(b.source, format, args, baseDir, "first", undefined, io);
+    if (r.error || r.bytes === undefined) {
+      images.push({
+        input: `block ${b.index + 1}`,
+        ok: false,
+        format,
+        error: r.error,
+        errorCode: r.errorCode,
+        diagnostics: r.diagnostics,
+        source: b.source,
+      });
+      continue; // the block, and any image it already has, stay as they are
+    }
+    const bytes = typeof r.bytes === "string" ? Buffer.from(r.bytes, "utf8") : Buffer.from(r.bytes);
+    let same = false;
+    try {
+      same = readFileSync(imgAbs).equals(bytes);
+    } catch {
+      same = false; // no image yet
+    }
+    const edit = inPlaceEdit(md, b, inPlaceImageTarget(base, b.index + 1, format), blockAlt(b.index), isOwnImage);
+    edits.push(edit);
+    if (!same) pending.push({ abs: imgAbs, bytes, index: images.length, edit });
+    images.push({
+      input: `block ${b.index + 1}`,
+      ok: !hasErrors(r.diagnostics),
+      format,
+      output: imgAbs,
+      bytes: bytes.length,
+      diagnostics: r.diagnostics,
+      source: b.source,
+    });
+  }
+
+  // With `--expected-hash`, the file must still be the revision it names before the first image
+  // is written (and `writeBack` checks again before the Markdown).
+  if (pending.length > 0 || applyEdits(md, edits) !== md) {
+    const stop = read.recheck();
+    if (stop !== undefined) return stop;
+  }
+  const updated: string[] = [];
+  const failed = new Set<InPlaceEdit>();
+  for (const p of pending) {
+    try {
+      writeOutput(p.abs, p.bytes);
+      updated.push(p.abs);
+    } catch (e) {
+      // The image was not written: its block's edit is dropped too, so the Markdown never links
+      // an image that is missing or stale, and the run ends as an IO error.
+      failed.add(p.edit);
+      const row = images[p.index]!;
+      images[p.index] = { ...row, ok: false, output: undefined, bytes: undefined, error: (e as Error).message };
+    }
+  }
+  const rewritten = applyEdits(
+    md,
+    edits.filter((e) => !failed.has(e)),
+  );
+  const changed = rewritten !== md;
+  let writtenHash: string | undefined;
+  if (changed) {
+    const out = crlf ? rewritten.replace(/\n/g, "\r\n") : rewritten;
+    const w = writeBack({ io, args, read, target: input, bytes: out });
+    if ("code" in w) return w.code;
+    writtenHash = sha256Hex(out);
+  }
+
+  if (args.json) {
+    emitJson(io, {
+      ok: images.every((i) => i.ok),
+      output: mdAbs,
+      blocks: blocks.length,
+      changed,
+      updated_images: updated,
+      source_hash: read.hash,
+      ...(writtenHash === undefined ? {} : { written_hash: writtenHash }),
+      images: images.map(perFileJson),
+    });
+  } else if (!args.quiet) {
+    const rendered = images.filter((i) => i.ok).length;
+    const what =
+      changed || updated.length > 0 ? `${updated.length} image${updated.length === 1 ? "" : "s"} updated` : "unchanged";
+    io.stdout.write(
+      `✓ ${input} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered, ${what})\n`,
+    );
+  }
+  return failed.size > 0 ? EXIT.INTERNAL : aggregateExit(images);
 }
