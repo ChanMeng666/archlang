@@ -242,7 +242,8 @@ export interface AssertionResult {
   siteWithoutStreet?: true;
   /** On a failing `adjacent` assertion only: what the rooms of the two concepts share, read off
    *  the rooms' real geometry (AF30), so its correction prompt never asks for a door where no
-   *  wall is shared. Absent on every other result. */
+   *  wall is shared. Absent on every other result. NON-ENUMERABLE: `JSON.stringify` and a spread
+   *  leave it out, so a serialized result is byte for byte what it was; read it off the object. */
   contact?: AdjacencyContact;
 }
 
@@ -714,6 +715,15 @@ function trialPlanOf(source: string, opts: DescribeOptions): TrialPlan {
     planClose: single && closes.length > 0 ? closes[closes.length - 1]!.start : -1,
     levelClose,
   };
+}
+
+/** `a` with {@link AssertionResult.contact} set NON-ENUMERABLE: read by {@link feedbackForResult}
+ *  and any caller holding the result, never serialized, so every result's JSON is byte for byte
+ *  what it was (the #365 law, `test/intent-all-storeys.test.ts`). */
+function withContact(a: AssertionResult, contact: AdjacencyContact): AssertionResult {
+  const out = { ...a };
+  Object.defineProperty(out, "contact", { value: contact, enumerable: false });
+  return out;
 }
 
 /**
@@ -1607,7 +1617,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   }).map((a) =>
     a.pass || a.predicate.kind !== "adjacent"
       ? a
-      : { ...a, contact: adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor) },
+      : withContact(a, adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor)),
   );
   const subscores = projectSubscores(assertions);
 

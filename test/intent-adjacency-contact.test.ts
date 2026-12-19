@@ -160,6 +160,13 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", touch: "unmeasured", via: [] });
   });
 
+  it("the reading is not serialized: a result's JSON is what it was", () => {
+    const { r, a } = check(THROUGH_HALL);
+    expect(a.contact).toBeDefined();
+    expect(JSON.stringify(r)).not.toContain("contact");
+    expect(Object.keys(a)).not.toContain("contact");
+  });
+
   it("stays advisory: the edge never gates", () => {
     for (const src of [THROUGH_HALL, CORNER, SHARED]) {
       const { r } = check(src);
