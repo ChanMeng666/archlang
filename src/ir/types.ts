@@ -819,7 +819,7 @@ export interface RRoof extends RBase {
   /**
    * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
-   * downstream readers (clear height, the 3D preview); nothing draws them.
+   * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
    */
   surfaces?: RRoofSurface[];
   /**
@@ -924,6 +924,28 @@ export interface RFence extends RBase {
 }
 
 /**
+ * A resolved `roof_window` (RM9.146): a window in a declared exterior face of `roof`. A refused one
+ * has an empty {@link RRoofWindow.footprint} and `roof` "": it draws, bounds and reports nothing.
+ */
+export interface RRoofWindow extends RBase {
+  kind: "roof_window";
+  /** The centre in plan, mm, as written. */
+  at: Point;
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** The host roof's id. */
+  roof: string;
+  /** The plan footprint, `width × length · cos(pitch)`: clockwise on the page, its least-y, then
+   *  least-x, corner first. */
+  footprint: Point[];
+  /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
+  sill: number;
+  head: number;
+}
+
+/**
  * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
  * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
  * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
@@ -957,7 +979,8 @@ export type ResolvedElement =
   | RFence
   | RWallsFromRooms
   | RSection
-  | RRoute;
+  | RRoute
+  | RRoofWindow;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {

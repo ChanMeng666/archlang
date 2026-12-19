@@ -100,7 +100,7 @@ const BASELINE: [string, string][] = [
   ["4d80a5c0024005a8da623d3e28cc9163b352e65d34e82ebb6f28102041598b9d", "inline:slope-as-names"],
   ["627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c", "inline:slope-reassigned-after-roof"],
   ["8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34", "inline:slope-called-after-roof"],
-  ["70eaaca9e25aee07ef6b201aa89f2bdc043fa5135679b0068ca9507521ea7505", "inline:slope-after-flat"],
+  ["719e619cb7600829cb6f96f0ed7f4c85b04fc49e23d1dd3efcf301b6d188839e", "inline:slope-after-flat"], // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9
   ["3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a", "inline:malformed-after-ceiling"],
   ["d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0", "inline:placed-gable-turned"],
   ["ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac", "inline:collar-edge-snap"],
@@ -109,7 +109,8 @@ const BASELINE: [string, string][] = [
 /** The moved rows (see the header): each digest now, `d836db32e`'s, and the swap-back that recovers it. */
 const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }> = {
   "inline:malformed-after-ceiling": {
-    now: "44ee875f49e784f24b52043f63ca773c4c15bf60c2c70b54da2903580ec2b325",
+    // RM9.146 (was 44ee875f): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 44ee875f.
+    now: "cbd5f0d8dbfbaed8aebe34c65d8c40586140ec77aa608a79a3618c7fde1509fa",
     was: "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a",
     back: () => WITHOUT_SLOPE,
   },
@@ -132,11 +133,11 @@ function writesSlope(src: string): boolean {
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
 
-/** {@link API} with `slope` taken out of every diagnostic's `expected` list. */
+/** {@link API} with `slope` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146), a later word. */
 const WITHOUT_SLOPE: LiningApi = (() => {
   const strip = <T>(v: T): T =>
     JSON.parse(JSON.stringify(v), (k, x) =>
-      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "slope") : x,
+      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "slope" && w !== "roof_window") : x,
     ) as T;
   return {
     compile: (src, opts) => {

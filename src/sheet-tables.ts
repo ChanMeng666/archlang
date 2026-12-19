@@ -69,6 +69,7 @@ import { floorWash } from "./elements/room.js";
 import { doorSwatch } from "./elements/door-panels.js";
 import { windowSwatch } from "./elements/window.js";
 import { weightWidth } from "./scene.js";
+import { dashedPattern } from "./elements/glyph-lib.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
@@ -468,7 +469,7 @@ export interface LegendEntry {
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol;
    *  `route` draws a shown route kind's line, as the plan draws it (RM9.79);
    *  `boards` draws a `floor boards` field's seams, as the plan lays them. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards";
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards" | "roof_window";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
@@ -545,6 +546,9 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    key (`route_ped`, `route_veh`, `route_fire`, `route_service`). A plan that shows none has no
  *    such row.
  *
+ * 6. **Roof windows** — one `roof_window` row after the routes when the storey draws one (RM9.146),
+ *    its swatch the dashed footprint the plan draws. A plan that writes none has no such row.
+ *
  * `text` words each row. An opening row with an authored kind is that word alone: German compounds,
  * so a word + ` window` would be wrong, and the row's swatch already shows which it is.
  *
@@ -600,6 +604,8 @@ export function legendEntries(
     const key = ROUTE_STYLES[k].legendKey;
     if (routes.has(k)) out.push({ kind: "route", key, name: text.word(key), routeKind: k });
   }
+  if (openings.some((o) => o.kind === "roof_window" && (o as { footprint?: unknown[] }).footprint?.length))
+    out.push({ kind: "roof_window", key: "roof_window", name: text.word("roof_window") });
   return out;
 }
 
@@ -801,7 +807,10 @@ const wordsColumn = (chars: number): number => FONT + chars * textWidth("x", FON
 function legendNameColumn(entries: readonly LegendEntry[]): number {
   // A board row's name is built from its numbers (bounded by the modelling range), so it widens too.
   const longest = entries.reduce(
-    (n, e) => (e.kind === "opening" || e.kind === "route" || e.kind === "boards" ? Math.max(n, e.name.length) : n),
+    (n, e) =>
+      e.kind === "opening" || e.kind === "route" || e.kind === "boards" || e.kind === "roof_window"
+        ? Math.max(n, e.name.length)
+        : n,
     0,
   );
   return Math.max(LEGEND_NAME, wordsColumn(longest));
@@ -1793,6 +1802,31 @@ function legendNodes(
       const y = box.y + box.h / 2;
       const arrow = swatchArrow(sizes, box.w, box.h);
       out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
+    } else if (e.kind === "roof_window") {
+      // The footprint the plan draws (`roof-window.ts`): a thin dashed rectangle in the roof's ink,
+      // set in from the swatch's edges.
+      const ix = box.w / 4;
+      const iy = box.h / 6;
+      out.push({
+        layer: "annotations",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: box.x + ix, y: box.y + iy },
+            { x: box.x + box.w - ix, y: box.y + iy },
+            { x: box.x + box.w - ix, y: box.y + box.h - iy },
+            { x: box.x + ix, y: box.y + box.h - iy },
+          ],
+        },
+        lineType: "dashed",
+        lineWeight: "thin",
+        paint: {
+          fill: "none",
+          stroke: theme.annotationMuted,
+          width: weightWidth("thin", sizes),
+          dash: dashedPattern(sizes),
+        },
+      });
     } else if (e.kind === "demolished") {
       // A wall drawn as the plan draws a demolished one: its outline in the wall pen, dashed,
       // with no poché (`toScene`'s second `lowerWallSet` call).

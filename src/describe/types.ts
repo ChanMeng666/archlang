@@ -130,6 +130,12 @@ export interface DoorSummary {
    */
   kind?: DoorKind;
   /**
+   * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
+   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * drafting handedness and stays out, as above; `width` is still the one doorway.
+   */
+  slide?: "both";
+  /**
    * Top of the doorway above this storey's floor, in mm (the vertical datum).
    *
    * Present **only when the plan authored a height clause somewhere** — see
@@ -505,6 +511,25 @@ export interface RouteSummary {
 }
 
 /**
+ * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
+ */
+export interface RoofWindowSummary {
+  id: string;
+  /** The host roof's id. */
+  roof: string;
+  /** The centre in plan, mm, as written. */
+  at: { x: number; y: number };
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** mm above the storey's finished floor; present when the plan authors heights. */
+  sill?: number;
+  head?: number;
+}
+
+/**
  * One `section` mark (RM6.1): the cut line as written and the way it looks. Plan-wide, as the mark
  * is: present on the top-level summary only, whichever storey `describeLevel` narrows to.
  */
@@ -818,6 +843,8 @@ export interface SceneSummary {
   fences?: FenceSummary[];
   /** The storey's routes (RM9.79), shown or not. Absent when the storey writes none. */
   routes?: RouteSummary[];
+  /** The storey's roof windows (RM9.146). Absent when the storey draws none. */
+  roof_windows?: RoofWindowSummary[];
   /**
    * The walls `walls from rooms` derived (ADR 0028 §6): one row per derived wall, with its
    * internal name (`exterior`, `exterior#2`, `A|B`, `A|B#2`; never an id an author can type) and

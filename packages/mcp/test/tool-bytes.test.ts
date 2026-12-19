@@ -15,10 +15,10 @@
 import { describe, expect, it } from "vitest";
 import { measureToolBytes, renderReport } from "../scripts/tool-bytes.js";
 
-/** Measured on the AF44 tree; +180 each for `compile`'s `overlays` argument (RM9.203, owner-approved 2026-12-18). Lower a number when a PR shrinks it; raising one is the owner's. */
+/** Measured on the AF44 tree; +180 each for `compile`'s `overlays` argument (RM9.203, owner-approved 2026-12-18); +13 each for the topic word `roof_window` (RM9.146, RM-D324). Lower a number when a PR shrinks it; raising one is the owner's. */
 const BASELINE = {
-  stdio: { tools: 17, toolsTotal: 35034, instructions: 898 },
-  hosted: { tools: 18, toolsTotal: 35087, instructions: 898 },
+  stdio: { tools: 17, toolsTotal: 35047, instructions: 898 },
+  hosted: { tools: 18, toolsTotal: 35100, instructions: 898 },
 } as const;
 
 /** How far a total may sit under its number before the number must follow it down. */

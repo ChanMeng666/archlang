@@ -544,6 +544,7 @@ function statementAuthorsHeights(s: Statement): boolean {
     case "walls":
     case "section":
     case "route":
+    case "roof_window":
       return false;
     default:
       nonElementKind(s.kind);

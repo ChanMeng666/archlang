@@ -2023,7 +2023,7 @@ strip down at (4000,0) gap 0 width 3000 {
 ### Door
 
 ```
-door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right] [open <0..1>]
+door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right|both] [open <0..1>]
 door [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge …] [swing …] [slide …] [open …]
 ```
 
@@ -2152,6 +2152,30 @@ correctly with no flip). Default `left`. **`open <0..1>`** is how far the panel 
 nothing else: no measurement, no lint rule and no `describe --json` field reads it,
 so a door cannot be made to satisfy a check by being drawn ajar. Outside `[0,1]` it
 is [`E_DOOR_OPEN_RANGE`](error-codes.md#e_door_open_range) with a clamping fix.
+
+**`slide both`** parts a `barn` or `pocket` door into **two leaves of `width/2`**, one parking
+past each jamb, as a pair of sliding doors that open from the middle. Each leaf is the kind's
+one-leaf drawing for a door of `width/2`: a `barn` pair hangs on its `swing` face from a dashed
+track running from the centre to one leaf width past each jamb, and its closed panels meet at the
+centre (`swing into <room>` puts both leaves and the track
+in that room), and a `pocket` pair runs into a dashed cavity `width/2` long past each jamb. `open`
+moves each leaf by that fraction of its own travel. `width` is still the one structural opening,
+and both leaves park clear, so lint reads the whole `width`; `describe --json` reports
+`slide: "both"` on such a door (and no `slide` on any other). A `pocket` pair needs half its width
+plus end clearance past **each** jamb, or one [`W_POCKET_RUN`](error-codes.md#w_pocket_run) per
+short side. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and
+`bifold` does not take it for now, so `slide both` there is
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause) at the word `both`.
+
+```arch
+plan "Slide both" {
+  units mm
+  wall id=w1 interior thickness 150 { (0,0) (7000,0) }
+  room id=living at (0,-3500) size 7000x3500 label "Living"
+  room id=bedroom at (0,0) size 7000x3500 label "Bedroom"
+  door barn on w1 at 50% width 2000 slide both swing into bedroom open 1
+}
+```
 
 **A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
@@ -2866,8 +2890,8 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing. `lint()` compares each opening's written
-`head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
+compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
 [`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
 same with or without them, unless it is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
@@ -2986,6 +3010,53 @@ plan "Bungalow" {
   door id=front on shell at 4500 width 900
 
   roof overhang 600
+}
+```
+
+### Roof window — a window in the roof plane
+
+```
+roof_window [id=<id>] at (x,y) width <mm> length <mm> [roof <id>]
+```
+
+A window set into a declared roof plane (card RM9.146). `at` is its centre on the plan, `width`
+runs along the plane's level line and `length` up the slope, both as the product is sized
+(a 780 × 1180 window is `width 780 length 1180`). Its roof is the one named with `roof <id>`,
+or else the one roof of its storey whose planes lie over `at`. The window draws one thin
+dashed rectangle on the roof's layer (`A-ROOF`): its footprint, the length foreshortened by
+the slope (`length · cos(pitch)`), so on a 26° slope a 1180 mm window is 1060.58 mm deep on
+the plan. Nothing else is cut or drawn. Under `grid`, `at` and `width` snap as a window's do;
+`length` does not, since it is measured up the slope.
+
+The roof has to have planes: a `ridge`, `rise` or `edges` roof does, a bare `roof overhang`
+does not. With no such roof over `at`, with two, or with a `roof <id>` that names no roof
+with planes, the window is refused with
+[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) (two roofs over `at`: name one). The
+footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
+the roof's outline, the window is refused with
+[`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
+zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+`component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
+and a placed whole-file import carries it, turned and mirrored with the rest.
+
+A roof window does not change the roof: the planes, the lining, `describe --facts headroom`
+and the `--overlay headroom` lines are the same with it and without it. `describe --json` lists
+it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
+door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
+(`z(at) ∓ length/2 · sin(pitch)`).
+When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
+dashed line; the row's words are the `sheet text` key `roof_window`.
+
+```arch
+plan "Attic window" {
+  units mm
+  height 2600
+
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+
+  roof overhang 600 ridge x pitch 26
+  roof_window id=rw1 at (4200,1500) width 780 length 1180
 }
 ```
 
@@ -3816,6 +3887,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 | `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
+| `roof_window` | `roof window` | The legend's row when the plan draws a roof window |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
 no key. What you wrote yourself, such as a room's `label`, a `notes` line or a title value, is
@@ -5132,9 +5204,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
   planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
-  eaves line's longer dashes. Each is labelled with its height beside it ("1.00 m", with the plan's
+  eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
+  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
+  clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
-  symbols and the other headroom lines; a line too short for its label, or with no such place, is
+  symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
   in `describe`, but `no-lining`) is named by

@@ -17,7 +17,7 @@ export const SPEC_SECTION_TOPICS: readonly (readonly [string, string])[] = [
 ];
 
 /** The Elements block's lines, by leading keyword, in page order: one topic each. */
-export const SPEC_ELEMENT_TOPICS: readonly string[] = ["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"];
+export const SPEC_ELEMENT_TOPICS: readonly string[] = ["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"];
 
 /**
  * Each catalogued code with the element topics that teach it (`validate`'s `next.see`), from the
@@ -70,6 +70,8 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_ROOF_POLY_DEGENERATE: ["roof"],
   E_ROOF_SELF_INTERSECT: ["roof"],
   E_ROOF_WALL: ["roof"],
+  E_ROOF_WINDOW_FACE: ["roof"],
+  E_ROOF_WINDOW_HOST: ["roof"],
   E_ROOM_ALIGN: ["room"],
   E_ROOM_ALIGN_AXIS: ["room"],
   E_ROOM_ARC_RADIUS: ["room"],

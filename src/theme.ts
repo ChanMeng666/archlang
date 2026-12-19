@@ -295,6 +295,8 @@ export const STYLE_KEYS: Readonly<Record<string, Readonly<Record<string, keyof T
   // `opening` (a hole, with no ink) and `walls` (its derived walls take `style wall`), and
   // `gen-llm-spec.ts` throws when that exception stops being exactly those two words.
   roof: { stroke: "annotationMuted" },
+  // A roof window draws its footprint dashed in the roof's ink (RM9.146).
+  roof_window: { stroke: "annotationMuted" },
   void: { stroke: "annotation" },
   // Ground surfaces. `fill` names the TINT under the hatch; the hatch's own ink rides `pocheHatch`
   // (the SVG backend builds every pattern from one base/line pair — see `src/hatches.ts`),
