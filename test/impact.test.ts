@@ -1213,6 +1213,39 @@ it("does not pair across distinct loops with the same header and different local
   ]);
 });
 
+for (const shift of [1000, 100]) {
+  it(`tracks both rows moving ${shift} mm when only their loop-local bindings distinguish them`, () => {
+    for (const binding of ["let x", "x"]) {
+      const row = (offset: string) => `for i in 0..3 {
+        ${binding} = X + ${offset}i*1000
+        furniture chair at (x,0) size 500x500
+      }`;
+      const src = plan(`let X = 0\n${binding === "x" ? "let x = 0\n" : ""}${row("")}\n${row("6000 + ")}`);
+      const report = setImpact(src, "X", String(shift));
+      expect(report.ok).toBe(true);
+      expect(report.changed).toMatchObject(
+        [1, 2, 3, 4, 5, 6].map((i) => ({
+          id: `chair_${i}`,
+          change: "moved",
+          detail: `moved ${shift} mm right`,
+        })),
+      );
+      expect(report.held).toEqual([]);
+    }
+  });
+}
+
+it("uses the remaining unique header when just one row's binding is edited", () => {
+  const row = (offset: number) => `for i in 0..3 {
+    let x = ${offset} + i*1000
+    furniture chair at (x,0) size 500x500
+  }`;
+  const src = (offset: number) => plan(`${row(0)}\n${row(offset)}`);
+  expect(impact(src(6000), src(7000)).changed).toMatchObject(
+    [4, 5, 6].map((i) => ({ id: `chair_${i}`, change: "moved", detail: "moved 1000 mm right" })),
+  );
+});
+
 it("retains geometry and room ids when the loop index exhausts its remaining steps", () => {
   const loop = `for i in [0,${" ".repeat(2_500_000)}1] {}`;
   const chair = "furniture chair at (1000,1000) size 500x500";

@@ -1460,8 +1460,10 @@ What it cannot tell you:
   `W_BOUNDARY_NO_WALL`). Derive walls from rooms (`walls from rooms`) and they follow instead.
 - **Elements pair by id.** Under `--against`, a statement inserted ahead of elements with
   positional ids (`door_2`) shifts them, as in `diffPlans`. Furniture with no written id is the
-  exception, on the lowest storey: it pairs by its statement when that is unchanged, then by an equal
-  piece, then by its looks and position. Pieces these cannot tell apart are `removed` and `added`,
+  exception on the lowest storey. An unchanged statement gives expansion order only when it
+  identifies one source location in each draft. To tell loops apart, the comparison tries their
+  headers with local bindings and assignments first, then the headers alone. Remaining pieces
+  pair by equal geometry, then by looks and position. Indistinguishable pieces are `removed` and `added`,
   so write an id on furniture you want followed through a larger edit.
 - **The lowest storey's elements** are compared, as `describe()`'s top-level facts are;
   diagnostics cover every storey.

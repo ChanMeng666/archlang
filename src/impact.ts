@@ -807,21 +807,35 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
-/** Distinguish identical furniture statements in different ranges. Intern the
- * enclosing loop headers across both plans, so a nested loop's key stays small.
- * A span identifies a statement within one plan only, never across edits. */
-function furnitureLoops(plan: PlanNode | undefined, headers: Map<string, number>) {
-  const sites = new Map<string, number>();
-  const walk = (body: readonly Statement[], file: string | undefined, parent: number) => {
+interface FurnitureLoop {
+  header: number;
+  bindings: number;
+}
+
+/** Intern both enclosing ranges and their local definitions across the two plans.
+ * Nested loops refer to their parent by number. Spans locate a site within one plan only. */
+function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
+  const sites = new Map<string, FurnitureLoop>();
+  const intern = (key: string) => {
+    const id = keys.get(key) ?? keys.size + 1;
+    keys.set(key, id);
+    return id;
+  };
+  const walk = (body: readonly Statement[], file: string | undefined, parent?: FurnitureLoop) => {
     chargeSteps(body.length);
     for (const s of body) {
       let loop = parent;
       if (s.kind === "for") {
         const span = "span" in s.iter ? s.iter.span : undefined;
-        chargeSteps(span ? span.end - span.start + 1 : 1);
-        const key = JSON.stringify([parent, s.varName, keyOf(s.iter)]);
-        loop = headers.get(key) ?? headers.size + 1;
-        headers.set(key, loop);
+        chargeSteps(1 + s.body.length + (span ? span.end - span.start : 0));
+        const header = intern(JSON.stringify([parent?.header, s.varName, keyOf(s.iter)]));
+        const locals: unknown[] = [];
+        for (const def of s.body) {
+          if (def.kind !== "let" && def.kind !== "assign") continue;
+          chargeSteps(def.span ? def.span.end - def.span.start + 1 : 1);
+          locals.push([def.kind, def.name, stripped(def.value)]);
+        }
+        loop = { header, bindings: intern(JSON.stringify([parent?.bindings, header, locals])) };
       }
       if (s.kind === "furniture" && s.span && loop) sites.set(JSON.stringify([file, s.span.start]), loop);
       for (const b of statementBodies(s)) walk(b, file, loop);
@@ -833,12 +847,12 @@ function furnitureLoops(plan: PlanNode | undefined, headers: Map<string, number>
       chargeSteps(1);
       if (seen.has(c)) continue;
       seen.add(c);
-      walk(c.body, c.file, 0);
+      walk(c.body, c.file);
       components(c.scope);
     }
   };
   if (plan) {
-    walk(plan.body, undefined, 0);
+    walk(plan.body, undefined);
     components(plan.components);
   }
   return sites;
@@ -861,7 +875,7 @@ interface FurnitureMatch {
  * the IR nor the lock tables see a comparison key. The evidence, strongest first, within one
  * instance and category:
  *
- * 1. **The statement.** Pieces of an unchanged statement pair in the order it makes them, so a
+ * 1. **The statement.** A single matching site on each side gives expansion order, so a
  *    parameter that moves a whole row moves every piece of it, even by its own pitch. When one
  *    statement in a loop makes another number of them, the first ones pair. Not when the pieces of
  *    the smaller side all have an equal one: those were listed in another order, came or went.
@@ -884,15 +898,18 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
   // Only the remaining budget can go to loop headers. If that index is too expensive,
   // retain the paid-for geometry comparison and collision-safe ids, without guessing order.
   const loops = withStepMeter(reserved.used, () => {
-    const headers = new Map<string, number>();
-    return { a: furnitureLoops(A.plan, headers), b: furnitureLoops(B.plan, headers) };
+    // Pay for the extra statement pass over both sides before creating its indexes.
+    chargeSteps(1 + 16 * (A.bodies.size + B.bodies.size));
+    const keys = new Map<string, number>();
+    return { a: furnitureLoops(A.plan, keys), b: furnitureLoops(B.plan, keys) };
   });
-  const statement = (side: Side, f: RFurniture): string | undefined => {
+  const statement = (side: Side, f: RFurniture, pass: keyof FurnitureLoop): string | undefined => {
     if ("signal" in loops) return undefined;
     const text = side.stmt.get(f.id);
     if (text === undefined) return undefined;
     const loop = (side === A ? loops.value.a : loops.value.b).get(JSON.stringify([f._file, f.span?.start]));
-    return JSON.stringify([f._file, loop, text]);
+    if (!loop && pass === "bindings") return undefined;
+    return JSON.stringify([f._file, loop?.[pass], text]);
   };
   const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
     const xs = m.get(k);
@@ -967,25 +984,35 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
     }
     return out;
   };
-  for (const g of groups.values()) {
+  const pairStatements = (g: { a: RFurniture[]; b: RFurniture[] }, pass: keyof FurnitureLoop) => {
     const stmts = new Map<string, RFurniture[]>();
     for (const b of g.b) {
-      const s = statement(B, b);
+      const s = statement(B, b, pass);
       if (s !== undefined) bucket(stmts, s, b);
     }
     const before = new Map<string, RFurniture[]>();
     for (const a of g.a) {
-      const s = statement(A, a);
+      const s = statement(A, a, pass);
       if (s !== undefined && stmts.has(s)) bucket(before, s, a);
     }
     for (const [s, as] of before) {
       const bs = stmts.get(s)!;
-      // Pieces that only changed places in the list, came or went did not move: equal ones pair below.
-      if (equalCount(as, bs) === Math.min(as.length, bs.length)) continue;
-      // Identical loop headers can bind different local values. Distinct sites have
-      // no shared expansion order even when they make the same number of pieces.
+      // Distinct sites have no shared expansion order, even with the same piece count.
       if (!oneStatement(as) || !oneStatement(bs)) continue;
+      // A reordered list, addition or deletion alone moved no piece.
+      if (equalCount(as, bs) === Math.min(as.length, bs.length)) {
+        pairEqual(as, bs);
+        continue;
+      }
       for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
+    }
+  };
+  for (const g of groups.values()) {
+    // Distinguish equal headers by their local definitions first. A definition
+    // can itself be edited, so retry the remaining sites by header alone.
+    if (!("signal" in loops)) {
+      pairStatements(g, "bindings");
+      pairStatements(free(g), "header");
     }
     let left = free(g);
     pairEqual(left.a, left.b);
