@@ -1647,8 +1647,9 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   a hole in one, an open annex, or a room that runs on past the line keeps every warning.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written.
-- The line is broken where open-air ground is written over it: an `outdoor` surface, or a room open to the sky. A
-  balcony cut into the roof keeps every warning until exterior walls round it run out to the line.
+- The line is broken where open-air ground, an `outdoor` surface or a room open to the sky, reaches it or comes
+  within 100 mm of it. A balcony cut into the roof there keeps every warning until exterior walls round it run out
+  to the line. One set further back does not break the line, so its sides are not checked.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
 end stops short of its nearest line gives the distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:

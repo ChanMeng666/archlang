@@ -185,8 +185,8 @@ export const ALSO_CLOSED: readonly RingRow[] = [
     open: 0,
     bare: 2,
   },
-  { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 2 },
-  { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 2 },
+  { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 1 },
+  { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 1 },
 ];
 
 /** Plans with a real opening, or one nobody can rule out: every warning stays. */
@@ -283,7 +283,7 @@ export const STILL_OPEN: readonly RingRow[] = [
 ];
 
 /** Two houses side by side, a roof on each: the gables of the attic over the second stop 500.3 mm inside its
- *  line, y 8551.70, and stand far past the first one's, y 5448.30. */
+ *  line, y 8551.70, and stand far past the first one's, y 5448.30, which room `a` has read. */
 export const TWO_ROOFS = `plan "Two roofs" {
   units mm
   level 2 height 2570 slab 250 {
@@ -297,6 +297,7 @@ export const TWO_ROOFS = `plan "Two roofs" {
   level 3 height 2100 slab 220 {
     ${gable(0, 9052, 12448)}
     ${gable(9000, 9052, 12448)}
+    room id=a at (0,1552) size 9000x3896 label "A" uses storage
     room id=b at (0,8552) size 9000x3896 label "B" uses storage
   }
 }

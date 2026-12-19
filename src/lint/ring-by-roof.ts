@@ -9,8 +9,9 @@
  *     the thickness of the wall the roof covers, and either past the line or inside it by no more than half its
  *     own wall's thickness (the cap it is drawn with) and {@link MEETS_ROOF_MM}.
  *  2. An end that stops inside is carried on to the line, and the line counts as wall between the outermost
- *     ends that reach it, broken wherever open-air ground (an `outdoor` surface, a room open to the sky) is
- *     written over the line: a balcony cut into the roof is closed by the walls round it or not at all.
+ *     ends that reach it, broken wherever open-air ground (an `outdoor` surface, a room open to the sky)
+ *     comes to within {@link MEETS_ROOF_MM} of the line: a balcony cut into the roof there is closed by the walls
+ *     round it or not at all. Ground set further back leaves the line whole.
  *  3. The ends count as closed only when the exterior walls with those pieces leave **no room out**, on the
  *     reading the rule already uses (`roomsOutside`, `src/analyze/open-shell.ts`). It is asked of the whole
  *     storey: with any room still outside, nothing is closed.
@@ -195,8 +196,8 @@ export function ringByRoof(
   if (!roofs || roofs === "budget") return roofs;
   const ends = new Map<string, EndAtRoof>();
   const run = withStepMeter(used, () => {
+    charge(ctx.ir.elements.length + ctx.rooms.length);
     const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
-    charge(ground.length + ctx.rooms.length);
     return piecesOfRoof(open, roofs, [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))], ends);
   });
   noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
