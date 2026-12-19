@@ -1488,7 +1488,7 @@ What it cannot tell you:
 | Family | Example codes |
 |--------|---------------|
 | Room | `W_ROOM_TOO_SMALL`, `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_MISSING_DEFINING`, `W_LABEL_PIECE_MISSING`, `W_TABLE_NO_SEAT`, `W_ROOM_OVERLAP`, `W_ROOM_NOT_EQUATOR_FACING` |
-| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL`, `W_OPENING_PAST_WALL_END` |
+| Placement | `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`, `W_OPENING_LONGER_THAN_WALL`, `W_OPENING_PAST_WALL_END`, `W_OPENING_ABOVE_LINING`, `W_OPENING_ABOVE_ROOF` |
 | Door / circulation | `W_DOOR_CLEARANCE`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE`, `W_NO_ENTRANCE` |
 | Reachability | `W_ROOM_UNREACHABLE`, `W_BATH_VIA_BEDROOM`, `W_EXTERIOR_DOOR_ONTO_ROOF` |
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
@@ -1569,6 +1569,17 @@ fits its run runs past an end where no wall meets it, and quotes how far; with a
 the run between its centre and the end it passes, `W_OPENING_AT_JUNCTION` is the one report.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
+
+Two rules compare an opening's written `head` with the [planes a roof declares](language-reference.md#roof--the-eaves-projection-line-v129)
+over it, jamb to jamb: `W_OPENING_ABOVE_LINING` fires where the room-side ceiling lining is lower
+than the head, and `W_OPENING_ABOVE_ROOF` where the outer roof plane is. Each message gives the head,
+how much of the width is too high and the lowest height there; a head through both planes raises both.
+The head is compared as written, so an opening that writes none is not judged. Where no plane settles
+the width, the [coverage report](#coverage-what-lint-did-not-check) says so instead: `no-roof-plane`
+(part of the width is under no declared plane), `roof-junction` (two roofs disagree over the opening,
+or it leads into a wing, or stands in the wing's own wall under the roof's eaves, and the junction is
+not declared), `curved-opening-host` and `slope-budget`. An opening off every wall is not judged:
+`W_DOOR_OFF_WALL` and its siblings report it.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
@@ -1686,6 +1697,10 @@ label, as in every lint message. The reasons:
 | `no-bed` | room checks | under a profile with a double-bedroom figure (`cn-`, `uk-residential-advisory`), a bedroom with no `bed` or `double_bed`: whether it is a single or a double is not known, so it is held to the single figure only |
 | `no-dwelling` | room checks | under `uk-residential-advisory`, a multi-storey plan with double bedrooms: "one double bedroom of every home 2.75 m wide" needs to know which bedrooms share a home (declared dwellings are still to come) |
 | `no-vehicle-door` | room checks | a rectangular garage with no `door garage` on its perimeter: `W_GARAGE_TOO_NARROW` has no vehicle door to measure its depth from, so only its width is judged |
+| `no-roof-plane` | opening checks | part or all of the width of an opening that writes a `head` stands under no declared roof plane, on a storey whose roofs declare some; the rest of its width is still compared |
+| `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
+| `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
+| `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr
