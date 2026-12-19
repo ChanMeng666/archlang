@@ -65,7 +65,8 @@ export const FIGURE_CLASS = "page-pictures";
  * - `{ fence, fix }`: the same, for the first `arch` fence after the page's line `fence` as the
  *   wrong plan, and `fix` (`[as written, as fixed]`) giving the right one;
  * - `{ finding }`: the first `arch` fence after the page's line `finding`, with every element a
- *   finding of `lint()` or `compile()` points at in red, and the findings' messages;
+ *   finding of `lint()` or `compile()` points at in red, and the findings' messages (`unmarked`
+ *   names a finding that points at nothing drawn; the figure must then say so);
  * - `{ overlay, plan, layer }`: the plan faded, with the overlay `overlay` (its layer group
  *   `layer`, which the plain drawing lacks) on top in purple;
  * - `{ intent, plan, after }`: the plan, and `validateIntent()`'s result for the first `json` fence
@@ -199,11 +200,15 @@ export const PAGE_PICTURES = [
     page: "docs/says-no.md",
     key: "partition",
     at: "The 200 mm exterior wall puts its outer face",
-    alt: ["The plan above: a partition standing to the left of the building, with its overlong opening marked in red."],
+    alt: [
+      "The plan above. The opening, longer than its partition, cuts all of it, so no partition is drawn: the opening's outline stands in red to the left of the building where the partition would be, and runs past the top and bottom of the picture.",
+    ],
+    caption: "Only the opening is marked. The partition it cuts away is not drawn, so its finding has nothing to mark.",
     show: {
       finding: "## A misplaced partition and an overlong opening",
-      // The drawing labels no wall with its source line, so the partition the first finding names
-      // cannot be found in it and is not marked; the build fails once it can be, to mark it then.
+      // The opening is longer than the partition and cuts all of it, so the partition the first
+      // finding names is not drawn and has nothing to mark. The alt and the caption say so; the build
+      // fails if that finding is no longer raised, or if it ever points at something drawn.
       unmarked: ["W_WALL_OUTSIDE_SHELL"],
     },
   },
@@ -264,7 +269,7 @@ export const PAGE_PICTURES = [
     key: "circulation",
     at: "| Field | Meaning |\n|-------|---------|\n| `entranceId` |",
     alt: [
-      "The studio plan faded. Drawn over it in purple: the walking route from the front door to each room as a dashed line, a few everyday routes between rooms in shorter dashes, and at the narrowest point of each room's route a diamond with the clear width in millimetres.",
+      "The studio plan faded. Drawn over it in purple: the walking route from the front door to each room as a dashed line, an everyday route between rooms in shorter dashes, and for each room a diamond with the clear width in millimetres at the tightest squeeze on the widest way in, which is not always on the dashed line.",
     ],
     caption: "The walks circulation measures, drawn by the compiler's circulation overlay.",
     show: { overlay: "circulation", plan: "examples/studio.arch", layer: "A-ANNO" },

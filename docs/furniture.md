@@ -49,9 +49,10 @@ furniture fridge against wall w_west offset 400 in r_kitchen
 furniture wc in r_bath anchor bottom flush size 400x700
 ```
 
-- **`rotate`** turns the footprint a whole quarter-turn about its centre (`0`, `90`,
-  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). It is
-  exact integer geometry, so the output stays byte-stable.
+- **`rotate`** turns the symbol by whole quarter-turns about its centre (`0`, `90`,
+  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). A written
+  `size` is the drawn box as written, across then down; a catalogued footprint (no `size`)
+  turns with the symbol. It is exact integer geometry, so the output stays byte-stable.
 - **`against wall <ref>`** snaps the piece's back onto a wall named by `id` or kind.
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
   - `offset <mm>` puts the piece's centre that far along the segment from its start (the
