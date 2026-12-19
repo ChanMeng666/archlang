@@ -222,6 +222,10 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
   stairMinGoingMm: adk("Table 1.1, private stair"),
   stairMaxPitchRatio: conv("no pitch cap by default; a profile sets one"),
   stairDrawnMaxRiseMm: adk("Table 1.1, private stair"),
+  stairHeadroomMm: {
+    ...adk("1.11 and Diagram 1.3"),
+    note: "1.13 and Diagram 1.4 accept less for a loft conversion in a dwelling where there is not room for 2 m: 1.9 m at the centre of the stair's width, 1.8 m at its side",
+  },
   hobLandingMm: {
     document: "NKBA Kitchen Planning Guidelines with Access Standards",
     clause: "guideline 17",
@@ -333,6 +337,10 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, RuleProvenance>>
     wcSideClearanceMm: irc("P2705.1", P2705_NOTE),
     stairMaxRiseMm: irc("R311.7.5.1", R311_7_NOTE),
     stairMinGoingMm: irc("R311.7.5.2", R311_7_NOTE),
+    stairHeadroomMm: {
+      ...irc("R311.7.2", "read in the ICC's own text (codes.iccsafe.org), 6 ft 8 in"),
+      verification: "V",
+    },
     exitApproachMm: irc("R311.3", R311_3_NOTE),
   },
 }));

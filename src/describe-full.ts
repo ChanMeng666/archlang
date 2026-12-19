@@ -1,12 +1,14 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in clear-height facts (`headroom`, `woflv`) and of the net floor rings handed in. `index.ts`
+ * opt-in clear-height facts (`headroom`, `woflv`), of a stair under the roof of a storey below (`stairs`) and
+ * of the net floor rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the compile path reaches it
  * (`src/compile-path.ts`, and `pipeline.ts` for its captions) and esbuild splits shared code by the
  * files each build entry reaches: the playground's compiler chunk then carries none of them.
  */
 import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
+import { stairUnderRoofFacts } from "./analyze/stair-headroom.js";
 import { woflvFacts } from "./analyze/woflv.js";
 import { type ClearHeightReaders, type DescribeOptions, describeSource } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
@@ -16,6 +18,7 @@ const CLEAR_HEIGHTS: ClearHeightReaders = {
   measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),
   headroom: headroomFacts,
   woflv: woflvFacts,
+  stairs: stairUnderRoofFacts,
 };
 
 /**

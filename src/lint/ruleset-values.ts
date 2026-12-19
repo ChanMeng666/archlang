@@ -30,6 +30,7 @@ const NULLABLE: { readonly [K in NullableKey]: true } = {
   wcAccessibleSideWallMaxMm: true,
   stairMaxPitchRatio: true,
   stairDrawnMaxRiseMm: true,
+  stairHeadroomMm: true,
   hobLandingMm: true,
   hobLandingLongMm: true,
   maxHingedLeafMm: true,

@@ -6,18 +6,47 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
-import { carrier, floorPastRoofs } from "../analyze/carried-roof.js";
+import { carrier, floorPastRoofs, type RoofLayers } from "../analyze/carried-roof.js";
+import { stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { RoofReader, RoofsAbove } from "./context.js";
+
+/** Read once, at the first call, under a meter of its own, its steps noted. */
+function once<T>(read: () => T): () => T | "budget" {
+  let got: { v: T | "budget" } | undefined;
+  return () => {
+    if (!got) {
+      const run = withStepMeter(0, read);
+      noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+      got = { v: "signal" in run ? "budget" : run.value };
+    }
+    return got.v;
+  };
+}
 
 export const roofsAbove: RoofReader = (levels) => {
   const onto = carrier(levels.map((l) => l.ir));
   const read = new Map<number, RoofsAbove | "budget" | undefined>();
+  const stairsOn = (i: number, layers: RoofLayers) =>
+    once(() =>
+      stairsUnderRoof(
+        levels.map((l) => l.ir),
+        i,
+        layers,
+      ),
+    );
   return (i) => {
     if (!read.has(i)) {
       const run = withStepMeter(0, (): RoofsAbove | undefined => {
         const layers = onto(i);
-        return layers && { layers, past: floorPastRoofs(layers), levelOf: (c) => levels[c.from]!.level };
+        return (
+          layers && {
+            layers,
+            past: floorPastRoofs(layers),
+            levelOf: (c) => levels[c.from]!.level,
+            stairs: stairsOn(i, layers),
+          }
+        );
       });
       noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
       read.set(i, "signal" in run ? "budget" : run.value);

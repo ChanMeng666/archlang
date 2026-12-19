@@ -24,7 +24,7 @@ export const IMPACT_RULES = "default";
  * floor that could not be measured (`unmeasured-floor`), and the skips filed for one element the
  * rule does not measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
  * `curved-landing-wall`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`, `curved-opening-host`,
- * `curved-room-under-roof`, `overlapping-roofs`):
+ * `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`):
  * the coverage folds those per storey, so a window that moves onto a curved wall beside another
  * leaves it the same, and the finding over it would read as fixed. Fail closed: a reason wrongly
  * left out of this list refuses an edit, never lets one through.

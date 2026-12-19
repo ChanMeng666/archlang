@@ -14,10 +14,11 @@ import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
 import type { CarriedRoof, PlanBox, RoofLayers } from "../analyze/carried-roof.js";
+import type { StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWindow, ResolvedLevel, ResolvedPlan } from "../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RStair, RVoid, RWindow, ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
@@ -137,6 +138,12 @@ export interface RoofsAbove {
   past: readonly PlanBox[];
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
+  /**
+   * The stairs that arrive on this storey under one of these roofs, by the stop drawn here, each with the
+   * clear height over it (`src/analyze/stair-headroom.ts`). Read once, at the first call, under a step meter of
+   * its own; `"budget"` past it.
+   */
+  stairs: () => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | "budget";
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */

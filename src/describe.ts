@@ -40,6 +40,7 @@ import type {
   RSection,
   RRoute,
   RRoofWindow,
+  RStair,
   DerivedWallRow,
   RWall as RWallFact,
   OpeningPlacement,
@@ -100,7 +101,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
-import { stairStepFacts } from "./lint/stair-step-facts.js";
+import { type StairUnderRoofFact, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
 import type {
@@ -187,7 +188,7 @@ export type {
   WallQuantity,
   WindowQuantity,
 } from "./analyze/quantities.js";
-export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
+export type { StairStepFact, StairStepFlight, StairStepLanding, StairUnderRoofFact } from "./lint/stair-step-facts.js";
 export type {
   HeadroomFacts,
   HeadroomLine,
@@ -299,8 +300,9 @@ export const DESCRIBE_FACTS = [
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
 export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
 
-/** The opt-in facts read from the clear-height measurement ({@link ClearHeightReaders}). */
-const CLEAR_HEIGHT_FACTS = ["headroom", "woflv"] as const satisfies readonly DescribeFact[];
+/** The opt-in facts read from the clear-height measurement ({@link ClearHeightReaders}), and `stairs`, whose
+ *  stair under the roof of a storey below reads the same roofs ({@link ClearHeightReaders.stairs}). */
+const CLEAR_HEIGHT_FACTS = ["headroom", "woflv", "stairs"] as const satisfies readonly DescribeFact[];
 
 /** One of {@link CLEAR_HEIGHT_FACTS}. */
 type ClearHeightFact = (typeof CLEAR_HEIGHT_FACTS)[number];
@@ -315,12 +317,15 @@ export interface ClearHeightReaders {
   measure(storeys: readonly ResolvedPlan[]): HeadroomMeasure[][];
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
   woflv(storeys: readonly ResolvedPlan[], measured: readonly HeadroomMeasure[][]): WoflvFacts[];
+  /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
+   *  first ({@link StairUnderRoofFact}). */
+  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairUnderRoofFact>[];
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the two
- * clear-height facts and the net floor rings. */
+ * clear-height facts, the stairs and the net floor rings. */
 export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
-  /** {@link DescribeOptions.facts}, but never `"headroom"` or `"woflv"`. */
+  /** {@link DescribeOptions.facts}, but never `"headroom"`, `"woflv"` or `"stairs"`. */
   facts?: readonly Exclude<DescribeFact, ClearHeightFact>[];
   /** Never asked for here. */
   netFloorRings?: never;
@@ -1233,8 +1238,8 @@ export function describeWithoutClearHeights(
  * Not public API: `describe()`'s own output is exactly what it was (the flag never reaches
  * a `RoomSummary`), and the set is a side channel for the diff alone.
  *
- * Without `clearHeights` the summary has no `headroom` and no `woflv`, asked for or not: `diffPlans`
- * reads neither.
+ * Without `clearHeights` the summary has no `headroom` and no `woflv`, asked for or not, and its `stairs`
+ * no `under_roof`: `diffPlans` reads none of them.
  */
 export function describeWithAutoIds(
   source: string,
@@ -1385,9 +1390,14 @@ export function summarizeResolved(
   }
   // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
   // lowest storey's, as every top-level fact is).
+  // RM9.298: a stair that arrives under the roof of a storey below, with the clear height over it, read only
+  // with the readers (`describeWithoutClearHeights` refuses the fact).
   if (opts.facts?.includes("stairs")) {
+    const under = perLevel && clearHeights?.stairs(perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir));
     top.stairs = stairStepFacts(ir);
-    for (const l of perLevel ?? []) l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir);
+    perLevel?.forEach((l, i) => {
+      l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir, under?.[i]);
+    });
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.

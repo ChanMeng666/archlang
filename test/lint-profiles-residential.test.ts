@@ -108,6 +108,7 @@ describe("the residential-advisory profiles", () => {
       wcSideClearanceMm: 381,
       stairMaxRiseMm: 196.85,
       stairMinGoingMm: 254,
+      stairHeadroomMm: 2032,
       exitApproachMm: 914,
     });
     // R10's side figure is a ruleset field now (PS2.11a); its front figure and R37 (PS2.16) wait
