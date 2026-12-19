@@ -230,15 +230,13 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
   const cx = x + w / 2;
   const s = shortSide(bowl);
   const back = s * 0.16;
-  const front = s * 0.49;
+  const front = s / 2;
   g.path(roundedRectPath(bowl, [back, back, front, front]), g.basin);
-  g.path(ovalPath(cx, y + h * 0.61, w * 0.37, h * 0.305), g.basin, "extraThin");
+  g.path(ovalPath(cx, y + h * 0.61, w * 0.38, h * 0.305), g.basin, "extraThin");
 
   const tapY = y + h * 0.14;
-  const valve = (side: number) => {
-    const d = s * 0.07;
-    return roundedRectPath({ x: cx + side * s * 0.15 - d / 2, y: tapY - d / 2, w: d, h: d }, d * 0.32);
-  };
+  const radius = s * 0.035;
+  const valve = (side: number) => ovalPath(cx + side * s * 0.15, tapY, radius, radius);
   g.path([valve(-1), valve(1)], g.body, "extraThin");
   g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
   g.seg({ x: cx, y: tapY + s * 0.047 }, { x: cx, y: y + h * 0.395 }, "extraThin");
