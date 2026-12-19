@@ -14,11 +14,11 @@ plan "Studio" {
   dims auto overall
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   wall id=split interior thickness 100 { (4000,0) (4000,4000) }
-  room id=living at (0,0) size 4000x4000 label "Living" uses living
+  room id=living at (0,0) size 4000x4000 label "Lounge" uses living
   room id=bath at (4000,0) size 2000x4000 label "Bath" uses bath
   door id=d_in on shell at 30% width 900 swing in
   door id=d_bath on split at 50% width 800 swing in
-  window id=w1 on shell at 60% width 1500
+  window id=w1 on shell at 15% width 1800
 }
 ```
 

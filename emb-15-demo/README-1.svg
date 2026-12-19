@@ -6,8 +6,8 @@
 <polygon points="4000,0 6000,0 6000,4000 4000,4000" fill="#fbfaf7"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
-<path d="M -100,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 100,100 L 100,3900 L 3250,3900 L 3250,4100 L -100,4100 Z M 3950,2400 L 4050,2400 L 4050,3900 L 3950,3900 Z M 4750,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L 4750,4100 Z" fill="url(#poche)" fill-rule="nonzero"/>
-<path d="M -100,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 100,100 L 100,3900 L 3250,3900 L 3250,4100 L -100,4100 Z M 3950,2400 L 4050,2400 L 4050,3900 L 3950,3900 Z M 4750,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L 4750,4100 Z" fill="none" stroke="#1b1b1b" stroke-width="17.36" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<path d="M -100,-100 L 2100,-100 L 2100,100 L 100,100 L 100,3900 L 3950,3900 L 3950,2400 L 4050,2400 L 4050,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L -100,4100 Z M 3900,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 3900,100 Z" fill="url(#poche)" fill-rule="nonzero"/>
+<path d="M -100,-100 L 2100,-100 L 2100,100 L 100,100 L 100,3900 L 3950,3900 L 3950,2400 L 4050,2400 L 4050,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L -100,4100 Z M 3900,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 3900,100 Z" fill="none" stroke="#1b1b1b" stroke-width="17.36" stroke-linejoin="miter" stroke-miterlimit="4"/>
 </g>
 <g id="A-DOOR" inkscape:groupmode="layer" inkscape:label="A-DOOR">
 <polygon points="5550,100 6450,100 6450,-100 5550,-100" fill="none"/>
@@ -18,15 +18,15 @@
 <path d="M 3200,1600 A 800 800 0 0 0 4000,2400" fill="none" stroke="#555555" stroke-width="7.16"/>
 </g>
 <g id="A-GLAZ" inkscape:groupmode="layer" inkscape:label="A-GLAZ">
-<polygon points="4750,3882.64 3250,3882.64 3250,4117.36 4750,4117.36" fill="#ffffff"/>
-<line x1="4750" y1="3900" x2="3250" y2="3900" stroke="#1b1b1b" stroke-width="9.92"/>
-<line x1="4750" y1="4100" x2="3250" y2="4100" stroke="#1b1b1b" stroke-width="9.92"/>
-<line x1="4750" y1="3975" x2="3250" y2="3975" stroke="#3a6ea5" stroke-width="9.92"/>
-<line x1="4750" y1="4025" x2="3250" y2="4025" stroke="#3a6ea5" stroke-width="9.92"/>
-<polygon points="4790,4100 4790,4140 3210,4140 3210,4100" fill="none" stroke="#1b1b1b" stroke-width="9.92"/>
+<polygon points="2100,117.36 3900,117.36 3900,-117.36 2100,-117.36" fill="#ffffff"/>
+<line x1="2100" y1="100" x2="3900" y2="100" stroke="#1b1b1b" stroke-width="9.92"/>
+<line x1="2100" y1="-100" x2="3900" y2="-100" stroke="#1b1b1b" stroke-width="9.92"/>
+<line x1="2100" y1="25" x2="3900" y2="25" stroke="#3a6ea5" stroke-width="9.92"/>
+<line x1="2100" y1="-25" x2="3900" y2="-25" stroke="#3a6ea5" stroke-width="9.92"/>
+<polygon points="2060,-100 2060,-140 3940,-140 3940,-100" fill="none" stroke="#1b1b1b" stroke-width="9.92"/>
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
-<text x="2000" y="1962.8" font-size="186" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
+<text x="2000" y="1962.8" font-size="186" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Lounge</text>
 <text x="2000" y="2167.4" font-size="136.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.6 m²</text>
 <text x="5000" y="1962.8" font-size="186" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
 <text x="5000" y="2167.4" font-size="136.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
