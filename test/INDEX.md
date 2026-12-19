@@ -147,6 +147,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
 - `test/deploy-workflow-trust.test.ts` — Cloudflare deploys accept only an exact green main commit selected by trusted event metadata.
 - `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed. Imports `src/analyze.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-clearances-catalogue-front.test.ts` — `describe --facts clearances`: each piece of furniture carries the front clearance the catalogue lists for its category (`furniture[].catalogue_front_mm`), read through the `frontClearanceMm` that `W_FURN_CLEARANCE` r... Imports `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/describe-clearances.test.ts` — Plan-soundness PS2.72: `describe --facts clearances`, what each clearance rule measured. Imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/describe-depends.test.ts` — `describe --facts depends` (plan-soundness card PS4.1, `src/analyze/depends.ts`). Imports `src/algebra/d4.ts`, `src/index.ts`, `src/manifest.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/d4-oracle.ts`, `test/setup/fast-check.ts`.
 - `test/describe-facts.test.ts` — The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
@@ -508,7 +509,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
-- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/index.ts`.
+- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/world.ts`.
 - `test/png.test.ts` — PNG backend (T6.3). Imports `src/index.ts`.
 - `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26). Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `test/helpers/interiors-meet.ts`.
 - `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring. Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/interiors-meet.ts`, `test/setup/fast-check.ts`.

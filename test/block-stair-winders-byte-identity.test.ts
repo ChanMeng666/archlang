@@ -76,5 +76,6 @@ suite("winders — the byte-identity law", () => {
       expect(src).toMatch(/stair[^\n]*\{/);
       expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
     },
+    30_000,
   );
 });

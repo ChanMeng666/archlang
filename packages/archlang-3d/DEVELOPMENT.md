@@ -28,7 +28,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
-  (body + sill + lintel per opening, meeting vertex to vertex), demolished walls as translucent
+  (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
+  `cutUnder`, so the part under it stops at its underside), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior

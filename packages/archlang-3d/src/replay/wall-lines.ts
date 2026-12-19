@@ -620,6 +620,24 @@ export function withFaces(
 }
 
 /**
+ * Whether a triangle belongs to the cut top of a wall's part under the slab above, `cutTop` µm up (card
+ * RM9.206): level there and looking up, so an opening's lintel that starts at that height is none.
+ * `undefined` for a wall with no such part.
+ */
+export function steppedTop(n: {
+  positions: readonly number[];
+  indices: readonly number[];
+  cutTop?: number;
+}): ((tri: readonly number[]) => boolean) | undefined {
+  if (n.cutTop === undefined) return undefined;
+  const at = (v: number): number[] => [0, 1, 2].map((k) => n.positions[3 * v + k] as number);
+  return (tri) => {
+    const [a, b, c] = tri.map(at) as [number[], number[], number[]];
+    return [a, b, c].every((p) => p[1] === n.cutTop) && (unitNormal(a, b, c)[1] as number) > 0;
+  };
+}
+
+/**
  * Whether a triangle belongs to the cut top of a wall that follows a roof plane (card RM9.77), which
  * slopes: a face looking up that is not level, or a level one no lower than those (where a slab or the
  * wall's own height cuts the slope off). `undefined` for a wall with no such face.

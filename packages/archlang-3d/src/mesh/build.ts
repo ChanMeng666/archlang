@@ -19,7 +19,13 @@
  *   storey above stops at that slab's underside, so the two never overlap or share a face (ledgered
  *   `stops-under-slab-above`). The stop truncates: a wall declared taller than its storey is cut at
  *   the underside too, and an opening in it whose head is past the underside is cut there, the slab
- *   its lintel (ledgered `head-at-slab-above`). Under each cut a sill [e, e + sill], over it a lintel
+ *   its lintel (ledgered `head-at-slab-above`). A wall only part of whose plan lies under that slab is
+ *   cut along the slab's edge (`cutUnder`, card RM9.206): the part under it stops at the underside and
+ *   the rest keeps its height (one row, `part-stops-under-slab-above`, the part's outline in its value);
+ *   an opening any of whose cut lies under the slab has its head cut there too. One left no room over
+ *   its sill, by the slab or by a roof, is not built and the wall is solid there (ledgered
+ *   `opening-omitted-at-slab-above`, `opening-omitted-at-roof`). Under each cut a sill
+ *   [e, e + sill], over it a lintel
  *   [e + head, e + h] (§4.1 step 2; a cased opening's head at the wall top makes no lintel). The
  *   body's vertical edges are split at every sill and head that meets them, so body, sill and
  *   lintel meet vertex to vertex (no T-junction);
@@ -104,7 +110,7 @@ import {
   slab2d,
   where as ringWhere,
 } from "./extrude.js";
-import { coveredBy, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
+import { coveredBy, cutUnder, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { stairDetail } from "./stair.js";
 import {
@@ -472,6 +478,8 @@ function wantsFlatRoof({ roofs, footprint }: Level): boolean {
 
 /** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
 const CASING_REACH_UM = 110 * MM;
+/** A casing over less than this (µm², 1 mm²) of what stands under the slab above only touches it. */
+const TOUCH_UM2 = 1e6;
 /** `ring` with every corner moved {@link CASING_REACH_UM} further from `centre`. */
 const grown = (ring: readonly Pt[], centre: Pt): Pt[] =>
   ring.map((p) => {
@@ -635,6 +643,45 @@ function levelNodes(
       : [];
   const stopped = (height: number, rings: ReadonlyArray<readonly Pt[]>): boolean =>
     height > ceiling && (ceiling > 0 || filled) && rings.every((r) => coveredBy(r, slabAbove));
+  /** A piece of a wall's plan, and whether it stands under the slab above. */
+  type Piece = { poly: Polygon; stop: boolean };
+  /**
+   * A wall only part of whose plan lies under the slab above (card RM9.206): its body pieces, its
+   * openings' cuts and its whole owned plan, each cut along the slab's edge (`cutUnder`). `undefined`
+   * when less than 1 cm² of it lies under the slab, or when a piece cannot be cut, which is ledgered.
+   */
+  const partOf = (w: Level["walls"][number], cut: Level["openings"]) => {
+    const beyond = w.height > ceiling && (ceiling > 0 || filled);
+    const under = (polys: readonly Polygon[]): number =>
+      polys.reduce((s, p) => s + slabAbove.reduce((a, r) => a + overlapArea(p, r), 0), 0);
+    if (!beyond || !(under([...w.body, ...cut.map((o) => ({ outer: o.cut }))]) > FLOOR_OVERLAP_MIN_UM2))
+      return undefined;
+    const split = (p: Polygon): Piece[] | null => {
+      const s = cutUnder(p, slabAbove);
+      return s && [...s.clear.map((poly) => ({ poly, stop: false })), ...s.under.map((poly) => ({ poly, stop: true }))];
+    };
+    const body = w.body.map(split);
+    const cuts = cut.map((o) => split({ outer: o.cut }));
+    const plan = w.footprint.map(split);
+    if ([...body, ...cuts, ...plan].some((p) => p === null)) {
+      ledger.push({
+        kind: "wall",
+        id: w.id,
+        field: `top_mm(L${lv.level})`,
+        value: "not cut at the slab above",
+        provenance: "default",
+        rule: "part-under-slab-above-not-cut",
+      });
+      return undefined;
+    }
+    const stands = (ps: Array<Piece[] | null>): Piece[] => ps.flatMap((p) => p ?? []);
+    return {
+      body: stands(body),
+      cuts: new Map(cut.map((o, k) => [o.id, cuts[k] as Piece[]] as const)),
+      plan: stands(plan).flatMap((p) => (p.stop ? [p.poly] : [])),
+      clear: planArea(stands(plan).flatMap((p) => (p.stop ? [] : [p.poly]))),
+    };
+  };
   // The storey is in the field: an id may stand on several storeys.
   const stopLedger = (kind: string, id: string): void => {
     ledger.push({
@@ -889,6 +936,29 @@ function levelNodes(
   /** The walls that follow the roof (card RM9.77), and the lowest top over each of their openings. */
   const following = new Map<string, Follow>();
   const topOver = new Map<string, number>();
+  /**
+   * The openings with no room left under the built top over them (the slab above's underside, or the
+   * roof): no window, frame or trim, and the wall solid across them.
+   */
+  const closed = new Set<string>();
+  /** Ledgers an opening whose head is past the built top over it: cut there, or not built at all. */
+  const lowered = (o: Level["openings"][number], low: number, under: "slab-above" | "roof"): void => {
+    const row = (field: string, value: Assumption["value"], rule: string): void => {
+      ledger.push({ kind: o.kind, id: o.id, field: `${field}(L${lv.level})`, value, provenance: "derived", rule });
+    };
+    // A window's frame has a member at its sill and one at its head: less than the two is no window.
+    const least = o.kind === "window" ? 2 * FRAME_WIDTH_MM * MM : 0;
+    if (low - o.sill > least) {
+      row("head_mm", low / MM, `head-at-${under}`);
+      return;
+    }
+    closed.add(o.id);
+    row(
+      "geometry",
+      { omitted: "no room over the sill", sill_mm: o.sill / MM, top_mm: low / MM },
+      `opening-omitted-at-${under}`,
+    );
+  };
   /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
   const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number): boolean => {
     if (!field) return false;
@@ -909,49 +979,67 @@ function levelNodes(
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
   };
+  /** The walls partly under the slab above, as cut along its edge (card RM9.206). */
+  const parted = new Map<string, NonNullable<ReturnType<typeof partOf>>>();
+  /** A wall's body, and an opening's cut, in the pieces they are built in. */
+  const bodyOf = (w: Level["walls"][number]): Piece[] =>
+    parted.get(w.id)?.body ?? w.body.map((poly) => ({ poly, stop: false }));
+  const cutOf = (o: Level["openings"][number]): Piece[] =>
+    parted.get(o.host)?.cuts.get(o.id) ?? [{ poly: { outer: o.cut }, stop: false }];
+  /** What a piece under the slab above follows: the roof where that is lower, else the underside. */
+  const underSlab: Follow = { cap: ceiling, outside: ceiling };
   const wallHeight = new Map(
     lv.walls.map((w) => {
       const cut = w.cuts.flatMap((id) => {
         const o = openings.get(id);
         return o ? [o] : [];
       });
-      const stop = stopped(w.height, [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)]);
+      const whole = stopped(w.height, [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)]);
+      const part = whole ? undefined : partOf(w, cut);
+      // All but a sliver of it (1 cm²) under the slab: the whole wall stops.
+      const stop = whole || (part !== undefined && !(part.clear > FLOOR_OVERLAP_MIN_UM2));
+      if (part && !stop) parted.set(w.id, part);
+      const partLedger = (): void => {
+        ledger.push({
+          kind: "wall",
+          id: w.id,
+          field: `top_mm(L${lv.level})`,
+          value: {
+            top: ceiling / MM,
+            plan: (part?.plan ?? []).map((p) =>
+              [p.outer, ...(p.holes ?? [])].map((r) => r.map(([x, y]) => [x / MM, y / MM])),
+            ),
+          },
+          provenance: "derived",
+          rule: "part-stops-under-slab-above",
+        });
+      };
       const plan = [...w.body, ...cut.map((o) => ({ outer: o.cut }))];
       if (field && followsRoof(w, plan, stop ? ceiling : w.height)) {
         const to = followOf(plan, w.height, stop);
         following.set(w.id, to);
-        const tops = plan.map((p) => field.solid(p, 0, e, to));
+        const solid = (x: Piece) => field.solid(x.poly, 0, e, x.stop ? underSlab : to);
+        const tops = [...bodyOf(w), ...cut.flatMap(cutOf)].map(solid);
         const high = Math.max(...tops.map((t) => t.high));
         if (stop && high === ceiling) stopLedger("wall", w.id);
+        if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
         followLedger("wall", w.id, Math.min(...tops.map((t) => t.low)), high);
         for (const o of cut) {
-          const low = field.solid({ outer: o.cut }, 0, e, to).low;
+          const low = Math.min(...cutOf(o).map((x) => solid(x).low));
           topOver.set(o.id, low);
           if (o.head > low)
-            ledger.push({
-              kind: o.kind,
-              id: o.id,
-              field: `head_mm(L${lv.level})`,
-              value: low / MM,
-              provenance: "derived",
-              rule: stop && low === ceiling ? "head-at-slab-above" : "head-at-roof",
-            });
+            lowered(o, low, (stop || cutOf(o).some((x) => x.stop)) && low === ceiling ? "slab-above" : "roof");
         }
         return [w.id, high] as const;
       }
-      if (!stop) return [w.id, w.height] as const;
-      stopLedger("wall", w.id);
-      for (const o of cut.filter((x) => x.head > ceiling)) {
-        ledger.push({
-          kind: o.kind,
-          id: o.id,
-          field: `head_mm(L${lv.level})`,
-          value: ceiling / MM,
-          provenance: "derived",
-          rule: "head-at-slab-above",
-        });
-      }
-      return [w.id, ceiling] as const;
+      const split = parted.get(w.id);
+      if (!stop && !split) return [w.id, w.height] as const;
+      if (split) partLedger();
+      else stopLedger("wall", w.id);
+      const below = stop ? cut : cut.filter((o) => cutOf(o).some((x) => x.stop));
+      if (split) for (const o of below) topOver.set(o.id, ceiling);
+      for (const o of below) if (o.head > ceiling) lowered(o, ceiling, "slab-above");
+      return [w.id, split ? w.height : ceiling] as const;
     }),
   );
   /** The built top over an opening (µm over `e`): its host's, or the roof's lowest over its cut. */
@@ -964,13 +1052,13 @@ function levelNodes(
   const splitAt = new Map<string, number[]>();
   for (const o of lv.openings) {
     const h = hostTop(o);
-    if (h === undefined) continue;
+    if (h === undefined || closed.has(o.id)) continue;
     // Under a roof the lintel starts at the lowest top over the cut when the head is above it.
     const hs = [
       ...(o.sill > 0 ? [Math.min(o.sill, h)] : []),
       ...(o.head < h ? [o.head] : topOver.has(o.id) ? [h] : []),
     ];
-    for (const p of o.cut) {
+    for (const p of cutOf(o).flatMap((x) => x.poly.outer)) {
       const k = `${p[0]},${p[1]}`;
       splitAt.set(k, [...(splitAt.get(k) ?? []), ...hs]);
     }
@@ -979,18 +1067,34 @@ function levelNodes(
   lv.walls.forEach((w, i) => {
     const height = wallHeight.get(w.id) ?? w.height;
     const to = following.get(w.id);
+    // Along the slab's edge the part that keeps its height is split at the underside, where the part
+    // under the slab ends, so the two meet vertex to vertex (card RM9.206).
+    const split = parted.get(w.id);
+    const seam = new Set(
+      split
+        ? [...split.body, ...[...split.cuts.values()].flat()].flatMap((x) =>
+            x.stop ? [x.poly.outer, ...(x.poly.holes ?? [])].flat().map((p) => `${p[0]},${p[1]}`) : [],
+          )
+        : [],
+    );
+    const splitsHere = split
+      ? (p: Pt): number[] => [...splits(p), ...(seam.has(`${p[0]},${p[1]}`) ? [e + ceiling] : [])]
+      : splits;
     if (field && to) {
-      const built = w.body.map((p) => field.solid(p, 0, e, to, splits));
+      const follow = (x: Piece): Follow => (x.stop ? underSlab : to);
+      const built = bodyOf(w).map((x) => field.solid(x.poly, 0, e, follow(x), splitsHere));
       const shells = built.flatMap((b) => b.shells);
-      holesLeftOut += w.body.reduce((s, p) => s + degenerateHoles(p), 0);
+      holesLeftOut += bodyOf(w).reduce((s, x) => s + degenerateHoles(x.poly), 0);
       for (const id of w.cuts) {
         const o = openings.get(id);
         if (!o) continue;
-        const low = hostTop(o) ?? height;
-        if (o.sill > 0) shells.push(prism({ outer: o.cut }, e, e + Math.min(o.sill, low)));
-        const lintel = field.solid({ outer: o.cut }, Math.min(o.head, low), e, to);
-        shells.push(...lintel.shells);
-        built.push(lintel);
+        const low = closed.has(id) ? 0 : (hostTop(o) ?? height);
+        for (const x of cutOf(o)) {
+          if (Math.min(o.sill, low) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, low)));
+          const lintel = field.solid(x.poly, Math.min(o.head, low), e, follow(x), split && splitsHere);
+          shells.push(...lintel.shells);
+          built.push(lintel);
+        }
       }
       node("wall", w.id, i, shells, {
         ...(w.category ? { category: w.category } : {}),
@@ -998,21 +1102,27 @@ function levelNodes(
         thickness_mm: w.thickness / MM,
         top_low_mm: Math.min(...built.map((b) => b.low)) / MM,
         top_high_mm: Math.max(...built.map((b) => b.high)) / MM,
+        ...(split ? { top_under_slab_mm: ceiling / MM } : {}),
       });
       return;
     }
-    const top = e + height;
-    const shells: Array<Shell | null> = w.body.map((p) => prism(p, e, top, splits));
+    const topOf = (x: Piece): number => (x.stop ? ceiling : height);
+    const shells: Array<Shell | null> = bodyOf(w).map((x) => prism(x.poly, e, e + topOf(x), splitsHere));
     for (const id of w.cuts) {
       const o = openings.get(id);
       if (!o) continue;
-      if (o.sill > 0) shells.push(prism({ outer: o.cut }, e, e + Math.min(o.sill, height)));
-      if (o.head < height) shells.push(prism({ outer: o.cut }, e + o.head, top));
+      // An opening that is not built is wall from the floor up: no sill, and its lintel from nothing.
+      const head = closed.has(id) ? 0 : Math.min(o.head, hostTop(o) ?? o.head);
+      for (const x of cutOf(o)) {
+        if (Math.min(o.sill, head) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, head)));
+        if (head < topOf(x)) shells.push(prism(x.poly, e + head, e + topOf(x), split && splitsHere));
+      }
     }
     node("wall", w.id, i, shells, {
       ...(w.category ? { category: w.category } : {}),
       height_mm: w.height / MM,
       thickness_mm: w.thickness / MM,
+      ...(split ? { top_under_slab_mm: ceiling / MM } : {}),
     });
   });
 
@@ -1046,18 +1156,37 @@ function levelNodes(
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
-    if (!host || nameless(o)) return [];
+    if (!host || nameless(o) || closed.has(o.id)) return [];
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const to = following.get(o.host);
     // A casing reaches past the cut on every side: under a slope it ends below the lowest top there.
-    const top =
-      field && to
-        ? field.solid({ outer: grown(o.cut, o.centre) }, 0, e, to).low
-        : (wallHeight.get(o.host) ?? host.height);
-    return [{ o, t: host.thickness, head, top }];
+    const reach = { outer: grown(o.cut, o.centre) };
+    const wallTop = field && to ? field.solid(reach, 0, e, to).low : (wallHeight.get(o.host) ?? host.height);
+    const top = cutOf(o).some((x) => x.stop) ? Math.min(ceiling, wallTop) : wallTop;
+    // Beside the cut and proud of it, the trim stops under the slab above too, and at the part of its
+    // wall that does.
+    const plan = host.height > ceiling ? [...(parted.get(o.host)?.plan ?? []), ...slabAbove] : [];
+    const topAt = (p: Polygon): number =>
+      plan.some((q) => overlapArea(p, q) > TOUCH_UM2) ? Math.min(ceiling, top) : top;
+    return [{ o, t: host.thickness, head, top, topAt }];
   });
+  // An opening that is not built is wall to its neighbours' trim.
+  const site =
+    closed.size === 0
+      ? lv
+      : {
+          ...lv,
+          openings: lv.openings.filter((o) => !closed.has(o.id)),
+          walls: lv.walls.map((w) => ({
+            ...w,
+            body: [
+              ...w.body,
+              ...lv.openings.filter((o) => o.host === w.id && closed.has(o.id)).map((o) => ({ outer: o.cut })),
+            ],
+          })),
+        };
   const trims = storeyTrim(
-    lv,
+    site,
     trimInputs,
     e,
     (poly, a, b) => prism(poly, a, b),
@@ -1080,6 +1209,7 @@ function levelNodes(
     },
   );
   lv.openings.forEach((o, i) => {
+    if (closed.has(o.id)) return;
     const [j0, j1] = o.jambs;
     // A leaf or frame never stands above its wall: the head is capped at the host's top.
     const head = Math.min(o.head, hostTop(o) ?? o.head);

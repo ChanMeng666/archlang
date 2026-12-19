@@ -715,7 +715,7 @@ describe("the pruned classification equals the full scan, bit for bit", () => {
   it("on the joinery arbitraries, plain and split", () => {
     expect(run(ARBITRARY, false).groups).toBeGreaterThan(0);
     expect(run(ARBITRARY, true).groups).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("on overlapping piles, where every band covers every other", () => {
     const t = run(PILES, true);

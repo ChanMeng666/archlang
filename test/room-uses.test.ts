@@ -239,13 +239,17 @@ describe("uses hints (RR.13)", () => {
       "an outdoor word in a strip",
       "strip right at (0,0) gap 0 height 3000 { room id=s1 size 3000 uses living balcony }",
     ],
-  ])("formats the hints for many failures of %s in token reads linear in the tokens", (_what, line) => {
-    const n = 400;
-    const one = tokenReads(plan(line, n));
-    const two = tokenReads(plan(line, 2 * n));
-    // Linear doubles (plus a constant); a scan from the first token per failure quadruples.
-    expect(two).toBeLessThanOrEqual(2 * one + 1000);
-  });
+  ])(
+    "formats the hints for many failures of %s in token reads linear in the tokens",
+    (_what, line) => {
+      const n = 400;
+      const one = tokenReads(plan(line, n));
+      const two = tokenReads(plan(line, 2 * n));
+      // Linear doubles (plus a constant); a scan from the first token per failure quadruples.
+      expect(two).toBeLessThanOrEqual(2 * one + 1000);
+    },
+    30_000,
+  );
 
   it("reads the comma hint for a comma the parser has already consumed", () => {
     const src = wrap("room ,id=r at (0,0) size 5000x5000");

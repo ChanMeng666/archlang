@@ -167,9 +167,11 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 **2026-12-17 状态。** 四项逐一核对 `main`：`flights/landings` 早已进 Scene3D（`Stair.flights`/`landings`）；`slab-below-floor` 早已在网格里做（`mesh/build.ts` 的楼层接缝，台账 `stops-under-slab-above`，提交 `31739be3d`），`V-GEO-08` 不在本仓库，无可改；`axes` 与 `meta.groundZ` 由 #1724 补上，只动 3D 包，核心不动。`Level.axes` 取核心的 `ResolvedPlan.axes`（位置换成 µm，标签照核心），没声明就没有该键。`meta.groundZ` 是 `site { ground }` 加 `datum level` 那层（没写则最低层）的标高；没写 `ground` 按 `ground 0` 算，即基准层地面，入台账 `ground-z-default-0`（字段 `ground_above_datum_mm`）；写了 `terrain` 而没写 `ground` 另记 `ground-z-terrain-not-read`，地形尚未读进 Scene3D。这两行只留在 Scene3D 的台账里，不进 Mesh3D，所以 laneway 的 Mesh3D 与 GLB 固定哈希不动：语料 38 个示例加 11 个压力方案，Mesh3D 与 GLB 前后逐字节相同。
 
-**余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。修它会动这些方案的 Mesh3D 摘要，见 RM9.206。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
+**余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。RM9.206（#1855）已修：两处 `shell` 的重叠归零；另外三道墙只碰到楼板边，不重叠。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
 
-### DS13 · Band Envelope：`archlang3d section|elevation` — `todo` · 6–8 日 · opus · 依赖 DS12
+### DS13 · Band Envelope：`archlang3d section|elevation` — `doing` · 6–8 日 · opus · 依赖 DS12
+
+分两张 PR：第 1 张是设计稿、棱柱收集器与 `envelope.ts` 的几何（不画图）；第 2 张是线型、标注、SVG 与 CLI。
 
 起点 `spike/band-envelope.mjs.txt`，重写，不复制。模块：棱柱收集器（在 `mesh/build.ts:242` 的 `prism` 外加旁路，Mesh3D 字节不变）、`envelope.ts`、`lines.ts`、`style.ts`、`annotate.ts`、`svg.ts`、CLI。估算约 850 行加 700 行测试。
 

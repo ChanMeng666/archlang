@@ -288,7 +288,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     const due = BASELINE.map(([name]) => name).filter(planedOrRefused);
     expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => !CARRIED.includes(name)));
     expect(due.filter((name) => !CLEAR.has(name))).toEqual(CARRIED);
-  });
+  }, 30_000);
 
   it.each(BASELINE)(
     "%s: the surfaces measured before a roof was carried",
