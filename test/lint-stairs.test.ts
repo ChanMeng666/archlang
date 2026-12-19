@@ -349,6 +349,29 @@ suite("W_STAIR_NO_LANDING", () => {
     ).toEqual(missing(src));
   });
 
+  it("a lawn is a landing on the ground storey, over a basement and on a roof, not in the air", () => {
+    const storey = (level: number, body: string) => `  level ${level} "L${level}" {\n${body}\n  }\n`;
+    const hall = (id: string, x: number) => `    room id=${id} at (${x},0) size 3000x4000 label "Hall" uses hall`;
+    const lawnAt = (level: number, below: string[]) =>
+      `plan "P" {\n  units mm\n${below.join("")}${storey(
+        level,
+        `${hall("r", 2000)}\n    outdoor lawn at (0,0) size 1000x1000\n    stair id=s at (0,1000) size 1000x2800 dir down`,
+      )}}`;
+    const start = `    outdoor paving at (0,3800) size 1000x1500\n    stair id=s at (0,1000) size 1000x2800 dir up`;
+    const low = (level: number, x: number) => storey(level, `${hall("r", x)}\n${start}`);
+    const heads = (src: string) => of(src, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its head"));
+    expect(heads(lawnAt(1, [low(0, 2000)]))).toHaveLength(1);
+    expect(heads(lawnAt(0, [low(-1, 2000)]))).toEqual([]);
+    // The room two storeys down reaches under the lawn: a roof garden.
+    const under = storey(0, hall("wide", 0));
+    expect(heads(lawnAt(2, [under, low(1, 2000)]))).toEqual([]);
+    expect(heads(lawnAt(2, [storey(0, hall("wide", 2000)), low(1, 2000)]))).toHaveLength(1);
+    // The lowest storey's own lawn, at the foot.
+    const foot = lawnAt(1, [low(0, 2000).replace("outdoor paving", "outdoor lawn")]);
+    expect(of(foot, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its foot"))).toEqual([]);
+    expect(heads(lawnAt(1, [low(0, 2000)]))[0]!.hints![0]).toContain("Draw `paving`, a `deck` or another firm surface");
+  });
+
   it("an exterior stair from paving up to a balcony has its landings on both", () => {
     const xst = (ground: string, balcony: string, swing = "") => `plan "P" {
   units mm
