@@ -413,6 +413,84 @@ ${GABLE}`);
     });
   });
 
+  describe("a link between two blocks, each end of it under one block's eaves", () => {
+    // Block A is the shell, block B the same 10000 mm to the right. The link runs from x 6100 to 9900 between
+    // them: A's eaves reach x 6700 and B's start at x 9300, so its middle is under neither.
+    const ring = (id: string, x: number) =>
+      `  wall id=${id} exterior thickness 200 { (${x - 100},-100) (${x + 6100},-100) (${x + 6100},4100) (${x - 100},4100) close }`;
+    const floor = (id: string, x: number, label: string) =>
+      `  room id=${id} at (${x - 100},-100) size 6200x4200 label "${label}"`;
+    const roofOf = (form: string, id: string, x: number) =>
+      form === "overhang"
+        ? `  roof overhang 500 wall ${id} ridge y pitch 45 eaves 1200`
+        : `  roof polygon (${x - 700},-700) (${x + 6700},-700) (${x + 6700},4700) (${x - 700},4700) ridge y pitch 45 eaves 700`;
+    const blocks = (a: string, b: string, opening: string, rooms = true) =>
+      plan(
+        [
+          ring("a", 0),
+          ring("b", 10000),
+          "  wall id=link exterior thickness 200 { (6100,1000) (9900,1000) (9900,3000) (6100,3000) }",
+          ...(rooms
+            ? [
+                floor("room_a", 0, "A"),
+                floor("room_b", 10000, "B"),
+                '  room id=link_room at (6100,1000) size 3800x2000 label "Link"',
+              ]
+            : []),
+          opening,
+          roofOf(a, "a", 0),
+          roofOf(b, "b", 10000),
+        ].join("\n"),
+      );
+    const WINDOW = "  window id=v1 at (6800,1000) width 1000 sill 300 head 2100";
+    const DOOR = "  door id=d1 at (6100,2000) width 900 head 2100";
+
+    for (const [a, b] of [
+      ["polygon", "polygon"],
+      ["polygon", "overhang"],
+      ["overhang", "polygon"],
+      ["overhang", "overhang"],
+    ] as const) {
+      it(`${a} and ${b}: neither its window nor the door into it is judged, in every turn and mirror`, () => {
+        const part = ["no-roof-plane: Link", "roof-junction: Link"];
+        expect(read(blocks(a, b, WINDOW))).toEqual({ found: [], skips: part });
+        expect(read(blocks(a, b, DOOR))).toEqual({ found: [], skips: ["roof-junction: A, Link"] });
+        expect(read(blocks(a, b, WINDOW, false))).toEqual({ found: [], skips: ["no-roof-plane: ", "roof-junction: "] });
+        for (const rotate of [0, 90, 180, 270])
+          for (const mirror of ["", " mirror x", " mirror y"]) {
+            const turn = `${rotate ? ` rotate ${rotate}` : ""}${mirror}`;
+            const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${turn}\n}\n`;
+            expect(read(src, { "m.arch": blocks(a, b, WINDOW) }), turn).toEqual({ found: [], skips: part });
+            const door = read(src, { "m.arch": blocks(a, b, DOOR) });
+            expect(door.found, turn).toEqual([]);
+            // Which room is named first follows the wall's drawn direction.
+            expect(door.skips, turn).toHaveLength(1);
+            expect(door.skips[0], turn).toMatch(/^roof-junction: (A, Link|Link, A)$/);
+          }
+      });
+
+      it(`${a} and ${b}: with no room drawn, the door is one in block A's own wall`, () => {
+        // Nothing says it leads into the link. The roof is 1200 high at that wall's outer face.
+        expect(briefs(blocks(a, b, DOOR, false))).toEqual(["roof 900/900 z 1200 at 6100,1550 +900"]);
+      });
+    }
+  });
+
+  it("two abutting half roofs cover one room between them, though neither does alone", () => {
+    // The core stands whole under the left half, so only the two taken together keep the room from reaching out.
+    const src = (rooms: string) =>
+      plan(`${rooms}
+  wall id=core partition thickness 100 { (1000,2500) (2000,2500) (2000,3500) (1000,3500) close }
+${top(3000, 1000, 2100)}
+  roof polygon (-600,-600) (3000,-600) (3000,4600) (-600,4600) rise left pitch 45 eaves 2000
+  roof polygon (3000,-600) (6600,-600) (6600,4600) (3000,4600) rise right pitch 45 eaves 2000`);
+    for (const rooms of [SHELL, SHELL.split("\n")[0]!]) {
+      const { found, skips } = read(src(rooms));
+      expect(found.map(brief)).toEqual(["roof 200/1000 z 2000 at 3000,-100 +100"]);
+      expect(skips).toEqual([]);
+    }
+  });
+
   it("an outline drawn to the walls' inner faces still owns the walls around it", () => {
     // Its edge is x 0, 1000 high: 2000 at the jamb at x 1000.
     const roof = "  roof polygon (0,-200) (6000,-200) (6000,4200) (0,4200) ridge y pitch 45 eaves 1000";

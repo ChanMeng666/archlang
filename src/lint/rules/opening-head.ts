@@ -28,9 +28,9 @@
  * with none. Nor does a roof prove anything alone where a wing meets it, the junction being undeclared: in an
  * opening between two rooms in the wall it bears on, or on the edge of its outline, and in a wall of the wing
  * itself, which only its eaves reach over. An `overhang` roof's own walls are the ring it follows and what
- * stands inside it. A `polygon` names no wall, so there the wing is a room that runs out from under every
- * declared outline, where that roof already has a whole room or wall ring under it. All are coverage skips,
- * never a guess.
+ * stands inside it. A `polygon` names no wall, so there the wing is a room that runs out from under the
+ * declared outlines taken together, where that roof already has a whole room or wall ring under it. All are
+ * coverage skips, never a guess.
  *
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
@@ -349,20 +349,70 @@ function outside(ctx: LintContext, p: Point, id: string, host: WallSegment): boo
   );
 }
 
-/** Is every one of `ps` under one of `covers`' outlines? `tol` lets an outline drawn to a wall's inner face pass. */
+/**
+ * Is the whole length of every edge of the ring `ps` under the outlines of `covers` taken together? Each end of a
+ * link between two blocks can be under another block's eaves with its middle under neither, and two half roofs
+ * that abut cover a room neither covers alone. `tol` lets an outline drawn to a wall's inner face pass.
+ */
 function beneath(covers: readonly Cover[], ps: readonly Point[], tol: number): boolean {
-  return ps.every((q) =>
-    covers.some((c) => {
-      charge(c.roof.ring.length);
-      return pointInPolygon(q.x, q.y, c.roof.ring, tol);
-    }),
-  );
+  const roofs = near(covers, ps, tol);
+  const reads = roofs.reduce((t, c) => t + c.roof.ring.length, 0);
+  return ps.every((a, i) => {
+    const b = ps[(i + 1) % ps.length]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len <= VERTEX_EPS) return true;
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const n = { x: -d.y, y: d.x };
+    // The stretches inside each outline, and those beside each of its edges: at most two an edge, then sorted.
+    charge(reads * (2 + Math.ceil(Math.log2(2 * reads + 1))));
+    const runs = roofs.flatMap(({ roof: { ring } }) => [
+      ...runsOver(
+        ring,
+        ring.map(() => 0),
+        a,
+        d,
+        n,
+        len,
+      ).map((r): [number, number] => [r.u0, r.u1]),
+      ...ring.flatMap((q, k) => beside(q, ring[(k + 1) % ring.length]!, a, d, len, tol)),
+    ]);
+    runs.sort((x, y) => x[0] - y[0]);
+    let reached = 0;
+    for (const [u0, u1] of runs) {
+      if (u0 > reached + VERTEX_EPS) return false;
+      reached = Math.max(reached, u1);
+    }
+    return reached >= len - VERTEX_EPS;
+  });
+}
+
+/** The stretch of the line from `p` along `d`, `w` long, within `tol` of the edge `a`-`b`, carried on by `tol` at each end. */
+function beside(a: Point, b: Point, p: Point, d: Point, w: number, tol: number): [number, number][] {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  if (l === 0) return [];
+  const e = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+  const q = { x: p.x - a.x, y: p.y - a.y };
+  let [lo, hi] = [0, w];
+  // Along the edge, then across it: `at` at the line's start, and `by` more for each mm along the line.
+  for (const [at, by, least, most] of [
+    [q.x * e.x + q.y * e.y, d.x * e.x + d.y * e.y, -tol, l + tol],
+    [q.y * e.x - q.x * e.y, d.y * e.x - d.x * e.y, -tol, tol],
+  ] as const) {
+    if (Math.abs(by) * w <= VERTEX_EPS) {
+      if (at < least - VERTEX_EPS || at > most + VERTEX_EPS) return [];
+      continue;
+    }
+    const [u, v] = [(least - at) / by, (most - at) / by];
+    lo = Math.max(lo, Math.min(u, v));
+    hi = Math.min(hi, Math.max(u, v));
+  }
+  return hi > lo ? [[lo, hi]] : [];
 }
 
 /**
  * Does `c`, a roof that names no wall, belong to another part of the building than the opening? So it does
  * when it has a whole room or closed wall ring under it, and the opening's own `rooms` (or with none, its
- * wall) reach out from under every declared outline.
+ * wall) reach out from under the declared outlines.
  */
 function elsewhere(
   ctx: LintContext,
