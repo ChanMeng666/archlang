@@ -3216,11 +3216,11 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 叠加层与文档。观察（#1823 评审）：(1) `--overlay` 的帮助文字没提 `headroom` 也画屋脊；(2) DXF、PDF 没有“只有屋脊”与“headroom 加 woflv”的测试；(3) 屋脊线会穿过居中的房间名，同 RM9.201 一起处理。(4) `docs/analysis.md` 讲 `headroom` 叠加层的那句把屋脊写得像也有标签，断句改清楚。不许：改默认图。
 
 <a id="rm9-275"></a>
-### RM9.275 · 夜间覆盖率分片的余项（RM-D308） — `todo` · 0.5 日 · sonnet · 依赖一次绿的夜间（#1844 之后）
+### RM9.275 · 夜间覆盖率分片的余项（RM-D308） — `todo` · 0.5 日 · sonnet · 依赖无
 
 工作流。观察（#1831 评审）：(1) 少一片时仍发布偏低的总数，`coverage-summary` 工件里看不出缺片，`coverage-zero-report.mjs` 还会说某模块从未进入；(2) 注释把 istanbul 映射写成原始覆盖率，`reportOnFailure` 在合并时不起作用；(3) `.vitest-reports/` 未忽略；(4) 分片按未插桩的时长平衡，三片可能差很多。要做：把片数写进工件，不足三片时不出零覆盖报告；改注释；加忽略；读第一次运行的三个时长再决定是否调平衡。分片后的分支覆盖率另起基线，不与旧值比。
 
-**第一次分片运行（2026-12-19，run 50441284990）：** 三片都合并，行 98.35%、分支 94.68%、函数 99.11%，以此为新基线。三片用时 25.5、30.4、34.1 分钟，都在 90 分钟的上限以内，暂不必调平衡。红在一个 5.08 s 的默认超时与一个同步 72 s 的用例（worker 超时）；#1844 给前者写了时限，给后者等五个长测试在开头调 `settleWorkerRpc()`，待夜间证实。同一次运行里 `fuzz-deep`（FC_SCALE=10）、Node 18／20／22、Windows 与跨引擎摘要都是绿的（RM9.176 要读的那次夜间）；生产 E2E 红，因为它在网站部署完成前读到旧页面，之后核对哈希一致。三片共 153 个文件各有用例在 2.5–5.2 s 之间，其中没写时限的再慢一点就会轮流超时；所有者已批只给 `test:coverage` 抬到 30 s（RM-D308 的延伸，#1844）。
+**第一次分片运行（2026-12-19，run 50441284990）：** 三片都合并，行 98.35%、分支 94.68%、函数 99.11%，以此为新基线。三片用时 25.5、30.4、34.1 分钟，都在 90 分钟的上限以内，暂不必调平衡。红在一个 5.08 s 的默认超时与一个同步 72 s 的用例（worker 超时）；#1844 给前者写了时限，给后者等五个长测试在开头调 `settleWorkerRpc()`；2026-12-19 的夜间 run 50451302880（bb16a0d0b）证实有效：三片与合并、深度模糊、Node 18／20／22、Windows、生产 E2E 全绿，只有密钥扫描把未合并分支里的两行三列摘要误报成密钥（#1852，测试已改成两列，随 #1853 合入）。第一次运行里 `fuzz-deep`（FC_SCALE=10）、Node 18／20／22、Windows 与跨引擎摘要都是绿的（RM9.176 要读的那次夜间）；生产 E2E 红，因为它在网站部署完成前读到旧页面，之后核对哈希一致。三片共 153 个文件各有用例在 2.5–5.2 s 之间，其中没写时限的再慢一点就会轮流超时；所有者已批只给 `test:coverage` 抬到 30 s（RM-D308 的延伸，#1844）。
 
 <a id="rm9-276"></a>
 ### RM9.276 · 外部两张 PR 的评审余项：`slide both` 与 `roof_window`（RM9.144、RM9.146） — `todo` · 1 日 · opus · 依赖 #1783、#1787 合并
@@ -3275,3 +3275,28 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 要做：把门分成两扇，`compiler.ts` 留编译，另一扇给 `describe`、`describeLevel`，各有构建入口与块；改 `core-files.mjs`、`vite.config.js` 的分组和 `test/core-files.test.ts`。量体积的脚本与门禁须把新块算进主页的两条路径，不能因为换了块名就漏算。`compile` 自己也用的 `analyze` 模块不动。公开包的导出不变。
 
 证明：`npm run size:embed` 三条路径前后实测；嵌入路径的导入图到不了 `describe.ts`，放回去测试就红；主页首次渲染前的请求数与总字节不明显增加，有实测；嵌入页与主页的 e2e 绿。落地后由协调者按 RM-D83 往下重取 `embedPathBudget`。2026-12-19 已在 #1788 问报告人是否愿意提 PR，并答应 RM9.284 合入后在那里告知；未答应前不派执行者。
+
+<a id="rm9-286"></a>
+### RM9.286 · 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） — `todo` · 0.5 日 · sonnet · 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完）
+
+一、`src/analyze/woflv.ts` 两处注释仍说扣除只看墙带与洞口，要写上屋面线外的条带；给该条带的计步加一条计量测试（`test/woflv-meter.test.ts` 没有下层屋面的用例，去掉那次计步仍绿）。二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。四、`describeWithoutClearHeights` 拒绝三项（两个事实与净地面环），`src/compile-path.ts`、`playground/src/compiler.ts`、`src/describe.ts` 文件头和它的测试的文字仍写两项。五、`test/compile-path-intent.test.ts` 的名单加上 `carried-roof.ts`、`charged-slabs.ts`；`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
+
+<a id="rm9-287"></a>
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo` · 1 日 · opus · 依赖 AF27
+
+观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
+
+<a id="rm9-288"></a>
+### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206
+
+观察（RM9.206 时从网格量出，改动前后相同）：15 处栏杆与上层楼板的实体重叠，每处 300–1285 cm³：garden-house、hillside-villa、townhouse（两处）、turning-stair、two-storey，以及 showcase 的 ferry-terminal（两处）、library-pavilion、riverside-house、row-houses（五处）。要做：先逐处看是顶端扶手、立柱还是栏板越界，再决定止于楼板底还是楼板洞边。顺带：拆除墙的虚影、部分在楼板下的柱仍按全高画，目前没有示例。证明：重叠归零，其余 3D 摘要不动。
+
+<a id="rm9-289"></a>
+### RM9.289 · Codex 批次的评审余项（列车 #1851、#1854） — `todo` · 0.5 日 · sonnet · 依赖无
+
+一、RM9.47：DXF 严格读回只看带房间面积环的输出，默认单参数输出不再经过它；读回要两种都看。`wrong-bulge` 反例取第一个带弧的示例，新示例可能让它失效，应指定示例。二、RM9.217：`test/tools-remodel.test.ts` 两个用例在 Windows 上共 105 s（各限 120 s），先分别量再决定是否收窄。三、RM9.56：同一组件的两次裸调用共用一条语句，配对会跨调用（main 早就如此）。四、RM9.36：草地比下层较低屋顶高出一整层时仍算可踩；落脚面计步没有预算测试；坡地楼层可能误报。
+
+<a id="rm9-290"></a>
+### RM9.290 · 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） — `todo` · 1 日 · opus · 依赖 RM9.199
+
+观察：`W_OPENING_ABOVE_LINING` 与 `W_OPENING_ABOVE_ROOF`（RM9.76）只看门窗自己楼层的屋面。阁楼窗洞顶 1400、下层屋面在窗侧只高出地面约 564 mm，没有提示，覆盖报告仍写 `openings: ran`。只把延续屋面的记录交给规则不够：规则按编号在门窗自己的楼层找屋面所依的墙，提示文字也读下层衬面的高度。要做：规则认得延续屋面；`unlined` 时只报屋面一条，有衬面时只报衬面一条；没比较的要在覆盖报告里说明。证明：上例报、降到线下不报；自有屋面的楼层不变；新的跳过原因同时进 `test/tools-editor-host-changes.test.ts` 的名单。
