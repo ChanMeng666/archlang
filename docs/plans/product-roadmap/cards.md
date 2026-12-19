@@ -3478,7 +3478,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
 <a id="rm9-300"></a>
-### RM9.300 · 屋面报告人实测后的小项（#1733、#1734，SunboX） — `todo` · 1 日 · opus · 依赖 RM9.199
+### RM9.300 · 屋面报告人实测后的小项（#1733、#1734，SunboX） — `done`（#1908，余项 RM9.305） · 1 日 · opus · 依赖 RM9.199
 
 一、阁楼那一页有 0 m 线，却没有屋脊：开着 `--overlay headroom` 时，屋脊应画在屋面盖到的每一层（#1734）。二、阁楼自己写了一条不带坡面的 `roof polygon` 时，`describe --facts headroom` 仍只说 `no-lining`，看不出是这条外轮廓挡住了下层屋面：给一个单独的原因，点名那条语句（#1733）。三、[跨层设计稿](design/roof-across-storeys.md)的表里，“#1370 house”一列的 `D` 应是 2570，不是 2550，重核该列其余的数。关着这些选项时逐字节不变。
 
@@ -3498,3 +3498,24 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.303 · 本轮列车与测试的余项 — `todo` · 0.5 日 · sonnet · 依赖无
 
 一、`test/local-gate-hook.test.ts` 的 `beforeAll` 在 Windows 上建临时仓库与工作树，一次超过默认的 10 秒（列车 #1897 的 Windows 1/5，重跑即绿）：给这个钩子写明时限（不超过 120 秒，见 `.claude/rules/tests.md`），或把建库移进用到它的用例。二、`scripts/check-dxf.ts` 的成对检查只数名字：一页的两种输出同时丢失时等式仍成立，改成按页配对。三、云端线程在列车组车前后同步或合并自己的 PR，列车两次作废重组（#1894 因 #1890 自行合并，#1901 因 #1896 再次同步）：本地会话给不了云端线程消息。可选做法：线程同步前先查开着的 `train/*` PR 的成员表；或列车组好后在成员 PR 上留一行说明。改 `cloud.md` 与列车脚本前先读 TR16 起各卡。四、RM9.283 的 CHANGELOG 写“更糟”，代码是残差一变就拒，改字。
+
+<a id="rm9-304"></a>
+### RM9.304 · 楼梯进剖面的评审余项（DS15，#1907） — `todo` · 1 日 · opus · 依赖 DS15
+
+只在 `packages/archlang-3d`。一、射线检验在扇步处仍信图纸：`test/section-oracle.ts` 放过一个点的条件之一是“图纸把它画在这部楼梯的格子里”；更要紧的是板底在两次读数之间画高了它看不出来（那里的点无论图对不对都被放过），现在只靠 `section-foot.test.ts` 的合成扇面与 `haus_winders` 的两个面兜着。改成只放过离真实扇面（`footHeight`）不超过 35 mm 的点，不看图纸。二、三分之一毫米那个测试只断言“没有错点”，没有样本数下限，也没有放过数的上限；两例是同一个转向，补另一手。三、§ 9.3 的两个面的测试在一个点都没量到时也会过：断言量到的点数大于 0。四、检验器找扇步内角的办法在一、两个扇步时仍靠踏步环的顺序。五、用时：接入楼梯后 `section.test.ts` 在列车的 Node 20 机器上共 47 秒，`haus_winders` 的 T2 6.5 秒、T3 5.2 秒（Node 22 上 2.8、2.5 秒）；T2、T7 与扇步台账那条已写 60 秒时限（列车 #1912 因 T2 超默认 5 秒而红）。先量每个视图的计数与用时，再看能不能少算。六、移动的带里，剖到的墙写成四角多边形，偶有 0.005 mm 的细条：像素相同，SVG 多了碎片。七、不合条件而没画的楼梯在每张图上都点名，立面里本来看不见的也是。
+
+**留给所有者：** 扇步板底在剖切面紧贴扇步与梯段的交线时差 34.1 mm（1:50 上 0.68 mm），离交线超过 20 mm 的所测面最多 9.3 mm（[§ 9.3](../drawing-set/design/section.md)，已由测试钉住上界）。画法照设计没有改（受托）；在交线处多读一个高度可以压下去，代价是数量：`showcase/ferry-terminal` 现在的余量是 1.60 倍（上限 200 万不变）。
+
+<a id="rm9-305"></a>
+### RM9.305 · 阁楼页屋脊的评审余项（RM9.300，#1908） — `todo` · 0.5–1 日 · opus · 依赖 RM9.300
+
+一、屋脊线穿过文字：`A-ROOF` 的线对文字没有任何避让，屋面本层自 #1823 起就如此；对称的双坡阁楼里房间名正落在屋脊线上，看起来像删除线，楼梯的走向箭头也会被压住。在两种页上都绕开已占的文字框（`taken` 已经收集），并考虑阁楼页的屋脊止于墙内皮而不是墙中线。二、阁楼房间的一条边正好在屋脊线上、且只有较小一侧的房间读在屋面下时，屋脊不画（已复现：`at (0,1552) size 9000x1948`）。三、`describe --facts stairs` 的说明有两处还没提 `under_roof`：`src/manifest.ts` 约 338 行那一句（进 `llms-full*.txt`：动之前核对会不会带动 `plugins/`、`skills/`）和 `docs/analysis.md` 约 2176 行。四、`test/tables/roof-storeys-plans.ts` 的 `SECTION_ATTIC` 仍按 `D` 2550 写，设计稿已改成 2570；改它会动已钉的摘要，要所有者同意。五、翼部的屋面被带到一个没有房间的楼层时那里不画屋脊；翼部屋脊伸进主屋面的那一段等 RM9.78。
+
+<a id="rm9-306"></a>
+### RM9.306 · `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） — `parked`（等所有者：收不收这个语言形式，动不动 `spec.llm.md`） · 评审 0.5 日 · opus · 依赖无
+
+外部 PR，给 `roof`、`roof_window` 加 `status existing|demolish|new`，供下游按现状与新建分别出屋架。是新的语言形式，并改 `spec.llm.md`：净增 12 个字符，改后离 30,000 的上限只剩 1 个，还改写了屋面那一行。没有合并，没有留言。
+
+一次新上下文评审（Opus，读的是 cb948b147，之后作者又推了提交，未读）：移动过的函数体与原文逐行相同，不写 `status` 的方案不变。必须改：(1) `scripts/gen-gbnf.ts` 的 `roof-stmt` 没加这个子句，受语法约束的写作永远写不出它，`test/gbnf-drift.test.ts` 的对照表也没加行；(2) 写了 `status demolish` 的屋面窗按位置被放进新屋面，窗台与窗头按新坡面算，`describe` 报它在新屋面里，没有诊断，点名旧屋面则报 `E_ROOF_WINDOW_HOST`：随旧屋面拆掉的天窗写不出来，要么允许拆除的窗待在拆除的屋面里，要么拒绝；(3) spec 把“1 m/2 m 净高线”缩成“1/2 m”，读成半米。其余（措辞丢了意思的三处、错误目录没提拆除、一条空转的测试、`fmt` 往返少三种写法）在评审稿里。
+
+接受这个形式之后的后续，不归那张 PR：净高、`W_ROOM_PAST_ROOF`、洞口高出屋面的规则与 3D 预览都不认 `status`，把一拆一建读成两片屋面（两片都写 `ceiling` 时阁楼读成 `overlapping-ceilings`）；墙的 `status` 当初是逐个读者处理的，屋面照做。
