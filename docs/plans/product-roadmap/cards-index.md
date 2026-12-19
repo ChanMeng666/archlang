@@ -302,7 +302,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.272 | DXF 房间面积环的余项（RM9.47） | `todo` | 依赖 RM9.47 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-272) |
 | RM9.273 | 净地面边界的余项（RM9.192） | `todo` | 依赖 RM9.192 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-273) |
 | RM9.274 | 平面屋脊线的余项（#1734 第 1 点） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-274) |
-| RM9.275 | 夜间覆盖率分片的余项（RM-D308） | `todo` | 依赖一次绿的夜间（#1844 之后） | RM-D308 | 从首次修改到下游复核 | [↗](cards.md#rm9-275) |
+| RM9.275 | 夜间覆盖率分片的余项（RM-D308） | `todo` | 依赖无 | RM-D308 | 从首次修改到下游复核 | [↗](cards.md#rm9-275) |
 | RM9.276 | 外部两张 PR 的评审余项：`slide both` 与 `roof_window`（RM9.144、RM9.146） | `todo` | 依赖 #1783、#1787 合并 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-276) |
 | RM9.277 | 改门宽示例宿主的余项（AF48） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-277) |
 | RM9.278 | 部署后冒烟与夜间门选择的零星余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-278) |
@@ -313,6 +313,11 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.283 | 预览诊断清单的评审余项（RM9.215） | `todo` | 依赖 RM9.215 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-283) |
 | RM9.284 | 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） | `doing` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-284) |
 | RM9.285 | `describe()` 移出嵌入页的首载路径（#1788，gerontec） | `todo` | 依赖 RM9.284 | RM-D83 | 从首次修改到下游复核 | [↗](cards.md#rm9-285) |
+| RM9.286 | 净高读取器的评审余项（RM9.284、RM9.199 第一步） | `todo` | 依赖 RM9.199 第二步 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-286) |
+| RM9.287 | 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 | `todo` | 依赖 AF27 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-287) |
+| RM9.288 | 3D：楼梯栏杆伸进上层楼板 | `todo` | 依赖 RM9.206 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-288) |
+| RM9.289 | Codex 列车 #1851 的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-289) |
+| RM9.290 | 阁楼门窗洞顶与下层屋面比较（RM9.199 第二步留下） | `todo` | 依赖 RM9.199 第二步 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-290) |
 
 ## Closed cards (tombstones)
 

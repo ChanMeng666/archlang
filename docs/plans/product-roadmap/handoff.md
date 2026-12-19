@@ -21,7 +21,7 @@
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　vitest 3 的夜间：深度模糊、Node、Windows 已绿；覆盖率分片的时限修复（#1844）待一次绿的夜间（[RM9.275](cards.md#rm9-275)）。RM9.199 按设计稿分三张 PR 做（RM-D326–RM-D329）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 在做 RM9.56。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　vitest 3 的夜间已验证，覆盖率也绿（余项 [RM9.275](cards.md#rm9-275)）；评审余项是 RM9.286–RM9.290。RM9.199 按设计稿分三张 PR 做（RM-D326–RM-D329）。`spec.llm.md` 离上限约 14 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 在做 RM9.56。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **本地剖面**　BW12 稿，接 [RM9.206](cards.md#rm9-206)、DS13、DS15、DS23（RM-D286、RM-D293）。只在 `packages/archlang-3d` 画剖面，屋顶线可取 RM9.77 单层的面，跨层延续先看 RM9.199。
 
