@@ -366,7 +366,11 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
     else if (kind === "double") reach = h + o.width / 2;
     else if (kind === "barn") {
       reach = h + seg.thickness;
-      if (o.slide === "right") hi += o.width;
+      // A `slide both` pair parks a leaf of `width/2` past each jamb.
+      if (o.slide === "both") {
+        lo -= o.width / 2;
+        hi += o.width / 2;
+      } else if (o.slide === "right") hi += o.width;
       else lo -= o.width;
     }
     if (reach > 0) {
