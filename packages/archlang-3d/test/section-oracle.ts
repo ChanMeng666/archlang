@@ -44,6 +44,10 @@ interface Body {
   stop: number;
   /** A footed solid's sloping edges (`solidBodies`). */
   tracks?: Track[];
+  /** A plane foot's sloping triangles, exact all over (a fan's are exact at its readings alone). */
+  sloping?: number[][];
+  /** A fan's body: exact at its readings alone (`solidBodies`). */
+  fan?: boolean;
 }
 
 function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, view: View): Body[] {
@@ -284,6 +288,8 @@ export interface Checked {
   crossings: number;
   /** The sloping edges points were aimed beside (`checkSolids`, where a solid has a foot). */
   slopes?: number;
+  /** The seen lines where a plane foot's soffit meets another body's face, points aimed beside each. */
+  meets?: number;
 }
 
 /** Ask `bands` about `count` points over the whole view, and about points beside every crossing seen. */
@@ -368,7 +374,88 @@ function run(
             go(t.a[0] + du * s - (side * by * dz) / len, t.a[1] + dz * s + (side * by * du) / len, out.aimed);
         }
     }
+  // Where a sloping face meets another body's face: their line of meeting, seen, is where the view changes.
+  if (bodies.some((b) => b.sloping)) out.meets = 0;
+  for (const b of bodies)
+    for (const t of b.sloping ?? [])
+      for (const other of bodies) {
+        // A fan's body is exact at its readings alone, and the line where it is met runs between them.
+        if (other === b || other.fan) continue;
+        for (const s of other.tris) {
+          const seg = meeting(t, s);
+          if (!seg) continue;
+          const [p, q] = seg as [[number, number, number], [number, number, number]];
+          const [du, dz] = [q[0] - p[0], q[1] - p[1]];
+          const len = Math.hypot(du, dz);
+          if (len < 1) continue;
+          let seen = false;
+          for (let i = 0; i < 8; i++) {
+            const k = (i + 0.5) / 8;
+            const [u, z, d] = [p[0] + du * k, p[1] + dz * k, p[2] + (q[2] - p[2]) * k];
+            if (view.kind === "section" && d < 0) continue;
+            const ds = bodies.flatMap((x) => hits(x, off(u), off(z) + 0.25));
+            const nearest = Math.min(...ds.filter((x) => view.kind === "elevation" || x >= 0));
+            if (nearest < d - 50) continue;
+            seen = true;
+            for (const by of [8, 60, 400, 2500])
+              for (const side of [-1, 1]) go(u - (side * by * dz) / len, z + (side * by * du) / len, out.aimed);
+          }
+          if (seen) out.meets = (out.meets as number) + 1;
+        }
+      }
   return out;
+}
+
+/** The segment two triangles `[u, z, d] × 3` share, if they cross; `undefined` where they only touch or miss. */
+function meeting(t: readonly number[], s: readonly number[]): [number[], number[]] | undefined {
+  const pt = (x: readonly number[], i: number): number[] => [
+    x[3 * i] as number,
+    x[3 * i + 1] as number,
+    x[3 * i + 2] as number,
+  ];
+  const sub = (a: number[], b: number[]): number[] => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+  const cross = (a: number[], b: number[]): number[] => [
+    a[1]! * b[2]! - a[2]! * b[1]!,
+    a[2]! * b[0]! - a[0]! * b[2]!,
+    a[0]! * b[1]! - a[1]! * b[0]!,
+  ];
+  const dot = (a: number[], b: number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const T = [0, 1, 2].map((i) => pt(t, i));
+  const S = [0, 1, 2].map((i) => pt(s, i));
+  const normal = (x: number[][]): number[] => cross(sub(x[1]!, x[0]!), sub(x[2]!, x[0]!));
+  const [nt, ns] = [normal(T), normal(S)];
+  const dir = cross(nt, ns);
+  if (Math.hypot(dir[0]!, dir[1]!, dir[2]!) < 1e-9 * Math.hypot(...nt) * Math.hypot(...ns)) return undefined;
+  /** Where triangle `x` crosses the plane through `o` square to `n`: two points, or none. */
+  const cut = (x: number[][], n: number[], o: number[]): number[][] | undefined => {
+    const ds = x.map((p) => dot(n, sub(p, o)));
+    const out: number[][] = [];
+    x.forEach((p, i) => {
+      const j = (i + 1) % 3;
+      const [a, b] = [ds[i]!, ds[j]!];
+      if (a === 0) out.push(p);
+      if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
+        const k = a / (a - b);
+        const q = x[j]!;
+        out.push([p[0]! + (q[0]! - p[0]!) * k, p[1]! + (q[1]! - p[1]!) * k, p[2]! + (q[2]! - p[2]!) * k]);
+      }
+    });
+    return out.length >= 2 ? out.slice(0, 2) : undefined;
+  };
+  const [a, b] = [cut(T, ns, S[0]!), cut(S, nt, T[0]!)];
+  if (!a || !b) return undefined;
+  const along = (p: number[]): number => dot(dir, p);
+  const [a0, a1] = [along(a[0]!), along(a[1]!)];
+  const [lo, hi] = [
+    Math.max(Math.min(a0, a1), Math.min(along(b[0]!), along(b[1]!))),
+    Math.min(Math.max(a0, a1), Math.max(along(b[0]!), along(b[1]!))),
+  ];
+  if (!(lo < hi) || a0 === a1) return undefined;
+  const on = (v: number): number[] => {
+    const k = (v - a0) / (a1 - a0);
+    return [0, 1, 2].map((i) => a[0]![i]! + (a[1]![i]! - a[0]![i]!) * k);
+  };
+  return [on(lo), on(hi)];
 }
 
 /** A sloping edge of a body in the view, `[u, z]` at each end; `exact`: the body is exact all along it. */
@@ -506,7 +593,33 @@ function solidBodies(solids: readonly Solid[], view: View): Body[] {
     const us = tris.flatMap((t) => [t[0], t[3], t[6]] as number[]);
     const zs = tris.flatMap((t) => [t[1], t[4], t[7]] as number[]);
     const span = (xs: number[]): [number, number] => [Math.min(...xs), Math.max(...xs)];
-    return { key: s.key, cls, tris, u: span(us), z: span(zs), stop: Infinity, ...(foot ? { tracks } : {}) };
+    // Sloping: neither upright (its plan is a line) nor level.
+    const sloping = tris.filter((t) => {
+      const [au, az, ad, bu, bz, bd, cu, cz, cd] = t as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      const upright = Math.abs((bu - au) * (cd - ad) - (bd - ad) * (cu - au)) < 1;
+      return !upright && !(az === bz && bz === cz);
+    });
+    return {
+      key: s.key,
+      cls,
+      tris,
+      u: span(us),
+      z: span(zs),
+      stop: Infinity,
+      ...(foot ? { tracks } : {}),
+      ...(foot?.kind === "fan" ? { fan: true } : {}),
+      ...(foot?.kind === "plane" ? { sloping } : {}),
+    };
   });
 }
 
@@ -573,6 +686,43 @@ export const FAULTS = {
         const wide = p.u1 - p.u0 >= c.u1 - c.u0 ? p : c;
         const on = (u: number): number => wide.d0 + ((wide.d1 - wide.d0) * (u - wide.u0)) / (wide.u1 - wide.u0);
         cells[cells.length - 1] = { ...wide, u0: p.u0, u1: c.u1, d0: on(p.u0), d1: on(c.u1) };
+      }
+      return { ...b, cells };
+    }),
+  /** `crossingMissed` in a band a foot moves (card DS15): two leaned cells whose faces cross, taken as one. */
+  leaningCrossingMissed: (bands: readonly Band[]): Band[] =>
+    bands.map((b) => {
+      const cells: Cell[] = [];
+      for (const c of b.cells) {
+        const p = cells[cells.length - 1];
+        const [pt, ct] = [p?.top, c.top];
+        if (
+          !p ||
+          !pt ||
+          !ct ||
+          p.cut ||
+          c.cut ||
+          p.u1 !== c.u0 ||
+          pt.u1 !== ct.u0 ||
+          p.key === c.key ||
+          Math.abs(p.d1 - c.d0) > 2 ||
+          Math.abs(pt.d1 - ct.d0) > 2
+        ) {
+          cells.push(c);
+          continue;
+        }
+        const wide = p.u1 - p.u0 >= c.u1 - c.u0 ? p : c;
+        const top = wide.top as NonNullable<Cell["top"]>;
+        const on = (x: { u0: number; u1: number; d0: number; d1: number }, u: number): number =>
+          x.u1 === x.u0 ? x.d0 : x.d0 + ((x.d1 - x.d0) * (u - x.u0)) / (x.u1 - x.u0);
+        cells[cells.length - 1] = {
+          ...wide,
+          u0: p.u0,
+          u1: c.u1,
+          d0: on(wide, p.u0),
+          d1: on(wide, c.u1),
+          top: { u0: pt.u0, u1: ct.u1, d0: on(top, pt.u0), d1: on(top, ct.u1) },
+        };
       }
       return { ...b, cells };
     }),

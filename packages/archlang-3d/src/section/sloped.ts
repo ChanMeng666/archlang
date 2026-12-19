@@ -6,17 +6,22 @@
  * straight. So a band in which one moves is still one plan problem, whose corners move on straight lines in
  * the view. The band splits again wherever the order of what is in it can change: where a moving corner
  * passes another corner's place along the view, crosses the plane, or meets an edge, or a moving edge meets a
- * corner. Each such height is a root of a polynomial of degree one or two in the band's own share of height,
- * written out: nothing is bisected or iterated. Two moving edges that cross on the plane are not looked for
- * (a cubic); footed solids that do not run into one another give none.
+ * corner. Corners that stand still are a face's or a cut's ends and the corners of what stands still as it is
+ * seen, two still faces' crossings among them, found only within the sweeps of what moves (`seenIn`), from the
+ * view's still faces indexed by place (`StillIndex`). Each such height is a root of a polynomial of degree one or two
+ * in the band's own share of height, written out: nothing is bisected or iterated. Not looked for: two moving
+ * edges crossing on the plane, or a moving edge passing where two others cross (a cubic). Footed solids that do
+ * not overlap (`Foot`) give none: their faces that move meet only along their shared sides.
  *
  * Each piece is solved once at its middle height, as a band of prisms is, then every boundary between its
  * cells is read at both ends: a corner where it is, the plane where an edge crosses it, two faces where they
  * cross. A cell is then a trapezoid (`RawBand.top`).
  *
  * The work is counted before any of it is done (`footedLooks`): the bands of prisms as `viewLooks` counts
- * them; for a band that moves, its setup, every pair the split heights are looked for in, then every piece
- * the split makes, each with the breakpoints and faces it adds.
+ * them; once a view, the index of its still faces; for a band that moves, its setup, the index's search and
+ * its still part worked out over each sweep, every pair the split heights are looked
+ * for in, every piece's corners placed, then every piece the split makes, each with the breakpoints and faces
+ * it adds. The counting charges each of its own steps before it takes it, and stops past the limit.
  */
 import type { Foot, Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
@@ -38,7 +43,7 @@ import {
   toView,
   type View,
 } from "./envelope.js";
-import { cornersAt, type Phase, phasesOf } from "./foot.js";
+import { cornersAt, footFault, type Phase, phasesOf } from "./foot.js";
 
 /** Where the plane cuts a solid between two of its crossings: grid indices, and the crossings' own places. */
 interface Span {
@@ -206,9 +211,14 @@ const fold = (xs: readonly number[]): number[] => {
   return tree;
 };
 
-function contextOf(faces: Face[], spans: Span[]): Context {
+/** `seen`: the corners of what stands still as it is seen, where it changes from one face to another. */
+function contextOf(faces: Face[], spans: Span[], seen: readonly Pt[]): Context {
   const marks: number[] = [];
   const corners: Pt[] = [];
+  for (const p of seen) {
+    marks.push(p[0]);
+    corners.push(p);
+  }
   for (const f of faces) {
     marks.push(f.u0, f.u1);
     corners.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
@@ -319,11 +329,12 @@ function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean): number
     const [lo, hi] = spread(a, b);
     n += countIn(ctx.cornerUs, lo, hi) + (section ? countIn(ctx.marks, lo, hi) : 0);
   }
-  return n + all.length * movingEdges.length * (section ? 2 : 1);
+  // Every edge is walked against every corner, moving or not.
+  return n + all.length * edges.length * (section ? 2 : 1);
 }
 
 /** The heights strictly inside `(z0, z1)` at which the order of what is in the band can change. */
-function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: boolean): number[] {
+function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: boolean, tally: Meter): number[] {
   const out = new Set<number>();
   const put = (t: number): void => {
     const z = Math.round(z0 + (z1 - z0) * t);
@@ -346,6 +357,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
         for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
           const m = ctx.marks[n] as number;
           if (m > hi) break;
+          tally.work++;
           const t = (m - p.p0[0]) / du;
           if (t > 0 && t < 1) put(t);
         }
@@ -358,6 +370,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
       }
       // A moving corner on an edge that stands still, within the edge's stretch beyond the plane.
       facesOver(ctx, lo, hi, (f) => {
+        tally.work++;
         const e = { a: still(f.a), b: still(f.b) };
         onLine(
           e.a,
@@ -372,6 +385,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
       });
     }
     for (const { t: q, k: kq, i: iq } of tracks) {
+      tally.work++;
       if (kq < k || (kq === k && iq <= i) || (!moves(p) && !moves(q))) continue;
       const [a, b] = [p.p0[0] - q.p0[0], p.p1[0] - q.p1[0] - (p.p0[0] - q.p0[0])];
       if (b !== 0) {
@@ -388,6 +402,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
       for (let n = below(ctx.cornerUs, lo); n < ctx.corners.length; n++) {
         const c = ctx.corners[n] as Pt;
         if (c[0] > hi) break;
+        tally.work++;
         onLine(
           e.a,
           e.b,
@@ -402,6 +417,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
           for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
             const m = ctx.marks[n] as number;
             if (m > hi) break;
+            tally.work++;
             onLine(
               e.a,
               e.b,
@@ -414,6 +430,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
     }
     // Every corner of the footed solids on this edge, and (in a section) under its crossing of the plane.
     for (const { t: p, k, i } of tracks) {
+      tally.work += section ? 2 : 1;
       if (!moving && !moves(p)) continue;
       if (k === e.k && (i === e.i || i === e.j)) continue;
       if (k !== e.k)
@@ -541,8 +558,8 @@ function solve(
   ends: readonly number[],
   here: Array<Face & { src?: Face }>,
   cut: Array<Span & { src?: Span }>,
+  snap: (u: number) => number = snapper(grid, ends),
 ): Mid[] {
-  const snap = snapper(grid, ends);
   const used = new Uint8Array(grid.length);
   for (const x of here) used[x.i0] = used[x.i1] = 1;
   for (const x of cut) used[x.i0] = used[x.i1] = 1;
@@ -588,7 +605,8 @@ interface Plan {
 }
 
 function planOf(solids: readonly Solid[], view: View): Plan {
-  const all = ranked(solids);
+  // A footed solid that breaks a condition of its foot is left out (`footFault` says why).
+  const all = ranked(solids.filter((s) => footFault(s) === undefined));
   const to = toView(view);
   const section = view.kind === "section";
   const stills: Still[] = [];
@@ -650,12 +668,160 @@ const polysAt = (plan: Plan, moving: readonly Moving[], z0: Um, z1: Um): Poly[] 
     return { m, at: (lo as Pt[]).map((p0, i) => ({ p0, p1: (hi as Pt[])[i] as Pt })) };
   });
 
-/** The still part of a band that moves, sorted for the questions asked of it. */
-const stillContext = (stills: readonly Still[]): Context =>
-  contextOf(
-    stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1)),
-    stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1)),
-  );
+/**
+ * The still part of a band that moves, sorted for the questions asked of it. A face that moves changes the order
+ * where it passes a corner of what stands still as it is seen: a face's end, a cut's, and where two still faces
+ * cross. The last are `seen` (`seenIn`); a crossing hidden behind something nearer changes nothing, since the
+ * moving face is behind that too when it passes it.
+ */
+function stillContext(plan: Plan, k: number, seen: readonly Pt[]): Context {
+  const band = bandAt(plan, k);
+  const faces = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
+  const spans = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
+  return contextOf(faces, spans, seen);
+}
+
+/** A still face or cut of a view, with the still it is of and its place in the view's order of them. */
+interface Indexed {
+  x: Face | Span;
+  still: Still;
+  face: boolean;
+  ord: number;
+}
+
+/**
+ * Every still face and cut of a view, by where it starts along the view, with the most `u1` over each block of
+ * them (an interval tree laid flat, as `Context`'s): made once a view that has a band that moves.
+ */
+interface StillIndex {
+  items: Indexed[];
+  starts: number[];
+  maxEnd: number[];
+}
+
+/** What making a view's `StillIndex` takes: each face and cut placed, and every node of its tree. */
+function indexCost(plan: Plan): number {
+  let n = 0;
+  for (const x of plan.stills) n += x.faces.length + x.spans.length;
+  let leaves = 1;
+  while (leaves < n) leaves *= 2;
+  return n + 2 * leaves;
+}
+
+function stillIndex(plan: Plan): StillIndex {
+  const items: Indexed[] = [];
+  let [f, c] = [0, 0];
+  for (const still of plan.stills) {
+    for (const x of still.faces) items.push({ x, still, face: true, ord: f++ });
+    for (const x of still.spans) items.push({ x, still, face: false, ord: c++ });
+  }
+  items.sort((a, b) => a.x.u0 - b.x.u0);
+  return { items, starts: items.map((t) => t.x.u0), maxEnd: fold(items.map((t) => t.x.u1)) };
+}
+
+/**
+ * The indexed faces and cuts whose stretch meets `[lo, hi]`, each once. `step` is asked before each step of the
+ * search (`false`: stop, and the answer is `undefined`).
+ */
+function stillsOver(ix: StillIndex, lo: number, hi: number, step: () => boolean): Indexed[] | undefined {
+  const found: Indexed[] = [];
+  let [a, b] = [0, ix.starts.length];
+  while (a < b) {
+    if (!step()) return undefined;
+    const mid = (a + b) >> 1;
+    if ((ix.starts[mid] as number) <= hi) a = mid + 1;
+    else b = mid;
+  }
+  const last = a - 1;
+  const n = ix.maxEnd.length / 2;
+  let stopped = false;
+  const walk = (k: number, from: number, to: number): void => {
+    if (stopped || from > last || (ix.maxEnd[k] as number) < lo) return;
+    if (!step()) {
+      stopped = true;
+      return;
+    }
+    if (to - from === 1) {
+      found.push(ix.items[from] as Indexed);
+      return;
+    }
+    const mid = (from + to) >> 1;
+    walk(2 * k, from, mid);
+    walk(2 * k + 1, mid, to);
+  };
+  if (last >= 0) walk(1, 0, n);
+  return stopped ? undefined : found;
+}
+
+/**
+ * The u-sweeps of a band's moving solids: for each, the least and most `u` its section's corners reach over the
+ * band, which (going straight) they reach at its foot or top; sweeps that meet are one.
+ */
+function sweepsOf(polys: readonly Poly[]): Array<[number, number]> {
+  const all = polys.filter((p) => p.at.length > 0).map((p) => spread(...p.at));
+  all.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out: Array<[number, number]> = [];
+  for (const [lo, hi] of all) {
+    const last = out[out.length - 1];
+    if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
+    else out.push([lo, hi]);
+  }
+  return out;
+}
+
+/**
+ * The corners of what stands still in band `k` as it is seen, within the u-sweeps of what moves in it: where it
+ * changes from one face to another, two still faces' crossings among them. Only there can a split be looked for
+ * (`events` asks a moving corner of the marks in its own sweep, and a moving edge of the corners in its own), so
+ * the still part is worked out, as a band of prisms is, over each sweep alone (with a breakpoint more on either
+ * side), from the faces and cuts `ix` finds over it. Every step is charged (`charge`, `false`: stop) before it is
+ * taken; the answer is then `undefined`.
+ */
+function seenIn(
+  plan: Plan,
+  k: number,
+  ix: StillIndex,
+  polys: readonly Poly[],
+  charge: (n: number) => boolean,
+): Pt[] | undefined {
+  const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
+  if (!charge(polys.reduce((n, p) => n + p.at.length, 0))) return undefined;
+  const sweeps = sweepsOf(polys);
+  const snap = snapper(plan.grid, plan.ends);
+  const seen: Pt[] = [];
+  for (const [lo, hi] of sweeps) {
+    const ia = Math.max(0, indexOf(plan.grid, lo) - 1);
+    const ib = Math.min(plan.grid.length - 1, indexOf(plan.grid, hi) + 2);
+    const found = stillsOver(ix, plan.grid[ia] as number, plan.grid[ib] as number, () => charge(1));
+    if (!found) return undefined;
+    // As the whole band orders them (`solve`): by where they start, then by solid, then as the view lists them.
+    const here = found.filter(
+      (t) => t.still.z0 <= z0 && t.still.z1 >= z1 && t.x.i0 < t.x.i1 && t.x.i0 < ib && t.x.i1 > ia,
+    );
+    here.sort((a, b) => a.x.i0 - b.x.i0 || a.x.solid - b.x.solid || a.ord - b.ord);
+    let work = ib - ia + 1 + found.length;
+    for (const t of here) work += Math.min(t.x.i1, ib) - Math.max(t.x.i0, ia);
+    if (!charge(work)) return undefined;
+    const clip = <T extends Face | Span>(x: T): T => ({
+      ...x,
+      i0: Math.max(x.i0, ia) - ia,
+      i1: Math.min(x.i1, ib) - ia,
+    });
+    const mids = solve(
+      plan.grid.slice(ia, ib + 1),
+      plan.ends.slice(ia, ib + 1),
+      here.filter((t) => t.face).map((t) => clip(t.x as Face)),
+      here.filter((t) => !t.face).map((t) => clip(t.x as Span)),
+      snap,
+    );
+    mids.forEach((m, n) => {
+      const q = mids[n + 1];
+      if (!q || q.u0 !== m.u1 || m.u1 < lo || m.u1 > hi) return;
+      for (const x of [m, q]) if (x.face) seen.push([m.u1, depthOf(x.face, m.u1)]);
+    });
+  }
+  return seen;
+}
 
 /** One piece of a band that moves: its section polygons at mid-height and both ends, as faces and cuts. */
 function pieceEdges(plan: Plan, moving: readonly Moving[], z0: Um, z1: Um) {
@@ -776,6 +942,13 @@ function movingBand(plan: Plan, k: number, splits: readonly number[]): RawBand[]
     ].filter((c) => c.i0 < c.i1);
     const mids = solve(g.grid, g.ends, here, cut);
     if (mids.length === 0) continue;
+    // At each breakpoint, the first face or cut that moves and starts or ends there: what a boundary with no
+    // face of its own is read off. Made once a piece, from the faces and cuts the piece is worked out over.
+    const third = new Map<number, { x: Face | Span; right: boolean }>();
+    for (const x of [...here, ...cut]) {
+      if (!("end" in (x.src as object))) continue;
+      for (const i of [x.i0, x.i1]) if (!third.has(i)) third.set(i, { x: x.src as Face | Span, right: x.i1 === i });
+    }
 
     /** A face as it is at end `e`: one that stands still is itself. */
     const faceAt = (f: Face & { src?: Face }, e: 0 | 1): Face => {
@@ -805,11 +978,8 @@ function movingBand(plan: Plan, k: number, splits: readonly number[]): RawBand[]
         if (Math.max(f.u0, h.u0) <= Math.min(f.u1, h.u1)) return snapStill(crossing(f, h));
       }
       // Something of a third that ends here: one that moves first, else the breakpoint, which stands still.
-      for (const x of [...here, ...cut]) {
-        if (!(x.i0 === i || x.i1 === i) || !onGrid) continue;
-        if ("end" in (x.src as object)) return place(x.src as Face | Span, x.i1 === i);
-      }
-      return u;
+      const t = onGrid ? third.get(i) : undefined;
+      return t ? place(t.x, t.right) : u;
     };
     const read = (e: 0 | 1): Piece[] => {
       const out: Piece[] = [];
@@ -841,34 +1011,12 @@ function stillBand(plan: Plan, k: number): Piece[] {
   return solve(plan.grid, plan.ends, here, cut).map(({ u0, u1, solid, face }) => ({ u0, u1, solid, face }));
 }
 
-/** The split heights of every band that moves, `undefined` where the count passes `limit` first. */
-function splitsOf(plan: Plan, limit: number, counted: { n: number }): Map<number, number[]> | undefined {
-  const out = new Map<number, number[]>();
-  const bands: number[] = [];
-  for (let k = 0; k + 1 < plan.zs.length; k++) if (movesIn(plan, k)) bands.push(k);
-  const ctxs = new Map<number, Context>();
-  for (const k of bands) {
-    const band = bandAt(plan, k);
-    const ctx = stillContext(band.stills);
-    ctxs.set(k, ctx);
-    counted.n += pairsOf(ctx, polysAt(plan, band.moving, band.z0, band.z1), plan.section);
-    if (counted.n > limit) return undefined;
-  }
-  for (const k of bands) {
-    const band = bandAt(plan, k);
-    out.set(
-      k,
-      events(band.z0, band.z1, ctxs.get(k) as Context, polysAt(plan, band.moving, band.z0, band.z1), plan.section),
-    );
-  }
-  return out;
-}
-
-/** How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than it. */
-export function footedLooks(solids: readonly Solid[], view: View, limit: number): number {
-  const plan = planOf(solids, view);
+/**
+ * Per band, what stands still in it: its faces' and cuts' stretches between breakpoints (`statics`, each looked
+ * at once in a band worked out), and how many faces and cuts it has (`sizes`, each set up once in a band that moves).
+ */
+function staticsOf(plan: Plan): { statics: number[]; sizes: number[] } {
   const bands = Math.max(0, plan.zs.length - 1);
-  // Each still face and cut once a stretch and band it stands in; a band that moves sets up over the same.
   const across = new Array<number>(bands + 1).fill(0);
   const size = new Array<number>(bands + 1).fill(0);
   for (const x of plan.stills) {
@@ -881,30 +1029,88 @@ export function footedLooks(solids: readonly Solid[], view: View, limit: number)
     size[b0] = (size[b0] as number) + x.faces.length + x.spans.length;
     size[b1] = (size[b1] as number) - x.faces.length - x.spans.length;
   }
-  const counted = { n: 0 };
   const statics: number[] = [];
+  const sizes: number[] = [];
   let [a, s] = [0, 0];
   for (let k = 0; k < bands; k++) {
     [a, s] = [a + (across[k] as number), s + (size[k] as number)];
     statics[k] = a;
-    counted.n += movesIn(plan, k) ? s : plan.grid.length + a;
+    sizes[k] = s;
   }
+  return { statics, sizes };
+}
+
+/** Work done, as the count reckons it: what a test reads to see the count charge its own work before doing it. */
+export interface Meter {
+  work: number;
+}
+
+/**
+ * Band `k`, which moves, made ready to be worked out: its still context and its split heights. Each step is
+ * charged to `counted` before it is taken, and none is taken once `counted` is past `limit` (`undefined`).
+ */
+function prepareBand(
+  plan: Plan,
+  k: number,
+  ix: StillIndex,
+  limit: number,
+  counted: { n: number },
+  meter: Meter,
+): { ctx: Context; heights: number[]; tracks: number } | undefined {
+  const band = bandAt(plan, k);
+  const polys = polysAt(plan, band.moving, band.z0, band.z1);
+  // What stands still, worked out as a band of prisms is, over the sweeps of what moves.
+  const charge = (n: number): boolean => {
+    counted.n += n;
+    if (counted.n > limit) return false;
+    meter.work += n;
+    return true;
+  };
+  const seen = seenIn(plan, k, ix, polys, charge);
+  if (!seen) return undefined;
+  const ctx = stillContext(plan, k, seen);
+  counted.n += pairsOf(ctx, polys, plan.section);
+  if (counted.n > limit) return undefined;
+  const at = events(band.z0, band.z1, ctx, polys, plan.section, meter);
+  const tracks = polys.reduce((n, p) => n + p.at.length, 0);
+  return { ctx, heights: [band.z0, ...at, band.z1], tracks };
+}
+
+/**
+ * How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than
+ * it, and the counting stops there: every step of its own is charged before it is taken. `meter` tallies that work.
+ */
+export function footedLooks(solids: readonly Solid[], view: View, limit: number, meter: Meter = { work: 0 }): number {
+  const plan = planOf(solids, view);
+  const bands = Math.max(0, plan.zs.length - 1);
+  const { statics, sizes } = staticsOf(plan);
+  const counted = { n: 0 };
+  for (let k = 0; k < bands; k++)
+    counted.n += movesIn(plan, k) ? (sizes[k] as number) : plan.grid.length + (statics[k] as number);
   if (counted.n > limit) return counted.n;
-  const splits = splitsOf(plan, limit, counted);
-  if (!splits) return counted.n;
-  for (const [k, at] of splits) {
-    const band = bandAt(plan, k);
-    const ctx = stillContext(band.stills);
-    const heights = [band.z0, ...at, band.z1];
-    for (let n = 0; n + 1 < heights.length; n++)
-      counted.n += pieceLooks(
-        plan,
-        ctx,
-        statics[k] as number,
-        band.moving,
-        heights[n] as number,
-        heights[n + 1] as number,
-      );
+  let ix: StillIndex | undefined;
+  for (let k = 0; k < bands; k++) {
+    if (!movesIn(plan, k)) continue;
+    if (!ix) {
+      // The view's still faces and cuts by place, made once, before the first band that moves needs them.
+      const cost = indexCost(plan);
+      counted.n += cost;
+      if (counted.n > limit) return counted.n;
+      meter.work += cost;
+      ix = stillIndex(plan);
+    }
+    const ready = prepareBand(plan, k, ix, limit, counted, meter);
+    if (!ready) return counted.n;
+    const { ctx, heights, tracks } = ready;
+    // Every piece's section is placed, corner by corner, before the piece is counted.
+    counted.n += (heights.length - 1) * tracks;
+    if (counted.n > limit) return counted.n;
+    const moving = bandAt(plan, k).moving;
+    for (let n = 0; n + 1 < heights.length; n++) {
+      meter.work += tracks;
+      counted.n += pieceLooks(plan, ctx, statics[k] as number, moving, heights[n] as number, heights[n + 1] as number);
+      if (counted.n > limit) return counted.n;
+    }
   }
   return counted.n;
 }
@@ -912,12 +1118,13 @@ export function footedLooks(solids: readonly Solid[], view: View, limit: number)
 /** The envelope of a view in which some solids have a sloping foot. */
 export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
   const plan = planOf(solids, view);
-  const splits = splitsOf(plan, Number.POSITIVE_INFINITY, { n: 0 }) as Map<number, number[]>;
   const bands: RawBand[] = [];
+  let ix: StillIndex | undefined;
   for (let k = 0; k + 1 < plan.zs.length; k++) {
-    const at = splits.get(k);
-    if (at) {
-      bands.push(...movingBand(plan, k, at));
+    if (movesIn(plan, k)) {
+      ix ??= stillIndex(plan);
+      const ready = prepareBand(plan, k, ix, Number.POSITIVE_INFINITY, { n: 0 }, { work: 0 });
+      bands.push(...movingBand(plan, k, (ready as { heights: number[] }).heights.slice(1, -1)));
       continue;
     }
     const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];

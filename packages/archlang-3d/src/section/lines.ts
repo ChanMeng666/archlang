@@ -183,6 +183,37 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
 /** Two faces that are both soffit of one stair (`Foot.stair`): one surface, whatever they turn by. */
 const oneSoffit = (f: Face, g: Face): boolean => f.soffit?.stair !== undefined && f.soffit.stair === g.soffit?.stair;
 
+/** Whether two cells are of one solid, or of solids whose feet name one stair. */
+function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
+  if (p.solid === q.solid) return true;
+  const [a, b] = [p, q].map((x) => (raw.solids[x.solid] as RawEnvelope["solids"][number]).s.foot?.stair);
+  return a !== undefined && a === b;
+}
+
+/**
+ * Where a soffit (`Face.soffit`) is one of two flush faces, they are one surface only within one stair (card
+ * DS15): a soffit that slopes and a face that stands or lies level are two surfaces even in one plane, so
+ * between a stair and anything that is not of it a line is drawn; within one stair the rules of one solid's
+ * faces hold. `true`: draw the edge; `false`: leave it to those rules.
+ */
+const soffitEdge = (raw: RawEnvelope, p: Piece, q: Piece, faces: ReadonlyArray<Face | null | undefined>): boolean =>
+  faces.some((f) => f?.soffit) && !oneStair(raw, p, q);
+
+/** `between`, and a line where a soffit meets what is not of its stair (`soffitEdge`). */
+function footedBetween(raw: RawEnvelope, p: Piece | undefined, q: Piece | undefined, a: Um, b: Um): Found | null {
+  const l = between(raw, p, q, a, b);
+  if (l || !p || !q || !p.face || !q.face || p.face === q.face) return l;
+  if (!soffitEdge(raw, p, q, [p.face, q.face])) return null;
+  const order = (x: Piece): number => SOLID_CLASSES.indexOf((raw.solids[x.solid] as { cls: SolidClass }).cls);
+  const [f0, f1, g0, g1] = [depthAt(p.face, a), depthAt(p.face, b), depthAt(q.face, a), depthAt(q.face, b)];
+  return {
+    kind: "edge",
+    cls: SOLID_CLASSES[Math.max(order(p), order(q))] as SolidClass,
+    d0: Math.min(f0, g0),
+    d1: Math.min(f1, g1),
+  };
+}
+
 /**
  * The line between two neighbours of a band that a sloping foot moves (card DS15): `p` and `q` at its foot, where
  * their boundary is at `uB`; `P` and `Q`, the same cells, at its top, where it is at `uT`. In a band that stands
@@ -214,7 +245,9 @@ function side(
   if (Math.abs(f0 - g0) <= FLUSH_UM && Math.abs(f1 - g1) <= FLUSH_UM) {
     const [fKey, gKey] = [p, q].map((x) => (raw.solids[x.solid] as RawEnvelope["solids"][number]).s.key);
     const tan = fKey === gKey ? SMOOTH_TAN : FLAT_TAN;
-    if (order(p) === order(q) && (oneSoffit(f, g) || (turnsLess(f, g, tan) && turnsLess(F, G, tan)))) return null;
+    const rules = !soffitEdge(raw, p, q, [f, g, F, G]);
+    if (rules && order(p) === order(q) && (oneSoffit(f, g) || (turnsLess(f, g, tan) && turnsLess(F, G, tan))))
+      return null;
     return line("edge", Math.max(order(p), order(q)), Math.min(f0, g0), Math.min(f1, g1));
   }
   return f0 + f1 <= g0 + g1 ? line("edge", order(p), f0, f1) : line("edge", order(q), g0, g1);
@@ -222,6 +255,14 @@ function side(
 
 /** Within this (µm) of the line through its two outer ends, the point two lines share is on it: their ends are rounded. */
 const ON_LINE_UM = 1;
+
+/**
+ * A level line this short (µm) where a band that moves meets another is no line: a split height is a whole
+ * micrometre, half a micrometre off at most, and a boundary that runs nearly level moves several micrometres
+ * along the view in that half (a fan's cut in `haus_winders` runs 9.4 µm along a micrometre up, and left one
+ * 4 µm long). 0.2 µm at 1:50.
+ */
+const JOG_UM = 10;
 
 /**
  * Every line of a view in which a sloping foot moves some bands (card DS15), in `linesOf`'s order. As `linesOf`,
@@ -270,8 +311,10 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
             [a, turn],
             [turn, b],
           ] as const)) {
-        const l = between(raw, p, q, from, to);
-        if (l) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
+        const l = footedBetween(raw, p, q, from, to);
+        // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
+        const jog = to - from <= JOG_UM && (below?.top !== undefined || above?.top !== undefined);
+        if (l && !jog) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
       }
     }
   };

@@ -12,6 +12,7 @@ import { collectMesh } from "../src/mesh/build.js";
 import type { Foot, Solid } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import { aboveGround } from "../src/section/draw.js";
+import { footFault, footHeight } from "../src/section/foot.js";
 import { bandsOf, type Look, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
 import { footedLines, linesOf, type ViewLine } from "../src/section/lines.js";
 import { footedBands, footedEnvelope, footedLooks } from "../src/section/sloped.js";
@@ -212,10 +213,10 @@ describe("a footed prism", () => {
  * corner (2000, 1000) from the side it shares with flight 1 (towards (2000, 0)) at 1600 to the side it shares with
  * flight 2 (towards (3000, 1000)) at 1800. Flight 2 runs along y over (2000..3000, 1000..3000), its foot 1800 at
  * y = 1000 to 3400 at y = 3000. At a point d0 from the first side and d1 from the second the fan is at
- * 1600 + 200·d0/(d0 + d1).
+ * 1600 + 200·d0/(d0 + d1). All three are one stair, "l": where their soffits meet flush no line is drawn.
  */
 const L_STAIR = [
-  solid("a", box(0, 0, 2000, 1000), 0, 4000, plane([0, 0], [2000, 0], 0, 1600)),
+  solid("a", box(0, 0, 2000, 1000), 0, 4000, plane([0, 0], [2000, 0], 0, 1600, "l")),
   solid("w", box(2000, 0, 3000, 1000), 0, 4000, {
     kind: "fan",
     apex: [2000 * MM, 1000 * MM],
@@ -223,8 +224,9 @@ const L_STAIR = [
     to: [3000 * MM, 1000 * MM],
     z0: 1600 * MM,
     z1: 1800 * MM,
+    stair: "l",
   }),
-  solid("b", box(2000, 1000, 3000, 3000), 0, 4000, plane([2000, 1000], [2000, 3000], 1800, 3400)),
+  solid("b", box(2000, 1000, 3000, 3000), 0, 4000, plane([2000, 1000], [2000, 3000], 1800, 3400, "l")),
 ];
 
 describe("a fan foot", () => {
@@ -268,6 +270,8 @@ describe("two soffits side by side", () => {
   const edges = (solids: Solid[]) => linesIn(solids, elevation("left")).filter((l) => l[0] === "e");
 
   it("of one stair: no line between them", () => {
+    // Both are soffit of stair "s": one surface however they turn. The fold into S1's end stays a line: a soffit
+    // and an upright face of one stair meet at a corner (26.6°), not in one plane.
     expect(edges(pair("s"))).toEqual([["e", -1000, 1000, -2000, 1500]]);
   });
   it("not of one stair: a line where they meet", () => {
@@ -275,6 +279,35 @@ describe("two soffits side by side", () => {
       ["e", -1000, 0, -1000, 1000],
       ["e", -1000, 1000, -2000, 1500],
     ]);
+  });
+
+  // The same two, but both feet = x: from +x the two soffits are one plane, flush and not turning at all.
+  const flat = (a?: string, b?: string): Solid[] => [
+    solid("a", box(0, 0, 1000, 1000), 0, 2000, plane([0, 0], [1000, 0], 0, 1000, a)),
+    solid("b", box(0, 1000, 1000, 2000), 0, 2000, plane([0, 1000], [1000, 1000], 0, 1000, b)),
+  ];
+  it("in one plane: no line within one stair, a line between two stairs or two solids of none", () => {
+    expect(edges(flat("s", "s"))).toEqual([]);
+    expect(edges(flat("s", "t"))).toEqual([["e", -1000, 0, -1000, 1000]]);
+    expect(edges(flat())).toEqual([["e", -1000, 0, -1000, 1000]]);
+  });
+
+  it("at a band's level boundary: a soffit meets what is above it flush, a line unless it is of its stair", () => {
+    // A's foot = x, A from 0 to 1000: from +x its soffit comes up to x = 1000 at 1000, its top. Above it, flush at
+    // x = 1000 (depth -1000): a block with no foot, a level foot of stair s or t, or B whose foot goes on as x.
+    const A = solid("a", box(0, 0, 1000, 1000), 0, 1000, plane([0, 0], [1000, 0], 0, 1000, "s"));
+    const at1000 = (above: Solid) =>
+      linesIn([A, above], elevation("left")).filter((l) => l[2] === 1000 && l[4] === 1000);
+    const line = [["e", -1000, 1000, 0, 1000]];
+    expect(at1000(solid("b", box(0, 0, 1000, 1000), 1000, 2000))).toEqual(line);
+    const level = (stair: string) =>
+      solid("b", box(0, 0, 1000, 1000), 0, 2000, plane([0, 0], [1000, 0], 1000, 1000, stair));
+    expect(at1000(level("t"))).toEqual(line);
+    expect(at1000(level("s"))).toEqual([]);
+    const on = (stair: string) =>
+      solid("b", box(0, 0, 2000, 1000), 1000, 3000, plane([1000, 0], [2000, 0], 1000, 2000, stair));
+    expect(at1000(on("t"))).toEqual(line);
+    expect(at1000(on("s"))).toEqual([]);
   });
 });
 
@@ -358,6 +391,43 @@ describe("the count", () => {
     expect(cut).toBeGreaterThan(10);
     expect(cut).toBeLessThanOrEqual(full);
   });
+
+  it("charges its own work before it does it, and counts more than the cells it makes", () => {
+    const scenes = [[FLIGHT, FRONT, BACK], [ODD, FRONT, BACK], L_STAIR];
+    const views = [...viewsAt(1800, 500), section("right", 2500), section("left", 2000), section("up", 1000)];
+    for (const scene of scenes)
+      for (const v of views) {
+        const meter = { work: 0 };
+        const counted = footedLooks(scene, v, Number.POSITIVE_INFINITY, meter);
+        const cells = bandsOf(rawEnvelope(scene, v)).reduce((n, b) => n + b.cells.length, 0);
+        expect(meter.work).toBeGreaterThan(0);
+        expect(counted).toBeGreaterThanOrEqual(meter.work);
+        expect(counted).toBeGreaterThanOrEqual(cells);
+      }
+  });
+
+  it("refuses 300 footed blocks after a bounded amount of work, counted in steps, not time", () => {
+    // Side by side across y, each 3000 along x, each its own slope: every pair of feet splits the bands again.
+    const many = Array.from({ length: 300 }, (_, i) =>
+      solid(
+        `m${i}`,
+        box(0, i * 100, 3000, i * 100 + 100),
+        0,
+        4000,
+        plane([0, i * 100], [3000, i * 100], -500 - i, 1500 + 7 * i),
+      ),
+    );
+    const v = elevation("up");
+    const meter = { work: 0 };
+    expect(footedLooks(many, v, 200_000, meter)).toBeGreaterThan(200_000);
+    // The work done before the refusal is what was charged, and the charge stopped at the limit.
+    expect(meter.work).toBeGreaterThan(0);
+    expect(meter.work).toBeLessThanOrEqual(200_000);
+    // Under a lower limit the bands of prisms alone pass it: nothing is worked out at all.
+    const none = { work: 0 };
+    expect(footedLooks(many, v, 50_000, none)).toBeGreaterThan(50_000);
+    expect(none.work).toBe(0);
+  });
 });
 
 describe("the footed path given prisms alone is the prisms' own", () => {
@@ -373,6 +443,8 @@ describe("the footed path given prisms alone is the prisms' own", () => {
     (name) => {
       const src = (plans.find(([n]) => n === name) as readonly [string, string])[1];
       const r = adaptPlan(src, { world: WORLD });
+      // Every plan adapts, so every one is compared.
+      expect(r.ok).toBe(true);
       if (!r.ok) return;
       const { solids } = collectMesh(r.scene);
       const pts = solids.filter((s) => s.kind !== "outdoor" && s.kind !== "fence").flatMap((s) => s.rings.flat());
@@ -402,7 +474,20 @@ describe("drawing a foot", () => {
         { name: "cut", marks: [{ t: "fill", boxes: [[0, 0, 1, 1]], quads: [[1, 2, 3, 2, 4, 1, 1, 1]], fill: "#000" }] },
       ],
     });
-    expect(svg).toContain('d="M0 0H1V1H0ZM1 2L3 2 4 1 1 1Z"');
+    // (1, 2), (3, 2), (4, 1), (1, 1) goes round against the box (y down): it is written backwards, from its first
+    // corner, so under the nonzero rule it adds to what it overlaps and cuts no hole.
+    expect(svg).toContain('d="M0 0H1V1H0ZM1 2L1 1 4 1 3 2Z"');
+    const turning = (quad: [number, number, number, number, number, number, number, number]) =>
+      writeSvg({
+        w: 10,
+        h: 10,
+        title: "t",
+        data: {},
+        layers: [{ name: "cut", marks: [{ t: "fill", boxes: [], quads: [quad], fill: "#000" }] }],
+      });
+    // The way a box goes round is written as given; a leaning cut as `draw.ts` gives it (foot first) is turned.
+    expect(turning([0, 0, 1, 0, 1, 1, 0, 1])).toContain('d="M0 0L1 0 1 1 0 1Z"');
+    expect(turning([0, 1, 1, 1, 1, 0, 0, 0])).toContain('d="M0 1L0 0 1 0 1 1Z"');
   });
 
   it("keeps of a sloping line what is above the ground, and below it what is over a stretch dug out", () => {
@@ -412,5 +497,390 @@ describe("drawing a foot", () => {
       [500, -750, 1000, -500],
       [2000, 0, 4000, 1000],
     ]);
+  });
+});
+
+/** A band's cells as `id[u0,u1]->[u0,u1]` in millimetres, the second pair where a foot leans the cell. */
+const cellsIn = (solids: readonly Solid[], view: View): string[] =>
+  bandsOf(rawEnvelope(solids, view)).map(
+    (b) =>
+      `${b.z0 / MM}-${b.z1 / MM}: ${b.cells
+        .map(
+          (c) =>
+            `${c.key.split(":")[1]}[${c.u0 / MM},${c.u1 / MM}]${c.top ? `->[${c.top.u0 / MM},${c.top.u1 / MM}]` : ""}`,
+        )
+        .join(" ")}`,
+  );
+const ringOf = (pts: Array<[number, number]>): Pt[] => pts.map(([x, y]) => [x * MM, y * MM]);
+const wrongIn = (solids: readonly Solid[], view: View, bands = bandsOf(rawEnvelope(solids, view))) => {
+  const r = checkSolids(solids, view, bands, 1000);
+  return { wrong: [...r.uniform.wrong, ...r.aimed.wrong], aimed: r.aimed.samples, meets: r.meets ?? 0 };
+};
+
+describe("what moves passes what stands still where it is seen", () => {
+  // FLIGHT from +y (u = x): at height z its near side shows from 0 to (z + 500) * 1.5. Behind it G's and H's near
+  // faces run (0, -1500)-(3000, -500) and (0, -500)-(3000, -1500), crossing at (1500, -1000): outside FLIGHT's ring.
+  const G = solid(
+    "g",
+    ringOf([
+      [0, -1500],
+      [3000, -500],
+      [3000, -2000],
+      [0, -2000],
+    ]),
+    0,
+    3000,
+  );
+  const H = solid(
+    "h",
+    ringOf([
+      [0, -500],
+      [3000, -1500],
+      [3000, -2000],
+      [0, -2000],
+    ]),
+    0,
+    3000,
+  );
+  const up = elevation("up");
+
+  it("a moving corner sweeping past a still crossing behind it, outside its ring: the order changes at 500", () => {
+    // Below 500 FLIGHT's corner is short of u = 1500, and H (nearer left of the crossing) then G show beside it;
+    // at 500 it reaches 1500, and above it only G shows beside it.
+    expect(cellsIn([FLIGHT, G, H], up)).toEqual([
+      "0-500: f[0,750]->[0,1500] h[750,1500]->[1500,1500] g[1500,3000]->[1500,3000]",
+      "500-1500: f[0,1500]->[0,3000] g[1500,3000]->[3000,3000]",
+      "1500-2000: f[0,3000]",
+      "2000-3000: h[0,1500] g[1500,3000]",
+    ]);
+    expect(wrongIn([FLIGHT, G, H], up).wrong).toEqual([]);
+    // Without the split (as the envelope was before it looked at still crossings): one band to 1500, FLIGHT's corner
+    // taken straight across H's and G's faces. G there runs from depth 1250 at u = 750 to 500 at 3000.
+    const bands = bandsOf(rawEnvelope([FLIGHT, G, H], up));
+    const f = {
+      u0: 0,
+      u1: 750 * MM,
+      cut: false,
+      cls: "structure" as const,
+      key: "L0/wall:f",
+      d0: -1000 * MM,
+      d1: -1000 * MM,
+    };
+    const g = { ...f, u0: 750 * MM, u1: 3000 * MM, key: "L0/wall:g", d0: 1250 * MM, d1: 500 * MM };
+    const without = [
+      {
+        z0: 0,
+        z1: 1500 * MM,
+        cells: [
+          { ...f, top: { u0: 0, u1: 3000 * MM, d0: -1000 * MM, d1: -1000 * MM } },
+          { ...g, top: { u0: 3000 * MM, u1: 3000 * MM, d0: 500 * MM, d1: 500 * MM } },
+        ],
+      },
+      ...bands.filter((b) => b.z0 >= 1500 * MM),
+    ];
+    expect(wrongIn([FLIGHT, G, H], up, without).wrong.length).toBeGreaterThan(0);
+  });
+
+  it("finds H's and G's crossing missed in a band that moves", () => {
+    expect(
+      wrongIn([FLIGHT, G, H], up, FAULTS.leaningCrossingMissed(bandsOf(rawEnvelope([FLIGHT, G, H], up)))).wrong.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("a still crossing outside every moving solid's sweep: no split, and right", () => {
+    // The same two, 3500 further along x: they cross at (5000, -1000), and FLIGHT sweeps 0 to 3000.
+    const far = [
+      solid(
+        "g",
+        ringOf([
+          [3500, -1500],
+          [6500, -500],
+          [6500, -2000],
+          [3500, -2000],
+        ]),
+        0,
+        3000,
+      ),
+      solid(
+        "h",
+        ringOf([
+          [3500, -500],
+          [6500, -1500],
+          [6500, -2000],
+          [3500, -2000],
+        ]),
+        0,
+        3000,
+      ),
+    ];
+    expect(cellsIn([FLIGHT, ...far], up)).toEqual([
+      "0-1500: f[0,750]->[0,3000] h[3500,5000]->[3500,5000] g[5000,6500]->[5000,6500]",
+      "1500-2000: f[0,3000] h[3500,5000] g[5000,6500]",
+      "2000-3000: h[3500,5000] g[5000,6500]",
+    ]);
+    expect(wrongIn([FLIGHT, ...far], up).wrong).toEqual([]);
+  });
+
+  it("a still face crossing the moving solid's own side, on its ring: the corner meets the face's line", () => {
+    // G's near face (1000, 500)-(2000, 1500) crosses FLIGHT's near side y = 1000 at x = 1500. In a band that moves
+    // that side moves too, so this is no still crossing: FLIGHT's corner reaches G's line there at 500.
+    const on = [
+      FLIGHT,
+      solid(
+        "g",
+        ringOf([
+          [1000, 500],
+          [2000, 1500],
+          [2500, 1500],
+          [2500, 500],
+        ]),
+        0,
+        1000,
+      ),
+    ];
+    expect(cellsIn(on, up)).toEqual([
+      "0-166.667: f[0,750]->[0,1000] g[1000,2000]->[1000,2000] g[2000,2500]->[2000,2500]",
+      "166.667-500: f[0,1000]->[0,1500] g[1000,2000]->[1500,2000] g[2000,2500]->[2000,2500]",
+      "500-833.333: f[0,1500]->[0,1500] g[1500,2000]->[1500,2000] g[2000,2500]->[2000,2500]",
+      "833.333-1000: f[0,1500]->[0,1500] g[1500,2000]->[1500,2000] g[2000,2500]->[2000,2500]",
+      "1000-1500: f[0,2250]->[0,3000]",
+      "1500-2000: f[0,3000]",
+    ]);
+    expect(wrongIn(on, up).wrong).toEqual([]);
+  });
+
+  it("a moving face passing two still faces' crossing under it: split where its foot is at the crossing", () => {
+    // F (x 500 to 1500, y 0 to 2000) has a foot = y. G's near face runs (0, 1000)-(2000, 0), H's (0, 0)-(2000,
+    // 2000): they cross at (666.667, 666.667), inside F's ring, so F's soffit passes the crossing at 666.667.
+    const F = solid("f", box(500, 0, 1500, 2000), 0, 3000, plane([0, 0], [0, 2000], 0, 2000));
+    const scene = [
+      F,
+      solid(
+        "g",
+        ringOf([
+          [0, 0],
+          [2000, 0],
+          [0, 1000],
+        ]),
+        0,
+        3000,
+      ),
+      solid(
+        "h",
+        ringOf([
+          [0, 0],
+          [2000, 0],
+          [2000, 2000],
+        ]),
+        0,
+        3000,
+      ),
+    ];
+    const heights = bandsOf(rawEnvelope(scene, up)).map((b) => b.z0 / MM);
+    expect(heights).toContain(666.667);
+    const got = wrongIn(scene, up);
+    expect(got.wrong).toEqual([]);
+    // Points were aimed beside the lines where F's sloping soffit meets G's and H's faces.
+    expect(got.meets).toBeGreaterThan(0);
+  });
+});
+
+describe("a foot's conditions", () => {
+  const winder = L_STAIR[1] as Solid & { foot: Extract<Foot, { kind: "fan" }> };
+  it("the hand-made solids keep them", () => {
+    for (const s of [FLIGHT, ODD, ...L_STAIR]) expect(footFault(s)).toBeUndefined();
+    expect(footFault(FRONT)).toBeUndefined();
+  });
+
+  it("says which one a solid breaks, and never throws", () => {
+    const fan = (f: Partial<Extract<Foot, { kind: "fan" }>>): Solid => ({ ...winder, foot: { ...winder.foot, ...f } });
+    expect(footFault({ ...FLIGHT, foot: plane([0, 0], [0, 0], 0, 1000) })).toBe("a plane foot whose from is its to");
+    expect(footFault(fan({ from: winder.foot.apex }))).toBe("a fan foot whose from or to is its apex");
+    expect(footFault(fan({ from: [1000 * MM, 1000 * MM] }))).toBe("a fan of 180° or more, or of none");
+    expect(footFault(fan({ apex: [2000 * MM, 1100 * MM] }))).toBe("a fan whose apex is not a corner of its ring");
+    expect(footFault(fan({ to: [3000 * MM, 0] }))).toBe("a ring that leaves its fan's wedge");
+    expect(footFault(fan({ z0: Number.NaN }))).toBe("a number that is not finite");
+    expect(footFault({ ...FLIGHT, rings: [box(0, 0, 3000, 1000), box(100, 100, 200, 200)] })).toBe("a ring with holes");
+    const notch = ringOf([
+      [0, 0],
+      [3000, 0],
+      [3000, 1000],
+      [1500, 500],
+      [0, 1000],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [notch] })).toBe("a ring that is not convex");
+  });
+
+  it("a solid that breaks one is not drawn", () => {
+    const bad = { ...FLIGHT, foot: plane([0, 0], [0, 0], 0, 1000) };
+    for (const v of viewsAt(1800, 500)) {
+      expect(JSON.stringify(bandsOf(rawEnvelope([bad, BACK], v)))).toBe(
+        JSON.stringify(bandsOf(rawEnvelope([BACK], v))),
+      );
+      expect(JSON.stringify(linesOf(rawEnvelope([bad, BACK], v)))).toBe(
+        JSON.stringify(linesOf(rawEnvelope([BACK], v))),
+      );
+    }
+  });
+});
+
+describe("a fan between its readings (§ 9.3)", () => {
+  const fan = (L_STAIR[1] as Solid).foot as Foot;
+  /** Every sloping cut line over the winder in sections every 20 mm across it, both ways. */
+  const cuts = () => {
+    const out: Array<{ p: (u: number) => Pt; l: ViewLine }> = [];
+    for (let k = 10; k < 1000; k += 20)
+      for (const [v, p] of [
+        [section("up", k), (u: number): Pt => [u, k * MM]],
+        [section("right", 2000 + k), (u: number): Pt => [(2000 + k) * MM, u]],
+      ] as const)
+        for (const l of linesOf(rawEnvelope(L_STAIR, v)))
+          if (l.kind === "cut" && l.z0 !== l.z1 && l.u0 !== l.u1 && l.z0 >= 1600 * MM && l.z1 <= 1800 * MM)
+            out.push({ p, l });
+    return out.filter(({ p, l }) => {
+      const [x, y] = p((l.u0 + l.u1) / 2);
+      return x > 2000 * MM && y < 1000 * MM;
+    });
+  };
+
+  it("at a reading the cut is on the fan, within its corners' rounding", () => {
+    let worst = 0;
+    for (const { p, l } of cuts())
+      for (const [u, z] of [
+        [l.u0, l.z0],
+        [l.u1, l.z1],
+      ] as const)
+        if ([1600, 1650, 1700, 1750, 1800].some((h) => h * MM === z))
+          worst = Math.max(worst, Math.abs(footHeight(fan, p(u)) - z));
+    expect(worst).toBeLessThanOrEqual(4);
+  });
+
+  it("halfway between readings it is straight, and as far off the fan as this measures", () => {
+    // § 9.3 says at most 5.8 mm beyond 100 mm from the inner corner and 17.7 mm near it. Measured here it is more
+    // where a cut runs close along one of the fan's two sides: 30.9 mm 10 mm off the second side, 273 mm from the
+    // corner, where the fan's height changes fastest across the cut. Held here so it cannot grow unnoticed.
+    let worst = 0;
+    for (const { p, l } of cuts())
+      for (const s of [0.25, 0.5, 0.75]) {
+        const [u, z] = [l.u0 + (l.u1 - l.u0) * s, l.z0 + (l.z1 - l.z0) * s];
+        worst = Math.max(worst, Math.abs(footHeight(fan, p(u)) - z));
+      }
+    expect(worst / MM).toBeGreaterThan(5.8);
+    expect(worst / MM).toBeLessThan(31);
+  });
+});
+
+describe("feet at their edge cases", () => {
+  const READINGS = [1600, 1650, 1700, 1750, 1800].map((h) => h * MM);
+  const atReadings = (solids: readonly Solid[], v: View, heights = READINGS) => {
+    const r = checkSolids(solids, v, bandsOf(rawEnvelope(solids, v)), 1000, 1, heights);
+    return [...r.uniform.wrong, ...r.aimed.wrong];
+  };
+
+  it("a section through the fan's apex along a side of its ring", () => {
+    // x = 2000 is the winder's first side, y = 1000 its second. Looking left at x = 2000 at the reading 1600 the
+    // winder's section is that side itself, on the plane, of no thickness: cut or seen there is the check's guess.
+    expect(atReadings(L_STAIR, section("left", 2000), READINGS.slice(1))).toEqual([]);
+    expect(atReadings(L_STAIR, section("right", 2000))).toEqual([]);
+    expect(atReadings(L_STAIR, section("up", 1000))).toEqual([]);
+    expect(atReadings(L_STAIR, section("down", 1000))).toEqual([]);
+    // Looking down at y = 1000, flight 1's side y = 1000 is on the plane: its soffit is cut there, from 0 at x = 0
+    // to 1600 at x = 2000 (u = -x).
+    expect(linesIn(L_STAIR, section("down", 1000)).filter((l) => l[0] === "c" && sloping(l))).toEqual([
+      ["c", 0, 0, -2000, 1600],
+    ]);
+  });
+
+  it("a fan that falls", () => {
+    const fall = [
+      { ...(L_STAIR[1] as Solid), foot: { ...((L_STAIR[1] as Solid).foot as Foot), z0: 1800 * MM, z1: 1600 * MM } },
+    ];
+    for (const v of [elevation("up"), elevation("left"), section("up", 500), section("right", 2500)])
+      expect(atReadings(fall, v)).toEqual([]);
+    // Cut at y = 500 it comes down from 1800 at x = 2000 to 1666.667 at x = 3000, the rising fan's cut turned over
+    // (each line from its lower end).
+    expect(linesIn(fall, section("up", 500)).filter((l) => l[0] === "c" && sloping(l))).toEqual([
+      ["c", 3000, 1666.667, 2500, 1700],
+      ["c", 2500, 1700, 2166.667, 1750],
+      ["c", 2166.667, 1750, 2000, 1800],
+    ]);
+  });
+
+  it("a level foot is the prism above it; a foot above the top leaves nothing", () => {
+    const level = solid("f", box(0, 0, 3000, 1000), 0, 2000, plane([0, 0], [3000, 0], 700, 700));
+    const prism = solid("f", box(0, 0, 3000, 1000), 700, 2000);
+    const above = solid("f", box(0, 0, 3000, 1000), 0, 2000, plane([0, 0], [3000, 0], 2500, 3500));
+    for (const v of viewsAt(1800, 500)) {
+      expect(JSON.stringify(linesOf(rawEnvelope([level, BACK], v)))).toBe(
+        JSON.stringify(linesOf(rawEnvelope([prism, BACK], v))),
+      );
+      expect(JSON.stringify(linesOf(rawEnvelope([above, BACK], v)))).toBe(
+        JSON.stringify(linesOf(rawEnvelope([BACK], v))),
+      );
+      expect(wrongIn([level, BACK], v).wrong).toEqual([]);
+    }
+  });
+});
+
+describe("the two faults of a foot are two", () => {
+  it("on a ring that is not symmetric along the run they draw differently; on FLIGHT they are one", () => {
+    // Mirrored along its run, FLIGHT's box is itself and its foot is the same foot reversed: the two faults draw
+    // alike there, so the ray check finding both on FLIGHT alone would not show it tells them apart. ODD's slanted
+    // side mirrors to the other end, so on ODD they draw differently in every view.
+    const draw = (solids: readonly Solid[], v: View) => JSON.stringify(bandsOf(rawEnvelope(solids, v)));
+    for (const v of viewsAt(1800, 500)) {
+      expect(draw(SOLID_FAULTS.soffitReversed([FLIGHT]), v)).toBe(draw(SOLID_FAULTS.mirroredAlongRun([FLIGHT]), v));
+      expect(draw(SOLID_FAULTS.soffitReversed([ODD]), v)).not.toBe(draw(SOLID_FAULTS.mirroredAlongRun([ODD]), v));
+    }
+  });
+});
+
+describe("where a band that moves meets another, a boundary rounded apart draws no jog", () => {
+  it("a fan's cut, nearly level, over a door's lining (from haus_winders)", () => {
+    // At the split height 1812.940 the fan's cut, which runs 9.4 µm along the view a micrometre up, is read 4 µm
+    // past the lining's side: that 4 µm was a level line of its own. Lengths in micrometres.
+    const lining: Solid = {
+      key: "L-1/door:door_8:lining",
+      level: -1,
+      kind: "door",
+      id: "door_8",
+      rings: [
+        [
+          [4680000, 2360000],
+          [4695000, 2360000],
+          [4695000, 2415000],
+          [4680000, 2415000],
+        ],
+      ],
+      z0: 0,
+      z1: 2100000,
+    };
+    const tread: Solid = {
+      key: "L-1/stair:tr",
+      level: -1,
+      kind: "wall",
+      id: "s13",
+      rings: [
+        [
+          [3895000, 1140000],
+          [4895000, 725786],
+          [4895000, 1140000],
+        ],
+      ],
+      z0: 0,
+      z1: 2067059,
+      foot: {
+        kind: "fan",
+        apex: [3895000, 1140000],
+        from: [4895000, 725786],
+        to: [4895000, 1140000],
+        z0: 1769412,
+        z1: 1917059,
+        stair: "L-1/stair:tr",
+      },
+    };
+    const lines = linesOf(rawEnvelope([lining, tread], { kind: "section", look: "down", at: 920037 }));
+    expect(lines.filter((l) => Math.hypot(l.u1 - l.u0, l.z1 - l.z0) <= 10)).toEqual([]);
+    expect(lines.map(drawn)).toContainEqual(["o", -4680, 0, -4680, 1812.94]);
   });
 });

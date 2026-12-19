@@ -80,11 +80,18 @@ function markOf(m: Mark): string {
   if (m.t === "fill") {
     // One path: boxes that share a side are filled as one area, with no hairline between them.
     const d = m.boxes.map(([x, y, w, h]) => `M${num(x)} ${num(y)}H${num(x + w)}V${num(y + h)}H${num(x)}Z`).join("");
+    // A quad goes round the way a box does (clockwise on the sheet, y down), or under the nonzero rule one
+    // that overlaps a box or another quad would cut a hole in it: the other way round it is written backwards.
     const q = (m.quads ?? [])
-      .map(
-        (c) =>
-          `M${num(c[0])} ${num(c[1])}L${[2, 4, 6].map((i) => `${num(c[i] as number)} ${num(c[i + 1] as number)}`).join(" ")}Z`,
-      )
+      .map((c) => {
+        let twice = 0;
+        for (let i = 0; i < 8; i += 2) {
+          const j = (i + 2) % 8;
+          twice += (c[i] as number) * (c[j + 1] as number) - (c[j] as number) * (c[i + 1] as number);
+        }
+        const rest = twice < 0 ? [6, 4, 2] : [2, 4, 6];
+        return `M${num(c[0])} ${num(c[1])}L${rest.map((i) => `${num(c[i] as number)} ${num(c[i + 1] as number)}`).join(" ")}Z`;
+      })
       .join("");
     return `<path${named(m.name)} d="${d}${q}" fill="${m.fill}" stroke="none"/>`;
   }

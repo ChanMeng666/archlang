@@ -24,8 +24,15 @@ import type { MeshNode, NodeKind, Shell } from "./types.js";
  * `docs/plans/drawing-set/design/section.md` § 9). `plane`: level across the line from `from` to `to`, at
  * `z0` through `from` and `z1` through `to`. `fan`: swept by level lines through `apex`, at `z0` along the
  * line to `from` and `z1` along the one to `to`; between them a line's height goes with its share of the two
- * unit directions (`section/foot.ts`). A footed solid's ring is convex and has no holes. Feet that name one
- * `stair` are one soffit: no line is drawn between them.
+ * unit directions (`section/foot.ts`). Feet that name one `stair` are one soffit: no line is drawn between them.
+ *
+ * Its conditions (`footFault`, `section/foot.ts`, says which one a solid breaks; a view leaves that solid out):
+ * every number finite; the ring convex, with no holes; a plane's `from` not its `to`; a fan's `from` and `to`
+ * not its apex, the two less than 180° apart, its apex a corner of its ring and the ring inside the wedge
+ * between them. Not checked there: a fan spans one riser, the height it is read four times over (§ 9.3);
+ * `stair` names one stair in the whole building, every storey's (it is made from the stair's node key); and
+ * footed solids of different stairs do not overlap, since two moving edges crossing are not looked for
+ * (`section/sloped.ts`).
  */
 export type Foot =
   | { kind: "plane"; from: Pt; to: Pt; z0: Um; z1: Um; stair?: string }

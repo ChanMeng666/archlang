@@ -222,6 +222,50 @@ export function phasesOf(s: Solid, view: View): Phase[] {
   return out;
 }
 
+/**
+ * Why footed solid `s` breaks one of `Foot`'s conditions, or `undefined` where it keeps them all (and where it has
+ * no foot). A view leaves such a solid out (`sloped.ts`); this is where its caller reads why. It never throws.
+ */
+export function footFault(s: Solid): string | undefined {
+  const foot = s.foot;
+  if (!foot) return undefined;
+  const numbers = [
+    ...(foot.kind === "fan" ? foot.apex : []),
+    ...foot.from,
+    ...foot.to,
+    foot.z0,
+    foot.z1,
+    s.z0,
+    s.z1,
+    ...s.rings.flat(2),
+  ];
+  if (!numbers.every(Number.isFinite)) return "a number that is not finite";
+  if (s.rings.length !== 1) return "a ring with holes";
+  const ring = s.rings[0] as Pt[];
+  if (ring.length < 3) return "a ring of fewer than three corners";
+  let [left, right] = [false, false];
+  ring.forEach((p, i) => {
+    const [q, r] = [ring[(i + 1) % ring.length] as Pt, ring[(i + 2) % ring.length] as Pt];
+    const turn = cross([q[0] - p[0], q[1] - p[1]], [r[0] - q[0], r[1] - q[1]]);
+    if (turn > 0) left = true;
+    if (turn < 0) right = true;
+  });
+  if (left === right) return "a ring that is not convex";
+  if (foot.kind === "plane") return same(foot.from, foot.to) ? "a plane foot whose from is its to" : undefined;
+  const { apex } = foot;
+  if (same(apex, foot.from) || same(apex, foot.to)) return "a fan foot whose from or to is its apex";
+  const [p, q]: Pt[] = [foot.from, foot.to].map((x): Pt => [x[0] - apex[0], x[1] - apex[1]]);
+  const turn = cross(p as Pt, q as Pt);
+  if (turn === 0) return "a fan of 180° or more, or of none";
+  if (!ring.some((c) => same(c, apex))) return "a fan whose apex is not a corner of its ring";
+  const sign = turn > 0 ? 1 : -1;
+  const inside = (c: Pt): boolean => {
+    const v: Pt = [c[0] - apex[0], c[1] - apex[1]];
+    return sign * cross(p as Pt, v) >= 0 && sign * cross(v, q as Pt) >= 0;
+  };
+  return ring.every(inside) ? undefined : "a ring that leaves its fan's wedge";
+}
+
 /** A phase's corners at height `z` within it, whole micrometres. */
 export function cornersAt(ph: Phase, z: number): Pt[] {
   if (ph.whole || z <= ph.z0) return ph.lo;
