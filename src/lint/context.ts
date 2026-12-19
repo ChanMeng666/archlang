@@ -10,6 +10,7 @@
  */
 
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
+import type { Point } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
@@ -76,6 +77,13 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /**
+   * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
+   * roof garden (RM9.36)? `spend` is asked for each storey's work before it is read; a refusal answers `false`.
+   * Absent where a lawn is the ground: the lowest storey, a storey numbered 0 or below (the garden over a
+   * basement), a single-storey plan.
+   */
+  lawnInAir?: (p: Point, spend: (n: number) => boolean) => boolean;
   /**
    * For each vertical run id on THIS storey, the same-id run on the neighbouring stops of its
    * shaft: the nearest storey below and the nearest above that draw it (plan-soundness PS2.11e,
