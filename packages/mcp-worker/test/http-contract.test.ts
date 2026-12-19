@@ -15,7 +15,9 @@
  *   a status the contract states with no request here fails. Only the 500 has none: it is the
  *   Worker's own fault, never a reply to an input. Where the runtime cannot inflate (no
  *   `deflate-raw`), exactly the statuses whose only requests inflate are left unexercised.
- * - **A client that reads only the contract** completes a check and tells a rate refusal from it.
+ * - **A client that reads only the contract** completes a check and tells a rate refusal from it,
+ *   and, from a clean report on a draft whose `keep` is broken, cannot conclude that its
+ *   requirements are met: the report's scope header and the contract say what it left out (card AF50).
  */
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -24,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
-import { FRESH, IMMUTABLE, makeWorker } from "../src/app.js";
+import { CHECK_SCOPE, FRESH, IMMUTABLE, makeWorker } from "../src/app.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
   buildContract,
@@ -37,6 +39,7 @@ import {
   readInputs,
   renderContract,
 } from "../scripts/gen-http-contract.js";
+import { KEEP_SHORT } from "./keep-short.js";
 
 // Node 18 has no global `crypto`, which the MCP transport and the /svg/ ETag use (as in worker.test.ts).
 if (!(globalThis as { crypto?: unknown }).crypto) {
@@ -165,6 +168,30 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
       edit("{ status: 202, headers: CORS }", "{ status: 200, headers: CORS }"),
     ])
       expect(derived(over)).not.toBe(now);
+  }, 30_000);
+
+  it("a header set from a constant states its value and doc comment, or the generator stops", () => {
+    const header = '"x-archlang-check-scope": CHECK_SCOPE,';
+    const declared = 'export const CHECK_SCOPE = "';
+    // Read: the value and the constant's doc comment, on the 200 that sets it.
+    const stated = JSON.parse(now).paths["/check"].post.responses["200"].headers["x-archlang-check-scope"];
+    expect(stated.schema.const).toBe(CHECK_SCOPE);
+    expect(stated.description).toMatch(/^What a `\/check` report vouches for/);
+    // Imported from another file: neither its value nor its comment is read here.
+    expect(() => derived(edit(header, '"x-archlang-check-scope": BODY_CAP_BYTES,'))).toThrow(
+      /x-archlang-check-scope header is set from BODY_CAP_BYTES, imported from \.\/limits\.js/,
+    );
+    // A value the generator cannot read.
+    expect(() => derived(edit(declared, 'export const CHECK_SCOPE = ["checked=lint"].join("") + "'))).toThrow(
+      /set from CHECK_SCOPE, a value this generator cannot read/,
+    );
+    // No doc comment: the header would lose its description.
+    const doc = base.app.slice(
+      base.app.indexOf("/**\n * What a `/check` report vouches for"),
+      base.app.indexOf(declared),
+    );
+    expect(doc.startsWith("/**") && doc.trimEnd().endsWith("*/")).toBe(true);
+    expect(() => derived(edit(doc, ""))).toThrow(/set from CHECK_SCOPE, which has no doc comment/);
   }, 30_000);
 
   it("a cap or a rate", () => {
@@ -829,5 +856,80 @@ describe("a client that reads only the contract", () => {
       rateLimited: true,
       retryAfter: String(contract["x-archlang-rate-limits"][binding].periodSeconds),
     });
+  }, 30_000);
+});
+
+describe("a client that reads only the /check reply and the contract (card AF50)", () => {
+  it("cannot conclude that a clean strict report means the keep and the brief are met", async () => {
+    const [path, item] = Object.entries(contract.paths as Doc).find(([, i]) =>
+      i.post?.requestBody?.content?.[JSON_TYPE]?.schema?.required?.includes("source"),
+    )!;
+    const op = item.post as Doc;
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: { "content-type": JSON_TYPE },
+        body: JSON.stringify({ source: KEEP_SHORT, strict: true }),
+      }),
+      {},
+      ctx,
+    );
+    const report = (await res.json()) as Doc;
+    // The reply alone: a clean strict lint.
+    expect(report.ok).toBe(true);
+    expect(report.diagnostics).toEqual([]);
+    // The header the contract states for that reply is on it, with the value it states.
+    const stated = op.responses[String(res.status)].headers as Doc;
+    const names = Object.keys(stated);
+    expect(names).toEqual(["x-archlang-check-scope"]);
+    const [name] = names as [string];
+    expect(res.headers.get(name)).toBe(stated[name].schema.const);
+    expect(stated[name].schema.const).toBe(CHECK_SCOPE);
+    // What the reply and the contract say: lint ran; what only compiling raises, the keeps and the
+    // brief did not; the tools that check them.
+    const scope = /unchecked=\(([a-z ]+)\), tools=\(([a-z_ ]+)\)$/.exec(res.headers.get(name)!)!;
+    expect(scope[1]!.split(" ")).toEqual(["compile", "keep", "intent"]);
+    const tools = scope[2]!.split(" ");
+    expect(tools).toEqual(["validate", "describe"]);
+    const tool = tools[0]!;
+    for (const text of [op.description as string, stated[name].description as string]) {
+      for (const want of [
+        "only compiling raises",
+        "W_ROOM_OVERLAP",
+        "E_DRAWING_LIMIT",
+        "`keep`",
+        "hard keep",
+        "soft",
+        "`holds`",
+        "brief",
+        "intent",
+        ...tools.map((t) => `\`${t}\``),
+        "`strict: true`",
+        "/mcp",
+      ])
+        expect(text, want).toContain(want);
+      expect(text).not.toMatch(/requirements? (?:are |is )?met|meets the brief/i);
+    }
+    expect(op.description).toContain("W_KEEP_VIOLATED");
+    expect(op.description).toMatch(/lint alone/);
+    // So the client that wants the keep checked calls that tool at /mcp, which the contract lists.
+    const mcp = contract.paths["/mcp"].post as Doc;
+    const call = await worker.fetch(
+      new Request(`${ORIGIN}/mcp`, {
+        method: "POST",
+        headers: { "content-type": JSON_TYPE, ...acceptOf(mcp) },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: tool, arguments: { source: KEEP_SHORT, strict: true } },
+        }),
+      }),
+      {},
+      ctx,
+    );
+    const out = JSON.parse(((await call.json()) as Doc).result.content[0].text) as Doc;
+    expect(out.ok).toBe(false);
+    expect(out.diagnostics.map((d: Doc) => d.code)).toEqual(["W_KEEP_VIOLATED"]);
   }, 30_000);
 });
