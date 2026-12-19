@@ -93,7 +93,7 @@ const columns = (ps: Picture[]): string => ps.map((p) => `minmax(0, ${(p.width /
               <td>{{ r.area }}</td>
             </tr>
             <tr class="feature__total">
-              <th scope="row">All rooms</th>
+              <th scope="row">{{ c.facts.totalLabel }}</th>
               <td>{{ c.facts.total }}</td>
             </tr>
           </tbody>

@@ -93,7 +93,7 @@
         "src": "/community/floor-plan-editor.webp",
         "width": 1080,
         "height": 648,
-        "alt": "A furnished studio being edited in @webwriter/floor-plan, an independent community project by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check.",
+        "alt": "A furnished studio being edited in @webwriter/floor-plan, an independent community tool by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check.",
         "made": {
           "with": "@webwriter/floor-plan 1.1.0 at commit 0f90561058c68c782f31e806e6c6463bdfb51387 (the dist/ build committed in its repository)",
           "input": "its own snippets/studio.html, in editing mode, with the Bedroom selected",

@@ -226,6 +226,20 @@ describe("the Markdown package shows the text its picture is drawn from", () => 
   });
 });
 
+describe("the web component shows the lines its picture is drawn from", () => {
+  const file = "packages/web-component/README.md";
+  it("has the tile's HTML under the picture", () => {
+    const text = read(file);
+    const open = "```html\n";
+    const from = text.indexOf(open) + open.length;
+    const block = text.slice(from, text.indexOf("\n```", from));
+    const code = cards.find((c) => c.key === "web-page")?.code?.text;
+    expect(code, "the web-page tile has no code").toBeTruthy();
+    expect(block.trimEnd(), `${file}: the html block is not the tile's lines`).toBe(code!.trimEnd());
+    expect(text.indexOf(open), `${file}: the block is above the picture`).toBeGreaterThan(images(text)[0]!.at);
+  });
+});
+
 describe("the font package's exception", () => {
   it("has no picture yet; delete NO_PICTURE_YET when it gets one", () => {
     const text = read(NO_PICTURE_YET.file);
@@ -233,5 +247,8 @@ describe("the font package's exception", () => {
       images(text),
       `${NO_PICTURE_YET.file} now has a picture: delete NO_PICTURE_YET (card RM9.261) in test/readme-package-pictures.test.ts and guard it like the others`,
     ).toEqual([]);
+    // A `<picture>` or an inline drawing is a picture too.
+    for (const tag of ["<picture", "<svg", "<source"])
+      expect(text, `${NO_PICTURE_YET.file}: ${tag}`).not.toContain(tag);
   });
 });

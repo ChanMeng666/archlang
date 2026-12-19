@@ -368,6 +368,19 @@ describe("partial artifacts in the real generator table", () => {
         `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
       );
       expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+      // A surface row that names no artifact of the generator is not placed: read through a path the
+      // module also writes, it counts against every artifact.
+      plant(
+        [
+          'import { readFileSync, writeFileSync } from "node:fs";',
+          'import { resolve } from "node:path";',
+          'const ROOT = ".";',
+          'const ELSEWHERE = { file: "elsewhere.md" };',
+          'writeFileSync(resolve(ROOT, ELSEWHERE.file), readFileSync(resolve(ROOT, ELSEWHERE.file), "utf8"));',
+          "",
+        ].join("\n"),
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

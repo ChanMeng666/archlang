@@ -168,10 +168,13 @@ function moduleReads(src: string, artifacts: readonly string[], constants: Map<s
     const field = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\.file\s*\)$/.exec(expr);
     if (field?.[1] !== undefined) {
       const files = loopFiles(field[1]);
-      if (files !== null) return artifacts.filter((a) => files.includes(a));
+      const placed = files === null ? [] : artifacts.filter((a) => files.includes(a));
+      if (placed.length > 0) return placed;
       // …or the `file:` of one object literal of this module (`resolve(ROOT, README_SURFACE.file)`).
       const file = objectFile(field[1]);
-      if (file !== null) return artifacts.filter((a) => a === file);
+      if (file !== null && artifacts.includes(file)) return [file];
+      // A path that is none of the row's artifacts is not placed: the write-back fallback decides.
+      return null;
     }
     const local = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\s*\)$|^([A-Za-z_$][\w$]*)$/.exec(expr);
     const name = local?.[1] ?? local?.[2];

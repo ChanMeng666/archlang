@@ -1,7 +1,7 @@
 ---
 paths:
   - "docs/**/*.md"
-  - "README.md"
+  - "scripts/templates/*.md"
   - "CONTRIBUTING.md"
 ---
 

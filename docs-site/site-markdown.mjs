@@ -305,7 +305,7 @@ export function siteMarkdown(src, deps) {
           c.facts
             ? [
                 ...c.facts.rooms.map((r) => `- ${r.label}: ${r.area}`),
-                `- All rooms: ${c.facts.total}`,
+                `- ${c.facts.totalLabel}: ${c.facts.total}`,
                 "",
                 c.facts.counts,
               ].join("\n")
@@ -528,7 +528,8 @@ export function siteMarkdown(src, deps) {
       captionOf.replace(/\{\{ (e\.)?(\w+) \}\}/g, (m, entry, key) => {
         const v = entry ? e[key] : c[key];
         if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
-        return v;
+        // A name with `_` or `*` in it is text, not emphasis.
+        return v.replace(/[\\*_`]/g, "\\$&");
       });
     const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
     const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];

@@ -260,8 +260,6 @@ const tenths = (n) => {
 
 /** What a screen reader calls a tile's block of text, by its language. */
 const CODE_LABELS = {
-  arch: "The line of the plan's text",
-  html: "The lines to add to a web page",
   markdown: "The plan's text inside a note",
 };
 
@@ -480,7 +478,7 @@ export function featuresPage(repo, core, table = FEATURES) {
         .filter((l) => l.startsWith(`room id=${show.room} `) && REL_DIRS.some((d) => l.includes(` ${d} `)));
       if (lines.length !== 1)
         fail(`${key}: ${show.relation} has ${lines.length} lines placing ${show.room} by relation`);
-      card.code = { lang: "arch", text: lines[0] ?? "", label: CODE_LABELS.arch };
+      card.code = { lang: "arch", text: lines[0] ?? "" };
       const svg = drawing(source, show.relation, true);
       const label = ` data-arch-id="${show.room}" data-arch-kind="room"`;
       const picked = leavesOf(svg, show.relation).all.filter((l) => l.includes(label));
@@ -576,6 +574,8 @@ export function featuresPage(repo, core, table = FEATURES) {
           return { label: r.label, area: `${area} (net)` };
         }),
         total: t.net_floor_area_m2 === undefined ? "" : `${tenths(t.net_floor_area_m2)} m² (net)`,
+        // The total is rounded once, so it can differ by a tenth from the rounded areas above it.
+        totalLabel: "All rooms, added up before rounding",
         counts: [count(t.rooms, "room"), count(t.doors, "door"), count(t.windows, "window")].join(" · "),
       };
       if (t.net_floor_area_m2 === undefined) fail(`${key}: describe() gives ${show.facts} no net floor area`);
@@ -663,7 +663,7 @@ export function featuresPage(repo, core, table = FEATURES) {
         if (body.includes("<arch-plan src=")) snippet = body;
       }
       if (!snippet) fail(`${key}: ${show.embed} has no html fence with an <arch-plan src=…> element`);
-      card.code = { lang: "html", text: snippet, label: CODE_LABELS.html };
+      card.code = { lang: "html", text: snippet };
       // The plan it names: `/examples/<name>.arch`, served from examples/ or examples/showcase/.
       const url = snippet.slice(snippet.indexOf("<arch-plan src=") + 16);
       const name = url.slice(url.indexOf("/examples/") + 10, url.indexOf(".arch"));
