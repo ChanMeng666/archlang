@@ -330,3 +330,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D319 | RM9.233 的 README 动图把整幅画面给了演示，违反所有者个人资料库指南“每张卡片都有身份面板” | 只为这一张卡片破例。 | §6.112 |  |  | [↗](rulings.md#rm-d319) |
 | RM-D320 | RM9.140 的外部 PR #1657 与 main（9b7695caa）合并后，embed 路径 331,854 / 329,000（… | `embedPathBudget` 329,000 → 332,500，`compilerPathBudget` 344,000 → 34… | §6.113 |  |  | [↗](rulings.md#rm-d320) |
 | RM-D321 | 协调者问：要不要推翻 RM-D300，把屋架或水电纳入自研，免得以后催社区作者更新 | 不推翻，逐个判断。 | §6.114 |  |  | [↗](rulings.md#rm-d321) |
+| RM-D322 | RM-D278 申请发布后，v1.74.1（`claude-plugin` 的 `4dce243`）被自动审查拒绝，唯一阻断项是 "Rev… | 现在申诉，按所有者确认的英文原样发送：CASE-341598A0 | §6.115 |  |  | [↗](rulings.md#rm-d322) |
