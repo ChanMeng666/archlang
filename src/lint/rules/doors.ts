@@ -71,11 +71,24 @@ export const swingObstructed: LintRule = {
       let cause: string | null = null;
       /** The other door whose swing is the cause, for the hint: its id is nowhere in the message. */
       let otherDoor: RDoor | null = null;
-      const hit = furniture.find((f) => sectorIntersectsRect(s, rectOf(f), clr));
-      if (hit) {
-        const m = deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(hit)));
-        const gn = hit.label ?? hit.category;
-        cause = `the swing needs ${m.required} mm of clear radius but "${gn}" is ${m.available} mm from the hinge (${m.short} mm short)`;
+      // Every piece the leaf meets, in the plan's element order (the order `ctx.furniture` keeps,
+      // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
+      // follow it, so a host can see the problem grow when the leaf meets one more piece.
+      const hits = furniture.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
+      if (hits.length > 0) {
+        const each = hits.map((f) => ({
+          m: deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(f))),
+          gn: f.label ?? f.category,
+        }));
+        const { m, gn } = each[0]!;
+        const rest = each.slice(1).map((e) => `"${e.gn}" is ${e.m.available} mm (${e.m.short} mm short)`);
+        const more =
+          rest.length === 0
+            ? ""
+            : rest.length === 1
+              ? ` and ${rest[0]}`
+              : `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`;
+        cause = `the swing needs ${m.required} mm of clear radius but "${gn}" is ${m.available} mm from the hinge (${m.short} mm short)${more}`;
       } else {
         // Pairwise, and only against LATER doors — one warning per colliding pair, on
         // the earlier door. (Unchanged: the raise set must stay exactly what it was.)
