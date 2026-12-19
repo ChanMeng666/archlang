@@ -18,6 +18,7 @@ import {
   diagnosticToJson,
   checkGraph,
   validateIntent,
+  intentScope,
   intentFromJson,
   feedbackForResult,
   impact,
@@ -38,6 +39,7 @@ import type {
   World,
   Intent,
   IntentCheckResult,
+  IntentScope,
   GraphCheck,
   SceneSummary,
   FreedomElement,
@@ -1132,10 +1134,14 @@ function reportWithChecks(
   let graph: GraphCheck | undefined = loaded;
 
   let intentResult: IntentCheckResult | undefined;
+  // What the check covered (AF31), read off the whole result; not under `--stage`, whose block
+  // holds some assertions back, so its counts would not be this block's.
+  let scope: IntentScope | undefined;
   if (args.intent !== undefined) {
     const it = loadIntent(io, args.intent, "--intent", args);
     if (isCheckError(it)) return it.exit;
     intentResult = validateIntent(source, it, { world });
+    if (stages.stage === undefined) scope = intentScope(source, it, intentResult, { world });
   }
 
   // PS7.1 `--stage`: the stage's view of everything measured; errors always stay. A `--graph`
@@ -1202,6 +1208,8 @@ function reportWithChecks(
         ...measuresJson(intentResult),
       };
       if (feedback) block.feedback = feedback;
+      // AF31: appended last, so every byte before it is what it was.
+      if (scope) block.scope = scope;
       o.intent = block;
     }
     if (at) o.at_stage = atStageJson(at);
@@ -1266,7 +1274,8 @@ export function cmdScore(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const it = loadIntent(io, args.brief!, "--brief", args);
     if (isCheckError(it)) return it.exit;
-    const result = validateIntent(source, it, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const world = makeNodeWorld(baseDirOf(io, input));
+    const result = validateIntent(source, it, { world });
     // score = fraction of assertions satisfied (an empty intent scores a perfect 1),
     // rounded to 4 decimals so the meter is deterministic across runs.
     const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
@@ -1279,6 +1288,8 @@ export function cmdScore(args: Args, io: CliIo): number {
         subscores: result.subscores,
         violations: result.violations.map(violationJson),
         ...measuresJson(result),
+        // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
+        scope: intentScope(source, it, result, { world }),
       });
     } else if (!args.quiet) {
       const pct = Math.round(score * 100);

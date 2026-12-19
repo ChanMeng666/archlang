@@ -3,7 +3,7 @@
  * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -61,6 +61,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
+    intentScope: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -100,6 +101,14 @@ describe("the shim on a core older than its release", () => {
       expect(ds.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
       for (const d of ds) expect(d).not.toHaveProperty("overprint");
     }
+  });
+
+  it("validate and score still check a brief, with no `scope` (AF31)", async () => {
+    const client = await connect();
+    const scored = await call(client, "score", { source: TWO_ROOMS, brief: {} });
+    expect([scored.ok, scored.score, "scope" in scored]).toEqual([true, 1, false]);
+    const checked = await call(client, "validate", { source: TWO_ROOMS, intent: {} });
+    expect("scope" in (checked.intent as Record<string, unknown>)).toBe(false);
   });
 
   it("png says it needs a newer core, as data, and names no version", async () => {

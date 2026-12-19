@@ -5246,15 +5246,16 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   floor. Each is a thin line: a 0.00 m line solid, a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
-  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
+  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
+  storey above that the roof covers, over the rooms read under it. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
   text on the page, furniture and fixture
   symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
-  leaves out (its `omitted` in `describe`, but `no-lining`), or draws with its 0.00 m lines only (its
-  `unlined`), is named by
+  leaves out (its `omitted` in `describe`, but `no-lining`; for `roof-outline`, with the roof statement
+  that has no planes in a note), or draws with its 0.00 m lines only (its `unlined`), is named by
   [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

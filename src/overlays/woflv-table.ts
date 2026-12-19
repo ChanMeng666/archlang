@@ -134,7 +134,9 @@ function lined(f: WoflvFacts, measured: readonly HeadroomMeasure[], ir: Resolved
     const { carried, omitted } = measured[i]!;
     if (carried === "lined" || (carried && omitted !== "budget")) return carried === "lined";
     if (r.bands) return true;
-    if (r.withheld !== "coverage" || r.withheld_by?.includes("no-lining")) return false;
+    // An outline over the room is no lining either.
+    if (r.withheld !== "coverage" || r.withheld_by?.some((w) => w === "no-lining" || w === "roof-outline"))
+      return false;
     const room = rooms.get(r.id);
     return room !== undefined && reaches(room);
   });

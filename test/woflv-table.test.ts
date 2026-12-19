@@ -193,7 +193,7 @@ function reachedByLining(ir: ResolvedPlan, id: string): boolean {
 /**
  * What the table must print for one storey's fact, read from `describe()`, the storey's roofs and the plan's
  * `sheet text` alone: every text, in order. A storey prints one when a lining reaches a room: one has bands,
- * or one left out of the measurement (withheld for coverage, but not for `no-lining`) under a roof's
+ * or one left out of the measurement (withheld for coverage, but not for `no-lining` or `roof-outline`) under a roof's
  * ceiling lining.
  */
 function expectedTexts(
@@ -205,7 +205,9 @@ function expectedTexts(
   const lined = f.rooms.some(
     (r) =>
       r.bands !== undefined ||
-      (r.withheld === "coverage" && !r.withheld_by!.includes("no-lining") && reachedByLining(ir, r.id)),
+      (r.withheld === "coverage" &&
+        !r.withheld_by!.some((w) => w === "no-lining" || w === "roof-outline") &&
+        reachedByLining(ir, r.id)),
   );
   if (!lined) return undefined;
   const n = (x: number) => words.num(x.toFixed(2));

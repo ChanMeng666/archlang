@@ -24,7 +24,9 @@
  * within 1 mm of it; and a room under the roof's outer surface, no lining being declared there, is `unlined`.
  *
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
- * `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it),
+ * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
+ * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `curved-room` (a circle or
+ * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
  * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
  * `roof-junction` past a carried roof's line where another roof stands against its eaves.
@@ -45,7 +47,7 @@ import { clipToBox, meetIntervals, ringArea2, sideCover, type SlabEdge } from ".
 import { ceilingOf, type ResolvedPlan, type RRoof, type RRoom, type RVoid } from "../ir.js";
 import { fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
-import { type CarriedRoof, carriedOver, carrier, type PlanBox, type RoofLayers } from "./carried-roof.js";
+import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
@@ -56,6 +58,7 @@ export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
 /** Why a room has no bands. */
 export type HeadroomOmitted =
   | "no-lining"
+  | "roof-outline"
   | "curved-room"
   | "curved-wall"
   | "overlapping-ceilings"
@@ -82,6 +85,9 @@ export interface HeadroomMeasure {
   carried?: "lined" | "unlined";
   /** The carried roofs that are its ceiling, once they were read for it. */
   under?: readonly CarriedRoof[];
+  /** On a `roof-outline` room: the outlines that settle it, nearest first, and the roofs they keep from it. */
+  outlines?: readonly Outline[];
+  hidden?: readonly CarriedRoof[];
   /** Floor past a carried roof's line, where it is below the floor, mm². */
   noHeadroomMm2?: number;
   /** The part of {@link uncoveredMm2} where another roof stands against the carried one's eaves, mm². */
@@ -502,9 +508,12 @@ export function measureHeadroom(
             if (!read) layers = onto(i);
             read = true;
             st ??= storeyOf(ir, caps[i] ?? Number.POSITIVE_INFINITY, layers !== undefined);
-            const over = layers ? carriedOver(layers, roomRing(room)) : [];
+            const { over, outlines, hidden } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
             const m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
-            out.push({ ...m, ...carriedAs(over), ...(over.length > 0 ? { under: over } : {}) });
+            // No lining, and an outline keeps the roof below from it: that is the reason.
+            const outlined =
+              outlines && m.omitted === "no-lining" ? { omitted: "roof-outline" as const, outlines, hidden } : {};
+            out.push({ ...m, ...outlined, ...carriedAs(over), ...(over.length > 0 ? { under: over } : {}) });
             continue;
           } catch (signal) {
             if (!(signal instanceof StepLimitSignal)) throw signal;

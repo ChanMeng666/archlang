@@ -2197,3 +2197,144 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     },
   },
 }));
+
+// ---------------------------------------------------------------------------
+// intentScope — what a check covered, apart from how it scored (AF31).
+// ---------------------------------------------------------------------------
+
+/** How a net reading compares with a room-area band (AF31). `undetermined`: the printed net figure
+ *  (0.01 m²) is within its own rounding (0.005 m²) of a bound, so the rounding could hide either
+ *  side. */
+export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
+
+/** One checked number and what it reads (AF31): the band is judged on this basis only. */
+export interface IntentBasis {
+  /** The intent path of the assertion (`/roomsInclude/0/areaM2`). */
+  path: string;
+  /** What the number measures, in words. */
+  reads: string;
+  /** A room-area band only: each room of the concept on any storey, its net area (inside the wall
+   *  faces, as `describe()` prints it) and whether THAT figure is in the band. The verdict above it
+   *  stays the centreline one; this says what the band would say read net. */
+  net?: { room: string; net_m2?: number; verdict: NetVerdict }[];
+  /** A room-area band only: how many rooms the band needs within it (its `count.min`, default 1). */
+  needs?: number;
+  /** A total-area band only: the plan's net floor (`totals.net_floor_area_m2`, summed over the
+   *  storeys) and whether that figure is in the band. */
+  net_total?: { net_m2?: number; verdict: NetVerdict };
+}
+
+/** What a brief's check covered, kept apart from how it scored (AF31). The score's definition and
+ *  every field of {@link IntentCheckResult} are unchanged; this is read beside them. */
+export interface IntentScope {
+  /** The assertions checked: the denominator of `satisfied` (equal to `total`). */
+  checked: number;
+  /** Of them, how many hold. */
+  satisfied: number;
+  /** Something was checked, the plan compiles, every checked assertion holds (advisory ones
+   *  included), and every room-area and total-area band also holds on its NET basis: as many rooms
+   *  as it needs read `within` net (an `undetermined` or `unmeasured` figure proves nothing), and the
+   *  plan's net total reads `within`. A centreline pass alone is not "met". The other bands
+   *  (gross internal area, room sizes) are not read net; their `reads` says what they read.
+   *  Never true on an empty intent. */
+  holds: boolean;
+  /** Each assertion that does not hold, by intent path, with its own code; `gate: false` ones
+   *  leave `ok` true. */
+  unmet: { path: string; code: IntentCode; gate: boolean }[];
+  /** Intent paths the plan has no value for (`E_INTENT_UNMEASURED`): asked, never measured. */
+  unmeasured: string[];
+  /** How much of the ORIGINAL brief these assertions cover: always unknown, as the check never
+   *  sees the brief, only the assertions written from it. A requirement no assertion states is
+   *  not checked, whatever `holds` says. */
+  coverage: "unknown";
+  /** What each checked number reads (area and size bands only). */
+  bases: IntentBasis[];
+}
+
+/** The words for what each measured predicate kind reads. */
+const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
+  "room-area": "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
+  "total-area": "every room's floor to its wall centrelines (the exact total `totals.floor_area_m2` prints), not net",
+  "gross-area": "totals.gross_internal_area_m2: the floor inside the exterior walls' inner faces",
+  "room-dimension": "the room's size on wall centrelines, not its clear span",
+  "room-size": "the room's size on wall centrelines, not its clear span",
+};
+
+/** Half the 0.01 m² a net figure is printed to: a bound this near a printed figure is undecided. */
+const NET_PRINT_HALF_STEP = 0.005;
+
+/**
+ * A printed net figure against a band, never crediting one within its rounding of the minimum.
+ * The maximum is judged on the printed figure: net never exceeds the centreline area, so a band's
+ * ceiling the centreline figure met is met net too, and a figure near it is not held against it.
+ */
+function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
+  if (net === undefined) return "unmeasured";
+  if (min !== undefined && Math.abs(net - min) <= NET_PRINT_HALF_STEP) return "undetermined";
+  return (min === undefined || net > min) && (max === undefined || net <= max + NET_PRINT_HALF_STEP)
+    ? "within"
+    : "outside";
+}
+
+/**
+ * {@link IntentScope} for `result`, the {@link validateIntent} result of `intent` over `source`
+ * (the same `opts`). Pure. A room-area band reads the plan's rooms through `describe()` again
+ * (no memo: a second summary), only when the intent has one. `result` must be this intent's
+ * result as `validateIntent` returned it: assertions pair with the intent's paths by position.
+ */
+export function intentScope(
+  source: string,
+  intent: Intent,
+  result: IntentCheckResult,
+  opts: DescribeOptions = {},
+): IntentScope {
+  const { paths } = compileWithPaths(intent);
+  const pathOf = (a: AssertionResult): string => paths[result.assertions.indexOf(a)] ?? "";
+  // A violation's own code: never the leading `E_INTENT_INFEASIBLE`, which shares its predicate
+  // with the band it is judged against.
+  const codeOf = (a: AssertionResult): IntentCode =>
+    result.violations.find((x) => x.predicate === a.predicate && x.code !== "E_INTENT_INFEASIBLE")?.code ??
+    "E_INTENT_UNMEASURED";
+  const unmet = result.assertions
+    .filter((a) => !a.pass)
+    .map((a) => ({ path: pathOf(a), code: codeOf(a), gate: a.predicate.gate }));
+  const unmeasured = unmet.filter((u) => u.code === "E_INTENT_UNMEASURED").map((u) => u.path);
+  const needsFacts = result.assertions.some(
+    (a) => a.predicate.kind === "room-area" || a.predicate.kind === "total-area",
+  );
+  const summary = needsFacts ? describe(source, opts) : undefined;
+  const rooms = summary ? allRooms(summary) : [];
+  const bases: IntentBasis[] = [];
+  for (const a of result.assertions) {
+    const p = a.predicate;
+    const reads = BASIS_WORDS[p.kind];
+    if (reads === undefined) continue;
+    const base: IntentBasis = { path: pathOf(a), reads };
+    if (p.kind === "room-area" && (p.minM2 !== undefined || p.maxM2 !== undefined)) {
+      base.net = roomsMatchingConcept(p.concept, rooms).map((r) => ({
+        room: r.id,
+        ...(r.net_area_m2 !== undefined ? { net_m2: r.net_area_m2 } : {}),
+        verdict: netVerdict(r.net_area_m2, p.minM2, p.maxM2 === INF ? undefined : p.maxM2),
+      }));
+      base.needs = p.min;
+    }
+    if (p.kind === "total-area" && summary) {
+      const storeys = storeysOf(summary);
+      const nets = storeys.map((st) => st.totals.net_floor_area_m2);
+      const net = nets.every((n) => n !== undefined) ? r2(nets.reduce((t, n) => t! + n!, 0)!) : undefined;
+      base.net_total = {
+        ...(net !== undefined ? { net_m2: net } : {}),
+        verdict: netVerdict(net, p.minM2 > 0 ? p.minM2 : undefined, p.maxM2 === INF ? undefined : p.maxM2),
+      };
+    }
+    bases.push(base);
+  }
+  const compiles = !result.diagnostics.some((d) => d.severity === "error");
+  const netShort = bases.some(
+    (b) =>
+      (b.net !== undefined && b.net.filter((n) => n.verdict === "within").length < (b.needs ?? 1)) ||
+      (b.net_total !== undefined && b.net_total.verdict !== "within"),
+  );
+  const holds = result.total > 0 && compiles && unmet.length === 0 && !netShort;
+  return { checked: result.total, satisfied: result.satisfied, holds, unmet, unmeasured, coverage: "unknown", bases };
+}
