@@ -794,6 +794,7 @@
             "name": "profile",
             "in": "query",
             "required": false,
+            "description": "Read only when the body is not application/json; when it is, this parameter is ignored.",
             "schema": {
               "type": "string",
               "enum": [
@@ -810,6 +811,7 @@
             "name": "strict",
             "in": "query",
             "required": false,
+            "description": "Read only when the body is not application/json; when it is, this parameter is ignored.",
             "schema": {
               "type": "string",
               "enum": [

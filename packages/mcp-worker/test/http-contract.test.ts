@@ -306,6 +306,20 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     ).toThrow(/content-type check whose reply this generator cannot read/);
   }, 30_000);
 
+  it("a query parameter is stated as ignored for a JSON body only while the code reads it for a text body only", () => {
+    const query = (text: string) =>
+      Object.fromEntries(
+        (JSON.parse(text).paths["/check"].post.parameters as Doc[]).map((p) => [p.name, p.description]),
+      );
+    const said = "Read only when the body is not application/json; when it is, this parameter is ignored.";
+    expect(query(now)).toEqual({ profile: said, strict: said });
+    // `profile` read from the query for both kinds of body: no longer said to be ignored.
+    const both = derived(
+      edit("  let strict: unknown;\n", '  let strict: unknown;\n  profile = query.get("profile") ?? undefined;\n'),
+    );
+    expect(query(both)).toEqual({ profile: undefined, strict: said });
+  });
+
   it("a summary is the first clause of its route table line", () => {
     expect(firstClause("a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes")).toBe(
       "a `#z=` payload compiled to `image/svg+xml`",
@@ -446,6 +460,26 @@ function cases(c: Doc): Case[] {
           },
         });
         out.push({ key: k(200), req: sendText("#".repeat(textCap)) });
+        // Each query parameter is stated as read only for a body that is not JSON: a value it refuses
+        // is ignored beside a JSON body (200) and read beside a text one (400).
+        const query = ((op.parameters ?? []) as Doc[]).filter((x) => x.in === "query");
+        expect(query.length, "the query parameters").toBeGreaterThan(0);
+        for (const q of query) {
+          expect(q.description, q.name).toContain(`not ${JSON_TYPE};`);
+          const at = url(`${path}?${q.name}=${(q.schema.enum as string[]).join("-")}-x`);
+          out.push({
+            key: k(200),
+            req: new Request(at, {
+              method: M,
+              headers: { "content-type": JSON_TYPE },
+              body: JSON.stringify({ source: TINY }),
+            }),
+          });
+          out.push({
+            key: k(400),
+            req: new Request(at, { method: M, headers: { "content-type": "text/plain" }, body: TINY }),
+          });
+        }
       } else if (jsonRpc) {
         const send = (b: string, headers: Record<string, string> = { "content-type": JSON_TYPE, ...acceptOf(op) }) =>
           new Request(url(path), { method: M, headers, body: b });

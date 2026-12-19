@@ -13,7 +13,8 @@
  * inline branch that can end without returning falls through, and the reply it falls through to
  * is stated with the condition that sends it. The methods are what each handler's 405 sets in
  * `allow` (or what an inline branch tests), the request parameters what `checkRequest` reads and
- * checks (a text body held to the cap of the field it fills), the caps the `src/limits.ts` constants the route's code reads (described by their own
+ * checks (a text body held to the cap of the field it fills; a query parameter read only in the
+ * `else` of the JSON content-type test is described as ignored for a JSON body), the caps the `src/limits.ts` constants the route's code reads (described by their own
  * doc comments), the rate limits the Workers bindings the route charges, with the numbers
  * `wrangler.jsonc` declares for them, and the codes, messages and diagnostic keys are what the
  * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, what the
@@ -1392,6 +1393,24 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
   const query = new Map<string, string>(); // query key → the variable it lands in
   const compared = new Map<string, Set<string>>(); // variable → the strings it is compared with
   const caps = new Map<string, number>(); // field → the cap `inputTooLarge` holds it to
+  // query key → the content type of the test (`…startsWith("application/json")`) in whose `else` alone it is read
+  const textOnly = new Map<string, string>();
+  const jsonTest = (e: ts.Expression): string | undefined => {
+    let t: string | undefined;
+    walk(e, (m) => {
+      const lit = isCallOf(m, "startsWith") ? m.arguments[0] : undefined;
+      if (lit && ts.isStringLiteral(lit) && lit.text.includes("/")) t = lit.text;
+    });
+    return t;
+  };
+  const readsQuery = (m: ts.Node, k: string) => {
+    // Up from the read: the `else` of `if (…startsWith("application/json"))` reads it for a text body only.
+    let tested: string | undefined;
+    for (let c: ts.Node = m; c !== fn && c.parent; c = c.parent)
+      if (ts.isIfStatement(c.parent) && c.parent.elseStatement === c) tested ??= jsonTest(c.parent.expression);
+    if (tested !== undefined && !query.has(k)) textOnly.set(k, tested);
+    else if (tested === undefined) textOnly.delete(k);
+  };
   const isUndefined = (e: ts.Expression) => ts.isIdentifier(e) && e.text === "undefined";
   walk(fn.body!, (n) => {
     if (ts.isBinaryExpression(n)) {
@@ -1405,7 +1424,10 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
       if (op === ts.SyntaxKind.EqualsToken && ts.isIdentifier(left))
         walk(n.right, (m) => {
           const k = queryKey(m);
-          if (k !== undefined) query.set(k, left.text);
+          if (k !== undefined) {
+            readsQuery(m, k);
+            query.set(k, left.text);
+          }
         });
       if (op === ts.SyntaxKind.EqualsEqualsEqualsToken && ts.isIdentifier(left) && ts.isStringLiteral(n.right)) {
         if (!compared.has(left.text)) compared.set(left.text, new Set());
@@ -1423,7 +1445,10 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
     // `const s = query.get("strict")`
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
       const k = queryKey(strip(n.initializer));
-      if (k !== undefined) query.set(k, n.name.text);
+      if (k !== undefined) {
+        readsQuery(n, k);
+        query.set(k, n.name.text);
+      }
     }
     // `LIST.includes(x)`: x is one of the list
     if (isCallOf(n, "includes")) {
@@ -1472,7 +1497,11 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
     const lits = compared.get(variable);
     const schema: Schema = lits ? { type: "string", enum: [...lits] } : field(variable);
     if (schema.type === undefined) schema.type = "string";
-    return { name: key, in: "query", required: false, schema };
+    const tested = textOnly.get(key);
+    if (tested === undefined) return { name: key, in: "query", required: false, schema };
+    if (tested !== jsonType) src.fail(fn, "a query read under a content-type test other than the JSON body's");
+    const description = `Read only when the body is not ${jsonType}; when it is, this parameter is ignored.`;
+    return { name: key, in: "query", required: false, description, schema };
   });
   // The text form: the whole body is the field that takes the body (`source = body`).
   let textField: string | undefined;
