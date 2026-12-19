@@ -315,7 +315,7 @@ const PAGE_META = [
   [
     "/vs-code",
     "Write a floor plan in VS Code",
-    "The ArchLang extension for VS Code underlines mistakes in a .arch floor plan as you type, says what is wrong and offers a quick fix.",
+    "The ArchLang extension for VS Code underlines mistakes in a .arch floor plan as you type, says what is wrong, and for many mistakes offers a fix you apply in one click.",
   ],
   [
     "/adr",
