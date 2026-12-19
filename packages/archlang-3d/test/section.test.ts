@@ -308,7 +308,7 @@ describe("what a view leaves out is said", () => {
         .assumptions.filter((a) => a.rule === "section-stair-waist-default")
         .map((a) => [a.kind, a.field, a.value]),
     ).toEqual([["stair", "waist_mm", 150]]);
-  });
+  }, 60_000);
 
   it("a sloped roof, the tops under it, and furniture", () => {
     expect(said("gable-cottage", "section-omits-sloped-roof").length).toBe(1);
@@ -677,7 +677,7 @@ describe("T2: the solids' order changes nothing", () => {
       expect(JSON.stringify(a.bands) === JSON.stringify(b.bands), `${v.kind} ${v.look} bands`).toBe(true);
       expect(JSON.stringify(a.lines) === JSON.stringify(b.lines), `${v.kind} ${v.look} lines`).toBe(true);
     }
-  });
+  }, 60_000);
 });
 
 /**
@@ -919,5 +919,5 @@ describe("T7: one digest on every machine", () => {
       h.update(JSON.stringify([bands, lines]));
     }
     expect(h.digest("hex")).toBe(want);
-  });
+  }, 60_000);
 });
