@@ -25,6 +25,7 @@ import { cmdValidate } from "../src/cli/commands-analyze.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { DECIDED } from "./tables/stage-decisions.js";
 import { runValidate, withoutStageKeys } from "./helpers/validate-json-run.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /**
  * Stages as a first-class idea (plan-soundness PS7.1): the ladder, every rule's stage, and
@@ -260,7 +261,8 @@ describe("validate --stage <s> over every example, at every stage", () => {
     // The per-example table the as-built note quotes (`--stage rooms`: shown / held back).
     if (process.env.PS71_COUNTS) console.log(counts.join("\n"));
   });
-  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", () => {
+  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", async () => {
+    await settleWorkerRpc();
     for (const f of EXAMPLES) {
       const all = run([f, "--json"]).out.diagnostics;
       const row: string[] = [];

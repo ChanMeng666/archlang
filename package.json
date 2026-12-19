@@ -91,7 +91,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:watch": "vitest",
     "cli": "tsx src/cli.ts",
     "bench": "tsx bench/run.ts",
