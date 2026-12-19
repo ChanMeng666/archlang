@@ -3267,12 +3267,16 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 没有核对：npm 包页（npm 拒绝自动浏览器，返回 403）。
 
-不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；“Made with / Input” 的措辞在网页卡片与 Markdown 里各写一处（两种标记，合并得不偿失）；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
+不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；“Made with / Input” 的措辞写在三处（`PackageCards.vue`、`docs-site/site-markdown.mjs`、`scripts/community-list.ts`），改一处要同改另两处，眼下不合并；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
 
 <a id="rm9-270"></a>
-### RM9.270 · `garden-house` 的栅栏注释与图不符 — `done`（#1882） · 0.5 日 · sonnet · 无依赖
+### RM9.270 · `garden-house` 的栅栏注释与图不符 — `todo` · 0.5 日 · sonnet · 无依赖
 
-`examples/garden-house.arch` 的注释改为与图一致：栅栏停在小路与车道的一侧。注释长度不变，后面的字节位置不动。`docs-site/page-pictures.mjs` 判断“一间房同时是两者”时读每一层。
+`examples/garden-house.arch` 里 `f_street` 上方的注释说栅栏停在小路与车道 “either side”，实际只有一段；`/examples.md` 会带出这份源码。图没有错，文档正文已改对（#1872）。
+
+#1882 试过只改注释、长度不变：`test/clause-order-byte-identity.test.ts`、`test/repair-fix-corpus.test.ts`（两处）与 `test/finish-furnish.test.ts` 的摘要把源文也算进去，因此变红，改动已撤回。下次因别的原因改这个示例时一起改，随那次逐条说明钉值；不为一句注释单独重钉。
+
+第二项（`docs-site/page-pictures.mjs` 判断“一间房同时是两者”只看最低一层）已由 #1882 做完，有测试。
 
 <a id="rm9-271"></a>
 ### RM9.271 · `impact` 未命名家具配对的评审余项（RM9.56） — `todo` · 1 日 · opus · 依赖 RM9.56

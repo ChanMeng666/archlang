@@ -305,7 +305,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.267 | 语言参考的实时图：不开脚本时的静态回退（先定做不做） | `dropped` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-267) |
 | RM9.268 | 演示页：检查列表重渲染会收起已展开的 Details | `done` |  |  | 从首次修改到下游复核 | [↗](cards.md#rm9-268) |
 | RM9.269 | 可视化一轮的剩余小项 | `done` |  |  | 从首次修改到下游复核 | [↗](cards.md#rm9-269) |
-| RM9.270 | `garden-house` 的栅栏注释与图不符 | `done` |  |  | 从首次修改到下游复核 | [↗](cards.md#rm9-270) |
+| RM9.270 | `garden-house` 的栅栏注释与图不符 | `todo` |  |  | 从首次修改到下游复核 | [↗](cards.md#rm9-270) |
 | RM9.271 | `impact` 未命名家具配对的评审余项（RM9.56） | `todo` | 依赖 RM9.56 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-271) |
 | RM9.272 | DXF 房间面积环的余项（RM9.47） | `todo` | 依赖 RM9.47 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-272) |
 | RM9.273 | 净地面边界的余项（RM9.192） | `todo` | 依赖 RM9.192 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-273) |
