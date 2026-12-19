@@ -33,7 +33,7 @@ import {
   winderTreads,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
-import { judgesAsDwelling, type LintContext } from "./context.js";
+import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { sameBlock } from "./block-stair-match.js";
 
@@ -222,13 +222,14 @@ interface WallBody {
 /** What first stands in a landing, and how far past the step. `ownPiece`: another piece of the
  *  same block stair, which the walking grid keeps off as it keeps off any other run. `landingEnds`:
  *  a landing between the flights simply stops there. `noFloor` with `ground`: outdoor ground stands near
- *  but covers the landing only `depth` deep (RM9.31). */
+ *  but covers the landing only `depth` deep (RM9.31); `"soft"` when a surface there supports no landing
+ *  (RM9.36), so drawing more of it would not help. */
 export interface LandingBlock {
   depth: number;
   what:
     | { wall: WallSegment }
     | { void: RVoid }
-    | { noFloor: true; ground?: true }
+    | { noFloor: true; ground?: true | "soft" }
     | { ownPiece: true }
     | { landingEnds: true };
 }
@@ -489,10 +490,13 @@ function landingBlock(
       return box !== undefined && pointInRoomBox(p, box);
     });
     if (!inRoom) {
-      const g = groundDepth(l, clear, ground, meter);
+      const near = groundNear(l, clear, ground);
+      const soft = softGround(near, p, ctx.building, meter);
+      const g = groundDepth(l, clear, near, meter, soft);
       // Past the budget the storey is declined as a whole (`storeyStairs`), so what is returned is not read.
       if (g === "none") return { depth: 0, what: { noFloor: true } };
-      if (g !== null && g + VERTEX_EPS < clear) return { depth: g, what: { noFloor: true, ground: true } };
+      if (g !== null && g + VERTEX_EPS < clear)
+        return { depth: g, what: { noFloor: true, ground: near.some(soft) ? "soft" : true } };
     }
   }
   return blocked;
@@ -519,6 +523,22 @@ function groundNear(l: Landing, depth: number, ground: readonly ROutdoor[]): ROu
   );
 }
 
+/**
+ * Which of the surfaces `near` a landing support none (RM9.36): `water`, a `planting` bed, and a `lawn` that hangs
+ * in the air, one drawn on a storey above the ground whose landing (its middle, `p`) lies over no lower storey
+ * ({@link BuildingContext.lawnInAir}). Doors read the wider {@link groundWalkable}.
+ */
+function softGround(
+  near: readonly ROutdoor[],
+  p: Point,
+  building: BuildingContext,
+  meter: GroundMeter,
+): (o: ROutdoor) => boolean {
+  const inAir =
+    near.some((o) => o.surface === "lawn") && (building.lawnInAir?.(p, (n: number) => spend(meter, n)) ?? false);
+  return (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir);
+}
+
 /** The edges one surface's ring brings to {@link groundDepth}: a rectangle's four, a polygon's own. */
 const ringEdges = (o: ROutdoor): number => o.poly?.length ?? 4;
 
@@ -542,8 +562,7 @@ export const groundWork = (band: number, lines: number, rings: number): number =
  * How deep walkable outdoor ground covers landing `l`'s band past its step, up to `depth`: the
  * band is the middle half of the flight's width, the one the walls are read across. A point is on
  * walkable ground when the TOPMOST surface holding it (the last, in element order, which is draw
- * order) is walkable ({@link groundWalkable}: every kind but `water`), as `unwalkableGroundAt`
- * (`analyze.ts`) reads what a door opens onto. Measured on the surfaces' shapes (`outdoorRing`),
+ * order) is not `soft` ({@link softGround}). Measured on the surfaces' shapes (`outdoorRing`),
  * never their boxes, and exactly: the cover of a line across the band can only change at a depth
  * where an edge reaching into the band ends, crosses the band's side, or crosses another such edge,
  * so one line between each two such depths decides its slab. Only an edge whose depths meet the
@@ -557,10 +576,10 @@ export const groundWork = (band: number, lines: number, rings: number): number =
 function groundDepth(
   l: Landing,
   depth: number,
-  ground: readonly ROutdoor[],
+  near: readonly ROutdoor[],
   meter: GroundMeter,
+  soft: (o: ROutdoor) => boolean,
 ): number | "none" | null {
-  const near = groundNear(l, depth, ground);
   if (near.length === 0) return "none";
   if (
     !spend(
@@ -582,7 +601,10 @@ function groundDepth(
       if (Math.min(a.u, b.u) >= depth || Math.max(a.u, b.u) <= 0) return;
       lines.push({ a, b, band: Math.min(a.v, b.v) < hi && Math.max(a.v, b.v) > lo });
     });
-    if (lines.length > 0) rings.push({ walk: groundWalkable(o.surface), lines });
+    if (lines.length > 0) {
+      // Keep the unwalkable rings in draw order: a bed can cover paving.
+      rings.push({ walk: !soft(o), lines });
+    }
   });
   const bandEdges = rings.flatMap((ring, k) => ring.lines.filter((e) => e.band).map((e) => ({ ring: k, ...e })));
   const lineCount = rings.reduce((n, ring) => n + ring.lines.length, 0);
