@@ -17,7 +17,7 @@
  */
 
 import { rectOf } from "../analyze.js";
-import { isTallUnit } from "../fixtures-catalog.js";
+import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
 import type { Obstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
@@ -177,6 +177,17 @@ export interface StairFact {
   landings: LandingFact[];
 }
 
+/** A piece of furniture and the front clearance the catalogue lists for its category, read through
+ *  the `frontClearanceMm` that `W_FURN_CLEARANCE` reads. It is what the catalogue lists: not a
+ *  building standard, and not a finding that the piece fits (the rule measures that). */
+export interface FurnitureFact {
+  id: string;
+  category: string;
+  room?: string;
+  /** The catalogue's front clearance for the category; absent when it lists none. */
+  catalogue_front_mm?: number;
+}
+
 /** One storey's clearance measures. `stairs` is `null` past the stair rules' work budget. */
 export interface ClearanceFacts {
   wcs: WcFact[];
@@ -187,6 +198,9 @@ export interface ClearanceFacts {
   hobs: HobFact[];
   doorways: DoorwayFact[];
   stairs: StairFact[] | null;
+  /** Every piece of furniture, with its catalogue front clearance. Present only when there is
+   *  one, so a plan with no furniture reads as it always did. */
+  furniture?: FurnitureFact[];
 }
 
 /** A length as the messages print it: whole millimetres, rounded ({@link mm}). */
@@ -226,6 +240,13 @@ function wcFacts(ctx: LintContext): WcFact[] {
       by: m.sides[i].m.by === null ? null : obstacle(m.sides[i].m.by!),
     });
     return { ...base, sides: [side(0), side(1)] };
+  });
+}
+
+function furnitureFacts(ctx: LintContext): FurnitureFact[] {
+  return ctx.furniture.map((f) => {
+    const front = frontClearanceMm(f.category);
+    return { id: f.id, category: f.category, ...roomKey(f, ctx), ...(front > 0 ? { catalogue_front_mm: front } : {}) };
   });
 }
 
@@ -372,6 +393,7 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
 /** One storey's clearance measures, on its lint context. */
 function storeyClearances(ctx: LintContext): ClearanceFacts {
   const low = lowUnitFacts(ctx);
+  const furniture = furnitureFacts(ctx);
   return {
     wcs: wcFacts(ctx),
     tall_units: tallUnitFacts(ctx),
@@ -379,6 +401,7 @@ function storeyClearances(ctx: LintContext): ClearanceFacts {
     hobs: hobFacts(ctx),
     doorways: doorwayFacts(ctx),
     stairs: stairFacts(ctx),
+    ...(furniture.length > 0 ? { furniture } : {}),
   };
 }
 

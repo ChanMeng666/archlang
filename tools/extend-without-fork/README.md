@@ -58,15 +58,15 @@ takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` com
 | Furniture: footprint | `ir.elements` with `kind: "furniture"`: `at` and `size` (plan axes, already turned), `rotate`, `category`, `room` | has it (`describe().furniture[]` has no footprint) |
 | Furniture: declared clearance | `describe().furniture[].clear` (`clear front\|sides`, declared and measured) | has it |
 | Furniture: measured clearances | `describe(src, { facts: ["clearances"] }).clearances`: `wcs`, `tall_units`, `hobs`, `doorways`, `stairs` | has it, for those rules |
-| Furniture: the catalogue's clearance in front of each fixture | none (only as prose: the editor hover text and the `W_FURN_CLEARANCE` message) | gap: no field gives it |
+| Furniture: the catalogue's clearance in front of each fixture | `describe(src, { facts: ["clearances"] }).clearances.furniture[].catalogue_front_mm`: what the catalogue lists for the category, absent where it lists none | has it (the number can be read; whether the space in front is free is `W_FURN_CLEARANCE`'s and the other rows' to say) |
 | Voids | `describe().voids[]`: `at`, `size`, `room`; a polygon void's ring in `.polygon` (its `at`/`size` are the ring's bounding box) | has it |
 | Stairs and lifts | `describe().verticals[]`; a turning stair's `.flights[]` and `.landings[]` (its `.bbox` holds floor that is no stair); across storeys `describe().vertical.connections[]` | has it |
 | Columns | `ir.elements` with `kind: "column"`: `at`, `size` | has it |
 | Fireplaces | a `fireplace` furniture piece | has it as furniture |
 | Shafts, chimneys, drain stacks, water and drain points | none | gap: the language has no element for them; a field cannot report what a plan cannot say |
 
-The two field gaps (the clear ring, and each fixture's catalogued front clearance) are core work
-that only adds fields: roadmap cards RM9.192 and RM9.193. The last row would
+The two field gaps (the clear ring, and each fixture's catalogued front clearance) were core work
+that only added fields: roadmap cards RM9.192 and RM9.193. The shafts row would
 need a new language form, which is a decision for the project's owner, not a field. `describe
 --facts walls` (#681) is a separate, older card; until it lands, `ir.walls` is the wall geometry.
 
