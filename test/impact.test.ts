@@ -1158,3 +1158,45 @@ ${low}  }
       expect(overlaps(a, b)).toMatchObject({ broke: 0, healed: 0 });
   });
 });
+
+suite("anonymous furniture keeps distinct source identities (RM9.56)", () => {
+  const room = "room id=chair_1 at (0,0) size 4000x3000";
+  const chair = "furniture chair at (1000,1000) size 500x500";
+  const old = plan(`${room}\n${chair}`);
+
+  it("preserves the removed room and its area when a chair inherits its spelling", () => {
+    const after = plan(chair);
+    const report = impact(old, after);
+    expect(report.ok).toBe(true);
+    expect(report.changed).toMatchObject([
+      { kind: "room", id: "chair_1", change: "removed", area_m2: { before: 12, delta: -12 } },
+    ]);
+    expect(impact(after, old).changed).toMatchObject([{ kind: "room", id: "chair_1", change: "added" }]);
+    expect(
+      impact(plan(room), after)
+        .changed.map((c) => [c.kind, c.id, c.change])
+        .sort(),
+    ).toEqual([
+      ["furniture", "chair_1", "added"],
+      ["room", "chair_1", "removed"],
+    ]);
+    const moved = impact(old, plan(chair.replace("1000,1000", "1100,1000")));
+    expect(moved.changed.find((c) => c.kind === "furniture")).toMatchObject({
+      id: "chair_1",
+      change: "moved",
+      detail: "moved 100 mm right",
+    });
+  });
+
+  it("reports just the changed chair after two identical loop bodies trade places", () => {
+    const row = (xs: string) => `for x in [${xs}] { furniture chair at (x,0) size 500x500 }`;
+    const before = plan(`${row("0,1000")}\n${row("2000,3000")}`);
+    const after = plan(`${row("2000,3000")}\n${row("0,1100")}`);
+    expect(impact(before, after).changed).toMatchObject([
+      { id: "chair_4", change: "moved", detail: "moved 100 mm right" },
+    ]);
+    expect(impact(after, before).changed).toMatchObject([
+      { id: "chair_2", change: "moved", detail: "moved 100 mm left" },
+    ]);
+  });
+});

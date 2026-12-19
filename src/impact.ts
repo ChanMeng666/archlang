@@ -324,6 +324,7 @@ const letChangePhrase = (l: ImpactLet): string =>
 const textOf = (l: LetFact | undefined): string | undefined => (l ? l.topText || l.anyText || undefined : undefined);
 
 interface Side {
+  plan: PlanNode | undefined;
   ok: boolean;
   ir: ResolvedPlan | null;
   /** Every storey's elements, for keying diagnostics. */
@@ -532,6 +533,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
   const bound = bindingsOf(source, plan);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
+    plan,
     ok: ir !== null,
     ir,
     allElements: ir ? (levels.length > 0 ? levels.flatMap((l) => l.ir.elements) : ir.elements) : [],
@@ -745,7 +747,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       { world: opts.world, plugins: opts.plugins },
       areas,
     );
-    buildChanges(A, B, diff, report, areas, match!.removed);
+    buildChanges(A, B, diff, report, areas, match?.displayIds);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
@@ -805,6 +807,43 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
+/** Distinguish identical furniture statements in different ranges. Intern the
+ * enclosing loop headers across both plans, so a nested loop's key stays small.
+ * A span identifies a statement within one plan only, never across edits. */
+function furnitureLoops(plan: PlanNode | undefined, headers: Map<string, number>) {
+  const sites = new Map<string, number>();
+  const walk = (body: readonly Statement[], file: string | undefined, parent: number) => {
+    chargeSteps(body.length);
+    for (const s of body) {
+      let loop = parent;
+      if (s.kind === "for") {
+        const span = "span" in s.iter ? s.iter.span : undefined;
+        chargeSteps(span ? span.end - span.start + 1 : 1);
+        const key = JSON.stringify([parent, s.varName, keyOf(s.iter)]);
+        loop = headers.get(key) ?? headers.size + 1;
+        headers.set(key, loop);
+      }
+      if (s.kind === "furniture" && s.span && loop) sites.set(JSON.stringify([file, s.span.start]), loop);
+      for (const b of statementBodies(s)) walk(b, file, loop);
+    }
+  };
+  const seen = new Set<ComponentDef>();
+  const components = (scope: PlanNode["components"] | undefined) => {
+    for (const c of scope?.values() ?? []) {
+      chargeSteps(1);
+      if (seen.has(c)) continue;
+      seen.add(c);
+      walk(c.body, c.file, 0);
+      components(c.scope);
+    }
+  };
+  if (plan) {
+    walk(plan.body, undefined, 0);
+    components(plan.components);
+  }
+  return sites;
+}
+
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
   /** What a finding laid at a piece is compared by, on either side. A finding is laid at the first
@@ -812,13 +851,13 @@ interface FurnitureMatch {
    *  and for a before-side statement the one most of its pieces went to, or a private key when none
    *  found a partner. */
   key: Map<ResolvedElement, string>;
-  /** The private keys, with the id each removed piece had. */
-  removed: Map<string, string>;
+  /** Original spelling of a removed id or a new auto id colliding with an old non-furniture id. */
+  displayIds: Map<string, string>;
 }
 
 /**
  * Pair the furniture that has no written id, whose automatic ids renumber when a statement is
- * added or removed, and re-key the before side's private indexes by the partner's id. Neither
+ * added or removed, and re-key private indexes without displacing other elements. Neither
  * the IR nor the lock tables see a comparison key. The evidence, strongest first, within one
  * instance and category:
  *
@@ -847,6 +886,16 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
 }
 
 function pairFurniture(A: Side, B: Side): FurnitureMatch {
+  // Finish all metered work before changing either side's private indexes.
+  const headers = new Map<string, number>();
+  const loopsA = furnitureLoops(A.plan, headers);
+  const loopsB = furnitureLoops(B.plan, headers);
+  const statement = (side: Side, f: RFurniture): string | undefined => {
+    const text = side.stmt.get(f.id);
+    if (text === undefined) return undefined;
+    const loop = (side === A ? loopsA : loopsB).get(JSON.stringify([f._file, f.span?.start]));
+    return JSON.stringify([f._file, loop, text]);
+  };
   const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
     const xs = m.get(k);
     if (xs) xs.push(v);
@@ -923,12 +972,12 @@ function pairFurniture(A: Side, B: Side): FurnitureMatch {
   for (const g of groups.values()) {
     const stmts = new Map<string, RFurniture[]>();
     for (const b of g.b) {
-      const s = B.stmt.get(b.id);
+      const s = statement(B, b);
       if (s !== undefined) bucket(stmts, s, b);
     }
     const before = new Map<string, RFurniture[]>();
     for (const a of g.a) {
-      const s = A.stmt.get(a.id);
+      const s = statement(A, a);
       if (s !== undefined && stmts.has(s)) bucket(before, s, a);
     }
     for (const [s, as] of before) {
@@ -999,17 +1048,28 @@ function pairFurniture(A: Side, B: Side): FurnitureMatch {
     destination.set(from, best === undefined ? `gone\u0000${from}` : `at\u0000${best}`);
   }
   for (const a of sources) key.set(a, destination.get(site(a))!);
-  const removed = new Map<string, string>();
+  // An auto id can be freed by deleting a room, wall or other element. Give the new
+  // furniture a private key on both sides, leaving the original id for diff and area lookup.
+  const displayIds = new Map<string, string>();
+  const aliases = new Map<string, string>();
+  for (const g of groups.values()) {
+    for (const b of g.b) {
+      if (!A.kind.has(b.id) || A.kind.get(b.id) === "furniture") continue;
+      const k = `furniture\u0000${b.id}`;
+      aliases.set(b.id, k);
+      displayIds.set(k, b.id);
+    }
+  }
   const moves = new Map<string, string>();
   const remove = (f: RFurniture): void => {
     const k = `removed\u0000${f.id}`;
     moves.set(f.id, k);
-    removed.set(k, f.id);
+    displayIds.set(k, f.id);
   };
   for (const g of groups.values()) {
     for (const a of g.a) {
       const b = partner.get(a);
-      if (b) moves.set(a.id, b.id);
+      if (b) moves.set(a.id, aliases.get(b.id) ?? b.id);
       else remove(a);
     }
     // A new automatic id can be spelled like an id the old plan wrote on another piece.
@@ -1018,18 +1078,23 @@ function pairFurniture(A: Side, B: Side): FurnitureMatch {
       if (was && partner.get(was) !== b) remove(was);
     }
   }
-  const rekey = <T>(map: Map<string, T>): void => {
-    const held: [string, T][] = [];
-    for (const [id, k] of moves) {
+  const rekey = (map: Map<string, unknown>, renames: ReadonlyMap<string, string>): void => {
+    const held: [string, unknown][] = [];
+    for (const [id, k] of renames) {
       if (id === k || !map.has(id)) continue;
       held.push([k, map.get(id)!]);
       map.delete(id);
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const m of [A.kind, A.name, A.fp, A.stmt, A.rows, A.bodies, A.instance, A.at, A.size])
-    rekey(m as Map<string, unknown>);
-  return { key, removed };
+  for (const [s, renames] of [
+    [A, moves],
+    [B, aliases],
+  ] as const) {
+    for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
+      rekey(m as Map<string, unknown>, renames);
+  }
+  return { key, displayIds };
 }
 
 function buildChanges(
@@ -1038,7 +1103,7 @@ function buildChanges(
   diff: PlanDiff,
   report: ImpactReport,
   areas: DiffAreas,
-  removals: ReadonlyMap<string, string>,
+  displayIds?: ReadonlyMap<string, string>,
 ): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
@@ -1263,7 +1328,7 @@ function buildChanges(
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id: removals.get(id) ?? id }),
+      ...(derived ? {} : { id: displayIds?.get(id) ?? id }),
       kind,
       ...(derived ? { derived: true as const } : {}),
       change: n.change,
@@ -1322,7 +1387,7 @@ function buildChanges(
     const derived = B.derived.has(id);
     report.held.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id }),
+      ...(derived ? {} : { id: displayIds?.get(id) ?? id }),
       kind: B.kind.get(id)!,
       ...(derived ? { derived: true as const } : {}),
       because,
