@@ -16,6 +16,7 @@ import { footFault, footHeight } from "../src/section/foot.js";
 import {
   type Band,
   bandsOf,
+  classOf,
   type Face,
   type Look,
   type RawEnvelope,
@@ -473,7 +474,8 @@ describe("the count", () => {
 
 describe("the footed path given prisms alone is the prisms' own", () => {
   // The general code for a footed view, run on solids with no foot, gives the bands, lines and count the prism
-  // code gives: every example, the stress plans and haus_winders, eight views each.
+  // code gives, the count with its walk through the bands added (each solid taken in once and let go once, which
+  // the prism code does not count): every example, the stress plans and haus_winders, eight views each.
   const plans: Array<readonly [string, string]> = [
     ...EXAMPLES_LIST.map(([n, s]) => [n, s] as const),
     ...Object.entries(STRESS_PLANS),
@@ -497,7 +499,8 @@ describe("the footed path given prisms alone is the prisms' own", () => {
         const [old, general] = [rawEnvelope(solids, v), footedEnvelope(solids, v)];
         const was = JSON.stringify([bandsOf(old), linesOf(old)]);
         expect(JSON.stringify([footedBands(general), footedLines(general)]) === was, `${v.kind} ${v.look}`).toBe(true);
-        expect(footedLooks(solids, v, Number.POSITIVE_INFINITY)).toBe(viewLooks(solids, v));
+        const shown = solids.filter((s) => classOf(s.kind) !== null).length;
+        expect(footedLooks(solids, v, Number.POSITIVE_INFINITY)).toBe(viewLooks(solids, v) + 2 * shown);
       }
     },
     60_000,
