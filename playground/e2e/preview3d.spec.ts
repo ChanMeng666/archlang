@@ -694,6 +694,22 @@ test.describe("3D preview tab: the free camera", () => {
     expect(await current(page), "every storey shown again is the end frame").toBe(end);
   });
 
+  // Card RM9.77 (ruling RM-D197): the roof is hidden until the toolbar's button shows it.
+  test("the Roof button shows the roof and hides it again", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await open3d(page);
+    await expect(page.locator('#preview3d [data-role="scrub"]')).toHaveValue("1");
+    const end = await hashAt(page, 1);
+    const roof = page.locator("#preview3d").getByRole("button", { name: "Show the roof" });
+    await expect(roof).toHaveAttribute("aria-pressed", "false");
+    await roof.click();
+    await expect(roof).toHaveAttribute("aria-pressed", "true");
+    expect(await current(page), "the roof is drawn").not.toBe(end);
+    await roof.click();
+    expect(await current(page), "hidden again: the end frame, pixel for pixel").toBe(end);
+  });
+
   test("an edit keeps the view the user chose", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&edit`);
     await waitForPlan(page);

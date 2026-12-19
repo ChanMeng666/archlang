@@ -111,6 +111,38 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     expect(validateScene3D(sc)).toEqual([]);
   });
 
+  // Card RM9.77: no shipped example declares roof planes.
+  it("accepts declared roof planes and an authored wall height, and rejects each field broken", () => {
+    const r = adaptPlan(
+      readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/gable-cottage.arch"), "utf8"),
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(validateScene3D(sc)).toEqual([]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    expect(sc.levels[0].walls.map((w: any) => [w.id, w.heightAuthored])).toEqual([
+      ["shell", undefined],
+      ["mid", undefined],
+      ["ch", true],
+    ]);
+    const plants: Array<[string, (roof: any, level: any) => void, boolean]> = [
+      ["an unknown form", (f) => Object.assign(f, { form: "hip" }), true],
+      ["an unknown edge word", (f) => f.planes[0].edges.splice(0, 1, "ridge"), true],
+      ["a millimetre float height", (f) => f.planes[0].z.splice(0, 1, 0.5), true],
+      ["a plane of two points", (f) => f.planes[0].ring.splice(2), true],
+      ["a false heightAuthored", (_, lv) => Object.assign(lv.walls[0], { heightAuthored: false }), true],
+      ["fewer heights than points", (f) => f.planes[0].z.pop(), false],
+      ["a pitched roof without planes", (f) => delete f.planes, false],
+    ];
+    for (const [name, plant, schemaSees] of plants) {
+      const bad = structuredClone(sc);
+      plant(bad.levels[0].roofs[0], bad.levels[0]);
+      expect(validateScene3D(bad).length, name).toBeGreaterThan(0);
+      if (schemaSees) expect(schemaValid(bad), name).toBe(false);
+    }
+  });
+
   // Card RM1.2g: no shipped example has a `winders` landing, so the corpus never shows the field.
   it("accepts a winder landing's tapered treads, and rejects one tread or a millimetre float", () => {
     const r = adaptPlan(

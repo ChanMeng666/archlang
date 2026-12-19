@@ -4,6 +4,26 @@
 
 ### Added
 
+- Declared roof planes are built in 3D (card RM9.77, issue #1603), on a storey with nothing above the
+  roof. A `roof` that writes `ridge`, `rise` or `edges` becomes the core's own planes, each a 150 mm
+  slab (measured vertically, ledgered `roof-pitched-buildup-default`) whose top face is the plane,
+  with 25 mm fascia boards on its eaves and verge boards on its verges (`roof-edge-board-default`),
+  none on a `wall` edge or a mono-pitch's high side. No pitch is inferred: a roof that declares no
+  planes stays the flat slab. A wall at its storey's height follows the underside, a gable wall to its
+  peak, its lintels and posts (`column`) with it (`top-follows-roof`, `head-at-roof`). A wall that
+  writes a `height` keeps it: it stands through the roof (`wall-through-roof`) or short of it
+  (`wall-below-roof`), with no warning. The default flat roof is still added when the declared roofs
+  cover less than half of the top storey's walls, so a canopy does not take the house's roof away. A
+  `ceiling` (an interior lining) is not shown, ledgered `roof-lining-not-shown`.
+- The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
+  and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
+  shown, ledgered `roof-view-shown`. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
+  from code; `ViewControl` gains `roofs`, `roof` and `showRoof`, and `ViewState` an optional `roof`.
+  With the roof hidden every frame is the frame it was.
+- Scene3D is version 1 (was 0; card RM9.77). `Roof.form` takes `gable`, `mono` and `edges` beside
+  `flat`, with `planes` (`ring`, `z` in µm, `edges`) and the provenance of each field in `fields`; a
+  reader of version 0 could take every roof as flat. `Wall.heightAuthored` is `true` on a wall whose
+  `height` the plan writes. A plan that declares no planes keeps its Mesh3D and GLB byte for byte.
 - The README shows the plan and its 3D preview side by side before the install section (card
   RM9.242), both files the docs site serves. The npm page shows them once this change is in a
   published version.
