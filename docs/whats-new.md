@@ -649,7 +649,7 @@ archlang preview plan.arch --review
 
 ## Plan and 3D preview
 
-The separate `@chanmeng666/archlang-3d` package builds a 3D preview from the same `.arch` source, checked against the plan: every 3D element comes from the plan's elements, and every solid is closed. In the playground, the **Plan | 3D** switch on the stage flips the drawing to its 3D preview, `&3d` in a link (`#z=…&3d`) opens on it, and **Share → Export → GLB** writes the same bytes as the command line. [The 3D preview page](https://archlang.uk/3d) shows the gallery's plans beside their previews and says what the preview shows and does not: walls, openings, floors, stairs and furniture in flat colours, no pitched roofs, sections or elevations.
+The separate `@chanmeng666/archlang-3d` package builds a 3D preview from the same `.arch` source, checked against the plan: every 3D element comes from the plan's elements, and every solid is closed. In the playground, the **Plan | 3D** switch on the stage flips the drawing to its 3D preview, `&3d` in a link (`#z=…&3d`) opens on it, and **Share → Export → GLB** writes the same bytes as the command line. [The 3D preview page](https://archlang.uk/3d) shows the gallery's plans beside their previews and says what the preview shows and does not: walls, openings, floors, stairs and furniture in flat colours, a roof that is hidden until you show it and pitched only where the plan declares its slopes, and no sections or elevations.
 
 ```bash
 npx archlang3d build plan.arch -o plan.glb --json

@@ -13,7 +13,7 @@ From a plan it writes a replay (one HTML file: the plan draws itself, then the w
 for any glTF viewer. Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.
 
 3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours;
-the ground is the viewer's, not part of the building and not in the file; no pitched roofs yet, and no sections, elevations or BIM.
+the ground is the viewer's, not part of the building and not in the file; the roof is hidden until you show it, and is pitched only where the plan declares its slopes; no sections, elevations or BIM.
 
 ## Install
 
