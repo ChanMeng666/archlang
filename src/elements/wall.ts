@@ -503,8 +503,8 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
 }
 
 /**
- * `status existing|demolish|new` when the next word is `status`, else undefined: shared by `wall`
- * and `walls from rooms`, whose statuses are one vocabulary ({@link WALL_STATUSES}).
+ * `status existing|demolish|new` when the next word is `status`, else undefined: shared by `wall`,
+ * `walls from rooms`, `roof` and `roof_window`, whose statuses are one vocabulary ({@link WALL_STATUSES}).
  */
 export function parseWallStatus(ctx: ParseCtx): WallStatus | undefined {
   if (!ctx.isKeyword("status")) return undefined;

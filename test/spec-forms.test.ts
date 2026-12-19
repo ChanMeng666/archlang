@@ -816,7 +816,7 @@ const POSITIVE: Snippet[] = [
     keyword: "roof_window",
     note: "in a gable's plane, found by its centre; and one naming its roof",
     src: plan(
-      `${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window id=rw1 at (2000,1200) width 780 length 1180\n  roof_window at (6000,3800) width 680 length 980 roof roof_1`,
+      `${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window id=rw1 at (2000,1200) width 780 length 1180\n  roof_window at (6000,3800) width 680 length 980 roof roof_1 status new`,
     ),
   },
   // --- site boundary ---------------------------------------------------------
