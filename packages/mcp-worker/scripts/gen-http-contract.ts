@@ -25,7 +25,9 @@
  * with their JSON-RPC bodies); the transport may also refuse with other JSON-RPC errors (an
  * unsupported protocol version among them), which are not enumerated, so a status the Worker states
  * that the transport also sends (400) and its answer to the messages (200) each get an open
- * passthrough alternative in the schema (`anyOf`, since the Worker's own bodies fit it too). A reply, a `return` or a body this walk cannot read stops the
+ * passthrough alternative under the content type the transport sends it with (read from its
+ * `Content-Type`; `anyOf` where the Worker's own replies share that type, since its bodies fit the
+ * open alternative too). A reply, a `return` or a body this walk cannot read stops the
  * generator with its line, rather than leaving it out; the one value stated as any JSON is one the
  * code itself types `unknown` (`UNTYPED`).
  *
@@ -1704,6 +1706,8 @@ interface Transport {
   others: number[];
   /** The 2xx statuses of the JSON replies it builds (`new Response(JSON.stringify(…), { status })`): its answers. */
   answers: number[];
+  /** The content type those answers are sent with (their `headers`' `Content-Type`). */
+  answerType: string;
   /** The content type and body schema of its JSON-RPC error reply, for a code and message (open when absent). */
   errorType: string;
   errorBody: (code?: number, message?: string) => Schema;
@@ -1856,8 +1860,21 @@ function transportChecks(
   };
   visitMethod(handler);
 
-  // The 2xx statuses of the JSON replies the class builds: its answers to the messages.
+  // The `Content-Type` an object literal of headers sets.
+  const contentType = (o: ts.Expression | undefined): string | undefined => {
+    const x = o && strip(o);
+    if (!x || !ts.isObjectLiteralExpression(x)) return undefined;
+    let t: string | undefined;
+    for (const h of x.properties)
+      if (ts.isPropertyAssignment(h) && h.name.getText(src.sf).replace(/['"]/g, "").toLowerCase() === "content-type") {
+        const v = strip(h.initializer);
+        if (ts.isStringLiteral(v)) t = v.text;
+      }
+    return t;
+  };
+  // The 2xx statuses of the JSON replies the class builds, and their content type: its answers to the messages.
   const answers = new Set<number>();
+  const answerTypes = new Set<string>();
   walk(
     klass,
     (n) => {
@@ -1865,14 +1882,28 @@ function transportChecks(
       const [b, init] = n.arguments ?? [];
       const body = b && strip(b);
       if (!body || !isCallOf(body, "stringify") || !init || !ts.isObjectLiteralExpression(strip(init))) return;
-      for (const p of (strip(init) as ts.ObjectLiteralExpression).properties)
-        if (ts.isPropertyAssignment(p) && p.name.getText(src.sf) === "status") {
-          const st = numberLiteral(p.initializer);
-          if (st !== undefined && st >= 200 && st < 300) answers.add(st);
-        }
+      const props = (strip(init) as ts.ObjectLiteralExpression).properties;
+      let status: number | undefined;
+      for (const p of props)
+        if (ts.isPropertyAssignment(p) && p.name.getText(src.sf) === "status") status = numberLiteral(p.initializer);
+      if (status === undefined || status < 200 || status >= 300) return;
+      answers.add(status);
+      // `headers` given inline, or (`{ status: 200, headers }`) the object the enclosing block declares.
+      const h = props.find((p) => p.name?.getText(src.sf) === "headers");
+      const type =
+        h && ts.isPropertyAssignment(h)
+          ? contentType(
+              ts.isIdentifier(strip(h.initializer)) ? declOf(strip(h.initializer) as ts.Identifier) : h.initializer,
+            )
+          : h && ts.isShorthandPropertyAssignment(h)
+            ? contentType(declOf(h.name))
+            : undefined;
+      if (type === undefined) src.fail(n, "an answer whose content type this generator cannot read");
+      answerTypes.add(type);
     },
     true,
   );
+  if (answerTypes.size !== 1) src.fail(klass, `answers in ${answerTypes.size} content types`);
 
   // The error reply: `new Response(JSON.stringify({ … }), { status, headers: { "Content-Type": … } })`.
   const errFn = method("createJsonErrorResponse");
@@ -1889,15 +1920,8 @@ function transportChecks(
     if (arg && ts.isObjectLiteralExpression(arg)) errorLit = arg;
     const i = init && strip(init);
     if (i && ts.isObjectLiteralExpression(i))
-      walk(i, (h) => {
-        if (
-          ts.isPropertyAssignment(h) &&
-          h.name.getText(src.sf).replace(/['"]/g, "").toLowerCase() === "content-type"
-        ) {
-          const v = strip(h.initializer);
-          if (ts.isStringLiteral(v)) errorType = v.text;
-        }
-      });
+      for (const p of i.properties)
+        if (ts.isPropertyAssignment(p) && p.name.getText(src.sf) === "headers") errorType = contentType(p.initializer);
   });
   if (!errorLit || !errorType) src.fail(errFn, "an error reply this generator cannot read");
   const lit = errorLit;
@@ -1935,6 +1959,7 @@ function transportChecks(
     checks: out,
     others: [...others].sort((a, b) => a - b),
     answers: [...answers].sort((a, b) => a - b),
+    answerType: [...answerTypes][0]!,
     errorType,
     errorBody,
   };
@@ -2154,20 +2179,22 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
             "x-archlang-request-header": ch.header,
           };
         }
-        // A status this Worker states that the transport also sends: its body may be the transport's.
-        // `anyOf`, not `oneOf`: the transport's alternative is open, so the Worker's own bodies match it too.
-        const openTo = (status: number, alt: Schema, says: string) => {
+        // A status this Worker states that the transport also sends: its body may be the transport's,
+        // under the content type the transport sends it with. Where that is one the Worker's own replies
+        // use too, `anyOf`, not `oneOf`: the transport's alternative is open, so the Worker's bodies match it.
+        const openTo = (status: number, media: string, alt: Schema, says: string) => {
           const res = responses[String(status)] as Record<string, Json> | undefined;
           const content = res?.content as Record<string, { schema: Schema }> | undefined;
           if (!res || !content) return;
-          for (const media of Object.keys(content))
-            content[media] = { schema: { anyOf: [alt, content[media]!.schema] } as Schema };
+          const own = content[media]?.schema;
+          content[media] = { schema: own ? ({ anyOf: [alt, own] } as Schema) : alt };
           res.description = `${says} Or this Worker's own: ${res.description as string}`;
         };
         if (transport) {
           for (const s of transport.answers)
             openTo(
               s,
+              transport.answerType,
               {
                 "x-archlang-passthrough": true,
                 description:
@@ -2180,6 +2207,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
             if (!checks.some((ch) => ch.status === s))
               openTo(
                 s,
+                transport.errorType,
                 { "x-archlang-passthrough": true, ...transport.errorBody() },
                 "A JSON-RPC error of the MCP transport's own, sent on.",
               );

@@ -238,7 +238,7 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     ).toThrow(/reply body from reason this generator cannot read/);
     // The request's JSON-RPC id, typed `unknown` by the code, is any JSON; typed otherwise, unreadable.
     const refusal = JSON.parse(now).paths["/mcp"].post.responses["200"];
-    const own = Object.values(refusal.content as Doc)[0].schema.anyOf.find((x: Doc) => !x["x-archlang-passthrough"]);
+    const own = ownSchema(refusal);
     const shape = own.oneOf.find((x: Doc) => x.type === "object");
     expect(shape.properties.id).toEqual({});
     expect(() => derived(edit("(m as { id?: unknown })?.id", "(m as { id?: number })?.id"))).toThrow(
@@ -310,6 +310,19 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
         "createJsonErrorResponse(415, -32000, unsupported)",
       ),
     ).toThrow(/content-type check whose reply this generator cannot read/);
+    // The transport's answer is stated under the content type its headers set: no charset now; with
+    // the Worker's own type, one entry holding both (anyOf).
+    const ok200 = (text: string) => JSON.parse(text).paths["/mcp"].post.responses["200"].content as Doc;
+    expect(Object.keys(ok200(now)).sort()).toEqual(["application/json", "application/json; charset=utf-8"]);
+    expect(ok200(now)["application/json"].schema["x-archlang-passthrough"]).toBe(true);
+    const shared = ok200(
+      swap(
+        "const headers = {\n                        'Content-Type': 'application/json'\n",
+        "const headers = {\n                        'Content-Type': 'application/json; charset=utf-8'\n",
+      ),
+    );
+    expect(Object.keys(shared)).toEqual(["application/json; charset=utf-8"]);
+    expect(shared["application/json; charset=utf-8"].schema.anyOf[0]["x-archlang-passthrough"]).toBe(true);
   }, 30_000);
 
   it("a query parameter is stated as ignored for a JSON body only while the code reads it for a text body only", () => {
@@ -378,12 +391,23 @@ function fits(s: Doc, v: unknown): boolean {
   return true;
 }
 
-/** The body of `res` fits the schema the operation states for its status. */
+/** The body of `res` fits the schema the operation states for its status and its content type. */
 async function fitsStated(op: Doc, res: Response): Promise<void> {
   const stated = op.responses[String(res.status)] as Doc;
-  const schema = (Object.values(stated.content as Doc)[0] as Doc).schema as Doc;
+  const type = res.headers.get("content-type");
+  const listed = (stated.content as Doc)[type ?? ""] as Doc | undefined;
+  expect(listed, `${res.status} lists ${type} (it lists ${Object.keys(stated.content).join(", ")})`).toBeDefined();
   const body = (await res.json()) as unknown;
-  expect(fits(schema, body), `${res.status} body ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
+  expect(fits(listed!.schema, body), `${res.status} body ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
+}
+
+/** The schema of a stated response's body that is this Worker's own, not the MCP transport's (passthrough). */
+function ownSchema(stated: Doc): Doc {
+  const own = Object.values(stated.content as Doc)
+    .flatMap((x: Doc) => (x.schema.anyOf ?? [x.schema]) as Doc[])
+    .filter((x) => !x["x-archlang-passthrough"]);
+  expect(own.length).toBe(1);
+  return own[0]!;
 }
 
 /** The Accept header an operation's transport requires, as the contract lists it. */
@@ -524,9 +548,7 @@ function cases(c: Doc): Case[] {
         });
         const stated = op.responses["200"] as Doc;
         // The Worker's own refusal shapes, beside the transport's open answer.
-        const own = (stated.content[Object.keys(stated.content)[0]!].schema.anyOf as Doc[]).find(
-          (x) => !x["x-archlang-passthrough"],
-        )!;
+        const own = ownSchema(stated);
         const shapes = (own.oneOf as Doc[]).filter((x) => x.type === "object");
         const errorCode = shapes.find((x) => x.properties.error)!.properties.error.properties.code.const as number;
         const readRefusal = (reply: Doc) => {
@@ -590,7 +612,7 @@ function cases(c: Doc): Case[] {
           req: good(),
           check: async (res) => {
             await fitsStated(op, res.clone());
-            expect(fits((Object.values(stated.content as Doc)[0] as Doc).schema, "not JSON-RPC")).toBe(false);
+            expect(fits(stated.content[res.headers.get("content-type")!].schema, "not JSON-RPC")).toBe(false);
           },
         });
         // A refusal of the transport's own that the contract does not enumerate: an unsupported

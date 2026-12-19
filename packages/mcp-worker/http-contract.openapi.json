@@ -142,220 +142,218 @@
             "content": {
               "application/json; charset=utf-8": {
                 "schema": {
-                  "anyOf": [
+                  "oneOf": [
                     {
-                      "x-archlang-passthrough": true,
-                      "description": "The MCP transport's answer to the messages: a JSON-RPC response, or an array of them for a batch.",
-                      "type": [
-                        "object",
-                        "array"
-                      ]
-                    },
-                    {
-                      "oneOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "oneOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "jsonrpc": {
-                                    "type": "string"
-                                  },
-                                  "id": {},
-                                  "result": {
-                                    "type": "object",
-                                    "properties": {
-                                      "content": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "type": {
-                                              "type": "string"
-                                            },
-                                            "text": {
-                                              "type": "string",
-                                              "contentMediaType": "application/json",
-                                              "contentSchema": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "ok": {
-                                                    "const": false
-                                                  },
-                                                  "diagnostics": {
-                                                    "type": "array",
-                                                    "items": {
-                                                      "$ref": "#/components/schemas/Diagnostic",
-                                                      "properties": {
-                                                        "code": {
-                                                          "const": "E_INPUT_TOO_LARGE"
-                                                        }
-                                                      }
-                                                    }
-                                                  }
-                                                },
-                                                "required": [
-                                                  "ok",
-                                                  "diagnostics"
-                                                ]
-                                              }
-                                            }
-                                          },
-                                          "required": [
-                                            "type",
-                                            "text"
-                                          ]
-                                        }
-                                      },
-                                      "isError": {
-                                        "const": true
-                                      }
-                                    },
-                                    "required": [
-                                      "content",
-                                      "isError"
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "jsonrpc",
-                                  "id",
-                                  "result"
-                                ]
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "jsonrpc": {
+                                "type": "string"
                               },
-                              {
+                              "id": {},
+                              "result": {
                                 "type": "object",
                                 "properties": {
-                                  "jsonrpc": {
-                                    "type": "string"
-                                  },
-                                  "id": {},
-                                  "error": {
-                                    "type": "object",
-                                    "properties": {
-                                      "code": {
-                                        "const": -32600
-                                      },
-                                      "message": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "code",
-                                      "message"
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "jsonrpc",
-                                  "id",
-                                  "error"
-                                ]
-                              }
-                            ]
-                          }
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "jsonrpc": {
-                              "type": "string"
-                            },
-                            "id": {},
-                            "result": {
-                              "type": "object",
-                              "properties": {
-                                "content": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string"
-                                      },
-                                      "text": {
-                                        "type": "string",
-                                        "contentMediaType": "application/json",
-                                        "contentSchema": {
-                                          "type": "object",
-                                          "properties": {
-                                            "ok": {
-                                              "const": false
-                                            },
-                                            "diagnostics": {
-                                              "type": "array",
-                                              "items": {
-                                                "$ref": "#/components/schemas/Diagnostic",
-                                                "properties": {
-                                                  "code": {
-                                                    "const": "E_INPUT_TOO_LARGE"
+                                  "content": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string"
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "contentMediaType": "application/json",
+                                          "contentSchema": {
+                                            "type": "object",
+                                            "properties": {
+                                              "ok": {
+                                                "const": false
+                                              },
+                                              "diagnostics": {
+                                                "type": "array",
+                                                "items": {
+                                                  "$ref": "#/components/schemas/Diagnostic",
+                                                  "properties": {
+                                                    "code": {
+                                                      "const": "E_INPUT_TOO_LARGE"
+                                                    }
                                                   }
                                                 }
                                               }
-                                            }
-                                          },
-                                          "required": [
-                                            "ok",
-                                            "diagnostics"
-                                          ]
+                                            },
+                                            "required": [
+                                              "ok",
+                                              "diagnostics"
+                                            ]
+                                          }
                                         }
-                                      }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ]
+                                      },
+                                      "required": [
+                                        "type",
+                                        "text"
+                                      ]
+                                    }
+                                  },
+                                  "isError": {
+                                    "const": true
                                   }
                                 },
-                                "isError": {
-                                  "const": true
-                                }
-                              },
-                              "required": [
-                                "content",
-                                "isError"
-                              ]
-                            }
+                                "required": [
+                                  "content",
+                                  "isError"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "jsonrpc",
+                              "id",
+                              "result"
+                            ]
                           },
-                          "required": [
-                            "jsonrpc",
-                            "id",
-                            "result"
-                          ]
+                          {
+                            "type": "object",
+                            "properties": {
+                              "jsonrpc": {
+                                "type": "string"
+                              },
+                              "id": {},
+                              "error": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "const": -32600
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "jsonrpc",
+                              "id",
+                              "error"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
                         },
-                        {
+                        "id": {},
+                        "result": {
                           "type": "object",
                           "properties": {
-                            "jsonrpc": {
-                              "type": "string"
-                            },
-                            "id": {},
-                            "error": {
-                              "type": "object",
-                              "properties": {
-                                "code": {
-                                  "const": -32600
+                            "content": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "contentMediaType": "application/json",
+                                    "contentSchema": {
+                                      "type": "object",
+                                      "properties": {
+                                        "ok": {
+                                          "const": false
+                                        },
+                                        "diagnostics": {
+                                          "type": "array",
+                                          "items": {
+                                            "$ref": "#/components/schemas/Diagnostic",
+                                            "properties": {
+                                              "code": {
+                                                "const": "E_INPUT_TOO_LARGE"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "ok",
+                                        "diagnostics"
+                                      ]
+                                    }
+                                  }
                                 },
-                                "message": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "code",
-                                "message"
-                              ]
+                                "required": [
+                                  "type",
+                                  "text"
+                                ]
+                              }
+                            },
+                            "isError": {
+                              "const": true
                             }
                           },
                           "required": [
-                            "jsonrpc",
-                            "id",
-                            "error"
+                            "content",
+                            "isError"
                           ]
                         }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "result"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
+                        },
+                        "id": {},
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": -32600
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "error"
                       ]
                     }
+                  ]
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "x-archlang-passthrough": true,
+                  "description": "The MCP transport's answer to the messages: a JSON-RPC response, or an array of them for a batch.",
+                  "type": [
+                    "object",
+                    "array"
                   ]
                 }
               }
@@ -372,19 +370,21 @@
             "content": {
               "application/json; charset=utf-8": {
                 "schema": {
-                  "anyOf": [
+                  "oneOf": [
                     {
-                      "x-archlang-passthrough": true,
                       "type": "object",
                       "properties": {
                         "jsonrpc": {
-                          "const": "2.0"
+                          "type": "string"
+                        },
+                        "id": {
+                          "const": null
                         },
                         "error": {
                           "type": "object",
                           "properties": {
                             "code": {
-                              "type": "number"
+                              "const": -32700
                             },
                             "message": {
                               "type": "string"
@@ -394,83 +394,79 @@
                             "code",
                             "message"
                           ]
-                        },
-                        "id": {
-                          "const": null
                         }
                       },
                       "required": [
                         "jsonrpc",
-                        "error",
-                        "id"
+                        "id",
+                        "error"
                       ]
                     },
                     {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "jsonrpc": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "const": null
-                            },
-                            "error": {
-                              "type": "object",
-                              "properties": {
-                                "code": {
-                                  "const": -32700
-                                },
-                                "message": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "code",
-                                "message"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "jsonrpc",
-                            "id",
-                            "error"
-                          ]
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
                         },
-                        {
+                        "id": {
+                          "const": null
+                        },
+                        "error": {
                           "type": "object",
                           "properties": {
-                            "jsonrpc": {
+                            "code": {
+                              "const": -32600
+                            },
+                            "message": {
                               "type": "string"
-                            },
-                            "id": {
-                              "const": null
-                            },
-                            "error": {
-                              "type": "object",
-                              "properties": {
-                                "code": {
-                                  "const": -32600
-                                },
-                                "message": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "code",
-                                "message"
-                              ]
                             }
                           },
                           "required": [
-                            "jsonrpc",
-                            "id",
-                            "error"
+                            "code",
+                            "message"
                           ]
                         }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "error"
                       ]
                     }
+                  ]
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "x-archlang-passthrough": true,
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "const": "2.0"
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "number"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "id": {
+                      "const": null
+                    }
+                  },
+                  "required": [
+                    "jsonrpc",
+                    "error",
+                    "id"
                   ]
                 }
               }
