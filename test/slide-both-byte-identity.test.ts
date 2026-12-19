@@ -1,13 +1,14 @@
 /**
  * `slide both` (card RM9.144, design `docs/plans/product-roadmap/design/two-leaf-sliding-door.md`):
- * the byte-identity law. Every plan of `examples/` and `test/fixtures/` that writes no `slide both`
- * renders, describes and lints exactly as before the word existed.
+ * the byte-identity law. Every plan directly in `examples/` and `test/fixtures/`, and the plans in their
+ * subfolders that write `slide`, render, describe and lint exactly as before the word existed.
  *
  * The digests are {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()` and
  * `lint()`, plus `compile().diagnostics`), measured against `src/` at `5ec30eb7a` (`main` without the
  * word) with that tree extracted by `git archive` and this suite's own digest body
  * (`test/helpers/byte-identity-digest.ts`) run against it, and measured again against `main`'s
- * `src/` at `b223a5b8d`, which this branch is based on: all 55 digests identical. The new arms are
+ * `src/` at `b223a5b8d`: all 55 digests identical. The subfolder rows were measured the same way at
+ * `main` `1e80c1e6b`, which also gives the same 55. The new arms are
  * reachable only from the word `both`. A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -78,6 +79,11 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/storeys-eaves-overflow.arch", "770d2088d3e10c8b9d089701eb9b23f6e824df12296f502ca91cdde541427a22"],
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
+  // Subfolder plans that write `slide`, measured at `1e80c1e6b`.
+  ["examples/showcase/garden-cottage.arch", "835da8c926c1e2d96fb0fba8be12be3dc25625c1315991f41f6675c17d85a850"],
+  ["examples/showcase/garden-courtyard.arch", "8a2d4f86fdf14e43f5c6158502290eceade68e45e4f94b7dc12144b6563eabd5"],
+  ["examples/showcase/health-centre.arch", "a334e747f58093c1a23fe6cb05f7914d5040a0a2cf81289ef4c18ecb9693377b"],
+  ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
 ];
 
 suite("`slide both` — the byte-identity law", () => {

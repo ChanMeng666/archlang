@@ -2155,8 +2155,9 @@ is [`E_DOOR_OPEN_RANGE`](error-codes.md#e_door_open_range) with a clamping fix.
 
 **`slide both`** parts a `barn` or `pocket` door into **two leaves of `width/2`**, one parking
 past each jamb, as a pair of sliding doors that open from the middle. Each leaf is the kind's
-one-leaf drawing for a door of `width/2`: a `barn` pair hangs on its `swing` face from one dashed
-track running one leaf width past each jamb (`swing into <room>` puts both leaves and the track
+one-leaf drawing for a door of `width/2`: a `barn` pair hangs on its `swing` face from a dashed
+track running from the centre to one leaf width past each jamb, and its closed panels meet at the
+centre (`swing into <room>` puts both leaves and the track
 in that room), and a `pocket` pair runs into a dashed cavity `width/2` long past each jamb. `open`
 moves each leaf by that fraction of its own travel. `width` is still the one structural opening,
 and both leaves park clear, so lint reads the whole `width`; `describe --json` reports

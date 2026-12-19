@@ -14,6 +14,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, format, lint, planFromJson, planToJson } from "../src/index.js";
+import { door } from "../src/elements/door.js";
 import type { SceneNode } from "../src/scene.js";
 
 /** One straight 8000 mm partition, a room either side, and the door under test on it. */
@@ -70,13 +71,31 @@ suite("1. the drawing, by coordinate", () => {
       const b = along(p2!);
       close(a.half, 550);
       close(b.half, 550);
-      close(a.c, 4000 - (500 + 1000 * open));
-      close(b.c, 4000 + (500 + 1000 * open));
+      // The 10 % a panel is longer than its leaf laps the jamb, never the centre line.
+      close(a.c, 4000 - (550 + 1000 * open));
+      close(b.c, 4000 + (550 + 1000 * open));
       // Both panels hang on the tracks' face.
       close(a.y, t1!.prim.a.y);
       close(b.y, t2!.prim.a.y);
     },
   );
+
+  it.each(["barn", "pocket"])("no closed `%s` leaf crosses the centre line, so paint order hides nothing", (kind) => {
+    const leaves = doorNodes(plan(`door id=d ${kind} at (4000,0) width 2000 wall w slide both open 0`))
+      .slice(1) // the opening cover
+      .filter((n) => n.prim.t === "polygon")
+      .map(along);
+    expect(leaves.length).toBe(2);
+    expect(leaves[0]!.c + leaves[0]!.half).toBeLessThanOrEqual(4000 + 1e-6);
+    expect(leaves[1]!.c - leaves[1]!.half).toBeGreaterThanOrEqual(4000 - 1e-6);
+  });
+
+  it.each(["barn", "pocket"])("a `%s` pair draws no more nodes than its `drawCost`", (kind) => {
+    const nodes = doorNodes(plan(`door id=d ${kind} at (4000,0) width 2000 wall w slide both`));
+    const cost = door.drawCost!({ slide: "both" } as unknown as Parameters<NonNullable<typeof door.drawCost>>[0]);
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.length).toBeLessThanOrEqual(cost);
+  });
 
   it("`swing` picks the face: `in` and `out` put the pair on opposite faces", () => {
     const y = (sw: string) =>
