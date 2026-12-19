@@ -17,7 +17,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项与 RM9.283 第二项等所有者；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项（RM-D331）与 RM9.283 第二项（RM-D332）已裁定，可开工；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.12 → RM8.14 串行，先读 [RM9.301](cards.md#rm9-301)；2D：[RM9.299](cards.md#rm9-299) 第一步已合，所有者挑图后才重画 | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
@@ -76,7 +76,7 @@
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
 - ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
-- 等所有者：RM9.299 挑图；#1878 的回复；RM9.283 第二项；RM9.287 主项（要一个新错误码）；DS23 设计稿 § 12 的五项；DS15 扇步误差（受托，RM9.304）。
+- 等所有者：RM9.299 挑图；#1878 的回复；DS23 设计稿 § 12 的五项；DS15 扇步误差（受托，RM9.304）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻。
 
 ## 5. 怎样合并

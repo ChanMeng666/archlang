@@ -3369,7 +3369,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 只在 `tools/editor-host` 与它的测试。一、原本就不满足的 `keep` 在改动后又多一扇门不满足：`impact` 只把它计入 `keeps.unchanged_count`，预览不提示且仍可确认。例：`independent.arch` 加一扇 1400 的 `d_back` 和 `keep equal width d_inner d_front d_back soft`，`front_w` 由 900 改 1000。先写会失败的测试，再拦下。二、文字没变而问题变重（门扇又碰到第二件家具，警告只写第一件）仍算未变；要先让规则报出全部碰到的物件，不能在宿主里猜。三、由房间推出的开口，`impact` 的名字与宿主用的编号不同，可能多拒一次。四、已写明编号的元素不再查重编号；`E_OUT_OF_RANGE` 也被说成检查中途停下。
 
-进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。**裁定（[RM-D332](rulings.md#rm-d332)）：批准写全**，只碰一件时消息不变，宿主随后把问题变重算作变化。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
 
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
@@ -3393,7 +3393,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
-### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `parked`（主项等所有者：新目录码需抬 `NOT_REPRODUCED` 上限 69 或换出一条；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo`（主项按 [RM-D331](rulings.md#rm-d331)：上限抬到 70；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
 

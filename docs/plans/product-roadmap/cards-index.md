@@ -319,11 +319,11 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.280 | 3D 坡屋面的评审余项（RM9.77 单层部分，已交付） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-280) |
 | RM9.281 | 洞顶与坡面检查的评审余项（RM9.76） | `todo` | 依赖 RM9.76 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-281) |
 | RM9.282 | 屋面窗的 3D 洞、框和玻璃（#1608 第 1 部分的余下） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-282) |
-| RM9.283 | 预览诊断清单的评审余项（RM9.215） | `todo` | 依赖 RM9.215 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-283) |
+| RM9.283 | 预览诊断清单的评审余项（RM9.215） | `todo` | 依赖 RM9.215 | RM-D332 | 从首次修改到下游复核 | [↗](cards.md#rm9-283) |
 | RM9.284 | 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-284) |
 | RM9.285 | `describe()` 移出嵌入页的首载路径（#1788，gerontec） | `todo` | 依赖 RM9.284 | RM-D83 | 从首次修改到下游复核 | [↗](cards.md#rm9-285) |
 | RM9.286 | 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） | `todo` | 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完） |  | 从首次修改到下游复核 | [↗](cards.md#rm9-286) |
-| RM9.287 | 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 | `parked` | 依赖 AF27 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-287) |
+| RM9.287 | 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 | `todo` | 依赖 AF27 | RM-D331 | 从首次修改到下游复核 | [↗](cards.md#rm9-287) |
 | RM9.288 | 3D：楼梯栏杆伸进上层楼板 | `todo` | 依赖 RM9.206 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-288) |
 | RM9.289 | Codex 批次的评审余项（列车 #1851、#1854） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-289) |
 | RM9.290 | 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） | `todo` | 依赖 RM9.199 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-290) |
@@ -342,10 +342,10 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.303 | 本轮列车与测试的余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-303) |
 | RM9.304 | 楼梯进剖面的评审余项（DS15，#1907） | `todo` | 依赖 DS15 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-304) |
 | RM9.305 | 阁楼页屋脊的评审余项（RM9.300，#1908） | `todo` | 依赖 RM9.300 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-305) |
-| RM9.306 | `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） | `done` | 依赖无 | RM-D331 | 从首次修改到下游复核 | [↗](cards.md#rm9-306) |
+| RM9.306 | `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） | `done` | 依赖无 | RM-D333 | 从首次修改到下游复核 | [↗](cards.md#rm9-306) |
 | RM9.307 | 屋面的读取者认 `status`（RM9.306 的余项） | `todo` | 依赖 RM9.306、RM9.77 的跨层部分（改同几个文件） |  | 从首次修改到下游复核 | [↗](cards.md#rm9-307) |
-| RM9.308 | 比较两份图时覆盖屋面与屋面窗（#1909，RM-D332） | `todo` | 依赖 RM9.306 | RM-D245 RM-D332 | 从首次修改到下游复核 | [↗](cards.md#rm9-308) |
-| RM9.309 | 设计稿：由现状图推导 `status`（#1909，RM-D332） | `todo` | 依赖 RM9.308 | RM-D332 | 从首次修改到下游复核 | [↗](cards.md#rm9-309) |
+| RM9.308 | 比较两份图时覆盖屋面与屋面窗（#1909，RM-D334） | `todo` | 依赖 RM9.306 | RM-D245 RM-D334 | 从首次修改到下游复核 | [↗](cards.md#rm9-308) |
+| RM9.309 | 设计稿：由现状图推导 `status`（#1909，RM-D334） | `todo` | 依赖 RM9.308 | RM-D334 | 从首次修改到下游复核 | [↗](cards.md#rm9-309) |
 
 ## Closed cards (tombstones)
 
