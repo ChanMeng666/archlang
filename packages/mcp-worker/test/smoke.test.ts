@@ -52,7 +52,7 @@ it("refreshes the Worker pin after a version redirect before fetching the immuta
     return redirect();
   });
   const result = probe();
-  await vi.advanceTimersByTimeAsync(499);
+  await vi.advanceTimersByTimeAsync(4999);
   expect(calls).toEqual([`follow ${base}${path}`, `manual ${base}/v/old${path}`]);
   await vi.advanceTimersByTimeAsync(1);
   await expect(result).resolves.toEqual([expect.stringContaining("pinned new immutable")]);
@@ -62,8 +62,8 @@ it("refreshes the Worker pin after a version redirect before fetching the immuta
 it("stops after six mismatched pins", async () => {
   vi.useFakeTimers();
   const calls = edge(Array(6).fill("old"), redirect);
-  const check = expect(probe()).rejects.toThrow("HTTP 302 on attempt 6");
-  await vi.advanceTimersByTimeAsync(2500);
+  const check = expect(probe()).rejects.toThrow(/old returned HTTP 302 .* on attempt 6/);
+  await vi.advanceTimersByTimeAsync(25_000);
   await check;
   expect(calls).toHaveLength(12);
 });

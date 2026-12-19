@@ -692,8 +692,11 @@ async function checkStudio(base, svgPath, want) {
       continue;
     }
     if (copy.status !== 200) {
-      if (attempt === ATTEMPTS) throw new Error(`the pinned copy returned HTTP ${copy.status} on attempt ${attempt}`);
-      await sleep(copy.status === 302 && copy.headers.get("location") === svgPath ? 500 : RETRY_MS);
+      if (attempt === ATTEMPTS)
+        throw new Error(
+          `the pinned copy ${pinned.split("/")[2]} returned HTTP ${copy.status} (location ${copy.headers.get("location")}) on attempt ${attempt}`,
+        );
+      await sleep(RETRY_MS);
       continue;
     }
     if (!(copy.headers.get("cache-control") ?? "").split(",").some((s) => s.trim() === "immutable"))
