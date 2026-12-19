@@ -181,7 +181,7 @@ export type {
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
-export { describe } from "./describe/net-floor.js";
+export { describe } from "./describe-full.js";
 // `describeLevel(summary, n)` narrows a multi-storey summary to ONE storey — that
 // level's facts become the top-level ones. A DISPLAY filter: `ok`/`diagnostics` stay
 // whole-plan. Exported because `arch describe --level` and the playground's storey

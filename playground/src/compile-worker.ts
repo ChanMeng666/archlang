@@ -31,7 +31,7 @@
  * page's entry chunk would run the page's code, which needs a document, and fail
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
-import type { CompileOptions, Diagnostic, DescribeOptions, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
+import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, describe, makeVirtualWorld, THEMES } from "./compiler.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
@@ -222,7 +222,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts);
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
-  const whole = describe(req.source, { noCache: true, ...world } as DescribeOptions & { noCache?: boolean });
+  const whole = describe(req.source, { noCache: true, ...world } as Parameters<typeof describe>[1]);
   // Lint runs over the WHOLE plan, always (edit-mode.ts narrows the rows to the storey on screen).
   // After the compile above, so its `annotation-overlap` reads the Scene the compile drew
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.

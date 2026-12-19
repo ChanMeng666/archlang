@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground's compiler chunk no longer carries the readers of `describe()`'s opt-in `headroom` and `woflv` facts, which no page of it asks for (card RM9.284): the embed path goes from 334,235 to 330,199 B gzip, the compiler path from 349,024 to 344,981 B and a first use from 455,898 to 451,853 B. They load with edit mode instead, or with a press of Format, Finish, Repair, DXF or TXT. The package's `describe()` keeps its signature, its types and every result, with those facts and without.
 - Dev and CI tooling moves to `vitest` 3.2.7 and `vite` 6.4.6, with `minimatch` 11 overridden in `.github/publish-tools` (card RM9.176, #1761); 8 Dependabot alerts stay open (glob, minimatch, tinypool, vitest, @vitest/mocker), each fixed only by `vitest` 4. Nothing that ships changes.
 - `takeoff` and the playground's takeoff panel share one summary, and a plan that writes `status` gets a `status` column, last, in the walls table, with a demolished wall on its own row (card RM9.48); a plan with no `status` prints the same bytes as before.
 - The playground's "copy full link" on a plan with storeys carries the storey you are viewing, and the share menu says which storey or all of them the full link opens (card RM9.213); the plain address does not promise to restore it. A link to a storey the plan does not have opens the lowest storey and says once that the linked one is missing.

@@ -112,7 +112,7 @@ function closure(entry: string): Set<string> {
 
 describe("L1 · describe() and lint() import nothing from src/taste/", () => {
   const TASTE = resolve(SRC, "taste");
-  for (const entry of ["describe.ts", "lint.ts"]) {
+  for (const entry of ["describe-full.ts", "lint.ts"]) {
     it(`src/${entry} never loads a src/taste/ module`, () => {
       const mods = closure(resolve(SRC, entry));
       expect(mods.size).toBeGreaterThan(20); // the walk followed the graph
