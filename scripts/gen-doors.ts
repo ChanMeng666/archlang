@@ -215,11 +215,12 @@ export function doorsTemplateText(text: string, template: string): string {
 export function readmeFill(
   d: Doors,
   examples: ReturnType<typeof linkableExamples>,
+  surfaces: readonly { file: string; template: string }[] = COMMUNITY_PAGE_SURFACES,
 ): (file: string, text: string) => string {
   return (file, text) => {
     if (file !== README_SURFACE.file) return text;
     const s = README_SURFACE;
-    const template = COMMUNITY_PAGE_SURFACES.find((p) => p.file === file)?.template;
+    const template = surfaces.find((p) => p.file === file)?.template;
     if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
     const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
     return refreshPermalinks(doors, examples);

@@ -26,7 +26,7 @@
 
 **本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。接 [DS15](../drawing-set/cards.md)（设计已定，分两张 PR）→ DS23 → RM9.77 的跨层部分；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
-**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）是所有者点名要做的一轮：RM9.241–RM9.244、RM9.245、RM9.246、RM9.248、RM9.249 已完成。余下 [RM9.247](cards.md#rm9-247)；余项 RM9.263、RM9.264、RM9.266、RM9.268–RM9.270。评审先把图渲染出来看；其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
+**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）一轮已做完（RM9.241–RM9.250、RM9.261–RM9.269）。只剩 RM9.270 的一句注释和外部的事：Claude 目录的图在审核（[RM9.247](cards.md#rm9-247)）；缺编辑器诊断图，随下次扩展发布。做法见 `.claude/rules/docs-pictures.md`。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 

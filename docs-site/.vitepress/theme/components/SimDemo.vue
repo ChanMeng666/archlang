@@ -8,7 +8,8 @@
 // The server's HTML is the last frame, the whole result, so a reader without scripts, or one who asks
 // for reduced motion, sees all of it at once. Otherwise the demo plays once, step by step, when it
 // first comes into view, and the Replay button plays it again. Every step is always in the page and
-// keeps its place (a later step is hidden, not removed), so nothing moves when it starts.
+// keeps its place (a later step is see-through, not removed), so nothing moves when it starts, and a
+// screen reader can read the whole result at any time.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { DEMOS_PAGE } from "../demos-data.js";
 
@@ -45,6 +46,8 @@ const d = computed(() => (DEMOS_PAGE.demos as Record<string, Demo>)[props.which]
 /** The step on screen: the last one until the demo plays. */
 const step = ref(d.value.steps - 1);
 const playing = ref(false);
+/** Whether scripts run here: without them the Replay button does nothing, so it is not shown. */
+const live = ref(false);
 const root = ref<HTMLElement | null>(null);
 let timers: number[] = [];
 let seen: IntersectionObserver | undefined;
@@ -80,6 +83,7 @@ function replay(): void {
 }
 
 onMounted(() => {
+  live.value = true;
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (still || d.value.steps < 2 || !("IntersectionObserver" in window) || !root.value) return;
   seen = new IntersectionObserver(
@@ -125,6 +129,7 @@ const written = computed(() => {
         v-if="d.steps > 1"
         type="button"
         class="sim__replay"
+        :class="{ 'sim__replay--idle': !live }"
         :aria-disabled="playing ? 'true' : 'false'"
         @click="replay"
       >
@@ -161,8 +166,12 @@ const written = computed(() => {
         <p class="sim__file"><code>{{ d.file }}</code></p>
         <ol class="sim__code" :aria-label="`The text of ${d.file}`">
           <li v-for="(l, i) in d.lines" :key="i" :class="{ sim__fixed: i + 1 === d.mark!.line && step >= FIXED_AT }">
-            <code v-if="i + 1 === d.mark!.line && step < FIXED_AT"
-              >{{ markParts.before }}<span class="sim__squiggle">{{ markParts.bad }}</span>{{ markParts.after }}</code
+            <!-- Until the fix the eye sees the mistake; a screen reader reads the fixed line at every step,
+                 so it agrees with the problem list below, which it also reads whole. -->
+            <template v-if="i + 1 === d.mark!.line && step < FIXED_AT"
+              ><code aria-hidden="true"
+                >{{ markParts.before }}<span class="sim__squiggle">{{ markParts.bad }}</span>{{ markParts.after }}</code
+              ><code class="sim__vh">{{ l }}</code></template
             ><code v-else>{{ l || " " }}</code>
           </li>
         </ol>
@@ -171,7 +180,7 @@ const written = computed(() => {
             <span class="sim__sev" aria-hidden="true">×</span>
             <span
               ><code class="sim__code-id">{{ d.problem!.code }}</code> line {{ d.mark!.line }}, column {{ d.mark!.col }}
-              <span v-if="step >= FIXED_AT" class="sim__done">fixed</span></span
+              <span class="sim__done" :class="later(FIXED_AT)">fixed</span></span
             >
             <pre class="sim__msg"><code>{{ d.problem!.message }}</code></pre>
           </li>
@@ -211,7 +220,7 @@ const written = computed(() => {
           <pre
             class="sim__out"
             :class="later(r.outputStep)"
-            tabindex="0"
+            :tabindex="step < r.outputStep ? -1 : 0"
             role="region"
             :aria-label="`What ${r.command} prints`"
           ><code>{{ r.output }}</code></pre>
@@ -327,10 +336,15 @@ const written = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* A step not reached yet: hidden in its place, so nothing below it moves when it appears. */
+/* A step not reached yet: see-through in its place, so nothing below it moves when it appears. Not
+   `visibility: hidden`, which would take it from a screen reader while the demo plays. */
 .sim__later {
-  visibility: hidden;
   opacity: 0;
+  pointer-events: none;
+}
+/* No scripts (yet): the button keeps its place and is not offered. */
+.sim__replay--idle {
+  visibility: hidden;
 }
 .sim__turn,
 .sim__cmd,

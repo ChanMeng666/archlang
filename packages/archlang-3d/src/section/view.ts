@@ -1,10 +1,9 @@
 /**
  * One section or elevation of a plan as data (card DS13): its bands and lines, and what it leaves out or
- * assumes (ADR 0030 decision 5). No style, no annotation and no drawing; those read this.
- *
- * Not exported from the package yet: the command that draws it settles the shape first.
+ * assumes (ADR 0030 decision 5). No style, no annotation and no drawing: `draw.ts` reads this.
  */
 import type { CollectedMesh } from "../mesh/build.js";
+import type { LeftOut, Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
@@ -20,8 +19,32 @@ export interface SectionView {
 
 const MM = 1000;
 
+interface Range {
+  from: number;
+  to: number;
+  first: LeftOut;
+}
+/** An element of one storey, whatever part of it: a window's frame, glass and sill are one window. */
+const elementOf = (e: { level: number; kind: string; id: string }): string => `${e.level}\n${e.kind}\n${e.id}`;
+/** What each element loses under a sloped roof, over all its parts. */
+function underSlope(leftOut: readonly LeftOut[]): Map<string, Range> {
+  const out = new Map<string, Range>();
+  for (const l of leftOut) {
+    if (l.why !== "under-slope") continue;
+    const [from, to] = [l.from ?? 0, l.to ?? 0];
+    const had = out.get(elementOf(l));
+    if (had) [had.from, had.to] = [Math.min(had.from, from), Math.max(had.to, to)];
+    else out.set(elementOf(l), { from, to, first: l });
+  }
+  return out;
+}
+
+/** Whether a wall, a post, a door or a window of storey `level` is among `solids`. */
+export const standsOn = (solids: readonly Solid[], level: number): boolean =>
+  solids.some((s) => s.level === level && ["wall", "column", "door", "window", "opening"].includes(s.kind));
+
 /** What every view of this mesh leaves out or assumes, beyond the mesh's own ledger. */
-function viewLedger({ mesh, solids, leftOut }: CollectedMesh): Assumption[] {
+function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assumption[] {
   const out: Assumption[] = [];
   const row = (kind: string, id: string | undefined, field: string, value: unknown, rule: string): void => {
     out.push({ kind, ...(id === undefined ? {} : { id }), field, value, provenance: "default", rule });
@@ -43,18 +66,29 @@ function viewLedger({ mesh, solids, leftOut }: CollectedMesh): Assumption[] {
   if (omitted)
     row("view", undefined, "left_out", "hides nothing: what stands behind it shows", "section-left-out-hides-nothing");
   if (mesh.nodes.some((n) => n.part === "glass")) row("view", undefined, "glass", "opaque", "section-glass-opaque");
+  for (const r of roofStops) {
+    const at = `(L${r.level})`;
+    row("roof", r.roof, `walls_stop_mm${at}`, r.at / MM, "section-one-height-under-roof");
+    if (r.inside)
+      row("roof", r.roof, `storey${at}`, { omitted: "what ends at the roof" }, "section-storey-inside-roof");
+  }
+  const cut = underSlope(leftOut);
   for (const l of leftOut) {
     const at = `(L${l.level})`;
     if (l.why === "demolished") once(l.kind, l.id, `demolished${at}`, "section-omits-demolished");
-    else if (l.why === "above-lowest-top")
+    else if (l.why === "under-slope") {
+      const { from, to, first } = cut.get(elementOf(l)) as Range;
+      if (first !== l) continue;
+      const opening = l.kind !== "wall" && l.kind !== "column";
+      const whole = !solids.some((s) => elementOf(s) === elementOf(l));
       row(
         l.kind,
         l.id,
         `above_mm${at}`,
-        { omitted: "the part under the roof's slope", from: (l.from ?? 0) / MM, to: (l.to ?? 0) / MM },
-        "section-omits-top-under-slope",
+        { omitted: whole ? "all of it" : "the part above", from: from / MM, to: to / MM },
+        opening ? "section-omits-opening-under-slope" : "section-omits-top-under-slope",
       );
-    else if (l.kind === "stair") once("stair", l.id, `geometry${at}`, "section-omits-stairs");
+    } else if (l.kind === "stair") once("stair", l.id, `geometry${at}`, "section-omits-stairs");
     else if (l.kind === "roof") once("roof", l.id, `planes${at}`, "section-omits-sloped-roof");
     else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-not-collected");
   }

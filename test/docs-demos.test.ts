@@ -376,9 +376,13 @@ suite("the simulated demos", () => {
   it("plays once when seen, replays on a real button, and shows the last frame without motion or scripts", () => {
     const vue = read("docs-site/.vitepress/theme/components/SimDemo.vue");
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
-    // The server's HTML is the last frame: every step is drawn, a later one only hidden in its place.
+    // The server's HTML is the last frame: every step is drawn, a later one only see-through
+    // in its place, so a screen reader reads the whole result while it plays too.
     expect(vue).toContain("const step = ref(d.value.steps - 1);");
-    expect(vue).toMatch(/\.sim__later \{\n {2}visibility: hidden;/);
+    expect(vue).toContain(".sim__later {\n  opacity: 0;\n  pointer-events: none;\n}");
+    // What cannot be seen yet takes no keyboard focus, and the button is not offered without scripts.
+    expect(template).toContain(':tabindex="step < r.outputStep ? -1 : 0"');
+    expect(template).toContain(":class=\"{ 'sim__replay--idle': !live }\"");
     expect(vue).toContain('{ rootMargin: "0px 0px -25% 0px" }');
     expect(vue).toContain('window.matchMedia?.("(prefers-reduced-motion: reduce)").matches');
     expect(vue).toContain("seen?.disconnect();");

@@ -1,6 +1,6 @@
 /**
- * `archlang3d` (cards A3, A4; archlang-3d plan §7): `build`, `check`, `manifest`, `schema` and
- * `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here:
+ * `archlang3d` (cards A3, A4, DS13; archlang-3d plan §7): `build`, `check`, `section`, `elevation`,
+ * `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here:
  *
  *   archlang3d view <plan.arch|-> --replay -o plan.html [--video out.mp4] [--seconds 15] [--fps 30]
  *                   [--size 1920x1080] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>]
@@ -36,7 +36,7 @@ import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
-const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
+const USAGE = `usage: archlang3d <build|check|view|section|elevation|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
 
 interface Args {
   input: string;
