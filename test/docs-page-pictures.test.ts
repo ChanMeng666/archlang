@@ -218,10 +218,17 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(widths.pictures.map((p) => p.caption)).toEqual(loop.map((w) => `width: ${w}`));
     const spec = PAGE_PICTURES.find((f) => f.page === "spec.llm.md")!;
     const build = (show: Record<string, unknown>) => () => pagePictures(repo, core, FEATURES, [{ ...spec, show }]);
-    expect(build({ strip: [{ after: "## No such heading" }] })).toThrow(/has no arch fence after ## No such heading/);
+    expect(build({ strip: [{ after: "## No such heading" }] })).toThrow(/has no arch fence between ## No such heading/);
     expect(build({ strip: [{ after: "## Start here: rooms first", change: [["no such text", "x"]] }] })).toThrow(
       /`no such text` is not written once/,
     );
+    // A block under a later heading is not this section's, and a plan that stops compiling is named.
+    expect(build({ strip: [{ after: "## The 7 rules that matter" }] })).toThrow(/and the next heading/);
+    expect(build({ strip: [{ after: "## Start here: rooms first", change: [['plan "', 'plam "']] }] })).toThrow(
+      /does not compile/,
+    );
+    // A height limit that would leave a sliver of a picture fails the build.
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...spec, fit: 60 }])).toThrow(/pixels wide; crop it/);
   });
 
   it("refuses a figure whose line is missing, or not one line, outside fenced code", () => {

@@ -125,7 +125,7 @@ export const FIGURE_CLASS = "page-pictures";
  *   after the line `after` of page `intent`: every expectation with its verdict. The plan must pass
  *   every gating one;
  * - `{ strip, sameScale }`: plans drawn as they are, side by side: each is a plan of the repository
- *   (`plan`) or the first `arch` fence after the page's line `after`, with `change` (`[[as written, as
+ *   (`plan`) or the first `arch` fence between the page's line `after` and the next heading, with `change` (`[[as written, as
  *   compiled]]`, each written once) applied; `sameScale` puts them in one frame.
  */
 export const PAGE_PICTURES = [
@@ -653,7 +653,7 @@ export const PAGE_PICTURES = [
     first: true,
     fit: 360,
     alt: ["The floor plan of a living room and a bedroom, side by side, with a sofa, a coffee table and a bed."],
-    caption: "A plan made in OpenPlan3D, imported and drawn by ArchLang: the first worked example below.",
+    caption: "OpenPlan3D's own example plan, imported and drawn by ArchLang: the first worked example below.",
     show: { strip: [{ after: "OpenPlan3D's own two-room example" }] },
   },
   {
@@ -689,7 +689,7 @@ export const PAGE_PICTURES = [
     component: true,
     first: true,
     fit: 360,
-    caption: "Say which room a room sits next to, and ArchLang works out where it goes.",
+    caption: "One line says the purple bath sits right of the bedroom. ArchLang works out where it goes.",
     show: { feature: "relations", pictures: "all" },
   },
   {
@@ -702,6 +702,7 @@ export const PAGE_PICTURES = [
       "The same flat with the bedroom's door back, in purple.",
     ],
     captions: ["Step 2: no way into the bedroom", "Step 3: the door is back"],
+    caption: "The message is about step 2. In step 3 the door is back, and the message is gone.",
     show: {
       pair: "docs/lessons/repair-a-room/step-3.arch",
       wrong: ["  door    id=d_bed    at (6400,3000) width 800  wall partition hinge right swing out\n", ""],
@@ -715,7 +716,8 @@ export const PAGE_PICTURES = [
     first: true,
     fit: 320,
     alt: ["The floor plan of a living room open to a hall, with a bedroom beside the hall and a bed in it."],
-    caption: "The first plan on this page, drawn.",
+    caption:
+      "The first plan on this page, drawn: a living room on the left, open to a hall, and a bedroom on the right.",
     show: { strip: [{ after: "## Start here: rooms first" }] },
   },
   {
@@ -771,10 +773,15 @@ const pieceWords = (family, n) => {
 const listWords = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The source of the first fenced block of `lang` after the line that starts with `after` in `page`. */
-export function fenceAfter(page, after, lang) {
+export function fenceAfter(page, after, lang, within = false) {
   const at = page.split("\n").findIndex((l) => l.startsWith(after));
   if (at < 0) return null;
-  const lines = page.split("\n").slice(at + 1);
+  let lines = page.split("\n").slice(at + 1);
+  if (within) {
+    const inFence = fencedLines(lines);
+    const next = lines.findIndex((l, i) => !inFence[i] && /^#{1,6} /.test(l));
+    if (next >= 0) lines = lines.slice(0, next);
+  }
   const open = lines.findIndex((l) => l === `\`\`\`${lang}` || l.startsWith(`\`\`\`${lang} `));
   if (open < 0) return null;
   const close = lines.findIndex((l, i) => i > open && l.startsWith("```"));
@@ -1305,9 +1312,9 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       const drawn = [];
       for (const s of show.strip) {
         const what = s.plan ?? `${f.page} (${s.after})`;
-        let source = s.plan ? read(s.plan) : fenceAfter(page, s.after, "arch");
+        let source = s.plan ? read(s.plan) : fenceAfter(page, s.after, "arch", true);
         if (!source) {
-          fail(`${id}: ${f.page} has no arch fence after ${s.after}`);
+          fail(`${id}: ${f.page} has no arch fence between ${s.after} and the next heading`);
           continue;
         }
         for (const [was, now] of s.change ?? []) {
