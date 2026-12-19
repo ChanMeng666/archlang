@@ -458,7 +458,7 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     expect(f.html).toContain(`style="max-width:${Math.floor((300 * p.width) / p.height)}px"`);
   });
 
-  it("shows no picture taller than 480 pixels at the page's 688-pixel text width", () => {
+  it("shows no picture taller than 480 pixels, even at the docs text column's widest (688 pixels)", () => {
     for (const f of figures)
       for (const p of f.pictures) {
         const img = f.html.slice(f.html.indexOf(`src="${p.src}"`));

@@ -40,8 +40,9 @@ const PICTURE_WIDTH = 800;
 
 /**
  * The tallest a picture is shown, in CSS pixels (60% of an 800-pixel-high screen), unless its figure
- * says less (`fit`); a picture that would be taller at the page's 688-pixel text width gets a
- * `max-width` that keeps it to this height.
+ * says less (`fit`); a picture that would be taller at the widest the docs text column gets (688
+ * pixels; 598 on /reference at 1280, beside its outline) gets a `max-width` that keeps it to this
+ * height.
  */
 const TALLEST = 480;
 const TEXT_WIDTH = 688;
