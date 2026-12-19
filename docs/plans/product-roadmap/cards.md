@@ -3230,7 +3230,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 不做：红色轮廓压住比例尺（那个洞口本来就有 20 m 宽，画的是实情）；不支持 `:has()` 的旧浏览器的回退。
 
 <a id="rm9-264"></a>
-### RM9.264 · 仿真演示的评审余项（RM9.244） — `done`（#1872、#VC；取舍见下） · 1 日 · opus · 依赖无
+### RM9.264 · 仿真演示的评审余项（RM9.244） — `done`（#1872、#1882；取舍见下） · 1 日 · opus · 依赖无
 
 [RM9.244](cards.md#rm9-244) 的评审余项。已做：白话守卫读图注与编辑器旁的说明；临时目录的清理有测试；`/vs-code` 的描述与正文一致；播放时还没出现的步骤只是看不见，读屏软件一直能读到完整结果；不开脚本时不显示重放按钮。390 px 宽时看过 `/vs-code`、`/mcp`、`/features` 的第一屏。
 
@@ -3254,12 +3254,12 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 文档站。[RM9.246](cards.md#rm9-246) 的测量：`/reference` 的 34 个实时图在不开脚本时只显示代码；开脚本的读者几乎看不到挂载前的样子，所以回退只帮到不开脚本的读者（爬虫与代理）。估计代价是约 34 张懒加载的图，gzip 后合计 50–150 KB（估计，未实测）。先定值不值：给代理读的已有 Markdown 副本与 `llms.txt`。要做的话，图在构建时由同一段代码画出，挂载后被实时图替换，不得引入布局偏移，首屏请求数不增加。
 
 <a id="rm9-268"></a>
-### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `done`（#VC） · 0.5 日 · sonnet · 无依赖
+### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `done`（#1882） · 0.5 日 · sonnet · 无依赖
 
 `playground/src/diagnostics-panel.ts`。检查列表每次重渲染都重写整段标记，晚到的一次编译会把读者刚展开的一条收起来。现在按严重程度、代码、文字和同类里的次序认出同一条诊断，它还在就保持展开；诊断消失后不再记得。`playground/test/diagnostics-panel.test.ts` 用两次渲染复现。`playground/e2e/layout.spec.ts` 的断言没有放松。
 
 <a id="rm9-269"></a>
-### RM9.269 · 可视化一轮的剩余小项 — `done`（#VC；取舍见下） · 1 日 · sonnet · 无依赖
+### RM9.269 · 可视化一轮的剩余小项 — `done`（#1882；取舍见下） · 1 日 · sonnet · 无依赖
 
 可视化一轮的剩余小项。已做：README 在表里没有模板时的报错有测试；`/extend` 两折之间的空隙收紧；去网址的正则在括号与反引号处停，紧跟在后的本机路径能查出来；`/features` 每个链接页各自一条端到端用例，不再共用一个时限。GitHub 上的社区图片表格与包页在浏览器里看过，显示正常。
 
@@ -3268,7 +3268,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
 
 <a id="rm9-270"></a>
-### RM9.270 · `garden-house` 的栅栏注释与图不符 — `done`（#VC） · 0.5 日 · sonnet · 无依赖
+### RM9.270 · `garden-house` 的栅栏注释与图不符 — `done`（#1882） · 0.5 日 · sonnet · 无依赖
 
 `examples/garden-house.arch` 的注释改为与图一致：栅栏停在小路与车道的一侧。注释长度不变，后面的字节位置不动。`docs-site/page-pictures.mjs` 判断“一间房同时是两者”时读每一层。
 
