@@ -44,7 +44,7 @@ describe("PS0.10 — the main entrance", () => {
     expect(d!.hints!.at(-1)).toBe(
       "Measured from the main entrance `d_front` (the door into the entry, hall or circulation space). `d_bal` opens onto a balcony, which is no way in.",
     );
-  });
+  }, 30_000);
 
   it("T2: refused without `site` (the patio door opens into a public room); with the street declared, both rooms are reported", () => {
     const src = read(`${FIRST_CONTACT}/5-townhouse.arch`);

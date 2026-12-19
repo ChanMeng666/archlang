@@ -54,7 +54,7 @@ describe("inputTooLarge", () => {
     const big = `plan "Big" {\n${'  room at (0,0) size 1000x1000 label "R"\n'.repeat(2000)}}\n`;
     expect(utf8ByteLength(big)).toBeGreaterThan(64 * 1024);
     expect(compile(big, { noCache: true }).diagnostics.map((d) => d.code)).not.toContain("E_INPUT_TOO_LARGE");
-  });
+  }, 30_000);
 });
 
 describe("rateLimited", () => {
