@@ -26,7 +26,8 @@
  * Which room: the search is per room, its own storey first, then down; the first storey with a roof over
  * the room settles it ({@link carriedOver}), and a storey's own roof is not carried, so the room then reads
  * as it does without this module. A `roof overhang` is over a room when its wall ring covers some of it,
- * its eaves outline never counting; a `roof polygon` when it covers all of it.
+ * its eaves outline never counting; a `roof polygon` when it covers all of it. When only outlines settle it
+ * (roofs with no planes), {@link settledOver} also says which roof below they keep from it.
  *
  * Step meter: a storey's roofs are read under the meter of the storey that asks, one step per 64 elements
  * scanned and one per roof kept (with its ring's reads), charged before anything is built; each ring read
@@ -256,23 +257,64 @@ export function carrier(storeys: readonly ResolvedPlan[]): (onto: number) => Roo
   };
 }
 
-/** The roofs carried over a room's floor `ring`; none when its own storey, or a nearer one, settles it. */
-export function carriedOver(layers: RoofLayers, ring: readonly Point[]): CarriedRoof[] {
+/** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
+function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standing[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
-  for (const layer of layers) {
+  return (layer) => {
     charge(layer.length);
-    const over = layer.filter((r) => {
+    return layer.filter((r) => {
       if (!(b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3])) return false;
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
       const left = [0];
       area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
       return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
     });
-    if (over.length > 0) return over.flatMap((r) => r.carried ?? []);
+  };
+}
+
+/** The roofs carried over a room's floor `ring`; none when its own storey, or a nearer one, settles it. */
+export function carriedOver(layers: RoofLayers, ring: readonly Point[]): CarriedRoof[] {
+  const over = overOf(ring);
+  for (const layer of layers) {
+    const o = over(layer);
+    if (o.length > 0) return o.flatMap((r) => r.carried ?? []);
   }
   return [];
+}
+
+/** A roof with no planes, an outline, of the storey `down` storeys below the room's (0: its own). */
+export interface Outline {
+  roof: RRoof;
+  down: number;
+}
+
+/**
+ * {@link carriedOver}, and when only outlines settle the room (roofs with no planes, which say that the storey
+ * stands up through the roof below), whether a roof would be carried over it without them: then those outlines,
+ * nearest first, and that roof. Where {@link carriedOver} stops at the first layer with a roof over the room, this
+ * reads on past a layer of outlines only, to the first layer with a planed roof over it or to the last, each
+ * layer charged as {@link carriedOver} charges it: a room with no outline over it is charged exactly as there, and
+ * one with an outline over it is charged for more layers, whether or not a roof is hidden.
+ */
+export function settledOver(
+  layers: RoofLayers,
+  ring: readonly Point[],
+): { over: CarriedRoof[]; outlines?: Outline[]; hidden?: CarriedRoof[] } {
+  const over = overOf(ring);
+  const outlines: Outline[] = [];
+  for (const [down, layer] of layers.entries()) {
+    const o = over(layer);
+    const planed = o.filter((r) => r.roof.surfaces);
+    if (outlines.length === 0 && planed.length > 0) return { over: o.flatMap((r) => r.carried ?? []) };
+    if (planed.length > 0) {
+      const hidden = planed.flatMap((r) => r.carried ?? []);
+      return hidden.length > 0 ? { over: [], outlines, hidden } : { over: [] };
+    }
+    for (const r of o) outlines.push({ roof: r.roof, down });
+  }
+  return { over: [] };
 }
 
 /**
