@@ -320,7 +320,7 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
+        run: npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=blob
 
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}
@@ -339,6 +339,9 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
+    env:
+      # The number of `coverage` shards: the length of its `matrix.shard` (a matrix cannot read env).
+      SHARD_TOTAL: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -357,17 +360,18 @@ jobs:
           merge-multiple: true
 
       - name: Merge the shards
+        if: ${{ !cancelled() }}
         run: |
           shopt -s nullglob
           blobs=(.vitest-reports/blob-*.json)
           n=${#blobs[@]}
           echo "SHARDS_MERGED=${n}" >> "$GITHUB_ENV"
-          echo "Coverage shards merged: ${n} of 3" | tee -a "$GITHUB_STEP_SUMMARY"
-          status=0
-          npx vitest run --merge-reports --coverage || status=$?
-          # After the merge: it cleans `coverage/` first. Written even when a merged test failed.
+          echo "Coverage shards merged: ${n} of ${SHARD_TOTAL}" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The count is written first, so the artifact carries it even when no shard arrived and
+          # the merge below cannot run (`--merge-reports` does not clean `coverage/`).
           mkdir -p coverage
-          printf '{"shards_merged":%d,"shards_total":3}\n' "${n}" > coverage/coverage-shards.json
+          printf '{"shards_merged":%d,"shards_total":%d}\n' "${n}" "${SHARD_TOTAL}" > coverage/coverage-shards.json
+          npx vitest run --merge-reports --coverage
           exit "${status}"
 
       - name: Coverage summary
@@ -382,11 +386,11 @@ jobs:
             [
               "## Coverage — `src/` (report-only, never gates)",
               "",
-              ...(process.env.SHARDS_MERGED === "3"
+              ...(process.env.SHARDS_MERGED === process.env.SHARD_TOTAL
                 ? []
                 : [
-                    "**Partial: " + (process.env.SHARDS_MERGED || "0") +
-                      " of 3 shards merged.** These totals leave out the missing shards' tests, so they read low.",
+                    "**Partial: " + (process.env.SHARDS_MERGED || "0") + " of " + process.env.SHARD_TOTAL +
+                      " shards merged.** These totals leave out the missing shards' tests, so they read low.",
                     "",
                   ]),
               "| Metric | % | Covered / Total |",
@@ -403,13 +407,9 @@ jobs:
       # `docs/testing.md` §1 (coverage is report-only).
       - name: Zero-coverage modules (advisory)
         if: ${{ !cancelled() }}
-        run: |
-          if [ "${SHARDS_MERGED:-0}" = "3" ]; then
-            node scripts/coverage-zero-report.mjs >> "$GITHUB_STEP_SUMMARY"
-          else
-            printf '%s\n\n%s\n' "## Zero-coverage \`src/\` modules (advisory — never gates)" \
-              "Skipped: only ${SHARDS_MERGED:-0} of 3 shards merged, so a module only a missing shard reaches would be listed as never entered." >> "$GITHUB_STEP_SUMMARY"
-          fi
+        env:
+          SHARDS_MERGED: ${{ env.SHARDS_MERGED || '0' }}
+        run: node scripts/coverage-zero-report.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage summary
         if: ${{ !cancelled() }}
