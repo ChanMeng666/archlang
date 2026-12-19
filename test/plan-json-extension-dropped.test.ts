@@ -11,27 +11,26 @@ import { BUILTIN_REGISTRY, type ElementDef, type ParseCtx, registerElement, type
  * the elements, per storey. The document itself is the one the plan without them makes.
  */
 
-/** The `test/plugins.test.ts` tree, with an optional written id (`tree id=t1 (x,y) r n`). */
-function treePlugin(): ElementDef {
+/**
+ * The `test/plugins.test.ts` tree, with an optional written id (`<keyword> id=t1 (x,y) r n`) and a
+ * `transform`, so it can sit in a placed component. `kind` and `keyword` may differ.
+ */
+function plugin(kind: string, keyword: string): ElementDef {
   return registerElement({
-    kind: "tree",
-    keyword: "tree",
+    kind,
+    keyword,
     parse(ctx: ParseCtx) {
-      const kw = ctx.eatKeyword("tree");
+      const kw = ctx.eatKeyword(keyword);
       const id = ctx.parseIdOpt();
       const at = ctx.parsePoint();
       ctx.eatKeyword("r");
-      return { kind: "tree", id, at, r: ctx.parseExpr(), line: kw.line } as any;
+      return { kind, id, at, r: ctx.parseExpr(), line: kw.line } as any;
     },
-    idPrefix: () => "tree",
+    idPrefix: () => kind,
     resolve(node: any, ctx: ResolveCtx) {
-      return {
-        kind: "tree",
-        id: ctx.id,
-        at: ctx.snapPt(ctx.evalPt(node.at)),
-        r: ctx.snap(ctx.evaluate(node.r)),
-      } as any;
+      return { kind, id: ctx.id, at: ctx.snapPt(ctx.evalPt(node.at)), r: ctx.snap(ctx.evaluate(node.r)) } as any;
     },
+    transform: (el: any, t) => ({ ...el, id: t.id, at: t.point(el.at) }),
     bounds(r: any) {
       return [
         { x: r.at.x - r.r, y: r.at.y - r.r },
@@ -42,7 +41,9 @@ function treePlugin(): ElementDef {
   });
 }
 
-const TREE = treePlugin();
+const TREE = plugin("tree", "tree");
+/** A second plugin kind whose keyword is not its kind. */
+const SHRUB = plugin("shrub", "bush");
 
 const BODY = [
   "wall id=a exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }",
@@ -103,5 +104,48 @@ describe("a plugin kind is reported, not lost", () => {
       planToJson(src, plugins ? { plugins } : {}).dropped!.find((d) => d.clause === "section");
     expect(row()).toEqual({ clause: "section", count: 1, ids: ["A"] });
     expect(row([renamed])).toEqual({ clause: "section", count: 1, ids: ["mark A"] });
+  });
+  it("each plugin kind has its own row, its `text` the keyword the source writes", () => {
+    const r = planToJson(plan("tree (1000,1000) r 400", "bush id=s1 (2000,1000) r 200", "bush (3000,1000) r 200"), {
+      plugins: [TREE, SHRUB],
+    });
+    expect(r.dropped!.filter((d) => d.clause === "extension")).toEqual([
+      { clause: "extension", count: 1, ids: ["tree_1"], text: "tree" },
+      { clause: "extension", count: 2, ids: ["s1", "shrub_2"], text: "bush" },
+    ]);
+  });
+
+  it("a component placed twice reports each instance's element once, beside the `place` row", () => {
+    const src = plan(
+      "component bay() { tree id=t (0,0) r 300\n    bush (500,0) r 200 }",
+      "place bay() as a at (5000,4000)",
+      "place bay() as b at (7000,4000)",
+    );
+    const rows = planToJson(src, { plugins: [TREE, SHRUB] }).dropped!;
+    expect(rows.filter((d) => d.clause === "extension" || d.clause === "place")).toEqual([
+      { clause: "extension", count: 2, ids: ["a.t", "b.t"], text: "tree" },
+      { clause: "extension", count: 2, ids: ["a.shrub_1", "b.shrub_1"], text: "bush" },
+      { clause: "place", count: 2, ids: ["a", "b"] },
+    ]);
+  });
+
+  it("a loop's trees count once per pass", () => {
+    const rows = planToJson(plan("for i in 0..3 { tree (500 + i*1000, 3500) r 300 }"), { plugins: [TREE] }).dropped!;
+    expect(rows.filter((d) => d.clause === "extension")).toEqual([
+      { clause: "extension", count: 3, ids: ["tree_1", "tree_2", "tree_3"], text: "tree" },
+    ]);
+  });
+
+  it("a multi-storey plan cannot hold a tree at plan level, so no storey counts another's", () => {
+    const src = [
+      'plan "p" {',
+      "  units mm",
+      "  tree (100,100) r 300",
+      "  level 0 { room id=r0 at (0,0) size 4000x3000 }",
+      "  level 1 { room id=r1 at (0,0) size 4000x3000 }",
+      "}",
+    ].join("\n");
+    const r = planToJson(src, { plugins: [TREE] });
+    expect([r.json === undefined, r.diagnostics.map((d) => d.code)]).toEqual([true, ["E_LEVEL_MIX"]]);
   });
 });

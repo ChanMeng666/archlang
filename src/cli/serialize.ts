@@ -232,10 +232,13 @@ function droppedNotes(rows: PlanJsonDropped[]): string[] {
       return [
         `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
+    // A plugin row's `text` is its keyword, the same on every storey: said once, beside the count.
     const told =
       clause === "circle"
         ? `writes ${counted} as ${count === 1 ? "a 48-sided polygon" : "48-sided polygons"}${named}`
-        : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
+        : clause === "extension"
+          ? `leaves out ${counted} (${[...new Set(texts)].join(", ")})${named}`
+          : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
     return [
       `note: Plan JSON carries no ${lacks}; this export ${told} (the .arch source still holds ${count === 1 ? "it" : "them"})`,
     ];

@@ -584,7 +584,9 @@ function droppedFromStorey(
   // A plugin's own kind (AF28): `KIND_FACETS` has no row for it, so `resolvedToJson` writes no row
   // or statement for it. One `extension` row per kind, in registry order, its `text` the keyword the
   // source writes; never folded into `furniture` or any other built-in row. A plugin that replaces
-  // a built-in kind keeps that kind's row (projected or reported above).
+  // a built-in kind is not one of these: an unprojected kind is reported above, and a projected one
+  // goes through that kind's projection, which reads the built-in's resolved shape (right for a
+  // wrapper that keeps the built-in `resolve`; an opaque replacement is the AF28 card's leftover).
   for (const def of registry.order) {
     if (facetsOf(def.kind) !== undefined) continue;
     const ids = elements.filter((e) => e.kind === def.kind).map((e) => def.nameOf?.(e) ?? e.id);
