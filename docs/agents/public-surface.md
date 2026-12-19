@@ -348,16 +348,21 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `isPlacedHeight` | value | `test` |
 | `plansAuthorHeights` | value | none |
 
+## `src/describe-full.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+
 ## `src/describe.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `DESCRIBE_FACTS` | value | `src/cli`, `test` |
-| `DescribeFact` | type | `src/cli` |
+| `DescribeFact` | type | `src/cli`, `test` |
 | `DescribeOptions` | type | `playground` |
 | `MAX_WASTE_PCT` | value | `playground` |
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
-| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `describeLevel` | value | `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
 
