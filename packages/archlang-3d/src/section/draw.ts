@@ -391,15 +391,15 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
-  // A stair is drawn where its solids are in the view, and not where the view leaves it out, all of it, saying why
-  // (`section-omits-stairs`, card DS15). Off the plan: a stair with nowhere to climb from is built nowhere, and is
-  // missing from the sheet all the same.
+  // Not drawn: a stair the view leaves out, all of it, saying why (`section-omits-stairs`, card DS15), and one built
+  // nowhere (off the plan: a stair with nowhere to climb from). One built and kept is drawn, or hidden where it stands
+  // behind something: neither is counted. Where one shows, the sheet says how it is drawn.
   const left = of("section-omits-stairs").filter(
     (a) => typeof (a.value as { omitted?: unknown })?.omitted === "string",
   );
   const leftKeys = new Set(left.map((a) => `L${/\(L(-?\d+)\)$/.exec(a.field)?.[1] ?? ""}/stair:${a.id ?? ""}`));
-  const drawn = new Set(c.solids.filter((s) => s.kind === "stair" && !leftKeys.has(s.key)).map((s) => s.id));
-  const stairs = new Set(storeys.flatMap((l) => l.stairs.map((s) => s.id)).filter((id) => !drawn.has(id))).size;
+  const kept = new Set(c.solids.filter((s) => s.kind === "stair" && !leftKeys.has(s.key)).map((s) => s.id));
+  const stairs = new Set(storeys.flatMap((l) => l.stairs.map((s) => s.id)).filter((id) => !kept.has(id))).size;
   if (stairs > 0) out.push({ zh: `未画楼梯（${stairs} 部）。`, en: `Not drawn: stairs (${stairs}).` });
   for (const a of left) {
     const why = (a.value as { omitted: string }).omitted;
@@ -408,6 +408,11 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       en: `Stair ${a.id ?? ""} is not drawn: ${why}.`,
     });
   }
+  if (of("section-stair-waist-default").length > 0)
+    out.push({
+      zh: "楼梯按假定的梯板厚画成实体；未画扶手、栏杆。",
+      en: "Stairs are drawn solid on an assumed waist; handrails and balusters are not drawn.",
+    });
   if (of("v0-omits-vertical-transport").length > 0)
     out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
   if (of("section-omits-demolished").length > 0)

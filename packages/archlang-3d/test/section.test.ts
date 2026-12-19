@@ -39,13 +39,23 @@ function sceneOf(src: string) {
   return r.scene;
 }
 const kept = new Map<string, CollectedMesh>();
+const scenes = new Map<string, ReturnType<typeof sceneOf>>();
+/** A plan's Scene3D, built once for the whole file. */
+function scene(name: string): ReturnType<typeof sceneOf> {
+  let s = scenes.get(name);
+  if (!s) {
+    const src = PLANS.find(([n]) => n === name)?.[1];
+    if (src === undefined) throw new Error(`no plan ${name}`);
+    s = sceneOf(src);
+    scenes.set(name, s);
+  }
+  return s;
+}
 /** A plan's mesh and solids, built once for the whole file. */
 function plan(name: string): CollectedMesh {
   let c = kept.get(name);
   if (!c) {
-    const src = PLANS.find(([n]) => n === name)?.[1];
-    if (src === undefined) throw new Error(`no plan ${name}`);
-    c = collectMesh(sceneOf(src));
+    c = collectMesh(scene(name));
     kept.set(name, c);
   }
   return c;
@@ -274,12 +284,28 @@ describe("what a view leaves out is said", () => {
   const said = (name: string, rule: string) =>
     sectionView(plan(name), { kind: "elevation", look: "up" }).assumptions.filter((a) => a.rule === rule);
 
-  it("the winder stair of haus_winders", () => {
-    const stairs = plan("haus_winders").mesh.nodes.filter((n) => n.kind === "stair" && !n.part);
-    expect(stairs.length).toBeGreaterThan(0);
-    expect(said("haus_winders", "section-omits-stairs").map((a) => [a.id, a.field, a.value])).toEqual(
-      stairs.map((n) => [n.id, `geometry(L${n.level})`, "omitted"]),
-    );
+  it("the winder stair of haus_winders is drawn, none of it left out, on the waist it assumes where it shows", () => {
+    // Card DS15: each climb is drawn as its own solids (`stairParts`): 10 treads, 4 winders and 2 treads, all
+    // carrying a foot that names their node. None is left out, so no row says so; the elevation from the south
+    // shows none of it (it stands inside), the section through the middle across x does.
+    const c = plan("haus_winders");
+    const stairs = c.mesh.nodes.filter((n) => n.kind === "stair" && !n.part);
+    expect(stairs.length).toBe(3);
+    for (const n of stairs) {
+      const parts = c.solids.filter((s) => s.key === n.key);
+      expect(parts.length, n.key).toBe(16);
+      expect(parts.every((s) => s.kind === "stair" && s.foot?.stair === n.key)).toBe(true);
+      expect(parts.filter((s) => s.foot?.kind === "fan").length).toBe(4);
+    }
+    expect(c.leftOut.filter((l) => l.kind === "stair")).toEqual([]);
+    expect(said("haus_winders", "section-omits-stairs")).toEqual([]);
+    expect(said("haus_winders", "section-stair-waist-default")).toEqual([]);
+    const across = viewsOf(c).find((v) => v.kind === "section" && v.look === "right") as View;
+    expect(
+      sectionView(c, across)
+        .assumptions.filter((a) => a.rule === "section-stair-waist-default")
+        .map((a) => [a.kind, a.field, a.value]),
+    ).toEqual([["stair", "waist_mm", 150]]);
   });
 
   it("a sloped roof, the tops under it, and furniture", () => {
@@ -652,17 +678,28 @@ describe("T2: the solids' order changes nothing", () => {
   });
 });
 
-describe("T3: rays through the mesh's triangles see what the cells say", () => {
+/**
+ * The points T3 passes over beside a stair's sloping side (`Report.nearSlope`), by plan and view: as measured, and
+ * never more. The section across haus_winders' middle cuts its stairs' fans, whose bands split a micrometre or two
+ * thick where their corners pass one another.
+ */
+const NEAR_SLOPE: Readonly<Record<string, number>> = { "haus_winders 5": 4 };
+
+describe("T3: rays through the mesh's triangles, and the check's own stairs, see what the cells say", () => {
   it.each(names)(
     "%s",
     (name) => {
       const c = plan(name);
       viewsOf(c).forEach((v, i) => {
-        const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1);
+        const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1, scene(name));
         expect(uniform.samples, `${v.kind} ${v.look}`).toBeGreaterThan(0);
         expect([...uniform.wrong, ...aimed.wrong]).toEqual([]);
-        // No point of this corpus falls on a cell's edge: a check that began to pass points over would say so.
-        expect(uniform.skipped + aimed.skipped, `${v.kind} ${v.look} skipped`).toBe(0);
+        // No point of this corpus falls on a cell's edge: a check that began to pass points over would say so. Beside
+        // a stair's soffit, where a band a foot moves may be split a micrometre thick, a point may fall within the
+        // rounding of a sloping side; those are counted apart, and few.
+        const near = uniform.nearSlope + aimed.nearSlope;
+        expect(uniform.skipped + aimed.skipped - near, `${v.kind} ${v.look} skipped`).toBe(0);
+        expect(near, `${v.kind} ${v.look} beside a slope`).toBeLessThanOrEqual(NEAR_SLOPE[`${name} ${i}`] ?? 0);
       });
     },
     60_000,
@@ -697,6 +734,15 @@ describe("T4: the rays find each planted fault", () => {
   it("the view mirrored", () => {
     expect(found(ELEVATION, FAULTS.mirrored(sectionView(c, ELEVATION).bands))).toBeGreaterThan(0);
   });
+  it("the stair lost, which the check builds for itself from the plan's flights", () => {
+    // The section across the middle cuts the one stair (y 1000..4250 at x 100..1000): its solids gone, the check's own
+    // closed flights, read from the Scene3D and not from those solids, are hit where no cell is.
+    const fewer = { ...c, solids: c.solids.filter((s) => s.kind !== "stair") };
+    expect(c.solids.some((s) => s.kind === "stair")).toBe(true);
+    const lost = check(c, SECTION, sectionView(fewer, SECTION).bands, 400, 1, scene("two-storey"));
+    expect(lost.uniform.wrong.length).toBeGreaterThan(0);
+    expect(check(c, SECTION, sectionView(c, SECTION).bands, 400, 1, scene("two-storey")).uniform.wrong).toEqual([]);
+  });
   it("a crossing missed, which only the aimed rays are sure to find", () => {
     const bands = FAULTS.crossingMissed(sectionView(CROSSED, ELEVATION).bands);
     expect(check(CROSSED, ELEVATION, bands, 0).aimed.wrong.length).toBeGreaterThan(0);
@@ -706,18 +752,20 @@ describe("T4: the rays find each planted fault", () => {
 /**
  * T7: the six views of each plan, bands and lines, as one SHA-256, taken on Windows with Node 26. CI's Node 22
  * shards compare it on Linux in every PR; its `Windows tests` shards, in a train, on `main` and nightly. A
- * row moves with the plan's source, its mesh or the envelope, and only with the reason in the commit.
+ * row moves with the plan's source, its mesh or the envelope, and only with the reason in the commit. Stairs drawn
+ * (card DS15) moved garden-house, haus_winders, hillside-villa and two-storey, each in the one section its stair
+ * shows in, and in no elevation.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "421b6a5f7589ca5de44d2007805a1d019a700579eb54024ae906406c06c5244d"],
   ["gable-cottage", "8d402cd37bada8670d8c434d3dd7c4e21187f4b788940b4bb3c15e50e65cbb36"],
-  ["garden-house", "80a7748639e004edb5663991b23d00e10dcef966b99fe6b49ffc69e2830cd110"],
-  ["haus_winders", "f9d880102d7522633c529ad75892aee5d5b3a6f6e9e66a81a8bc6908dbea7681"],
-  ["hillside-villa", "9f5e5a1007ddd706f51c78fb24da1c442891adecf5ab58d072fb7ea65c0f42e6"],
+  ["garden-house", "fcf7a3860c25eebb4a4c8d0fc5d187d3b2d1469509c82d8e1ec9b7bf711640c3"],
+  ["haus_winders", "0bcf3e08ffd458688687ada2b8587ac3668acc46b5c34a45f58b7d703a4201a4"],
+  ["hillside-villa", "d9219d9e4527ed0968333fd54b0305d52c097c32d1ac0bbb435f2f0f77ec80ca"],
   ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
   ["s5-door-on-arc", "279b89fde4f80dfa0a720ab83c0205f1859ffb848a8cad7ade8488fff9cb8c36"],
   ["mono-canopy", "26b29545c8c4739f1c94abf0d7251847d3b6ec39e80c134be9c0d29fea0ccc2f"],
-  ["two-storey", "1c98d74267a015ccacbf545cb5d9a23d00e800a0c0fc937eed52b83ce734333f"],
+  ["two-storey", "2178e5eb07c7984f165d9566083436a2d2095865247b4cbedd0ed0215626696a"],
   ["veranda", "77a553e0a1d68d277b5b21070cb6de100f2ec0fef56a50920111c8c3c8e75dab"],
 ];
 describe("T7: one digest on every machine", () => {

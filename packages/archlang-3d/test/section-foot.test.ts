@@ -490,7 +490,8 @@ describe("the footed path given prisms alone is the prisms' own", () => {
       // Every plan adapts, so every one is compared.
       expect(r.ok).toBe(true);
       if (!r.ok) return;
-      const { solids } = collectMesh(r.scene);
+      // A stair's solids have feet (card DS15): the prisms are the rest.
+      const solids = collectMesh(r.scene).solids.filter((s) => s.foot === undefined);
       const pts = solids.filter((s) => s.kind !== "outdoor" && s.kind !== "fence").flatMap((s) => s.rings.flat());
       const mid = (k: 0 | 1): number => {
         const v = pts.map((p) => p[k]);

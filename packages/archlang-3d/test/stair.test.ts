@@ -23,6 +23,7 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import type { Pt, StairFlight, StairLanding } from "../src/scene3d/types.js";
+import { stairParts } from "../src/mesh/stair.js";
 import { openEdges, signedVolume } from "../src/node.js";
 import { EXAMPLES_LIST, WORLD } from "./corpus.js";
 
@@ -321,6 +322,57 @@ describe("the turning stair (examples/turning-stair.arch)", () => {
     expect(second).toHaveLength(5);
     expect(second[0]).toBe(5_000 + Math.round((2_750_000 * 8) / 13));
     expect(second.at(-1)).toBe(5_000 + Math.round((2_750_000 * 12) / 13));
+  });
+
+  it("a section draws it closed on a 150 mm waist, on the drawn floor (card DS15)", () => {
+    // Hand-derived from the plan's own numbers: flight 1 runs 1540 mm from y 2640 to 1100 (x 2630..3630) in 6
+    // goings of 1540 / 6 mm, the landing is y 100..1100, flight 2 runs 1530 mm from x 2630 to 1100 in 5 goings; 13
+    // risers of 2750 / 13 mm from the drawn floor at 0 (no 5 mm finish: the section draws none).
+    const stair = c.scene.levels[0]?.stairs[0] as Scene3D["levels"][number]["stairs"][number];
+    const r = (k: number) => Math.round((2_750_000 * k) / 13);
+    const parts = stairParts(stair, 0, 2_750_000, "L1/stair:s");
+    expect(parts).toHaveLength(6 + 1 + 1 + 5);
+    expect(parts.every((p) => p.foot.stair === "L1/stair:s")).toBe(true);
+    const box = (ring: readonly Pt[]) => {
+      const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    };
+    // Flight 1: tread t closed from the floor to the (t + 1)th riser top, over a soffit 150 mm under the inner
+    // corners, measured upright: -150 mm at the flight's foot, the 6th riser top less 150 mm at its head.
+    const soffit1 = { kind: "plane", from: [2_630_000, 2_640_000], to: [2_630_000, 1_100_000] };
+    for (let t = 0; t < 6; t++) {
+      const p = parts[t] as (typeof parts)[number];
+      const [y0, y1] = [2_640_000 - Math.round((1_540_000 * (t + 1)) / 6), 2_640_000 - Math.round((1_540_000 * t) / 6)];
+      expect([box(p.ring), p.z0, p.z1]).toEqual([[2_630_000, y0, 3_630_000, y1], 0, r(t + 1)]);
+      expect(p.foot).toEqual({ ...soffit1, z0: -150_000, z1: r(6) - 150_000, stair: "L1/stair:s" });
+    }
+    // The landing: the 7th riser top, as thick as the waist, its underside level.
+    const landing = parts[6] as (typeof parts)[number];
+    expect([box(landing.ring), landing.z0, landing.z1]).toEqual([
+      [2_630_000, 100_000, 3_630_000, 1_100_000],
+      r(7) - 150_000,
+      r(7),
+    ]);
+    expect([landing.foot.kind, landing.foot.z0, landing.foot.z1]).toEqual(["plane", r(7) - 150_000, r(7) - 150_000]);
+    // The fold: flight 1's soffit goes on one going (1540 / 6 mm) under the landing, from the floor up to the
+    // landing's underside, and there meets it: one more going climbs one more riser.
+    const fold = parts[7] as (typeof parts)[number];
+    const going = Math.round(1_540_000 / 6);
+    expect([box(fold.ring), fold.z0, fold.z1]).toEqual([
+      [2_630_000, 1_100_000 - going, 3_630_000, 1_100_000],
+      0,
+      r(7) - 150_000,
+    ]);
+    expect(fold.foot).toBe((parts[0] as (typeof parts)[number]).foot);
+    const atFold = -150_000 + ((r(6) - 150_000 + 150_000) * (1_540_000 + going)) / 1_540_000;
+    expect(Math.abs(atFold - (r(7) - 150_000))).toBeLessThan(2);
+    // Flight 2: five treads, the 8th to the 12th riser tops; the 13th is the floor above.
+    const second = parts.slice(8);
+    expect(second.map((p) => p.z1)).toEqual([8, 9, 10, 11, 12].map(r));
+    expect(second.map((p) => box(p.ring)[0])).toEqual(
+      [0, 1, 2, 3, 4].map((t) => 2_630_000 - Math.round((1_530_000 * (t + 1)) / 5)),
+    );
+    expect(second[0]?.foot).toMatchObject({ kind: "plane", z0: r(7) - 150_000, z1: r(12) - 150_000 });
   });
 
   it("ledgers what it derived and what it assumed: risers, materials and every part; the old rules gone", () => {

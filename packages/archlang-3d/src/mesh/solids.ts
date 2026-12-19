@@ -4,8 +4,9 @@
  * mesh builder writes into a {@link SolidSink} beside every shell it makes; no shell, node or ledger
  * row of the mesh reads it back, so a build with a sink and one without are the same bytes.
  *
- * A shell the builder did not tell the sink about (a stair's, a piece of furniture, a sloped roof) is
- * counted in {@link LeftOut}, never dropped silently.
+ * A shell the builder did not tell the sink about (a piece of furniture, a sloped roof) is counted in
+ * {@link LeftOut}, never dropped silently. A stair is told as the solids a section draws it as (`stairParts`), not
+ * as its shells.
  *
  * One height under one sloped roof. A wall or a post that follows a roof has a sloping top, which no
  * prism has. Everything under one roof stops at the lowest its underside gets over the outer walls there
@@ -17,6 +18,7 @@ import type { Level, Polygon, Pt, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
 import { areaUnder, OVERLAP_MIN_UM2, type RoofField, roofField } from "./roof.js";
 import { cutUnder, planArea } from "./slab.js";
+import type { StairPart } from "./stair.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
 
 /**
@@ -118,6 +120,8 @@ export class SolidSink {
   readonly leftOut: LeftOut[] = [];
   readonly roofStops: RoofStop[] = [];
   private readonly made = new WeakMap<Shell, Made | "with-the-first">();
+  /** The keys of the stair nodes a section draws as their own solids (`stair`). */
+  private readonly stairs = new Set<string>();
   /** The nodes of a storey with a sloped roof, until it ends: its roofs' heights need every one of them. */
   private held: MeshNode[] = [];
   private sloped = false;
@@ -149,6 +153,16 @@ export class SolidSink {
       this.made.set(s, first ? { poly, z0, z1: high, follows: { low, outside } } : "with-the-first");
       first = false;
     }
+  }
+
+  /**
+   * The stair whose node is `key` is drawn as `parts` (`stairParts`, card DS15), not as its shells: open treads,
+   * stringers and a balustrade no section draws. Told before its nodes, none of whose shells is then left out.
+   */
+  stair(key: string, level: number, id: string, parts: readonly StairPart[]): void {
+    for (const p of parts)
+      this.solids.push({ key, level, kind: "stair", id, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot });
+    if (parts.length > 0) this.stairs.add(key);
   }
 
   /** `n` is in the mesh: its prisms are kept, and what of it is none is counted. */
@@ -257,6 +271,8 @@ export class SolidSink {
       left("demolished", n.shells.length);
       return;
     }
+    // A stair drawn as its own solids, every part of it (`stair`).
+    if (n.kind === "stair" && this.stairs.has(`L${n.level}/stair:${n.id}`)) return;
     let [above, from, to] = [0, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
     for (const m of this.known(n)) {
       const pieces = cut(m);

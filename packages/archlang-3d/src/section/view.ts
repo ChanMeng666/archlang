@@ -5,6 +5,7 @@
 import type { CollectedMesh } from "../mesh/build.js";
 import type { LeftOut, Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
+import { SECTION_WAIST_MM } from "../mesh/stair.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import type { LeftStair } from "./foot.js";
 import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
@@ -45,10 +46,14 @@ export const standsOn = (solids: readonly Solid[], level: number): boolean =>
   solids.some((s) => s.level === level && ["wall", "column", "door", "window", "opening"].includes(s.kind));
 
 /**
- * What a view of this mesh leaves out or assumes, beyond the mesh's own ledger: what every view does, and the
- * stairs this one leaves out (`left`, `leftOutOf`).
+ * What a view of this mesh leaves out or assumes, beyond the mesh's own ledger: what every view does, the stairs
+ * this one leaves out (`left`, `leftOutOf`) and, where it draws one (`drawsStairs`), the waist it assumes.
  */
-function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh, left: readonly LeftStair[]): Assumption[] {
+function viewLedger(
+  { mesh, solids, leftOut, roofStops }: CollectedMesh,
+  left: readonly LeftStair[],
+  drawsStairs: boolean,
+): Assumption[] {
   const out: Assumption[] = [];
   const row = (kind: string, id: string | undefined, field: string, value: unknown, rule: string): void => {
     out.push({ kind, ...(id === undefined ? {} : { id }), field, value, provenance: "default", rule });
@@ -102,16 +107,21 @@ function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh, left: r
     if (l.kind === "stair") row("stair", l.id, `geometry${at}`, { omitted: l.why }, "section-omits-stairs");
     else row(l.kind, l.id, `shape${at}`, { omitted: l.why }, "section-omits-not-collected");
   }
+  if (drawsStairs) row("stair", undefined, "waist_mm", SECTION_WAIST_MM, "section-stair-waist-default");
   return out;
 }
 
 /** What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). */
 export function sectionView(of: CollectedMesh, view: View): SectionView {
   const raw = rawEnvelope(of.solids, view);
+  const bands = bandsOf(raw);
+  // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
+  const stairs = new Set(raw.solids.filter(({ s }) => s.kind === "stair").map(({ s }) => s.key));
+  const drawsStairs = stairs.size > 0 && bands.some((b) => b.cells.some((c) => stairs.has(c.key)));
   return {
     view,
-    bands: bandsOf(raw),
+    bands,
     lines: linesOf(raw),
-    assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [])],
+    assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [], drawsStairs)],
   };
 }

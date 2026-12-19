@@ -17,9 +17,13 @@
  *   landing, one per line the plan draws across it, the risers `W_STAIR_RISER_TOO_HIGH` counts.
  *
  * Every shell is closed and wound outward (`prism`), in integer micrometres and glTF axes.
+ *
+ * A section draws a stair as other solids (card DS15, `stairParts`): closed steps over an assumed waist, on the
+ * same risers, each part with a foot naming its stair.
  */
 import type { Pt, Side, Stair, StairFlight, StairLanding } from "../scene3d/types.js";
 import { clipToConvex, prism, rect } from "./extrude.js";
+import type { Foot } from "./solids.js";
 import type { Shell } from "./types.js";
 
 /**
@@ -150,6 +154,137 @@ export function stairSolid(stair: Stair, z0: number, rise: number): (StairSolid 
     }
   });
   return { shells, risers: R, landingTops, top: riserTop(R - 1), dropped };
+}
+
+// ── Card DS15: the stair as a section draws it ──────────────────────────────────────────────────
+
+/**
+ * A stair's waist in a section (mm): from a step's inner corner straight down to the soffit
+ * (`docs/plans/drawing-set/design/section.md` § 9.4; ledgered `section-stair-waist-default`). At about 35° it is
+ * some 120 mm square to the soffit.
+ */
+export const SECTION_WAIST_MM = 150;
+
+/** One solid of a stair as a section draws it: a convex plan ring from `z0` to `z1`, under it its `foot`. */
+export interface StairPart {
+  ring: Pt[];
+  z0: number;
+  z1: number;
+  foot: Foot;
+}
+
+/**
+ * `stair` climbing `rise` µm from `z0` as the solids a section draws (card DS15; design
+ * `docs/plans/drawing-set/design/section.md` § 9), its feet naming `name`: closed steps over a waist, no
+ * handrail, no baluster, no stringer. The risers are `stairRisers`', all equal: riser `k` tops out at
+ * `z0 + round(rise·k/R)`, as the mesh's do, so the top step is one riser under `z0 + rise`.
+ *
+ * - A flight: a box over each tread from `z0` up to its tread's top, all over one plane foot, the flight's soffit,
+ *   which runs one waist (`SECTION_WAIST_MM`) under the inner corners of its steps: under the foot of its first
+ *   riser and the foot of its head riser, and so under every one between.
+ * - A level landing: a slab one waist thick under its top (never below `z0`), its foot level. Under it the flight
+ *   that comes up to it goes on, one going further along its own soffit, up to the slab's underside and no higher:
+ *   the fold, a solid of its own under the slab, so no two of the stair's solids overlap.
+ * - A `winders` landing: each tapered tread from `z0` up to its top, over a fan foot about the corner its treads
+ *   share, from the side it shares with the tread or flight before it, a waist under that one's top, to the side it
+ *   shares with the next, a waist under its own: one riser a fan.
+ *
+ * Every part carries a foot naming `name`, a level one where it does not slope, so the section reads them all as one
+ * stair (`section/lines.ts`). In integer micrometres; a stair `stairSolid` refuses gives none.
+ */
+export function stairParts(stair: Stair, z0: number, rise: number, name: string): StairPart[] {
+  const flights = stair.flights;
+  if (!flights?.length || !(rise > 0)) return [];
+  const R = stairRisers(flights, stair.landings);
+  const riserTop = (k: number): number => z0 + Math.round((rise * k) / R);
+  const waist = SECTION_WAIST_MM * 1000;
+  const out: StairPart[] = [];
+  let climbed = 0;
+  flights.forEach((f, i) => {
+    const n = f.treads;
+    const yRun = alongY(f.foot);
+    const run = yRun ? f.size.h : f.size.w;
+    const [lo, extent] = yRun ? [f.at[0], f.size.w] : [f.at[1], f.size.h];
+    const width = Math.min(stair.width, extent);
+    const c0 = lo + Math.round((extent - width) / 2);
+    const c1 = c0 + width;
+    const line = (t: number): number => Math.round((run * t) / n);
+    const planAt = (d: number, a: number): Pt => (yRun ? [a, runCoordinate(f, d)] : [runCoordinate(f, d), a]);
+    /** The plan rectangle over run `d0..d1` across the flight band, wound as `rect` winds it. */
+    const band = (d0: number, d1: number): Pt[] => {
+      const [p, q] = [planAt(d0, c0), planAt(d1, c1)];
+      return rect(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])).outer;
+    };
+    const soffit: Foot = {
+      kind: "plane",
+      from: planAt(0, c0),
+      to: planAt(run, c0),
+      z0: riserTop(climbed) - waist,
+      z1: riserTop(climbed + n) - waist,
+      stair: name,
+    };
+    for (let t = 0; t < n; t++)
+      out.push({ ring: band(line(t), line(t + 1)), z0, z1: riserTop(climbed + t + 1), foot: soffit });
+    climbed += n + 1;
+    const landing = stair.landings?.[i];
+    if (!landing || i >= flights.length - 1) return;
+    const top = riserTop(climbed);
+    if (landing.winders?.length) {
+      const treads = landing.winders;
+      // The corner every tread of the landing shares: their fans turn about it.
+      const apex = (treads[0] as Pt[]).find((p) => treads.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])));
+      const head = runCoordinate(f, run);
+      let from: Pt | undefined;
+      treads.forEach((ring, k) => {
+        const a = apex ? ring.findIndex((p) => p[0] === apex[0] && p[1] === apex[1]) : -1;
+        const [next, last] = [ring[(a + 1) % ring.length] as Pt, ring[(a - 1 + ring.length) % ring.length] as Pt];
+        // From the side shared with what comes before: the flight's head line for the first, else the side the last
+        // tread turned to, which runs from the corner the same way.
+        const onHead = (p: Pt): boolean => (yRun ? p[1] : p[0]) === head;
+        const along = (p: Pt, q: Pt | undefined): boolean => {
+          if (!apex || !q) return false;
+          const [a0, a1, b0, b1] = [p[0] - apex[0], p[1] - apex[1], q[0] - apex[0], q[1] - apex[1]];
+          return a0 * b1 - a1 * b0 === 0 && a0 * b0 + a1 * b1 > 0;
+        };
+        const back = k === 0 ? onHead(last) && !onHead(next) : along(last, from) && !along(next, from);
+        const [first, to] = back ? [last, next] : [next, last];
+        out.push({
+          ring,
+          z0,
+          z1: riserTop(climbed + k),
+          foot: {
+            kind: "fan",
+            apex: apex ?? (ring[0] as Pt),
+            from: first,
+            to,
+            z0: riserTop(climbed + k - 1) - waist,
+            z1: riserTop(climbed + k) - waist,
+            stair: name,
+          },
+        });
+        from = to;
+      });
+      climbed += treads.length - 1;
+      return;
+    }
+    const ring = rect(
+      landing.at[0],
+      landing.at[1],
+      landing.at[0] + landing.size.w,
+      landing.at[1] + landing.size.h,
+    ).outer;
+    const under = Math.max(z0, top - waist);
+    out.push({
+      ring,
+      z0: under,
+      z1: top,
+      foot: { kind: "plane", from: ring[0] as Pt, to: ring[1] as Pt, z0: under, z1: under, stair: name },
+    });
+    // The fold: the flight's soffit one going on under the landing, no further than the landing goes.
+    const going = Math.min(Math.round(run / n), yRun ? landing.size.h : landing.size.w);
+    if (under > z0 && going > 0) out.push({ ring: band(run, run + going), z0, z1: under, foot: soffit });
+  });
+  return out;
 }
 
 // ── Product-roadmap card RM8.6: the stair in its parts ──────────────────────────────────────────

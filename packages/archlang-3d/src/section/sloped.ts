@@ -1136,16 +1136,9 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
   const bands: RawBand[] = [];
   const meter = { work: 0 };
   const bandAt = walk(plan, meter);
-  for (let k = 0; k + 1 < plan.zs.length; k++) {
-    const band = bandAt(k);
-    if (plan.moves[k]) {
-      const ready = prepareBand(plan, band, () => true, meter);
-      bands.push(...movingBand(plan, band, (ready as { heights: number[] }).heights.slice(1, -1)));
-      continue;
-    }
-    const [z0, z1] = [band.z0, band.z1];
-    const pieces = stillBand(plan, band);
-    if (pieces.length === 0) continue;
+  /** A band where nothing that shows moves, written as a band of prisms is: one with the last if they are alike. */
+  const still = (z0: Um, z1: Um, pieces: Piece[]): void => {
+    if (pieces.length === 0) return;
     const last = bands[bands.length - 1];
     const same =
       last !== undefined &&
@@ -1158,6 +1151,26 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
       });
     if (same) last.z1 = z1;
     else bands.push({ z0, z1, pieces });
+  };
+  for (let k = 0; k + 1 < plan.zs.length; k++) {
+    const band = bandAt(k);
+    if (!plan.moves[k]) {
+      still(band.z0, band.z1, stillBand(plan, band));
+      continue;
+    }
+    const ready = prepareBand(plan, band, () => true, meter);
+    for (const b of movingBand(plan, band, (ready as { heights: number[] }).heights.slice(1, -1))) {
+      // Where nothing with a foot shows and every piece is as it was at the band's foot, the band is the band of
+      // prisms there would be, and is written as one.
+      const top = b.top as Piece[];
+      const hidden = b.pieces.every((p, n) => {
+        const q = top[n] as Piece;
+        const still = plan.all[p.solid]?.s.foot === undefined;
+        return still && p.u0 === q.u0 && p.u1 === q.u1 && p.solid === q.solid && p.face === q.face;
+      });
+      if (hidden) still(b.z0, b.z1, b.pieces);
+      else bands.push(b);
+    }
   }
   return { solids: plan.all, bands, left };
 }

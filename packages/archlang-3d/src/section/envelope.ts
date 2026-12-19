@@ -51,7 +51,7 @@ const CLASS_OF: Readonly<Record<NodeKind, SolidClass | null>> = {
   outdoor: "site",
   fence: "site",
   floor: null,
-  stair: null,
+  stair: "structure",
   furniture: null,
 };
 export const classOf = (kind: NodeKind): SolidClass | null => CLASS_OF[kind];
