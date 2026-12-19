@@ -2866,7 +2866,7 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay, and `describe()` and `lint()` read the
 same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),

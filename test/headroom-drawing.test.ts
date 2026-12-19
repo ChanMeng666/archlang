@@ -10,14 +10,14 @@
  *     (1.00 m chain, 2.00 m short dashes: told apart without a label), layer and linetype, their labels, and their
  *     distinction from the eaves outline;
  *   - RM-D241, the content unchanged: with the option ON the drawn content is the content without it plus the
- *     headroom lines and labels; only the containers' bookkeeping moves. The DXF, handles included, differs only in
+ *     headroom lines, their labels and a `ridge x|y` roof's ridge; only the containers' bookkeeping moves. The DXF, handles included, differs only in
  *     `$HANDSEED`, the LAYER table's count and the new rows (its entities and its layer row, numbered after every
  *     other handle); the PDF's page operators are the operators without it plus the headroom run after everything
  *     else, and its other objects differ only in the font subset (the font file, the `/W` widths, the ToUnicode map)
  *     and the cross-reference offsets;
  *   - the drawing law with the option ON, over every row of the headroom byte law (`test/helpers/headroom-law.ts`:
  *     every example, the roof-plane fixtures, the lining plans): each page's Scene is the Scene without it plus
- *     headroom nodes at its end, every other Scene field equal; the SVG with the `A-CLNG-HGHT` group cut out is the
+ *     headroom and ridge nodes at its end, every other Scene field equal; the SVG with the `A-CLNG-HGHT` group and the ridge cut out is the
  *     SVG without it, byte for byte; the diagnostics are those without it plus `W_HEADROOM_NOT_DRAWN` alone; and
  *     `describe()`/`lint()` take no such option (the Scene `lint()` reads is the one offered before the lines);
  *   - RM-D242: a room the measurement leaves out is named by one `W_HEADROOM_NOT_DRAWN`, with its id, the reason and
@@ -401,7 +401,7 @@ suite("the pair read back from the PDF", () => {
 
 suite("the drawing law with the option on, over the headroom law's rows", () => {
   for (const row of headroomLawRows(ROOT)) {
-    it(`${row.name}: only headroom nodes are added, at each page's end; the SVG less their group is the SVG without them`, () => {
+    it(`${row.name}: only headroom and ridge nodes are added, at each page's end; the SVG less them is the SVG without them`, () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       const opts = world ? { world, noCache: true } : { noCache: true };
       const off = compile(row.src, opts);
