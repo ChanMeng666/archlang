@@ -4,13 +4,14 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link headroomLawDigest}, `test/helpers/headroom-law.ts`), over every top-level example, the roof-plane
- * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (58 rows).
+ * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (59 rows).
  *
  * The digests were **measured against `src/` at `bceea2334`** (`main` before the fact), that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 58.
+ * handed this suite's own digest body and these very rows; the head gives the same 59.
  *
  * Proved able to fail: with the fact computed whenever `stairs` was asked for too (a gate that leaks into
- * another fact's request), 54 of the 58 rows went red (the four that stayed are plans that do not resolve).
+ * another fact's request), 54 of the first 58 rows went red (the four that stayed are plans that do not resolve),
+ * and so does the measured room, the row added since.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -68,6 +69,10 @@ const BASELINE: [string, string][] = [
   ["bb2b156aa662ed4e36ad6ea572336b2f3e40284060d622bbc71cd5e0bd6166d0", "examples/two-storey.arch"],
   ["16abd04dcd0c9aac4fe64cc96c90f3d79aba8a2def51ec325a374dea4075f67d", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["1d8f3940588b712cc53f73e5c58796989680ff1e005fb1b624620d4a5f0c316b", "test/fixtures/roof-planes/gable-room.arch"],
+  [
+    "3faa7a4844d9fb2d0c5978e4ae28cfe2674ec6d3954fd077db69749b41c35eb4",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ], // RM9.210
   ["b863e927fbdce469d07f089033ec4457d9c59a3d68615e55e9bea82ad510754d", "inline:gable-ceiling"],
   ["b863e927fbdce469d07f089033ec4457d9c59a3d68615e55e9bea82ad510754d", "inline:gable-ceiling-flat"],
   ["260b0d9f3b78113d0f2019c9619247137288cca57d7e8acf5831f686ad94d35a", "inline:mono-ceiling-flat"],
