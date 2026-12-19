@@ -834,18 +834,29 @@ class Reader {
         }
         const v = this.value(p.initializer);
         out[p.name.text] = typeof v === "string" ? v : null;
-        if (ts.isIdentifier(init)) this.headerDoc(p.name.text, init);
+        if (ts.isIdentifier(init)) this.headerDoc(p.name.text, init, v);
       } else if (ts.isShorthandPropertyAssignment(p)) out[p.name.text] = null;
     }
     return out;
   }
 
-  /** Record the doc comment of the `const` statement that declares `id`, as `header`'s description. */
-  private headerDoc(header: string, id: ts.Identifier): void {
+  /**
+   * Record the doc comment of the module-level `const` that `id` names, as `header`'s description. A
+   * header set from such a constant states its value and that comment, or the generator stops: one
+   * imported from another file, one whose value it cannot read, or one with no doc comment would
+   * otherwise lose its value or its description without a word. A value local to the request (a
+   * `const` inside the handler) is stated as a string, as before.
+   */
+  private headerDoc(header: string, id: ts.Identifier, value: unknown): void {
+    const from = this.src.imports.get(id.text);
+    if (from !== undefined)
+      this.src.fail(id, `the ${header} header is set from ${id.text}, imported from ${from}; declare it in this file`);
     const statement = declOf(id)?.parent?.parent?.parent;
-    if (!statement || !ts.isVariableStatement(statement)) return;
+    if (!statement || !ts.isVariableStatement(statement) || statement.parent !== this.src.sf) return;
+    if (typeof value !== "string")
+      this.src.fail(id, `the ${header} header is set from ${id.text}, a value this generator cannot read`);
     const doc = this.src.doc(statement);
-    if (doc === undefined) return;
+    if (doc === undefined) this.src.fail(id, `the ${header} header is set from ${id.text}, which has no doc comment`);
     const had = this.headerDocs.get(header);
     if (had !== undefined && had !== doc) this.src.fail(id, `two descriptions for the ${header} header`);
     this.headerDocs.set(header, doc);

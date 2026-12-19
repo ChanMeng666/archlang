@@ -788,7 +788,7 @@
       },
       "post": {
         "operationId": "postCheck",
-        "description": "`POST /check`: the plan linted, answered with the document `arch lint --json` prints for it (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module. It is lint alone: `ok` says the lint passed, not that the plan holds its `keep` conditions or meets a brief. The report leaves out the compile warnings lint does not report, a broken keep (`W_KEEP_VIOLATED`) among them, and no intent is read (a JSON body's other keys are ignored). For those, call the MCP tool `validate` at `/mcp` with `strict: true`, and the brief as its `intent`; the report's `x-archlang-check-scope` header says so.",
+        "description": "`POST /check`: the plan linted, answered with the document `arch lint --json` prints for it (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module. It is lint alone: `ok` says the lint passed, not that the plan compiles clean, holds its `keep` conditions or meets a brief. The report leaves out the errors and warnings only compiling raises (`W_ROOM_OVERLAP`, the drawing budget's `E_DRAWING_LIMIT` and a broken hard keep's `W_KEEP_VIOLATED` among them), and no intent is read (a JSON body's other keys are ignored). For those, call the MCP tool `validate` at `/mcp` with `strict: true` and the brief as its `intent`. It reports a broken hard keep (the default grade) but not a soft one: `describe` gives `holds` for each keep of any grade. The report's `x-archlang-check-scope` header says so.",
         "requestBody": {
           "required": true,
           "description": "JSON with the fields below; any other content type is the source itself, with the other fields in the query.",
@@ -873,10 +873,10 @@
             "description": "OK",
             "headers": {
               "x-archlang-check-scope": {
-                "description": "What a `/check` report vouches for, sent with each report as its `x-archlang-check-scope` header, a structured-field dictionary (RFC 9651): `checked` is what ran (`lint`); `unchecked` lists what the report cannot vouch for, whether the plan holds its `keep` conditions (`keep`) and whether it meets a brief (`intent`); `tool` names the MCP tool at `/mcp` that checks both (`validate`, with `strict: true` and the brief as `intent`).",
+                "description": "What a `/check` report vouches for, sent with each report as its `x-archlang-check-scope` header, a structured-field dictionary (RFC 9651). `checked` is what ran: `lint`. `unchecked` lists what the report cannot vouch for: `compile`, the errors and warnings only compiling raises (two overlapping rooms, `W_ROOM_OVERLAP`, and the drawing budget, `E_DRAWING_LIMIT`, among them); `keep`, whether the plan holds its `keep` conditions; and `intent`, whether it meets a brief. `tools` names the MCP tools at `/mcp` that check them: `validate` with `strict: true` reports what only compiling raises, a broken hard keep included (the default grade, `W_KEEP_VIOLATED`), and checks the brief given as its `intent`; it does not report a broken soft keep, so `describe` gives `holds` for each keep of any grade.",
                 "schema": {
                   "type": "string",
-                  "const": "checked=lint, unchecked=(keep intent), tool=validate"
+                  "const": "checked=lint, unchecked=(compile keep intent), tools=(validate describe)"
                 }
               }
             },

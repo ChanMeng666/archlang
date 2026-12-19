@@ -170,6 +170,30 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
       expect(derived(over)).not.toBe(now);
   }, 30_000);
 
+  it("a header set from a constant states its value and doc comment, or the generator stops", () => {
+    const header = '"x-archlang-check-scope": CHECK_SCOPE,';
+    const declared = 'export const CHECK_SCOPE = "';
+    // Read: the value and the constant's doc comment, on the 200 that sets it.
+    const stated = JSON.parse(now).paths["/check"].post.responses["200"].headers["x-archlang-check-scope"];
+    expect(stated.schema.const).toBe(CHECK_SCOPE);
+    expect(stated.description).toMatch(/^What a `\/check` report vouches for/);
+    // Imported from another file: neither its value nor its comment is read here.
+    expect(() => derived(edit(header, '"x-archlang-check-scope": BODY_CAP_BYTES,'))).toThrow(
+      /x-archlang-check-scope header is set from BODY_CAP_BYTES, imported from \.\/limits\.js/,
+    );
+    // A value the generator cannot read.
+    expect(() => derived(edit(declared, 'export const CHECK_SCOPE = ["checked=lint"].join("") + "'))).toThrow(
+      /set from CHECK_SCOPE, a value this generator cannot read/,
+    );
+    // No doc comment: the header would lose its description.
+    const doc = base.app.slice(
+      base.app.indexOf("/**\n * What a `/check` report vouches for"),
+      base.app.indexOf(declared),
+    );
+    expect(doc.startsWith("/**") && doc.trimEnd().endsWith("*/")).toBe(true);
+    expect(() => derived(edit(doc, ""))).toThrow(/set from CHECK_SCOPE, which has no doc comment/);
+  }, 30_000);
+
   it("a cap or a rate", () => {
     expect(
       derived({ limits: { ...base.limits, BODY_CAP_BYTES: (base.limits.BODY_CAP_BYTES as number) + 1 } }),
@@ -861,12 +885,28 @@ describe("a client that reads only the /check reply and the contract (card AF50)
     const [name] = names as [string];
     expect(res.headers.get(name)).toBe(stated[name].schema.const);
     expect(stated[name].schema.const).toBe(CHECK_SCOPE);
-    // What the reply and the contract say: lint ran; keep and intent did not; the tool that checks them.
-    const scope = /unchecked=\(([a-z ]+)\), tool=([a-z_]+)$/.exec(res.headers.get(name)!)!;
-    expect(scope[1]!.split(" ")).toEqual(["keep", "intent"]);
-    const tool = scope[2]!;
+    // What the reply and the contract say: lint ran; what only compiling raises, the keeps and the
+    // brief did not; the tools that check them.
+    const scope = /unchecked=\(([a-z ]+)\), tools=\(([a-z_ ]+)\)$/.exec(res.headers.get(name)!)!;
+    expect(scope[1]!.split(" ")).toEqual(["compile", "keep", "intent"]);
+    const tools = scope[2]!.split(" ");
+    expect(tools).toEqual(["validate", "describe"]);
+    const tool = tools[0]!;
     for (const text of [op.description as string, stated[name].description as string]) {
-      for (const want of ["`keep`", "brief", "intent", `\`${tool}\``, "`strict: true`", "/mcp"])
+      for (const want of [
+        "only compiling raises",
+        "W_ROOM_OVERLAP",
+        "E_DRAWING_LIMIT",
+        "`keep`",
+        "hard keep",
+        "soft",
+        "`holds`",
+        "brief",
+        "intent",
+        ...tools.map((t) => `\`${t}\``),
+        "`strict: true`",
+        "/mcp",
+      ])
         expect(text, want).toContain(want);
       expect(text).not.toMatch(/requirements? (?:are |is )?met|meets the brief/i);
     }

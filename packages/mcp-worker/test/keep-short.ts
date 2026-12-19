@@ -24,5 +24,22 @@ export const KEEP_SHORT = `plan "Study and living room" {
 }
 `;
 
+/**
+ * The same draft with the keep graded `soft`: nothing raises a broken soft keep, so strict lint and
+ * strict `validate` are both clean, and only `describe`'s `keeps` say it does not hold.
+ */
+export const KEEP_SHORT_SOFT = KEEP_SHORT.replace("keep min clear lounge 3600\n", "keep min clear lounge 3600 soft\n");
+
+/**
+ * The draft with no keep and the study drawn 200 mm into the living room, each room with its own
+ * outside door: strict lint is clean, and only compiling raises `W_ROOM_OVERLAP` (an error).
+ */
+export const ROOMS_OVERLAP = KEEP_SHORT.replace("size 3400x4200", "size 3600x4200")
+  .replace(
+    "door between lounge and study at center width 800 swing into study",
+    "door on study.left at center width 900 swing into study",
+  )
+  .replace("  keep min clear lounge 3600\n", "");
+
 /** A brief the draft misses (three rooms; it has two): `validate` fails it, `/check` never reads it. */
 export const MISSED_BRIEF = { rooms: 3 } as const;
