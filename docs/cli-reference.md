@@ -166,6 +166,8 @@ render every ```arch block in a Markdown file and rewrite to image links
 | `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md) |
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
+| `--in-place` | update the file itself: each block stays, folded, under its image (&lt;name&gt;-&lt;n&gt;.&lt;ext&gt;); a rerun changes only images whose plan changed |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -189,6 +191,9 @@ $ archlang md doc.md -f png --error-svg --json
 
 # each image followed by its source, folded, so readers can copy the plan
 $ archlang md doc.md --keep-source
+
+# show each plan in the README itself, its source kept below; rerun after editing a block
+$ archlang md README.md --in-place
 ```
 
 ### `archlang preview`
@@ -739,8 +744,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 196 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 196 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 42 KB; errors = the diagnostic catalog, 89 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 197 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 197 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 43 KB; errors = the diagnostic catalog, 89 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -753,7 +758,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (89 KB) — read one section instead of paying for the whole 196 KB bundle
+# just the diagnostic catalog (89 KB) — read one section instead of paying for the whole 197 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, when a plan needs them and the starter does not say
