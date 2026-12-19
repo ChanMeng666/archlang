@@ -256,6 +256,10 @@ test.describe("compiling in a worker", () => {
     test.setTimeout(120_000);
     const capture = async (page: Page, source: string) => {
       await setEditorSource(page, source);
+      // Another plan fades in (`pg-fade-in`, playground/src/preview.ts), and the class stays on the
+      // drawing until the animation ends: read the drawing only after it has, or one page is caught
+      // mid-fade and the two differ by that class alone (card RM9.249).
+      await expect(page.locator(".pz-stage svg.pg-fade-in")).toHaveCount(0, { timeout: 15_000 });
       return page.evaluate(() => ({
         svg: document.querySelector(".pz-stage svg")?.outerHTML,
         facts: document.getElementById("facts")?.innerHTML,
