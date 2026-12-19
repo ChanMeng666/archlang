@@ -697,6 +697,25 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     expect(describePlan(own, { facts: ["depends"] }).depends!.elements.map((e) => e.id)).toContain("c");
   }, 60_000);
 
+  it("a plugin that freezes what it resolves still compiles: the core writes nothing to it (RM9.287)", () => {
+    const frozen = registerElement({
+      ...makeTreePlugin(),
+      resolve: (node: any, ctx: ResolveCtx) =>
+        Object.freeze({
+          kind: "tree",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+          span: node.span,
+        }) as any,
+    });
+    let out: ReturnType<typeof compile> | undefined;
+    expect(() => {
+      out = compile(BASE, { plugins: [frozen], noCache: true });
+    }).not.toThrow();
+    expect(out!.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  }, 60_000);
+
   it("LSP rename: a declared plugin's use is edited; an undeclared one's refuses the rename", () => {
     const src = PARAM;
     const at = src.indexOf("let T") + 4;
