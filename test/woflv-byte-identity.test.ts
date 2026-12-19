@@ -72,6 +72,10 @@ const BASELINE: [string, string][] = [
   ["d98082c92c8811d33533e172072041250492b073b0b1084c71aafcf2551c2536", "examples/two-storey.arch"],
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
+  [
+    "8a209a52d647acac95acaf179e6d2e61706afc3251651cd5f55858308fe743e6",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ], // RM9.210
   ["53f8c5783436374ccca27524f84a9a15f74cb62f4db34f70e283874d5e3edaf2", "inline:gable-ceiling"],
   ["8a881cfabb83af0bfd07d2c67675f512cf39254cc7610b902a64a60c86a7b72b", "inline:gable-ceiling-flat"],
   ["2baf82ebd34f7a9d7b8f1401a0b06cb1e55a230083288fa89c6fa59510f1ca8d", "inline:mono-ceiling-flat"],

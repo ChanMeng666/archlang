@@ -231,6 +231,11 @@ const BASELINE: [string, string, string][] = [
     "3688902cd83a2371349135609c7699395e2538fd9e8220b90373d75a06cf72eb",
   ],
   [
+    "test/fixtures/roof-planes/measured-living-room.arch", // RM9.210
+    "dad4a40be2e3344f6d6ec3b43d2e5a33a9be9558f849ce49e0c9bb1628aba4d3",
+    "37aa7f22d5474a647aa15b04ed039bd4166bc23803cda1ec7a6d75283c642e37",
+  ],
+  [
     "inline:gable-ceiling",
     "1b6f4727a16bb71dfc19229d6340e98475d698a271ed7d9528caab4929fd7d7c",
     "6b5386657a88c0002d774df4df43218ae374b09b42332baf5a9b9b752af7d10f",
