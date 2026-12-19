@@ -38,6 +38,16 @@
   default flat roof is still added when the top storey declares planes and its roofs together cover less
   than half of the walls, so a canopy does not take the house's roof away. A
   `ceiling` (an interior lining) is not shown, ledgered `roof-lining-not-shown`.
+- A declared roof that rises past the floor of a storey above is that storey's roof too (card RM9.77,
+  issue #1731). The core says which storey it covers (`carriedRoofs`, read when the core has it), and the
+  Scene3D carries that on the storey as `Level.carried`: the roof's storey and its place among that
+  storey's `roofs`, how far its heights are lowered (`drop`, µm) and the centreline box it covers; absent
+  on every other storey. That storey's walls follow the roof's underside by the rule a roof of its own
+  sets (an attic's gables to the slope), a wall that writes a `height` keeps it (`wall-through-roof`), and
+  it gets no default flat roof where the roof covers it. The roof is built once, on its own storey. The
+  ledger says `roof-over-storey-above` where it said `roof-over-storey-above-not-read`, which stays for a
+  roof the core does not carry (a `roof polygon`, a storey height left to its default, or a core without
+  `carriedRoofs`). A plan with no carried roof keeps its Scene3D, Mesh3D and GLB byte for byte.
 - The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
   and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
   shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the

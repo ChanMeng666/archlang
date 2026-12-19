@@ -254,11 +254,15 @@ describe("where a roof and what stands under it disagree", () => {
     expect(topsOf(nodeOf(mesh, "L1/wall:mid")).some((p) => p[0] > 6000 && p[2] === 2600)).toBe(true);
   });
 
-  it("under a whole storey the walls stop at its slab, and the ledger says that storey is not cut", () => {
+  it("under a whole storey the walls stop at its slab, and that storey is cut to the roof the core carries onto it", () => {
     const mesh = meshOf(storeys("(0,0) (8000,0) (8000,6000) (0,6000)"));
     expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2400);
     expect(rules(mesh, "stops-under-slab-above").map((a) => a.id)).toContain("g");
-    expect(rules(mesh, "roof-over-storey-above-not-read")).toMatchObject([{ id: "roof_1", field: "over(L1)" }]);
+    // Both heights written, so the core carries the gable onto the upper storey (card RM9.77, after RM9.199): its
+    // walls follow the underside, from the floor at the eaves to the ridge's, 2600 + 3100 tan 40° less 150 and 2600.
+    expect(rules(mesh, "roof-over-storey-above")).toMatchObject([{ id: "roof_1", field: "over(L1)" }]);
+    expect(rules(mesh, "roof-over-storey-above-not-read")).toEqual([]);
+    expect(highest(nodeOf(mesh, "L1/wall:u")) - 2600).toBeCloseTo(2600 + 3100 * tan(40) - 150 - 2600, 2);
   });
 
   it("under a part of a storey the roof lowers a wall and never raises it, and its slab stops that part", () => {
