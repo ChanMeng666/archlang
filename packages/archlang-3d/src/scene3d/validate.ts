@@ -129,7 +129,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
-        slide: oneOf("left", "right"),
+        slide: oneOf("left", "right", "both"),
       },
     ),
   ),

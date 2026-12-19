@@ -103,7 +103,13 @@ import {
   type RelDir,
   type UseKind,
 } from "../../src/ast.js";
-import { DOOR_ENUMS, DOOR_KINDS, DOOR_KIND_CLAUSES, type DoorKind } from "../../src/grammar/tokens.js";
+import {
+  DOOR_ENUMS,
+  DOOR_KINDS,
+  DOOR_KIND_CLAUSES,
+  DOOR_SLIDE_BOTH_KINDS,
+  type DoorKind,
+} from "../../src/grammar/tokens.js";
 import { CATALOG_CATEGORIES } from "../../src/fixtures-catalog.js";
 import { STOREY_HEIGHT, WINDOW_HEAD } from "../../src/datum.js";
 
@@ -421,7 +427,9 @@ export function renderPlan(spec: PlanSpec, opts: RenderOptions = {}): string {
     const clauses: string[] = [];
     if (o.withHinge && legal.hinge) clauses.push(`hinge ${o.hinge}`);
     if (o.withSwing && legal.swing) clauses.push(`swing ${o.swing}`);
-    if (o.withSlide && legal.slide) clauses.push(`slide ${o.slide}`);
+    // `slide both` only on the kinds that park a leaf past each jamb (`DOOR_SLIDE_BOTH_KINDS`).
+    const slideOk = o.slide !== "both" || (DOOR_SLIDE_BOTH_KINDS as readonly string[]).includes(o.kind);
+    if (o.withSlide && legal.slide && slideOk) clauses.push(`slide ${o.slide}`);
     if (o.withOpen && legal.open) clauses.push(`open ${o.open}`);
     // `hinged` is the default and the resolver drops it; spelling it is still legal
     // and is what proves the drop stays byte-identical under the determinism law.

@@ -448,7 +448,7 @@
           "enum": ["in", "out"]
         },
         "slide": {
-          "enum": ["left", "right"]
+          "enum": ["left", "right", "both"]
         }
       }
     },
