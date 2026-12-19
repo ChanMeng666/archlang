@@ -1527,7 +1527,11 @@ What it cannot tell you:
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
   pair by equal geometry, then by looks and position. Indistinguishable pieces are `removed` and `added`,
-  so write an id on furniture you want followed through a larger edit.
+  so write an id on furniture you want followed through a larger edit. Two calls of one component
+  without `place` (`wing(0)` and `wing(w)`) share the furniture statement inside it, so their pieces
+  pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
+  says the first bed moved 5,200 mm and the second was removed. An id written in the component
+  would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
 - **The lowest storey's elements** are compared, as `describe()`'s top-level facts are;
   diagnostics cover every storey.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
