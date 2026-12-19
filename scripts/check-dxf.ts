@@ -1,13 +1,15 @@
 /**
  * The DXF through an independent reader: `npm run check:dxf`, the driver of `e2e/dxf_check.py`.
  *
- * Every example, every storey, and a plan that holds each door and window kind, are written twice:
- * as the file `toDxf` writes, and with no blocks, which is what a Scene with no `parts` writes. ezdxf
- * reads both and has to explode the first into the second. What the plan holds comes from
+ * Every example, every storey, and a plan that holds each door and window kind, are written three
+ * times: as the file `toDxf` writes, with no blocks, which is what a Scene with no `parts` writes, and
+ * with the room loops the CLI and the playground add. ezdxf has to explode the first into the second, and
+ * each loop in the third has to enclose its room's area. What the plan holds comes from
  * `describe()`, never from the file or the Scene, so the check cannot agree with itself.
  *
  * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
- * fix planted in the file and in the flat file, each have to be refused with its own message.
+ * fix planted in the file and in the flat file, and a room loop lost, opened or given a wrong bulge, each
+ * have to be refused with its own message.
  *
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
  * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer

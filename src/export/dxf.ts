@@ -1229,7 +1229,8 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
   p(3, "arial.ttf");
   p(4, "");
   p(0, "ENDTAB");
-  // No saved view, no saved UCS; the one application the file names is ACAD's own.
+  // No saved view, no saved UCS; the applications the file names are ACAD's own and, when the room
+  // loops carry their room's id and label, ARCHLANG.
   tableHead(p, "VIEW", ids.viewTable, 0);
   p(0, "ENDTAB");
   tableHead(p, "UCS", ids.ucsTable, 0);

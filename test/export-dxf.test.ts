@@ -1231,6 +1231,18 @@ describe("DXF centreline measurements (RM9.47)", () => {
   });
 });
 
+it("a long label's backslashes reach the file whole, and never as a DXF character code", () => {
+  const label = String.raw`A\\U+0041 \\ ${"long ".repeat(60)}end`;
+  const src = `plan "B" { room id=a at (0,0) size 3000x3000 label "${label}" }`;
+  const dxf = toDxf(compile(src).scene!, { roomAreas: true });
+  const area = dxfEntities(dxf).find((e) => e.layer === "A-AREA")!;
+  const raw = area.body.filter(([c]) => c === 1000).map(([, v]) => v);
+  expect(raw.length).toBeGreaterThan(1);
+  expect(raw.join("")).not.toContain("\\U+");
+  expect(JSON.parse(raw.join(""))).toEqual(["a", summary(src).rooms[0]!.label]);
+  expect(summary(src).rooms[0]!.label).toContain("\\U+0041");
+});
+
 it("keeps room, layer and APPID handles ahead of the headroom and WoFlV overlays", () => {
   const source = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
   const records = (overlays: ("headroom" | "woflv")[]) => {

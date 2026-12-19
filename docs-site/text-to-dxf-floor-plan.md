@@ -86,7 +86,7 @@ file, with handles, owners and an `OBJECTS` section. A patterned hatch names its
 and carries the pattern's lines, scaled to the spacing the SVG draws, so a reader with no pattern
 library draws it too. Open it in the CAD program you use before you rely on it.
 
-The DXF holds the same 2D drawing as the SVG, as lines, arcs, text, blocks and dimensions; walls
+The DXF holds the same 2D drawing as the SVG, as lines, polylines, arcs, text, blocks and dimensions; walls
 arrive as linework on their layers, not as wall objects. The plan is a concept or scheme-stage
 drawing, not a construction document.
 
