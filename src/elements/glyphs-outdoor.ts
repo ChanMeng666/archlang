@@ -525,9 +525,9 @@ export function drawUmbrella(r: Rect, g: GlyphCtx): SceneNode[] {
  * A bicycle seen from above: two narrow tyres in line, the frame between them, the saddle, the
  * handlebar across the front wheel, and the cranks with their pedals.
  *
- * The rear stays straddle the narrow tyre and meet at the crank. The front wheel is crossed
- * by a continuous swept bar: the ends return towards the rider. Work along the long axis so
- * turning the bike on end swaps the coordinates and the direction of both arcs.
+ * The saddle tapers from a broad, round back to a short nose. The ends of the bar sweep
+ * back towards the rider. Swapping the axes reflects the drawing, so reverse the arc bulges
+ * too. All the small crosswise details are paired about the centre line.
  *
  * Prim count: 8.
  */
@@ -537,29 +537,37 @@ export function drawBicycle(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(pill(axisRect(r, L * 0.03, L * 0.41, -tyre, tyre)), g.fillFor(g.material?.secondary));
   g.path(pill(axisRect(r, L * 0.59, L * 0.97, -tyre, tyre)), g.fillFor(g.material?.secondary));
 
-  // One continuous frame, from the rear axle to the headset and back.
   const at = (a: number, b: number) => axisPt(r, L * a, S * b);
-  const axle = at(0.22, 0);
   const grip = L * 0.644;
   const thickness = S * 0.052;
-  const sweep = S * 0.138;
+  const sweep = S * 0.155;
   const stem = grip + sweep - thickness / 2;
-  const frame = [
-    at(0.36, -0.092),
-    at(0.475, -0.018),
-    axisPt(r, stem, -S * 0.018),
-    axisPt(r, stem, S * 0.018),
-    at(0.475, 0.018),
-    at(0.36, 0.092),
-    axle,
-  ];
-  g.path({ start: axle, edges: frame.map((to) => ({ t: "line", to })) }, "none", "extraThin");
-  g.path(axisOval(r, L * 0.306, 0, L * 0.065, Math.min(S * 0.126, L * 0.042)), g.body);
+  g.seg(at(0.3, 0), axisPt(r, stem, 0));
 
-  const a = axisPt(r, grip, -S * 0.444);
-  const b = axisPt(r, grip, S * 0.444);
-  const c = axisPt(r, grip - thickness, S * 0.444);
-  const d = axisPt(r, grip - thickness, -S * 0.444);
+  // The top tube ends under the saddle and under the centre of the bar.
+  const flare = Math.min(S * 0.118, L * 0.042);
+  const rearL = axisPt(r, L * 0.277, -flare);
+  const rearR = axisPt(r, L * 0.277, flare);
+  const noseR = axisPt(r, L * 0.364, flare * 0.42);
+  const noseL = axisPt(r, L * 0.364, -flare * 0.42);
+  const sign = horizontal ? -1 : 1;
+  g.path(
+    {
+      start: rearL,
+      edges: [
+        ...bulgeArc(rearL, rearR, sign * L * 0.04),
+        { t: "line", to: noseR },
+        ...bulgeArc(noseR, noseL, sign * L * 0.015),
+        { t: "line", to: rearL },
+      ],
+    },
+    g.body,
+  );
+
+  const a = axisPt(r, grip, -S * 0.44);
+  const b = axisPt(r, grip, S * 0.44);
+  const c = axisPt(r, grip - thickness, S * 0.44);
+  const d = axisPt(r, grip - thickness, -S * 0.44);
   const bow = horizontal ? sweep : -sweep;
   g.path(
     {
@@ -569,10 +577,10 @@ export function drawBicycle(r: Rect, g: GlyphCtx): SceneNode[] {
     g.body,
   );
 
-  g.seg(at(0.475, -0.21), at(0.475, 0.21), "extraThin");
+  g.seg(at(0.475, -0.2), at(0.475, 0.2), "extraThin");
   for (const side of [-1, 1]) {
-    const centre = side * S * 0.268;
-    const pedal = axisRect(r, L * 0.451, L * 0.499, centre - S * 0.058, centre + S * 0.058);
+    const centre = side * S * 0.25;
+    const pedal = axisRect(r, L * 0.454, L * 0.496, centre - S * 0.05, centre + S * 0.05);
     g.path(roundedRectPath(pedal, S * 0.018), g.body, "extraThin");
   }
   return g.nodes;
