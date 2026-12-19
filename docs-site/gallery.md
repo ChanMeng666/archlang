@@ -1,4 +1,5 @@
 <script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
 import AgentPlan from "./.vitepress/theme/components/AgentPlan.vue";
 </script>
 
@@ -8,7 +9,9 @@ Eleven floor plans, each written by one AI agent from the one-paragraph brief sh
 then completed with `archlang finish`, which furnished the rooms the agent left empty and added
 the sheet (paper, scale, dimensions, title block, room schedule, legend).
 
-Read this before you read the drawings:
+<PagePictures id="gallery/three" />
+
+Read this before you judge the drawings:
 
 - **These are examples, not a benchmark.** All eleven plans were written by one model,
   Claude Opus 5.5, one plan per brief. Each is the one plan the agent wrote for its brief, not
