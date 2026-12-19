@@ -42,7 +42,10 @@ editors/archlang.tmLanguage.json
 playground/src/arch-language.js
 docs-site/.vitepress/theme/arch-highlight.js
 docs-site/public/arch-plan.js
+docs-site/public/community.json
 docs-site/public/view/*.svg
+docs-site/extend.md
+/README.md
 examples/**/*.svg
 plugins/archlang/skills/
 plugins/archlang/plugin.json

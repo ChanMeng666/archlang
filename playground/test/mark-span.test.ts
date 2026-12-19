@@ -1,0 +1,231 @@
+import { describe, expect, it, vi } from "vitest";
+import { compile } from "archlang";
+import { marksIndex } from "../src/mark-live.js";
+import {
+  type CaretLine,
+  codeOf,
+  commentStart,
+  hasImport,
+  spanAtCaret,
+  spanInText,
+  spanRange,
+} from "../src/mark-span.js";
+
+/**
+ * Card RM9.64: the statement a caret names, out of the drawing's `data-span`s. The plans compile
+ * for real (annotated, as the playground's render is), so the spans are the compiler's own.
+ */
+
+/** The line holding `pos` in `text`, as CodeMirror's `doc.lineAt` gives it. */
+function lineAt(text: string, pos: number): CaretLine {
+  const from = text.lastIndexOf("\n", pos - 1) + 1;
+  const to = text.indexOf("\n", pos);
+  return { from, text: text.slice(from, to < 0 ? text.length : to) };
+}
+/** The distinct spans of every page the plan draws. */
+function spansOf(src: string): string[] {
+  const r = compile(src, { noCache: true, annotate: true });
+  expect(r.errors).toEqual([]);
+  const svgs = r.pages ? r.pages.map((p) => p.svg) : [r.svg];
+  return [...new Set(svgs.flatMap((svg) => [...svg.matchAll(/data-span="(\d+:\d+)"/g)].map((m) => m[1]!)))];
+}
+const markAt = (src: string, spans: readonly string[], caret: number, stale = false) =>
+  spanAtCaret(caret, lineAt(src, caret), spans, stale);
+/** The text a span indexes. */
+const textOf = (src: string, span: string | null) => (span === null ? null : src.slice(...spanRange(span)));
+/** The position `delta` code units after the first `needle` in `src`. */
+const after = (src: string, needle: string, delta = 0) => {
+  const i = src.indexOf(needle);
+  expect(i, needle).toBeGreaterThanOrEqual(0);
+  return i + delta;
+};
+
+const SOFA = "furniture sofa at (1000,1000) size 2000x900 in main";
+const BED = "furniture bed at (3000,1500) size 1600x2000 in main";
+const ROOM = 'room id=main at (0,0) size 6000x4000 label "Main # 客厅"';
+/** Chinese text and an emoji (two UTF-16 units, four UTF-8 bytes) before every statement. */
+const PLAN = `plan "Mark" {
+  units mm
+  grid 100
+  # 中文注释 😀 before the statements
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  ${ROOM}
+
+  ${SOFA}   # trailing note
+  ${BED}
+}`;
+
+describe("spanAtCaret: the statement under the caret", () => {
+  const spans = spansOf(PLAN);
+
+  it("names the furniture statement the caret is on, and only it", () => {
+    expect(textOf(PLAN, markAt(PLAN, spans, after(PLAN, SOFA, 12)))).toBe(SOFA);
+    expect(textOf(PLAN, markAt(PLAN, spans, after(PLAN, BED, 3)))).toBe(BED);
+    expect(textOf(PLAN, markAt(PLAN, spans, after(PLAN, ROOM, 5)))).toBe(ROOM);
+  });
+
+  it("counts a caret in the indentation or just after the statement as on it", () => {
+    const lineStart = after(PLAN, SOFA) - 2;
+    expect(PLAN.slice(lineStart, lineStart + 2)).toBe("  ");
+    expect(textOf(PLAN, markAt(PLAN, spans, lineStart))).toBe(SOFA);
+    expect(textOf(PLAN, markAt(PLAN, spans, after(PLAN, SOFA, SOFA.length)))).toBe(SOFA);
+    expect(textOf(PLAN, markAt(PLAN, spans, after(PLAN, SOFA, SOFA.length + 2)))).toBe(SOFA);
+  });
+
+  it("names nothing on a comment, in a trailing comment or on a blank line", () => {
+    expect(markAt(PLAN, spans, after(PLAN, "# 中文", 3))).toBeNull();
+    expect(markAt(PLAN, spans, after(PLAN, "# 中文"))).toBeNull();
+    expect(markAt(PLAN, spans, after(PLAN, "# trailing", 4))).toBeNull();
+    const blank = after(PLAN, `${ROOM}\n`, ROOM.length + 1);
+    expect(lineAt(PLAN, blank).text).toBe("");
+    expect(markAt(PLAN, spans, blank)).toBeNull();
+  });
+
+  it("names nothing for a statement that draws no annotated shape (a wall)", () => {
+    expect(markAt(PLAN, spans, after(PLAN, "wall exterior", 3))).toBeNull();
+    expect(markAt(PLAN, spans, after(PLAN, "units mm", 2))).toBeNull();
+  });
+
+  it("names nothing while the drawing is stale", () => {
+    expect(markAt(PLAN, spans, after(PLAN, SOFA, 12), true)).toBeNull();
+  });
+
+  it("indexes UTF-16 units, the editor's positions, not UTF-8 bytes (RM9.186)", () => {
+    const span = markAt(PLAN, spans, after(PLAN, SOFA, 1))!;
+    const [start, end] = spanRange(span);
+    expect(start).toBe(PLAN.indexOf(SOFA));
+    expect(end).toBe(PLAN.indexOf(SOFA) + SOFA.length);
+    // The emoji is one character and two units: a byte offset would be further on.
+    expect(new TextEncoder().encode(PLAN.slice(0, start)).length).toBeGreaterThan(start);
+    expect([...PLAN.slice(0, start)].length).toBeLessThan(start);
+  });
+
+  it("picks the innermost of nested spans, and the later of two equally short", () => {
+    const src = "abcdefghijklmnopqrstuvwxyz";
+    const line = { from: 0, text: src };
+    expect(spanAtCaret(12, line, ["0:26", "10:20", "11:14"], false)).toBe("11:14");
+    expect(spanAtCaret(16, line, ["0:26", "10:20", "11:14"], false)).toBe("10:20");
+    expect(spanAtCaret(14, line, ["11:14", "14:17"], false)).toBe("14:17");
+    expect(spanAtCaret(25, line, ["10:20"], false)).toBeNull();
+  });
+});
+
+describe("commentStart", () => {
+  it("finds a `#` outside a string, never one inside it", () => {
+    expect(commentStart('  room label "A # B" # c')).toBe(21);
+    expect(commentStart('  label "say \\"#\\"" # c')).toBe(20);
+    expect(commentStart("  # whole line")).toBe(2);
+    expect(commentStart('  label "#unterminated')).toBe(-1);
+  });
+});
+
+describe("storeys: one statement, one storey", () => {
+  const LEVELS = `plan "L" {
+  units mm
+  level 1 "Ground" {
+    wall exterior thickness 150 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+    room id=a at (0,0) size 4000x3000 label "A"
+    furniture sofa at (500,500) size 2000x900 in a
+  }
+  level 2 "First" {
+    wall exterior thickness 150 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+    room id=a at (0,0) size 4000x3000 label "A"
+    furniture bed at (500,500) size 1600x2000 in a
+  }
+}`;
+  const r = compile(LEVELS, { noCache: true, annotate: true });
+  const pageSpans = (level: number) => [
+    ...new Set([...r.pages!.find((p) => p.level === level)!.svg.matchAll(/data-span="(\d+:\d+)"/g)].map((m) => m[1]!)),
+  ];
+
+  it("a room with the same id on two storeys is two statements: the caret names only its own", () => {
+    const first = LEVELS.indexOf('room id=a at (0,0) size 4000x3000 label "A"');
+    const second = LEVELS.indexOf('room id=a at (0,0) size 4000x3000 label "A"', first + 1);
+    const ground = pageSpans(1);
+    const upper = pageSpans(2);
+    // On the ground storey's drawing, the upper room's statement names nothing.
+    expect(markAt(LEVELS, ground, second + 3)).toBeNull();
+    expect(markAt(LEVELS, upper, first + 3)).toBeNull();
+    const own = markAt(LEVELS, ground, first + 3)!;
+    expect(own).not.toBeNull();
+    expect(upper).not.toContain(own);
+  });
+});
+
+describe("marksIndex: when the drawing's spans index the editor's text", () => {
+  it("only for the very text the drawing was drawn from", () => {
+    expect(marksIndex(PLAN, PLAN)).toBe(true);
+    expect(marksIndex(PLAN, `${PLAN} `)).toBe(false); // an edit not drawn yet, or one that did not compile
+    expect(marksIndex(undefined, PLAN)).toBe(false); // nothing drawn yet
+  });
+
+  it("never for a plan that imports: its components' spans index their library file", () => {
+    const imports = PLAN.replace("grid 100", 'grid 100\n  import "lib/furniture.arch": bed');
+    expect(marksIndex(imports, imports)).toBe(false);
+  });
+
+  it("does for a plan whose comment or label only says import: the keyword as code, as the lexer reads it", () => {
+    const says = PLAN.replace(
+      "grid 100",
+      'grid 100 # import the sofa later\n  room id=imp at (0,0) size 1x1 label "import"',
+    );
+    expect(says).toContain("import");
+    expect(marksIndex(says, says)).toBe(true);
+  });
+});
+
+describe("hasImport and codeOf: code as the lexer reads it", () => {
+  it("finds the keyword as code, never in a comment, a string or a longer name", () => {
+    expect(hasImport('plan "P" {\n  import "lib/a.arch": sofa\n}')).toBe(true);
+    expect(hasImport('plan "P" {\r\n  import "lib/a.arch": *\r\n}')).toBe(true);
+    expect(hasImport('  # import "lib/a.arch": sofa')).toBe(false);
+    expect(hasImport('  room id=a label "import \\"x\\" # import"')).toBe(false);
+    expect(hasImport("  room id=my_import at (0,0) size 1x1")).toBe(false);
+  });
+  it("scans a text once: every caret move asks again of the same text", () => {
+    const text = `${PLAN}\n  # scanned once`;
+    const split = vi.spyOn(String.prototype, "split");
+    try {
+      expect(hasImport(text)).toBe(false);
+      expect(hasImport(text)).toBe(false);
+      expect(split.mock.contexts.filter((self) => String(self) === text)).toHaveLength(1);
+    } finally {
+      split.mockRestore();
+    }
+  });
+  it("blanks a string's contents, escapes too, and cuts the comment", () => {
+    // The string holds 15 units (`a # b `, the escape `\"`, ` import`): all blanked.
+    expect(codeOf('  label "a # b \\" import" # c')).toBe(`  label "${" ".repeat(15)}" `);
+  });
+});
+
+describe("spanInText: a span of the drawn text, in the editor's positions", () => {
+  // A `#z=` link keeps `\r\n`; CodeMirror holds every line break as `\n`.
+  const CRLF = PLAN.replace(/\n/g, "\r\n");
+  const LF = CRLF.replace(/\r\n?/g, "\n");
+  const crlfSpans = spansOf(CRLF);
+
+  it("maps each statement of a CRLF drawing onto the same statement of the editor's LF text", () => {
+    for (const stmt of [SOFA, BED, ROOM]) {
+      const span = crlfSpans.find((s) => CRLF.slice(...spanRange(s)) === stmt)!;
+      expect(span, stmt).toBeDefined();
+      const mapped = spanInText(span, CRLF, LF);
+      expect(textOf(LF, mapped)).toBe(stmt);
+    }
+    // The bed is lines down: each `\r\n` before it moves it one unit back.
+    const bed = crlfSpans.find((s) => CRLF.slice(...spanRange(s)) === BED)!;
+    const crlfsBefore = CRLF.slice(0, spanRange(bed)[0]).split("\r\n").length - 1;
+    expect(crlfsBefore).toBeGreaterThan(5);
+    expect(spanRange(spanInText(bed, CRLF, LF)!)[0]).toBe(spanRange(bed)[0] - crlfsBefore);
+  });
+
+  it("keeps a span of the very text, and a lone `\\r` (one unit either way)", () => {
+    expect(spanInText("10:20", PLAN, PLAN)).toBe("10:20");
+    expect(spanInText("4:6", "ab\rcd\ref", "ab\ncd\nef")).toBe("4:6");
+  });
+
+  it("refuses a text that differs by more than its line endings: never another statement", () => {
+    expect(spanInText("10:20", CRLF, `${LF} `)).toBeNull();
+    expect(spanInText("10:20", PLAN, PLAN.replace("sofa", "sofas"))).toBeNull();
+  });
+});

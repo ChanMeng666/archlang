@@ -13,8 +13,12 @@
  * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
  *
  * It also writes the package list from `site-shared/community.json` (card RM9.205,
- * `scripts/community-list.ts`): a block in the README, `llms.txt` and `docs-site/extend.md`, and the
- * served `docs-site/public/community.json`.
+ * `scripts/community-list.ts`): a block in `llms.txt`, the whole of `docs-site/extend.md` from its
+ * template `scripts/templates/extend.md`, and the served `docs-site/public/community.json`.
+ *
+ * The root README is written whole (card RM9.241) from its template `scripts/templates/README.md`,
+ * which holds the doors block and the package list empty: the local hook refuses a hand edit of any
+ * `gen:doors` artifact, hand-written part included, so the README's words live in the template.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -22,7 +26,13 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
-import { SERVED as COMMUNITY_JSON, SURFACES as COMMUNITY_SURFACES, writeCommunity } from "./community-list.js";
+import {
+  BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
+  PAGE_SURFACES as COMMUNITY_PAGE_SURFACES,
+  SERVED as COMMUNITY_JSON,
+  SURFACES as COMMUNITY_SURFACES,
+  writeCommunity,
+} from "./community-list.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -68,12 +78,28 @@ export const loadDoors = (): Doors =>
   JSON.parse(readFileSync(resolve(ROOT, "site-shared/doors.json"), "utf8")) as Doors;
 
 /** One surface: the file, its order key, and the heading to insert before on the first run. */
-export const SURFACES = [
-  { file: "README.md", order: "readme", anchor: "## What you get" },
+interface DoorsSurface {
+  file: string;
+  order: string;
+  anchor: string;
+}
+
+/**
+ * The root README (card RM9.241): written whole from its template `scripts/templates/README.md`, which
+ * holds this block and the package list empty; `writeCommunity` writes the file, with this block
+ * filled in first ({@link readmeFill}). The README is never read back.
+ */
+export const README_SURFACE: DoorsSurface = { file: "README.md", order: "readme", anchor: "## What you get" };
+
+/** The surfaces with a hand-written part: {@link main} reads each back and replaces only its block. */
+export const BLOCK_SURFACES: readonly DoorsSurface[] = [
   { file: "packages/mcp/README.md", order: "npmMcp", anchor: "## If your agent has a shell" },
   { file: "editors/vscode/README.md", order: "vscode", anchor: "## Features" },
   { file: "llms.txt", order: "llms", anchor: "## Key documents" },
-] as const;
+];
+
+/** Every surface the doors block goes in. */
+export const SURFACES: readonly DoorsSurface[] = [README_SURFACE, ...BLOCK_SURFACES];
 
 function bullet(d: Doors, key: string, compact: boolean): string {
   const x = d.doors;
@@ -174,21 +200,58 @@ export function applyDoors(text: string, block: string, anchor: string): string 
   return `${text.slice(0, at + 1)}${b}${eol}${text.slice(at)}`;
 }
 
+/** A template's text, refused unless it holds the doors block empty: words between its markers would never be published. */
+export function doorsTemplateText(text: string, template: string): string {
+  if (!text.includes(`${START}\n${END}`) && !text.includes(`${START}\r\n${END}`))
+    throw new Error(`${template}: keep the doors block empty (${START} then ${END} on the next line)`);
+  return text;
+}
+
+/**
+ * What `gen:doors` fills into a page surface's template before the package list goes in: for the
+ * root README, the doors block and then its permalinks (re-minted from `examples`); any other page as
+ * it is. Pure, so a test can rebuild the README in memory (`templatedPage` with this as its `fill`).
+ */
+export function readmeFill(
+  d: Doors,
+  examples: ReturnType<typeof linkableExamples>,
+): (file: string, text: string) => string {
+  return (file, text) => {
+    if (file !== README_SURFACE.file) return text;
+    const s = README_SURFACE;
+    const template = COMMUNITY_PAGE_SURFACES.find((p) => p.file === file)?.template;
+    if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
+    const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
+    return refreshPermalinks(doors, examples);
+  };
+}
+
 export function main(): void {
   const d = loadDoors();
   const examples = linkableExamples(ROOT);
-  for (const s of SURFACES) {
+  for (const s of BLOCK_SURFACES) {
     const path = resolve(ROOT, s.file);
     const doors = applyDoors(readFileSync(path, "utf8"), renderDoorsBlock(d, s.order), s.anchor);
     writeFileSync(path, refreshPermalinks(doors, examples));
     process.stdout.write(`✓ doors block and permalinks in ${s.file}\n`);
   }
-  writeCommunity();
+  // The root README is written whole from its template, doors block and permalinks included.
+  writeCommunity(readmeFill(d, examples));
+  process.stdout.write(`✓ doors block and permalinks in ${README_SURFACE.file}\n`);
 }
 
 /** Every file `gen:doors` writes (`scripts/generators.ts`). */
 export const DOORS_ARTIFACTS: readonly string[] = [
   ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
+];
+
+/**
+ * The files `gen:doors` rewrites only in part (`partial` in `scripts/generators.ts`): every surface it
+ * reads back to keep what lies outside its block. The templated surfaces (`README.md`,
+ * `docs-site/extend.md`) and the served `community.json` are written whole from their sources.
+ */
+export const DOORS_PARTIAL: readonly string[] = [
+  ...new Set([...BLOCK_SURFACES.map((s) => s.file), ...COMMUNITY_BLOCK_SURFACES.map((s) => s.file)]),
 ];
 
 if (isDirectRun(import.meta.url)) main();

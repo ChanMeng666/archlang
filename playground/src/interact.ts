@@ -3,8 +3,9 @@
  *   - hover a room → tooltip with its name, area and size (C2, room-facts.ts `roomTip`),
  *     hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`);
  *   - click a room → its facts card (room-card.ts), or close it on a click off every room;
- *   - click any drawn element → jump the editor caret to the source that produced it
- *     (C3), using the `data-span` attributes emitted by `compile(..., { annotate:true })`.
+ *   - click any drawn element → mark the statement that produced it and jump the editor caret
+ *     there (C3, card RM9.64), using the `data-span` attributes emitted by
+ *     `compile(..., { annotate:true })`.
  *
  * Coordinate mapping uses the SVG's own `getScreenCTM().inverse()`, which folds in
  * the pan/zoom CSS transform and the viewBox — so screen px map straight to plan mm
@@ -164,7 +165,8 @@ interface InteractOpts {
   viewport: HTMLElement;
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
-  jumpToOffset: (offset: number) => void;
+  /** A click on a drawn shape: its `data-span`, the statement that drew it (card RM9.64). */
+  pick: (span: string) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -172,7 +174,7 @@ interface InteractOpts {
 /** Floating controls over the drawing that are not the drawing: no tooltip, no click-through. */
 const OVERLAY = ".pz-toolbar, .room-card, .room-index, .knobs, .checks";
 
-export function mountInteract({ viewport, stage, getRooms, jumpToOffset, onRoomClick }: InteractOpts): void {
+export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: InteractOpts): void {
   const tip = document.createElement("div");
   tip.className = "room-tip";
   tip.hidden = true;
@@ -228,9 +230,8 @@ export function mountInteract({ viewport, stage, getRooms, jumpToOffset, onRoomC
     // pan/zoom controller, so the click's target is theirs.)
     if ((e.target as Element | null)?.closest(OVERLAY)) return;
     const u = toUser(e.clientX, e.clientY);
-    onRoomClick(u && roomAt(u));
-    // Hit-test the POINT, not `e.target`.
-    //
+    // Hit-test the POINT, not `e.target`, and before the room's card opens: the card stands in the
+    // drawing's top-left corner, and a shape under it would otherwise hit-test as the card.
     // The pan/zoom controller calls `viewport.setPointerCapture()` on
     // pointerdown, which retargets the pointerup to the viewport — and a click's
     // target is the nearest common ancestor of its pointerdown/pointerup targets,
@@ -239,9 +240,8 @@ export function mountInteract({ viewport, stage, getRooms, jumpToOffset, onRoomC
     // Playwright spec caught it (`panels.spec.ts`). `elementFromPoint` is
     // capture-independent, and `.room-tip` is `pointer-events: none`, so the
     // tooltip can never shadow the drawing.
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]");
-    if (!el) return;
-    const start = Number(el.getAttribute("data-span")!.split(":")[0]);
-    if (Number.isFinite(start)) jumpToOffset(start);
+    const span = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]")?.getAttribute("data-span");
+    onRoomClick(u && roomAt(u));
+    if (span) pick(span);
   });
 }

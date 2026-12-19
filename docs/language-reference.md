@@ -2947,6 +2947,50 @@ plan "Gable room" {
 }
 ```
 
+**Faces by edge.** A `polygon` roof of any simple outline can name what each of its edges is, and
+ArchLang derives the faces: a canopy wrapped round a corner, a hip roof, a lean-to against two walls.
+
+```
+roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
+```
+
+- One word per written point, on the roof's line: edge *i* runs from point *i* to the next, the
+  last back to the first. `eave` is a face's low edge, at `eaves` along its length; `verge` is a
+  gable or open side and `wall` the line where the roof meets a wall: neither carries a face of
+  its own, they only bound the faces (they differ downstream, in 3D).
+- Every eave carries a plane rising inward at `pitch` from `eaves` (the storey height when left
+  out). With one pitch and one eaves height the faces meet on the bisectors of the outline, so a
+  convex corner between two eaves gives a **hip** and two parallel eaves a **ridge**. Where two
+  eaves are on one line they rise as one face.
+- The faces are `RRoof.surfaces` of kind `roof`, each any simple polygon in plan, clockwise on the
+  page from its least-y (then least-x) corner, with its height at every vertex and its datum on
+  its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
+- Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
+  are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
+  without `edges` draws as before. `describe()` and `lint()` read the same with or without them.
+- Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
+  refuses, rather than approximates: a word count that differs from the point count, no `eave`, a
+  reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave
+  behind another's), an eave running straight on into a `verge` or `wall`, an edge of no length,
+  and a face that comes apart in pieces. A `pitch` outside 0–90° is `E_ROOF_PITCH` and a
+  `ceiling` is `E_ROOF_CEILING`, both at their clause; a face rising past 100 m is
+  `E_HEIGHT_RANGE` at the `pitch`. `edges` and `ridge`/`rise` are two ways to declare planes: write one.
+
+```arch
+plan "Veranda" {
+  units mm
+  wall id=house exterior thickness 280 { (-140,8000) (-140,13140) (5020,13140) }
+  roof polygon (5020, 13140) (5020, 17140) (-1797, 17140) (-4140, 14797) (-4140, 12740) (-140, 12740) (-140, 13140) edges verge eave eave eave verge wall wall pitch 7 eaves 2500
+  column id=vp1 at (4900, 17080) size 120x120
+  column id=vp3 at (-1770, 17080) size 120x120
+  column id=vp5 at (-4080, 12800) size 120x120
+}
+```
+
+Here the south, the chamfer and the west eave each carry a face; the three hips meet 0.35 mm off
+the house corner, because the chamfer's rounded points put it 4000.1 mm from the corner and the
+other two eaves 4000 mm. Along both walls the faces stand at `2500 + 4000 · tan 7°` ≈ 2991.1 mm.
+
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a
 reusable part of one, and two `place`d copies would each derive an outline and draw two roofs.
@@ -5400,5 +5444,8 @@ A community entry is listed in one of two tiers:
 - **tool**: a public source repository under an OSI-approved licence that reads or writes ArchLang
   plans or their exports, whether or not it is also on npm. The list itself carries the independence
   and no-compliance marking.
+
+A new entry comes with one picture of what it produces, or names an example we can run to make one; an
+entry without a picture is listed as having none.
 
 We remove entries that stop meeting these conditions.

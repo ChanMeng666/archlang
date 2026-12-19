@@ -193,6 +193,14 @@
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 
+/words.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
+/features.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
 /examples/*.arch
   Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex
