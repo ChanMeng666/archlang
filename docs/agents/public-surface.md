@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
+Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -225,6 +225,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | `RoofEdges` | type | none |
 | `RoofNode` | type | none |
 | `RoofSlope` | type | none |
+| `RoofWindowNode` | type | none |
 | `RoomNode` | type | none |
 | `RoomRel` | type | none |
 | `RouteKind` | type | none |
@@ -379,6 +380,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | `OpeningSummary` | type | none |
 | `OutdoorSummary` | type | none |
 | `RetainingWall` | type | none |
+| `RoofWindowSummary` | type | none |
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
@@ -726,6 +728,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
 | `RRoofSurface` | type | `test` |
+| `RRoofWindow` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |
 | `RSection` | type | none |

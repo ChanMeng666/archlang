@@ -97,7 +97,8 @@ const BASELINE: [string, string][] = [
 /** The one moved row (see the header): its digest now, and `cbbd89dd1`'s, which the swap-back recovers. */
 const MOVED: Record<string, { now: string; was: string }> = {
   "inline:malformed-roof": {
-    now: "8800dbc72df5c9a55936e8af3d8f52ecba71a979ba19890dc12045a83d94b853",
+    // RM9.146 (was 8800dbc7): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 8800dbc7.
+    now: "5a045efd0da7c6f92334c4e726dc9bab39eb683bfead2c06293fb86862274d32",
     was: "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4",
   },
 };
@@ -114,11 +115,11 @@ function declaresPlanes(src: string): boolean {
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
 
-/** {@link API} with `ridge` and `rise` taken out of every diagnostic's `expected` list. */
+/** {@link API} with `ridge` and `rise` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146), a later word. */
 const WITHOUT_NEW_WORDS: CompilerApi = (() => {
   const strip = <T>(v: T): T =>
     JSON.parse(JSON.stringify(v), (k, x) =>
-      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "ridge" && w !== "rise") : x,
+      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "ridge" && w !== "rise" && w !== "roof_window") : x,
     ) as T;
   return {
     compile: (src, opts) => {

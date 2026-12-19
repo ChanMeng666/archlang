@@ -82,8 +82,8 @@ const BASELINE: [string, string][] = [
   ["cac0f4a3b7272be9b93362b5d009c455f039ba8f1dbd3e877a09dcb795f66677", "inline:slope-as-names"],
   ["eb5e8761d353dadf3350eb1b5a3ef74102b13ada30de299268e6fde6d94a3755", "inline:slope-reassigned-after-roof"],
   ["a70a8ea3ac492ff408550bb4925c71565b52e3f9389978910d2610ce8f2537df", "inline:slope-called-after-roof"],
-  ["26f5a7eabaf0d02088165ca138ebe0ef0804331938a9745945dc30803b0d018e", "inline:slope-after-flat"],
-  ["0224ab7ea3155c03311f6ebe7d4086265f1b1cfc16ea8dc3545737d55612f983", "inline:malformed-after-ceiling"],
+  ["4c4e57b2e7bf48e3ee76eb36add3053fd0591041c7d106467472b23ffaf15548", "inline:slope-after-flat"], // RM9.146 (was 26f5a7ea): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 26f5a7ea
+  ["2b38132b34ee37b4f80ede6b181f1bf7e476bfa85417d888a27ffcf4c7b9f69a", "inline:malformed-after-ceiling"], // RM9.146 (was 0224ab7e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 0224ab7e
   ["7e3284d6f78b2638c2216cde86d40648c0b8b04e144e89c48601b3a26196a76a", "inline:placed-gable-turned"],
   ["fa868998760fd058ce4a6c8219f0b945218b440a497563aeec0b59412a45919a", "inline:collar-edge-snap"],
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],

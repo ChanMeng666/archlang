@@ -34,6 +34,7 @@ import type {
   RWallsFromRooms,
   RSection,
   RRoute,
+  RRoofWindow,
   DerivedWallRow,
   RWall as RWallFact,
   OpeningPlacement,
@@ -111,6 +112,7 @@ import type {
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
+  RoofWindowSummary,
   SectionSummary,
   InstanceSummary,
   FreedomElement,
@@ -219,6 +221,7 @@ export type {
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
+  RoofWindowSummary,
   SectionSummary,
   VerticalReport,
   InstanceSummary,
@@ -874,6 +877,23 @@ function summarizeStorey(
     ];
   });
 
+  // The roof windows (RM9.146): each one that found its face; a refused one has no footprint.
+  const roofWindows: RoofWindowSummary[] = ir.elements.flatMap((e): RoofWindowSummary[] => {
+    if (e.kind !== "roof_window") return [];
+    const r = e as RRoofWindow;
+    if (r.footprint.length === 0) return [];
+    return [
+      {
+        id: r.id,
+        roof: r.roof,
+        at: { x: r.at.x, y: r.at.y },
+        width: r.width,
+        length: r.length,
+        ...(heights ? { sill: r2(r.sill), head: r2(r.head) } : {}),
+      },
+    ];
+  });
+
   // The section marks (RM6.1), as written: a resolved plan holds only marks that resolved clean,
   // since a refused one (`E_SECTION_AXIS`, `E_SECTION_LOOK`) stops the summary.
   const sections: SectionSummary[] = ir.elements.flatMap((e): SectionSummary[] => {
@@ -1071,6 +1091,8 @@ function summarizeStorey(
     ...(fences.length > 0 ? { fences } : {}),
     // Append-only: present only on a storey that writes a `route` (RM9.79), shown or not.
     ...(routes.length > 0 ? { routes } : {}),
+    // Append-only: present only on a storey that draws a `roof_window` (RM9.146).
+    ...(roofWindows.length > 0 ? { roof_windows: roofWindows } : {}),
     // Append-only: present only on a storey that `walls from rooms` derived walls for.
     ...(derivedRows.length > 0 ? { derived_walls: derivedRows } : {}),
     // Append-only: present only on a plan that marks a section. Whole-plan: `summarizeResolved`
