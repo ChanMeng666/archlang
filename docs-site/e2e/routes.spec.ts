@@ -164,6 +164,12 @@ test.describe("machine-readable root artifacts", { tag: "@prod" }, () => {
     expect(String(schema.$id)).toContain("archlang.uk");
   });
 
+  test("/mcp-http.openapi.json parses as the OpenAPI 3.1 contract", async ({ request }) => {
+    const contract = JSON.parse(await (await request.get("/mcp-http.openapi.json")).text());
+    expect(contract.openapi).toBe("3.1.0");
+    expect(Object.keys(contract.paths)).toContain("/check");
+  });
+
   test("/archlang.gbnf is a grammar, not a page", async ({ request }) => {
     const body = await (await request.get("/archlang.gbnf")).text();
     // `.gbnf` is an extension VitePress does not know, so it is the one route most likely to

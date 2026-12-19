@@ -10,9 +10,11 @@
  * - **Requests built from it.** Each status the contract states for each route and method, 405, 413,
  *   429 and an unknown lint profile among them, is what the Worker answers, driven the way the
  *   platform drives it (`fetch(Request, env, ctx)` on `src/app.ts`), to a request built from what
- *   the contract says (its caps, its parameter patterns and enums, its rate bindings, its `allow`);
+ *   the contract says (its caps, its parameter patterns and enums, its rate bindings, its `allow`,
+ *   the `Accept` its `/mcp` transport requires, the Worker variable whose absence sends a 404);
  *   a status the contract states with no request here fails. Only the 500 has none: it is the
- *   Worker's own fault, never a reply to an input.
+ *   Worker's own fault, never a reply to an input. Where the runtime cannot inflate (no
+ *   `deflate-raw`), exactly the statuses whose only requests inflate are left unexercised.
  * - **A client that reads only the contract** completes a check and tells a rate refusal from it.
  */
 import { webcrypto } from "node:crypto";
@@ -21,13 +23,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
-import { makeWorker } from "../src/app.js";
+import { FRESH, IMMUTABLE, makeWorker } from "../src/app.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
   buildContract,
   CONTRACT_PATH,
   CONTRACT_ROUTE,
   type ContractInputs,
+  firstClause,
+  IDS_PATH,
   publicText,
   readInputs,
   renderContract,
@@ -93,8 +97,17 @@ describe("the committed contract", () => {
 });
 
 describe("the contract is public: it names no card or ruling id", () => {
-  // Written here, not imported from the generator, so a narrowed pattern there cannot pass this.
-  const ID = /\b(?:RM|AF|CR|SR|PS|TR|BW|DS|EMB|HX|ST|FS)[-\d.]+/;
+  // Read from the id registry here, not imported from the generator, so a narrowed pattern there
+  // cannot pass this: every registered prefix, followed by any separator and a digit.
+  const prefixes = [...new Set([...read(IDS_PATH).matchAll(/^\| `([A-Z][A-Za-z]*)` \|/gm)].map((m) => m[1]!))].sort(
+    (a, b) => b.length - a.length,
+  );
+  const ID = new RegExp(`\\b(?:${prefixes.join("|")})(?:[-.]?[A-Z]?)\\d`);
+
+  it("the registry's prefixes are read (a renamed table would leave none)", () => {
+    expect(prefixes).toEqual(expect.arrayContaining(["RM", "AF", "CR", "HX", "EMB"]));
+    for (const id of ["CR10", "RM1.6b", "RM-D304", "HX.3", "PS-F1", "EMB.2"]) expect(id).toMatch(ID);
+  });
 
   it("the committed file holds none, nor the internal shorthand for the file reader", () => {
     expect(ID.exec(read(CONTRACT_PATH))?.[0]).toBeUndefined();
@@ -115,7 +128,8 @@ describe("the contract is public: it names no card or ruling id", () => {
     const base = readInputs();
     const app = base.app.replace(
       " *   GET  /                      the `read_me` text",
-      " *   GET  /                      the `read_me` text, see CR10",
+      // In the summary's first clause: the rest of a line is not copied into the contract.
+      " *   GET  /                      the `read_me` text (see CR10)",
     );
     expect(app).not.toBe(base.app);
     expect(() => renderContract(buildContract({ ...base, app }))).toThrow(/would name CR10/);
@@ -193,6 +207,92 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
       derived(edit('return jsonResponse({ ok: false, error: "use POST" }, 405,', "return somewhereElse(405,")),
     ).toThrow(/somewhereElse, which this file does not define/);
   }, 30_000);
+
+  it("a return of a record function it cannot read as a record, or an unguarded record reply, stops it", () => {
+    expect(() =>
+      derived(
+        edit(
+          'return { status: 400, body: { ok: false, error: "strict must be true or false" } };',
+          'return refuse("strict must be true or false");',
+        ),
+      ),
+    ).toThrow(/cannot read as a record/);
+    // The key that tells a record from the request the caller goes on with must guard the reply.
+    expect(() => derived(edit('if ("status" in ask) {', "if (ask) {"))).toThrow(/not guarded by "status" in ask/);
+  }, 30_000);
+
+  it("a body it cannot read stops it; the one value stated as any JSON is one the code types unknown", () => {
+    expect(() =>
+      derived(
+        edit(
+          'jsonResponse({ ok: false, error: "use POST" }, 405,',
+          "jsonResponse({ ok: false, error: reason() }, 405,",
+        ),
+      ),
+    ).toThrow(/reply body from reason this generator cannot read/);
+    // The request's JSON-RPC id, typed `unknown` by the code, is any JSON; typed otherwise, unreadable.
+    const refusal = JSON.parse(now).paths["/mcp"].post.responses["200"];
+    const shape = Object.values(refusal.content as Doc)[0].schema.oneOf.find((x: Doc) => x.type === "object");
+    expect(shape.properties.id).toEqual({});
+    expect(() => derived(edit("(m as { id?: unknown })?.id", "(m as { id?: number })?.id"))).toThrow(
+      /reply body this generator cannot read/,
+    );
+  }, 30_000);
+
+  it("an inline branch that can fall through states the reply it falls to, and when", () => {
+    const at = (text: string) => JSON.parse(text).paths["/.well-known/openai-apps-challenge"];
+    for (const m of ["get", "head"])
+      expect(at(now)[m].responses["404"]["x-archlang-when-unset"]).toEqual(["OPENAI_APPS_CHALLENGE"]);
+    // Answered unconditionally, the branch no longer falls through: no 404 on it.
+    const always = at(derived(edit("      if (token)\n        return new Response", "      return new Response")));
+    expect(always.get.responses["404"]).toBeUndefined();
+    // A condition it cannot state stops it.
+    expect(() => derived(edit("      if (token)\n", "      if (token && token.length > 8)\n"))).toThrow(
+      /fall-through condition this generator cannot state/,
+    );
+  }, 30_000);
+
+  it("the cache lifetimes are the code's own, each on its path", () => {
+    const c = JSON.parse(now);
+    for (const m of ["get", "head"])
+      for (const s of ["200", "304"]) {
+        expect(c.paths["/svg/{payload}"][m].responses[s].headers["cache-control"].schema.const).toBe(FRESH);
+        expect(c.paths["/v/{pinned}/svg/{payload}"][m].responses[s].headers["cache-control"].schema.const).toBe(
+          IMMUTABLE,
+        );
+        // The pinned copy's location is named on the unpinned path only.
+        expect(c.paths["/svg/{payload}"][m].responses[s].headers["content-location"]).toBeDefined();
+        expect(c.paths["/v/{pinned}/svg/{payload}"][m].responses[s].headers["content-location"]).toBeUndefined();
+      }
+  });
+
+  it("the MCP transport's header checks are read from the SDK module the Worker imports", () => {
+    const [spec, text] = Object.entries(base.sdk).find(([, t]) => t.includes("handlePostRequest"))!;
+    const swap = (from: string, to: string) => {
+      expect(text.includes(from), from).toBe(true);
+      return derived({ sdk: { ...base.sdk, [spec]: text.split(from).join(to) } });
+    };
+    expect(JSON.parse(now).paths["/mcp"].post["x-archlang-accept"]).toEqual(["application/json", "text/event-stream"]);
+    expect(
+      JSON.parse(swap("createJsonErrorResponse(406,", "createJsonErrorResponse(407,")).paths["/mcp"].post.responses[
+        "407"
+      ],
+    ).toBeDefined();
+    expect(() =>
+      swap(
+        "createJsonErrorResponse(415, -32000, 'Unsupported Media Type: Content-Type must be application/json')",
+        "createJsonErrorResponse(415, -32000, unsupported)",
+      ),
+    ).toThrow(/content-type check whose reply this generator cannot read/);
+  }, 30_000);
+
+  it("a summary is the first clause of its route table line", () => {
+    expect(firstClause("a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes")).toBe(
+      "a `#z=` payload compiled to `image/svg+xml`",
+    );
+    expect(firstClause("the token as text; 404 while unset")).toBe("the token as text");
+    expect(firstClause("a `a: b` form: more")).toBe("a `a: b` form");
+  });
 });
 
 /** One request, built from the contract, and the status the contract says it gets. */
@@ -205,7 +305,10 @@ interface Case {
 }
 
 const JSON_TYPE = "application/json";
-const MCP_ACCEPT = "application/json, text/event-stream";
+
+/** The Accept header an operation's transport requires, as the contract lists it. */
+const acceptOf = (op: Doc): Record<string, string> =>
+  op["x-archlang-accept"] ? { accept: (op["x-archlang-accept"] as string[]).join(", ") } : {};
 
 /** Each operation's responses, as `METHOD path status` keys, and each path's other-method reply. */
 function statedKeys(c: Doc): string[] {
@@ -244,6 +347,12 @@ function cases(c: Doc): Case[] {
       if (!op) continue;
       const M = m.toUpperCase();
       const k = (s: number) => `${M} ${path} ${s}`;
+      // The Worker variables a status is sent without: set for every other request.
+      const vars = Object.fromEntries(
+        Object.values(op.responses as Doc)
+          .flatMap((r: Doc) => (r["x-archlang-when-unset"] ?? []) as string[])
+          .map((v) => [v, "token"]),
+      ) as Env;
       if (M === "OPTIONS") {
         out.push({ key: k(204), req: new Request(url(ok), { method: M }) });
         continue;
@@ -262,8 +371,8 @@ function cases(c: Doc): Case[] {
         out.push({ key: k(400), req: send({ source: TINY, profile: `${profiles.join("-")}-x` }) });
         out.push({ key: k(413), req: send({ source: "#".repeat(fields.source["x-archlang-max-bytes"] + 1) }) });
       } else if (jsonRpc) {
-        const send = (b: string) =>
-          new Request(url(path), { method: M, headers: { "content-type": JSON_TYPE, accept: MCP_ACCEPT }, body: b });
+        const send = (b: string, headers: Record<string, string> = { "content-type": JSON_TYPE, ...acceptOf(op) }) =>
+          new Request(url(path), { method: M, headers, body: b });
         const msg = (id?: number) => ({
           jsonrpc: "2.0",
           ...(id === undefined ? {} : { id }),
@@ -274,14 +383,68 @@ function cases(c: Doc): Case[] {
         out.push({ key: k(400), req: send("{") });
         const most = jsonRpc.find((s) => s.type === "array")?.maxItems as number;
         out.push({ key: k(400), req: send(JSON.stringify(Array.from({ length: most + 1 }, (_, i) => msg(i + 1)))) });
+        // The transport's own refusals of a request header, each header failed one way.
+        for (const [s, r] of Object.entries(op.responses as Doc)) {
+          const header = r["x-archlang-request-header"] as string | undefined;
+          if (!header) continue;
+          const headers: Record<string, string> = { "content-type": JSON_TYPE, ...acceptOf(op) };
+          if (header === "accept") headers.accept = (op["x-archlang-accept"] as string[]).slice(0, -1).join(", ");
+          else if (header === "content-type") headers["content-type"] = "text/plain";
+          else throw new Error(`no request here fails the ${header} header`);
+          out.push({ key: k(Number(s)), req: send(JSON.stringify(msg(1)), headers) });
+        }
+        // An over-cap tool argument: a JSON-RPC result marked isError around the stated refusal,
+        // and in a batch, the other call refused with the stated JSON-RPC error.
+        const cap = limits.SOURCE_CAP_BYTES.value as number;
+        const call = (id: number) => ({
+          jsonrpc: "2.0",
+          id,
+          method: "tools/call",
+          params: { name: "lint", arguments: { source: "#".repeat(cap + 1) } },
+        });
+        const stated = op.responses["200"] as Doc;
+        const shapes = (stated.content[Object.keys(stated.content)[0]!].schema.oneOf as Doc[]).filter(
+          (x) => x.type === "object",
+        );
+        const errorCode = shapes.find((x) => x.properties.error)!.properties.error.properties.code.const as number;
+        const readRefusal = (reply: Doc) => {
+          expect(reply.result.isError).toBe(true);
+          const payload = JSON.parse(reply.result.content[0].text) as Doc;
+          expect(payload.ok).toBe(false);
+          expect(stated["x-archlang-codes"]).toContain(payload.diagnostics[0].code);
+        };
+        out.push({
+          key: k(200),
+          req: send(JSON.stringify(call(1))),
+          check: async (res) => readRefusal((await res.json()) as Doc),
+        });
+        out.push({
+          key: k(200),
+          req: send(JSON.stringify([call(1), msg(2)])),
+          check: async (res) => {
+            const [first, second] = (await res.json()) as Doc[];
+            readRefusal(first!);
+            expect(second!.error.code).toBe(errorCode);
+          },
+        });
       } else {
         good = () => new Request(url(ok), { method: M });
-        const p = params.find((x) => x.schema.pattern);
+        const p = params.find((x) => x.schema.anyOf);
         if (p) {
+          const [bare, suffixed] = p.schema.anyOf as Doc[];
           out.push({ key: k(400), req: new Request(url(fill({ payload: "a~b", pinned: RV })), { method: M }) });
           out.push({
             key: k(413),
-            req: new Request(url(fill({ payload: "A".repeat(p.schema.maxLength + 1), pinned: RV })), { method: M }),
+            req: new Request(url(fill({ payload: "A".repeat(bare!.maxLength + 1), pinned: RV })), { method: M }),
+          });
+          // The suffixed form the schema allows is one the Worker answers.
+          const withSuffix = `${payload}.svg`;
+          expect(withSuffix).toMatch(new RegExp(suffixed!.pattern));
+          expect(payload).toMatch(new RegExp(bare!.pattern));
+          out.push({
+            key: k(200),
+            req: new Request(url(fill({ payload: withSuffix, pinned: RV })), { method: M }),
+            inflate: true,
           });
           out.push({
             key: k(422),
@@ -295,13 +458,16 @@ function cases(c: Doc): Case[] {
           out.push({ key: k(404), req: new Request(url(fill({ payload, pinned: "%E0%A4%A" })), { method: M }) });
         }
       }
-      // 200: the request that succeeds (a configured token where the route serves one).
+      // 200: the request that succeeds (the contract's Worker variables set).
       out.push({
         key: k(200),
         req: good(),
-        env: { OPENAI_APPS_CHALLENGE: "token" },
+        env: vars,
         inflate: !fields && !jsonRpc && params.length > 0,
       });
+      // A status sent while a Worker variable is unset: the same request without it.
+      for (const [s, r] of Object.entries(op.responses as Doc))
+        if (r["x-archlang-when-unset"]) out.push({ key: k(Number(s)), req: good(), env: {} });
       // 413: a body one byte past the cap, where the route reads a body.
       if (op.requestBody && (op["x-archlang-limits"] as string[]).includes("BODY_CAP_BYTES")) {
         const cap = limits.BODY_CAP_BYTES.value as number;
@@ -309,7 +475,7 @@ function cases(c: Doc): Case[] {
           key: k(413),
           req: new Request(url(path), {
             method: M,
-            headers: { "content-type": "text/plain", accept: MCP_ACCEPT },
+            headers: { "content-type": "text/plain", ...acceptOf(op) },
             body: "x".repeat(cap + 1),
           }),
         });
@@ -344,25 +510,31 @@ function cases(c: Doc): Case[] {
 describe("requests built from the contract get the statuses it states, on the Worker", () => {
   it("every stated status, 405, 413, 429 and an unknown profile among them, and no status without a request", async () => {
     const exercised = new Set<string>();
+    // The keys whose request was skipped because it inflates and this runtime cannot.
+    const skipped = new Set<string>();
     for (const c of cases(contract)) {
-      if (c.inflate && !HAS_DEFLATE_RAW) continue;
+      if (c.inflate && !HAS_DEFLATE_RAW) {
+        skipped.add(c.key);
+        continue;
+      }
       const status = Number(c.key.split(" ").at(-1));
       const res = await worker.fetch(c.req, c.env ?? {}, ctx);
       expect(res.status, c.key).toBe(status);
       await c.check?.(res);
       exercised.add(c.key);
     }
-    const unexercised = statedKeys(contract).filter(
-      (k) => !exercised.has(k) && !k.endsWith(" 500") && (HAS_DEFLATE_RAW || !/ (200|422) /.test(k)),
-    );
+    const unexercised = statedKeys(contract).filter((k) => !exercised.has(k) && !k.endsWith(" 500") && !skipped.has(k));
     expect(unexercised).toEqual([]);
     for (const k of [
       "OTHER /check 405",
       "POST /check 413",
       "POST /check 429",
       "POST /check 400",
+      "POST /mcp 406",
       "POST /mcp 413",
+      "POST /mcp 415",
       "POST /mcp 429",
+      "GET /.well-known/openai-apps-challenge 404",
     ])
       expect(exercised).toContain(k);
   }, 60_000);

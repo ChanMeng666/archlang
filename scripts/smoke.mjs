@@ -339,6 +339,13 @@ function docsChecks() {
       }),
     ),
     route("/intent.schema.json", json()),
+    // The hosted server's HTTP contract (gen:mcp-http-contract): an OpenAPI 3.1 document, not a fallback page.
+    route(
+      "/mcp-http.openapi.json",
+      json((s) => {
+        if (s.openapi !== "3.1.0") throw new Error(`openapi is ${JSON.stringify(s.openapi)}`);
+      }),
+    ),
     // Served as application/octet-stream, so assert on the grammar's own root rule.
     route("/archlang.gbnf", contains("root ::=")),
     // The raw-markdown copies must serve VERBATIM, not get swallowed by the page router —

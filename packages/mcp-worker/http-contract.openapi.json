@@ -3,7 +3,7 @@
   "info": {
     "title": "ArchLang hosted HTTP routes",
     "version": "1",
-    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
+    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. These rate limits are approximate: the platform counts them per location, not globally, and the Worker lets a request through when its limiter faults. Separately, the Worker's CPU limit (limits.cpu_ms in wrangler.jsonc) can end a request with the platform's own 5xx, which this contract does not describe. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
   },
   "servers": [
     {
@@ -57,7 +57,7 @@
   },
   "paths": {
     "/mcp": {
-      "summary": "stateless Streamable-HTTP MCP: no sign-in, no sessions, JSON replies",
+      "summary": "stateless Streamable-HTTP MCP",
       "x-archlang-other-methods": {
         "status": 405,
         "allow": "POST, OPTIONS",
@@ -125,15 +125,227 @@
           "SOURCE_CAP_BYTES"
         ],
         "x-archlang-rate-limit": "RATE_MCP",
-        "x-archlang-passthrough": "Any other reply is the MCP Streamable HTTP transport's own (a request it refuses gets the transport's status), sent on unchanged.",
+        "x-archlang-passthrough": "Every reply not stated here, the answer to the messages among them, is the MCP Streamable HTTP transport's own, sent on unchanged; the statuses marked x-archlang-passthrough are the transport's refusals of a request header.",
+        "x-archlang-accept": [
+          "application/json",
+          "text/event-stream"
+        ],
+        "description": "The Accept header must name application/json and text/event-stream; without them the MCP transport answers 406.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "E_INPUT_TOO_LARGE: The source is larger than this host accepts. Or: batch refused: another call in it is over the input cap",
             "content": {
               "application/json; charset=utf-8": {
-                "schema": {}
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "jsonrpc": {
+                                "type": "string"
+                              },
+                              "id": {},
+                              "result": {
+                                "type": "object",
+                                "properties": {
+                                  "content": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string"
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "contentMediaType": "application/json",
+                                          "contentSchema": {
+                                            "type": "object",
+                                            "properties": {
+                                              "ok": {
+                                                "const": false
+                                              },
+                                              "diagnostics": {
+                                                "type": "array",
+                                                "items": {
+                                                  "$ref": "#/components/schemas/Diagnostic",
+                                                  "properties": {
+                                                    "code": {
+                                                      "const": "E_INPUT_TOO_LARGE"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "ok",
+                                              "diagnostics"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "text"
+                                      ]
+                                    }
+                                  },
+                                  "isError": {
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "content",
+                                  "isError"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "jsonrpc",
+                              "id",
+                              "result"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "jsonrpc": {
+                                "type": "string"
+                              },
+                              "id": {},
+                              "error": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "const": -32600
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "jsonrpc",
+                              "id",
+                              "error"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
+                        },
+                        "id": {},
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "content": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "contentMediaType": "application/json",
+                                    "contentSchema": {
+                                      "type": "object",
+                                      "properties": {
+                                        "ok": {
+                                          "const": false
+                                        },
+                                        "diagnostics": {
+                                          "type": "array",
+                                          "items": {
+                                            "$ref": "#/components/schemas/Diagnostic",
+                                            "properties": {
+                                              "code": {
+                                                "const": "E_INPUT_TOO_LARGE"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "ok",
+                                        "diagnostics"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "text"
+                                ]
+                              }
+                            },
+                            "isError": {
+                              "const": true
+                            }
+                          },
+                          "required": [
+                            "content",
+                            "isError"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "result"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
+                        },
+                        "id": {},
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": -32600
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "error"
+                      ]
+                    }
+                  ]
+                }
               }
-            }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
           },
           "202": {
             "description": "Accepted"
@@ -211,6 +423,11 @@
               }
             }
           },
+          "406": {
+            "description": "Not Acceptable: Client must accept both application/json and text/event-stream (JSON-RPC error -32000): the MCP transport's own reply to the accept header, sent on",
+            "x-archlang-passthrough": true,
+            "x-archlang-request-header": "accept"
+          },
           "413": {
             "description": "E_INPUT_TOO_LARGE: request body is more than 262144 bytes; this host accepts at most 262144",
             "content": {
@@ -275,6 +492,11 @@
             "x-archlang-codes": [
               "E_INPUT_TOO_LARGE"
             ]
+          },
+          "415": {
+            "description": "Unsupported Media Type: Content-Type must be application/json (JSON-RPC error -32000): the MCP transport's own reply to the content-type header, sent on",
+            "x-archlang-passthrough": true,
+            "x-archlang-request-header": "content-type"
           },
           "429": {
             "description": "E_RATE_LIMITED: too many /mcp requests from this address: this host answers at most 600 every 60 s",
@@ -384,7 +606,7 @@
       }
     },
     "/check": {
-      "summary": "a plan linted: the `arch lint --json` document",
+      "summary": "a plan linted",
       "x-archlang-other-methods": {
         "status": 405,
         "allow": "POST, OPTIONS",
@@ -627,7 +849,7 @@
       }
     },
     "/v/{pinned}/svg/{payload}": {
-      "summary": "the same drawing pinned to one compiler: the only immutable path",
+      "summary": "the same drawing pinned to one compiler",
       "x-archlang-other-methods": {
         "status": 405,
         "allow": "GET, HEAD",
@@ -664,8 +886,16 @@
           "required": true,
           "schema": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "maxLength": 88406
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.svg$",
+                "maxLength": 88410
+              }
+            ]
           },
           "description": "May end in `.svg`, which is dropped before the checks."
         }
@@ -705,15 +935,11 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
                 }
               },
               "etag": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "content-location": {
                 "schema": {
                   "type": "string"
                 }
@@ -760,15 +986,11 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
                 }
               },
               "etag": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "content-location": {
                 "schema": {
                   "type": "string"
                 }
@@ -977,15 +1199,11 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
                 }
               },
               "etag": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "content-location": {
                 "schema": {
                   "type": "string"
                 }
@@ -1025,15 +1243,11 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
                 }
               },
               "etag": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "content-location": {
                 "schema": {
                   "type": "string"
                 }
@@ -1076,7 +1290,7 @@
       }
     },
     "/svg/{payload}": {
-      "summary": "a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes",
+      "summary": "a `#z=` payload compiled to `image/svg+xml`",
       "x-archlang-other-methods": {
         "status": 405,
         "allow": "GET, HEAD",
@@ -1105,8 +1319,16 @@
           "required": true,
           "schema": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "maxLength": 88406
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.svg$",
+                "maxLength": 88410
+              }
+            ]
           },
           "description": "May end in `.svg`, which is dropped before the checks."
         }
@@ -1146,7 +1368,8 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
                 }
               },
               "etag": {
@@ -1185,7 +1408,8 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
                 }
               },
               "etag": {
@@ -1380,7 +1604,8 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
                 }
               },
               "etag": {
@@ -1412,7 +1637,8 @@
               },
               "cache-control": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
                 }
               },
               "etag": {
@@ -1546,7 +1772,7 @@
       }
     },
     "/.well-known/openai-apps-challenge": {
-      "summary": "OpenAI's domain-verification token as text; 404 while unset",
+      "summary": "OpenAI's domain-verification token as text",
       "x-archlang-other-methods": {
         "status": 404,
         "contentType": "text/plain; charset=utf-8",
@@ -1574,6 +1800,19 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found: sent while the Worker variable OPENAI_APPS_CHALLENGE is unset or empty",
+            "content": {
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-archlang-when-unset": [
+              "OPENAI_APPS_CHALLENGE"
+            ]
           },
           "500": {
             "description": "internal error",
@@ -1612,6 +1851,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found: sent while the Worker variable OPENAI_APPS_CHALLENGE is unset or empty",
+            "x-archlang-when-unset": [
+              "OPENAI_APPS_CHALLENGE"
+            ]
           },
           "500": {
             "description": "internal error"
