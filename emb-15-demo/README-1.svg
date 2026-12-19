@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"  viewBox="-1315.2 -1154 8469.2 7064.4" font-family="Helvetica, Arial, sans-serif">
+<defs><pattern id="poche" patternUnits="userSpaceOnUse" width="80.6" height="80.6" patternTransform="rotate(45)"><rect width="80.6" height="80.6" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="80.6" stroke="#b9b1a4" stroke-width="6.94"/></pattern></defs>
+<rect x="-1315.2" y="-1154" width="8469.2" height="7064.4" fill="#ffffff"/>
+<g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
+<polygon points="0,0 4000,0 4000,4000 0,4000" fill="#fbfaf7"/>
+<polygon points="4000,0 6000,0 6000,4000 4000,4000" fill="#fbfaf7"/>
+</g>
+<g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
+<path d="M -100,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 100,100 L 100,3900 L 3250,3900 L 3250,4100 L -100,4100 Z M 3950,2400 L 4050,2400 L 4050,3900 L 3950,3900 Z M 4750,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L 4750,4100 Z" fill="url(#poche)" fill-rule="nonzero"/>
+<path d="M -100,-100 L 5550,-100 L 5550,100 L 4050,100 L 4050,1600 L 3950,1600 L 3950,100 L 100,100 L 100,3900 L 3250,3900 L 3250,4100 L -100,4100 Z M 3950,2400 L 4050,2400 L 4050,3900 L 3950,3900 Z M 4750,3900 L 5900,3900 L 5900,100 L 6100,100 L 6100,4100 L 4750,4100 Z" fill="none" stroke="#1b1b1b" stroke-width="17.36" stroke-linejoin="miter" stroke-miterlimit="4"/>
+</g>
+<g id="A-DOOR" inkscape:groupmode="layer" inkscape:label="A-DOOR">
+<polygon points="5550,100 6450,100 6450,-100 5550,-100" fill="none"/>
+<polygon points="5550,0 5550,900 5590,899.11 5590,0" fill="#ffffff" stroke="#555555" stroke-width="12.9"/>
+<path d="M 5550,900 A 900 900 0 0 0 6450,0" fill="none" stroke="#555555" stroke-width="7.16"/>
+<polygon points="3950,1600 3950,2400 4050,2400 4050,1600" fill="none"/>
+<polygon points="4000,1600 3200,1600 3201,1640 4000,1640" fill="#ffffff" stroke="#555555" stroke-width="12.9"/>
+<path d="M 3200,1600 A 800 800 0 0 0 4000,2400" fill="none" stroke="#555555" stroke-width="7.16"/>
+</g>
+<g id="A-GLAZ" inkscape:groupmode="layer" inkscape:label="A-GLAZ">
+<polygon points="4750,3882.64 3250,3882.64 3250,4117.36 4750,4117.36" fill="#ffffff"/>
+<line x1="4750" y1="3900" x2="3250" y2="3900" stroke="#1b1b1b" stroke-width="9.92"/>
+<line x1="4750" y1="4100" x2="3250" y2="4100" stroke="#1b1b1b" stroke-width="9.92"/>
+<line x1="4750" y1="3975" x2="3250" y2="3975" stroke="#3a6ea5" stroke-width="9.92"/>
+<line x1="4750" y1="4025" x2="3250" y2="4025" stroke="#3a6ea5" stroke-width="9.92"/>
+<polygon points="4790,4100 4790,4140 3210,4140 3210,4100" fill="none" stroke="#1b1b1b" stroke-width="9.92"/>
+</g>
+<g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
+<text x="2000" y="1962.8" font-size="186" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
+<text x="2000" y="2167.4" font-size="136.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.6 m²</text>
+<text x="5000" y="1962.8" font-size="186" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
+<text x="5000" y="2167.4" font-size="136.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.0 m²</text>
+</g>
+<g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
+<line x1="-100" y1="4100" x2="-100" y2="4794.4" stroke="#0E5484" stroke-width="6.94"/>
+<line x1="6100" y1="4100" x2="6100" y2="4794.4" stroke="#0E5484" stroke-width="6.94"/>
+<line x1="-100" y1="4794.4" x2="6100" y2="4794.4" stroke="#0E5484" stroke-width="9.92"/>
+<line x1="-47.39" y1="4847.01" x2="-152.61" y2="4741.79" stroke="#0E5484" stroke-width="9.92"/>
+<line x1="6152.61" y1="4847.01" x2="6047.39" y2="4741.79" stroke="#0E5484" stroke-width="9.92"/>
+<text x="3000" y="4881.2" font-size="124" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3000 4881.2)">6200</text>
+<line x1="-100" y1="-100" x2="-794.4" y2="-100" stroke="#0E5484" stroke-width="6.94"/>
+<line x1="-100" y1="4100" x2="-794.4" y2="4100" stroke="#0E5484" stroke-width="6.94"/>
+<line x1="-794.4" y1="-100" x2="-794.4" y2="4100" stroke="#0E5484" stroke-width="9.92"/>
+<line x1="-847.01" y1="-47.39" x2="-741.79" y2="-152.61" stroke="#0E5484" stroke-width="9.92"/>
+<line x1="-847.01" y1="4152.61" x2="-741.79" y2="4047.39" stroke="#0E5484" stroke-width="9.92"/>
+<text x="-881.2" y="2000" font-size="124" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(90 -881.2 2000)">4200</text>
+</g>
+<g><polygon points="5821,-958.7 5681.5,-512.3 5821,-609.95 5960.5,-512.3" fill="#333333" transform="rotate(0 5821 -679.7)"/><text x="5821" y="-1087.66" font-size="161.2" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><rect x="-100" y="5315.2" width="500" height="86.8" fill="#333333"/><rect x="400" y="5315.2" width="500" height="86.8" fill="none" stroke="#333333" stroke-width="9.92"/><text x="-100" y="5526" font-size="124" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="900" y="5526" font-size="124" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
+<text x="-1005.2" y="5755.4" font-size="136.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+</svg>
