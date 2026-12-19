@@ -382,9 +382,10 @@ export interface LeftOut {
  * have two moving faces cross is so never drawn (`sloped.ts` does not look for that crossing). The order of
  * `solids` changes nothing.
  *
- * Every step is charged before it is taken (`charge`; `false`: stop, and the answer is `undefined`): each footed
+ * Its steps are charged before they are taken (`charge`; `false`: stop, and the answer is `undefined`): each footed
  * solid's conditions and where it moves, each pair that moves at once, and, for a pair whose boxes overlap, the
- * test square to each side of both rings (`(Ra + Rb)²`).
+ * test square to each side of both rings (`(Ra + Rb)²`). The one pass over the rings that sizes those reads, once a
+ * solid in about its own size, comes before that charge (`sloped.ts`'s head).
  */
 export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boolean = () => true): LeftOut | undefined {
   let reads = 0;

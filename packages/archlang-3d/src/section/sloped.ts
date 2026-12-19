@@ -24,9 +24,11 @@
  * looks through the view for them; for a band that moves, its setup, its phases read and their corners placed,
  * its still faces read once a sweep and its still part worked out over each sweep,
  * every pair the split heights are looked for in, every piece's corners placed, then every piece the split makes,
- * each with the breakpoints and faces it adds. The counting charges each of its own steps before it takes it, and
- * stops past the limit. What is read once a solid in about its own size (ranking it, its faces, its bands) is
- * not counted, as `viewLooks` does not count its own.
+ * each with the breakpoints and faces it adds. The counting charges each of those steps before it takes it, and
+ * stops past the limit. What is read once a solid in about its own size is not counted, as `viewLooks` does not
+ * count its own: ranking it, its faces, its bands, the conditions of its foot and its reading heights (`footFault`
+ * and `readings`, run by `setupWork` before its charge), the sorts of `walk` and of the movers, and the reading of
+ * each ring in `leftOutOf` before it charges those reads.
  */
 import type { Foot, Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
@@ -1070,7 +1072,9 @@ function prepareBand(
 
 /**
  * How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than
- * it, and the counting stops there: every step of its own is charged before it is taken. `meter` tallies that work.
+ * it, and the counting stops there: every step of its own is charged before it is taken, but for the work once a
+ * solid in about its own size the module's head names (a foot's conditions and readings, the sorts, ranking).
+ * `meter` tallies that work.
  *
  * First the footed solids' phases (`setupWork`), then the bands of prisms as `viewLooks` counts them, each band that
  * moves its still faces and cuts (`sizes`), and the walk through the bands (`walkWork`); then, band by band where

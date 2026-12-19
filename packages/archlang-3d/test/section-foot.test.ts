@@ -951,7 +951,7 @@ describe("a fan between its readings (§ 9.3)", () => {
         else worst.mid = Math.max(worst.mid, off);
         if (side >= 500) worst.far = Math.max(worst.far, off);
       }
-    expect(worst.near).toBeLessThan(32);
+    expect(worst.near).toBeLessThan(31);
     expect(worst.mid).toBeLessThan(9);
     expect(worst.far).toBeLessThan(5.5);
   });

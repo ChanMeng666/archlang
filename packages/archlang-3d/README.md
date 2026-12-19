@@ -103,8 +103,9 @@ elevation's file takes the compass name when the plan has one, even when you ask
 section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
-and a landing as thick; handrails and balusters are not drawn, and the sheet says so. Two stairs that overlap
-in plan where they slope are not drawn, and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
+and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
+part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
+and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
