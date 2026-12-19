@@ -877,7 +877,7 @@ export function insertFigures(markdown, figures, where) {
  * side by side, each with its caption and no taller than `fit` (or `TALLEST`) pixels; then the key to
  * its colours (each swatch drawn as the picture draws its part), a finding quoted, a list, a caption
  * for the whole.
- * @param {{ id: string, first?: boolean, fit?: number, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
+ * @param {{ id: string, first?: boolean, fit?: number, strip?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
@@ -893,7 +893,8 @@ export function figureHtml(fig) {
       );
     })
     .join("");
-  const parts = [`<div class="${FIGURE_CLASS}__pics">${pics}</div>`];
+  const strip = fig.strip ? ` ${FIGURE_CLASS}__pics--strip` : "";
+  const parts = [`<div class="${FIGURE_CLASS}__pics${strip}">${pics}</div>`];
   if (fig.legend) {
     const swatch = (k) => {
       const c = html(k.color);
@@ -1099,6 +1100,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     };
     if (f.first) fig.first = true;
     if (f.fit) fig.fit = f.fit;
+    if (show.strip?.length > 2) fig.strip = true;
     if (f.caption) fig.caption = f.caption;
     const pictures = [];
     /** Write `svg` as this figure's next picture. */

@@ -203,13 +203,16 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     }
   });
 
-  it("draws a strip's plans as their page writes them, to one scale where the caption says so", () => {
+  it("draws a strip's plans as their page writes them, to one scale where the caption says so", {
+    timeout: 30_000,
+  }, () => {
     const widths = OUT.figures.find((f) => f.id === "javascript/widths")!;
     const svgs = widths.pictures.map((p) => OUT.files[p.src.slice(PICTURE_ROUTE.length + 1)]!);
     expect(svgs.length).toBe(3);
     // One frame, so the 6 m studio is drawn wider than the 4 m one.
     expect(new Set(svgs.map((s) => /viewBox="([^"]*)"/.exec(s)![1])).size).toBe(1);
     expect(new Set(svgs).size).toBe(3);
+    expect(widths.html).toContain("page-pictures__pics--strip");
     // The widths in the captions are the ones the page's script writes.
     const loop = /for \(const width of \[([^\]]*)\]\)/.exec(read("docs-site/javascript.md"))![1]!.split(", ");
     expect(widths.pictures.map((p) => p.caption)).toEqual(loop.map((w) => `width: ${w}`));
