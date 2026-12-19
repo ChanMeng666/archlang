@@ -153,4 +153,7 @@ export const OWN_ROOF = edited(only("b"), [
 export const CAPPED = edited(only("a"), [
   '  level 3 "Attic" height 2400 slab 220 {',
   '  level 3 "Attic" height 2100 slab 220 {',
-]).replace(/\n}\n$/, '\n  level 4 "Loft" height 2000 slab 220 {\n    room id=loft at (2000,2000) size 3000x3000 label "Loft" uses storage\n  }\n}\n');
+]).replace(
+  /\n}\n$/,
+  '\n  level 4 "Loft" height 2000 slab 220 {\n    room id=loft at (2000,2000) size 3000x3000 label "Loft" uses storage\n  }\n}\n',
+);
