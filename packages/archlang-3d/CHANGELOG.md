@@ -50,10 +50,11 @@
   up as well as one. The storey's floor slab is not cut to the roof, ledgered
   `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
   `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
-  storey height left to its default, or a core without `carriedRoofs`) and for a storey that writes a roof
-  with no planes, or has one between it and the roof's storey: the core reads such a storey as standing up
-  through the roof below, so it keeps its walls and its own roof. In a section or an elevation such a
-  storey is under a roof (no `section-no-roof-written`), and its walls stop at one height by the rule its
+  storey height left to its default, or a core without `carriedRoofs`) and for the storey directly above
+  when it writes a roof with no planes: the core reads such a storey as standing up through the roof below,
+  so it keeps its walls and its own roof, and so does a storey with one between it and the roof's storey
+  (that one gets no row). In a section or an elevation a storey a roof is carried onto
+  is under a roof (no `section-no-roof-written`), and its walls stop at one height by the rule its
   own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
   through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
   roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried

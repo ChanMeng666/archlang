@@ -373,12 +373,12 @@ describe("byte identity: a plan with no carried roof reads exactly what it read 
         expect(roofsOver(lv, r.scene.levels), name).toBe(lv.roofs);
       }
     }
-    // Every plan the adapter builds; a sweep that compares nothing fails here.
-    expect(compared).toBe(COMPARED);
+    // A plan the adapter refuses carries nothing; a sweep that compares fewer plans than it once did fails here.
+    expect(compared).toBeGreaterThanOrEqual(AT_LEAST);
   }, 60_000);
 });
-/** How many of those plans the adapter builds (the rest it refuses, and they carry nothing). */
-const COMPARED = 52;
+/** How many plans the sweep compared when it was written: all it held (38 examples, 11 stress plans, 3 roof fixtures). */
+const AT_LEAST = 52;
 
 describe("the attic plan's section and elevation say what they leave out of the attic", () => {
   // The rows a sheet gives about the attic (a field naming L3), as [rule, id, field]: the mesh's, then the view's.
