@@ -30,6 +30,8 @@ export interface Sheet {
   layers: string[];
   lines: SvgLine[];
   boxes: Array<{ x: number; y: number; w: number; h: number }>;
+  /** A filled shape of more than a box's corners (a leaning cut, `Cell.top`), as its corners. */
+  shapes: Array<Array<[number, number]>>;
   texts: SvgText[];
 }
 
@@ -39,7 +41,7 @@ const read = (s: string): string => s.replace(/&(?:lt|gt|quot|#39|amp);/g, (e) =
 /** Every element is one the writer is known to make, its tags closed in order: anything else throws. */
 export function readSheet(svg: string): Sheet {
   const open: string[] = [];
-  const out: Sheet = { w: 0, h: 0, denom: 0, title: "", layers: [], lines: [], boxes: [], texts: [] };
+  const out: Sheet = { w: 0, h: 0, denom: 0, title: "", layers: [], lines: [], boxes: [], shapes: [], texts: [] };
   let layer = "";
   const token = /<(\/?)([a-z]+)((?:\s[a-zA-Z-]+="[^"<]*")*)\s*(\/?)>|([^<]+)/gy;
   let text: Omit<SvgText, "text"> | undefined;
@@ -86,6 +88,13 @@ export function readSheet(svg: string): Sheet {
         if (box) {
           const [x, y, x1, y1] = box.slice(1, 5).map(Number) as [number, number, number, number];
           out.boxes.push({ x, y, w: x1 - x, h: y1 - y });
+          continue;
+        }
+        const shape = /^M(\S+) (\S+)L((?:\S+ \S+ ){2,}\S+ \S+)Z$/.exec(s);
+        if (shape) {
+          const xs = `${shape[1]} ${shape[2]} ${shape[3]}`.split(" ").map(Number);
+          if (!xs.every(Number.isFinite)) throw new Error(`path ${s}`);
+          out.shapes.push(xs.flatMap((x, i) => (i % 2 === 0 ? [[x, xs[i + 1] as number] as [number, number]] : [])));
           continue;
         }
         const line = /^M(\S+) ([^\sHVL]+)(?:H(\S+)|V(\S+)|L(\S+) (\S+))$/.exec(s);
