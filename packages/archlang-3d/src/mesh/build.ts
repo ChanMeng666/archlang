@@ -126,7 +126,7 @@ import {
   voidRailPieces,
 } from "./outdoor.js";
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
-import { type Follow, ROOF_BOARD_MM, ROOF_BUILDUP_MM, roofField, roofParts } from "./roof.js";
+import { areaUnder, type Follow, ROOF_BOARD_MM, ROOF_BUILDUP_MM, roofField, roofParts } from "./roof.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
@@ -376,7 +376,7 @@ export interface MeshOptions {
   doors?: DoorPose;
   /**
    * The caller's view starts with the roof shown (`archlang3d view --roof`, card RM9.77): ledgered, as
-   * an explicit choice. The roof's nodes are the same, `hidden` included: which the viewer shows is its
+   * an explicit choice, when the plan builds a roof. The roof's nodes are the same, `hidden` included: which the viewer shows is its
    * own (`ReplayOptions.roof`).
    */
   roofShown?: boolean;
@@ -454,15 +454,20 @@ function guardOf(id: string, shells: Shell[]): Guard {
  * need no default roof. A canopy that laps the wall it leans on is neither.
  */
 const ROOF_COVERS = 0.5;
+/** The ledger rule of {@link MeshOptions.roofShown}. */
+export const ROOF_VIEW_SHOWN_RULE = "roof-view-shown";
 
-/** Whether the declared `roofs` lie over at least {@link ROOF_COVERS} of the storey's wall footprint. */
-function covers(roofs: Level["roofs"], footprint: Level["footprint"]): boolean {
+/**
+ * Whether the top storey gets a flat roof of its own: it declares none, or it declares planes and all
+ * its roofs together lie over less than {@link ROOF_COVERS} of its wall footprint (a canopy). A storey
+ * whose roofs are all flat keeps just those.
+ */
+function wantsFlatRoof({ roofs, footprint }: Level): boolean {
+  if (roofs.length === 0) return true;
+  if (!roofs.some((r) => r.planes)) return false;
+  const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
-  const under = roofs.reduce(
-    (s, r) => s + footprint.reduce((t, f) => t + overlapArea({ outer: r.ring }, { outer: f }), 0),
-    0,
-  );
-  return roofs.length > 0 && under >= whole * ROOF_COVERS;
+  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
 }
 
 /** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
@@ -1427,8 +1432,8 @@ function levelNodes(
       });
   });
   // No roof written over the top storey: a flat one on its wall footprint (plan §4.5 RF1), hidden like any
-  // roof. A canopy is no roof over the building (card RM9.77): the declared ones must cover half of it.
-  if (isTop && lv.footprint.length > 0 && !covers(lv.roofs, lv.footprint)) {
+  // roof. A canopy is no roof over the building (card RM9.77): declared planes must cover half of it.
+  if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv)) {
     ledger.push({
       kind: "roof",
       id: `L${lv.level}`,
@@ -1791,9 +1796,7 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
-  const flat =
-    scene.levels.some((l) => l.roofs.some((r) => !r.planes)) ||
-    (last !== undefined && !covers(last.roofs, last.footprint));
+  const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || (last !== undefined && wantsFlatRoof(last));
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
     // The default slab, while a storey lays it: a storey that writes its `slab` lays the author's
@@ -1831,7 +1834,15 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
           },
         ]),
     ...(opts.roofShown
-      ? [{ kind: "roof", field: "view", value: "shown", provenance: "user-param" as const, rule: "roof-view-shown" }]
+      ? [
+          {
+            kind: "roof",
+            field: "view",
+            value: "shown",
+            provenance: "user-param" as const,
+            rule: ROOF_VIEW_SHOWN_RULE,
+          },
+        ]
       : []),
     ...(pitched
       ? [
@@ -1879,5 +1890,9 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
   nodes.sort(
     (a, b) => a.level - b.level || byText(a.kind, b.kind) || byText(a.id, b.id) || byText(a.part ?? "", b.part ?? ""),
   );
-  return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions: ledger, nodes };
+  // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
+  const assumptions = nodes.some((n) => n.kind === "roof")
+    ? ledger
+    : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
+  return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, nodes };
 }

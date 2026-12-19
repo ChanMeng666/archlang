@@ -12,17 +12,21 @@
   planes stays the flat slab. A wall at its storey's height follows the underside, a gable wall to its
   peak, its lintels and posts (`column`) with it (`top-follows-roof`, `head-at-roof`). A wall that
   writes a `height` keeps it: it stands through the roof (`wall-through-roof`) or short of it
-  (`wall-below-roof`), with no warning. The default flat roof is still added when the declared roofs
-  cover less than half of the top storey's walls, so a canopy does not take the house's roof away. A
+  (`wall-below-roof`), with no warning. Under several roofs a wall follows each over its own part. The
+  default flat roof is still added when the top storey declares planes and its roofs together cover less
+  than half of the walls, so a canopy does not take the house's roof away. A
   `ceiling` (an interior lining) is not shown, ledgered `roof-lining-not-shown`.
 - The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
   and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
-  shown, ledgered `roof-view-shown`. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
+  shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the
+  report's `roof` is `none` and nothing is ledgered. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
   from code; `ViewControl` gains `roofs`, `roof` and `showRoof`, and `ViewState` an optional `roof`.
   With the roof hidden every frame is the frame it was.
 - Scene3D is version 1 (was 0; card RM9.77). `Roof.form` takes `gable`, `mono` and `edges` beside
   `flat`, with `planes` (`ring`, `z` in µm, `edges`) and the provenance of each field in `fields`; a
-  reader of version 0 could take every roof as flat. `Wall.heightAuthored` is `true` on a wall whose
+  reader of version 0 could take every roof as flat. A Scene3D written by an earlier version of this
+  package (`version: 0`) no longer validates, against the schema or with `validateScene3D`: build it
+  again from its plan. `Wall.heightAuthored` is `true` on a wall whose
   `height` the plan writes. A plan that declares no planes keeps its Mesh3D and GLB byte for byte.
 - The README shows the plan and its 3D preview side by side before the install section (card
   RM9.242), both files the docs site serves. The npm page shows them once this change is in a

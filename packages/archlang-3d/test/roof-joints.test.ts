@@ -1,0 +1,285 @@
+/**
+ * Where declared roofs meet, end and stop short (card RM9.77): two roofs over one wall, a wall that runs
+ * on past its roof, a roof lower than the storey, a storey above, and a verge that runs on from a wall
+ * edge. Each expected height is worked out from the plan's own pitch and eaves; the plain shapes are in
+ * `roof.test.ts`. Every mesh here also goes through glTF-Validator.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { RRoof } from "@chanmeng666/archlang";
+import { describe, expect, it } from "vitest";
+import { roofOfView } from "../src/cli/run.js";
+import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type MeshOptions } from "../src/index.js";
+import { checkGlb, checkShells, signedVolume, writeGlb } from "../src/node.js";
+import { roofOf } from "../src/scene3d/roof.js";
+import type { Assumption } from "../src/scene3d/types.js";
+import { REPO, WORLD } from "./corpus.js";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
+const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
+
+function meshOf(src: string, opts: MeshOptions = {}): Mesh3D {
+  const r = adaptPlan(src, { world: WORLD });
+  if (!r.ok) throw new Error(`${r.refusal.code}: ${r.refusal.message}`);
+  return buildMesh(r.scene, opts);
+}
+const nodeOf = (m: Mesh3D, key: string): MeshNode => {
+  const n = m.nodes.find((x) => x.key === key);
+  if (!n) throw new Error(`no node ${key}`);
+  return n;
+};
+/** The highest point of a node over each of its plan points: [x, y, z], mm. */
+function topsOf(n: MeshNode): Array<[number, number, number]> {
+  const top = new Map<string, number>();
+  for (const s of n.shells)
+    for (let i = 0; i < s.positions.length; i += 3) {
+      const k = `${s.positions[i]},${s.positions[i + 2]}`;
+      top.set(k, Math.max(top.get(k) ?? Number.NEGATIVE_INFINITY, s.positions[i + 1] as number));
+    }
+  return [...top].map(([k, z]) => {
+    const [x, y] = k.split(",").map(Number) as [number, number];
+    return [x / 1000, y / 1000, z / 1000];
+  });
+}
+/** Every top of `n` is one of the heights `at` allows over its place. */
+function expectTops(n: MeshNode, at: (x: number, y: number) => number[]): void {
+  const off = topsOf(n).filter(([x, y, z]) => !at(x, y).some((h) => Math.abs(h - z) < 0.02));
+  expect(off, n.key).toEqual([]);
+}
+const highest = (n: MeshNode): number => Math.max(...topsOf(n).map((p) => p[2]));
+const rules = (m: Mesh3D, rule: string): Assumption[] => m.assumptions.filter((a) => a.rule === rule);
+const roofKeys = (m: Mesh3D): string[] => m.nodes.filter((n) => n.kind === "roof").map((n) => n.key);
+
+/** An 8 × 6 m house, 200 mm walls on the centreline, storeys 2600 mm high. */
+const house = (more: string): string => `plan "House" {
+  units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front on shell at 2000 width 900
+  ${more}
+}`;
+const MID = "wall id=mid partition thickness 100 { (0,3000) (8000,3000) }";
+/** Two mono roofs, one over each half, that meet at their high sides over x = 4000. */
+const MEETING = house(`roof polygon (-500,-500) (4000,-500) (4000,6500) (-500,6500) rise right pitch 30 eaves 2600
+  roof polygon (4000,-500) (8500,-500) (8500,6500) (4000,6500) rise left pitch 30 eaves 2600`);
+/** An L-shaped house: a gable along x over its long arm, and one along y that ends against it at y = 4500. */
+const ELL = `plan "Ell" {
+  units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4000) (4000,4000) (4000,8000) (0,8000) close }
+  room id=hall polygon (0,0) (9000,0) (9000,4000) (4000,4000) (4000,8000) (0,8000) label "Hall" uses living
+  door id=front on shell at 2000 width 900
+  roof polygon (-500,-500) (9500,-500) (9500,4500) (-500,4500) ridge x pitch 30 eaves 2500
+  roof polygon (-500,4500) (4500,4500) (4500,8500) (-500,8500) ridge y pitch 30 eaves 2500
+}`;
+/** Two storeys; the roof is written on the lower one. */
+const storeys = (upper: string): string => `plan "Storeys" {
+  units mm
+  level 0 "Ground" height 2600 {
+    wall id=g exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=a at (0,0) size 8000x6000 label "A" uses living
+    door id=d on g at 2000 width 900
+    roof overhang 500 wall g ridge x pitch 40
+  }
+  level 1 "Upper" height 2600 {
+    wall id=u exterior thickness 200 { ${upper} close }
+    room id=b polygon ${upper} label "B" uses bedroom
+    door id=e on u at 1000 width 900
+  }
+}`;
+/** A lean-to whose top edge is part wall, part verge, beside a hut. */
+const leanTo = (ring: string, edges: string): string => `plan "Lean-to" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,-4000) (6000,-4000) (6000,-100) (0,-100) close }
+  room id=hut at (0,-4000) size 6000x3900 label "Hut" uses living
+  door id=front on shell at 2000 width 900
+  roof polygon ${ring} edges ${edges} pitch 10 eaves 2400
+}`;
+const WALL_IN_THE_MIDDLE = leanTo(
+  "(0,0) (1000,0) (5000,0) (6000,0) (6000,2000) (0,2000)",
+  "verge wall verge verge eave verge",
+);
+
+describe("glTF-Validator accepts every roof shape", () => {
+  for (const [name, src] of [
+    ...["gable-cottage", "veranda", "mono-canopy"].map(
+      (f) => [f, readFileSync(join(FIXTURES, `${f}.arch`), "utf8")] as const,
+    ),
+    ["two roofs that meet", MEETING],
+    ["an L-shaped house", ELL],
+    ["a verge on from a wall", WALL_IN_THE_MIDDLE],
+  ] as const)
+    it(name, async () => {
+      const mesh = meshOf(src);
+      const checks = [checkShells(mesh), ...(await checkGlb(await writeGlb(mesh), mesh))];
+      expect(checks.filter((c) => !c.ok)).toEqual([]);
+      expect(checks.map((c) => c.id)).toEqual(["V-GEO-02", "V-GLTF-01", "V-GLTF-02"]);
+    });
+});
+
+describe("a wall under two roofs", () => {
+  it("follows each over its own part, to the peak where they meet", () => {
+    const shell = nodeOf(meshOf(MEETING), "L1/wall:shell");
+    expectTops(shell, (x) => [2450 + Math.min(x + 500, 8500 - x) * tan(30)]);
+    expect(highest(shell)).toBeCloseTo(2450 + 4500 * tan(30), 2);
+  });
+
+  it("an L-shaped house: each arm follows its own gable, with a step where one ends against the other", () => {
+    expectTops(nodeOf(meshOf(ELL), "L1/wall:shell"), (x, y) => [
+      ...(y <= 4500 ? [2350 + Math.min(y + 500, 4500 - y) * tan(30)] : []),
+      ...(y >= 4500 ? [2350 + Math.min(x + 500, 4500 - x) * tan(30)] : []),
+    ]);
+  });
+
+  it("counts a place under two roofs once: two over the same 45 % are no cover, of a wall or of the house", () => {
+    const half = "roof polygon (-500,-500) (3500,-500) (3500,6500) (-500,6500) rise right pitch 10 eaves 2400";
+    const mesh = meshOf(house(`${MID}\n${half}\n${half}`));
+    expect(rules(mesh, "top-follows-roof")).toEqual([]);
+    expect(highest(nodeOf(mesh, "L1/wall:mid"))).toBe(2600);
+    expect(rules(mesh, "roof-default-footprint")).toHaveLength(1);
+  });
+});
+
+describe("a storey whose roofs declare no planes", () => {
+  it("builds just those, however little they cover", () => {
+    const mesh = meshOf(house("roof polygon (1000,6100) (3000,6100) (3000,7600) (1000,7600)"));
+    expect(roofKeys(mesh)).toEqual(["L1/roof:roof_1"]);
+    expect(rules(mesh, "roof-default-footprint")).toEqual([]);
+    expect(rules(mesh, "roof-flat-150")).toHaveLength(1);
+  });
+});
+
+describe("boards where a verge runs on from a wall edge", () => {
+  for (const [name, src, area] of [
+    ["a wall between two verges", WALL_IN_THE_MIDDLE, 6000 * 2000],
+    [
+      "written the other way round",
+      leanTo("(0,0) (0,2000) (6000,2000) (6000,0) (5000,0) (1000,0)", "verge eave verge verge wall verge"),
+      6000 * 2000,
+    ],
+    [
+      "a verge at one end",
+      leanTo("(0,0) (4000,0) (6000,0) (6000,2000) (0,2000)", "wall verge verge eave verge"),
+      6000 * 2000,
+    ],
+    ["mirrored", leanTo("(0,0) (2000,0) (6000,0) (6000,2000) (0,2000)", "verge wall verge eave verge"), 6000 * 2000],
+  ] as const)
+    it(`${name}: the slab and its boards fill the outline`, () => {
+      const mesh = meshOf(src);
+      const roof = mesh.nodes.filter((n) => n.key.startsWith("L1/roof:roof_1:"));
+      const volume = roof.flatMap((n) => n.shells).reduce((v, s) => v + signedVolume(s), 0) / 1e9;
+      expect(volume / 150).toBeCloseTo(area, 0);
+      expect(rules(mesh, "roof-plane-too-small-to-board")).toEqual([]);
+    });
+});
+
+describe("where a roof and what stands under it disagree", () => {
+  it("eaves below the storey: the walls come down to it, and the heads under them too", () => {
+    const mesh = meshOf(
+      house(`window id=south on shell at 18000 width 1200 sill 900 head 2200
+  roof overhang 500 wall shell ridge x pitch 30 eaves 2200`),
+    );
+    const shell = nodeOf(mesh, "L1/wall:shell");
+    // The eaves height is the roof's top at the outer face; the wall stops 150 mm under it.
+    expectTops(shell, (_, y) => [2050 + Math.min(y + 100, 6100 - y) * tan(30)]);
+    expect(Math.min(...topsOf(shell).map((p) => p[2]))).toBe(2050);
+    expect(rules(mesh, "head-at-roof").map((a) => [a.kind, a.id, a.value])).toEqual([
+      ["door", "front", 2050],
+      ["window", "south", 2050],
+    ]);
+  });
+
+  it("a wall that runs on past the roof's edge goes back to its own height there", () => {
+    const mesh = meshOf(
+      house(`${MID}
+  roof polygon (-500,-500) (6000,-500) (6000,6500) (-500,6500) rise right pitch 10 eaves 2600`),
+    );
+    expectTops(nodeOf(mesh, "L1/wall:mid"), (x) => [x <= 6000 ? 2450 + (x + 500) * tan(10) : 2600]);
+    expect(topsOf(nodeOf(mesh, "L1/wall:mid")).some((p) => p[0] > 6000 && p[2] === 2600)).toBe(true);
+  });
+
+  it("under a whole storey the walls stop at its slab, and the ledger says that storey is not cut", () => {
+    const mesh = meshOf(storeys("(0,0) (8000,0) (8000,6000) (0,6000)"));
+    expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2400);
+    expect(rules(mesh, "stops-under-slab-above").map((a) => a.id)).toContain("g");
+    expect(rules(mesh, "roof-over-storey-above-not-read")).toMatchObject([{ id: "roof_1", field: "over(L1)" }]);
+  });
+
+  it("under a part of a storey the roof lowers a wall and never raises it", () => {
+    const mesh = meshOf(storeys("(0,0) (4000,0) (4000,6000) (0,6000)"));
+    expectTops(nodeOf(mesh, "L0/wall:g"), (_, y) => [Math.min(2600, 2450 + Math.min(y + 100, 6100 - y) * tan(40))]);
+    expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2600);
+  });
+
+  it("a lining under the roof is not shown, and the ledger says so", () => {
+    const src = readFileSync(join(REPO, "test/fixtures/roof-planes/gable-room.arch"), "utf8");
+    const mesh = meshOf(src);
+    expect(rules(mesh, "roof-lining-not-shown")).toMatchObject([{ kind: "roof", field: "ceiling" }]);
+    expect(roofKeys(mesh).filter((k) => k.includes(":plane-"))).toHaveLength(2);
+  });
+
+  it("a plane that rounds to a line is left out, ledgered, and the rest is built", () => {
+    const r = adaptPlan(readFileSync(join(FIXTURES, "mono-canopy.arch"), "utf8"), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const plane = (y: number) => ({
+      kind: "roof",
+      ring: [
+        { x: 0, y: 0 },
+        { x: 1000, y: 0 },
+        { x: 1000, y },
+        { x: 0, y },
+      ],
+      z: [2500, 2500, 2400, 2400],
+      source: "eaves",
+      datum: { z: 2400 },
+    });
+    const of = (...ys: number[]) => {
+      const ledger: Assumption[] = [];
+      const roof = { id: "r", ring: plane(1000).ring, surfaces: ys.map(plane) } as unknown as RRoof;
+      return { built: roofOf(roof, r.scene.levels[0]?.roofs[0]?.source as never, ledger), ledger };
+    };
+    const some = of(1000, 0.0001);
+    expect(some.built.planes).toHaveLength(1);
+    expect(some.ledger).toMatchObject([{ rule: "roof-plane-degenerate", value: 1 }]);
+    const none = of(0.0001);
+    expect(none.built.form).toBe("flat");
+    expect(none.ledger.map((a) => a.rule)).toEqual(["roof-plane-degenerate", "roof-default-flat"]);
+  });
+});
+
+describe("--roof on a view with no roof", () => {
+  const mesh = meshOf(`plan "Two" {
+  units mm
+  level 0 "Ground" height 2600 {
+    wall id=g exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=a at (0,0) size 8000x6000 label "A" uses living
+  }
+  level 1 "Upper" height 2600 {
+    wall id=u exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=b at (0,0) size 8000x6000 label "B" uses bedroom
+  }
+}`);
+
+  it("a lower storey on its own says it has none; the whole house and its top storey show theirs", () => {
+    expect(roofOfView(mesh, 1, true)).toBe("none");
+    expect(roofOfView(mesh, 1, false)).toBe("none");
+    expect(roofOfView(mesh, 2, true)).toBe("shown");
+    expect(roofOfView(mesh, "all", true)).toBe("shown");
+    expect(roofOfView(mesh, "all", false)).toBe("hidden");
+  });
+
+  it("a scene that builds no roof ledgers none as shown", () => {
+    const r = adaptPlan(house(""), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const shown = buildMesh(r.scene, { roofShown: true });
+    expect(roofKeys(shown)).toEqual(["L1/roof:roof"]);
+    expect(rules(shown, "roof-view-shown")).toHaveLength(1);
+    // Every plan with a wall gets a roof, so the footprint is taken away here.
+    const bare = { ...r.scene, levels: r.scene.levels.map((l) => ({ ...l, footprint: [] })) };
+    const none = buildMesh(bare, { roofShown: true });
+    expect(roofKeys(none)).toEqual([]);
+    expect(rules(none, "roof-view-shown")).toEqual([]);
+  });
+});
