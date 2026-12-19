@@ -86,7 +86,7 @@ export const PAGE_PICTURES = [
   {
     page: "docs/furniture.md",
     key: "placement",
-    at: "- **`rotate`** turns the footprint",
+    at: "- **`rotate`** turns the symbol",
     alt: [
       "A small flat, faded, with a bed in purple placed at a point in the bedroom, its head on the left wall.",
       "The same flat with a kitchen counter in purple, standing against the top wall.",
