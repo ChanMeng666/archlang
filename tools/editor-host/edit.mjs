@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyLetOverride, compile, impact } from "@chanmeng666/archlang";
+import { applyLetOverride, compile, describe, impact } from "@chanmeng666/archlang";
 import { runRevision } from "./host.mjs";
 
 /**
@@ -37,8 +37,15 @@ import { runRevision } from "./host.mjs";
  * - `keep-touched`: a `keep` still holds but names the target, or its margin moved: the author
  *   tied the door to something, and the host cannot tell whether the new width honours that.
  * - `target-unchanged`: the target is not among what changed through this parameter.
- * - `not-a-door-width`: the target changed, but it is not a door, or not by its width (`impact()`'s
- *   `kind` and `change`): this host writes a door's width only.
+ * - `not-a-door-width`: the target changed, but it is not a door, or not by its width alone: its
+ *   `kind` and `change` in `impact()`, and every other field of its `describe()` row (its relation,
+ *   the spaces it joins, its swing), must stay. `fields` names those that moved.
+ * - `door-moved`: the door's opening did not widen evenly about where it stood: its two jambs, read
+ *   off the drawn opening (`compile(…, { annotate: true })`'s scene, the node tagged with the door's
+ *   id as its primary shape), moved apart by different amounts, so the door moved as well as
+ *   widened (a position that reads the width, `at (600 + front_w / 2) from start`).
+ * - `keep-added-or-removed`: the edit makes a `keep` appear or vanish (one inside an `if` that
+ *   reads the parameter).
  * - `also-changes`: something other than the target changes; the ids are listed.
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
@@ -61,6 +68,8 @@ export const REASONS = Object.freeze([
   "keep-touched",
   "target-unchanged",
   "not-a-door-width",
+  "door-moved",
+  "keep-added-or-removed",
   "also-changes",
   "protected-changed",
   "protected-unchecked",
@@ -94,6 +103,34 @@ function codeCounts(record) {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
+}
+
+/** Half the 0.001 mm lattice: two jamb moves closer than this are the same move. */
+const JAMB_TOLERANCE_MM = 0.0005;
+
+/** The door `id`'s `describe()` row, and the corners of its drawn opening, or null for either. */
+function doorFacts(source, id) {
+  const row = describe(source).doors?.find((d) => d.id === id) ?? null;
+  const node = compile(source, { annotate: true }).scene?.nodes.find(
+    (n) => n.elementId === id && n.elementPrimary && n.prim?.t === "polygon",
+  );
+  return { row, corners: node ? node.prim.pts : null };
+}
+
+/** Did the opening widen evenly, both jambs out (or in) by the same amount, on each axis? */
+function widenedInPlace(before, after) {
+  const span = (pts, k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))];
+  return ["x", "y"].every((k) => {
+    const [b0, b1] = span(before, k);
+    const [a0, a1] = span(after, k);
+    return Math.abs(b0 - a0 - (a1 - b1)) <= JAMB_TOLERANCE_MM;
+  });
+}
+
+/** The fields of two `describe()` rows of one door that differ, `width` aside. */
+function otherFields(before, after) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => k !== "width");
+  return keys.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
 }
 
 /**
@@ -212,6 +249,8 @@ export function previewEdit(source, request) {
       (k) => k.changed.includes(req.target) || k.residual_mm.before !== k.residual_mm.after,
     );
     if (touched.length > 0) block("keep-touched", { keeps: structuredClone(touched) });
+    const appear = [...report.keeps.added, ...report.keeps.removed];
+    if (appear.length > 0) block("keep-added-or-removed", { keeps: structuredClone(appear) });
   }
   if (!report.ok) {
     if (original.verdict.canDisplay && candidate.verdict.canDisplay) block("scope-unproven", { ok: false });
@@ -221,6 +260,14 @@ export function previewEdit(source, request) {
     if (!reads) block("target-unchanged");
     else if (mine.kind !== "door" || mine.change !== "resized")
       block("not-a-door-width", { kind: mine.kind, change: mine.change });
+    else {
+      const was = doorFacts(source, req.target);
+      const now = doorFacts(override.source, req.target);
+      const fields = was.row && now.row ? otherFields(was.row, now.row) : ["row"];
+      if (fields.length > 0) block("not-a-door-width", { kind: mine.kind, change: mine.change, fields });
+      if (!was.corners || !now.corners || !widenedInPlace(was.corners, now.corners))
+        block("door-moved", { ids: [req.target] });
+    }
     const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
@@ -257,8 +304,19 @@ export function viewPreview(preview, side) {
  * Writes once, or not at all.
  */
 export function confirmEdit(store, preview) {
-  const now = store.read();
   const refuse = (reason, extra = {}) => ({ ok: false, written: false, reason, ...extra });
+  // Anything but a preview this host made (null, or a forged object missing its parts) is no preview.
+  if (
+    preview === null ||
+    typeof preview !== "object" ||
+    typeof preview.original !== "string" ||
+    typeof preview.confirmable !== "boolean" ||
+    !Array.isArray(preview.blocked) ||
+    preview.request === null ||
+    typeof preview.request !== "object"
+  )
+    return refuse("nothing-to-confirm");
+  const now = store.read();
   if (now !== preview.original) return refuse("stale");
   if (!preview.confirmable) return refuse(preview.blocked[0]?.reason ?? "request", { blocked: preview.blocked });
   const again = previewEdit(now, preview.request);
@@ -273,6 +331,8 @@ export function confirmEdit(store, preview) {
  * otherwise `stale`, nothing is written, and `commit.original` is still there to copy out.
  */
 export function revertEdit(store, commit) {
+  if (typeof commit?.original !== "string" || typeof commit?.candidate !== "string")
+    return { ok: false, written: false, reason: "nothing-to-revert" };
   if (store.read() !== commit.candidate) return { ok: false, written: false, reason: "stale" };
   store.write(commit.original);
   return { ok: true, written: true };
@@ -300,7 +360,8 @@ export function openEditor(store) {
       if (!pending) return { ok: false, written: false, reason: "nothing-to-confirm" };
       const done = confirmEdit(store, pending);
       pending = null;
-      if (done.written) last = done;
+      // A private copy: the host may change the object it is handed; revert reads only this.
+      if (done.written) last = Object.freeze({ original: done.original, candidate: done.candidate });
       return done;
     },
     revert() {

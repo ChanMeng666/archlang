@@ -87,15 +87,19 @@ node edit.mjs --set front_w=1000 --target d_front --protect d_inner example/door
 ```
 
 The command previews each file and never writes; `example/doors/session.txt` is what it prints for
-the five files there. Writing is `openEditor(store)`'s, over a store the host owns
+the six files there. Writing is `openEditor(store)`'s, over a store the host owns
 (`{ read(), write(text) }`): `preview(request)`, `view("original" | "candidate")`, `cancel()`,
 `confirm()` and `revert()`. Only `confirm()` and `revert()` write, once each.
 
 **What it can write.** One door's width, set by one top-level `let` whose value is one numeric
-literal, which that door alone reads. Every protected element is checked by `impact()`'s lock and
-unchanged; nothing else changes or holds still; no `keep` breaks or names the door; and neither
-`impact()` nor the candidate's own compile and check report anything new. The source then differs
-from the original only in that number.
+literal, which that door alone reads. The door changes by its width only: `impact()` calls it a
+resize, its `describe()` row keeps every other field, and its drawn opening (the scene node
+`compile(…, { annotate: true })` tags with its id) widens by the same amount at both jambs, so it
+does not move. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
+from start`) a resize all the same; the jambs tell it apart. Every protected element is checked by
+`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` breaks, names the
+door, appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
+anything new. The source then differs from the original only in that number.
 
 **How it finds the number.** `applyLetOverride()` returns the new text and the old and new value,
 but no offset. The host compares the original and the candidate: their common start and common end
@@ -126,7 +130,10 @@ never from a message's words). Each leaves the document untouched:
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
-  changes other than by its width: `not-a-door-width`.
+  changes other than by its width: `not-a-door-width`. A door that moves as it widens:
+  `door-moved`.
+- A `keep` inside an `if` that reads the parameter, so the edit adds or removes it:
+  `keep-added-or-removed`.
 - A request with no target, a target that is also protected, or a `protect` that is not a list of
   ids: `request`.
 - An original that does not draw: `original-cannot-draw`. `two-storey.arch`: `multi-storey`.
@@ -140,17 +147,19 @@ number cannot be replaced alone. This is an example of one narrow edit, not an e
 whole language.
 
 **Getting the original back.** Every preview keeps the original verbatim (`preview.original`, and
-the `original` side of `view()`). After a confirm, `revert()` writes it back byte for byte, but only
+the `original` side of `view()`). After a confirm, `revert()` writes it back byte for byte, from
+the editor's own copy (not the object `confirm()` returned, which the host may change), but only
 while the document still holds what the confirm wrote; if it has changed since, `revert()` writes
-nothing and returns the original to copy out.
+nothing and returns the original to copy out. A missing or malformed preview or commit is refused
+(`nothing-to-confirm`, `nothing-to-revert`), never thrown.
 
 ## What this does not do
 
 - It does not edit anything but one top-level number, as above.
 - It does not check that a brief's requirements are met; that is another report.
 - Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`, and
-  `edit.mjs` takes `applyLetOverride`, `compile` and `impact` (and `host.mjs`). No editor, no
-  reformatting of the plan, no Plan JSON.
+  `edit.mjs` takes `applyLetOverride`, `compile`, `describe` and `impact` (and `host.mjs`). No
+  editor, no reformatting of the plan, no Plan JSON.
 
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
 reference, the traps above, records with a failure cleared (each caught by an independent run of
