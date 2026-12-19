@@ -115,13 +115,17 @@ branch by hand.
 - The portal can tie a refusal to the original submission, and then a new commit may not clear it;
   its remedy for a plugin that was never live is to withdraw (Settings; this closes any open appeal)
   and submit again. Submitting the same repository and path again reopens the same submission.
-- A passed scan is not the last automatic check: a refusal can still arrive after publishing was
-  requested. `Review didn't finish` (`AUTO_REFUSED`) names no fault in the plugin; "Submit latest
-  version" scans the same commit again, and if the finding returns, the remaining step is an appeal.
-- Each decision can be appealed once (Review tab; replies show on the case page linked there). A new
-  version closes an open appeal unless it is refused for the same reasons, so the hold above also
-  applies until the appeal is answered. Anthropic's contact for plugin submissions is
-  `directory@anthropic.com`.
+- A passed scan can still be followed by an automatic refusal after publishing was requested.
+  `Review didn't finish` (`AUTO_REFUSED`) names no fault in the plugin. "Submit latest version"
+  scans the same commit again; the one time this was tried, the finding came back. The options then
+  are to rescan later or to appeal.
+- Each decision can be appealed once
+  ([directory docs](https://claude.com/docs/plugins/submit)), from the plugin page's Review tab;
+  replies show on the case page linked there. A new version closes an open appeal unless it is
+  refused for the same reasons, so the hold above also applies until the appeal is closed.
+- The [directory docs](https://claude.com/docs/directory/submission-status) give
+  `directory@anthropic.com` for questions about a plugin submission. The owner approves the exact
+  text of an appeal or an email before it is sent.
 
 ### OpenAI plugin directory (Codex and ChatGPT)
 
