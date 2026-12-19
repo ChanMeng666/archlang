@@ -21,7 +21,7 @@
 |---|---|---|
 | 4807 个 shell 全是竖直棱柱 | 不再是：T0 家具、楼梯的斜梁与扶手、坡屋面、坡屋面下的墙顶 | 收集器逐个 shell 记账，没有收进来的写进"没画"，不猜 |
 | `prism` 在 `mesh/build.ts:242`，`node` 在 `:247` | 都是 `levelNodes` 里的局部函数；坡屋面下的墙走 `roofField().solid`，楼梯走 `stairDetail`，家具走 `t0Shells`，三者不经过 `prism` | 旁路放在 `prism`、`solid` 的调用处与 `node` |
-| 楼梯没有几何 | `Stair.flights`、`landings`（含扇步 `winders`）已进 Scene3D，网格已建 | 数据够 DS15 用；本次记"没画" |
+| 楼梯没有几何 | `Stair.flights`、`landings`（含扇步 `winders`）已进 Scene3D，网格已建 | DS15 已照它画出（§9）；画不了的那一部才记"没画" |
 | `Roof.form` 只有 `flat` | 有 `gable`、`mono`、`edges`，面在 `Roof.planes`；墙顶、过梁、柱顶跟随板底 | 坡屋面记"没画"；同一个坡屋面下跟随它的墙、柱与其中的门窗都停在同一个高度（§4），上面一段记"没画" |
 | 板厚恒为 200 | 写了 `level … slab` 的用作者的值（`Level.slab`） | 直接读网格，不用管 |
 | 墙和上层楼板重叠，7 个方案 | 整段在板下的墙停在板底；部分在板下的沿板边切开（`cutUnder`，RM9.206） | 重叠基本没有了；算法本来就不怕重叠，规则照留 |
