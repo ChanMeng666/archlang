@@ -1,16 +1,18 @@
 // Change one number in a plan the editor shows, and only that number: preview it, look at it,
 // cancel or confirm it, and take it back, from the public `applyLetOverride()` and `impact()`.
 //
-//   node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] plan.arch [plan2.arch …]
+//   node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] [--list] plan.arch [plan2.arch …]
 //
 // Each file is a separate document, previewed with the same request; the command prints one line
 // per file and never writes. Confirm and revert are `openEditor()`'s, over a store the host owns.
-// Imports only the package root, `@chanmeng666/archlang`, this host's `host.mjs`, and Node's own
-// modules.
+// Before a confirm, the preview lists what the edit does to the diagnostics (`changes.mjs`).
+// Imports only the package root, `@chanmeng666/archlang`, this host's `host.mjs` and
+// `changes.mjs`, and Node's own modules.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyLetOverride, compile, impact } from "@chanmeng666/archlang";
+import { applyLetOverride, compile, describe, impact } from "@chanmeng666/archlang";
+import { diagnosticList, presentDiagnostics } from "./changes.mjs";
 import { runRevision } from "./host.mjs";
 
 /**
@@ -37,14 +39,33 @@ import { runRevision } from "./host.mjs";
  * - `keep-touched`: a `keep` still holds but names the target, or its margin moved: the author
  *   tied the door to something, and the host cannot tell whether the new width honours that.
  * - `target-unchanged`: the target is not among what changed through this parameter.
- * - `not-a-door-width`: the target changed, but it is not a door, or not by its width (`impact()`'s
- *   `kind` and `change`): this host writes a door's width only.
+ * - `not-a-door-width`: the target changed, but it is not a door, or not by its width alone: its
+ *   `kind` and `change` in `impact()`, and every other field of its `describe()` row (its relation,
+ *   the spaces it joins, its swing), must stay. `fields` names those that moved.
+ * - `door-moved`: the door's opening did not widen about where it stood: its two jambs, read off the
+ *   drawn opening's shape (`compile(…, { annotate: true })`'s scene, the node tagged with the
+ *   door's id as its primary shape) and measured along the host, moved apart by different amounts,
+ *   or one moved across the wall, so the door moved as well as widened (a position that reads the
+ *   width, `at (600 + front_w / 2) from start`).
+ * - `door-shape-unread`: the jambs cannot be read off the drawn opening: a door on a curved wall,
+ *   whose opening is the cut's annular sector, not a rectangle with two straight jambs, so whether
+ *   it moved is not known.
+ * - `keep-added-or-removed`: the edit makes a `keep` appear or vanish (one inside an `if` that
+ *   reads the parameter).
  * - `also-changes`: something other than the target changes; the ids are listed.
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
  *   on what changed, its contact search was cut short, or the plan reads the parameter anywhere
  *   besides the target's width.
+ * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
+ *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
+ *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
+ *   no coverage; the rule labels differ; the drafts' coverage differs; or a diagnostic cannot be
+ *   tied to one copy: `same-span`, one diagnostic twice at one span; `shared-statement`, one statement
+ *   that makes several elements, walls included; or `renumbered`, an id that names a different
+ *   statement in each draft). `notes` names the kinds. An empty list is never a pass.
+ * - `coverage-changed`: the two drafts' checks skipped different things.
  * - `stale`: the document changed after the preview (confirm), or after the confirm (revert).
  * - `nothing-to-confirm`, `nothing-to-revert`: no pending preview, no confirmed edit.
  */
@@ -62,10 +83,15 @@ export const REASONS = Object.freeze([
   "keep-touched",
   "target-unchanged",
   "not-a-door-width",
+  "door-moved",
+  "door-shape-unread",
+  "keep-added-or-removed",
   "also-changes",
   "protected-changed",
   "protected-unchecked",
   "scope-unproven",
+  "diagnostics-not-compared",
+  "coverage-changed",
   "stale",
   "nothing-to-confirm",
   "nothing-to-revert",
@@ -95,6 +121,66 @@ function codeCounts(record) {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
+}
+
+/** Half the 0.001 mm lattice: two jamb moves closer than this are the same move. */
+const JAMB_TOLERANCE_MM = 0.0005;
+
+/**
+ * The two jambs of a door's drawn opening, read off its shape: the node
+ * `compile(…, { annotate: true })` tags with the door's id as its primary shape. On a straight
+ * host that is the cover rectangle, its corners in the order the door draws them: the first two on
+ * one face of the wall, from the start jamb to the end jamb, the last two back on the other face,
+ * so the start jamb is the edge from the fourth corner to the first and the end jamb the edge from
+ * the second to the third. Returns the host direction (start jamb to end jamb, unit), and each
+ * jamb's midpoint; null for any other shape: a door on a curved wall, whose cover is the cut's
+ * annular sector (a path), or a cover whose two faces do not run the same way.
+ */
+function jambsOf(node) {
+  if (node?.prim?.t !== "polygon" || node.prim.pts.length !== 4) return null;
+  const [a, b, c, d] = node.prim.pts;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0)) return null;
+  const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  // The other face runs the same way, as long: a rectangle, not a sector or a twisted quad.
+  if (Math.abs(c.x - d.x - (b.x - a.x)) > JAMB_TOLERANCE_MM || Math.abs(c.y - d.y - (b.y - a.y)) > JAMB_TOLERANCE_MM)
+    return null;
+  const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  return { dir, start: mid(d, a), end: mid(b, c) };
+}
+
+/** The door `id`'s `describe()` row, and the jambs of its drawn opening (`jambsOf`), or null for either. */
+function doorFacts(source, id) {
+  const row = describe(source).doors?.find((d) => d.id === id) ?? null;
+  const node = compile(source, { annotate: true }).scene?.nodes.find((n) => n.elementId === id && n.elementPrimary);
+  return { row, jambs: jambsOf(node) };
+}
+
+/**
+ * Did the opening widen about where it stood? Measured along the host direction the original's
+ * jambs give: the start jamb moves back by as much as the end jamb moves on, the host runs the same
+ * way, and neither jamb moves across the wall.
+ */
+function widenedInPlace(before, after) {
+  const { dir } = before;
+  const along = (p) => p.x * dir.x + p.y * dir.y;
+  const across = (p) => p.x * -dir.y + p.y * dir.x;
+  const sameWay =
+    Math.abs(after.dir.x - dir.x) <= JAMB_TOLERANCE_MM && Math.abs(after.dir.y - dir.y) <= JAMB_TOLERANCE_MM;
+  const startBack = along(before.start) - along(after.start);
+  const endOn = along(after.end) - along(before.end);
+  return (
+    sameWay &&
+    Math.abs(startBack - endOn) <= JAMB_TOLERANCE_MM &&
+    Math.abs(across(after.start) - across(before.start)) <= JAMB_TOLERANCE_MM &&
+    Math.abs(across(after.end) - across(before.end)) <= JAMB_TOLERANCE_MM
+  );
+}
+
+/** The fields of two `describe()` rows of one door that differ, `width` aside. */
+function otherFields(before, after) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => k !== "width");
+  return keys.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
 }
 
 /**
@@ -135,9 +221,11 @@ function placements(original, candidate, before, after) {
  *
  * The preview keeps the original verbatim, the candidate, where the change stands, the impact
  * report as returned, a drawing record of each side (`runRevision()` from `host.mjs`), and every
- * reason it cannot be confirmed. `confirmable` is true only when that list is empty.
+ * reason it cannot be confirmed. `confirmable` is true only when that list is empty. With a
+ * candidate, `diagnostics` is `diagnosticList()`'s list (`changes.mjs`) over the same impact
+ * report; `opts.checks` gives each draft's check, as that function takes it.
  */
-export function previewEdit(source, request) {
+export function previewEdit(source, request, opts = {}) {
   const req = requestOf(request);
   const blocked = [];
   const block = (reason, extra = {}) => blocked.push({ reason, ...extra });
@@ -149,6 +237,7 @@ export function previewEdit(source, request) {
     change: null,
     impact: null,
     drawings: { original, candidate: null },
+    diagnostics: null,
     blocked,
     confirmable: false,
   };
@@ -213,6 +302,8 @@ export function previewEdit(source, request) {
       (k) => k.changed.includes(req.target) || k.residual_mm.before !== k.residual_mm.after,
     );
     if (touched.length > 0) block("keep-touched", { keeps: structuredClone(touched) });
+    const appear = [...report.keeps.added, ...report.keeps.removed];
+    if (appear.length > 0) block("keep-added-or-removed", { keeps: structuredClone(appear) });
   }
   if (!report.ok) {
     if (original.verdict.canDisplay && candidate.verdict.canDisplay) block("scope-unproven", { ok: false });
@@ -222,6 +313,14 @@ export function previewEdit(source, request) {
     if (!reads) block("target-unchanged");
     else if (mine.kind !== "door" || mine.change !== "resized")
       block("not-a-door-width", { kind: mine.kind, change: mine.change });
+    else {
+      const was = doorFacts(source, req.target);
+      const now = doorFacts(override.source, req.target);
+      const fields = was.row && now.row ? otherFields(was.row, now.row) : ["row"];
+      if (fields.length > 0) block("not-a-door-width", { kind: mine.kind, change: mine.change, fields });
+      if (!was.jambs || !now.jambs) block("door-shape-unread", { ids: [req.target] });
+      else if (!widenedInPlace(was.jambs, now.jambs)) block("door-moved", { ids: [req.target] });
+    }
     const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
@@ -230,6 +329,10 @@ export function previewEdit(source, request) {
     if (report.held.length > 0 || report.contacts_truncated)
       block("scope-unproven", { ids: report.held.map((h) => h.id ?? h.name) });
   }
+  const list = diagnosticList(source, override.source, { impact: report, checks: opts.checks });
+  preview.diagnostics = list;
+  if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
+  if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");
   // `impact()` compares rooms, walls and elements. A grid axis, the site boundary, a demolished wall or
   // a condition that reads the parameter too has no row there, and a door that also moves or changes
   // height is only `resized`. So the plan's text must read the name once, in the target's width.
@@ -241,8 +344,11 @@ export function previewEdit(source, request) {
   return preview;
 }
 
-/** How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`. */
-function readsOf(ast, name, target) {
+/**
+ * How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`.
+ * Exported for the tests, which hold the count on plans another check refuses first.
+ */
+export function readsOf(ast, name, target) {
   const reads = { all: 0, width: 0 };
   const seen = new Set();
   const walk = (node, inWidth) => {
@@ -287,12 +393,23 @@ export function viewPreview(preview, side) {
  * is then rebuilt from that text, so a preview edited or forged after the fact confirms nothing.
  * Writes once, or not at all.
  */
-export function confirmEdit(store, preview) {
-  const now = store.read();
+export function confirmEdit(store, preview, opts = {}) {
   const refuse = (reason, extra = {}) => ({ ok: false, written: false, reason, ...extra });
+  // Anything but a preview this host made (null, or a forged object missing its parts) is no preview.
+  if (
+    preview === null ||
+    typeof preview !== "object" ||
+    typeof preview.original !== "string" ||
+    typeof preview.confirmable !== "boolean" ||
+    !Array.isArray(preview.blocked) ||
+    preview.request === null ||
+    typeof preview.request !== "object"
+  )
+    return refuse("nothing-to-confirm");
+  const now = store.read();
   if (now !== preview.original) return refuse("stale");
   if (!preview.confirmable) return refuse(preview.blocked[0]?.reason ?? "request", { blocked: preview.blocked });
-  const again = previewEdit(now, preview.request);
+  const again = previewEdit(now, preview.request, opts);
   if (!again.confirmable) return refuse(again.blocked[0].reason, { blocked: again.blocked });
   if (again.candidate !== preview.candidate) return refuse("stale");
   store.write(again.candidate);
@@ -304,6 +421,8 @@ export function confirmEdit(store, preview) {
  * otherwise `stale`, nothing is written, and `commit.original` is still there to copy out.
  */
 export function revertEdit(store, commit) {
+  if (typeof commit?.original !== "string" || typeof commit?.candidate !== "string")
+    return { ok: false, written: false, reason: "nothing-to-revert" };
   if (store.read() !== commit.candidate) return { ok: false, written: false, reason: "stale" };
   store.write(commit.original);
   return { ok: true, written: true };
@@ -313,12 +432,12 @@ export function revertEdit(store, commit) {
  * The editor's session over one document: preview, look at either side, cancel or confirm, and
  * revert the last confirm. Only `confirm()` and `revert()` write, each at most once per call.
  */
-export function openEditor(store) {
+export function openEditor(store, opts = {}) {
   let pending = null;
   let last = null;
   return {
     preview(request) {
-      pending = previewEdit(store.read(), request);
+      pending = previewEdit(store.read(), request, opts);
       return pending;
     },
     view(side) {
@@ -329,9 +448,10 @@ export function openEditor(store) {
     },
     confirm() {
       if (!pending) return { ok: false, written: false, reason: "nothing-to-confirm" };
-      const done = confirmEdit(store, pending);
+      const done = confirmEdit(store, pending, opts);
       pending = null;
-      if (done.written) last = done;
+      // A private copy: the host may change the object it is handed; revert reads only this.
+      if (done.written) last = Object.freeze({ original: done.original, candidate: done.candidate });
       return done;
     },
     revert() {
@@ -372,6 +492,7 @@ export function presentPreview(preview) {
             b.codes ??
             b.diagnostics?.map((d) => d.code) ??
             b.keeps?.map((k) => `keep ${k.keep}`) ??
+            b.notes ??
             (b.field ? [b.field] : b.kind ? [`${b.kind} ${b.change}`] : undefined);
           return what && what.length > 0 ? `${b.reason} ${what.join(", ")}` : b.reason;
         })
@@ -385,16 +506,18 @@ export function main(args, out, err) {
   let set;
   let target;
   let protect = [];
+  let list = false;
   const files = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--set") set = args[++i];
     else if (args[i] === "--target") target = args[++i];
     else if (args[i] === "--protect") protect = (args[++i] ?? "").split(",").filter(Boolean);
+    else if (args[i] === "--list") list = true;
     else files.push(args[i]);
   }
   const eq = set?.indexOf("=") ?? -1;
   if (eq < 1 || !target || files.length === 0) {
-    err("usage: node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] <plan.arch> [plan2.arch …]\n");
+    err("usage: node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] [--list] <plan.arch> [plan2.arch …]\n");
     return 2;
   }
   const request = { name: set.slice(0, eq), value: set.slice(eq + 1), target, protect };
@@ -403,6 +526,7 @@ export function main(args, out, err) {
     const preview = previewEdit(readFileSync(file, "utf8"), request);
     all &&= preview.confirmable;
     out(`${basename(file)} · ${presentPreview(preview)}\n`);
+    if (list && preview.diagnostics) for (const line of presentDiagnostics(preview.diagnostics)) out(`  ${line}\n`);
   }
   return all ? 0 : 1;
 }

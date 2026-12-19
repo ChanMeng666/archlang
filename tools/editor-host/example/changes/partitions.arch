@@ -1,0 +1,22 @@
+# Two partitions from one `for` statement. short_i picks the one that starts 230 mm from the shell's
+# centreline, so its drawn end stops 80 mm short of the shell's inner face (W_WALL_END_SHORT); the
+# other meets the face. impact() names both copies by the statement, so moving the slit from one
+# partition to the other reads as nothing changed.
+plan "Partitions" {
+  units mm
+  grid 10
+  let short_i = 0
+  wall id=shell exterior thickness 200 { (0,0) (8100,0) (8100,5000) (0,5000) close }
+  for i in 0..2 {
+    wall partition thickness 100 { (2700 + i * 2700, 230 - 130 * min(abs(i - short_i), 1)) (2700 + i * 2700, 5000) }
+  }
+  room id=a at (0,0) size 2700x5000 label "Living" uses living
+  room id=b at (2700,0) size 2700x5000 label "Kitchen" uses kitchen
+  room id=c at (5400,0) size 2700x5000 label "Dining" uses dining
+  door id=d_entry at (1350,5000) width 900 wall shell
+  door at (2700,2500) width 800 wall partition
+  door at (5400,2500) width 800 wall partition
+  window at (1350,0) width 1500 wall shell
+  window at (4050,0) width 1500 wall shell
+  window at (6750,0) width 1500 wall shell
+}
