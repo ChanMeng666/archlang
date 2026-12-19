@@ -1,12 +1,12 @@
 /**
- * A stair that arrives under the roof of a storey below (product roadmap RM9.298, issue #1878): one finding
- * per stair, read on the storey where it arrives.
+ * A stair that arrives under the roof of a storey below (product roadmap RM9.298): one finding per stair,
+ * read on the storey where it arrives.
  *
  *  - `W_STAIR_PAST_ROOF`: the stair, or the void over it, goes more than 1 mm past a line where that roof meets
  *    this floor, the line `W_ROOM_PAST_ROOF` and `describe --facts headroom` name: there is no headroom there
  *    at all. A stair and its void are one finding, and no fix is offered (where a stair goes is the author's).
- *  - `W_STAIR_HEADROOM_LOW`: otherwise, the clear height at its head, where the top step meets this floor, is
- *    below the ruleset's `stairHeadroomMm`. Under a roof that declares no lining the height is read to its
+ *  - `W_STAIR_HEADROOM_LOW`: otherwise, the roof's own height at its head, where the top step meets this floor,
+ *    is below the ruleset's `stairHeadroomMm`. Under a roof that declares no lining the height is read to its
  *    outer surface, an upper limit, so a figure under the limit is under it for certain; a figure over it says
  *    nothing, and nothing is said.
  *
