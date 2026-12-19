@@ -61,7 +61,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
 - `src/mesh/solids.ts` (card DS13): the vertical prisms the mesh is built of, kept beside each shell by
   `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
-  shell that is no prism is counted in `leftOut`.
+  shell not kept (a stair's, furniture's, a sloped roof's) is counted in `leftOut`.
 - `src/section/`: one axis-aligned section or elevation as data, not exported yet (card DS13's second
   part draws it; `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;

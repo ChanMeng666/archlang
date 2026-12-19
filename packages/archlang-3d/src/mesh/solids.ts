@@ -4,9 +4,10 @@
  * mesh builder writes into a {@link SolidSink} beside every shell it makes; no shell, node or ledger
  * row of the mesh reads it back, so a build with a sink and one without are the same bytes.
  *
- * A shell that is no vertical prism (a stair's stringer, a furniture part, a sloped roof) is counted in
- * {@link LeftOut}, never dropped silently. So is the part of a wall's, a lintel's or a post's solid above
- * its lowest top, where it follows a sloped roof: the prism kept stops at that top.
+ * A shell the builder did not tell the sink about (a stair's, a piece of furniture, a sloped roof) is
+ * counted in {@link LeftOut}, never dropped silently. So is the part of a wall or a post above its lowest
+ * top, where it follows a sloped roof. A wall is several solids (its pieces, sills and lintels), and all of
+ * them stop at the one height: a lintel kept to its own lowest top would stand up out of the wall.
  */
 import type { Polygon, Pt, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
@@ -25,7 +26,7 @@ export interface Solid {
   z1: Um;
 }
 
-export type LeftOutWhy = "not-a-prism" | "above-lowest-top" | "demolished";
+export type LeftOutWhy = "not-collected" | "above-lowest-top" | "demolished";
 
 /** What of one mesh node is in no {@link Solid}. */
 export interface LeftOut {
@@ -46,7 +47,7 @@ interface Made {
   poly: Polygon;
   z0: Um;
   z1: Um;
-  /** The highest point of a solid whose top slopes; absent on a plain prism. */
+  /** The highest point of a solid that follows a roof, `z1` its lowest top; absent on a plain prism. */
   top?: Um;
 }
 
@@ -66,7 +67,7 @@ export class SolidSink {
     let first = true;
     for (const s of shells) {
       if (!s) continue;
-      this.made.set(s, first ? { poly, z0, z1: low, ...(high > low ? { top: high } : {}) } : "with-the-first");
+      this.made.set(s, first ? { poly, z0, z1: low, top: high } : "with-the-first");
       first = false;
     }
   }
@@ -81,22 +82,26 @@ export class SolidSink {
       left("demolished", n.shells.length);
       return;
     }
-    let [unknown, sloped, from, to] = [0, 0, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-    for (const s of n.shells) {
-      const m = this.made.get(s);
-      if (m === undefined) {
-        unknown++;
-        continue;
-      }
-      if (m === "with-the-first") continue;
-      const rings = m.z1 > m.z0 ? tidyRings(m.poly) : null;
-      if (rings) this.solids.push({ key: n.key, level: n.level, kind: n.kind, id: n.id, rings, z0: m.z0, z1: m.z1 });
-      if (m.top === undefined) continue;
-      sloped++;
-      from = Math.min(from, m.z1);
-      to = Math.max(to, m.top);
+    const made = n.shells.map((s) => this.made.get(s));
+    const known = made.filter((m) => m !== undefined && m !== "with-the-first");
+    const followed = known.filter((m) => m.top !== undefined);
+    // Where every top is level there is nothing to leave out.
+    const ceiling = followed.some((m) => (m.top as Um) > m.z1)
+      ? followed.reduce((z, m) => Math.min(z, m.z1), Number.POSITIVE_INFINITY)
+      : Number.POSITIVE_INFINITY;
+    let [above, from, to] = [0, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const m of known) {
+      const z1 = Math.min(m.z1, ceiling);
+      const rings = z1 > m.z0 ? tidyRings(m.poly) : null;
+      if (rings) this.solids.push({ key: n.key, level: n.level, kind: n.kind, id: n.id, rings, z0: m.z0, z1 });
+      const top = m.top ?? m.z1;
+      if (top <= z1) continue;
+      above++;
+      from = Math.min(from, Math.max(z1, m.z0));
+      to = Math.max(to, top);
     }
-    if (unknown > 0) left("not-a-prism", unknown);
-    if (sloped > 0) left("above-lowest-top", sloped, { from, to });
+    const unknown = made.length - made.filter((m) => m !== undefined).length;
+    if (unknown > 0) left("not-collected", unknown);
+    if (above > 0) left("above-lowest-top", above, { from, to });
   }
 }

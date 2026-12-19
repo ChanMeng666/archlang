@@ -5,7 +5,7 @@
  * compass rose, below). `section.test.ts` runs it over the corpus, and plants faults it must find.
  */
 import type { CollectedMesh } from "../src/mesh/build.js";
-import type { Mesh3D, Shell } from "../src/index.js";
+import type { Shell } from "../src/index.js";
 import type { Solid } from "../src/mesh/solids.js";
 import type { Band, Cell, Look, SolidClass, View } from "../src/section/envelope.js";
 
@@ -40,14 +40,17 @@ interface Body {
   tris: number[][];
   u: [number, number];
   z: [number, number];
+  /** Nothing of it is asked about from here up: its node's top under a slope, which the view leaves out. */
+  stop: number;
 }
 
-function bodiesOf(mesh: Mesh3D, view: View): Body[] {
+function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, view: View): Body[] {
   const right = RIGHT_OF[view.look];
   const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
   return mesh.nodes.flatMap((n) => {
     const cls = CLASS[n.kind];
     if (!cls || n.extras.status === "demolish" || (n.kind === "roof" && n.extras.form !== "flat")) return [];
+    const stop = leftOut.find((l) => l.key === n.key && l.why === "above-lowest-top")?.from ?? Infinity;
     return n.shells.map((s): Body => {
       const at = (i: number): [number, number, number] => {
         const [x, up, y] = s.positions.slice(3 * i, 3 * i + 3) as [number, number, number];
@@ -68,14 +71,14 @@ function bodiesOf(mesh: Mesh3D, view: View): Body[] {
           z[1] = Math.max(z[1], tri[k + 1] as number);
         }
       }
-      return { key: n.key, cls, tris, u, z };
+      return { key: n.key, cls, tris, u, z, stop };
     });
   });
 }
 
 /** The depths at which the sight line through `(u, z)` passes a body's surface. */
 function hits(b: Body, u: number, z: number): number[] {
-  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1]) return [];
+  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return [];
   const out: number[] = [];
   for (const t of b.tris) {
     const [au, az, ad, bu, bz, bd, cu, cz, cd] = t as [
@@ -101,7 +104,7 @@ function hits(b: Body, u: number, z: number): number[] {
 
 export interface Report {
   samples: number;
-  /** Points not asked about: a cell's edge is nearer than its rounding, or the height is one left out. */
+  /** Points not asked about: a cell's edge is nearer than its rounding. */
   skipped: number;
   wrong: string[];
 }
@@ -183,7 +186,7 @@ function crossings(bodies: readonly Body[]): Array<{ u: number; z: number; d: nu
       const name = `${a},${c}`;
       if (known.has(name)) return [];
       known.add(name);
-      return [{ a, b: c, z: b.z }];
+      return [{ a, b: c, z: [b.z[0], Math.min(b.z[1], b.stop)] }];
     });
   });
   edges.sort((p, q) => p.a[0] - q.a[0]);
@@ -222,12 +225,9 @@ export function check(
   count: number,
   seed = 1,
 ): Checked {
-  const bodies = bodiesOf(of.mesh, view);
+  const bodies = bodiesOf(of, view);
   const report = (): Report => ({ samples: 0, skipped: 0, wrong: [] });
   const out: Checked = { uniform: report(), aimed: report(), crossings: 0 };
-  // Between the lowest and the highest top under a slope the view shows less than stands there.
-  const sloped = of.leftOut.filter((l) => l.why === "above-lowest-top");
-  const known = (z: number): boolean => !sloped.some((l) => z >= (l.from as number) && z <= (l.to as number));
   const least = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.min(m, f(b)), Infinity);
   const most = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.max(m, f(b)), -Infinity);
   const [u0, u1] = [least((b) => b.u[0]), most((b) => b.u[1])];
@@ -235,10 +235,7 @@ export function check(
   const rnd = random(seed);
   // Off every whole micrometre, so no sight line runs along an edge.
   const off = (v: number): number => Math.floor(v) + 0.5;
-  const go = (u: number, z: number, into: Report): void => {
-    if (known(z)) ask(bodies, bands, view, off(u), off(z) + 0.25, into);
-    else into.skipped++;
-  };
+  const go = (u: number, z: number, into: Report): void => ask(bodies, bands, view, off(u), off(z) + 0.25, into);
   for (let i = 0; i < count; i++) go(u0 + (u1 - u0) * rnd(), z0 + (z1 - z0) * rnd(), out.uniform);
   for (const c of crossings(bodies)) {
     if (view.kind === "section" && c.d < 0) continue;
@@ -312,6 +309,22 @@ function plansOf(s: Shell, z0: number, z1: number): bigint[] {
   return out;
 }
 
+/** The heights of the corners of a shell's triangles that neither stand upright nor lie level. */
+function slopingHeights(s: Shell): number[] {
+  const out: number[] = [];
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const [a, b, c] = s.indices.slice(t, t + 3).map((i) => s.positions.slice(3 * i, 3 * i + 3)) as [
+      number[],
+      number[],
+      number[],
+    ];
+    const by = (p: number[], k: number): bigint => BigInt((p[k] as number) - (a[k] as number));
+    const upright = by(b, 0) * by(c, 2) === by(b, 2) * by(c, 0);
+    if (!upright && !(a[1] === b[1] && b[1] === c[1])) out.push(a[1] as number, b[1] as number, c[1] as number);
+  }
+  return out;
+}
+
 /** Twice the area inside a solid's rings: its outline less its holes. */
 const areaOf = (s: Solid): bigint =>
   s.rings.reduce((sum, r, i) => {
@@ -325,7 +338,8 @@ const areaOf = (s: Solid): bigint =>
 
 /**
  * T1: every shell of the mesh is a kept solid (upright sides, both caps the solid's own area and box) or is
- * counted as left out. What is not so, by name; the solids under a slope are checked by their own test.
+ * counted as left out; where a top slopes, the part left out is from the lowest point of any sloping top of
+ * the node to the highest, and no solid of it stands above. What is not so, by name.
  */
 export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string[] {
   const out: string[] = [];
@@ -334,7 +348,10 @@ export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string
   for (const n of mesh.nodes) {
     const left = leftOut.filter((l) => l.key === n.key);
     if (left.some((l) => l.why === "above-lowest-top")) {
-      if (n.kind !== "wall" && n.kind !== "column") out.push(`${n.key}: a top under a slope`);
+      const tops = n.shells.flatMap(slopingHeights);
+      const [from, to] = [tops.reduce((a, b) => Math.min(a, b)), tops.reduce((a, b) => Math.max(a, b))];
+      if (left.length !== 1 || left[0]?.from !== from || left[0]?.to !== to) out.push(`${n.key}: not ${from} to ${to}`);
+      if ((of.get(n.key) ?? []).some((s) => s.z1 > from)) out.push(`${n.key}: a solid above ${from}`);
       continue;
     }
     const mine = of.get(n.key) ?? [];

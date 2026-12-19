@@ -14,7 +14,7 @@ import { adaptPlan, buildMesh, type MeshNode, prism } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
 import type { Solid } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
-import type { Look, View } from "../src/section/envelope.js";
+import type { Band, Look, View } from "../src/section/envelope.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { check, FAULTS, unlikeItsShell } from "./section-oracle.js";
@@ -74,17 +74,31 @@ describe("the solids kept beside the mesh", () => {
     for (const name of names) expect(unlikeItsShell(plan(name)), name).toEqual([]);
   }, 60_000);
 
-  it("stop at the lowest top of what stands under a sloped roof, and say from where", () => {
-    const { solids, leftOut, mesh } = plan("gable-cottage");
-    const sloped = leftOut.filter((l) => l.why === "above-lowest-top");
-    expect(sloped.length).toBeGreaterThan(0);
-    for (const l of sloped) {
-      const node = mesh.nodes.find((n) => n.key === l.key) as MeshNode;
-      const ys = node.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1));
-      expect(l.to).toBe(Math.max(...ys));
-      expect(Math.min(...solids.filter((s) => s.key === l.key).map((s) => s.z1))).toBeLessThanOrEqual(l.from as number);
-    }
-    expect(leftOut.some((l) => l.kind === "roof" && l.why === "not-a-prism")).toBe(true);
+  it("stop at one height in a wall under a sloped roof, its lintels with it", () => {
+    const { solids, leftOut } = plan("gable-cottage");
+    const tops = (key: string) => [...new Set(solids.filter((s) => s.key === key).map((s) => s.z1))];
+    // The roof's underside is 2450 mm up at the eave walls' outer face (y = -150) and climbs tan 37° = 0.75355
+    // a mm: 2676.066 at their inner face (y = 150), where `mid` ends, 4823.695 at the ridge (y = 3000). Its own
+    // lowest top would put the lintel over `gable_end` (y from 2250) at 4258.530, `mid`'s door's at 3391.942.
+    expect(tops("L1/wall:shell")).toEqual([2_450_000, 900_000]);
+    expect(tops("L1/wall:mid")).toEqual([2_676_066]);
+    expect(tops("L1/wall:ch")).toEqual([5_600_000]);
+    expect(leftOut.filter((l) => l.why === "above-lowest-top").map((l) => [l.key, l.from, l.to])).toEqual([
+      ["L1/wall:shell", 2_450_000, 4_823_695],
+      ["L1/wall:mid", 2_676_066, 4_823_695],
+    ]);
+    expect(leftOut.some((l) => l.kind === "roof" && l.why === "not-collected")).toBe(true);
+  });
+
+  it("so a gable is drawn to its eaves, and only the chimney stands above", () => {
+    const { bands } = sectionView(plan("gable-cottage"), { kind: "elevation", look: "right" });
+    const at = (z: number) => bands.find((b) => b.z0 < z && z < b.z1)?.cells ?? [];
+    const low = at(2_449_000);
+    expect([low[0]?.u0, low[low.length - 1]?.u1]).toEqual([-150_000, 6_150_000]);
+    expect(new Set(low.map((c) => c.key))).toEqual(new Set(["L1/wall:shell"]));
+    expect(new Set(at(2_600_000).map((c) => c.key))).toEqual(new Set(["L1/wall:mid"]));
+    for (const z of [3_000_000, 4_000_000, 5_000_000])
+      expect(at(z).map((c) => [c.key, c.u0, c.u1])).toEqual([["L1/wall:ch", 3_340_000, 4_060_000]]);
   });
 });
 
@@ -102,13 +116,25 @@ describe("what a view leaves out is said", () => {
 
   it("a sloped roof, the tops under it, and furniture", () => {
     expect(said("gable-cottage", "section-omits-sloped-roof").length).toBe(1);
-    expect(said("gable-cottage", "section-omits-top-under-slope").length).toBeGreaterThan(0);
+    expect(said("gable-cottage", "section-omits-top-under-slope").map((a) => [a.id, a.field, a.value])).toEqual([
+      ["shell", "above_mm(L1)", { omitted: "the part under the roof's slope", from: 2450, to: 4823.695 }],
+      ["mid", "above_mm(L1)", { omitted: "the part under the roof's slope", from: 2676.066, to: 4823.695 }],
+    ]);
     const pieces = plan("laneway-house").mesh.nodes.filter((n) => n.kind === "furniture").length;
     expect(said("laneway-house", "section-omits-furniture").map((a) => a.value)).toEqual([{ omitted: pieces }]);
   });
 
+  it("that what is left out hides nothing, and that glass is opaque", () => {
+    expect(said("gable-cottage", "section-left-out-hides-nothing")).toHaveLength(1);
+    expect(said("gable-cottage", "section-glass-opaque").map((a) => a.value)).toEqual(["opaque"]);
+    const c = bare([{ id: "a", ring: boxed(0, 0, 1000, 500), z: [0, 1000] }]);
+    expect(sectionView(c, { kind: "elevation", look: "up" }).assumptions.map((a) => a.rule)).toEqual([
+      "section-smooth-angle-default",
+    ]);
+  });
+
   it("no shell of another kind is left out anywhere", () => {
-    for (const name of names) expect(said(name, "section-omits-non-prism"), name).toEqual([]);
+    for (const name of names) expect(said(name, "section-omits-not-collected"), name).toEqual([]);
   }, 60_000);
 });
 
@@ -144,21 +170,37 @@ describe("T5: left is left", () => {
   });
 });
 
+interface Part {
+  id: string;
+  ring: Pt[];
+  z: [number, number];
+  /** `wall` when absent. */
+  kind?: Solid["kind"];
+}
+/** The box between two corners of the sheet. */
+function boxed(x0: number, y0: number, x1: number, y1: number): Pt[] {
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+}
 /** Solids and the mesh they would be, for an envelope with nothing else in it. */
-function bare(parts: ReadonlyArray<{ id: string; ring: Pt[]; z: [number, number] }>): CollectedMesh {
-  const solids: Solid[] = parts.map(({ id, ring, z }) => ({
-    key: `L0/wall:${id}`,
+function bare(parts: readonly Part[]): CollectedMesh {
+  const solids: Solid[] = parts.map(({ id, ring, z, kind = "wall" }) => ({
+    key: `L0/${kind}:${id}`,
     level: 0,
-    kind: "wall",
+    kind,
     id,
     rings: [ring],
     z0: z[0],
     z1: z[1],
   }));
-  const nodes = parts.map(({ id, ring, z }, order): MeshNode => {
+  const nodes = parts.map(({ id, ring, z, kind = "wall" }, order): MeshNode => {
     const shell = prism({ outer: ring }, z[0], z[1]);
     if (!shell) throw new Error(id);
-    return { key: `L0/wall:${id}`, level: 0, kind: "wall", id, stage: "walls", order, extras: {}, shells: [shell] };
+    return { key: `L0/${kind}:${id}`, level: 0, kind, id, stage: "walls", order, extras: {}, shells: [shell] };
   });
   return { mesh: { version: 0, kind: "mesh3d", name: "bare", assumptions: [], nodes }, solids, leftOut: [] };
 }
@@ -200,48 +242,227 @@ describe("the envelope on solids worked out by hand", () => {
     ]);
   });
 
-  it("cuts what ends on the plane from in front, and sees what begins on it", () => {
-    const box = (id: string, x0: number, y0: number, y1: number) => ({
-      id,
-      ring: [
-        [x0, y0],
-        [x0 + 1000, y0],
-        [x0 + 1000, y1],
-        [x0, y1],
-      ] as Pt[],
-      z: [0, 1000] as [number, number],
-    });
-    // Looking up from y = 0: `near` stands from y = 0 to 1000, on the viewer's side; `far` from -1000 to 0.
-    const c = bare([box("near", 0, 0, 1000), box("far", 5000, -1000, 0)]);
-    const { bands } = sectionView(c, { kind: "section", look: "up", at: 0 });
-    expect(bands[0]?.cells.map((x) => [x.key, x.cut, x.u0, x.u1, x.d0])).toEqual([
-      ["L0/wall:near", true, 0, 1000, 0],
-      ["L0/wall:far", false, 5000, 6000, 0],
+  // Four boxes and the plane at 2000 across them, each way along. `far` stands 3000 past it one way, `near`
+  // 1500 past it the other; `before` and `after` each end on it, from its two sides.
+  const ACROSS = bare([
+    { id: "far", ring: boxed(1000, 5000, 2000, 6000), z: [0, 1000] },
+    { id: "near", ring: boxed(3000, 0, 4000, 500), z: [0, 1000] },
+    { id: "before", ring: boxed(5000, 1000, 6000, 2000), z: [0, 1000] },
+    { id: "after", ring: boxed(7000, 2000, 8000, 3000), z: [0, 1000] },
+  ]);
+  const ALONG = bare([
+    { id: "far", ring: boxed(5000, 1000, 6000, 2000), z: [0, 1000] },
+    { id: "near", ring: boxed(0, 3000, 500, 4000), z: [0, 1000] },
+    { id: "before", ring: boxed(1000, 5000, 2000, 6000), z: [0, 1000] },
+    { id: "after", ring: boxed(2000, 7000, 3000, 8000), z: [0, 1000] },
+  ]);
+  /** What each look shows, left to right: the solid, its stretch, and its depth, or that it is cut. */
+  const SHOWN: ReadonlyArray<[Look, CollectedMesh, Array<[string, number, number, number | "cut"]>]> = [
+    // Looking up the sheet the viewer stands below the plane (y > 2000); right is +x.
+    [
+      "up",
+      ACROSS,
+      [
+        ["near", 3000, 4000, 1500],
+        ["before", 5000, 6000, 0],
+        ["after", 7000, 8000, "cut"],
+      ],
+    ],
+    // Looking down it, above (y < 2000); right is -x.
+    [
+      "down",
+      ACROSS,
+      [
+        ["after", -8000, -7000, 0],
+        ["before", -6000, -5000, "cut"],
+        ["far", -2000, -1000, 3000],
+      ],
+    ],
+    // Looking right, on its left (x < 2000); right is down the sheet, +y.
+    [
+      "right",
+      ALONG,
+      [
+        ["far", 1000, 2000, 3000],
+        ["before", 5000, 6000, "cut"],
+        ["after", 7000, 8000, 0],
+      ],
+    ],
+    // Looking left, on its right (x > 2000); right is up the sheet, -y.
+    [
+      "left",
+      ALONG,
+      [
+        ["after", -8000, -7000, "cut"],
+        ["before", -6000, -5000, 0],
+        ["near", -4000, -3000, 1500],
+      ],
+    ],
+  ];
+  it.each(SHOWN)("a section looking %s keeps what is beyond the plane and cuts what ends on it", (look, c, want) => {
+    const view: View = { kind: "section", look, at: 2000 };
+    const { bands } = sectionView(c, view);
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.cells.map((x) => [x.key, x.u0, x.u1, x.cut ? "cut" : x.d0])).toEqual(
+      want.map(([id, ...rest]) => [`L0/wall:${id}`, ...rest]),
+    );
+    expect(check(c, view, bands, 200).uniform.wrong).toEqual([]);
+  });
+
+  it("leaves no gap in a flat wall where three walls' ends are 2 and 1 µm apart", () => {
+    const c = bare([
+      { id: "below", ring: boxed(-1000, 0, 0, 500), z: [0, 100] },
+      { id: "left", ring: boxed(-1000, 0, 2, 500), z: [100, 200] },
+      { id: "right", ring: boxed(3, 0, 1000, 500), z: [100, 200] },
+    ]);
+    const { bands, lines } = sectionView(c, { kind: "elevation", look: "up" });
+    expect(bands[1]?.cells.map((x) => [x.u0, x.u1])).toEqual([
+      [-1000, 0],
+      [0, 1000],
+    ]);
+    expect(lines.filter((l) => l.u0 === l.u1 && l.z0 === 100).map((l) => l.u0)).toEqual([1000]);
+  });
+});
+
+describe("the lines, worked out by hand", () => {
+  const UP: View = { kind: "elevation", look: "up" };
+  const told = (c: CollectedMesh, v: View = UP) =>
+    sectionView(c, v).lines.map((l) => [l.kind, l.cls, l.u0, l.z0, l.u1, l.z1, l.d0]);
+
+  it("none between flush solids of one class", () => {
+    const c = bare([
+      { id: "a", ring: boxed(0, 0, 1000, 500), z: [0, 1000] },
+      { id: "b", ring: boxed(1000, 0, 2000, 500), z: [0, 1000] },
+      { id: "c", ring: boxed(0, 0, 1000, 500), z: [1000, 2000] },
+    ]);
+    expect(told(c)).toEqual([
+      ["outline", "structure", 0, 0, 2000, 0, -500],
+      ["outline", "structure", 0, 0, 0, 2000, -500],
+      ["outline", "structure", 2000, 0, 2000, 1000, -500],
+      ["outline", "structure", 1000, 1000, 2000, 1000, -500],
+      ["outline", "structure", 1000, 1000, 1000, 2000, -500],
+      ["outline", "structure", 0, 2000, 1000, 2000, -500],
     ]);
   });
 
-  it("draws no line between flush solids of one class", () => {
-    const box = (id: string, x0: number, z: [number, number]) => ({
-      id,
-      ring: [
-        [x0, 0],
-        [x0 + 1000, 0],
-        [x0 + 1000, 500],
-        [x0, 500],
-      ] as Pt[],
-      z,
-    });
-    const c = bare([box("a", 0, [0, 1000]), box("b", 1000, [0, 1000]), box("c", 0, [1000, 2000])]);
-    const { lines } = sectionView(c, { kind: "elevation", look: "up" });
-    expect(lines.map((l) => [l.kind, l.u0, l.z0, l.u1, l.z1])).toEqual([
-      ["outline", 0, 0, 2000, 0],
-      ["outline", 0, 0, 0, 2000],
-      ["outline", 2000, 0, 2000, 1000],
-      ["outline", 1000, 1000, 2000, 1000],
-      ["outline", 1000, 1000, 1000, 2000],
-      ["outline", 0, 2000, 1000, 2000],
+  // A door in the plane of the wall beside it, both 1 m tall, their faces at y = 500.
+  const LEAF = bare([
+    { id: "a", ring: boxed(0, 0, 1000, 500), z: [0, 1000] },
+    { id: "leaf", kind: "door", ring: boxed(1000, 0, 2000, 500), z: [0, 1000] },
+  ]);
+  it("one, the lesser class's, where the class changes in one surface", () => {
+    expect(told(LEAF)).toEqual([
+      ["outline", "structure", 0, 0, 1000, 0, -500],
+      ["outline", "structure", 0, 0, 0, 1000, -500],
+      ["outline", "structure", 0, 1000, 1000, 1000, -500],
+      ["outline", "secondary", 1000, 0, 2000, 0, -500],
+      ["outline", "secondary", 2000, 0, 2000, 1000, -500],
+      ["outline", "secondary", 1000, 1000, 2000, 1000, -500],
+      ["edge", "secondary", 1000, 0, 1000, 1000, -500],
     ]);
   });
+  it("`cut` ones round each class the plane cuts, the first class's between two", () => {
+    expect(told(LEAF, { kind: "section", look: "up", at: 250 })).toEqual([
+      ["cut", "structure", 0, 0, 1000, 0, 0],
+      ["cut", "structure", 0, 0, 0, 1000, 0],
+      ["cut", "structure", 1000, 0, 1000, 1000, 0],
+      ["cut", "structure", 0, 1000, 1000, 1000, 0],
+      ["cut", "secondary", 1000, 0, 2000, 0, 0],
+      ["cut", "secondary", 2000, 0, 2000, 1000, 0],
+      ["cut", "secondary", 1000, 1000, 2000, 1000, 0],
+    ]);
+  });
+
+  // A front that runs level for 100 mm, then falls back by `by` over the next 100: it turns by atan(by / 100 mm).
+  const bent = (by: number): Pt[] => [
+    [0, 0],
+    [100_000, 0],
+    [200_000, -by],
+    [200_000, -100_000],
+    [0, -100_000],
+  ];
+  const corners = (c: CollectedMesh) => told(c).filter((l) => l[0] === "edge");
+  it("none between two facets of one solid that turn by less than 12°, one from there on", () => {
+    const one = (by: number) => corners(bare([{ id: "a", ring: bent(by), z: [0, 1000] }]));
+    expect(one(20_000)).toEqual([]); // 11.31°
+    expect(one(21_200)).toEqual([]); // 11.97°
+    expect(one(21_300)).toEqual([["edge", "structure", 100_000, 0, 100_000, 1000, 0]]); // 12.02°
+  });
+  it("one between two solids that turn by as little as a degree, none by a quarter of one", () => {
+    const two = (by: number) =>
+      corners(
+        bare([
+          { id: "a", ring: boxed(0, -100_000, 100_000, 0), z: [0, 1000] },
+          { id: "b", ring: [...bent(by).slice(1, 4), [100_000, -100_000]], z: [0, 1000] },
+        ]),
+      );
+    expect(two(500)).toEqual([]); // 0.29°
+    expect(two(1750)).toEqual([["edge", "structure", 100_000, 0, 100_000, 1000, 0]]); // 1.00°
+  });
+
+  it("a curved wall's top is one line that keeps its nearest depth, not its ends' alone", () => {
+    // Five facets, the middle one nearest; each turns from the last by under 6°.
+    const ring: Pt[] = [
+      [0, -30_000],
+      [100_000, -10_000],
+      [200_000, 0],
+      [300_000, 0],
+      [400_000, -10_000],
+      [500_000, -30_000],
+      [500_000, -90_000],
+      [0, -90_000],
+    ];
+    const top = sectionView(bare([{ id: "a", ring, z: [0, 1000] }]), UP).lines.filter((l) => l.z0 === 1000);
+    expect(top.map((l) => [l.u0, l.u1, l.d0, l.d1, l.near])).toEqual([[0, 500_000, 30_000, 30_000, 0]]);
+  });
+
+  it("a level line passes to the other storey's face where that one comes nearer", () => {
+    // The wedges of CROSSED, one on top of the other, the upper one a door: in no band do they cross.
+    const [a, b] = CROSSED.solids.map((s) => s.rings[0] as Pt[]);
+    const c = bare([
+      { id: "a", ring: a as Pt[], z: [0, 1000] },
+      { id: "b", kind: "door", ring: b as Pt[], z: [1000, 2000] },
+    ]);
+    const between = sectionView(c, UP).lines.filter((l) => l.z0 === 1000 && l.z1 === 1000);
+    expect(between.map((l) => [l.cls, l.u0, l.u1, l.d0, l.d1, l.near])).toEqual([
+      ["structure", 0, 4_000_000, -1_000_000, 0, -1_000_000],
+      ["secondary", 4_000_000, 8_000_000, 0, -1_000_000, -1_000_000],
+    ]);
+  });
+});
+
+describe("from behind", () => {
+  /** The stretches where anything is seen at height `z`, the view turned about when `back`. */
+  const covered = (bands: readonly Band[], z: number, back: boolean): Array<[number, number]> => {
+    const cells = bands.find((b) => b.z0 < z && z < b.z1)?.cells ?? [];
+    const spans = cells.map(({ u0, u1 }): [number, number] => (back ? [-u1, -u0] : [u0, u1]));
+    const out: Array<[number, number]> = [];
+    for (const [a, b] of back ? spans.reverse() : spans) {
+      const last = out[out.length - 1];
+      if (last && a - last[1] <= NEAR) last[1] = b;
+      else out.push([a, b]);
+    }
+    return out.filter(([a, b]) => b - a > NEAR);
+  };
+  /** A breakpoint is the first of a run of marks, so from behind it may be the last of them (µm). */
+  const NEAR = 4;
+  it("every plan covers the same stretches, mirrored, at every height", () => {
+    for (const name of names)
+      for (const [look, behind] of [
+        ["up", "down"],
+        ["right", "left"],
+      ] as const) {
+        const [front, back] = [look, behind].map((l) => sectionView(plan(name), { kind: "elevation", look: l }).bands);
+        const tops = [front, back].flatMap((bs) => (bs as Band[]).flatMap((b) => [b.z0, b.z1]));
+        const zs = [...new Set(tops)].sort((a, b) => a - b);
+        for (let i = 0; i + 1 < zs.length; i++) {
+          const z = ((zs[i] as number) + (zs[i + 1] as number)) / 2;
+          const [f, b] = [covered(front as Band[], z, false), covered(back as Band[], z, true)];
+          const same = f.length === b.length && f.flat().every((u, k) => Math.abs(u - (b.flat()[k] as number)) <= NEAR);
+          if (!same) expect(b, `${name} ${look} at ${z}`).toEqual(f);
+        }
+      }
+  }, 60_000);
 });
 
 describe("T2: the solids' order changes nothing", () => {
@@ -308,19 +529,19 @@ describe("T4: the rays find each planted fault", () => {
 });
 
 /**
- * T7: the six views of each plan, bands and lines, as one SHA-256. CI's Linux and Windows legs both run
- * this, so they compare the arithmetic across machines. Taken on Windows, Node 26. A row moves with the
- * plan's source, its mesh or the envelope, and only with the reason in the commit.
+ * T7: the six views of each plan, bands and lines, as one SHA-256, taken on Windows with Node 26. CI's Node 22
+ * shards compare it on Linux in every PR; its `Windows tests` shards, in a train, on `main` and nightly. A
+ * row moves with the plan's source, its mesh or the envelope, and only with the reason in the commit.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
-  ["aquarium", "4d95eafdd4e8b62fb86beea51c2813a59c8fd0a6c41e72d615d52458bcdfe1df"],
-  ["gable-cottage", "f95b72f7fd8fe337b1409dc535afde5e484b18411a36c14eaa741a8dd8f726d9"],
-  ["garden-house", "6926b54410a59e17edec95080bc97debb3ecdce1cbdc0fca575c4c571e85781c"],
-  ["haus_winders", "dc8049c005381c253c9adf5d3ec40a0783f781ae61144664bf1f62922eb75c5e"],
-  ["hillside-villa", "1ad4ba4e78facc5b416edf7e9b50881df075fdaaf915ed630b9d1de1f17a1e5c"],
-  ["laneway-house", "b33084693bc70c14bfec7f45c3f9e7ac88604b3e3d32a0049e983769cfc225ae"],
-  ["s5-door-on-arc", "c403c8f4fc9607e8d10b30821b374dfa31dd7f4fefc9f2cc692411c81c41623a"],
-  ["two-storey", "8b874bb5ed2f15c70cec2f94b1384c5e2cda7f81339fb3b029f265909bf009a3"],
+  ["aquarium", "421b6a5f7589ca5de44d2007805a1d019a700579eb54024ae906406c06c5244d"],
+  ["gable-cottage", "49bb72789ec1d7ad015c139aa1035c8ee8515402a532387e23dce700bb8c4531"],
+  ["garden-house", "80a7748639e004edb5663991b23d00e10dcef966b99fe6b49ffc69e2830cd110"],
+  ["haus_winders", "f9d880102d7522633c529ad75892aee5d5b3a6f6e9e66a81a8bc6908dbea7681"],
+  ["hillside-villa", "9f5e5a1007ddd706f51c78fb24da1c442891adecf5ab58d072fb7ea65c0f42e6"],
+  ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
+  ["s5-door-on-arc", "279b89fde4f80dfa0a720ab83c0205f1859ffb848a8cad7ade8488fff9cb8c36"],
+  ["two-storey", "1c98d74267a015ccacbf545cb5d9a23d00e800a0c0fc937eed52b83ce734333f"],
 ];
 describe("T7: one digest on every machine", () => {
   it.each(PINS)("%s", (name, want) => {

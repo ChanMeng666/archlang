@@ -74,7 +74,10 @@ export interface Band {
   cells: Cell[];
 }
 
-/** Two breakpoints this near (µm) are one: the roundings of one point on two edges. */
+/**
+ * Two breakpoints this near (µm) are one: the roundings of one point on two edges. So are the ends of a run
+ * of them, each this near the next: no two that near may land on different sides of a gap.
+ */
 export const SNAP_UM = 2;
 /** A face is in front of another only by more than this (µm): less is the rounding of their ends. */
 const NEARER_UM = 1;
@@ -128,7 +131,7 @@ function depth(f: Face, u: number): number {
 export const depthAt = (f: Face, u: number): number => Math.round(depth(f, u)) + 0;
 
 /** Where two faces' lines cross over the stretch both span: the same in every band, and for either order. */
-function crossing(f: Face, g: Face): number {
+export function crossing(f: Face, g: Face): number {
   const a = Math.max(f.u0, g.u0);
   const b = Math.min(f.u1, g.u1);
   const at = depth(f, a) - depth(g, a);
@@ -280,13 +283,18 @@ export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
   marks.sort((x, y) => x - y);
   // One set of breakpoints for the whole view, so a rounded corner is one u in every band.
   const grid: number[] = [];
-  for (const u of marks) if (grid.length === 0 || u - (grid[grid.length - 1] as number) > SNAP_UM) grid.push(u);
+  /** The last mark of the run each breakpoint stands for. */
+  const ends: number[] = [];
+  for (const u of marks) {
+    if (grid.length === 0 || u - (ends[ends.length - 1] as number) > SNAP_UM) grid.push(u);
+    ends[grid.length - 1] = u;
+  }
   for (const f of faces.flat()) [f.i0, f.i1] = [indexOf(grid, f.u0), indexOf(grid, f.u1)];
   for (const c of cuts.flat()) [c.i0, c.i1] = [indexOf(grid, c.i0), indexOf(grid, c.i1)];
   const snap = (u: number): number => {
     const i = indexOf(grid, u);
     const [lo, hi] = [grid[i] as number, grid[i + 1]];
-    return u - lo <= SNAP_UM ? lo : hi !== undefined && hi - u <= SNAP_UM ? hi : u;
+    return u - (ends[i] as number) <= SNAP_UM ? lo : hi !== undefined && hi - u <= SNAP_UM ? hi : u;
   };
 
   const zs = [...new Set(all.flatMap(({ s }) => [s.z0, s.z1]))].sort((x, y) => x - y);

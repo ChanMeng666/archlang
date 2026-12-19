@@ -6,6 +6,7 @@
  */
 import type { Um } from "../scene3d/types.js";
 import {
+  crossing,
   depthAt,
   type Face,
   type Piece,
@@ -34,6 +35,8 @@ export interface ViewLine {
   /** That solid's depth at each end; 0 on a `cut` line. */
   d0: Um;
   d1: Um;
+  /** Its least depth along the whole line: a curved wall's nearest point is at neither end. */
+  near: Um;
 }
 
 /** Two depths this near (µm) are one surface: each face's ends are rounded, so it can stand this far off its own line. */
@@ -85,6 +88,19 @@ function between(raw: RawEnvelope, p: Piece | undefined, q: Piece | undefined, a
   return f0 + f1 <= g0 + g1 ? line("edge", order(p), f0, f1) : line("edge", order(q), g0, g1);
 }
 
+/**
+ * Where along `[a, b]` the nearer of the faces of two bands changes, `null` where one is nearer (or the two
+ * are flush) from end to end. The envelope splits a band's cells at its own crossings, not at these.
+ */
+function turnover(p: Piece | undefined, q: Piece | undefined, a: Um, b: Um): Um | null {
+  const [f, g] = [p?.face, q?.face];
+  if (!f || !g || f === g) return null;
+  const [at, to] = [depthAt(f, a) - depthAt(g, a), depthAt(f, b) - depthAt(g, b)];
+  if (Math.abs(at) <= FLUSH_UM || Math.abs(to) <= FLUSH_UM || at > 0 === to > 0) return null;
+  const u = crossing(f, g);
+  return u > a && u < b ? u : null;
+}
+
 /** Every line of a view, in one total order: kind, class, then `z0`, `u0`, `z1`, `u1`. */
 export function linesOf(raw: RawEnvelope): ViewLine[] {
   const level: ViewLine[] = [];
@@ -94,7 +110,7 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
       const [p, q] = [pieces[i - 1], pieces[i]];
       const add = (left: Piece | undefined, right: Piece | undefined, u: Um): void => {
         const l = between(raw, left, right, u, u);
-        if (l) upright.push({ ...l, u0: u, z0, u1: u, z1 });
+        if (l) upright.push({ ...l, near: l.d0, u0: u, z0, u1: u, z1 });
       };
       if (p && q && p.u1 === q.u0) add(p, q, q.u0);
       else {
@@ -111,9 +127,19 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
       const [a, b] = [us[k] as number, us[k + 1] as number];
       while (i < lo.length && (lo[i] as Piece).u1 <= a) i++;
       while (j < hi.length && (hi[j] as Piece).u1 <= a) j++;
-      const [p, q] = [lo[i], hi[j]];
-      const l = between(raw, p && p.u0 <= a ? p : undefined, q && q.u0 <= a ? q : undefined, a, b);
-      if (l) level.push({ ...l, u0: a, z0: z, u1: b, z1: z });
+      const [under, over] = [lo[i], hi[j]];
+      const [p, q] = [under && under.u0 <= a ? under : undefined, over && over.u0 <= a ? over : undefined];
+      const turn = turnover(p, q, a, b);
+      for (const [from, to] of turn === null
+        ? [[a, b] as const]
+        : ([
+            [a, turn],
+            [turn, b],
+          ] as const)) {
+        const l = between(raw, p, q, from, to);
+        // A face is straight, so its least depth over the stretch is at an end.
+        if (l) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
+      }
     }
   };
   raw.bands.forEach((b, k) => {
@@ -140,7 +166,7 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
         m.z1 === l.z0 &&
         (m.u0 === m.u1) === (l.u0 === l.u1) &&
         Math.abs(m.d1 - l.d0) <= FLUSH_UM;
-      if (runsOn) [m.u1, m.z1, m.d1] = [l.u1, l.z1, l.d1];
+      if (runsOn) [m.u1, m.z1, m.d1, m.near] = [l.u1, l.z1, l.d1, Math.min(m.near, l.near)];
       else out.push({ ...l });
     }
     return out;

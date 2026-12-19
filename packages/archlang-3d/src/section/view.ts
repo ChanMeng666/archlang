@@ -39,6 +39,10 @@ function viewLedger({ mesh, solids, leftOut }: CollectedMesh): Assumption[] {
     said.add(k);
     row(kind, id, field, "omitted", rule);
   };
+  const omitted = out.length > 1 || leftOut.length > 0;
+  if (omitted)
+    row("view", undefined, "left_out", "hides nothing: what stands behind it shows", "section-left-out-hides-nothing");
+  if (mesh.nodes.some((n) => n.part === "glass")) row("view", undefined, "glass", "opaque", "section-glass-opaque");
   for (const l of leftOut) {
     const at = `(L${l.level})`;
     if (l.why === "demolished") once(l.kind, l.id, `demolished${at}`, "section-omits-demolished");
@@ -52,7 +56,7 @@ function viewLedger({ mesh, solids, leftOut }: CollectedMesh): Assumption[] {
       );
     else if (l.kind === "stair") once("stair", l.id, `geometry${at}`, "section-omits-stairs");
     else if (l.kind === "roof") once("roof", l.id, `planes${at}`, "section-omits-sloped-roof");
-    else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-non-prism");
+    else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-not-collected");
   }
   return out;
 }
