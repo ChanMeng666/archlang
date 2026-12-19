@@ -339,3 +339,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D328 | 0 m 线以外的地面是否算未分配 | `W_FLOOR_UNASSIGNED` 把它当作已分配。 | §6.118 |  |  | [↗](rulings.md#rm-d328) |
 | RM-D329 | 报告人 2026-12-18 希望山墙只画到线以内，是否重开 RM-D294 | 先不改。 | §6.118 |  |  | [↗](rulings.md#rm-d329) |
 | RM-D330 | RM-D94 的四张 3D 家具卡一直停放，等所有者说开工；2D 符号没有对应的卡 | RM8.11–RM8.14 开工，由 Codex 云端做；2D 新开 RM9.299，同样归它。 | §6.119 |  |  | [↗](rulings.md#rm-d330) |
+| RM-D331 | RM9.287 主项要一个新目录码（插件解析出的内置种类缺形状），只有插件能触发，进不了 `.arch` 例子；… | 上限 69 → 70，只为这一个码。 | §6.120 |  |  | [↗](rulings.md#rm-d331) |
+| RM-D332 | RM9.283 第二项：`W_SWING_OBSTRUCTED` 只写第一件碰到的物件，写全会移动 `lint()` 输出 | 批准写全。 | §6.120 |  |  | [↗](rulings.md#rm-d332) |
