@@ -5,15 +5,15 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and every plan of
- * `test/describe-woflv.test.ts` (82 rows).
+ * `test/describe-woflv.test.ts` (83 rows).
  *
  * The digests were **measured against `src/` at `b3c0f3950`** (`main` before the fact; its `src/` is
  * `774d0512a`'s, against which the first 64 rows were measured and read the same): that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 82.
+ * handed this suite's own digest body and these very rows; the head gives the same 83.
  *
  * Proved able to fail: with the fact computed whenever `headroom` was asked for too (a gate that leaks into
- * another fact's request), 78 of the 82 rows went red. The four that stayed green are the four plans that
- * do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
+ * another fact's request), 78 of the first 82 rows went red, and so does the measured room, the row added
+ * since. The four that stayed green are the four plans that do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
  * whose summary carries no facts.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.

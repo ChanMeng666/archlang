@@ -4,13 +4,14 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link headroomLawDigest}, `test/helpers/headroom-law.ts`), over every top-level example, the roof-plane
- * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (58 rows).
+ * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (59 rows).
  *
  * The digests were **measured against `src/` at `bceea2334`** (`main` before the fact), that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 58.
+ * handed this suite's own digest body and these very rows; the head gives the same 59.
  *
  * Proved able to fail: with the fact computed whenever `stairs` was asked for too (a gate that leaks into
- * another fact's request), 54 of the 58 rows went red (the four that stayed are plans that do not resolve).
+ * another fact's request), 54 of the first 58 rows went red (the four that stayed are plans that do not resolve),
+ * and so does the measured room, the row added since.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */

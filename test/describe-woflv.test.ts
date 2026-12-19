@@ -120,11 +120,11 @@ suite("a measured room (RM9.210): the reporter's own hand calculation, not this 
   // Widths, depths and wall thicknesses from a tape; heights from photos, with the errors the fixture's
   // header gives. By hand: the 2.00 m line is (2.00 - 1.34) / tan 37 degrees from the kneewall's inner face,
   // and the band below it is that times the room's width, 4.065 m.
-  const MEASURED = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8");
+  const MEASURED = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8").replace(/\r\n/g, "\n");
   const summary = describe(MEASURED, { facts: ["woflv", "headroom"] });
   const storey = (level: number) => summary.levels!.find((l) => l.level === level)!;
 
-  it("the source is unchanged but for its header, and says the heights come from photos", () => {
+  it("the fixture names its source and says the heights come from photos", () => {
     expect(MEASURED).toContain("Heights from photos");
     expect(MEASURED).toContain("issues/1370#issuecomment-7798461627");
   });
