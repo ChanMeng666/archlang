@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**185 errors** · **122 warnings**
+**185 errors** · **124 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -259,6 +259,8 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_LEAF_TOO_WIDE`](#w_leaf_too_wide) | warning | A swinging door leaf is wider than a door is made. |
 | [`W_LENGTH_IN_METRES`](#w_length_in_metres) | warning | A length reads as metres where millimetres are the unit. |
 | [`W_NO_ENTRANCE`](#w_no_entrance) | warning | The plan has no exterior door. |
+| [`W_OPENING_ABOVE_LINING`](#w_opening_above_lining) | warning | An opening's head stands above the sloped ceiling over it. |
+| [`W_OPENING_ABOVE_ROOF`](#w_opening_above_roof) | warning | An opening's head stands above the roof plane over it. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
 | [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
@@ -4720,9 +4722,9 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 
 *warning* — A room under a roof lining is drawn without its headroom lines.
 
-**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box reaches it. Without it, an empty room under a roof would read as one with full headroom. A room with no lining over it is not left out: it has no headroom line to draw. `describe()` and `lint()` never raise it, and without the overlay nothing does.
+**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box, or a lower storey's roof, reaches it. Raised too for a room under the roof of a storey below when no lining of that roof rises above this floor: only the 0.00 m line, where the roof meets the floor, is drawn, because the roof's outer surface says where the floor ends but not how high the finished ceiling is. Without it, an empty room under a roof would read as one with full headroom. A room with no lining over it is not left out: it has no headroom line to draw. `describe()` and `lint()` never raise it, and without the overlay nothing does.
 
-**Fix.** Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. The rest of the plan's lines are drawn either way.
+**Fix.** Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. The rest of the plan's lines are drawn either way.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
@@ -4964,6 +4966,50 @@ room at (0,0) size 4000x3000   # fixed: in millimetres
 
 ```arch static
 wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # lint: no way in
+```
+
+## W_OPENING_ABOVE_LINING
+
+*warning* — An opening's head stands above the sloped ceiling over it.
+
+**Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the room-side lining a `roof … ceiling …` declares is lower than that head: the frame would run up through the ceiling. The lining is read off each face of the host wall that has one over the floor beside it, and the whole width is compared, so a slope that is high enough over one jamb and too low over the other is found, as is a low place between two jambs that both pass. Heights are mm above the storey's finished floor. Only a written `head` is compared, as written; a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head above the roof itself is `W_OPENING_ABOVE_ROOF`, reported beside this one.
+
+**Fix.** Lower the `head` to the figure quoted, or move the opening to where the ceiling is higher, or raise the roof's `ceiling`. Where the head is above a `flat` collar neither a move nor a higher `ceiling` alone helps: raise `flat`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000
+window at (1500,0) width 1000 head 2100   # lint: the ceiling is 1900 mm high at its left jamb
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000
+window at (3000,0) width 1000 head 2100   # fixed: under the ridge
+```
+
+## W_OPENING_ABOVE_ROOF
+
+*warning* — An opening's head stands above the roof plane over it.
+
+**Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the outer roof plane a `roof … pitch …` declares over its wall is lower than that head: the opening would run out through the roof. The plane is read at both faces of the host wall and the lower one governs, because the opening is cut through the whole wall. Only a written `head` is compared, as written; a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head under the roof but above the ceiling lining is `W_OPENING_ABOVE_LINING`.
+
+**Fix.** Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 1200
+window at (0,2000) width 1000 head 2100   # lint: the roof is 1200 mm high over this wall
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge y pitch 45 eaves 2200
+window at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head
 ```
 
 ## W_OPENING_AT_JUNCTION
@@ -5623,7 +5669,7 @@ level 2 "First" {
 
 *warning* — A flight has no landing at its foot or head, or a landing between two flights is too short.
 
-**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor is a room's, or `outdoor` ground a person can walk on (every kind but `water`; where surfaces overlap, the one drawn last), so an exterior stair steps off onto paving or a balcony. Ground has no walls, so it counts only as deep as it covers the middle half of the flight's width, read on its shape: a strip shallower than the landing reports where the floor ends ("the floor ends 600 mm past the bottom step"), and a path narrower than that band, or ground that begins only some way past the step, reports that there is no floor; either hint says to extend the ground or move the stair. The depth is measured across the middle half of the flight's width, from the wall's drawn body (a cased opening is passable and cut out; a door's closed leaf is not), so a wall drawn along the flight's flank is not read as standing across its end. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
+**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor is a room's, or `outdoor` ground a person can walk on (not `water` or a `planting` bed, and not a `lawn` in the air: one on a storey numbered above 0, not the lowest, where the landing's middle lies over no lower storey; where surfaces overlap, the one drawn last decides), so an exterior stair steps off onto paving or a balcony. Ground has no walls, so it counts only as deep as it covers the middle half of the flight's width, read on its shape: a strip shallower than the landing reports where the floor ends ("the floor ends 600 mm past the bottom step"), and a path narrower than that band, or ground that begins only some way past the step, reports that there is no floor; the hint says to extend the ground, or to draw a firm surface where a soft one lies, or to move the stair. The depth is measured across the middle half of the flight's width, from the wall's drawn body (a cased opening is passable and cut out; a door's closed leaf is not), so a wall drawn along the flight's flank is not read as standing across its end. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
 
 **Fix.** Move the stair, shorten it, or move the wall until the quoted depth stands clear beyond the end. There is no machine-applicable fix: moving a stair moves the rooms around it.
 

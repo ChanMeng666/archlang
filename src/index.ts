@@ -181,7 +181,7 @@ export type {
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
-export { describe } from "./describe.js";
+export { describe } from "./describe-full.js";
 // `describeLevel(summary, n)` narrows a multi-storey summary to ONE storey — that
 // level's facts become the top-level ones. A DISPLAY filter: `ok`/`diagnostics` stay
 // whole-plan. Exported because `arch describe --level` and the playground's storey
@@ -317,10 +317,14 @@ export type {
   HeadroomLine,
   HeadroomOmitted,
   HeadroomRoom,
+  HeadroomUncovered,
   WoflvFacts,
   WoflvRoom,
   WoflvWithheld,
 } from "./describe.js";
+// A roof carried up to the storeys above its own, as the surface over them.
+export { carriedRoofs } from "./analyze/carried-roof.js";
+export type { CarriedRoof, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
 // `planToJson` projects a resolved plan OUT with enrichments (area/floor_polygon/

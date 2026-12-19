@@ -50,6 +50,7 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 import { resolvePlan } from "../src/index.js";
 import { measureHeadroom } from "../src/analyze/headroom.js";
 import type { ResolvedPlan, RRoom } from "../src/ir.js";
+import { GABLE_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
 const IR = resolvePlan(GABLE).ir as ResolvedPlan;
@@ -85,6 +86,24 @@ suite("headroom — charged before it works", () => {
       new Set(["clipToBox", "edgesOf", "slabBreaks", "slabAreas", "sideCover"]),
     );
     chargedBefore();
+  });
+
+  it("under a lower storey's roof (RM9.199): finding the roof, its valleys and the room's bands, each after its own charge", () => {
+    for (const src of [GABLE_ATTIC, WING_ATTIC.replace("at (0,6200) size 11500x3940", "at (0,4400) size 11500x7540")]) {
+      const storeys = resolvePlan(src).levels.map((l) => l.ir);
+      const own = measureHeadroom([storeys[0]!]);
+      spy.calls = [];
+      const out = measureHeadroom(storeys);
+      expect(out[0]).toEqual(own[0]);
+      expect(out[1]!.map((r) => r.carried)).toEqual(["unlined"]);
+      // Each storey's meter starts at 0.
+      const second = spy.calls.findIndex((c, i) => i > 0 && c.at < spy.calls[i - 1]!.at);
+      expect(second).toBeGreaterThan(0);
+      for (const calls of [spy.calls.slice(0, second), spy.calls.slice(second)]) {
+        spy.calls = calls;
+        chargedBefore();
+      }
+    }
   });
 
   it("a 1,500-tooth sawtooth room is measured exactly, every call charged first", () => {

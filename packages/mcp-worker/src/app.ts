@@ -7,6 +7,10 @@
  *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
  *   POST /check                 a plan linted: the `arch lint --json` document (card CR10)
  *   GET  /                      the `read_me` text
+ *   GET  /.well-known/openai-apps-challenge   OpenAI's domain-verification token as text; 404 while unset
+ *
+ * `npm run gen:mcp-http-contract` reads these routes from `route()` below, and this table for their
+ * summaries, into the OpenAPI contract `packages/mcp-worker/http-contract.openapi.json` (card AF49).
  *
  * Bounded before any compile work, by counts, never by a clock: a body over
  * {@link BODY_CAP_BYTES}, a JSON-RPC batch over {@link MAX_BATCH_MESSAGES}, or any tool argument
@@ -689,7 +693,8 @@ export function checkRequest(
  * `POST /check`: the plan linted, answered with the document `arch lint --json` prints for it
  * (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card
  * RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not
- * read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.
+ * read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI
+ * reports a missing module.
  */
 async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });

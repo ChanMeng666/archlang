@@ -144,7 +144,7 @@ export default defineConfig({
       "archlang/error-catalog": resolve(__dirname, "../dist/error-catalog.js"),
       // The compiler door's build entry (src/compile-path.ts, card 3.19): `compileWithoutErrorCard`,
       // which `dist/index.js` does not export, so the compiler chunk carries no error card and no
-      // catalogue fix column. A core file (scripts/core-files.mjs), likewise before the bare name.
+      // catalogue fix column, and `describeWithoutClearHeights`, likewise. A core file (scripts/core-files.mjs), likewise before the bare name.
       "archlang/compile-path": resolve(__dirname, "../dist/compile-path.js"),
       archlang: resolve(__dirname, "../dist/index.js"),
       // archlang-3d is read from its source, as it always was: its published `exports` name a

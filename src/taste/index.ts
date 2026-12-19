@@ -25,7 +25,8 @@
  */
 
 import { buildingGround, DEFAULT_TOL, resolvePlan } from "../analyze.js";
-import { describe, type SceneSummary } from "../describe.js";
+import type { SceneSummary } from "../describe.js";
+import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { lint, LINT_PROFILES, lintWithCoverage } from "../lint.js";

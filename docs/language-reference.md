@@ -2890,13 +2890,18 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay, and `describe()` and `lint()` read the
-same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
+compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
+[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
+same with or without them, unless it is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
 opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
-([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). The
+([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
+a `roof overhang` is also the ceiling of the storeys above its own, where they write no roof over the room
+and every storey between writes its `height`
+([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)). The
 clauses:
 
 ```
@@ -2968,7 +2973,9 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
   its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
 - Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
   are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
-  without `edges` draws as before. `describe()` and `lint()` read the same with or without them.
+  without `edges` draws as before. `describe()` reads the same with or without them; `lint()` reads the
+  faces where it compares an opening's written `head` with the roof over it
+  ([`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)).
 - Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
   refuses, rather than approximates: a word count that differs from the point count, no `eave`, a
   reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave
@@ -5026,7 +5033,7 @@ are pure serializers of the same `scene`:
 | Format | API | CLI | Dependency |
 |--------|-----|-----|------------|
 | SVG | `compile().svg` | `archlang compile p.arch` | none (default) |
-| DXF | `toDxf(scene)` | `archlang compile p.arch -f dxf` | none (zero-dep) |
+| DXF | `toDxf(scene, { roomAreas: true })` | `archlang compile p.arch -f dxf` | none (zero-dep) |
 | TXT | `renderAscii(scene)` | `archlang compile p.arch -f txt` | none (zero-dep ASCII plan) |
 | JSON | `planToJson(source)` | `archlang compile p.arch -f json` | none (the Plan JSON `--from-json` reads; the plan's model, not a drawing of the scene) |
 | PDF | `toPdf(scene)` | `archlang compile p.arch -f pdf` | optional `pdfkit` (vector, text selectable) |
@@ -5049,6 +5056,14 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
+room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
+drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
+in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
+room has an empty label. Library callers can opt in on the original scene from `compile` or
+`toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
+lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
@@ -5085,8 +5100,8 @@ another angle or a curved one the block is drawn as the plan has it. Every `dim`
 is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
 millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
-`furniture` word stay plain entities. Exploding the file gives the same entities as a flat export, and
-the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
+`furniture` word stay plain entities. Apart from the room loops on `A-AREA`, exploding
+the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
 standard pattern (`ANSI31`, `AR-B816`, …) and carries that pattern's definition lines, so a reader
@@ -5198,16 +5213,19 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   also via `archlang compile --overlay circulation`. `["headroom"]` draws the clear-height lines
   under a declared roof lining on each storey's page: where the clear height crosses 1.00 m and
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
-  planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
+  planes**), and on a storey under the roof of a storey below, the 0.00 m line where that roof meets the
+  floor. Each is a thin line: a 0.00 m line solid, a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
-  decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
+  decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
+  text on the page, furniture and fixture
   symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
-  `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
-  in `describe`, but `no-lining`) is named by
+  `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
+  leaves out (its `omitted` in `describe`, but `no-lining`), or draws with its 0.00 m lines only (its
+  `unlined`), is named by
   [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

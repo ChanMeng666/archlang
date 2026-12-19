@@ -55,6 +55,7 @@ import {
   openingOverlap,
   openingPastWallEnd,
 } from "./openings.js";
+import { openingHeadSlope } from "./opening-head.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
@@ -252,6 +253,9 @@ export const LINT_RULES: readonly LintRule[] = [
   wallOutsideShell,
   openingLongerThanWall,
   openingPastWallEnd,
+  // A written head against the declared roof and ceiling slopes over it. Appended LAST, so no existing
+  // diagnostic moves within the array; silent on a storey whose roofs declare no plane.
+  openingHeadSlope,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

@@ -94,6 +94,10 @@ export const COMMANDS: readonly Command[] = [
       { flag: "--storey", arg: "<n|all>", description: "one storey (1 = the lowest) or all combined (default)" },
       CURVE_TOL,
       DOORS,
+      {
+        flag: "--roof",
+        description: "start with the roof shown (default: hidden; the page's Roof button shows or hides it)",
+      },
       JSON_FLAG,
     ],
     input: "<plan.arch|->",
@@ -105,6 +109,7 @@ export const COMMANDS: readonly Command[] = [
         cmd: "archlang3d view plan.arch --replay -o plan.html --doors plan",
         note: "doors swung as the plan draws them",
       },
+      { cmd: "archlang3d view plan.arch --replay -o plan.html --roof", note: "the replay with the roof shown" },
     ],
   },
   {
@@ -121,7 +126,7 @@ export const COMMANDS: readonly Command[] = [
     flags: [JSON_FLAG],
     input: "[scene3d]",
     output: "JSON on stdout",
-    examples: [{ cmd: "archlang3d schema scene3d", note: "Scene3D v0's JSON Schema" }],
+    examples: [{ cmd: "archlang3d schema scene3d", note: "Scene3D v1's JSON Schema" }],
   },
   {
     name: "doctor",
@@ -162,7 +167,7 @@ export function buildManifest() {
     globalFlags: [JSON_FLAG],
     commands: COMMANDS,
     d3: {
-      scene3dSchemaVersion: 0,
+      scene3dSchemaVersion: 1,
       formats: ["glb", "scene3d"],
       checks: CHECKS,
       diagnosticCodes: DIAGNOSTIC_CODES,

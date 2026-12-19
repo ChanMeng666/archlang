@@ -30,6 +30,9 @@
       // to the generated sources, so the formatter must not touch them either):
       "!docs-site/public/plan.schema.json",
       "!docs-site/public/intent.schema.json",
+      // The hosted Worker's HTTP contract (`npm run gen:mcp-http-contract`) and its docs-site copy.
+      "!packages/mcp-worker/http-contract.openapi.json",
+      "!docs-site/public/mcp-http.openapi.json",
       // The served <arch-plan> element (`npm run gen:arch-plan`, esbuild output).
       "!docs-site/public/arch-plan.js",
       // The 3D preview's assets' manifest (`npm run gen:3d-assets`, JSON.stringify's layout).

@@ -81,6 +81,7 @@
     "docs-site/extend.md": "gen:doors",
     "docs-site/public/community.json": "gen:doors",
     "packages/mcp/capabilities.md": "gen:mcp-capabilities",
+    "packages/mcp-worker/http-contract.openapi.json": "gen:mcp-http-contract",
     "docs/agents/public-surface.md": "gen:surface",
     "playground/worker/plan-names.ts": "gen:plan-names",
     "docs/agents/module-map.md": "gen:module-map",

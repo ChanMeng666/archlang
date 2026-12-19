@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
+Totals: 726 exports (246 values, 480 types), 461 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -42,6 +42,15 @@ Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
 | `MainEntranceFact` | type | none |
 | `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
+
+## `src/analyze/carried-roof.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `CarriedRoof` | type | none |
+| `FloorLine` | type | none |
+| `PlanBox` | type | none |
+| `carriedRoofs` | value | `test` |
 
 ## `src/analyze/circulation.ts`
 
@@ -83,7 +92,8 @@ Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
 | `HeadroomFacts` | type | `test` |
 | `HeadroomLine` | type | none |
 | `HeadroomOmitted` | type | none |
-| `HeadroomRoom` | type | none |
+| `HeadroomRoom` | type | `test` |
+| `HeadroomUncovered` | type | none |
 
 ## `src/analyze/keep-facts.ts`
 
@@ -208,8 +218,8 @@ Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
-| `PlanNode` | type | `playground` |
-| `Point` | type | `packages/archlang-3d` |
+| `PlanNode` | type | `packages/archlang-3d`, `playground` |
+| `Point` | type | `packages/archlang-3d`, `test` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
@@ -349,16 +359,21 @@ Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
 | `isPlacedHeight` | value | `test` |
 | `plansAuthorHeights` | value | none |
 
+## `src/describe-full.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+
 ## `src/describe.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `DESCRIBE_FACTS` | value | `src/cli`, `test` |
-| `DescribeFact` | type | `src/cli` |
+| `DescribeFact` | type | `src/cli`, `test` |
 | `DescribeOptions` | type | `playground` |
 | `MAX_WASTE_PCT` | value | `playground` |
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
-| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `describeLevel` | value | `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
 
@@ -761,7 +776,7 @@ Totals: 721 exports (245 values, 476 types), 458 flagged (77 values).
 | `LINT_CODE_STAGES` | value | `test` |
 | `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
-| `lintWithCoverage` | value | `test` |
+| `lintWithCoverage` | value | `test`, `tools` |
 
 ## `src/lint/clearance-facts.ts`
 

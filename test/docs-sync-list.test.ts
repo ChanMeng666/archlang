@@ -37,6 +37,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module without declarations
 import { adrFiles } from "../docs-site/adr-pages.mjs";
 // @ts-expect-error plain .mjs module without declarations
+import { DEMO_PICTURES } from "../docs-site/demos.mjs";
+// @ts-expect-error plain .mjs module without declarations
 import { PICTURE_ROUTE as FEATURE_PICTURES } from "../docs-site/features.mjs";
 // @ts-expect-error plain .mjs module without declarations
 import { PICTURE_ROUTE } from "../docs-site/words.mjs";
@@ -186,6 +188,9 @@ describe("no sync-docs output is tracked by git", () => {
       // The /features page's tiles and pictures (docs-site/features.mjs).
       "docs-site/.vitepress/theme/features-data.js",
       `docs-site/public${FEATURE_PICTURES}/dimensions.svg`,
+      // The simulated demos' data and pictures (docs-site/demos.mjs).
+      "docs-site/.vitepress/theme/demos-data.js",
+      `docs-site/public${DEMO_PICTURES}/chat.draft.svg`,
     ];
   }
 
