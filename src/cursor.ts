@@ -321,12 +321,19 @@ function wellFormed(exprs: readonly unknown[]): boolean {
     if (seen.has(e) || typeof e?.t !== "string") return false;
     chargeSteps(1);
     seen.add(e);
+    // The lists read before the children: a string's parts and a function literal's parameters,
+    // each charged by its length before it is walked or copied.
+    if (e.t === "str") {
+      if (!Array.isArray(e.parts)) return false;
+      chargeSteps(e.parts.length);
+    }
+    if (e.t === "fnlit") {
+      if (!Array.isArray(e.params)) return false;
+      chargeSteps(e.params.length);
+      if (!e.params.every((p) => typeof p === "string")) return false;
+    }
     const kids = exprChildren(e);
-    if (
-      typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" ||
-      (e.t === "fnlit" && !Array.isArray(e.params)) ||
-      !Array.isArray(kids)
-    )
+    if (typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" || !Array.isArray(kids))
       return false;
     chargeSteps(kids.length);
     return [...kids].every(ok);

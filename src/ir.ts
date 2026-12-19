@@ -1527,6 +1527,8 @@ function resolveBody(
         ctx.defaults = e.defaults;
         const hits = poisonHits;
         const r = def.resolve(e.node, ctx);
+        // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287).
+        if (pluginDefOf(registry, def.kind) !== undefined) r._plugin = true;
         if (poisonHits !== hits) e.poisoned = true;
         if (def.yieldsWalls && !e.poisoned && grpRooms.some((x) => x._errorValue) && def.yieldsWalls(r).length === 0) {
           // It derived nothing because a room it derives from went (a clause named it, or the
@@ -1966,6 +1968,9 @@ function resolveBody(
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const kids = registry.byKind.get(e.resolved!.kind)?.yieldsElements?.(e.resolved!) ?? [];
+      // What a plugin def yields is the plugin's shape too (RM9.287).
+      if (kids.length > 0 && pluginDefOf(registry, e.resolved!.kind) !== undefined)
+        for (const k of kids) k._plugin = true;
       return kids.length === 0 ? [e.resolved!] : [e.resolved!, ...kids];
     });
 
