@@ -266,7 +266,7 @@ describe("the solids kept beside the mesh", () => {
     expect(c.solids.filter((s) => s.level === 1 && s.kind !== "slab" && s.kind !== "floor")).toEqual([]);
     const rows = sectionView(c, { kind: "elevation", look: "left" }).assumptions;
     const inside = rows.filter((a) => a.rule === "section-storey-inside-roof");
-    expect(inside.map((a) => a.value)).toEqual([{ omitted: "all of it" }]);
+    expect(inside.map((a) => a.value)).toEqual([{ omitted: "what ends at the roof" }]);
   });
 });
 

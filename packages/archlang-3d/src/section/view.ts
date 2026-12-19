@@ -70,13 +70,7 @@ function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assump
     const at = `(L${r.level})`;
     row("roof", r.roof, `walls_stop_mm${at}`, r.at / MM, "section-one-height-under-roof");
     if (r.inside)
-      row(
-        "roof",
-        r.roof,
-        `storey${at}`,
-        { omitted: standsOn(solids, r.level) ? "all but the walls with a height of their own" : "all of it" },
-        "section-storey-inside-roof",
-      );
+      row("roof", r.roof, `storey${at}`, { omitted: "what ends at the roof" }, "section-storey-inside-roof");
   }
   const cut = underSlope(leftOut);
   for (const l of leftOut) {

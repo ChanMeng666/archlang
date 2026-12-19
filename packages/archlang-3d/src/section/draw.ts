@@ -281,14 +281,16 @@ function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean
   return (p) => planArea([p]) - kept.reduce((sum, k) => sum + overlapArea(p, k), 0) > OPEN_MIN_UM2;
 }
 
-/** The rooms of each storey that neither a roof the plan writes nor anything of a storey above covers; none where a roof is assumed. */
+/** The rooms of each storey that neither a roof the plan writes, its own or one further up, nor anything of a storey above covers; none where a roof is assumed. */
 function unroofed(levels: readonly Level[], rows: readonly Assumption[]): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.some((a) => a.rule === "roof-default-footprint");
   return levels.flatMap((level, i) => {
     if (assumed && i === levels.length - 1) return [];
     const over = [
       ...level.roofs.map((r) => r.ring),
-      ...levels.slice(i + 1).flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer)]),
+      ...levels
+        .slice(i + 1)
+        .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]),
     ];
     const open = openUnder(over);
     const rooms = level.floors.filter((f) => open(f.polygon)).map((f) => f.id);
@@ -315,37 +317,44 @@ function hanging(levels: readonly Level[], solids: readonly Solid[], ground: Um)
   });
 }
 
+/**
+ * Whether the opening a row of {@link OPENING_RULES} names loses anything: it is gone, or its head is under its
+ * wall's height. One that goes to the top of its wall (a passage that writes no head) ends where the wall does.
+ */
+function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
+  const whole = (a.value as { omitted?: unknown } | null)?.omitted;
+  if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
+  const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
+  const opening = level?.openings.find((o) => o.id === a.id);
+  const host = level?.walls.find((w) => w.id === opening?.host);
+  return !opening || !host || opening.head < host.height;
+}
+
 /** What the sheet's reader is told: what is not there, and what the plan does not say. */
 function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: readonly Assumption[]): Words[] {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const roofs = of(SLOPED_ROOF_RULE).length;
-  const own = storeys.some((l) => l.roofs.some((r) => r.planes) && l.walls.some((w) => w.heightAuthored));
   if (roofs > 0) {
     const at = [...new Set(c.roofStops.map((r) => r.at))].sort((a, b) => a - b).map((z) => levelFigure(z - zero));
     const upTo = at.length > 0;
     out.push({
-      zh: `未画坡屋面（${roofs} 处）${upTo ? `；其下的墙、柱、门窗只画到 ${at.join("、")}${own ? "（平面图写明自身高度的墙除外）" : ""}。` : "。"}`,
-      en: `Not drawn: pitched roofs (${roofs}).${upTo ? ` The walls, posts, doors and windows under them are drawn only up to ${at.join(", ")}${own ? ", except walls whose own height the plan writes" : ""}.` : ""}`,
+      zh: `未画坡屋面（${roofs} 处）${upTo ? `；墙、柱止于坡屋面之处，连同其中的门窗，只画到 ${at.join("、")}。` : "。"}`,
+      en: `Not drawn: pitched roofs (${roofs}).${upTo ? ` Where walls and posts end at one, they and the doors and windows in them are drawn only up to ${at.join(", ")}.` : ""}`,
     });
   }
   for (const level of new Set(c.roofStops.filter((r) => r.inside).map((r) => r.level))) {
     const name = storeys.find((l) => l.level === level)?.name ?? String(level);
-    out.push(
-      standsOn(c.solids, level)
-        ? {
-            zh: `“${name}”层在坡屋面之内；只画了写明自身高度的墙。`,
-            en: `The storey "${name}" is inside the pitched roof; only its walls with a height of their own are drawn.`,
-          }
-        : {
-            zh: `“${name}”层在坡屋面之内，未画。`,
-            en: `The storey "${name}" is inside the pitched roof and is not drawn.`,
-          },
-    );
+    out.push({
+      zh: `“${name}”层止于坡屋面的墙、柱及其中的门窗都在屋面之内，未画。`,
+      en: `Not drawn on the storey "${name}": walls and posts that end at a pitched roof, inside it from the floor up, and their doors and windows.`,
+    });
   }
   // One opening may have a row for the mesh's cut and one for the view's; its storey is in the field.
   const openings = new Set(
-    OPENING_RULES.flatMap(of).map((a) => `${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`),
+    OPENING_RULES.flatMap(of)
+      .filter((a) => loses(a, storeys))
+      .map((a) => `${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`),
   ).size;
   if (openings > 0)
     out.push({
@@ -400,7 +409,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const section = view.kind === "section";
   const dug = section ? dugOut(bands, ground) : [];
   const shown = aboveGround(lines, ground, dug);
-  if (shown.length === 0)
+  // A line at the ground's own height is the ground line's, not the building's.
+  if (!shown.some((l) => l.z0 < ground || l.z1 > ground))
     return refuse(
       "E3D_VIEW_EMPTY",
       section

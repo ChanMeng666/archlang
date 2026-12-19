@@ -104,8 +104,10 @@ section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 
 Not drawn yet: stairs and pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
-wall whose `height` the plan writes keeps that height. A part of the building the plan writes no roof over
-is drawn open, and whatever stands between a raised floor slab and the ground is not drawn.
+wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
+the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
+with no written roof and no storey over it is drawn open, and the sheet names its storey. Whatever stands
+between a raised floor slab and the ground is not drawn.
 Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
 the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
 are this project's own; no drafting standard is claimed.

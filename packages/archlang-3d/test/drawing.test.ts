@@ -222,6 +222,8 @@ describe("the ground", () => {
     const front = "section A (-1000,7000)->(9000,7000) look north";
     for (const [src, ask] of [
       [plain("site { ground 3500 }"), elevation("south")],
+      // The roof's top is the ground: one line, and it is the ground line's.
+      [plain("site { ground 3150 }"), elevation("south")],
       [plain("site { ground 3500 }\n  axes { x at 0, 8000 }"), elevation("south")],
       [plain(`site { ground 3500 }\n  ${front}`), { kind: "section" }],
     ] as const) {
@@ -356,29 +358,43 @@ describe("what the sheet says", () => {
 
   it("every opening lost or cut short under a roof is counted once, whoever cut it", () => {
     const COUNT = /^Doors, windows and openings cut short or left out .*: (\d+)\.$/;
-    const lost = (src: string): number =>
+    const lostOf = (d: DrawnView): number =>
       Number(
-        english(draw(src, elevation("south")))
+        english(d)
           .map((n) => COUNT.exec(n)?.[1])
           .find((n) => n !== undefined) ?? 0,
       );
-    // The eave walls stop at the eaves plus tan 40° × 400 less 150, whatever the mesh or the view cuts.
+    const lost = (src: string): number => lostOf(draw(src, elevation("south")));
+    const rules = (src: string): string[] =>
+      draw(src, elevation("south"))
+        .assumptions.map((a) => a.rule)
+        .filter((r) => /^(opening-omitted|head)-at-|^section-omits-opening/.test(r));
+    // Every wall stops at the eaves less the slab's 150: at 1850 under eaves at 2000.
     const under = (eaves: number, ...windows: string[]): string =>
       plain("height 2600", `${windows.join("\n  ")}\n  roof overhang 500 wall w ridge x pitch 40 eaves ${eaves}`);
     const closed = "window id=a at (2000,6000) wall w width 1000 sill 1900 head 2200";
     const short = "window id=b at (5000,6000) wall w width 1000 sill 900 head 2200";
     const gable = "window id=c at (0,3000) wall w width 1000 sill 900 head 2300";
-    expect(lost(under(2000, closed))).toBe(1);
-    expect(lost(under(2000, short))).toBe(1);
+    expect([lost(under(2000, closed)), rules(under(2000, closed))]).toEqual([1, ["opening-omitted-at-roof"]]);
+    expect([lost(under(2000, short)), rules(under(2000, short))]).toEqual([1, ["head-at-roof"]]);
     expect(lost(under(2000, closed, short))).toBe(2);
     expect(lost(under(2000, closed, short, gable))).toBe(3);
     expect(lost(under(2600, short, gable))).toBe(0);
+    // A passage to the top of its wall ends where the wall does: it loses nothing. One with a head does.
+    const passage = (at: string, head = ""): string => `opening id=p at ${at} wall w width 900 ${head}`;
+    for (const [at, rule] of [
+      ["(2000,6000)", "head-at-roof"],
+      ["(0,3000)", "section-omits-opening-under-slope"],
+    ] as const) {
+      expect([lost(under(2000, passage(at))), rules(under(2000, passage(at)))]).toEqual([0, [rule]]);
+      expect(lost(under(2000, passage(at, "head 2300")))).toBe(1);
+    }
     // Under the storey above's slab, its underside at 2400.
-    const slab = (head: number): string => `plan "S" { units mm
+    const slab = (head: number, sill = 900): string => `plan "S" { units mm
       level 0 "Low" height 2600 {
         wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
         room id=r at (0,0) size 8000x6000 label "R"
-        window id=a at (2000,6000) wall w width 1000 sill 900 head ${head}
+        window id=a at (2000,6000) wall w width 1000 sill ${sill} head ${head}
       }
       level 1 "Up" height 2600 {
         wall id=u exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
@@ -386,6 +402,12 @@ describe("what the sheet says", () => {
       }
     }`;
     expect([lost(slab(2500)), lost(slab(2300))]).toEqual([1, 0]);
+    expect(rules(slab(2500))).toEqual(["head-at-slab-above"]);
+    expect([lost(slab(2500, 2380)), rules(slab(2500, 2380))]).toEqual([1, ["opening-omitted-at-slab-above"]]);
+    // Its three passages write no head and end under the slab with their walls.
+    const villa = draw(sourceOf("hillside-villa"), elevation("south"));
+    expect(villa.assumptions.filter((a) => a.rule === "head-at-slab-above")).toHaveLength(3);
+    expect(lostOf(villa)).toBe(0);
   });
 
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
@@ -412,6 +434,27 @@ describe("what the sheet says", () => {
     ]);
   }, 60_000);
 
+  it("an upper storey's own roof covers what it reaches over", () => {
+    const storeys = (ground: string, upper: string): string => `plan "W" { units mm
+      level 0 "Ground" height 2600 {
+        wall id=g exterior thickness 200 { ${ground} close }
+        room id=a at (0,0) size ${ground.includes("10000") ? "10000x5000" : "6000x5500"} label "A"
+      }
+      level 1 "Upper" height 2600 {
+        wall id=u exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+        room id=b at (0,0) size 6000x5000 label "B"
+        ${upper}
+      }
+    }`;
+    const wing = "(0,0) (10000,0) (10000,5000) (0,5000)";
+    const bay = "(0,0) (6000,0) (6000,5500) (0,5500)";
+    const named = (src: string) =>
+      draw(src, elevation("south")).assumptions.filter((a) => a.rule === "section-no-roof-written").length;
+    expect(named(storeys(wing, "roof polygon (-500,-500) (10500,-500) (10500,5500) (-500,5500)"))).toBe(0);
+    expect(named(storeys(bay, "roof overhang 700 wall u"))).toBe(0);
+    expect(named(storeys(wing, "roof overhang 400 wall u"))).toBe(1);
+  });
+
   it("a stair is counted off the plan, built or not", () => {
     // Down from the lowest storey: nothing to climb from, so the mesh has none.
     const src = plain("", "stair id=st at (1000,1000) size 1000x3000 dir down");
@@ -429,7 +472,7 @@ describe("what the sheet says", () => {
     expect(rules(two)).toContain("ground-z-default-0");
     const gable = draw(sourceOf("gable-cottage"), elevation("west"));
     expect(gable.notes[0]?.en).toBe(
-      "Not drawn: pitched roofs (1). The walls, posts, doors and windows under them are drawn only up to +2.450, except walls whose own height the plan writes.",
+      "Not drawn: pitched roofs (1). Where walls and posts end at one, they and the doors and windows in them are drawn only up to +2.450.",
     );
     expect(levelMarks(readSheet(gable.svg)).map(([f]) => f)).toContain("+5.600 所画最高处 Highest drawn");
   });
@@ -452,24 +495,56 @@ describe("what the sheet says", () => {
       .texts.filter((t) => /^\d{4}$/.test(t.text))
       .map((t) => t.text);
 
+  const INSIDE =
+    'Not drawn on the storey "Loft": walls and posts that end at a pitched roof, inside it from the floor up, and their doors and windows.';
   it("an attic inside its roof is named as not drawn, with its level mark and no height beside it", () => {
     const d = draw(attic(), elevation("west"));
-    expect(english(d)).toContain('The storey "Loft" is inside the pitched roof and is not drawn.');
-    expect(d.notes.map((n) => n.zh)).toContain("“Loft”层在坡屋面之内，未画。");
+    expect(english(d)).toContain(INSIDE);
+    expect(d.notes.map((n) => n.zh)).toContain("“Loft”层止于坡屋面的墙、柱及其中的门窗都在屋面之内，未画。");
     expect(levelMarks(readSheet(d.svg)).map(([f]) => f)).toEqual(["±0.000 Low", "+2.600 Loft"]);
     expect(heightsOf(d)).toEqual(["2600"]);
   });
 
-  it("a wall there with a height of its own is drawn, and the sheet says that is all there is", () => {
+  it("a wall there with a height of its own is drawn, and the sheet speaks only of those that end at the roof", () => {
     const d = draw(
       attic("wall id=low partition thickness 100 height 900 { (4000,1000) (4000,5000) }"),
       elevation("west"),
     );
-    expect(english(d)).toContain(
-      'The storey "Loft" is inside the pitched roof; only its walls with a height of their own are drawn.',
-    );
-    expect(english(d).join(" ")).not.toContain("is not drawn");
+    expect(english(d)).toContain(INSIDE);
     expect(heightsOf(d)).toEqual(["2600", "2500"]);
+  });
+
+  it("walls that do not end at the pitched roof are drawn, and no note says otherwise", () => {
+    const house = (id: string, x: number): string => `wall id=${id} exterior thickness 200 {
+      (${x},0) (${x + 5000},0) (${x + 5000},5000) (${x},5000) close }
+      room id=r${id} at (${x},0) size 5000x5000 label "R"`;
+    // Two houses on one storey: the first inside its pitched roof, the second whole under a flat one.
+    const two = `plan "T" { units mm
+      height 2600
+      ${house("a", 0)}
+      ${house("b", 8000)}
+      roof overhang 500 wall a ridge x pitch 45 eaves 100
+      roof polygon (7500,-500) (13500,-500) (13500,5500) (7500,5500)
+    }`;
+    // A wall with 2.5 of its 7 m under the roof keeps its storey's height.
+    const out = `plan "O" { units mm
+      height 2600
+      ${house("a", 0)}
+      wall id=run partition thickness 100 { (3000,2500) (10000,2500) }
+      roof polygon (-500,-500) (5500,-500) (5500,5500) (-500,5500) ridge x pitch 45 eaves 1800
+    }`;
+    for (const [src, at, inside] of [
+      [two, "±0.000", true],
+      [out, "+2.050", false],
+    ] as const) {
+      const d = draw(src, elevation("south"));
+      expect(english(d)[0]).toBe(
+        `Not drawn: pitched roofs (1). Where walls and posts end at one, they and the doors and windows in them are drawn only up to ${at}.`,
+      );
+      expect(english(d).some((n) => n.startsWith("Not drawn on the storey"))).toBe(inside);
+      const tops = levelMarks(readSheet(d.svg)).map(([f]) => f);
+      expect(tops).toContain(inside ? "+2.750 所画最高处 Highest drawn" : "+2.600 所画最高处 Highest drawn");
+    }
   });
 
   it("a plan's own words are text, whatever is in them", () => {
@@ -549,12 +624,12 @@ describe("the most a view may take", () => {
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "d9af5ee44d362c18ace3c57747c6bcc4b66e1049fbbefe1b0ae448e59b209949"],
-  ["gable-cottage", "9f505a2803142eb45f1b8386822cb3b3358a434bc50c3420acf1067c45ab8367"],
-  ["garden-house", "6fa272f2725b0c2188a5b9fb166e7320fd7ea8c9889030fdf5a8144ca074946c"],
-  ["haus_winders", "0fc67aefc7daf15f9fda174539a0a0ecb433e57433c85fd469b78a7623d4c503"],
-  ["hillside-villa", "049dbd0d98219c64c0fd6cc12e72a3e357ea01c0df8e9c9425b9b7f56b9358dd"],
+  ["gable-cottage", "5e5a30681765aad9ff851cc67d3d1982f47641800fa3f8b2224118bc99e2cb25"],
+  ["garden-house", "a126d393dcb2c6181f503f293edf558761621324efdd5089a789364f3417d066"],
+  ["haus_winders", "199b762643a76a07faa2043e655a40980353dae2a85e83293ab5b7244d1165f9"],
+  ["hillside-villa", "40d32ac2b75b757d571a3d85dc4a60b7444f0ea1b4830a0ce79e874614636b56"],
   ["two-storey", "0ea39d56f6ac8750ecd365fde561cb22ccf54f6b3662e5ba1b6bbe56bb29b8c0"],
-  ["veranda", "0e4e90a9743fceaddafc0549e9e302901cdeff08e39d1611e074324083744d3a"],
+  ["veranda", "c054d0bdb2ef14b6b0d1f7aab4016fac14249ddda3e37baa661c9bcf6585ba9f"],
 ];
 describe("one digest on every machine", () => {
   it.each(PINS)("%s", (name, want) => {
