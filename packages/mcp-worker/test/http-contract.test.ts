@@ -28,6 +28,7 @@ import {
   CONTRACT_PATH,
   CONTRACT_ROUTE,
   type ContractInputs,
+  publicText,
   readInputs,
   renderContract,
 } from "../scripts/gen-http-contract.js";
@@ -89,6 +90,36 @@ describe("the committed contract", () => {
       expect({ limit: rate.limit, period: rate.periodSeconds }, name).toEqual(bound[name]);
     expect(contract.info.description).toMatch(/firewall rule outside the repository/);
   });
+});
+
+describe("the contract is public: it names no card or ruling id", () => {
+  // Written here, not imported from the generator, so a narrowed pattern there cannot pass this.
+  const ID = /\b(?:RM|AF|CR|SR|PS|TR|BW|DS|EMB|HX|ST|FS)[-\d.]+/;
+
+  it("the committed file holds none, nor the internal shorthand for the file reader", () => {
+    expect(ID.exec(read(CONTRACT_PATH))?.[0]).toBeUndefined();
+    expect(read(CONTRACT_PATH)).not.toMatch(/\bWorld\b/);
+  });
+
+  it("a cited card or ruling is dropped from the prose the generator reads", () => {
+    expect(publicText("a plan linted: the `arch lint --json` document (card CR10)")).toBe(
+      "a plan linted: the `arch lint --json` document",
+    );
+    expect(publicText("the same keys; `rule` on each warning a ruleset number drives, card RM1.6b). Next.")).toBe(
+      "the same keys; `rule` on each warning a ruleset number drives). Next.",
+    );
+    expect(publicText("the spend bound (ADR 0026) holds")).toBe("the spend bound holds");
+  });
+
+  it("an id the filter does not drop stops the generator", () => {
+    const base = readInputs();
+    const app = base.app.replace(
+      " *   GET  /                      the `read_me` text",
+      " *   GET  /                      the `read_me` text, see CR10",
+    );
+    expect(app).not.toBe(base.app);
+    expect(() => renderContract(buildContract({ ...base, app }))).toThrow(/would name CR10/);
+  }, 30_000);
 });
 
 describe("a change to a route, a cap, a rate or a refusal does not pass unregenerated", () => {

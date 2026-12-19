@@ -384,7 +384,7 @@
       }
     },
     "/check": {
-      "summary": "a plan linted: the `arch lint --json` document (card CR10)",
+      "summary": "a plan linted: the `arch lint --json` document",
       "x-archlang-other-methods": {
         "status": 405,
         "allow": "POST, OPTIONS",
@@ -408,7 +408,7 @@
       },
       "post": {
         "operationId": "postCheck",
-        "description": "`POST /check`: the plan linted, answered with the document `arch lint --json` prints for it (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.",
+        "description": "`POST /check`: the plan linted, answered with the document `arch lint --json` prints for it (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.",
         "requestBody": {
           "required": true,
           "description": "JSON with the fields below; any other content type is the source itself, with the other fields in the query.",

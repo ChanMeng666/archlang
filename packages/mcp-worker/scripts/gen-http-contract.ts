@@ -101,6 +101,24 @@ const sub = (e: ts.Expression, bind: Bind): ts.Expression =>
 const DIAGNOSTIC_REF = "#/components/schemas/Diagnostic";
 const LINT_REPORT_REF = "#/components/schemas/LintReport";
 
+/**
+ * A card or ruling id of this repository's plans (`CR10`, `RM1.6b`, `RM-D304`): the contract is
+ * public, and a reader outside the repository cannot follow one, so none may appear in it.
+ */
+export const INTERNAL_ID = /\b(?:RM|AF|CR|SR|PS|TR|BW|DS|EMB|HX|ST|FS)[-\d.]+/;
+
+/**
+ * A comment's prose as the public contract states it: a parenthetical or trailing clause that cites
+ * a card, a ruling or an ADR is dropped (`(card CR10)`, `, card RM1.6b`, `(ADR 0026)`).
+ */
+export function publicText(text: string): string {
+  return text
+    .replace(/\s*\((?:cards?|rulings?|ADR)\b[^()]*\)/g, "")
+    .replace(/[,;]\s*(?:cards?|rulings?)\s+[A-Z][\w.-]*/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /** The standard reason phrase (RFC 9110), the description of a reply that states nothing itself. */
 const REASON: Readonly<Record<number, string>> = {
   200: "OK",
@@ -198,7 +216,7 @@ class Source {
       }
       para.push(l.trim());
     }
-    return para.join(" ").replace(/\{@link\s+([^}\s]+)\s*\}/g, "$1");
+    return publicText(para.join(" ").replace(/\{@link\s+([^}\s]+)\s*\}/g, "$1"));
   }
 }
 
@@ -1136,7 +1154,7 @@ function headerTable(src: Source): Map<string, { method: string; text: string }>
   for (const range of ranges)
     for (const line of src.sf.text.slice(range.pos, range.end).split("\n")) {
       const m = /^\s*\*\s+([A-Z]+)\s+(\/\S*)\s{2,}(\S.*)$/.exec(line);
-      if (m) out.set(m[2]!.replace(/<[^>]+>/g, "{}"), { method: m[1]!, text: m[3]!.trim() });
+      if (m) out.set(m[2]!.replace(/<[^>]+>/g, "{}"), { method: m[1]!, text: publicText(m[3]!) });
     }
   return out;
 }
@@ -1372,8 +1390,13 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
   };
 }
 
-/** The file's bytes. */
-export const renderContract = (contract: Record<string, Json>): string => `${JSON.stringify(contract, null, 2)}\n`;
+/** The file's bytes; an internal id left in any text stops it (`INTERNAL_ID`). */
+export function renderContract(contract: Record<string, Json>): string {
+  const text = `${JSON.stringify(contract, null, 2)}\n`;
+  const leak = INTERNAL_ID.exec(text);
+  if (leak) throw new Error(`gen-http-contract: the public contract would name ${leak[0]}; reword its source comment`);
+  return text;
+}
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   writeFileSync(resolve(REPO, CONTRACT_PATH), renderContract(buildContract(readInputs())));

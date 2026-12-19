@@ -693,7 +693,8 @@ export function checkRequest(
  * `POST /check`: the plan linted, answered with the document `arch lint --json` prints for it
  * (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card
  * RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not
- * read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.
+ * read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI
+ * reports a missing module.
  */
 async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
