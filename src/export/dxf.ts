@@ -740,7 +740,7 @@ const ROUTE_DXF_LAYERS: DxfLayer[] = ROUTE_KINDS.map((k) => ({
 /**
  * The headroom lines' layer (RM9.74, `overlays: ["headroom"]`), declared only on a drawing that draws
  * them, so every other DXF is byte-identical: the `extraThin` pen and the `HIDDEN` linetype of the
- * 2.00 m lines (a 1.00 m line names `CENTER` itself); grey, as the eaves outline on `A-ROOF` and the
+ * 2.00 m lines (a 1.00 m line names `CENTER` itself, a 0.00 m line `CONTINUOUS`); grey, as the eaves outline on `A-ROOF` and the
  * other annotation. Its row and its entities take their handles after every other (see {@link toDxf}).
  */
 const HEADROOM_DXF_LAYER: DxfLayer = { name: HEADROOM_LAYER, color: 8, pen: "extraThin", ltype: "HIDDEN" };
@@ -1520,7 +1520,9 @@ function refileSplit(
 /** Serialize one scene node to DXF entities on its CAD layer. */
 function emit(b: DxfBuilder, node: SceneNode): void {
   const layer = layerOf(node);
-  const lt = dxfLineType(node.lineType);
+  // On the headroom layer, whose own linetype is dashed, a solid line names it.
+  const solid = layer === HEADROOM_LAYER && node.lineType === "continuous";
+  const lt = solid ? "CONTINUOUS" : dxfLineType(node.lineType);
   const prim = node.prim;
   switch (prim.t) {
     case "polygon":

@@ -1186,6 +1186,12 @@ export interface ResolvedPlan {
    */
   _heightsAuthored: boolean;
   /**
+   * The storey has a written, accepted `height`, its own `level` header's or the plan's: {@link storeyHeight}
+   * is then no default, so the storey above may be measured from a surface below it
+   * (`src/analyze/carried-roof.ts`). Internal: never serialized into the Scene/SVG/exports.
+   */
+  _heightWritten?: true;
+  /**
    * This storey's `slab` and clear height (MF-D1, RM-D17), present only when the plan writes a
    * `slab` or a `clear` somewhere: what `describe().heights` reports beside the storey height.
    * Internal: it draws nothing and is never serialized into the Scene/SVG/exports.

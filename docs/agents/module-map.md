@@ -395,6 +395,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `carried-roof.ts` | The roof of a storey as the ceiling surface of the storeys above it (card RM9.199; the design is `docs/plans/product-roadmap/design/roof-across-storeys.md`): one record per roof and storey it is carried onto, read by the clear-height… | charges the step meter |
+| `charged-slabs.ts` | The exact slab reads of `src/geometry/slab-area.ts`, each charged to the step meter right before it runs ({@link RING_READS_PER_STEP} reads to a step): what the clear-height measurement (`src/analyze/headroom.ts`) and the carried roof… | charges the step meter |
 | `circulation-overlay.ts` | Circulation overlay geometry: the routes and room marks `--overlay circulation` draws, moved verbatim from `src/analyze/circulation.ts`. Opt-in render only. | none |
 | `circulation.ts` | Circulation as FACTS: not just "can you reach this room?" (that is the door access graph in analyze.ts and the per-room reachable-floor flood-fill in occupancy.ts) but **how far, how wide and how direct** the walk is — from the building's… | none |
 | `connectors.ts` | Connector (door / opening / window) helpers of the analysis layer: which rooms a connector joins, the wall faces it opens onto, and which room a window serves. | none |
@@ -404,7 +406,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `grid.ts` | The 4-neighbourhood of a row-major cell grid, shared by the nav grid (`circulation.ts`) and the occupancy grid (`occupancy.ts`). | none |
 | `gross-area.ts` | **Gross internal area** (GIA) — the floor enclosed by the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`, plan-soundness PS4.4). | none |
-| `headroom.ts` | `describe --facts headroom` (card RM9.73): per room, the floor under each clear-height band of a declared roof lining and the lines between the bands, the measurement the sloped-ceilings design… | charges the step meter |
+| `headroom.ts` | `describe --facts headroom` (card RM9.73): per room, the floor under each clear-height band of a declared roof lining and the lines between the bands, the measurement the sloped-ceilings design… | none |
 | `keep-facts.ts` | `describe --facts depends` for keeps (ADR 0033; plan-soundness PS4.3b, design §5, R5, R16): `depends.keeps[]`, one row per accepted keep, read from the declarations alone. | none |
 | `nav-grid.ts` | The whole-plan navigation grid circulation walks on, and the walking primitives its two readers (the facts in `circulation.ts`, the overlay in `circulation-overlay.ts`) share, moved verbatim from `src/analyze/circulation.ts`: the cell… | none |
 | `net-area-memo.ts` | Net internal area, computed once per storey and once per room (ADR 0027's figures, unchanged), and held to a total per storey read (U.22). | none |

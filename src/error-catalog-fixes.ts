@@ -236,7 +236,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_GRID_SNAPPED: "Write a multiple of the grid, or set a finer `grid`.",
   W_HABITABLE_NO_WINDOW: "Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a roof light or a light well. There is no machine fix: where a window goes on a facade is a design decision.",
   W_HATCH_SCALE: "Use a positive `scale`.",
-  W_HEADROOM_NOT_DRAWN: "Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. The rest of the plan's lines are drawn either way.",
+  W_HEADROOM_NOT_DRAWN: "Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. The rest of the plan's lines are drawn either way.",
   W_HOB_FRIDGE_GAP: "Move the hob or the tall unit apart by the shortfall the warning quotes and stand a worktop between them, or stand the tall unit at the far end of the run. There is no machine-applicable fix.",
   W_HOB_NO_LANDING: "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
   W_HOB_UNDER_WINDOW: "Slide the hob along its wall past the window's nearer end (the hint gives the distance) and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.",

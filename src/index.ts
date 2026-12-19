@@ -316,10 +316,14 @@ export type {
   HeadroomLine,
   HeadroomOmitted,
   HeadroomRoom,
+  HeadroomUncovered,
   WoflvFacts,
   WoflvRoom,
   WoflvWithheld,
 } from "./describe.js";
+// A roof carried up to the storeys above its own, as the surface over them.
+export { carriedRoofs } from "./analyze/carried-roof.js";
+export type { CarriedRoof, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
 // `planToJson` projects a resolved plan OUT with enrichments (area/floor_polygon/

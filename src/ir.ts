@@ -2323,6 +2323,7 @@ function resolveBody(
     storeyHeight,
     elevation: extras.elevation ?? 0,
     _heightsAuthored: extras.heightsAuthored ?? plansAuthorHeights(ast),
+    ...(heightWritten ? { _heightWritten: true as const } : {}),
     // Only on a plan that writes a `slab` or a `clear`, so every other IR is the one it was.
     ...(ceiling ? { _ceiling: ceiling } : {}),
     ...((extras.storeyCount ?? 1) > 1 ? { _storeyCount: extras.storeyCount } : {}),

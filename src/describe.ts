@@ -187,7 +187,13 @@ export type {
   WindowQuantity,
 } from "./analyze/quantities.js";
 export type { StairStepFact, StairStepFlight, StairStepLanding } from "./lint/stair-step-facts.js";
-export type { HeadroomFacts, HeadroomLine, HeadroomOmitted, HeadroomRoom } from "./analyze/headroom.js";
+export type {
+  HeadroomFacts,
+  HeadroomLine,
+  HeadroomOmitted,
+  HeadroomRoom,
+  HeadroomUncovered,
+} from "./analyze/headroom.js";
 export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
