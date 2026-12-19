@@ -163,6 +163,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a
    collaborator, and the newest such comment is the one in force. A review that asks for fixes is
    worded otherwise, never `reviewed <sha>: …`.
+   Just before merging, read every PR comment again, whoever reviews: a must-fix finding posted there and
+   neither fixed nor answered blocks the merge, whatever another review concluded.
 2. **The train**, for several PRs that are reviewed and green, or any PR that is BEHIND. (A single
    up-to-date green PR may still merge directly: `gh pr merge <n> --merge --match-head-commit <full
    40-character sha>`, a merge commit, since a squash or rebase re-creates allowlisted gitleaks lines.)
