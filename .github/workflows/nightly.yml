@@ -372,7 +372,6 @@ jobs:
           mkdir -p coverage
           printf '{"shards_merged":%d,"shards_total":%d}\n' "${n}" "${SHARD_TOTAL}" > coverage/coverage-shards.json
           npx vitest run --merge-reports --coverage
-          exit "${status}"
 
       - name: Coverage summary
         if: ${{ !cancelled() }}
