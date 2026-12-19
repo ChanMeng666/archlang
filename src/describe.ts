@@ -262,6 +262,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * caller's argument, never plan source).
    */
   wastePct?: number;
+  /** With the quantities fact, include the closed net floor rings of each room in mm. */
+  netFloorRings?: boolean;
 }
 
 /** The largest waste percentage {@link DescribeOptions.wastePct} accepts. */
@@ -1135,11 +1137,11 @@ function summarizeStorey(
  * const s = describe(`plan "X" { room at (0,0) size 4000x3000 label "R" }`);
  * s.totals.floor_area_m2; // 12
  */
-export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
+export function describe(source: string, opts: DescribeOptions = {}, quantities = quantityFacts): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts).summary;
+  return describeWithAutoIds(source, opts, quantities).summary;
 }
 
 /**
@@ -1152,6 +1154,7 @@ export function describe(source: string, opts: DescribeOptions = {}): SceneSumma
 export function describeWithAutoIds(
   source: string,
   opts: DescribeOptions = {},
+  quantities = quantityFacts,
 ): { summary: SceneSummary; autoRoomIds: ReadonlySet<string>; fabric: DiffFabric } {
   const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   const autoRoomIds = new Set<string>();
@@ -1160,7 +1163,7 @@ export function describeWithAutoIds(
   const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan),
+    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities),
     autoRoomIds,
     fabric: diffFabricOf(ir),
   };

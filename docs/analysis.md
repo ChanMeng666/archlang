@@ -1191,6 +1191,17 @@ The definitions:
   `net_area_m2`: the room less every wall band. A wall on the room's edge moves that edge to the
   wall's face; an edge with no wall stays where it is; a wall standing free on the floor adds its
   outline. A doorway does not break it.
+- **`net_floor_rings`** gives that same floor boundary in `quantities.rooms[]` with
+  `arch describe --facts quantities --json`. In the library, request
+  `describe(source, { facts: ["quantities"], netFloorRings: true })`. Each ring is a closed
+  list of directed edges in mm. A line has `t: "line"` and endpoints `a` and `b`. An arc has
+  `t: "arc"` and an `arc` with those endpoints, `center`, radius `r`, and `start` and `sweep`
+  in radians. On the page, clockwise rings enclose floor and counterclockwise rings enclose
+  holes. Sum the signed areas of all rings, including circular segments, before converting
+  mm² to m² and rounding. A wall crossing a room can leave several separate floors.
+  An empty list means no floor remains. When rings are unavailable, `net_floor_rings_omitted`
+  reports `net-area` for a missing net measurement, `budget` for a work limit, or
+  `inconsistent` if the pieces fail to close or disagree with the measured area.
 - **`floor_area_with_waste_m2`** is `floor_area_net_m2 × (1 + waste_pct / 100)`, taken on the
   printed hundredths, so `45.05` with `--waste 10` gives `49.56` (4505 × 110 / 100 = 4955.5,
   rounded half up).
