@@ -249,6 +249,9 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const used = [...new Set([...reached].flatMap(imported))];
     const entry = reexported(readFileSync(join(REPO, "src/first-use-path.ts"), "utf8"));
     expect(used).toContain("diagnosticToJson");
+    // The public describe wrapper shares a chunk with code that imports lint.
+    // Copy for LLM needs only the summary already served by compiler.ts.
+    expect(used).not.toContain("describe");
     // Card 3.18: what the actions run only on a press comes through their lazy door, never here.
     expect(reached.has("press-core.ts"), "press-core.ts is imported dynamically only").toBe(false);
     expect(used).not.toContain("finish");

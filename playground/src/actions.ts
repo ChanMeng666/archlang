@@ -5,8 +5,8 @@
  * sheet's, which the shell hands over once the sheet is drawn), and the draggable pane divider.
  * Each is wired from an explicit context so main.ts stays composition-only.
  */
-import { describe, diagnosticToJson, type FinishResult, type Scene } from "archlang";
-import { compile } from "./compiler.js";
+import { diagnosticToJson, type FinishResult, type Scene } from "archlang";
+import { compile, describe } from "./compiler.js";
 import { worldFor } from "./lib-world.js";
 import { escapeHtml } from "./escape.js";
 import { embedSnippets, exampleImageUrl } from "./embed-snippets.js";
@@ -715,7 +715,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         const scene = getScene();
         if (!scene) return;
         const { toDxf } = await coreForExport("DXF");
-        saveBlob(new Blob([toDxf(scene)], { type: "application/dxf" }), "dxf", level);
+        saveBlob(new Blob([toDxf(scene, { roomAreas: true })], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
         const scene = getScene();

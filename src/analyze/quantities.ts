@@ -34,7 +34,7 @@
 import { netRoomTotal } from "./room-union.js";
 import type { Point } from "../ast.js";
 import { arcLength } from "../geometry/arc.js";
-import { loopBBox, loopsContain, PointInterner, unionBBox, wallBand } from "../geometry/band.js";
+import { type EdgeLoop, loopBBox, loopsContain, PointInterner, unionBBox, wallBand } from "../geometry/band.js";
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoom, RWall, RWindow } from "../ir.js";
 import type { WallStatus } from "../grammar/tokens.js";
@@ -47,6 +47,7 @@ import {
   withNetAreaBudget,
 } from "./net-area-memo.js";
 import {
+  type BoundaryPiece,
   boxesMeet,
   type Curve,
   curvesOfLoop,
@@ -95,6 +96,10 @@ export interface RoomQuantity {
   perimeter_net_mm?: number;
   /** The room's net area, as `rooms[].net_area_m2` reports it; absent when omitted. */
   area_net_m2?: number;
+  /** Exact directed edges in mm. Components have positive area, holes negative. */
+  net_floor_rings?: EdgeLoop[];
+  /** Only on request. An absent measurement is distinct from an empty floor. */
+  net_floor_rings_omitted?: "net-area" | "budget" | "inconsistent";
 }
 
 /** Doors of one kind and one width. */
@@ -208,11 +213,16 @@ function curvesLength(curves: readonly Curve[]): number {
  * refused by `admit`, a caller's per-call total, offered each count before the work it pays for
  * as `netAreaDetail` offers them (U.22).
  */
-export function roomNetPerimeter(r: RRoom, bands: readonly NetAreaBand[], admit?: NetAreaAdmit): number | undefined {
+export function roomNetPerimeter(
+  r: RRoom,
+  bands: readonly NetAreaBand[],
+  admit?: NetAreaAdmit,
+  visit?: (piece: BoundaryPiece, curve: Curve) => void,
+): number | undefined {
   const region = roomRegion(r);
   if (!(region.gross > 0)) return 0;
   const near = bands.filter((b) => boxesMeet(b.box, region.box, 0));
-  if (near.length === 0) return curvesLength(region.curves);
+  if (!visit && near.length === 0) return curvesLength(region.curves);
   const curves: Curve[] = [...region.curves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return undefined;
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
@@ -221,6 +231,7 @@ export function roomNetPerimeter(r: RRoom, bands: readonly NetAreaBand[], admit?
   const work = netAreaProbeWork(pieceCount(splits), near.length + bandEdges, region.insideCost);
   if (work > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
+  if (visit && admit && !admit(pieceCount(splits))) return undefined;
   let len = 0;
   regionBoundary(
     curves,
@@ -228,6 +239,7 @@ export function roomNetPerimeter(r: RRoom, bands: readonly NetAreaBand[], admit?
     { x: region.box.minX, y: region.box.minY },
     (piece) => {
       len += piece.length;
+      visit?.(piece, curves[piece.curve]!);
     },
     splits,
   );
@@ -267,19 +279,37 @@ export function wallQuantities(runs: readonly RWall[], heights: boolean, faces?:
 }
 
 /** One storey's quantities. `wastePct`, when given, is a finite, non-negative percentage. */
-export function quantityFacts(ir: ResolvedPlan, wastePct?: number, groupWalls = wallQuantities): QuantityFacts {
+export function quantityFacts(
+  ir: ResolvedPlan,
+  wastePct?: number,
+  groupWalls = wallQuantities,
+  rings?: (
+    r: RRoom,
+    bands: readonly NetAreaBand[],
+    admit: NetAreaAdmit,
+    net: number,
+  ) => Pick<RoomQuantity, "net_floor_rings" | "net_floor_rings_omitted"> | undefined,
+): QuantityFacts {
   // Rooms: the same rooms, bands and rounding `describe().rooms[]` reads, under the storey's own
   // net-area total (U.22): every room's area first, in element order, as `rooms[]` is decided,
   // so the two omit the same rooms; the net perimeters take what is left, then the wall faces
   // (RM1.3d), last, so they can never take a room's share.
   const bands = storeyNetAreaBands(ir.walls);
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const [nets, pers, faces] = withNetAreaBudget(() => {
+  const [nets, pers, faces, boundaries] = withNetAreaBudget(() => {
     const a = roomEls.map((r) => memoRoomNetAreaMm2(r, bands));
     const p = roomEls.map((r) =>
       meteredRoomFigure(r, bands, "perimeter", (admit) => roomNetPerimeter(r, bands, admit)),
     );
-    return [a, p, wallFaceLengths(ir.walls, storeyFigureAdmit())] as const;
+    const admit = storeyFigureAdmit()!;
+    const faces = wallFaceLengths(ir.walls, admit);
+    // Read rings last under the very same storey meter. They can never displace
+    // any existing figure, even when a final chain would exhaust the budget.
+    const extra =
+      rings && admit(roomEls.length)
+        ? roomEls.map((r, i) => (a[i] === undefined ? undefined : rings(r, bands, admit, a[i]!)))
+        : undefined;
+    return [a, p, faces, extra] as const;
   });
 
   const rooms: RoomQuantity[] = roomEls.map((r, i) => {
@@ -290,6 +320,10 @@ export function quantityFacts(ir: ResolvedPlan, wastePct?: number, groupWalls = 
       perimeter_centreline_mm: mm(curvesLength(roomRegion(r).curves)),
       ...(per !== undefined ? { perimeter_net_mm: mm(per) } : {}),
       ...(net !== undefined ? { area_net_m2: r2(net / 1_000_000) } : {}),
+      ...(rings &&
+        (boundaries?.[i] ?? {
+          net_floor_rings_omitted: net === undefined ? ("net-area" as const) : ("budget" as const),
+        })),
     };
   });
   const floor = netRoomTotal(rooms, (r) => r.area_net_m2, ir._roomUnions?.all);

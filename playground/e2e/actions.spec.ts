@@ -618,6 +618,9 @@ test.describe("downloads", () => {
     // A DXF is group-code/value pairs; every file opens with `0 / SECTION`.
     expect(text.replace(/\r\n/g, "\n").startsWith("0\nSECTION")).toBe(true);
     expect(text).toContain("ENTITIES");
+    expect(text).toContain("LWPOLYLINE");
+    expect(text.replace(/\r\n/g, "\n")).toContain("8\nA-AREA\n100\nAcDbPolyline\n");
+    expect(text.replace(/\r\n/g, "\n")).toContain("1001\nARCHLANG\n1000\n");
     expect(text.replace(/\r\n/g, "\n")).toContain("0\nEOF");
   });
 
