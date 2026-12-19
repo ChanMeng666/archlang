@@ -1302,11 +1302,12 @@ archlang describe house.arch --facts stairs --json --select stairs
 adds `headroom`: per storey (the top-level object is the lowest storey's, and each `levels[]` entry
 carries its own), every room in source order measured under the declared roof lining of that storey
 (`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
-[language reference](language-reference.md)). Opt-in like `stairs`; without `--facts` the key is
-absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
+[language reference](language-reference.md)), or, where that storey has no roof over the room, under
+the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
+Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
-storey's plan, labelled, and the roof's ridge, names each room it `omitted` (but `no-lining`) with `W_HEADROOM_NOT_DRAWN`,
-and changes no figure here. Like every storey fact it
+storey's plan, labelled, and the roof's ridge, names each room it `omitted` (but `no-lining`) and
+each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
 The clear height at a point is the lining's height there, vertical and above the storey's own
@@ -1317,7 +1318,8 @@ capped flat there, and a cap at exactly a threshold is in the upper band like an
 is measured between finished faces: the room's shape clipped to the lining (which stops at the
 bearing walls' inner faces), less every wall's band and every `void` of the storey, overlaps taken
 once. So two rooms either side of a 100 mm partition each lose 50 mm along it, and a room's
-`floor_m2` plus its `uncovered_m2` is its `net_area_m2` less any void in it. Areas are horizontal and
+`floor_m2` plus its `uncovered_m2` and `no_headroom_m2` is its `net_area_m2` less any void in it.
+Areas are horizontal and
 exact (no sampling), summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
 own, so the three printed bands can miss the printed `floor_m2` by 0.01 m²; a reader that totals or
 weights them (a schedule, a counted area) works from the unrounded figures, not from these.
@@ -1325,10 +1327,12 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | Key | Holds |
 |-----|-------|
 | `id` | the room's id |
+| `unlined` | `true` when the surface is the outer one of a lower storey's roof, not a lining: every height is then an upper limit |
 | `floor_m2` | the covered floor between finished faces |
 | `bands` | `from_2_m2`, `from_1_to_2_m2` and `under_1_m2`, which sum to `floor_m2` before rounding |
-| `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why (`no-lining`); present only when it rounds to at least 0.01 m² |
-| `lines[]` | each boundary between two different bands: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
+| `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
+| `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
+| `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
 | `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
@@ -1338,6 +1342,36 @@ own edge, a wall, a void and a seam between patches of one band carry none, so a
 never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling design (45° from a
 0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
 raising the lining 0.50 m gives 16, 8 and 0 m².
+
+### An attic under a lower storey's roof
+
+A `roof overhang` with planes is also the ceiling surface of the storeys above its own, with nothing
+more to write. The surface is lowered by the difference of the two floors' elevations, the sum of the
+storey `height`s between them. It carries only when every storey from the roof's up to the one below
+the room writes its `height` (its own, or the plan's); over the 3000 mm default the room stays
+`no-lining`.
+
+- **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
+  outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
+  1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
+  storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
+- **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
+  with a roof over the room settles it. An `overhang` counts by its wall ring, not by its eaves, and a
+  `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
+  that one, and `no-lining` when it has no planes or no lining. A `polygon` roof does not carry.
+- **The 0 m line.** Where the surface meets the floor, reported at its true position when the room
+  reaches to within 1 mm of it. Floor past it is `no_headroom_m2`.
+- **Another roof at the eaves.** Where another roof of the lower storey stands against part of the
+  eaves wall and rises above the upper floor (or has no planes to tell), the space past the line may be
+  open into it. That stretch has no line, and its floor is `uncovered_m2` with the reason
+  `roof-junction`.
+
+A `clear` on the upper storey, written or derived, caps the surface, as it does a lining. On a
+9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
+floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each outer wall face.
+`carriedRoofs()` gives the same surfaces, lines and junctions for the storeys of `resolvePlan()`.
+
+### The step meter
 
 The work is counted on the evaluator's step meter before it runs, one meter per storey, so no
 storey's figures depend on another's; past the budget the room in progress and every later room of
@@ -1362,13 +1396,13 @@ never guessed, with the reason in `withheld` and what it rests on in `withheld_b
 
 | `withheld` | When | `withheld_by` |
 |-----|-------|-------|
-| `coverage` | the room is not measured, or some of its floor has no lining over it (where `headroom` prints `uncovered_m2`) | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, or `budget` |
+| `coverage` | the room is not measured, some of its floor has no lining over it (where `headroom` prints `uncovered_m2`), or `headroom` marks it `unlined` | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, `unlined`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
 | `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing. An object stands on floor when what it covers of it, summed over its pieces, is 0.005 m² or more, the line `headroom` prints `uncovered_m2` by; on less it deducts nothing | their ids |
 
 `totals` holds each column's total over the storey, summed unrounded and rounded once to 0.01 m²; a
-total a missing room would change is absent (the band totals when a room has no bands, the counted
-total when a room's counted area is withheld), and `withheld_rooms` then names those rooms. Where
+total a missing room would change is absent (the band totals when a room has no bands or is `unlined`,
+the counted total when a room's counted area is withheld), and `withheld_rooms` then names those rooms. Where
 rooms of the storey overlap (as `W_ROOM_OVERLAP` finds them) their floor would be counted twice, so
 every total is absent and `overlapping_rooms` names them; each room keeps its own figures. Whenever a
 total is absent, `totals_withheld` says why: `overlap`, `rooms`, or `budget` when the step budget
@@ -1404,7 +1438,8 @@ fact withholds prints as a marker, `(u)` use, `(d)` deduction, `(c)` coverage, `
 and in the TOTAL row `(o)` overlap, `(b)` budget or `(t)` a withheld room, and a footnote line under the
 table says what each marker it uses means. A storey prints the table when a lining reaches one of its
 rooms, a room the measurement leaves out (a round room, `(c)`) included; a storey with no lining over
-any room prints none.
+any room prints none. An `unlined` room's row prints `(c)` in every column, and a storey with no room
+under a lining but `unlined` ones prints no table.
 
 The table stands a table gap after the last table of the row (after the ROOM SCHEDULE, the LEGEND, the
 NOTES…) at the row's top, or, on a page with no table, where the row would stand, and moves down clear

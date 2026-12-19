@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
+Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -42,6 +42,15 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `MainEntranceFact` | type | none |
 | `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
+
+## `src/analyze/carried-roof.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `CarriedRoof` | type | none |
+| `FloorLine` | type | none |
+| `PlanBox` | type | none |
+| `carriedRoofs` | value | `test` |
 
 ## `src/analyze/circulation.ts`
 
@@ -82,7 +91,8 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `HeadroomFacts` | type | `test` |
 | `HeadroomLine` | type | none |
 | `HeadroomOmitted` | type | none |
-| `HeadroomRoom` | type | none |
+| `HeadroomRoom` | type | `test` |
+| `HeadroomUncovered` | type | none |
 
 ## `src/analyze/keep-facts.ts`
 
@@ -208,7 +218,7 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
 | `PlanNode` | type | `packages/archlang-3d`, `playground` |
-| `Point` | type | `packages/archlang-3d` |
+| `Point` | type | `packages/archlang-3d`, `test` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
