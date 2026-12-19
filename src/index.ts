@@ -296,6 +296,7 @@ export type {
   ClearanceFacts,
   ClearanceObstacle,
   DoorwayFact,
+  FurnitureFact,
   HobFact,
   HobWindowFact,
   LandingFact,
