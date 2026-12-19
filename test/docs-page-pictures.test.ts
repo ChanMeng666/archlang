@@ -466,6 +466,9 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
         const shown = Math.min(688, cap ? Number(cap[1]) : 688);
         expect((shown * p.height) / p.width, p.src).toBeLessThanOrEqual(f.fit ?? 480);
       }
+    // The circulation walks keep the text's width: their point is the small clear-width numbers.
+    const walks = OUT.figures.find((f) => f.id === "analysis/circulation")!;
+    expect(walks.html).not.toContain("max-width");
   });
 
   it("puts every other picture in the section it shows, lazily, and draws a section's own code from its fence", () => {

@@ -319,6 +319,8 @@ export const PAGE_PICTURES = [
   {
     page: "docs/analysis.md",
     key: "circulation",
+    // Shown at the text's full width: its point is the small clear-width numbers.
+    fit: 660,
     at: "| Field | Meaning |\n|-------|---------|\n| `entranceId` |",
     alt: [
       "The studio plan faded. Drawn over it in purple: the walking route from the front door to each room as a dashed line, an everyday route between rooms in shorter dashes, and for each room a diamond with the clear width in millimetres at the tightest squeeze on the widest way in, which is not always on the dashed line.",
@@ -501,8 +503,8 @@ export const PAGE_PICTURES = [
     key: "column",
     section: "### Column",
     at: "A solid structural column (filled square)",
-    alt: ["One gallery of the museum example close up, faded, with its four columns in purple: filled squares."],
-    caption: "Gallery 1 of the museum example, examples/museum.arch, and its columns.",
+    alt: ["The middle of one gallery of the museum example, close up, faded, with its four columns in purple: filled squares."],
+    caption: "The middle of Gallery 1 of the museum example, examples/museum.arch, and its four columns.",
     show: {
       example: "examples/museum.arch",
       texts: ["Gallery 1"],
