@@ -386,6 +386,30 @@ ${extra}}
     expect(r.lines).toEqual(alone.lines);
   });
 
+  it("the loft above it, with no roof of its own, reads that lining lowered by the storey's height", () => {
+    // The lining is 800 + 0.75·x from either inner face, 5000 apart and 4500 deep: it meets the loft's floor at
+    // (height − 800) / 0.75. The loft stays under 1 m: the ridge is 2675 − height above its floor.
+    for (const [height, x, floor, none] of [
+      [1900, 1466.67, 9.3, 13.2],
+      [2200, 1866.67, 5.7, 16.8],
+      [2600, 2400, 0.9, 21.6],
+    ] as const) {
+      const d = describe(UNDER(height), { facts: ["headroom"] });
+      const r = d.levels![1]!.headroom!.rooms[0]!;
+      expect(r, `${height}`).toEqual({
+        id: "loft",
+        floor_m2: floor,
+        bands: { from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: floor },
+        no_headroom_m2: none,
+        lines: [x, 5000 - x].map((at) => ({
+          threshold_mm: 0,
+          from: { x: expect.closeTo(at, 2), y: 0 },
+          to: { x: expect.closeTo(at, 2), y: 4500 },
+        })),
+      });
+    }
+  });
+
   it("a nondefault datum moves no clear height: heights are above the storey's own floor (C1)", () => {
     const strip = (d: SceneSummary) => JSON.stringify(d.levels!.map((l) => l.headroom));
     const plain = describe(TWO(""), { facts: ["headroom"] });

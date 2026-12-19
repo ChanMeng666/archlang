@@ -2898,7 +2898,10 @@ floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
 opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
-([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). The
+([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
+a `roof overhang` is also the ceiling of the storeys above its own, where they write no roof over the room
+and every storey between writes its `height`
+([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)). The
 clauses:
 
 ```
@@ -5210,16 +5213,19 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   also via `archlang compile --overlay circulation`. `["headroom"]` draws the clear-height lines
   under a declared roof lining on each storey's page: where the clear height crosses 1.00 m and
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
-  planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
+  planes**), and on a storey under the roof of a storey below, the 0.00 m line where that roof meets the
+  floor. Each is a thin line: a 0.00 m line solid, a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
-  decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
+  decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
+  text on the page, furniture and fixture
   symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
-  `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
-  in `describe`, but `no-lining`) is named by
+  `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
+  leaves out (its `omitted` in `describe`, but `no-lining`), or draws with its 0.00 m lines only (its
+  `unlined`), is named by
   [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

@@ -13,8 +13,10 @@
  * its floor not all measured, `(b)` the step budget (before the room was measured, or, on a total, before
  * the overlap test could tell); on a total, `(o)` overlapping rooms, `(t)` a total that needs a withheld
  * figure (the fact's `totals_withheld`). A storey prints a table when a lining reaches one of its rooms:
- * one measured under it, or one the measurement had to leave out (a round room, a spent budget); a
- * storey with no lining over any room prints none.
+ * one measured under it, or one the measurement had to leave out (a round room, a spent budget); the lining
+ * of a roof carried up from a storey below counts (`src/analyze/carried-roof.ts`). A storey with no lining over
+ * any room prints none. A room under such a roof's outer surface (`unlined`) has no finished lining: its row,
+ * in a table other rooms print, withholds every figure as `(c)`.
  *
  * Nothing else moves but the page (RM-D251, the owner's: the table, the page's size, its background and the
  * area-basis footer at its foot may change; everything else stays byte-identical). The table's nodes are appended after every node of the page's Scene, once
@@ -33,7 +35,7 @@
  * `MODEL_RANGE_MM` is not drawn.
  */
 
-import { headroomCaps, measureHeadroom } from "../analyze/headroom.js";
+import { headroomCaps, type HeadroomMeasure, measureHeadroom } from "../analyze/headroom.js";
 import { type WoflvFacts, woflvFacts } from "../analyze/woflv.js";
 import { liningReaches } from "./headroom.js";
 import { chromeBandBottom, GAP_F } from "../chrome-layout.js";
@@ -121,12 +123,16 @@ interface Cells {
  * Does a lining reach a room of the storey? One measured under it (it has bands), or one the measurement
  * left out (a round room, a spent budget) that a roof's ceiling lining on the storey reaches: decided from
  * the storey's own linings, as `W_HEADROOM_NOT_DRAWN` names such a room, since the measurement reads a round
- * room before it reads any lining. A storey with no lining over any room prints no table.
+ * room before it reads any lining; under a carried roof the measurement says which surface it is. Past a spent
+ * budget it says so only by a box, so there the storey's own linings are asked too.
+ * A storey with no lining over any room prints no table.
  */
-function lined(f: WoflvFacts, ir: ResolvedPlan): boolean {
+function lined(f: WoflvFacts, measured: readonly HeadroomMeasure[], ir: ResolvedPlan): boolean {
   const rooms = new Map(ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r] as const));
   const reaches = liningReaches(ir);
-  return f.rooms.some((r) => {
+  return f.rooms.some((r, i) => {
+    const { carried, omitted } = measured[i]!;
+    if (carried === "lined" || (carried && omitted !== "budget")) return carried === "lined";
     if (r.bands) return true;
     if (r.withheld !== "coverage" || r.withheld_by?.includes("no-lining")) return false;
     const room = rooms.get(r.id);
@@ -135,8 +141,13 @@ function lined(f: WoflvFacts, ir: ResolvedPlan): boolean {
 }
 
 /** The rows `facts` prints, or undefined for a storey where no lining reaches a room. */
-function cellsOf(facts: WoflvFacts, ir: ResolvedPlan, text: SheetText): Cells | undefined {
-  if (!lined(facts, ir)) return undefined;
+function cellsOf(
+  facts: WoflvFacts,
+  measured: readonly HeadroomMeasure[],
+  ir: ResolvedPlan,
+  text: SheetText,
+): Cells | undefined {
+  if (!lined(facts, measured, ir)) return undefined;
   const num = cellOf(text);
   const names = new Map(
     ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id] as const),
@@ -146,13 +157,15 @@ function cellsOf(facts: WoflvFacts, ir: ResolvedPlan, text: SheetText): Cells | 
     used.add(m);
     return WOFLV_MARKERS[m];
   };
-  const rooms = facts.rooms.map((r) => {
+  const rooms = facts.rooms.map((r, i) => {
+    // Bands under a roof's outer surface are upper limits, whatever else its counted area is withheld for.
+    const unlined = r.bands !== undefined && measured[i]!.carried === "unlined";
     // A room left out for the budget says so, not that its floor is uncovered.
     const why: Mark | undefined =
-      r.withheld === "coverage" && r.withheld_by?.includes("budget") ? "budgetRoom" : r.withheld;
+      !unlined && r.withheld === "coverage" && r.withheld_by?.includes("budget") ? "budgetRoom" : r.withheld;
     return [
       clip(names.get(r.id) ?? r.id, charsIn(COL_NAME)),
-      ...(r.bands
+      ...(r.bands && !unlined
         ? [num(r.bands.from_2_m2), num(r.bands.from_1_to_2_m2), num(r.bands.under_1_m2)]
         : [mark(why ?? "coverage"), mark(why ?? "coverage"), mark(why ?? "coverage")]),
       r.counted_m2 !== undefined ? num(r.counted_m2) : mark(why!),
@@ -185,8 +198,9 @@ export const woflvTableUnits = (rooms: number, notes: number): number => 13 + 6 
 export const woflvTableLayer: StoreyLayer = (storeys) => {
   const irs = storeys.map((s) => s.ir);
   // `describe()`'s own figures: the one measurement, under the same storey caps.
-  const facts = woflvFacts(irs, measureHeadroom(irs, headroomCaps(irs)));
-  const cells = facts.map((f, i) => cellsOf(f, irs[i]!, sheetText(irs[i]!.sheetText?.entries)));
+  const measured = measureHeadroom(irs, headroomCaps(irs));
+  const facts = woflvFacts(irs, measured);
+  const cells = facts.map((f, i) => cellsOf(f, measured[i]!, irs[i]!, sheetText(irs[i]!.sheetText?.entries)));
   const units = cells.reduce((n, c) => n + (c ? woflvTableUnits(c.rooms.length, c.notes.length) : 0), 0);
   return {
     units,

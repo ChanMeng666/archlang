@@ -112,8 +112,8 @@ const SITE_PAGES = [
  * Repo-root artifacts copied byte-for-byte into `public/`, so a tool can fetch them
  * at the site root (all advertised in llms.txt): the llms.txt map + full-context
  * bundle (llms.txt hand-maintained, llms-full.txt from `npm run gen:llms`), the two
- * JSON schemas (`gen:plan-schema` / `gen:intent-schema`) and the GBNF grammar
- * (`gen:gbnf`).
+ * JSON schemas (`gen:plan-schema` / `gen:intent-schema`), the GBNF grammar
+ * (`gen:gbnf`) and the hosted server's HTTP contract (`gen:mcp-http-contract`).
  */
 const ROOT_COPIES = [
   ["llms.txt", "llms.txt"],
@@ -121,6 +121,7 @@ const ROOT_COPIES = [
   ["schemas/plan.schema.json", "plan.schema.json"],
   ["schemas/intent.schema.json", "intent.schema.json"],
   ["grammars/archlang.gbnf", "archlang.gbnf"],
+  ["packages/mcp-worker/http-contract.openapi.json", "mcp-http.openapi.json"],
 ];
 
 /**

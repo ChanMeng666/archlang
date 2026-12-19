@@ -333,3 +333,8 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D322 | RM-D278 申请发布后，v1.74.1（`claude-plugin` 的 `4dce243`）被自动审查拒绝，唯一阻断项是 "Rev… | 现在申诉，所有者确认的英文已原样发出，案号 CASE-341598A0 | §6.115 |  |  | [↗](rulings.md#rm-d322) |
 | RM-D323 | RM9.144（#1783）与 RM9.146（#1787）和 main（1e80c1e6b）合并后，embed 路径 334,202 /… | `embedPathBudget` 332,500 → 336,000，`compilerPathBudget` 347,500 → 35… | §6.116 |  |  | [↗](rulings.md#rm-d323) |
 | RM-D324 | #1787 的新关键字 `roof_window` 让 MCP 工具说明多 13 B，并移动 10 个逐字节测试文件的摘要钉值；206 份… | MCP 工具说明基线 stdio 35,034 → 35,047、hosted 35,087 → 35,100；摘要钉值重取。 | §6.116 |  |  | [↗](rulings.md#rm-d324) |
+| RM-D325 | RM9.77 的单层坡屋面合并后，公开页面上的 “no pitched roofs yet” 不再成立，按 RM-D197 这句话要所有者… | 限制说明的结尾改为 “the viewer hides the roof until you show it, and it is pit… | §6.117 |  |  | [↗](rulings.md#rm-d325) |
+| RM-D326 | 下层衬面停在阁楼地面以下时，用什么作顶面 | 用屋面外表面，标明 `unlined`，图上只画 0 m 线。 | §6.118 |  |  | [↗](rulings.md#rm-d326) |
+| RM-D327 | 墙端离 0 m 线多远仍算接上屋面 | 墙端画出的端头之外，停在线内侧不超过 100 mm 仍算接上。 | §6.118 |  |  | [↗](rulings.md#rm-d327) |
+| RM-D328 | 0 m 线以外的地面是否算未分配 | `W_FLOOR_UNASSIGNED` 把它当作已分配。 | §6.118 |  |  | [↗](rulings.md#rm-d328) |
+| RM-D329 | 报告人 2026-12-18 希望山墙只画到线以内，是否重开 RM-D294 | 先不改。 | §6.118 |  |  | [↗](rulings.md#rm-d329) |

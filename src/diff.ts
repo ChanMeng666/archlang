@@ -1,7 +1,7 @@
 /**
  * `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans.
  *
- * Where {@link import("./describe.js").describe} turns one source into *facts*, this
+ * Where {@link import("./describe-full.js").describe} turns one source into *facts*, this
  * turns two sources into the *delta* between them: which rooms were added, removed,
  * resized, moved or relabeled; which doors/windows/openings appeared, vanished, changed
  * width or were re-hosted; which walls (authored or derived) came, went, moved, resized or

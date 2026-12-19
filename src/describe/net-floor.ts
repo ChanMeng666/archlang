@@ -1,9 +1,8 @@
 /**
- * Net floor rings for the public describe entry. The playground's compile entry
- * uses the small summary directly and never asks for these edges. The storey
+ * Net floor rings for the public `describe()` (`describe-full.ts`, which hands the reader in). The
+ * playground's compile entry uses the small summary and never asks for these edges. The storey
  * net-area meter pays for the inputs, the perimeter walk, then the chain walk.
  */
-import { describe as summarize, type DescribeOptions, type SceneSummary } from "../describe.js";
 import type { NetAreaAdmit, NetAreaBand } from "../analyze/net-area.js";
 import { quantityFacts, roomNetPerimeter, type RoomQuantity } from "../analyze/quantities.js";
 import { type Edge, loopArea, PointInterner, reverseEdge } from "../geometry/band.js";
@@ -12,13 +11,9 @@ import { chainLoops, keyMemo } from "../geometry/joinery.js";
 import { roomCurveCount } from "../geometry/room-ring.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 
-/** Produce the semantic summary of source. With quantities and netFloorRings,
- * each measured floor retains its directed line and circular arc boundaries. */
-export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
-  return summarize(source, opts, opts.netFloorRings ? withRings : undefined);
-}
-
-function withRings(ir: ResolvedPlan, wastePct?: number) {
+/** `quantityFacts`, with each measured floor's directed line and circular arc boundaries kept
+ * (`DescribeOptions.netFloorRings`). */
+export function quantityFactsWithRings(ir: ResolvedPlan, wastePct?: number) {
   return quantityFacts(ir, wastePct, undefined, netFloor);
 }
 
