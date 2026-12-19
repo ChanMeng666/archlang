@@ -64,9 +64,10 @@ type Core = Record<string, unknown>;
 type Features = { files: Record<string, string>; cards: Array<{ key: string; pictures: Picture[]; message?: string }> };
 
 const { featuresPage } = featuresModule as unknown as { featuresPage: (repo: string, core: Core) => Features };
-const { PAGE_PICTURES, PICTURE_ROUTE, insertFigures, pagePictures } = pagePicturesModule as unknown as {
+const { PAGE_PICTURES, PICTURE_ROUTE, fenceAfter, insertFigures, pagePictures } = pagePicturesModule as unknown as {
   PAGE_PICTURES: Entry[];
   PICTURE_ROUTE: string;
+  fenceAfter: (page: string, after: string, lang: string) => string | null;
   insertFigures: (md: string, figures: Array<{ id: string; at: string; html: string }>, where: string) => string;
   pagePictures: (
     repo: string,
@@ -210,6 +211,23 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     const intent = OUT.figures.find((f) => f.id === "intent/brief")!;
     expect(intent.checks!.length).toBeGreaterThan(3);
     expect(intent.checks!.filter((c) => c.gate).every((c) => c.pass)).toBe(true);
+    // Each line says met or not met in words a screen reader reads (the mark is aria-hidden), and
+    // the one missed advice line says why.
+    const said = intent.html.split('<span class="visually-hidden">').length - 1;
+    expect(said).toBe(intent.checks!.length);
+    expect(intent.checks!.some((c) => !c.pass && !c.gate)).toBe(true);
+    expect(intent.html).toContain("kitchen and living room are one room");
+  });
+
+  it("places the page's furniture lines in a plan where they are true as the page says: it lints clean", () => {
+    const plan = read("docs/lessons/pages/placement.arch");
+    const found = [...compile(plan, { noCache: true }).diagnostics, ...lint(plan)].map((d) => d.code);
+    expect(found).not.toContain("W_FIXTURE_BACK_TO_ROOM");
+    expect(found).not.toContain("W_FOOTPRINT_TRANSPOSED");
+    expect(found).toEqual([]);
+    // The bed's head is on the left wall, as the page says: rotate 270 puts its back on the left.
+    const bed = describe(plan).furniture?.find((p) => p.category === "bed");
+    expect(bed?.rotate).toBe(270);
   });
 
   it("fails the build when what a figure looks for is gone", { timeout: 120_000 }, () => {
@@ -288,6 +306,72 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(
       run(core, { ...FEATURES, cards: FEATURES.cards.filter((c) => c.key !== "web-page") }, one("embed/element")),
     ).toThrow(/\/features has no tile web-page/);
+  });
+
+  it("fails the build when a figure would claim a mark, a kept room or a reason it did not check", {
+    timeout: 120_000,
+  }, () => {
+    const run = (c: Core, table: Entry[]) => () => pagePictures(repo, c, FEATURES, table);
+    const one = (key: string) => PAGE_PICTURES.filter((e) => e.key === key);
+    const entry = (key: string) => one(key)[0]!;
+    const withCompile = (wrap: (src: string, opts: object | undefined) => ReturnType<typeof compile>) => ({
+      ...core,
+      compile: ((src: string, opts?: object) => wrap(src, opts)) as typeof compile,
+    });
+
+    // Every finding with a span marks something: hide the second room the unreachable figure marks.
+    const unreachable = fenceAfter(read("docs/says-no.md"), "## A room nobody can reach", "arch static")!;
+    const spans = lint(unreachable).flatMap((d) => (d.span ? [`${d.span.start}:${d.span.end}`] : []));
+    expect(new Set(spans).size, "the unreachable plan marks two rooms").toBeGreaterThan(1);
+    const last = spans[spans.length - 1]!;
+    const hide = withCompile((src, opts) => {
+      const out = compile(src, opts);
+      return { ...out, svg: out.svg.split(` data-span="${last}"`).join("") };
+    });
+    expect(run(hide, one("unreachable"))).toThrow(
+      new RegExp(`says-no/unreachable: W_\\w+ \\(${last}\\) points at nothing drawn`),
+    );
+    // The partition the drawing cannot label is exempt by name only, and only while it raises.
+    const partition = entry("partition");
+    const pShow = partition.show as { unmarked: string[] };
+    expect(run(core, [{ ...partition, show: { ...pShow, unmarked: [] } }])).toThrow(
+      /says-no\/partition: W_WALL_OUTSIDE_SHELL \(\d+:\d+\) points at nothing drawn/,
+    );
+    expect(run(core, [{ ...partition, show: { ...pShow, unmarked: [...pShow.unmarked, "W_NO_ENTRANCE"] } }])).toThrow(
+      /show.unmarked names W_NO_ENTRANCE, which the plan does not raise/,
+    );
+
+    // The edit: a leaf of the locked room drawn differently after it, the rooms it changed drawn the
+    // same, and a lock impact() reports not ok though it lists no violation.
+    const before = fenceAfter(read("docs/from-an-image.md"), "## A worked example", "arch")!;
+    const after = (applyLetOverride(before, "split", "3200") as { source: string }).source;
+    const touched = withCompile((src, opts) => {
+      const out = compile(src, opts);
+      if (src !== after) return out;
+      const fill = out.svg.indexOf(' fill="', out.svg.indexOf(' data-arch-id="r_main"'));
+      const end = out.svg.indexOf('"', fill + 7);
+      return { ...out, svg: `${out.svg.slice(0, fill)} fill="#000001${out.svg.slice(end)}` };
+    });
+    expect(run(touched, one("split"))).toThrow(/edit-one-room\/split: r_main is drawn differently after the edit/);
+    const unchanged = withCompile((src, opts) => compile(src === after ? before : src, opts));
+    expect(run(unchanged, one("split"))).toThrow(/edit-one-room\/split: r_\w+ is drawn the same after the edit/);
+    const notOk = {
+      ...core,
+      impact: ((a: string, b: string, o: object) => {
+        const r = impact(a, b, o);
+        return { ...r, lock: { ...r.lock, ok: false } };
+      }) as typeof impact,
+    };
+    expect(run(notOk, one("split"))).toThrow(/changes a locked element/);
+
+    // The intent: a reason for another kind of line, or none, while an advice line is missed.
+    const brief = entry("brief");
+    const bShow = brief.show as { advice: { kind: string; why: string } };
+    expect(run(core, [{ ...brief, show: { ...bShow, advice: { ...bShow.advice, kind: "reachable" } } }])).toThrow(
+      /an advice line of kind adjacent is missed; the reason given is for reachable/,
+    );
+    const { advice: _a, ...noReason } = bShow;
+    expect(run(core, [{ ...brief, show: noReason }])).toThrow(/an advice line is missed and the table says no reason/);
   });
 
   it("fails the build when the table names a line its page or plan does not write", { timeout: 120_000 }, () => {

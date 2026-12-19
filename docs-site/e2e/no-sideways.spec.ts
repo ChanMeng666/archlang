@@ -268,6 +268,46 @@ test("a page that reloads itself while settling fails the settle, though it then
   );
 });
 
+/**
+ * The symbol catalogue on /furniture: its pictures keep their 240 x 90 size, so each of its tables
+ * is wider than the text column at every width and must be its own scrolling box (doc-pages.css),
+ * not only on a phone as the other tables are. At 1024 and 1440 the page does not widen and no
+ * catalogue table reaches past the column into the "On this page" aside. Only the catalogue's
+ * tables are checked: the sweep above does not judge other pages' tables at these widths.
+ */
+test("/furniture: the catalogue tables scroll in their column at 1024px and 1440px", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  expect(await openUnpublished(page, "/furniture"), "/furniture is not a published page").toEqual([]);
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settle(page, "/furniture");
+    const got = await page.evaluate(() => {
+      const column = document.querySelector(".vp-doc")?.getBoundingClientRect();
+      const tables = [...document.querySelectorAll<HTMLElement>(".vp-doc table")].filter((t) =>
+        t.querySelector('img[src^="/catalogue/"]'),
+      );
+      return {
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        tables: tables.length,
+        bad: tables
+          .filter(
+            (t) =>
+              getComputedStyle(t).overflowX === "visible" ||
+              (column !== undefined && t.getBoundingClientRect().right > column.right + 1),
+          )
+          .map((t) => `${Math.round(t.getBoundingClientRect().right)} > ${Math.round(column?.right ?? 0)}`),
+        shrunk: [...document.querySelectorAll<HTMLImageElement>('.vp-doc img[src^="/catalogue/"]')].filter(
+          (i) => Math.round(i.getBoundingClientRect().width) !== 240,
+        ).length,
+      };
+    });
+    expect(got.over, `/furniture overflows a ${width}px window by ${got.over}px`).toBeLessThanOrEqual(0);
+    expect(got.tables, "/furniture has no catalogue table, so this checks nothing").toBeGreaterThan(0);
+    expect(got.bad, `/furniture at ${width}px: a catalogue table runs past the text column`).toEqual([]);
+    expect(got.shrunk, `/furniture at ${width}px: catalogue pictures not drawn 240px wide`).toBe(0);
+  }
+});
+
 for (const { route, source } of DOC_PAGES) {
   test(`${route}: no sideways scroll at 390px, code scrolls in its column at 1440px`, async ({ page }) => {
     if (liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);

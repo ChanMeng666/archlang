@@ -811,8 +811,16 @@
 }
 
 /* The symbol catalogue's pictures on /furniture (docs-site/public/catalogue/, 240 x 90 each) sit in
-   a six-column table: at the column's share of the width they shrank to a quarter of their size.
-   They keep it; a table wider than the column scrolls inside itself, as every wide table here does. */
+   six-column tables: at the column's share of the width they shrank to a quarter of their size.
+   They keep it. Such a table is wider than the text column at every width, so (unlike the other
+   tables, which do this only on a narrow screen, above) it is its own scrolling box at every width;
+   it keeps VitePress's tabindex="0", so a keyboard can scroll it. */
+.vp-doc table:has(img[src^="/catalogue/"]) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  overflow-x: auto;
+}
 .vp-doc td img[src^="/catalogue/"] {
   width: 240px;
   max-width: none;

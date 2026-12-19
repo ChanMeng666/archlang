@@ -87,7 +87,7 @@ export const PAGE_PICTURES = [
     key: "placement",
     at: "- **`rotate`** turns the footprint",
     alt: [
-      "A small flat, faded, with a bed in purple placed at a point in the bedroom.",
+      "A small flat, faded, with a bed in purple placed at a point in the bedroom, its head on the left wall.",
       "The same flat with a kitchen counter in purple, standing against the top wall.",
       "The same flat with a toilet in purple, set against the bottom wall of the bath.",
     ],
@@ -95,8 +95,8 @@ export const PAGE_PICTURES = [
     show: {
       plan: "docs/lessons/pages/placement.arch",
       lines: [
-        "furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed",
-        "furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen",
+        "furniture bed at (4250,300) size 2000x1500 rotate 270 in r_bed",
+        "furniture counter against wall north offset 1800 side left size 1800x600 in r_kitchen",
         "furniture wc in r_bath anchor bottom flush size 400x700",
       ],
     },
@@ -116,7 +116,7 @@ export const PAGE_PICTURES = [
     first: true,
     alt: [
       "A small studio before the edit: a living room above, an entry and a bath below it.",
-      "The same studio after the edit: {changed} in purple have changed, and {kept} is just as it was.",
+      "The same studio after the edit: {changed} in purple have changed; {kept} itself (its floor and its name) and the locked window are drawn exactly as before.",
     ],
     captions: ["Before", "After: one number changed"],
     show: {
@@ -199,10 +199,13 @@ export const PAGE_PICTURES = [
     page: "docs/says-no.md",
     key: "partition",
     at: "The 200 mm exterior wall puts its outer face",
-    alt: [
-      "The plan above: a partition standing outside the building, with the partition and its opening marked in red.",
-    ],
-    show: { finding: "## A misplaced partition and an overlong opening" },
+    alt: ["The plan above: a partition standing to the left of the building, with its overlong opening marked in red."],
+    show: {
+      finding: "## A misplaced partition and an overlong opening",
+      // The drawing labels no wall with its source line, so the partition the first finding names
+      // cannot be found in it and is not marked; the build fails once it can be, to mark it then.
+      unmarked: ["W_WALL_OUTSIDE_SHELL"],
+    },
   },
   {
     page: "docs/says-no.md",
@@ -236,7 +239,17 @@ export const PAGE_PICTURES = [
       "A two-bedroom flat: a kitchen and living room across the top, two bedrooms with windows on the south side, and a bathroom.",
     ],
     caption: "The example brief below, checked against this flat. Each line is the checker's own answer.",
-    show: { intent: "docs/intent.md", after: "## The shape", plan: "docs/lessons/pages/intent-flat.arch" },
+    show: {
+      intent: "docs/intent.md",
+      after: "## The shape",
+      plan: "docs/lessons/pages/intent-flat.arch",
+      // Said under the verdict when an advice line is missed; the build checks the missed lines are
+      // of this kind, and that the plan has one room that is both, so the sentence stays true.
+      advice: {
+        kind: "adjacent",
+        why: "The advice line is not met because this flat's kitchen and living room are one room: a room is not next to itself.",
+      },
+    },
   },
   {
     page: "docs/analysis.md",
@@ -251,7 +264,7 @@ export const PAGE_PICTURES = [
     key: "circulation",
     at: "| Field | Meaning |\n|-------|---------|\n| `entranceId` |",
     alt: [
-      "The studio plan faded, with the walks from the front door to each room drawn in purple, and the narrowest point on each way marked with its width.",
+      "The studio plan faded. Drawn over it in purple: the walking route from the front door to each room as a dashed line, a few everyday routes between rooms in shorter dashes, and at the narrowest point of each room's route a diamond with the clear width in millimetres.",
     ],
     caption: "The walks circulation measures, drawn by the compiler's circulation overlay.",
     show: { overlay: "circulation", plan: "examples/studio.arch", layer: "A-ANNO" },
@@ -342,7 +355,7 @@ export function insertFigures(markdown, figures, where) {
 /**
  * The figure's HTML: one block with no blank line (Markdown passes it through as it is). Pictures
  * side by side, each with its caption; then a finding quoted, a list, a caption for the whole.
- * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, caption?: string }} fig
+ * @param {{ id: string, first?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
@@ -353,7 +366,7 @@ export function figureHtml(fig) {
         `${p.caption ? `<span class="${FIGURE_CLASS}__cap">${html(p.caption)}</span>` : ""}</div>`,
     )
     .join("");
-  const parts = [`<div class="${FIGURE_CLASS}__pics" style="--n: ${fig.pictures.length}">${pics}</div>`];
+  const parts = [`<div class="${FIGURE_CLASS}__pics">${pics}</div>`];
   for (const m of fig.messages ?? []) parts.push(`<p class="${FIGURE_CLASS}__msg">${html(m)}</p>`);
   if (fig.facts) {
     const rows = fig.facts.rooms.map((r) => `<tr><th>${html(r.label)}</th><td>${html(r.area)}</td></tr>`);
@@ -366,10 +379,11 @@ export function figureHtml(fig) {
       (c) =>
         `<li class="${FIGURE_CLASS}__check ${FIGURE_CLASS}__check--${c.pass ? "pass" : "miss"}">` +
         `<span class="${FIGURE_CLASS}__mark" aria-hidden="true">${c.pass ? "✓" : "–"}</span>` +
-        `<span>${html(c.detail)}${c.gate ? "" : " (advice)"}</span></li>`,
+        `<span><span class="visually-hidden">${c.pass ? "Met: " : "Not met: "}</span>${html(c.detail)}${c.gate ? "" : " (advice)"}</span></li>`,
     );
     parts.push(`<ul class="${FIGURE_CLASS}__checks" aria-label="What the check reports">${items.join("")}</ul>`);
     if (fig.verdict) parts.push(`<p class="${FIGURE_CLASS}__verdict">${html(fig.verdict)}</p>`);
+    if (fig.why) parts.push(`<p class="${FIGURE_CLASS}__verdict">${html(fig.why)}</p>`);
   }
   if (fig.caption) parts.push(`<figcaption class="${FIGURE_CLASS}__caption">${html(fig.caption)}</figcaption>`);
   return `<figure class="${FIGURE_CLASS}" data-page-picture="${html(fig.id)}">${parts.join("")}</figure>`;
@@ -426,6 +440,25 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   const drawnBy = (all, start) => all.filter((l) => l.includes(` data-span="${start}:`));
   /** The leaves a finding points at: those with its span. */
   const pointedAt = (all, span) => all.filter((l) => l.includes(` data-span="${span.start}:${span.end}"`));
+  /**
+   * The leaves every finding with a span points at. Each such finding must point at something drawn,
+   * so a figure never marks one finding and lets the alt claim another (fails naming the figure
+   * and the finding's code).
+   */
+  const markEach = (id, list, all, unmarked = []) => {
+    const out = [];
+    for (const d of list) {
+      if (!d.span) continue;
+      const hit = pointedAt(all, d.span);
+      if (unmarked.includes(d.code)) {
+        if (hit.length > 0) fail(`${id}: ${d.code} now points at something drawn: drop it from show.unmarked`);
+        continue;
+      }
+      if (hit.length === 0) fail(`${id}: ${d.code} (${d.span.start}:${d.span.end}) points at nothing drawn`);
+      out.push(...hit);
+    }
+    return [...new Set(out)];
+  };
   /** Where the one line of `source` that holds `text` starts (past its indent), or -1 unless exactly one does. */
   const lineStart = (source, text) => {
     const found = [];
@@ -551,7 +584,8 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       if (before && after) {
         const report = impact(before, after, { lock: show.lock });
         if (!report.ok) fail(`${id}: impact() does not resolve both sides`);
-        if ((report.lock?.violations ?? []).length > 0) fail(`${id}: the edit changes a locked element`);
+        if (report.lock?.ok !== true || (report.lock?.violations ?? []).length > 0)
+          fail(`${id}: the edit changes a locked element`);
         const rooms = describe(before).rooms ?? [];
         const changed = report.changed.filter((c) => c.kind === "room" && c.id).map((c) => c.id);
         if (changed.length === 0) fail(`${id}: impact() lists no room the edit changes`);
@@ -619,7 +653,8 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         add(card, what);
       } else {
         const svg = drawing(wrong, `${what}, wrong`);
-        const picked = raised.flatMap((d) => (d.span ? pointedAt(leavesOf(svg, id).all, d.span) : []));
+        const { all } = leavesOf(svg, id);
+        const picked = markEach(id, raised, all);
         if (picked.length === 0) fail(`${id}: ${show.code} points at nothing drawn`);
         add(marked(svg, picked, redline, redlineInk), what);
       }
@@ -645,7 +680,10 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         const found = findings(source).filter((d) => d.severity !== "error");
         if (found.length === 0) fail(`${id}: the plan under ${show.finding} raises nothing`);
         const { all } = leavesOf(svg, id);
-        const picked = [...new Set(found.flatMap((d) => (d.span ? pointedAt(all, d.span) : [])))];
+        const picked = markEach(id, found, all, show.unmarked);
+        for (const code of show.unmarked ?? [])
+          if (!found.some((d) => d.code === code))
+            fail(`${id}: show.unmarked names ${code}, which the plan does not raise`);
         if (picked.length === 0) fail(`${id}: no finding under ${show.finding} points at anything drawn`);
         add(marked(svg, picked, redline, redlineInk), f.page);
         fig.messages = found.map((d) => d.message);
@@ -674,10 +712,33 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         if (!result.ok)
           fail(`${id}: ${show.plan} does not meet the intent: ${result.violations.map((v) => v.code).join(", ")}`);
         fig.checks = result.assertions.map((a) => ({ pass: a.pass, gate: a.predicate.gate, detail: a.detail }));
-        const advice = result.assertions.some((a) => !a.pass && !a.predicate.gate);
+        const missed = result.assertions.filter((a) => !a.pass && !a.predicate.gate);
         fig.verdict =
           `${result.satisfied} of ${result.total} met. Every required one is met, so the check passes` +
-          (advice ? "; a missed line marked (advice) does not fail it." : ".");
+          (missed.length > 0 ? "; a missed line marked (advice) does not fail it." : ".");
+        // Why an advice line is missed, in plain words, and only while that is the reason.
+        if (missed.length > 0) {
+          const why = show.advice;
+          if (!why) fail(`${id}: an advice line is missed and the table says no reason (show.advice)`);
+          else {
+            const other = missed.filter((a) => a.predicate.kind !== why.kind);
+            if (other.length > 0)
+              fail(
+                `${id}: an advice line of kind ${other[0].predicate.kind} is missed; the reason given is for ${why.kind}`,
+              );
+            // The reason given for a missed adjacency: one room is both of the two.
+            if (why.kind === "adjacent")
+              for (const a of missed) {
+                const both = (describe(source).rooms ?? []).filter((r) => {
+                  const said = `${r.label ?? ""} ${(r.uses ?? []).join(" ")}`.toLowerCase();
+                  return [a.predicate.a, a.predicate.b].every((c) => said.includes(c.split("-")[0]));
+                });
+                if (both.length !== 1)
+                  fail(`${id}: no one room of ${show.plan} is both ${a.predicate.a} and ${a.predicate.b}`);
+              }
+            fig.why = why.why;
+          }
+        } else if (show.advice) fail(`${id}: every advice line is met, so show.advice says a reason for nothing`);
         add(drawing(source, show.plan), show.plan);
       }
     } else fail(`${id}: unknown picture ${JSON.stringify(show)}`);

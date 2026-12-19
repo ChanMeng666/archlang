@@ -1,23 +1,37 @@
 # The placement modes of docs/furniture.md, each line written exactly as that page writes it, in
-# rooms that hold them. Not an example: only the /furniture page's pictures read it
-# (docs-site/page-pictures.mjs).
+# a small flat that holds them and lints clean. Not an example: only the /furniture page's pictures
+# read it (docs-site/page-pictures.mjs).
 plan "Three ways to place a piece" {
   units mm
   north up
 
-  room id=r_kitchen at (-1000,0) size 5250x3000 label "Kitchen" uses kitchen
-  room id=r_bed at (4250,0) size 3000x3000 label "Bedroom" uses bedroom
-  room id=r_bath at (-1000,3000) size 2400x2000 label "Bath" uses bath
+  room id=r_kitchen at (0,0) size 4200x3000 label "Kitchen" uses kitchen
+  room id=r_bed at (4200,0) size 3600x3000 label "Bedroom" uses bedroom
+  room id=r_hall at (0,3000) size 4800x1200 label "Hall"
+  room id=r_bath at (4800,3000) size 3000x2000 label "Bath" uses bath
 
-  wall id=north exterior thickness 200 { (0,0) (4250,0) }
-  wall id=w_west exterior thickness 200 { (-1000,800) (-1000,5000) }
-  wall exterior thickness 200 { (-1000,800) (-1000,0) (0,0) }
-  wall exterior thickness 200 { (4250,0) (7250,0) (7250,3000) (1400,3000) (1400,5000) (-1000,5000) }
-  wall partition thickness 100 { (4250,0) (4250,3000) }
-  wall partition thickness 100 { (-1000,3000) (1400,3000) }
+  wall id=north exterior thickness 200 { (0,0) (4200,0) }
+  wall id=w_west exterior thickness 200 { (0,0) (0,4200) }
+  wall exterior thickness 200 { (4200,0) (7800,0) (7800,5000) (4800,5000) (4800,4200) (0,4200) }
+  wall partition thickness 100 { (4200,0) (4200,3000) }
+  wall partition thickness 100 { (0,3000) (7800,3000) }
+  wall partition thickness 100 { (4800,3000) (4800,4200) }
 
-  furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed
-  furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen
+  door on r_hall.bottom at 1000 from start width 900 swing in
+  door between r_hall and r_kitchen at 3400 from start width 800 swing into r_kitchen
+  door between r_kitchen and r_bed at 2300 from start width 800 swing into r_bed
+  door between r_hall and r_bath at center width 800 swing into r_bath
+  window on r_kitchen.top at 1800 from start width 900
+  window on r_bed.right width 1200
+  window on r_bath.right width 600
+
+  furniture bed at (4250,300) size 2000x1500 rotate 270 in r_bed
+  furniture counter against wall north offset 1800 side left size 1800x600 in r_kitchen
   furniture fridge against wall w_west offset 400 in r_kitchen
+  furniture stove against r_kitchen.top offset 3000
+  furniture counter against r_kitchen.top offset 3700 size 800x600
+  furniture kitchen_sink against r_kitchen.bottom offset 1500
   furniture wc in r_bath anchor bottom flush size 400x700
+  furniture shower in r_bath anchor bottom-right flush
+  furniture basin against r_bath.top offset 1500
 }
