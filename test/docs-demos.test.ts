@@ -525,7 +525,7 @@ suite("the demos fail the build when the script no longer holds", () => {
 });
 
 suite("the demos insert text as it is", () => {
-  it("a quoted finding with `$&` or `$'` in it is quoted as written", timeout, async () => {
+  it("a quoted finding with `$&` or `$'` in it is quoted as written", { timeout: 120_000 }, async () => {
     const odd = "costs $& and $' and $1";
     const dollars = {
       ...core,
