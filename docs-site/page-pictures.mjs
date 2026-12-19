@@ -714,7 +714,7 @@ export const PAGE_PICTURES = [
     at: "## The 7 rules that matter",
     first: true,
     fit: 320,
-    alt: ["The floor plan of three rooms in a row: a living room, a hall and a bedroom with a bed."],
+    alt: ["The floor plan of a living room open to a hall, with a bedroom beside the hall and a bed in it."],
     caption: "The first plan on this page, drawn.",
     show: { strip: [{ after: "## Start here: rooms first" }] },
   },
@@ -736,12 +736,16 @@ export const PAGE_PICTURES = [
     alt: [
       "A hall with a staircase that turns a corner.",
       "A living room and a bath, their furniture filled in soft colours.",
-      "An L-shaped living room wrapped round a bedroom, with a bath beside it.",
+      "An L-shaped living room wrapped round a bedroom, with a store and a bath to its right.",
     ],
-    captions: ["Stairs that turn", "Furniture in colour", "L-shaped rooms"],
+    captions: ["Stairs that turn", "Furniture in soft colours", "L-shaped rooms"],
     caption: "Three of the features below.",
     show: {
-      strip: [{ after: "## Turning stairs" }, { after: "## The rendered theme" }, { after: "## L-shaped rooms" }],
+      strip: [
+        { after: "## Turning stairs" },
+        { after: "## The rendered theme" },
+        { after: "Such a polygon also has sides now." },
+      ],
     },
   },
 ];
