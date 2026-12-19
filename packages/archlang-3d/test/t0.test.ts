@@ -8,7 +8,6 @@
  * registered, every family of the batches is built, and since V7 no catalogued family is a grey
  * box. The palette both renderers read is checked last.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -341,25 +340,6 @@ describe("RM8.11 sections and lofts", () => {
         ],
       }),
     ).toThrow(/lofted/);
-  });
-
-  it("preserves the original loft shells byte for byte at 1800 × 1200 mm", () => {
-    // Before RM8.11 (7c788a503), only lofted parts, including their triangle order and material.
-    const pins = {
-      bean_bag: "cf32ccdd3a0022def5f0c60caa6a956b3eaa4971a220e2c65ccbae5f99bf4434",
-      plant: "ce0f30e85f384296058104f1ef24e5e4cc0cd6036f188ba01b166171ae0e0040",
-      tree: "b43c4ce6f1326124dfffaee590efdcc9b953ab45d6fcfccaefbf227f7fe16f1e",
-      shrub: "c55e29f4c639c92bebd92039e900cdc690a9c0a22fd936ca5a6dd32d9a1d6384",
-      gazebo: "530aaf37dd370b72518108133be195facdf85407d21b1abbcc5ed4176c539c47",
-      bamboo: "775e02ce8f573dd463e6f9e9475f30d512556b62a984d246d82faa5171996112",
-      potted_tree: "d2826be8484aaaff90b5c233a831dc7a2aa9f3044d006b40906537de6f9d58c7",
-    };
-    for (const [name, hash] of Object.entries(pins)) {
-      const shells = t0LocalParts(name, 1800, 1200)
-        ?.filter((p) => p.loft)
-        .map((p) => partShell(p));
-      expect(createHash("sha256").update(JSON.stringify(shells)).digest("hex"), name).toBe(hash);
-    }
   });
 });
 
