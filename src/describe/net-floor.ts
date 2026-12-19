@@ -43,6 +43,10 @@ function netFloor(
       c.t === "line"
         ? { t: "line", a, b }
         : { t: "arc", arc: { ...subArc(c.arc, p.t0, p.t1), a, b, center: { ...c.arc.center } } };
+    // Two faces can cross this edge within the interner's tolerance of each other. The sliver
+    // between them has no length, and would chain as a ring of its own. Only a full circle
+    // really starts and ends at one point.
+    if (a === b && (edge.t === "line" || Math.abs(edge.arc.sweep) < Math.PI)) return;
     edges.push(p.side === 1 ? edge : reverseEdge(edge));
   });
   // At a pinch point the chainer may inspect every remaining outgoing edge.

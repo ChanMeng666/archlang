@@ -1150,19 +1150,20 @@ archlang describe plan.arch --facts clearances --json --select clearances
 
 ## Quantities — lengths, perimeters, areas and counts
 
-`describe(src, { facts: ["quantities"], wastePct? })` — `archlang describe plan.arch --facts
+`describe(src, { facts: ["quantities"], wastePct?, netFloorRings? })` — `archlang describe plan.arch --facts
 quantities --json` — adds `quantities`: per storey (the top-level block is the lowest storey's,
 and each `levels[]` entry carries its own), the geometric quantities an estimator reads off a
 plan. They are geometry only: lengths, areas and counts measured from the shapes, never a
 material, a price or a judgement of the construction. The convention of each figure is in its
 field name. Opt-in like `clearances`; without `--facts` the key is absent and every other byte
-of the summary is unchanged. Lengths are whole millimetres, areas m² to 2 decimals.
+of the summary is unchanged. Lengths are whole millimetres, areas m² to 2 decimals; the
+coordinates in `net_floor_rings` are not rounded.
 
 | Key | Holds |
 |-----|-------|
 | `walls[]` | per wall category, sorted by name: `count`, `length_centreline_mm`, `length_face_mm`, and `face_area_before_openings_m2` when the plan authors a height |
 | `faces_omitted` | present only when the storey's face lengths are not measured: `too-many-edges` or `too-much-work` (the caps below), or `plan-budget` (the storey's net-area total was spent first) |
-| `rooms[]` | per room, in source order: `perimeter_centreline_mm`, `perimeter_net_mm`, `area_net_m2` (the room's `net_area_m2`) |
+| `rooms[]` | per room, in source order: `perimeter_centreline_mm`, `perimeter_net_mm`, `area_net_m2` (the room's `net_area_m2`), and on request `net_floor_rings` or `net_floor_rings_omitted` (below) |
 | `floor_area_net_m2` | the storey's `totals.net_floor_area_m2` |
 | `waste_pct`, `floor_area_with_waste_m2` | only when a waste percentage is passed (`--waste <pct>`, 0 to 100); never a default |
 | `doors[]` | `{ kind, width_mm, count }` per door kind (`hinged` when none is written) and width |
@@ -1199,7 +1200,8 @@ The definitions:
   in radians. On the page, clockwise rings enclose floor and counterclockwise rings enclose
   holes. Sum the signed areas of all rings, including circular segments, before converting
   mm² to m² and rounding. A wall crossing a room can leave several separate floors.
-  An empty list means no floor remains. When rings are unavailable, `net_floor_rings_omitted`
+  A straight side is cut into several edges where another wall band meets it, so edges are not a
+  count of sides. An empty list means no floor remains. When rings are unavailable, `net_floor_rings_omitted`
   reports `net-area` for a missing net measurement, `budget` for a work limit, or
   `inconsistent` if the pieces fail to close or disagree with the measured area.
 - **`floor_area_with_waste_m2`** is `floor_area_net_m2 × (1 + waste_pct / 100)`, taken on the

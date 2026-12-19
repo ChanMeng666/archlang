@@ -500,7 +500,10 @@ suite("net floor rings (RM9.192)", () => {
       expect(rings).toBeDefined();
       for (const ring of rings) {
         expect(ring.length).toBeGreaterThan(0);
+        expect(Math.abs(loopArea(ring))).toBeGreaterThan(0);
         ring.forEach((edge, j) => {
+          if (edge.t === "line") expect(edge.a).not.toEqual(edge.b);
+          else expect(Math.abs(edge.arc.sweep)).toBeGreaterThan(1e-9);
           expect(edgeEnd(edge)).toEqual(edgeStart(ring[(j + 1) % ring.length]!));
         });
       }
@@ -544,6 +547,19 @@ suite("net floor rings (RM9.192)", () => {
       wall partition thickness 100 { (6000,0) (6000,4000) }`),
     );
     expect(pair.map((rings) => rings.map(loopArea))).toEqual([[23_800_000], [15_800_000]]);
+  });
+
+  it("drops the sliver where two wall faces cross an edge at almost one point", () => {
+    const thirds = plan(`room id=r at (0,0) size 10000x4000
+      wall partition thickness 100 { (3333.33,6000) (3333.33,4050) }
+      wall partition thickness 100 { (10000/3,8000) (10000/3,4050) }`);
+    expect(measured(thirds).map((rings) => rings.length)).toEqual([1]);
+    const shell = plan(`wall exterior thickness 240 { (0,0) (3333.33,0) }
+      wall exterior thickness 240 { (3333.33,0) (10000,0) }
+      wall exterior thickness 240 { (10000,0) (10000,4000) (0,4000) (0,0) }
+      room id=a at (0,0) size 3333.33x4000
+      room id=b at (3333.33,0) size 6666.67x4000`);
+    expect(measured(shell).map((rings) => rings.length)).toEqual([1, 1]);
   });
 
   it("withholds the rings when the net area exceeds its edge cap", () => {
