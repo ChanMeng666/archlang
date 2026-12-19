@@ -94,6 +94,13 @@ describe("a re-render under an open row (card RM9.268)", () => {
     el.querySelectorAll(".diag-more")[1]!.setAttribute("open", "");
     renderDiagnostics(el, twice(), ARC);
     expect(openRows(el)).toEqual([1]);
+    // Two pieces, one message: the hint names the piece. Fixing the open one opens nothing else.
+    const [row] = rowsOf(ARC);
+    const [a, b] = ["sofa", "desk"].map((id) => ({ ...row!, hints: [id] }));
+    renderDiagnostics(el, [a!, b!], ARC);
+    el.querySelectorAll(".diag-more")[0]!.setAttribute("open", "");
+    renderDiagnostics(el, [b!], ARC);
+    expect(openRows(el)).toEqual([]);
     renderDiagnostics(el, rowsOf(OVERLAP), OVERLAP);
     expect(openRows(el)).toEqual([]);
     el.querySelector(".diag-more")!.setAttribute("open", "");

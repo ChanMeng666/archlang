@@ -423,11 +423,15 @@ test.describe("the simulated demos' Replay button", () => {
     const button = sim.getByRole("button", { name: /^Replay/ });
     await expect(button).not.toHaveAttribute("aria-disabled", "true");
     await expect(sim.locator(".sim__later")).toHaveCount(0);
+    const whole = await sim.locator(".sim__editor").ariaSnapshot();
+    expect(whole).toContain("No problems");
     await button.focus();
     await page.keyboard.press("Enter");
     // The press played the demo: its later steps are hidden again and the button says it is busy.
     await expect(button).toHaveAttribute("aria-disabled", "true");
     expect(await sim.locator(".sim__later").count()).toBeGreaterThan(0);
+    // A screen reader meets the same finished result while it plays, never a half-way mix.
+    expect(await sim.locator(".sim__editor").ariaSnapshot()).toBe(whole);
     await expect(button).toBeFocused();
   });
 });

@@ -455,6 +455,15 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
         c.startsWith("kitchen") ? [] : roomsMatchingConcept(c, rooms)) as typeof roomsMatchingConcept,
     };
     expect(run(apart, [brief])).toThrow(/no one room of docs\/lessons\/pages\/intent-flat\.arch is both/);
+    // On an upper storey too: there `rooms` alone, the lowest storey's, does not hold it.
+    const upstairs = {
+      ...core,
+      describe: ((s: string) => {
+        const facts = core.describe(s);
+        return { ...facts, rooms: [], levels: [{ rooms: [] }, { rooms: facts.rooms }] };
+      }) as unknown as typeof core.describe,
+    };
+    expect(run(upstairs, [brief])).not.toThrow();
   });
 
   it("fails the build when the table names a line its page or plan does not write", { timeout: 120_000 }, () => {
@@ -539,6 +548,11 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     // The circulation walks keep the text's width: their point is the small clear-width numbers.
     const walks = OUT.figures.find((f) => f.id === "analysis/circulation")!;
     expect(walks.html).not.toContain("max-width");
+    // Its alt text says a walk to each room from the one front door, and an everyday route.
+    const { circulation, rooms } = core.describe(readFileSync("examples/studio.arch", "utf8"));
+    expect(circulation?.rooms.map((r) => r.roomId).sort()).toEqual(rooms.map((r) => r.id).sort());
+    expect(circulation?.rooms.some((r) => "entranceId" in r)).toBe(false);
+    expect(circulation?.routes).toHaveLength(1);
   });
 
   it("puts every other picture in the section it shows, lazily, and draws a section's own code from its fence", () => {

@@ -166,8 +166,12 @@ const written = computed(() => {
         <p class="sim__file"><code>{{ d.file }}</code></p>
         <ol class="sim__code" :aria-label="`The text of ${d.file}`">
           <li v-for="(l, i) in d.lines" :key="i" :class="{ sim__fixed: i + 1 === d.mark!.line && step >= FIXED_AT }">
-            <code v-if="i + 1 === d.mark!.line && step < FIXED_AT"
-              >{{ markParts.before }}<span class="sim__squiggle">{{ markParts.bad }}</span>{{ markParts.after }}</code
+            <!-- Until the fix the eye sees the mistake; a screen reader reads the fixed line at every step,
+                 so it agrees with the problem list below, which it also reads whole. -->
+            <template v-if="i + 1 === d.mark!.line && step < FIXED_AT"
+              ><code aria-hidden="true"
+                >{{ markParts.before }}<span class="sim__squiggle">{{ markParts.bad }}</span>{{ markParts.after }}</code
+              ><code class="sim__vh">{{ l }}</code></template
             ><code v-else>{{ l || " " }}</code>
           </li>
         </ol>
@@ -176,7 +180,7 @@ const written = computed(() => {
             <span class="sim__sev" aria-hidden="true">×</span>
             <span
               ><code class="sim__code-id">{{ d.problem!.code }}</code> line {{ d.mark!.line }}, column {{ d.mark!.col }}
-              <span v-if="step >= FIXED_AT" class="sim__done">fixed</span></span
+              <span class="sim__done" :class="later(FIXED_AT)">fixed</span></span
             >
             <pre class="sim__msg"><code>{{ d.problem!.message }}</code></pre>
           </li>

@@ -40,13 +40,13 @@ export function diagnosticRows(diagnostics: Diagnostic[]): Diagnostic[] {
 }
 
 /**
- * A name for each row that outlives a re-render: its code and message, and which one of its like it
- * is. Not its place in the text, which moves as the reader types above it.
+ * A name for each row that outlives a re-render: its code, message and hints (a message can leave
+ * out which piece it is about), and which one of its like it is. Not its place in the text, which moves as the reader types above it.
  */
 export function rowKeys(rows: Diagnostic[]): string[] {
   const seen = new Map<string, number>();
   return rows.map((d) => {
-    const what = JSON.stringify([d.severity, d.code ?? "", d.message]);
+    const what = JSON.stringify([d.severity, d.code ?? "", d.message, d.hints ?? []]);
     const nth = seen.get(what) ?? 0;
     seen.set(what, nth + 1);
     return `${what}#${nth}`;

@@ -3227,12 +3227,14 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 [RM9.245](cards.md#rm9-245) 第一批的评审余项。#1872 已做：“一间房同时是两者”由编译器自己的 `roomsMatchingConcept` 判断；没标出来的诊断只豁免一处，而且图要有图注；标记是否真的画得出来，在 `words.mjs` 的样式旁边判断；同步清单的测试。390 px 宽时在 Chromium 与 WebKit 里看过全部图，标记看得见，页面不横向滚动。
 
-不做：红色轮廓压住比例尺（那个洞口本来就有 20 m 宽，画的是实情）；不支持 `:has()` 的旧浏览器的回退。
+动线图的替代文字由测试核对（每间房一条路、一个入口、一条日常路线）。
+
+不做：`no-sideways.spec.ts` 里现在走不到的 `overflowX` 分支留着，样式一改坏它就会报；“逐字节相同”在代码注释里已写明不计 `data-span`；`rotate` 与 `against wall` 各自成条，正文不改；红色轮廓压住比例尺（那个洞口本来就有 20 m 宽，画的是实情）；不支持 `:has()` 的旧浏览器的回退。
 
 <a id="rm9-264"></a>
 ### RM9.264 · 仿真演示的评审余项（RM9.244） — `done`（#1872、#1882；取舍见下） · 1 日 · opus · 依赖无
 
-[RM9.244](cards.md#rm9-244) 的评审余项。已做：白话守卫读图注与编辑器旁的说明；临时目录的清理有测试；`/vs-code` 的描述与正文一致；播放时还没出现的步骤只是看不见，读屏软件一直能读到完整结果；不开脚本时不显示重放按钮。390 px 宽时看过 `/vs-code`、`/mcp`、`/features` 的第一屏。
+[RM9.244](cards.md#rm9-244) 的评审余项。已做：白话守卫读图注与编辑器旁的说明；临时目录的清理有测试；`/vs-code` 的描述与正文一致；播放时读屏软件一直读到同一份完整结果（有浏览器用例）；不开脚本时不显示重放按钮。390 px 宽时看过 `/vs-code`、`/mcp`、`/features` 的第一屏。
 
 不做：演示框随网页字体换入的重排；`/features` 重复的标题；`/mcp` 演示的高度（图和回答都要看得清）。构建时 “fs/url externalized” 的警告来自核心的 Node 分支，浏览器走不到。
 
@@ -3256,7 +3258,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-268"></a>
 ### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `done`（#1882） · 0.5 日 · sonnet · 无依赖
 
-`playground/src/diagnostics-panel.ts`。检查列表每次重渲染都重写整段标记，晚到的一次编译会把读者刚展开的一条收起来。现在按严重程度、代码、文字和同类里的次序认出同一条诊断，它还在就保持展开；诊断消失后不再记得。`playground/test/diagnostics-panel.test.ts` 用两次渲染复现。`playground/e2e/layout.spec.ts` 的断言没有放松。
+`playground/src/diagnostics-panel.ts`。检查列表每次重渲染都重写整段标记，晚到的一次编译会把读者刚展开的一条收起来。现在按严重程度、代码、文字、提示和同类里的次序认出同一条诊断，它还在就保持展开；诊断消失后不再记得。`playground/test/diagnostics-panel.test.ts` 用两次渲染复现。`playground/e2e/layout.spec.ts` 的断言没有放松。
 
 <a id="rm9-269"></a>
 ### RM9.269 · 可视化一轮的剩余小项 — `done`（#1882；取舍见下） · 1 日 · sonnet · 无依赖
@@ -3265,7 +3267,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 没有核对：npm 包页（npm 拒绝自动浏览器，返回 403）。
 
-不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
+不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；“Made with / Input” 的措辞在网页卡片与 Markdown 里各写一处（两种标记，合并得不偿失）；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
 
 <a id="rm9-270"></a>
 ### RM9.270 · `garden-house` 的栅栏注释与图不符 — `done`（#1882） · 0.5 日 · sonnet · 无依赖
