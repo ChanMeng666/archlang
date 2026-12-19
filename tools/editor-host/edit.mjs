@@ -59,9 +59,9 @@ import { runRevision } from "./host.mjs";
  *   on what changed, or its contact search was cut short.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
- *   failure, a count or a cap, or reported no coverage; the rule labels differ; the drafts'
- *   coverage differs; a keep broke, healed, appeared or vanished; or a diagnostic cannot be tied to
- *   one copy: `same-span`, one diagnostic twice at one span; `shared-statement`, one statement
+ *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
+ *   no coverage; the rule labels differ; the drafts' coverage differs; or a diagnostic cannot be
+ *   tied to one copy: `same-span`, one diagnostic twice at one span; `shared-statement`, one statement
  *   that makes several elements, walls included; or `renumbered`, an id that names a different
  *   statement in each draft). `notes` names the kinds. An empty list is never a pass.
  * - `coverage-changed`: the two drafts' checks skipped different things.

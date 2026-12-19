@@ -184,18 +184,23 @@ list is never a pass.
 
 - `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
 - `check-skipped`: a draft's check did not run. `check-truncated`: it threw or returned no list
-  (`cause: "failed"`), or its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
-  lacks or how it is drawn: no site, no use, one storey, a curved wall a rule does not measure).
-  Every other skip is a count or a cap that cut a rule family short (`annotation-budget`,
-  `stair-budget`, `enclosure-budget`, …; `cause` names it, with its `family`). The package
-  exports its skip reasons as a type only, so the host cannot read the list: a reason added later
-  counts as a cut, which refuses an edit rather than passing one.
+  (`cause: "failed"`); its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
+  lacks: no site, no use, one storey, no entrance); or its compile files a code of the
+  catalogue's limits family (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`, `W_LABEL_LIMIT`, the `E_*`
+  limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
+  (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
+  element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
+  `unsupported-host-geometry`, `wide-wc-pan`); `cause` names it, with its `family`. Those last
+  are filed once per storey, so a window that moves onto a curved wall beside another leaves the
+  coverage as it was, and the tall unit it no longer stands over would read as fixed. The
+  package exports its skip reasons as a type only, so the host cannot read the list: a reason
+  added later counts as a cut, which refuses an edit rather than passing one.
 - `coverage-missing`: a draft's check ran but reported no coverage (a plain `lint()`,
   `cause: "none"`) or coverage the host cannot read (`cause: "malformed"`).
 - `rules-differ`: the drafts' checks carry different rule labels, or a label other than
   `"default"`, the one `impact()` compares with (a host that kept the original's result from an
-  older release). It compares labels only: the package exposes no version or digest of its rules,
-  so a check labelled `"default"` is taken at its word.
+  older release). It compares labels only: no ruleset version or digest is exposed, so a check
+  labelled `"default"` is taken at its word.
 - `coverage-changed`: the drafts' checks skipped different things, so a finding that came or went
   may be a rule that stopped or started judging. With the front door switched off by an `if`, the
   candidate has no way in, the privacy rules skip it (`no-entrance`), and `W_ROOM_VIA_PRIVATE` at
@@ -206,12 +211,13 @@ list is never a pass.
   and `example/changes/partitions.arch`, two partitions from one `for`, one of which stops 80 mm
   short of the shell (`W_WALL_END_SHORT`); `impact()` names both copies by the statement, so a
   move from one to the other reads as unchanged. The walls of `walls from rooms` share their
-  statement too. `same-span`: its draft returns it twice at one span. `renumbered`: an id names a
-  different statement in each draft (read from the statement's text): an id the resolver assigned
-  (`room_3`) moves to another room when a room written ahead of it appears or goes, and
+  statement too. `same-span`: its draft returns it twice at one span. `renumbered`: an id the
+  resolver assigned names a different statement in each draft (read from the statement's text):
+  `room_3` moves to another room when a room written ahead of it appears or goes, and
   `impact()`, which pairs by id, would list the same warning as fixed on one id and new on
-  another. `no-element`: a diagnostic with no span (`W_NO_ENTRANCE`); it is still listed, with no
-  object, and the list still stands.
+  another. An id written in its statement (`id=bed_b`) is the author's and is not checked, so a
+  change to that statement is not a renumbering. `no-element`: a diagnostic with no span
+  (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
 
 **What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
 the same here. A finding that changed under the same code and object (a door that now hits a

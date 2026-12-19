@@ -353,6 +353,45 @@ suite("what the host will not write", () => {
     ]);
   }, 60_000);
 
+  it("a door that moves across its wall, or whose wall turns round, as it widens", () => {
+    // The wall the door stands in reads the width: it moves 100 mm across, the door with it.
+    const across = `plan "Across" {
+  units mm
+  let front_w = 900
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=w partition thickness 100 { (0, 2000 + front_w) (6000, 2000 + front_w) }
+  room id=a at (0,0) size 6000x2900 label "Hall" uses hall
+  room id=b at (0,2900) size 6000x3100 label "Living" uses living
+  door id=d_in at (3000,0) width 900 wall shell
+  door id=d_x at (3000, 2000 + front_w) width front_w wall w
+}
+`;
+    const ask = { name: "front_w", value: "1000", target: "d_x" };
+    const pa = refused(across, ask);
+    expect(pa.impact!.changed.map((c) => [c.id, c.change])).toEqual([
+      ["d_x", "resized"],
+      ["w", "moved"],
+    ]);
+    expect(reasons(pa)).toEqual(["new-findings", "new-diagnostics", "not-a-door-width", "door-moved", "also-changes"]);
+    // The wall is written the other way round after the edit: the jambs swap ends, and measured
+    // along each draft's own direction they would match.
+    const flip = `plan "Flip" {
+  units mm
+  let front_w = 900
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=w partition thickness 100 { (3000 + (950 - front_w) * 60, 3000) (3000 - (950 - front_w) * 60, 3000) }
+  room id=a at (0,0) size 6000x3000 label "Hall" uses hall
+  room id=b at (0,3000) size 6000x3000 label "Living" uses living
+  door id=d_in at (3000,0) width 900 wall shell
+  door id=d_x at (3000, 3000) width front_w wall w
+}
+`;
+    expect(refused(flip, ask).blocked).toEqual([
+      { reason: "door-moved", ids: ["d_x"] },
+      { reason: "also-changes", ids: ["w"] },
+    ]);
+  }, 60_000);
+
   it("a door on a curved wall: its opening has no straight jambs to measure, so it is not written", () => {
     const round = `plan "Round" {
   units mm

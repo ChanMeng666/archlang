@@ -17,8 +17,11 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { describe, impact, lint, lintWithCoverage } from "../src/index.js";
+import { LIMITS_ENTRIES } from "../src/error-catalog/limits.js";
 import { SKIP_WHY } from "../src/lint/coverage.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
+  LIMIT_CODES,
   NOTES,
   PLAN_SKIPS,
   UNPAIRABLE_CAUSES,
@@ -242,7 +245,9 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(store.writes).toBe(0);
   }, 60_000);
 
-  it("a check cut short by a real budget: the drawing is too crowded to measure for collisions", () => {
+  it("a check cut short by a real budget: the drawing is too crowded to measure for collisions", async () => {
+    // Several heavy compiles and lints in one test: let the worker's messages through first.
+    await settleWorkerRpc();
     // `n` walls of `n` thicknesses (so `dims auto walls` letters `n` figures) and `n` chairs: past
     // MAX_ANNOTATION_WORK, the annotation family files `annotation-budget` and judges nothing.
     const n = 1001;
@@ -269,12 +274,30 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(l.raw.original.check.ran).toBe(true);
   }, 120_000);
 
-  it("every skip that is not a plan skip counts as a check cut short, a reason added later among them", () => {
-    // PLAN_SKIPS names only reasons the package has, and none of its counts or caps.
+  it("every skip that is not a plan skip counts as a check cut short, a reason added later among them", async () => {
+    // One diagnosticList() per reason, 35 in all: let the worker's messages through first.
+    await settleWorkerRpc();
+    // PLAN_SKIPS names only reasons the package has; every other one, in the package's order, is a cut.
     const reasons = Object.keys(SKIP_WHY);
     for (const r of PLAN_SKIPS) expect(reasons).toContain(r);
-    for (const r of ["enclosure-budget", "stair-budget", "annotation-budget", "chain-line-budget", "outdoor-budget"])
-      expect(PLAN_SKIPS).not.toContain(r);
+    expect(reasons.filter((r) => !PLAN_SKIPS.includes(r))).toEqual([
+      "block-stair",
+      "unsupported-host-geometry",
+      "enclosure-budget",
+      "unmeasured-floor",
+      "hint-budget",
+      "annotation-budget",
+      "curved-window-host",
+      "curved-wc-wall",
+      "curved-landing-wall",
+      "stair-budget",
+      "wide-wc-pan",
+      "outdoor-budget",
+      "net-area-cap",
+      "net-area-budget",
+      "enclosure-pieces",
+      "chain-line-budget",
+    ]);
     const withSkip = (reason: string) => ({
       rules: "default",
       run: (s: string) => {
@@ -306,7 +329,10 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(plain.diagnostics!.raw.candidate.check.ran).toBe(true);
     expect(plain.diagnostics!.new).toBe(null);
     expect(plain.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["coverage-missing"] }]);
-    for (const coverage of [{ families: 3 }, { families: [{ family: "rooms", status: "partial", skipped: 1 }] }]) {
+    for (const coverage of [
+      { families: 3 },
+      { families: [{ family: "rooms", status: "partial", skipped: 1 }], unclassifiedRooms: [] },
+    ]) {
       const odd = withChecks({ original: { rules: "default", run: () => ({ diagnostics: [], coverage }) } });
       expect(odd.diagnostics!.notes).toEqual([{ kind: "coverage-missing", draft: "original", cause: "malformed" }]);
       expect(odd.confirmable).toBe(false);
@@ -317,6 +343,68 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       expect(p.diagnostics!.notes).toContainEqual({ kind: "check-truncated", draft: "candidate", cause: "failed" });
       expect(p.confirmable).toBe(false);
     }
+  }, 60_000);
+
+  it("a compile that hit a limit: the report was cut short, so the check is too", () => {
+    // LIMIT_CODES is the catalogue's limits family, exactly.
+    expect([...LIMIT_CODES].sort()).toEqual(Object.keys(LIMITS_ENTRIES).sort());
+    // 600 repeated `accTitle` lines: 500 warnings kept, then W_DIAGNOSTIC_LIMIT; the plan still draws.
+    const flood = independent.replace(/\n\}\n$/, `\n${'  accTitle "a"\n'.repeat(600)}}\n`);
+    const l: List = diagnosticList(flood, set(flood, "front_w", "1000"));
+    expect(l.raw.original.compile.map((d) => d.code)).toContain("W_DIAGNOSTIC_LIMIT");
+    expect(l.compared).toBe(false);
+    for (const draft of ["original", "candidate"])
+      expect(l.notes).toContainEqual({ kind: "check-truncated", draft, cause: "W_DIAGNOSTIC_LIMIT" });
+  }, 60_000);
+
+  it("a window that moves onto a curved wall beside another: the finding it leaves is not listed as fixed", () => {
+    // w0 already stands on the curved bay, so the furniture rules' `curved-window-host` skip is in
+    // both drafts' coverage, folded per storey: the coverage does not change when w1 joins it.
+    const bay = `plan "Kitchen with a bay" {
+  units mm
+  grid 50
+  let w1_at = 10
+  wall id=shell exterior thickness 200 {
+    (0,0)
+    (6000,0)
+    (6000,4000)
+    (0,4000)
+    arc (0,0) radius 2500 ccw
+  }
+  wall id=w_mid partition thickness 100 { (4000,0) (4000,4000) }
+  room id=r_kitchen at (0,0) size 4000x4000 label "Kitchen" uses kitchen
+  room id=r_living at (4000,0) size 2000x4000 label "Living Room" uses living
+  door id=d_entry at (2000,4000) width 900 wall shell
+  door id=d_mid at (4000,2000) width 800 wall w_mid
+  window id=w1 on shell at w1_at% width 1400
+  window id=w0 on shell at 84% width 1200
+  furniture kitchen_sink against wall shell segment 0 offset 1200 in r_kitchen
+  furniture fridge against wall shell segment 0 offset 2350 in r_kitchen
+}
+`;
+    const after = set(bay, "w1_at", "95");
+    // The fridge no longer stands in front of w1, because the rule passes over a curved wall.
+    const r = impact(bay, after);
+    expect(r.diagnostics.broke).toEqual([]);
+    expect(r.diagnostics.healed.map((d) => [d.code, d.element])).toEqual([["W_FURNITURE_OVER_WINDOW", "fridge_2"]]);
+    const skips = (src: string) =>
+      lintWithCoverage(src).coverage!.families.flatMap((f) => (f.skipped ?? []).map((s) => `${f.family}:${s.reason}`));
+    expect(skips(bay)).toEqual(skips(after));
+    expect(skips(bay)).toContain("furniture:curved-window-host");
+    const l: List = diagnosticList(bay, after);
+    expect(l.compared).toBe(false);
+    expect(l.fixed).toBe(null);
+    for (const draft of ["original", "candidate"])
+      expect(l.notes).toContainEqual({
+        kind: "check-truncated",
+        draft,
+        cause: "curved-window-host",
+        family: "furniture",
+      });
+    expect(previewEdit(bay, { name: "w1_at", value: "95", target: "w1" }).blocked).toContainEqual({
+      reason: "diagnostics-not-compared",
+      notes: ["check-truncated"],
+    });
   }, 60_000);
 
   it("rules that differ between the drafts", () => {
@@ -493,6 +581,17 @@ suite("a diagnostic that cannot be tied to one object", () => {
     expect([l.new, l.fixed]).toEqual([null, null]);
     // room_3 is Bedroom B in the original and Bedroom A in the candidate.
     expect(l.notes).toContainEqual({ kind: "unpairable", cause: "renumbered", draft: null, ids: ["room_3"] });
+  }, 60_000);
+
+  it("a change to a statement with a written id is not a renumbering", () => {
+    // Bedroom B's own size, `id=bed_b` written: its statement's text changes, its id stays the author's.
+    const after = twoBedrooms.replace(
+      "room id=bed_b at (5000,0) size 3000x3000",
+      "room id=bed_b at (5000,0) size 3100x3000",
+    );
+    expect(after).not.toBe(twoBedrooms);
+    const l: List = diagnosticList(twoBedrooms, after);
+    expect(l.notes.filter((n) => n.cause === "renumbered")).toEqual([]);
   }, 60_000);
 
   it("a diagnostic with no span is listed with no object, and said so", () => {

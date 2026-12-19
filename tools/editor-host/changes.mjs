@@ -8,22 +8,25 @@ import { compile, impact, lintWithCoverage, resolvePlan } from "@chanmeng666/arc
 
 /**
  * The rules `impact()` checks both drafts with: the package's own `lint()`, default ruleset. A
- * label, not a version: the package exposes no identity for its rules (no ruleset version or
- * digest), so `rules-differ` compares the labels the host gives each draft's check, and a check
- * labelled `"default"` is taken at its word.
+ * label, not a version: no ruleset version or digest is exposed, so `rules-differ` compares the
+ * labels the host gives each draft's check, and a check labelled `"default"` is taken at its word.
  */
 export const IMPACT_RULES = "default";
 
 /**
- * The coverage skips that say what a plan lacks or how it is drawn (no site, no use, one storey, a
- * curved wall the rule does not measure), not that a count or a cap stopped a rule part way. The
- * package exports `LintSkipReason` as a type only, so this host cannot read the list of reasons;
- * every skip not named here, a reason added later among them, counts as a check cut short
- * (`check-truncated`): the budgets (`enclosure-budget`, `stair-budget`, `annotation-budget`,
- * `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`), the caps
- * (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries) and a floor that could not be
- * measured (`unmeasured-floor`). Fail closed: a reason wrongly left out of this list refuses an
- * edit, never lets one through.
+ * The coverage skips that say what a plan lacks (no site, no use, one storey, no entrance), not
+ * that a count or a cap stopped a rule part way, nor that a rule passed over one element it does
+ * not measure. The package exports `LintSkipReason` as a type only, so this host cannot read the
+ * list of reasons; every skip not named here, a reason added later among them, counts as a check
+ * cut short (`check-truncated`): the budgets (`enclosure-budget`, `stair-budget`,
+ * `annotation-budget`, `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`),
+ * the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a floor that could
+ * not be measured (`unmeasured-floor`), and the skips filed for one element the rule does not
+ * measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
+ * `curved-landing-wall`, `wide-wc-pan`): the coverage folds those per storey, so a window that
+ * moves onto a curved wall beside another leaves it the same, and the finding over it would read
+ * as fixed. Fail closed: a reason wrongly left out of this list refuses an edit, never lets one
+ * through.
  */
 export const PLAN_SKIPS = Object.freeze([
   "no-uses",
@@ -37,18 +40,13 @@ export const PLAN_SKIPS = Object.freeze([
   "no-dwelling",
   "no-operable-window-data",
   "balcony-only-entrance",
-  "unsupported-host-geometry",
   "no-kitchen-fixtures",
   "open-exterior-run",
   "no-main-entrance",
   "non-dwelling",
   "no-bed",
-  "curved-window-host",
-  "curved-wc-wall",
   "no-storey-height",
-  "curved-landing-wall",
   "no-vehicle-door",
-  "wide-wc-pan",
 ]);
 
 /**
@@ -79,7 +77,7 @@ export const UNPAIRABLE_CAUSES = Object.freeze({
   "shared-statement":
     "its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id",
   renumbered:
-    "an id names a different statement in each draft (an id the resolver assigned, moved by an element added or removed ahead of it), so impact() pairs the wrong objects; the ids are listed",
+    "an id the resolver assigned names a different statement in each draft (moved by an element added or removed ahead of it), so impact() pairs the wrong objects; the ids are listed",
 });
 
 /** A draft's check: `{ rules, run(source) → { diagnostics, coverage } }`, `null` for none. */
@@ -263,16 +261,21 @@ function keepsOf(report) {
 }
 
 /**
- * Ids that name a different statement in each draft: an id the resolver assigned (`room_2`) moves
- * to another element when an element ahead of it comes or goes, and `impact()` pairs by id, so a
- * warning on Bedroom B reads as fixed at `room_3` and new at `room_4`. Read from the statement's
- * text, which a one-number edit does not change; `null` when there is none.
+ * Ids the resolver assigned that name a different statement in each draft: an assigned id
+ * (`room_2`) moves to another element when an element ahead of it comes or goes, and `impact()`
+ * pairs by id, so a warning on Bedroom B reads as fixed at `room_3` and new at `room_4`. Read from
+ * the statement's text, which a one-number edit does not change. An id written in its statement
+ * (`id=bed_b`) is the author's and stays with it, so a change to that statement's text is not a
+ * renumbering. `null` when there is none.
  */
 function renumbered(sources, statements) {
+  // `id=<id>` in the statement, the id as a whole word: the author wrote it.
+  const written = (text, id) => [...text.matchAll(/\bid\s*=\s*([\w|-]+)/g)].some((m) => m[1] === id);
   const texts = (draft) => {
     const out = new Map();
     for (const [a, b, id] of statements[draft]) {
       const text = sources[draft].slice(a, b);
+      if (written(text, id)) continue;
       out.set(id, [...new Set([...(out.get(id) ?? []), text])].sort());
     }
     return out;
@@ -284,6 +287,28 @@ function renumbered(sources, statements) {
     .sort();
   return ids.length > 0 ? { kind: "unpairable", cause: "renumbered", draft: null, ids } : null;
 }
+
+/**
+ * The codes of the catalogue's limits family (`src/error-catalog/limits.ts`: budgets and caps; the
+ * package exports the catalogue, not its families, so the list is written here and a test holds
+ * it to that family): what a compile files when a count or a cap stopped it or cut its report short
+ * (`W_DIAGNOSTIC_LIMIT`: further diagnostics were not collected; `W_LABEL_LIMIT`: the rest of the
+ * labels were not moved). One in a draft's compile is a check cut short.
+ */
+export const LIMIT_CODES = Object.freeze([
+  "E_DIAGNOSTIC_LIMIT",
+  "E_ELEMENT_LIMIT",
+  "E_DRAWING_LIMIT",
+  "E_INPUT_TOO_LARGE",
+  "E_OUT_OF_RANGE",
+  "E_RANGE_LIMIT",
+  "E_RATE_LIMITED",
+  "E_RULESET_VALUE",
+  "E_STEP_LIMIT",
+  "E_WHILE_LIMIT",
+  "W_DIAGNOSTIC_LIMIT",
+  "W_LABEL_LIMIT",
+]);
 
 /** One entry of the list: which draft it stands in, the object it names, and its code. */
 function itemOf(draft, d) {
@@ -343,6 +368,7 @@ export function diagnosticList(original, candidate, opts = {}) {
     if (check.ran && check.coverageMissing && !c.some((d) => d.severity === "error"))
       notes.push({ kind: "coverage-missing", draft, cause: check.coverageMissing });
     notes.push(...cutShort(draft, check.unchecked));
+    for (const d of c) if (LIMIT_CODES.includes(d.code)) notes.push({ kind: "check-truncated", draft, cause: d.code });
     const all = [...c, ...(check.diagnostics ?? [])];
     notes.push(...sameSpan(draft, all), ...sharedStatement(draft, statements[draft], all));
   }
