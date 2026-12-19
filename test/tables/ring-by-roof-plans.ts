@@ -41,6 +41,19 @@ const slanted = (end: string): string =>
 const withRoof = (roof: string, ...more: string[]): string =>
   atticOf(gable(0, 1552, 5448), gable(9000, 1552, 5448), CUT, ...more, `roof ${roof}`);
 
+/** The 9 m attic, its gables on the line, with `air` cut into the eaves at x 3000–6000, 1448 deep, and `walls`. */
+const cutIn = (air: string, ...walls: string[]): string =>
+  atticOf(
+    gable(0, 1552, 5448),
+    gable(9000, 1552, 5448),
+    ...walls,
+    air,
+    'room id=a polygon (0,1552) (3000,1552) (3000,3000) (6000,3000) (6000,1552) (9000,1552) (9000,5448) (0,5448) label "A" uses storage',
+  );
+const BALCONY = "outdoor balcony at (3000,1552) size 3000x1448";
+const TERRACE = 'room id=t at (3000,1552) size 3000x1448 label "Terrace"';
+const CHEEKS = run("(3000,1552) (3000,3000) (6000,3000) (6000,1552)", 200);
+
 /** One plan: how many gaps the rule reports, with the roof read and (`bare`) with none carried. */
 export interface RingRow {
   name: string;
@@ -172,10 +185,20 @@ export const ALSO_CLOSED: readonly RingRow[] = [
     open: 0,
     bare: 2,
   },
+  { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 2 },
+  { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 2 },
 ];
 
 /** Plans with a real opening, or one nobody can rule out: every warning stays. */
 export const STILL_OPEN: readonly RingRow[] = [
+  { name: "a balcony cut into the roof with no wall round it", src: cutIn(BALCONY), open: 2, bare: 2 },
+  { name: "a terrace written as a room, with no wall round it", src: cutIn(TERRACE), open: 2, bare: 2 },
+  {
+    name: "a balcony with one of its side walls missing",
+    src: cutIn(BALCONY, run("(3000,1552) (3000,3000) (6000,3000)", 200)),
+    open: 1,
+    bare: 1,
+  },
   {
     name: "a dormer of the attic's own over part of the line",
     src: withRoof("polygon (3000,-300) (6000,-300) (6000,3000) (3000,3000)"),
@@ -258,6 +281,26 @@ export const STILL_OPEN: readonly RingRow[] = [
     bare: 2,
   },
 ];
+
+/** Two houses side by side, a roof on each: the gables of the attic over the second stop 500.3 mm inside its
+ *  line, y 8551.70, and stand far past the first one's, y 5448.30. */
+export const TWO_ROOFS = `plan "Two roofs" {
+  units mm
+  level 2 height 2570 slab 250 {
+    wall id=m1 exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    wall id=m2 exterior thickness 400 { (0,7000) (9000,7000) (9000,14000) (0,14000) close }
+    room id=l1 at (0,0) size 9000x7000 label "L1" uses living
+    room id=l2 at (0,7000) size 9000x7000 label "L2" uses living
+    roof overhang 100 wall m1 ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240
+    roof overhang 100 wall m2 ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240
+  }
+  level 3 height 2100 slab 220 {
+    ${gable(0, 9052, 12448)}
+    ${gable(9000, 9052, 12448)}
+    room id=b at (0,8552) size 9000x3896 label "B" uses storage
+  }
+}
+`;
 
 /** `src` with each storey's body a module of its own, placed by `rotate` and, with `mirror`, mirrored too. */
 export function placed(

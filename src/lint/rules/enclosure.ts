@@ -1438,7 +1438,7 @@ function roofWords(
     return r ? [{ ...r, e }] : [];
   });
   if (at.length === 0) return none;
-  const short = at.filter((r) => !r.reaches);
+  const short = at.filter((r) => r.short);
   // The lines to name: those an end stops short of, else those the ends reach.
   const named = short.length > 0 ? short : at;
   const words = (r: (typeof at)[number]): string => `${r.line.axis} ${fmt2(r.line.at)}`;
@@ -1446,12 +1446,13 @@ function roofWords(
   const theLine = `the line${lines.length > 1 ? "s" : ""} ${listOf(lines)}`;
   const level = listOf([...new Set(named.map((r) => roofs.levelOf(r.roof)))].sort((a, b) => a - b).map(String));
   if (short.length === 0) {
-    if (at.length < ends.length || roof.closed) return none;
+    // Only a gap along one line is one the roof stands in: between two lines a wall is missing, a gable.
+    if (ends.length < 2 || at.length < ends.length || lines.length > 1 || roof.closed) return none;
     const rooms = listOf(roof.left.map((r) => `"${ctx.labelOf(r)}"`));
     return {
       said: "",
       hints: [
-        `The roof of level ${level} meets this floor on ${theLine} and would close the gap there, but the walls still leave floor of ${rooms} outside: end the room at the line, or close the rest of its walls.`,
+        `The roof of level ${level} meets this floor on ${theLine} and would close the gap there, but the walls still leave floor of ${rooms} outside: end the room at the line, or close the rest of its walls, round any open-air space on the line too.`,
       ],
     };
   }

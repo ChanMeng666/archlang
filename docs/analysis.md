@@ -1647,9 +1647,11 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   a hole in one, an open annex, or a room that runs on past the line keeps every warning.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written.
+- The line is broken where open-air ground is written over it: an `outdoor` surface, or a room open to the sky. A
+  balcony cut into the roof keeps every warning until exterior walls round it run out to the line.
 
-So gables may be written to the line or full width, as on the storey below. A warning that stays gives the
-distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:
+So gables may be written to the line or full width, as on the storey below. A warning that stays because an
+end stops short of its nearest line gives the distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
 (`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then every warning stays.
 
@@ -1806,7 +1808,7 @@ label, as in every lint message. The reasons:
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
-| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, and `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` keeps every warning |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

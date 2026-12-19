@@ -7,6 +7,7 @@
  * Proved able to fail, once each, by what it takes out of the module: the question whether a room is left out
  * (step 3) turns nine rows red, the missing gables, the hole, the uncut rooms and the mono-pitch among them; the
  * question whether another roof stands at the line, the two dormers and the two roofs that disagree; the question
+ * whether open-air ground lies over it, the balcony and the terrace with no wall round them; the question
  * whose ceiling the roof is, the lantern.
  */
 import { describe as suite, expect, it } from "vitest";
@@ -22,7 +23,7 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { ALSO_CLOSED, atticOf, gable, placed, RING_TABLE, STILL_OPEN } from "./tables/ring-by-roof-plans.js";
+import { ALSO_CLOSED, atticOf, gable, placed, RING_TABLE, STILL_OPEN, TWO_ROOFS } from "./tables/ring-by-roof-plans.js";
 import { edited } from "./tables/room-past-roof-plans.js";
 
 const CODE = "W_EXTERIOR_RING_OPEN";
@@ -128,6 +129,21 @@ suite("what the warning says", () => {
         /^The roof of level 2 meets this floor on the line y (1551\.7|5448\.3) and would close the gap there, but .* leave floor of "A" outside: end the room at the line/,
       );
     }
+  });
+
+  it("a missing gable: the roof is not said to close a gap that runs from one line to the other", () => {
+    const found = of(rowOf("both gables missing, eaves walls only"));
+    expect(found).toHaveLength(2);
+    for (const d of found) expect(`${d.message} ${d.hints!.join(" ")}`).not.toContain("roof");
+  });
+
+  it("under two roofs, an end is measured against its nearest line", () => {
+    // 9052 − 8551.70; the same ends are 3603.7 past the other roof's line.
+    const said = of(TWO_ROOFS).map((d) => d.message);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain(
+      "on the line y 8551.7, and the end at (0, 9052) stops 500.3 mm inside it and the end at (9000, 9052) stops 500.3 mm inside it.",
+    );
   });
 
   it("the edges of a hole do not point at the line, and nothing is said of it there", () => {

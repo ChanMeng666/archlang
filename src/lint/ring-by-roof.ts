@@ -9,7 +9,8 @@
  *     the thickness of the wall the roof covers, and either past the line or inside it by no more than half its
  *     own wall's thickness (the cap it is drawn with) and {@link MEETS_ROOF_MM}.
  *  2. An end that stops inside is carried on to the line, and the line counts as wall between the outermost
- *     ends that reach it.
+ *     ends that reach it, broken wherever open-air ground (an `outdoor` surface, a room open to the sky) is
+ *     written over the line: a balcony cut into the roof is closed by the walls round it or not at all.
  *  3. The ends count as closed only when the exterior walls with those pieces leave **no room out**, on the
  *     reading the rule already uses (`roomsOutside`, `src/analyze/open-shell.ts`). It is asked of the whole
  *     storey: with any room still outside, nothing is closed.
@@ -28,11 +29,13 @@
  * says so in the coverage report.
  */
 
+import { isOpenAir, outdoorsOf } from "../analyze.js";
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/charged-slabs.js";
 import { type OpenShells, type OpenShellsRefused, roomsOutside, type ShellEnd } from "../analyze/open-shell.js";
 import type { Point } from "../ast.js";
+import { outdoorRing } from "../elements/outdoor.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
@@ -58,11 +61,14 @@ const NOISE = 1e-6;
 
 /** An end of an open shell against the line of a roof carried onto the storey. */
 export interface EndAtRoof {
+  /** The nearest line, and its roof. */
   roof: CarriedRoof;
   line: FloorLine;
-  /** How far inside the line the end stops; 0 or less past it, mm. */
+  /** How far inside that line the end stops; 0 or less past it, mm. */
   inside: number;
-  /** Whether it counts as meeting the roof there (step 1). */
+  /** Whether it stops short of that line (step 1). */
+  short: boolean;
+  /** Whether it counts as meeting a roof on some line. */
   reaches: boolean;
 }
 
@@ -92,6 +98,21 @@ function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: Flo
   return up > 0 ? [x0, y0, inside, y1] : [inside, y0, x1, y1];
 }
 
+/** The stretches of `line`, along it, that open-air ground is written over, at the floor {@link edgeFloor} reads. */
+function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine): [number, number][] {
+  const box = edgeFloor(roof, line);
+  const o = line.axis === "y" ? "x" : "y";
+  return air
+    .flatMap((ring): [number, number][] => {
+      charge(4 * (ring.length + 4));
+      const over = clipToBox(ring, ...box);
+      if (Math.abs(ringArea2(over)) <= 1) return [];
+      const along = over.map((p) => p[o]);
+      return [[along.reduce((m, u) => Math.min(m, u)), along.reduce((m, u) => Math.max(m, u))]];
+    })
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
 /** The carried roofs that are the ceiling of every room left outside over their ring, each with half the
  *  thickness of the wall it covers. */
 function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: CarriedRoof; half: number }[] {
@@ -115,7 +136,12 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: Carr
 }
 
 /** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for. */
-function piecesOfRoof(open: OpenShells, roofs: RoofsAbove, ends: Map<string, EndAtRoof>): RWall[] {
+function piecesOfRoof(
+  open: OpenShells,
+  roofs: RoofsAbove,
+  air: readonly Point[][],
+  ends: Map<string, EndAtRoof>,
+): RWall[] {
   const out: RWall[] = [];
   const piece = (of: RWall, thickness: number, a: Point, b: Point): void => {
     const { arcs: _arcs, _derived: _from, ...wall } = of;
@@ -137,14 +163,20 @@ function piecesOfRoof(open: OpenShells, roofs: RoofsAbove, ends: Map<string, End
         if (reaches) met.push(e);
         else if (inside > NEAR_ROOF_MM + e.wall.thickness / 2 || runsInward(e, line)) continue;
         const known = ends.get(endKey(e));
-        if (!known || inside < known.inside) ends.set(endKey(e), { roof, line, inside, reaches });
+        const nearer = !known || Math.abs(inside) < Math.abs(known.inside);
+        const nearest = nearer ? { roof, line, inside, short: !reaches } : known;
+        ends.set(endKey(e), { ...nearest, reaches: reaches || known?.reaches === true });
       }
       if (met.length === 0) continue;
       for (const e of met)
         if (up * (e.at[axis] - at) > LINE_MM / 2) piece(e.wall, e.wall.thickness, e.at, onLine(e.at[o]));
       const along = met.map((e) => e.at[o]);
-      const [from, to] = [Math.min(...along), Math.max(...along)];
-      if (to - from > LINE_MM) piece(met[0]!.wall, LINE_MM, onLine(from), onLine(to));
+      let from = along.reduce((m, u) => Math.min(m, u));
+      const to = along.reduce((m, u) => Math.max(m, u));
+      for (const [a, b] of [...openAirOver(air, roof, line), [to, to] as const]) {
+        if (Math.min(a, to) - from > LINE_MM) piece(met[0]!.wall, LINE_MM, onLine(from), onLine(Math.min(a, to)));
+        from = Math.max(from, b);
+      }
     }
   }
   return out;
@@ -162,7 +194,11 @@ export function ringByRoof(
   const roofs = ctx.building.roofs?.();
   if (!roofs || roofs === "budget") return roofs;
   const ends = new Map<string, EndAtRoof>();
-  const run = withStepMeter(used, () => piecesOfRoof(open, roofs, ends));
+  const run = withStepMeter(used, () => {
+    const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
+    charge(ground.length + ctx.rooms.length);
+    return piecesOfRoof(open, roofs, [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))], ends);
+  });
   noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
   if ("signal" in run) return "budget";
   if (run.value.length === 0) return { ends, closed: false, left: open.rooms };

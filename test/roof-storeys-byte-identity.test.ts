@@ -317,6 +317,6 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     const before = lintWithoutRoofs(src);
     const ring = before.filter((d) => d.code === "W_EXTERIOR_RING_OPEN");
     expect(ring.map((d) => d.level)).toEqual([3, 3]);
-    expect(lint(src)).toEqual(before.filter((d) => !ring.includes(d)));
+    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(before.filter((d) => !ring.includes(d))));
   });
 });
