@@ -13,7 +13,15 @@ import type { Foot, Solid } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import { aboveGround } from "../src/section/draw.js";
 import { footFault, footHeight } from "../src/section/foot.js";
-import { bandsOf, type Look, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
+import {
+  bandsOf,
+  type Face,
+  type Look,
+  type RawEnvelope,
+  rawEnvelope,
+  type View,
+  viewLooks,
+} from "../src/section/envelope.js";
 import { footedLines, linesOf, type ViewLine } from "../src/section/lines.js";
 import { footedBands, footedEnvelope, footedLooks, type Meter } from "../src/section/sloped.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -941,5 +949,28 @@ describe("where a band that moves meets another, a boundary rounded apart draws 
     const lines = linesOf(rawEnvelope([lining, tread], { kind: "section", look: "down", at: 920037 }));
     expect(lines.filter((l) => Math.hypot(l.u1 - l.u0, l.z1 - l.z0) <= 10)).toEqual([]);
     expect(lines.map(drawn)).toContainEqual(["o", -4680, 0, -4680, 1812.94]);
+  });
+  it("a stretch that short in a longer line of its kind is a piece of that line, not a jog", () => {
+    // A band that moves (it has a top) whose one solid shows three faces in one plane, 0 to 1000, 1000 to 1005 and
+    // 1005 to 2000 µm: along its foot and its top the outline runs over all three. The 5 µm in the middle stands
+    // between two pieces of its own line, so it is kept and the three are one; taken out, it cut a 5 µm gap.
+    const a: Solid = { key: "L0/wall:a", level: 0, kind: "wall", id: "a", rings: [box(0, 0, 2, 1)], z0: 0, z1: 1000 };
+    const face = (u0: number, u1: number): Face => ({ a: [u0, 500], b: [u1, 500], i0: 0, i1: 0, u0, u1, solid: 0 });
+    const pieces = [face(0, 1000), face(1000, 1005), face(1005, 2000)].map((f) => ({
+      u0: f.u0,
+      u1: f.u1,
+      solid: 0,
+      face: f,
+    }));
+    const raw: RawEnvelope = {
+      solids: [{ s: a, cls: "structure" }],
+      bands: [{ z0: 0, z1: 1000, pieces, top: pieces }],
+    };
+    expect(footedLines(raw).map((l) => [l.kind, l.u0, l.z0, l.u1, l.z1])).toEqual([
+      ["outline", 0, 0, 2000, 0],
+      ["outline", 0, 0, 0, 1000],
+      ["outline", 2000, 0, 2000, 1000],
+      ["outline", 0, 1000, 2000, 1000],
+    ]);
   });
 });

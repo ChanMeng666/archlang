@@ -297,6 +297,7 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
   const across = (below: RawBand | undefined, above: RawBand | undefined, z: Um): void => {
     const [lo, hi] = [below?.top ?? below?.pieces ?? [], above?.pieces ?? []];
     const us = [...new Set([...lo, ...hi].flatMap((p) => [p.u0, p.u1]))].sort((x, y) => x - y);
+    const here: Array<{ l: ViewLine; jog: boolean }> = [];
     let [i, j] = [0, 0];
     for (let k = 0; k + 1 < us.length; k++) {
       const [a, b] = [us[k] as number, us[k + 1] as number];
@@ -314,9 +315,19 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
         const l = footedBetween(raw, p, q, from, to);
         // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
         const jog = to - from <= JOG_UM && (below?.top !== undefined || above?.top !== undefined);
-        if (l && !jog) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
+        if (l) here.push({ l: { ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z }, jog });
       }
     }
+    // A jog is dropped only where it stands alone: one that a line of its kind runs on into, at either end, is a
+    // piece of that line, and taking it out would cut a slice out of the line.
+    const runsOn = (m: ViewLine | undefined, l: ViewLine, m1: boolean): boolean =>
+      m !== undefined &&
+      m.kind === l.kind &&
+      m.cls === l.cls &&
+      (m1 ? m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM : l.u1 === m.u0 && Math.abs(l.d1 - m.d0) <= FLUSH_UM);
+    here.forEach(({ l, jog }, n) => {
+      if (!jog || runsOn(here[n - 1]?.l, l, true) || runsOn(here[n + 1]?.l, l, false)) level.push(l);
+    });
   };
   raw.bands.forEach((b, k) => {
     const under = raw.bands[k - 1];
