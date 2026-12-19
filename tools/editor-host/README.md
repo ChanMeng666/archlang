@@ -99,8 +99,8 @@ node `compile(…, { annotate: true })` tags with the door's id as its primary s
 wall it is a rectangle whose two short edges are the jambs, measured along the wall, not its
 bounding box. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
 from start`) a resize all the same; the jambs tell it apart. Every protected element is checked by
-`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` breaks, names the
-door, appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
+`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` that held breaks,
+none that still holds names the door, and none appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
 anything new. The source then differs from the original only in that number.
 
 **How it finds the number.** `applyLetOverride()` returns the new text and the old and new value,
@@ -212,6 +212,16 @@ list is never a pass.
   may be a rule that stopped or started judging. With the front door switched off by an `if`, the
   candidate has no way in, the privacy rules skip it (`no-entrance`), and `W_ROOM_VIA_PRIVATE` at
   Bedroom B goes: that is not listed as fixed.
+- `finding-changed`: both drafts hold a finding under one code at one object, and its text differs.
+  `impact()` pairs by code and object, so a door that already swung into a chair and now swings
+  further into it would read as unchanged. The host does not judge which text is worse; it refuses.
+- `fixed-or-skipped`: a finding is gone, and the candidate's check skipped rooms (`no-uses`,
+  `non-rectangular-room`, `no-kitchen-fixtures`, …). The coverage names such a room once however many
+  objects stand in it, so a WC moved into an L-shaped bathroom that already holds one leaves the
+  coverage as it was, and `W_FIXTURE_BACK_TO_ROOM` goes because nothing judged it there. The package
+  does not export which rule family a code belongs to, so a skip in any family counts. The one
+  exception is an edit the preview has shown to change one door's width in place and nothing else:
+  it carries nothing into another room, so what it cures is listed as fixed.
 - `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its innermost
   statement makes several elements, read over the same elements `impact()` names diagnostics by
   (`resolvePlan()`'s, walls included): `example/changes/row.arch`, two bedrooms from one `for`,
@@ -227,11 +237,10 @@ list is never a pass.
   (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
 
 **What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
-the same here. A finding that changed under the same code and object (a door that now hits a
-second piece of furniture, while `W_SWING_OBSTRUCTED` names only the first) is counted as
-unchanged; so is a finding with no span, which `impact()` pairs by code alone. Telling those apart
-needs the raw entries compared across the drafts, a second comparer this host does not make
-(cards RM9.215 and RM2.3).
+the same here unless its text differs. A finding can grow without its text changing (a second chair
+moved into a door's swing, while `W_SWING_OBSTRUCTED` goes on naming the first), and that is counted
+as unchanged; so is a finding with no span that moved, which `impact()` pairs by code alone (cards
+RM9.215 and RM2.3).
 
 **Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
 a stair that runs through two storeys changes the stair on the lowest storey, which is all
