@@ -60,6 +60,8 @@ export const NOTES = Object.freeze({
     "this draft does not parse or resolve, so impact() paired nothing in it; both drafts' results are kept as returned, and no difference is shown as new or fixed",
   "check-skipped":
     "this draft's check did not run, so an empty list says nothing about it; no difference is shown as new or fixed",
+  "input-refused":
+    "this draft was refused before any work (a coordinate, length or setting outside the modelling range, a ruleset value that is not one, or an input the host does not take), so it has no check to compare; no difference is shown as new or fixed",
   "check-truncated":
     "this draft's check stopped part way (it failed, or a count, a cap or a skip this host does not know cut a rule family short), so what it returned is not all there is; no difference is shown as new or fixed",
   "coverage-missing":
@@ -83,7 +85,7 @@ export const UNPAIRABLE_CAUSES = Object.freeze({
   "shared-statement":
     "its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id",
   renumbered:
-    "an id the resolver assigned names a different statement in each draft (moved by an element added or removed ahead of it), so impact() pairs the wrong objects; the ids are listed",
+    "an id names a different statement in each draft (one the resolver assigned, moved by an element added or removed ahead of it; or one written in two statements, such as both branches of an `if`, when the edit switches which one stands), so impact() pairs the wrong objects; the ids are listed",
 });
 
 /** A draft's check: `{ rules, run(source) → { diagnostics, coverage } }`, `null` for none. */
@@ -199,11 +201,25 @@ function sameSpan(draft, diagnostics) {
 }
 
 /**
+ * How `impact()` names an element in its diagnostics: by its id, except an opening `walls from
+ * rooms` derives for `open between a and b` with no written id, named by that clause, and the
+ * `walls from rooms` statement itself (its `nameOf`). Read from the resolved element's
+ * `_derived` record, as `statementsOf()` reads `_file`.
+ */
+function impactName(e, id) {
+  if (e.kind === "walls") return e._instance ? `walls from rooms in ${e._instance}` : "walls from rooms";
+  const d = e.kind === "opening" ? e._derived : undefined;
+  if (d && !d.idAuthored && Array.isArray(d.between)) return `opening between ${d.between[0]} and ${d.between[1]}`;
+  return id;
+}
+
+/**
  * Where each element's statement stands, over the elements `impact()` names diagnostics by
  * (`resolvePlan()`'s, every storey's together, an imported one left out), and over every wall
  * the plan resolves to as well: `walls from rooms` is one element to `impact()`, but the walls it
- * makes are many, each with that statement's span. `[start, end, id]` rows; empty when the plan
- * does not resolve.
+ * makes are many, each with that statement's span. `[start, end, id, name]` rows, `name` being
+ * how `impact()` names the element (`impactName()`; a wall's is its id: `impact()` names no
+ * diagnostic by a wall); empty when the plan does not resolve.
  */
 function statementsOf(source) {
   const { ir, levels } = resolvePlan(source);
@@ -211,8 +227,11 @@ function statementsOf(source) {
   const plans = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
   const rows = [];
   for (const plan of plans)
-    for (const [i, e] of [...plan.elements, ...(plan.walls ?? [])].entries())
-      if (e.span && e._file === undefined) rows.push([e.span.start, e.span.end, e.id ?? `${e.kind} #${i}`]);
+    for (const [i, e] of [...plan.elements, ...(plan.walls ?? [])].entries()) {
+      if (!e.span || e._file !== undefined) continue;
+      const id = e.id ?? `${e.kind} #${i}`;
+      rows.push([e.span.start, e.span.end, id, i < plan.elements.length ? impactName(e, id) : id]);
+    }
   return rows;
 }
 
@@ -267,12 +286,31 @@ function keepsOf(report) {
 }
 
 /**
- * Ids the resolver assigned that name a different statement in each draft: an assigned id
- * (`room_2`) moves to another element when an element ahead of it comes or goes, and `impact()`
- * pairs by id, so a warning on Bedroom B reads as fixed at `room_3` and new at `room_4`. Read from
- * the statement's text, which a one-number edit does not change. An id written in its statement
- * (`id=bed_b`) is the author's and stays with it, so a change to that statement's text is not a
- * renumbering. `null` when there is none.
+ * The window one edit stands in: the two texts' common start `p` and common end `s` (taken after
+ * the start, so they never overlap). A statement wholly before the window is at the same offsets
+ * in both texts, one wholly after it is shifted by the change in length, and one that overlaps it
+ * is the statement the edit changed.
+ */
+function editWindow(a, b) {
+  let p = 0;
+  const shorter = Math.min(a.length, b.length);
+  while (p < shorter && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  let s = 0;
+  while (s < shorter - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
+  return { p, s };
+}
+
+/**
+ * Ids that name a different statement in each draft. An id the resolver assigned (`room_2`) moves
+ * to another element when an element ahead of it comes or goes, and `impact()` pairs by id, so a
+ * warning on Bedroom B reads as fixed at `room_3` and new at `room_4`: read from the statement's
+ * text, which a one-number edit does not change. An id written in its statement (`id=bed_b`) is the
+ * author's and stays with it, so a change to that statement's own text is not a renumbering; but
+ * the author can write one id in two statements (both branches of an `if`), and an edit that
+ * switches the branch moves the id to the other statement with a warning that reads the same. A
+ * written id is read from where its statements stand instead: each one outside the edit's window
+ * (`editWindow()`) must stand, carried across it, where a statement with that id stands in the
+ * other draft. `null` when there is none.
  */
 function renumbered(sources, statements) {
   // `id=<id>` in the statement, the id as a whole word: the author wrote it.
@@ -288,10 +326,42 @@ function renumbered(sources, statements) {
   };
   const before = texts("original");
   const after = texts("candidate");
-  const ids = [...before.keys()]
-    .filter((id) => after.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)))
-    .sort();
-  return ids.length > 0 ? { kind: "unpairable", cause: "renumbered", draft: null, ids } : null;
+  const ids = new Set(
+    [...before.keys()].filter(
+      (id) => after.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)),
+    ),
+  );
+  // Written ids: where their statements stand, carried across the edit's window.
+  const { p, s } = editWindow(sources.original, sources.candidate);
+  const shift = sources.candidate.length - sources.original.length;
+  const ends = { original: sources.original.length - s, candidate: sources.candidate.length - s };
+  const spansOf = (draft) => {
+    const out = new Map();
+    for (const [a, b, id] of statements[draft])
+      if (written(sources[draft].slice(a, b), id)) out.set(id, [...(out.get(id) ?? []), [a, b]]);
+    return out;
+  };
+  const spans = { original: spansOf("original"), candidate: spansOf("candidate") };
+  const carried = (from, [a, b]) => {
+    const k = from === "original" ? shift : -shift;
+    if (b <= p) return [a, b];
+    if (a >= ends[from]) return [a + k, b + k];
+    return null; // the statement the edit changed
+  };
+  for (const [from, to] of [
+    ["original", "candidate"],
+    ["candidate", "original"],
+  ])
+    for (const [id, rows] of spans[from]) {
+      const there = spans[to].get(id);
+      if (!there) continue; // gone or new: impact() lists its findings as fixed or new
+      for (const row of rows) {
+        const at = carried(from, row);
+        if (at && !there.some(([a, b]) => a === at[0] && b === at[1])) ids.add(id);
+      }
+    }
+  const sorted = [...ids].sort();
+  return sorted.length > 0 ? { kind: "unpairable", cause: "renumbered", draft: null, ids: sorted } : null;
 }
 
 /**
@@ -317,10 +387,26 @@ export const LIMIT_CODES = Object.freeze([
 ]);
 
 /**
+ * The limits-family codes that refuse a value or the whole input before any work, rather than a
+ * count or a cap that stopped the work part way: a coordinate, length or drawing setting outside
+ * the modelling range (`E_OUT_OF_RANGE`), a ruleset value that is not a finite number in range
+ * (`E_RULESET_VALUE`), and a hosted server's refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`). One
+ * in a draft's compile is an `input-refused` note, not `check-truncated`.
+ */
+export const REFUSED_CODES = Object.freeze([
+  "E_INPUT_TOO_LARGE",
+  "E_OUT_OF_RANGE",
+  "E_RATE_LIMITED",
+  "E_RULESET_VALUE",
+]);
+
+/**
  * A `finding-changed` note for every object whose findings under one code `impact()` calls unchanged
  * though their text differs between the drafts: it pairs by code and object, so a shortfall that grew
  * reads as the same finding. What it lists as new or fixed is taken out first. The object is the
- * innermost statement's id, so two rooms that trade the same two texts are two changes, not none. A
+ * innermost statement's element, named as `impact()` names it (`impactName()`: a room-derived
+ * opening by its `open between` clause, not its resolved id), so what it lists is taken out at its
+ * own object, and two rooms that trade the same two texts are two changes, not none. A
  * text that differs only because the edited number stands in it is refused too: whether it is worse is
  * the author's to judge. A hard keep's `W_KEEP_VIOLATED` is left to `keepsOf()` when the edit changes
  * which keeps hold.
@@ -332,7 +418,7 @@ function changedFindings(report, raw, statements) {
     if (!d.span || d.file !== undefined) return null;
     const rows = statements[draft].filter(([a, b]) => a <= d.span.start && b >= d.span.end);
     if (rows.length === 0) return null;
-    return rows.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x))[2];
+    return rows.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x))[3];
   };
   const texts = (draft, gone) => {
     const rows = [...raw[draft].compile, ...raw[draft].check.diagnostics]
@@ -449,7 +535,9 @@ export function diagnosticList(original, candidate, opts = {}) {
     if (check.ran && check.coverageMissing && !c.some((d) => d.severity === "error"))
       notes.push({ kind: "coverage-missing", draft, cause: check.coverageMissing });
     notes.push(...cutShort(draft, check.unchecked));
-    for (const d of c) if (LIMIT_CODES.includes(d.code)) notes.push({ kind: "check-truncated", draft, cause: d.code });
+    for (const d of c)
+      if (REFUSED_CODES.includes(d.code)) notes.push({ kind: "input-refused", draft, cause: d.code });
+      else if (LIMIT_CODES.includes(d.code)) notes.push({ kind: "check-truncated", draft, cause: d.code });
     const all = [...c, ...(check.diagnostics ?? [])];
     notes.push(...sameSpan(draft, all), ...sharedStatement(draft, statements[draft], all));
   }
@@ -476,6 +564,7 @@ export function diagnosticList(original, candidate, opts = {}) {
     notes.push({ kind: "coverage-changed" });
   const blocking = new Set([
     "not-resolved",
+    "input-refused",
     "check-skipped",
     "check-truncated",
     "coverage-missing",
@@ -549,6 +638,7 @@ export function presentDiagnostics(list) {
       n.level === null || n.level === undefined ? "" : `on level ${n.level}`,
       n.count ? `x${n.count}` : "",
       n.ids ? `(${n.ids.join(", ")})` : "",
+      n.kind === "input-refused" ? `(${n.cause})` : "",
       n.kind === "check-truncated" ? `(${n.cause}${n.cap ? `/${n.cap}` : ""}${n.family ? ` ${n.family}` : ""})` : "",
       n.kind === "coverage-missing" ? `(${n.cause})` : "",
       n.kind === "fixed-or-skipped" ? `(${n.cause} ${n.family})` : "",

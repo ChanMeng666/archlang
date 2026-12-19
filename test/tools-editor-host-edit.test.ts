@@ -44,6 +44,7 @@ type Preview = {
     changed: { id?: string; name: string; change: string; root: string; why: { via: string; name: string }[] }[];
     held: unknown[];
     lock: { ok: boolean; checked: boolean; locked: string[]; violations: { id: string }[]; refused: { id: string }[] };
+    keeps?: unknown;
   } | null;
   blocked: Blocked[];
   confirmable: boolean;

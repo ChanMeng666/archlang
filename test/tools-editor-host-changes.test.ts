@@ -585,6 +585,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(REASONS).toContain("diagnostics-not-compared");
     expect(REASONS).toContain("coverage-changed");
     expect(REASONS).toContain("door-shape-unread");
+    expect(REASONS).toContain("keep-still-broken");
     expect(Object.keys(NOTES).sort()).toEqual(
       [
         "check-skipped",
@@ -593,6 +594,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
         "coverage-missing",
         "finding-changed",
         "fixed-or-skipped",
+        "input-refused",
         "not-resolved",
         "rules-differ",
         "unpairable",
@@ -759,9 +761,9 @@ suite("a diagnostic that cannot be tied to one object", () => {
     expect(l.compared).toBe(false);
     expect(l.notes).toContainEqual({ kind: "unpairable", cause: "renumbered", draft: null, ids: ["bed_b"] });
     // The same `if`, left as it is: the edit is elsewhere, and every statement keeps its id.
-    expect(diagnosticList(gated, set(gated, "win_x", "3400")).notes.filter((n) => n.cause === "renumbered")).toEqual(
-      [],
-    );
+    expect(
+      diagnosticList(gated, set(gated, "win_x", "3400")).notes.filter((n: Note) => n.cause === "renumbered"),
+    ).toEqual([]);
   }, 60_000);
 
   it("a finding on a room-derived opening is named as impact() names it (RM9.283)", () => {
@@ -788,7 +790,13 @@ suite("a diagnostic that cannot be tied to one object", () => {
       },
     });
     const report = impact(plan, after);
-    const healed = { code: "W_TEST", severity: "warning", message: "m", element: "opening between a and b", channel: "lint" };
+    const healed = {
+      code: "W_TEST",
+      severity: "warning",
+      message: "m",
+      element: "opening between a and b",
+      channel: "lint",
+    };
     const l: List = diagnosticList(plan, after, {
       impact: { ...report, diagnostics: { ...report.diagnostics, healed: [healed] } },
       checks: { original: check([onDoor, onOpening]), candidate: check([onDoor]) },
