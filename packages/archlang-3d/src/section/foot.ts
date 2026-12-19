@@ -100,37 +100,64 @@ function onPlane(p: Pt, q: Pt, plane: { k: 0 | 1; at: Um }): Pt | undefined {
   return k === 0 ? [at, other] : [other, at];
 }
 
-/**
- * The phases of footed solid `s` in `view`, low to high, none where nothing of it stands. Consecutive phases
- * where it is whole are one.
- */
-export function phasesOf(s: Solid, view: View): Phase[] {
+/** A footed solid's reading heights in a view, low to high, and where the plane crosses each ring edge (a fan's, in a section). */
+function readings(s: Solid, view: View): { heights: number[]; crossings: Array<{ at: Pt; z: number } | undefined> } {
   const foot = s.foot as Foot;
   const ring = s.rings[0] as Pt[];
   const plane = planeOf(view);
   const isApex = (p: Pt): boolean => foot.kind === "fan" && same(p, foot.apex);
-  const reading = (z: number): number => Math.round(z);
   const hs = new Set<number>([s.z0, s.z1]);
   const add = (z: number): void => {
-    const r = reading(z);
+    const r = Math.round(z);
     if (r > s.z0 && r < s.z1) hs.add(r);
   };
   for (const p of ring) if (!isApex(p)) add(footHeight(foot, p));
   add(foot.z0);
   add(foot.z1);
-  /** Where the plane crosses each ring edge, and the height it is read at (a fan's, in a section). */
-  const crossings: Array<{ edge: number; at: Pt; z: number } | undefined> = ring.map(() => undefined);
+  const crossings: Array<{ at: Pt; z: number } | undefined> = ring.map(() => undefined);
   if (foot.kind === "fan") {
     for (let i = 1; i < 4; i++) add(foot.z0 + ((foot.z1 - foot.z0) * i) / 4);
     if (plane)
       ring.forEach((p, i) => {
         const at = onPlane(p, ring[(i + 1) % ring.length] as Pt, plane);
         if (!at || isApex(at)) return;
-        crossings[i] = { edge: i, at, z: reading(footHeight(foot, at)) };
+        crossings[i] = { at, z: Math.round(footHeight(foot, at)) };
         add(footHeight(foot, at));
       });
   }
-  const heights = [...hs].sort((a, b) => a - b);
+  return { heights: [...hs].sort((a, b) => a - b), crossings };
+}
+
+/**
+ * The most steps `phasesOf` takes on footed solid `s` in `view`, as it tallies them: a step for each corner read,
+ * and in each phase a step, each corner sided, each corner of its section tagged and placed at both ends, and a
+ * fan's cuts found and put in. A convex ring of `R` corners clipped by a line has at most `R + 1`, and its soffit
+ * crosses the plane at most twice. Reckoned from its reading heights, which take a step a corner to find.
+ */
+export function phaseWork(s: Solid, view: View): number {
+  const R = (s.rings[0] as Pt[]).length;
+  const cuts = s.foot?.kind === "fan" && planeOf(view) !== undefined;
+  const T = R + 3;
+  const phases = Math.max(0, readings(s, view).heights.length - 1);
+  return (cuts ? 2 : 1) * R + phases * (1 + 2 * R + 2 * T + (cuts ? 5 * T : 0));
+}
+
+/**
+ * The phases of footed solid `s` in `view`, low to high, none where nothing of it stands. Consecutive phases
+ * where it is whole are one. `tally` counts its steps as `phaseWork` reckons them.
+ */
+export function phasesOf(s: Solid, view: View, tally?: { work: number }): Phase[] {
+  const foot = s.foot as Foot;
+  const ring = s.rings[0] as Pt[];
+  const plane = planeOf(view);
+  const isApex = (p: Pt): boolean => foot.kind === "fan" && same(p, foot.apex);
+  const reading = (z: number): number => Math.round(z);
+  const step = (n: number): void => {
+    if (tally) tally.work += n;
+  };
+  /** Where the plane crosses each ring edge, and the height it is read at (a fan's, in a section). */
+  const { heights, crossings } = readings(s, view);
+  step(foot.kind === "fan" && plane ? 2 * ring.length : ring.length);
 
   /** Where the level line `level` meets ring edge `edge`, rounded. */
   const edgeAt = (edge: number, level: (p: Pt) => number): Pt => {
@@ -167,8 +194,10 @@ export function phasesOf(s: Solid, view: View): Phase[] {
   for (let n = 0; n + 1 < heights.length; n++) {
     const [z0, z1] = [heights[n] as number, heights[n + 1] as number];
     const side = sideAt(foot, (z0 + z1) / 2);
+    step(1);
     if (side === "none") continue;
     const at = side === "all" ? ring.map(() => -1) : ring.map(side);
+    step(ring.length);
     if (at.every((v) => v <= 0)) {
       const last = out[out.length - 1];
       if (last?.whole && last.z1 === z0) last.z1 = z1;
@@ -190,9 +219,11 @@ export function phasesOf(s: Solid, view: View): Phase[] {
         onFoot.push(true);
       }
     });
+    step(ring.length);
     if (tags.length < 3) continue;
     // A fan's soffit edge that the plane crosses gets the corner where it does.
     if (foot.kind === "fan" && plane) {
+      step(3 * tags.length);
       const level = levelAt(foot, (z0 + z1) / 2);
       const mid = tags.map(
         (tag): Pt => ("ring" in tag ? (ring[tag.ring] as Pt) : edgeAt((tag as { edge: number }).edge, level)),
@@ -204,12 +235,14 @@ export function phasesOf(s: Solid, view: View): Phase[] {
         if (!((a < 0 && b > 0) || (a > 0 && b < 0))) continue;
         tags.splice(i + 1, 0, { cut: [i, j] });
         onFoot.splice(i + 1, 0, true);
+        step(tags.length);
       }
       // Indices of a cut's neighbours as the list now stands.
       tags.forEach((tag, i) => {
         if ("cut" in tag) tag.cut = [(i - 1 + tags.length) % tags.length, (i + 1) % tags.length];
       });
     }
+    step(2 * tags.length);
     out.push({
       z0,
       z1,

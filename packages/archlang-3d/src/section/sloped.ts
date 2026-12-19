@@ -8,7 +8,7 @@
  * passes another corner's place along the view, crosses the plane, or meets an edge, or a moving edge meets a
  * corner. Corners that stand still are a face's or a cut's ends and the corners of what stands still as it is
  * seen, two still faces' crossings among them, found only within the sweeps of what moves (`seenIn`), from the
- * view's still faces indexed by place (`StillIndex`). Each such height is a root of a polynomial of degree one or two
+ * band's own still faces. Each such height is a root of a polynomial of degree one or two
  * in the band's own share of height, written out: nothing is bisected or iterated. Not looked for: two moving
  * edges crossing on the plane, or a moving edge passing where two others cross (a cubic). Footed solids that do
  * not overlap (`Foot`) give none: their faces that move meet only along their shared sides.
@@ -17,11 +17,14 @@
  * cells is read at both ends: a corner where it is, the plane where an edge crosses it, two faces where they
  * cross. A cell is then a trapezoid (`RawBand.top`).
  *
- * The work is counted before any of it is done (`footedLooks`): the bands of prisms as `viewLooks` counts
- * them; once a view, the index of its still faces; for a band that moves, its setup, the index's search and
- * its still part worked out over each sweep, every pair the split heights are looked
- * for in, every piece's corners placed, then every piece the split makes, each with the breakpoints and faces
- * it adds. The counting charges each of its own steps before it takes it, and stops past the limit.
+ * The work is counted before any of it is done (`footedLooks`): the footed solids' phases; the bands of prisms as
+ * `viewLooks` counts them; the walk through the bands, which keeps each band's own solids as it goes and never
+ * looks through the view for them; for a band that moves, its setup, its phases read and their corners placed,
+ * its still faces read once a sweep and its still part worked out over each sweep,
+ * every pair the split heights are looked for in, every piece's corners placed, then every piece the split makes,
+ * each with the breakpoints and faces it adds. The counting charges each of its own steps before it takes it, and
+ * stops past the limit. What is read once a solid in about its own size (ranking it, its faces, its bands) is
+ * not counted, as `viewLooks` does not count its own.
  */
 import type { Foot, Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
@@ -43,7 +46,7 @@ import {
   toView,
   type View,
 } from "./envelope.js";
-import { cornersAt, footFault, type Phase, phasesOf } from "./foot.js";
+import { cornersAt, footFault, type Phase, phasesOf, phaseWork } from "./foot.js";
 
 /** Where the plane cuts a solid between two of its crossings: grid indices, and the crossings' own places. */
 interface Span {
@@ -602,9 +605,19 @@ interface Plan {
   ends: number[];
   zs: number[];
   toPlanView: (p: Pt) => Pt;
+  /** Per band: whether anything moves in it, and how many corners do (made once, by differences over the bands). */
+  moves: boolean[];
+  tracksIn: number[];
 }
 
-function planOf(solids: readonly Solid[], view: View): Plan {
+/** What `planOf` does with the footed solids of `solids` (`phasesOf`, `foot.ts`), counted without doing it. */
+function setupWork(solids: readonly Solid[], view: View): number {
+  let n = 0;
+  for (const s of solids) if (s.foot && footFault(s) === undefined) n += phaseWork(s, view);
+  return n;
+}
+
+function planOf(solids: readonly Solid[], view: View, tally?: Meter): Plan {
   // A footed solid that breaks a condition of its foot is left out (`footFault` says why).
   const all = ranked(solids.filter((s) => footFault(s) === undefined));
   const to = toView(view);
@@ -625,7 +638,7 @@ function planOf(solids: readonly Solid[], view: View): Plan {
       });
       return;
     }
-    for (const phase of phasesOf(s, view)) {
+    for (const phase of phasesOf(s, view, tally)) {
       if (phase.whole)
         stills.push({ solid, z0: phase.z0, z1: phase.z1, ...edgesOf([phase.lo.map(to)], solid, section) });
       else moving.push({ solid, phase, stair: s.foot.stair });
@@ -644,22 +657,74 @@ function planOf(solids: readonly Solid[], view: View): Plan {
   const zs = [
     ...new Set([...stills.flatMap((x) => [x.z0, x.z1]), ...moving.flatMap((m) => [m.phase.z0, m.phase.z1])]),
   ].sort((x, y) => x - y);
-  return { all, section, stills, moving, grid, ends, zs, toPlanView: to };
+  const bands = Math.max(0, zs.length - 1);
+  const [movingIn, tracksIn] = [new Array<number>(bands + 1).fill(0), new Array<number>(bands + 1).fill(0)];
+  for (const m of moving) {
+    const [b0, b1] = [indexOf(zs, m.phase.z0), indexOf(zs, m.phase.z1)];
+    movingIn[b0] = (movingIn[b0] as number) + 1;
+    movingIn[b1] = (movingIn[b1] as number) - 1;
+    tracksIn[b0] = (tracksIn[b0] as number) + m.phase.lo.length;
+    tracksIn[b1] = (tracksIn[b1] as number) - m.phase.lo.length;
+  }
+  const moves: boolean[] = [];
+  let [a, t] = [0, 0];
+  for (let k = 0; k < bands; k++) {
+    [a, t] = [a + (movingIn[k] as number), t + (tracksIn[k] as number)];
+    moves[k] = a > 0;
+    tracksIn[k] = t;
+  }
+  tracksIn.length = bands;
+  return { all, section, stills, moving, grid, ends, zs, toPlanView: to, moves, tracksIn };
 }
 
-/** Whether anything moves in the band from `zs[k]` to `zs[k + 1]`. */
-const movesIn = (plan: Plan, k: number): boolean =>
-  plan.moving.some((m) => m.phase.z0 <= (plan.zs[k] as number) && m.phase.z1 >= (plan.zs[k + 1] as number));
+/** A band as the walk reads it: its heights, what stands still in it and what moves. */
+interface BandAt {
+  z0: Um;
+  z1: Um;
+  stills: Still[];
+  moving: Moving[];
+}
 
-/** The band from `zs[k]` to `zs[k + 1]`: what stands still in it and what moves. */
-function bandAt(plan: Plan, k: number): { z0: Um; z1: Um; stills: Still[]; moving: Moving[] } {
-  const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
-  return {
-    z0,
-    z1,
-    stills: plan.stills.filter((x) => x.z0 <= z0 && x.z1 >= z1),
-    moving: plan.moving.filter((m) => m.phase.z0 <= z0 && m.phase.z1 >= z1),
+/** What a `walk` of the bands takes beyond the bands themselves: each still and each phase taken in, and let go. */
+const walkWork = (plan: Plan): number => 2 * (plan.stills.length + plan.moving.length);
+
+/**
+ * The bands read low to high, each one asked for at most once: what stands still in it and what moves, kept as the
+ * walk goes, never found by looking through the whole view. Each still and each phase is taken in once and let go
+ * once (`walkWork`); what a band keeps is its own, which its count already charges (`sizes`, `tracksIn`). The order
+ * a band gets them in is not the view's, and changes nothing: `solve` orders faces by place and then by solid, and
+ * in one band each solid's faces are of one still or one phase.
+ */
+function walk(plan: Plan, tally: Meter): (k: number) => BandAt {
+  const take = <T>(xs: readonly T[], zOf: (x: T) => [Um, Um]) => {
+    const order = xs
+      .map((x) => {
+        const [z0, z1] = zOf(x);
+        return { x, b0: indexOf(plan.zs, z0), b1: indexOf(plan.zs, z1) };
+      })
+      .filter((o) => o.b0 < o.b1)
+      .sort((p, q) => p.b0 - q.b0);
+    let next = 0;
+    let now: typeof order = [];
+    return (k: number): T[] => {
+      while (next < order.length && (order[next] as (typeof order)[number]).b0 <= k) {
+        now.push(order[next++] as (typeof order)[number]);
+        tally.work++;
+      }
+      const had = now.length;
+      now = now.filter((o) => o.b1 > k);
+      // What it lets go; reading what it keeps is the band's own setup.
+      tally.work += had - now.length;
+      return now.map((o) => o.x);
+    };
   };
+  // A still with no face and no cut beyond the plane shows nothing: no band reads it.
+  const stills = take(
+    plan.stills.filter((x) => x.faces.length + x.spans.length > 0),
+    (x) => [x.z0, x.z1],
+  );
+  const moving = take(plan.moving, (m) => [m.phase.z0, m.phase.z1]);
+  return (k) => ({ z0: plan.zs[k] as number, z1: plan.zs[k + 1] as number, stills: stills(k), moving: moving(k) });
 }
 
 const polysAt = (plan: Plan, moving: readonly Moving[], z0: Um, z1: Um): Poly[] =>
@@ -674,83 +739,10 @@ const polysAt = (plan: Plan, moving: readonly Moving[], z0: Um, z1: Um): Poly[] 
  * cross. The last are `seen` (`seenIn`); a crossing hidden behind something nearer changes nothing, since the
  * moving face is behind that too when it passes it.
  */
-function stillContext(plan: Plan, k: number, seen: readonly Pt[]): Context {
-  const band = bandAt(plan, k);
+function stillContext(band: BandAt, seen: readonly Pt[]): Context {
   const faces = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
   const spans = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
   return contextOf(faces, spans, seen);
-}
-
-/** A still face or cut of a view, with the still it is of and its place in the view's order of them. */
-interface Indexed {
-  x: Face | Span;
-  still: Still;
-  face: boolean;
-  ord: number;
-}
-
-/**
- * Every still face and cut of a view, by where it starts along the view, with the most `u1` over each block of
- * them (an interval tree laid flat, as `Context`'s): made once a view that has a band that moves.
- */
-interface StillIndex {
-  items: Indexed[];
-  starts: number[];
-  maxEnd: number[];
-}
-
-/** What making a view's `StillIndex` takes: each face and cut placed, and every node of its tree. */
-function indexCost(plan: Plan): number {
-  let n = 0;
-  for (const x of plan.stills) n += x.faces.length + x.spans.length;
-  let leaves = 1;
-  while (leaves < n) leaves *= 2;
-  return n + 2 * leaves;
-}
-
-function stillIndex(plan: Plan): StillIndex {
-  const items: Indexed[] = [];
-  let [f, c] = [0, 0];
-  for (const still of plan.stills) {
-    for (const x of still.faces) items.push({ x, still, face: true, ord: f++ });
-    for (const x of still.spans) items.push({ x, still, face: false, ord: c++ });
-  }
-  items.sort((a, b) => a.x.u0 - b.x.u0);
-  return { items, starts: items.map((t) => t.x.u0), maxEnd: fold(items.map((t) => t.x.u1)) };
-}
-
-/**
- * The indexed faces and cuts whose stretch meets `[lo, hi]`, each once. `step` is asked before each step of the
- * search (`false`: stop, and the answer is `undefined`).
- */
-function stillsOver(ix: StillIndex, lo: number, hi: number, step: () => boolean): Indexed[] | undefined {
-  const found: Indexed[] = [];
-  let [a, b] = [0, ix.starts.length];
-  while (a < b) {
-    if (!step()) return undefined;
-    const mid = (a + b) >> 1;
-    if ((ix.starts[mid] as number) <= hi) a = mid + 1;
-    else b = mid;
-  }
-  const last = a - 1;
-  const n = ix.maxEnd.length / 2;
-  let stopped = false;
-  const walk = (k: number, from: number, to: number): void => {
-    if (stopped || from > last || (ix.maxEnd[k] as number) < lo) return;
-    if (!step()) {
-      stopped = true;
-      return;
-    }
-    if (to - from === 1) {
-      found.push(ix.items[from] as Indexed);
-      return;
-    }
-    const mid = (from + to) >> 1;
-    walk(2 * k, from, mid);
-    walk(2 * k + 1, mid, to);
-  };
-  if (last >= 0) walk(1, 0, n);
-  return stopped ? undefined : found;
 }
 
 /**
@@ -770,38 +762,39 @@ function sweepsOf(polys: readonly Poly[]): Array<[number, number]> {
 }
 
 /**
- * The corners of what stands still in band `k` as it is seen, within the u-sweeps of what moves in it: where it
- * changes from one face to another, two still faces' crossings among them. Only there can a split be looked for
- * (`events` asks a moving corner of the marks in its own sweep, and a moving edge of the corners in its own), so
- * the still part is worked out, as a band of prisms is, over each sweep alone (with a breakpoint more on either
- * side), from the faces and cuts `ix` finds over it. Every step is charged (`charge`, `false`: stop) before it is
- * taken; the answer is then `undefined`.
+ * The corners of what stands still in a band that moves as it is seen, within the u-sweeps of what moves in it:
+ * where it changes from one face to another, two still faces' crossings among them. Only there can a split be
+ * looked for (`events` asks a moving corner of the marks in its own sweep, and a moving edge of the corners in its
+ * own), so the still part is worked out, as a band of prisms is, over each sweep alone (with a breakpoint more on
+ * either side), from the band's own faces and cuts over it: each sweep reads them all once. Every step is charged
+ * (`charge`, `false`: stop) before it is taken; the answer is then `undefined`.
  */
-function seenIn(
-  plan: Plan,
-  k: number,
-  ix: StillIndex,
-  polys: readonly Poly[],
-  charge: (n: number) => boolean,
-): Pt[] | undefined {
-  const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
+function seenIn(plan: Plan, band: BandAt, polys: readonly Poly[], charge: (n: number) => boolean): Pt[] | undefined {
   if (!charge(polys.reduce((n, p) => n + p.at.length, 0))) return undefined;
   const sweeps = sweepsOf(polys);
+  // The band's faces and cuts, each with its place among its still's own: in one band a solid is one still.
+  const items: Array<{ x: Face | Span; face: boolean; ord: number }> = [];
+  for (const still of band.stills) {
+    still.faces.forEach((x, ord) => {
+      items.push({ x, face: true, ord });
+    });
+    still.spans.forEach((x, ord) => {
+      items.push({ x, face: false, ord });
+    });
+  }
+  if (!charge(sweeps.length * items.length)) return undefined;
   const snap = snapper(plan.grid, plan.ends);
   const seen: Pt[] = [];
   for (const [lo, hi] of sweeps) {
     const ia = Math.max(0, indexOf(plan.grid, lo) - 1);
     const ib = Math.min(plan.grid.length - 1, indexOf(plan.grid, hi) + 2);
-    const found = stillsOver(ix, plan.grid[ia] as number, plan.grid[ib] as number, () => charge(1));
-    if (!found) return undefined;
-    // As the whole band orders them (`solve`): by where they start, then by solid, then as the view lists them.
-    const here = found.filter(
-      (t) => t.still.z0 <= z0 && t.still.z1 >= z1 && t.x.i0 < t.x.i1 && t.x.i0 < ib && t.x.i1 > ia,
-    );
-    here.sort((a, b) => a.x.i0 - b.x.i0 || a.x.solid - b.x.solid || a.ord - b.ord);
-    let work = ib - ia + 1 + found.length;
+    const [from, to] = [plan.grid[ia] as number, plan.grid[ib] as number];
+    const here = items.filter((t) => t.x.u0 <= to && t.x.u1 >= from && t.x.i0 < t.x.i1 && t.x.i0 < ib && t.x.i1 > ia);
+    let work = ib - ia + 1;
     for (const t of here) work += Math.min(t.x.i1, ib) - Math.max(t.x.i0, ia);
     if (!charge(work)) return undefined;
+    // As the whole band orders them (`solve`): by where they start, then by solid, then as its still lists them.
+    here.sort((a, b) => a.x.i0 - b.x.i0 || a.x.solid - b.x.solid || a.ord - b.ord);
     const clip = <T extends Face | Span>(x: T): T => ({
       ...x,
       i0: Math.max(x.i0, ia) - ia,
@@ -918,8 +911,7 @@ function pieceLooks(plan: Plan, ctx: Context, statics: number, moving: readonly 
 }
 
 /** The pieces of band `k` that moves, low to high, each worked out and read at both ends. */
-function movingBand(plan: Plan, k: number, splits: readonly number[]): RawBand[] {
-  const band = bandAt(plan, k);
+function movingBand(plan: Plan, band: BandAt, splits: readonly number[]): RawBand[] {
   const statics = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
   const cuts = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
   const snapStill = snapper(plan.grid, plan.ends);
@@ -1004,8 +996,7 @@ function movingBand(plan: Plan, k: number, splits: readonly number[]): RawBand[]
 }
 
 /** The pieces of a band where nothing moves: `envelope.ts`'s own band, over the view's breakpoints. */
-function stillBand(plan: Plan, k: number): Piece[] {
-  const band = bandAt(plan, k);
+function stillBand(plan: Plan, band: BandAt): Piece[] {
   const here = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
   const cut = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
   return solve(plan.grid, plan.ends, here, cut).map(({ u0, u1, solid, face }) => ({ u0, u1, solid, face }));
@@ -1040,77 +1031,93 @@ function staticsOf(plan: Plan): { statics: number[]; sizes: number[] } {
   return { statics, sizes };
 }
 
-/** Work done, as the count reckons it: what a test reads to see the count charge its own work before doing it. */
+/**
+ * Work done, as the count reckons it: what a test reads to see the count charge its own work before doing it.
+ * `bands`, where present, gets a row for each band that moves: the pairs `pairsOf` charged and the steps `events`
+ * took, and the count and the work so far once the band is counted.
+ */
 export interface Meter {
   work: number;
+  bands?: Array<{ z0: Um; pairs: number; events: number; counted: number; work: number }>;
 }
 
 /**
- * Band `k`, which moves, made ready to be worked out: its still context and its split heights. Each step is
- * charged to `counted` before it is taken, and none is taken once `counted` is past `limit` (`undefined`).
+ * A band that moves made ready to be worked out: its still context and its split heights. Each step is charged
+ * (`charge`; `false`: stop, and the answer is `undefined`) before it is taken.
  */
 function prepareBand(
   plan: Plan,
-  k: number,
-  ix: StillIndex,
-  limit: number,
-  counted: { n: number },
+  band: BandAt,
+  charge: (n: number) => boolean,
   meter: Meter,
-): { ctx: Context; heights: number[]; tracks: number } | undefined {
-  const band = bandAt(plan, k);
+): { ctx: Context; heights: number[]; tracks: number; pairs: number; events: number } | undefined {
   const polys = polysAt(plan, band.moving, band.z0, band.z1);
   // What stands still, worked out as a band of prisms is, over the sweeps of what moves.
+  const seen = seenIn(plan, band, polys, charge);
+  if (!seen) return undefined;
+  const ctx = stillContext(band, seen);
+  const pairs = pairsOf(ctx, polys, plan.section);
+  if (!charge(pairs)) return undefined;
+  // `events` tallies its own steps; the charge above is what they may come to.
+  meter.work -= pairs;
+  const before = meter.work;
+  const at = events(band.z0, band.z1, ctx, polys, plan.section, meter);
+  const tracks = polys.reduce((n, p) => n + p.at.length, 0);
+  return { ctx, heights: [band.z0, ...at, band.z1], tracks, pairs, events: meter.work - before };
+}
+
+/**
+ * How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than
+ * it, and the counting stops there: every step of its own is charged before it is taken. `meter` tallies that work.
+ *
+ * First the footed solids' phases (`setupWork`), then the bands of prisms as `viewLooks` counts them, each band that
+ * moves its still faces and cuts (`sizes`), and the walk through the bands (`walkWork`); then, band by band where
+ * something moves, its corners placed and its phases read (`tracksIn`), and what `prepareBand` and `pieceLooks` say.
+ */
+export function footedLooks(solids: readonly Solid[], view: View, limit: number, meter: Meter = { work: 0 }): number {
+  const counted = { n: 0 };
   const charge = (n: number): boolean => {
     counted.n += n;
     if (counted.n > limit) return false;
     meter.work += n;
     return true;
   };
-  const seen = seenIn(plan, k, ix, polys, charge);
-  if (!seen) return undefined;
-  const ctx = stillContext(plan, k, seen);
-  counted.n += pairsOf(ctx, polys, plan.section);
-  if (counted.n > limit) return undefined;
-  const at = events(band.z0, band.z1, ctx, polys, plan.section, meter);
-  const tracks = polys.reduce((n, p) => n + p.at.length, 0);
-  return { ctx, heights: [band.z0, ...at, band.z1], tracks };
-}
-
-/**
- * How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than
- * it, and the counting stops there: every step of its own is charged before it is taken. `meter` tallies that work.
- */
-export function footedLooks(solids: readonly Solid[], view: View, limit: number, meter: Meter = { work: 0 }): number {
-  const plan = planOf(solids, view);
+  const setup = setupWork(solids, view);
+  if (!charge(setup)) return counted.n;
+  // `phasesOf` tallies its own steps; the charge above is what they may come to.
+  meter.work -= setup;
+  const plan = planOf(solids, view, meter);
   const bands = Math.max(0, plan.zs.length - 1);
   const { statics, sizes } = staticsOf(plan);
-  const counted = { n: 0 };
+  let first = walkWork(plan);
   for (let k = 0; k < bands; k++)
-    counted.n += movesIn(plan, k) ? (sizes[k] as number) : plan.grid.length + (statics[k] as number);
-  if (counted.n > limit) return counted.n;
-  let ix: StillIndex | undefined;
+    first += plan.moves[k] ? (sizes[k] as number) : plan.grid.length + (statics[k] as number);
+  if (!charge(first)) return counted.n;
+  // The walk tallies its own steps, below; the charge above holds them.
+  meter.work -= walkWork(plan);
+  const bandAt = walk(plan, meter);
   for (let k = 0; k < bands; k++) {
-    if (!movesIn(plan, k)) continue;
-    if (!ix) {
-      // The view's still faces and cuts by place, made once, before the first band that moves needs them.
-      const cost = indexCost(plan);
-      counted.n += cost;
-      if (counted.n > limit) return counted.n;
-      meter.work += cost;
-      ix = stillIndex(plan);
-    }
-    const ready = prepareBand(plan, k, ix, limit, counted, meter);
+    if (!plan.moves[k]) continue;
+    // Its phases read, and their corners placed at its foot and top, before either is done.
+    if (!charge(plan.tracksIn[k] as number)) return counted.n;
+    const band = bandAt(k);
+    const ready = prepareBand(plan, band, charge, meter);
     if (!ready) return counted.n;
     const { ctx, heights, tracks } = ready;
     // Every piece's section is placed, corner by corner, before the piece is counted.
-    counted.n += (heights.length - 1) * tracks;
-    if (counted.n > limit) return counted.n;
-    const moving = bandAt(plan, k).moving;
+    if (!charge((heights.length - 1) * tracks)) return counted.n;
     for (let n = 0; n + 1 < heights.length; n++) {
-      meter.work += tracks;
-      counted.n += pieceLooks(plan, ctx, statics[k] as number, moving, heights[n] as number, heights[n + 1] as number);
+      counted.n += pieceLooks(
+        plan,
+        ctx,
+        statics[k] as number,
+        band.moving,
+        heights[n] as number,
+        heights[n + 1] as number,
+      );
       if (counted.n > limit) return counted.n;
     }
+    meter.bands?.push({ z0: band.z0, pairs: ready.pairs, events: ready.events, counted: counted.n, work: meter.work });
   }
   return counted.n;
 }
@@ -1119,16 +1126,17 @@ export function footedLooks(solids: readonly Solid[], view: View, limit: number,
 export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
   const plan = planOf(solids, view);
   const bands: RawBand[] = [];
-  let ix: StillIndex | undefined;
+  const meter = { work: 0 };
+  const bandAt = walk(plan, meter);
   for (let k = 0; k + 1 < plan.zs.length; k++) {
-    if (movesIn(plan, k)) {
-      ix ??= stillIndex(plan);
-      const ready = prepareBand(plan, k, ix, Number.POSITIVE_INFINITY, { n: 0 }, { work: 0 });
-      bands.push(...movingBand(plan, k, (ready as { heights: number[] }).heights.slice(1, -1)));
+    const band = bandAt(k);
+    if (plan.moves[k]) {
+      const ready = prepareBand(plan, band, () => true, meter);
+      bands.push(...movingBand(plan, band, (ready as { heights: number[] }).heights.slice(1, -1)));
       continue;
     }
-    const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
-    const pieces = stillBand(plan, k);
+    const [z0, z1] = [band.z0, band.z1];
+    const pieces = stillBand(plan, band);
     if (pieces.length === 0) continue;
     const last = bands[bands.length - 1];
     const same =

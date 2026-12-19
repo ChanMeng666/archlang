@@ -15,7 +15,7 @@ import { aboveGround } from "../src/section/draw.js";
 import { footFault, footHeight } from "../src/section/foot.js";
 import { bandsOf, type Look, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
 import { footedLines, linesOf, type ViewLine } from "../src/section/lines.js";
-import { footedBands, footedEnvelope, footedLooks } from "../src/section/sloped.js";
+import { footedBands, footedEnvelope, footedLooks, type Meter } from "../src/section/sloped.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { checkSolids, FAULTS, readingsOf, SOLID_FAULTS } from "./section-oracle.js";
 
@@ -406,6 +406,32 @@ describe("the count", () => {
       }
   });
 
+  it("reads a band's own solids, never the view's, and charges every band's work before it is done", () => {
+    // A flight of 12 treads, each its own footed solid one riser of its soffit apart, so 12 bands or more move; over
+    // it, 2000 blocks one above another (x 0 to 1000, 10 high each, from 5000 up): 2000 bands of their own. Looking
+    // through every still for each band that moves would take some 3 x 12 x 2000 steps.
+    const treads = Array.from({ length: 12 }, (_, t) =>
+      solid(`t${t}`, box(t * 250, 0, t * 250 + 250, 1000), 0, 175 * (t + 1), plane([0, 0], [3000, 0], -150, 1950, "s")),
+    );
+    const blocks = Array.from({ length: 2000 }, (_, i) =>
+      solid(`b${i}`, box(0, 2000, 1000, 2500), 5000 + 10 * i, 5010 + 10 * i),
+    );
+    const scene = [...treads, ...blocks];
+    for (const v of [elevation("up"), elevation("left"), section("up", 500), section("right", 1600)]) {
+      const meter: Required<Meter> = { work: 0, bands: [] };
+      const counted = footedLooks(scene, v, Number.POSITIVE_INFINITY, meter);
+      expect(meter.bands.length, `${v.kind} ${v.look}`).toBeGreaterThanOrEqual(12);
+      // Per band: `events` takes no more steps than the pairs charged for it, and the work so far is charged.
+      for (const b of meter.bands) {
+        expect(b.events).toBeLessThanOrEqual(b.pairs);
+        expect(b.work).toBeLessThanOrEqual(b.counted);
+      }
+      expect(meter.work).toBeLessThanOrEqual(counted);
+      // And the work does not grow as the view's stills times its bands that move.
+      expect(meter.work).toBeLessThan(blocks.length * meter.bands.length);
+    }
+  });
+
   it("refuses 300 footed blocks after a bounded amount of work, counted in steps, not time", () => {
     // Side by side across y, each 3000 along x, each its own slope: every pair of feet splits the bands again.
     const many = Array.from({ length: 300 }, (_, i) =>
@@ -423,9 +449,15 @@ describe("the count", () => {
     // The work done before the refusal is what was charged, and the charge stopped at the limit.
     expect(meter.work).toBeGreaterThan(0);
     expect(meter.work).toBeLessThanOrEqual(200_000);
-    // Under a lower limit the bands of prisms alone pass it: nothing is worked out at all.
+    // Under a lower limit the bands of prisms alone pass it: the feet's phases are read (7,800 steps, charged first as
+    // the 15,000 they may come to) and no band is worked out.
+    const few: Required<Meter> = { work: 0, bands: [] };
+    expect(footedLooks(many, v, 50_000, few)).toBeGreaterThan(50_000);
+    expect(few.bands).toEqual([]);
+    expect(few.work).toBe(7_800);
+    // Under one lower still, the phases alone pass it: nothing is done at all.
     const none = { work: 0 };
-    expect(footedLooks(many, v, 50_000, none)).toBeGreaterThan(50_000);
+    expect(footedLooks(many, v, 5_000, none)).toBeGreaterThan(5_000);
     expect(none.work).toBe(0);
   });
 });
