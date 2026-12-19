@@ -7,8 +7,10 @@
  * the messages; `a` reports nothing, `b` the headroom warning, `c` the warning past the line, one finding for a
  * stair and its void; the same verdicts and figures in all eight orientations; a roof that declares no lining
  * gives an upper limit in its keys and its words and never more than that; two roofs over a stair are a
- * coverage skip and an omitted fact; the limit is the ruleset's. The byte-identity law of the plans with no
- * stair under a carried roof is `test/stair-under-roof-byte-identity.test.ts`.
+ * coverage skip and an omitted fact, and so is a stair partly out from under the roof; the limit is the
+ * ruleset's; the roof is judged, not the storey's clear height under a storey above; a storey no stair arrives
+ * on is never read, skipped or charged. The byte-identity law of the plans with no stair under a carried roof is
+ * `test/stair-under-roof-byte-identity.test.ts`.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -23,15 +25,28 @@ import {
   type StairUnderRoofFact,
 } from "../src/index.js";
 import { carrier } from "../src/analyze/carried-roof.js";
-import { stairArrivals, stairsUnderRoof } from "../src/analyze/stair-headroom.js";
+import { stairArrivals, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { buildLintContext } from "../src/lint/context.js";
+import type { LintSkipReason } from "../src/lint/coverage.js";
 import { diagnosticRule } from "../src/lint/provenance.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { heightWords, stairUnderRoof } from "../src/lint/rules/stair-under-roof.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { diagnosticToJson } from "../src/diagnostic-json.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
+  CAPPED,
   LINED,
   LOWER_FILE,
   only,
+  OWN_ROOF,
+  PARTLY_OUT,
   placed,
+  SELF_RUN,
   THREE_STAIRS,
   TWO_ROOFS,
   UPPER_FILE,
@@ -115,7 +130,7 @@ suite("the issue's plan, by hand", () => {
     ]);
     const [past] = ofCodes(only("c"));
     expect(past!.message).toBe(
-      'The stair in "Attic" on level 3 arrives past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and the stair and the void over it go past that line, where there is no headroom at all.',
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and both go past that line, where there is no headroom at all.',
     );
     expect(past!.hints).toEqual([
       "Move `c` and its void on every storey it is drawn on to where the roof is above this floor, or give this `level` its own `roof` over the stair: a storey's own roof is read first.",
@@ -150,11 +165,20 @@ suite("the issue's plan, by hand", () => {
 });
 
 suite("a stair and its void", () => {
-  it("are one finding, whichever of them goes past the line", () => {
-    const words = (src: string) => ofCodes(src).map((d) => /and (the [^,]+) past that line/.exec(d.message)?.[1]);
-    expect(words(only("c"))).toEqual(["the stair and the void over it go"]);
-    expect(words(WITHOUT_VOID_C).slice(-1)).toEqual(["the stair goes"]);
-    expect(words(VOID_A_PAST)).toEqual(["the void over the stair goes"]);
+  it("are one finding, whichever of them goes past the line, and the message names only what does", () => {
+    const LINE = "the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000)";
+    const STAIR = 'the stair in "Attic" on level 3';
+    const messages = (src: string) => ofCodes(src).map((d) => d.message);
+    expect(messages(only("c"))).toEqual([
+      `The stair in "Attic" on level 3 and the void over it run past the roof: ${LINE}, and both go past that line, where there is no headroom at all.`,
+    ]);
+    expect(messages(WITHOUT_VOID_C).slice(-1)).toEqual([
+      `The stair in "Attic" on level 3 runs past the roof: ${LINE}, and the stair goes past that line, where there is no headroom at all.`,
+    ]);
+    // The stair itself arrives under 2553.20 mm of roof: only its void is past the line, and the opening says so.
+    expect(messages(VOID_A_PAST)).toEqual([
+      `The void over ${STAIR} runs past the roof: ${LINE}, and the void goes past that line, where there is no headroom at all.`,
+    ]);
     // The void past the line does not lower the heights over the stair: the fact says so with `past_line`.
     expect(underRoof(VOID_A_PAST, 3).a).toEqual({
       roof_level: 2,
@@ -253,6 +277,151 @@ suite("the limit is the ruleset's", () => {
     expect(rule({})).toMatchObject({ key: "stairHeadroomMm", value: 2000 });
     expect(rule({ profile: "us-residential-advisory" })).toMatchObject({ key: "stairHeadroomMm", value: 2032 });
     expect(ofCodes(only("b"), { profile: "us-residential-advisory" })[0]!.message).toContain("less than 2032 mm.");
+  });
+});
+
+suite("the paths the issue's plan does not take", () => {
+  it("a stair partly out from under the roof is a coverage skip and an omitted fact", () => {
+    // `a` moved to x 7000 to 10100 runs past the ring's east wall (centreline x 9000): no roof covers its end.
+    expect(findings(PARTLY_OUT)).toEqual([]);
+    const stairs = lintWithCoverage(PARTLY_OUT).coverage!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.skipped?.map((s) => [s.reason, s.levels])).toEqual([["stair-roof-unclear", [3]]]);
+    expect(underRoof(PARTLY_OUT, 3)).toEqual({ a: { omitted: "partly-uncovered" } });
+  });
+
+  it("a stop drawn `dir down` with no stop below arrives on its own, and reads as the climbing run would", () => {
+    const { levels } = resolvePlan(SELF_RUN);
+    const [arrival] = stairArrivals(
+      levels.map((l) => l.ir),
+      1,
+    );
+    expect(arrival!.run).toBe(arrival!.v);
+    expect(findings(SELF_RUN)).toEqual([`${LOW}@b`]);
+    expect(underRoof(SELF_RUN, 3)).toEqual(underRoof(only("b"), 3));
+  });
+
+  it("a storey's own roof over the stair is read first: no reading, no finding", () => {
+    expect(findings(OWN_ROOF)).toEqual([]);
+    expect(underRoof(OWN_ROOF, 3)).toEqual({ b: undefined });
+    expect(lintWithCoverage(OWN_ROOF).coverage!.families.find((f) => f.family === "stairs")!.status).toBe("ran");
+  });
+
+  it("the fact is capped at the storey's clear height; the rule judges the roof, which is not what binds there", () => {
+    // Under a storey above, the attic's clear height is 2100 − 220 = 1880 mm, below a's 2553.20 mm of roof.
+    expect(underRoof(CAPPED, 3)).toEqual({
+      a: { roof_level: 2, unlined: true, head_at_most_mm: 1880, flight_at_most_mm: 1880 },
+    });
+    expect(findings(CAPPED)).toEqual([]);
+  });
+
+  it("past the step budget, describe reads `budget` for every stair that arrives on the storey", () => {
+    const storeys = resolvePlan(THREE_STAIRS).levels.map((l) => l.ir);
+    const facts = stairUnderRoofFacts(storeys, MAX_EVAL_STEPS - 1);
+    expect(facts.map((m) => [...m].map(([v, f]) => [v.id, f]))).toEqual([
+      [],
+      [
+        ["a", { omitted: "budget" }],
+        ["b", { omitted: "budget" }],
+        ["c", { omitted: "budget" }],
+      ],
+    ]);
+  });
+});
+
+/** The stair rule run alone on each storey of `src`, the roofs reader handed `stairs` as given. */
+function ruleAlone(src: string, stairs?: "budget", roofs?: "budget"): { level: number; skips: LintSkipReason[] }[] {
+  const { ir, levels, plan } = resolvePlan(src);
+  const reader: typeof roofsAbove = (ls) => {
+    const real = roofsAbove(ls);
+    return (i) => {
+      if (roofs) return roofs;
+      const r = real(i);
+      return r && r !== "budget" && stairs ? { ...r, stairs: () => stairs } : r;
+    };
+  };
+  return lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: reader }).map((st) => {
+    const skips: LintSkipReason[] = [];
+    const ctx = buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building, (reason) => skips.push(reason));
+    stairUnderRoof.check(ctx);
+    return { level: st.level!, skips };
+  });
+}
+
+suite("a storey no stair arrives on", () => {
+  it("files no skip when the roofs or the stairs pass the step budget; one a stair arrives on does", () => {
+    for (const roofs of ["budget", undefined] as const) {
+      expect(ruleAlone(GABLE_ATTIC, "budget", roofs).flatMap((s) => s.skips)).toEqual([]);
+      expect(ruleAlone(THREE_STAIRS, "budget", roofs)).toEqual([
+        { level: 2, skips: [] },
+        { level: 3, skips: ["roof-line-budget"] },
+      ]);
+    }
+  });
+
+  it("is never read: the stair reader is not asked, so lint notes no step for it", () => {
+    let asked = 0;
+    const { ir, levels, plan } = resolvePlan(GABLE_ATTIC);
+    const reader: typeof roofsAbove = (ls) => {
+      const real = roofsAbove(ls);
+      return (i) => {
+        const r = real(i);
+        return r && r !== "budget"
+          ? {
+              ...r,
+              stairs: () => {
+                asked++;
+                return r.stairs();
+              },
+            }
+          : r;
+      };
+    };
+    for (const st of lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: reader }))
+      stairUnderRoof.check(buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building, () => {}));
+    expect(asked).toBe(0);
+  });
+
+  it("keeps the stair family's coverage `skipped` where every older stair rule skipped it, pinned as it now reads", async () => {
+    // One storey, no storey height, a thousand `dir up` stairs past `MAX_STAIR_WORK` (as test/lint-stairs.test.ts
+    // builds it) and a void: the seven older stair rules each file a plan-level skip (five `stair-budget`, two
+    // `no-storey-height`), so on `main` before this rule the family read `skipped`. This rule has no storey
+    // below to read here and files nothing, and the coverage counts a family `skipped` only when every one of
+    // its rules filed a skip on every storey: it now reads `partial`. No existing reason is true of this rule
+    // here, the coverage has no notion of a rule that cannot apply to a storey, and filing `single-storey`
+    // would move every one-storey plan with a stair from `ran` to `partial`. Pinned so a change is a decision.
+    await settleWorkerRpc();
+    const place = (i: number) => [500 + (i % 40) * 3000, 500 + Math.floor(i / 40) * 3000];
+    const stairs = Array.from({ length: 1000 }, (_, i) => {
+      const [x, y] = place(i);
+      return `  stair id=s${i} at (${x},${y}) size 1000x3000 dir up`;
+    }).join("\n");
+    const zigzag = Array.from({ length: 1998 }, (_, i) => `(${i * 50},${-1000 - (i % 2) * 100})`).join(" ");
+    const ground = Array.from({ length: 2 }, (_, i) => `  outdoor paving at (${i * 2000},90000) size 1000x1000`).join(
+      "\n",
+    );
+    const src = `plan "P" {\n  units mm\n  room id=r at (0,0) size 120000x80000\n  wall id=w exterior thickness 10 { ${zigzag} }\n${stairs}\n  void id=v0 at (500,500) size 1000x3000\n${ground}\n}\n`;
+    expect(lintWithCoverage(src).coverage!.families.find((f) => f.family === "stairs")).toEqual({
+      family: "stairs",
+      status: "partial",
+      skipped: [
+        { reason: "stair-budget", why: "too many stairs, doors and walls on the storey to measure" },
+        { reason: "no-storey-height", why: "the plan states no storey height" },
+      ],
+    });
+  }, 60_000);
+});
+
+suite("the printed height", () => {
+  it("is never at or above the limit it is compared with, and float noise does not move its last digit", () => {
+    expect(heightWords(229.2796703724725, true, 2000)).toBe("229.28");
+    expect(heightWords(229.2716, false, 2000)).toBe("229.27");
+    // Rounded up, an upper limit this close would print 2000: it is rounded down instead.
+    expect(heightWords(1999.996, true, 2000)).toBe("1999.99");
+    expect(heightWords(1999.9996, false, 2000)).toBe("1999.99");
+    expect(heightWords(1999.9996, true, 2000)).toBe("1999.99");
+    // 1.1 × 100 and 1.13 × 100 are 110.00000000000001 and 112.99999999999999 in floats.
+    expect(heightWords(1.1, true, 2000)).toBe("1.1");
+    expect(heightWords(1.13, false, 2000)).toBe("1.13");
   });
 });
 

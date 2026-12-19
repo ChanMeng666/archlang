@@ -4,75 +4,85 @@
  * It adds no syntax. A plan with no stair arriving under a roof carried up from a storey below draws, describes
  * and lints as it did: over {@link stairUnderRoofLawRows} (`test/helpers/stair-under-roof-law.ts`, every top-level
  * example and the five plans of the carried roof's law whose upper storey stands under a lower storey's roof
- * or writes its own), every storey's SVG, `describe()`, `lint()`, `compile().diagnostics` and
- * `describe --facts stairs` are what they were. No row has such a stair, which is asserted, not assumed.
+ * or writes its own), every storey's SVG, `describe()`, `lint()`, `compile().diagnostics`,
+ * `describe --facts stairs`, `lintWithCoverage()`'s coverage document and the analysis steps `lint()` notes for
+ * `reroll()` are what they were. No row has such a stair, which is asserted, not assumed.
  *
  * The digests were measured against `main`'s `src/` from before the change, that tree's compiler handed these
  * very rows and this very body.
  *
- * Proved able to fail, once: with an `under_roof` printed on every `dir down` stop, carried roof or not
+ * Proved able to fail, twice: with an `under_roof` printed on every `dir down` stop, carried roof or not
  * (`stairStepFacts` in `src/lint/stair-step-facts.ts`), the five examples with a stair to an upper storey go red
- * (`garden-house`, `hillside-villa`, `townhouse`, `turning-stair`, `two-storey`) and no other row.
+ * (`garden-house`, `hillside-villa`, `townhouse`, `turning-stair`, `two-storey`) and no other row; and with the
+ * stair rule asking for the stairs under the roof on a storey none arrives on, which noted 3 more analysis steps
+ * on each storey a roof is carried onto, the five inline plans go red and no other row.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import { compile, describe as describePlan, lint, lintWithCoverage, resolvePlan } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
 import { stairArrivals } from "../src/analyze/stair-headroom.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import type { CompilerApi } from "./helpers/byte-identity-payload.js";
-import { stairUnderRoofDigest, stairUnderRoofLawRows } from "./helpers/stair-under-roof-law.js";
+import { type StairLawApi, stairUnderRoofDigest, stairUnderRoofLawRows } from "./helpers/stair-under-roof-law.js";
+import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 
-const API: CompilerApi = { compile, describe: describePlan, lint };
+const API: StairLawApi = {
+  compile,
+  describe: describePlan,
+  lint,
+  coverage: (src, opts) => lintWithCoverage(src, opts).coverage,
+  lintSteps: (src, opts) => countAnalysisSteps(() => lint(src, opts)).steps,
+};
 
 /** `[row, digest]`, measured as the header says. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const BASELINE: [string, string][] = [
-  ["examples/accessible.arch", "2aa5327d662e5383f694c453c26198c3a7aa1644738d4a7a3493007a51c44570"],
-  ["examples/aquarium.arch", "1e48f2bc11752594e8f0adc990f520d142725af0781dd518dc2e955d776863d7"],
-  ["examples/attached.arch", "804cc1478145c6f2d4bc4d6a07913264bcd8b57f077259b8b8451d383de4591d"],
-  ["examples/bungalow.arch", "db145aafedff4319abeaced8501eee03bb0bb5c270b0fe919aee5f8bf5e92138"],
-  ["examples/classroom-block.arch", "58ef2a52f7675bea25042db13ba34c88a0b2e99529599324189278af1d0a1129"],
-  ["examples/clinic.arch", "517bc71353aa193d7ffe28de4475435289db3814cbf1ff30bba3e26efb97f188"],
-  ["examples/corner-cafe.arch", "48c5f429846edeab960f581da183a2c0b097d590bf7e6b73bd63e06052d6d5b7"],
-  ["examples/courtyard-family.arch", "ed6d4d2f42776ef4187d429b734718ae3fff0bbf87616ac9520ef651905c8654"],
-  ["examples/courtyard-house.arch", "1ee0b14073b570ab8094246a32a6d3136a91850060096cc2e290479e2e3f02cb"],
-  ["examples/furnished-flat.arch", "524b290eb3abc28a7e5d87bec91cace8873ad13729709caee12cf0b146db5e7c"],
-  ["examples/gallery-l.arch", "9e1afae652f470881a49fa5464fba057da8810cdfb1bfbba3bdcf0263888ef7e"],
-  ["examples/garden-house.arch", "f0440a3415167da529da17408efcf448322440ec80b4a8f9e789b451850d3e59"],
-  ["examples/garden-loft.arch", "7230ddcbdc17c2f2974693840a80711e5ef454ad46e06691e7fe7da7ccbd1950"],
-  ["examples/hexagon-pavilion.arch", "443f24d58c0c8d39981dbd63f10fff503977eb62bd0842e102c1936d58873f45"],
-  ["examples/hillside-villa.arch", "5418422df866e9cf7c99b1e15f7832d66aa31b6d8bc0c3972e73c514632685d5"],
-  ["examples/imports.arch", "5f2a5ca7f609328ce8b6edc0fc940dc37329b4d537eba36c9857af755b500fd0"],
-  ["examples/knob-flat.arch", "c4296f341ebf382fc15ee5db597b156192008f328bdd10dc5d08c67649f1c535"],
-  ["examples/laneway-house.arch", "1b641b6ddf263ca5a6b43cd4ec00fc353599baf91dd5d58827be8a9daa0bc193"],
-  ["examples/library.arch", "16c5ee0dd20f170872fbd04f27a3003b109658e93205a201eb05f5800a65ca45"],
-  ["examples/materials.arch", "b189001de8d675f850001be4c1c7f8e7780546008a0251da3f63cf7ce6f6438d"],
-  ["examples/museum-wing.arch", "f246eca09a24b7c2080ff2700fd94975200868c4b5d02f5da4e3d0fb5dfff8cb"],
-  ["examples/museum-wings.arch", "450e567f4b788040160bcd812ac55c7de5cbe43774ef5d58af74d7a0ac1f5196"],
-  ["examples/museum.arch", "02b968030154adcc8f2ca5ba086b1920a95fcf5b41ea13ace41198957742c94a"],
-  ["examples/one-room.arch", "aea4cedd413f770ebe4501dadfce219ce31cc758d0f722f04db758291b53a661"],
-  ["examples/parametric.arch", "f4332d48670c9ebbf1383cee34c41789059dc0ff13c93b35977d44143a5d8812"],
-  ["examples/practice-office.arch", "415ae3a8aeffb84f20d8bcfa7b0e83f25779c5cf1e0f64be234bcbc42d15fbe5"],
-  ["examples/relational.arch", "e67326b0198b404f958c6fe35dbcdd3cf90ff83abda3c89f3d919edbd4d5039d"],
-  ["examples/remodel.arch", "0ee783bec36d7edd75b35b07dbe988043a0cffb28238be5674e1d177bb08b547"],
-  ["examples/sheet-notes.arch", "9257209622789a0d1de4be69fdb748c6c52939db07795e480381cfd66adc1587"],
-  ["examples/studio.arch", "3c60299cb7da092c0d2f92b957dc94a69d33aaff6bd086609f076975234eaee1"],
-  ["examples/terrace-row.arch", "f562484c6f46e7d02bc415b291c8dd3937cad45f7f961d2949ab58b1df228b83"],
-  ["examples/themed.arch", "8c4cd1a8dafb131413f306ab6a47904da78782dfe6067f84b79823604e955684"],
-  ["examples/tiny-house.arch", "611b27f596db076043e38e042417a527ba993c396f5ffb6a89c424ad170d2fcf"],
-  ["examples/townhouse.arch", "0c25bd4207afc6ba6b9c375ce1bf0aa0de0c29bc2c68f23ebaf20e38fbbd85df"],
-  ["examples/transit-hall.arch", "5652bd9f413d767d6553c0c658082262ad0bd86abc2cf41237820362d720c5fc"],
-  ["examples/turning-stair.arch", "9b80e9ab109a3b2826d4821261407eaaa04b6c71879cd28552fc7f8bcc5d6071"],
-  ["examples/two-bed.arch", "68e2ed0b76753ceb10b0c0416b70ce9c9acc2876ab3e382be8a37e5c1b2a4c94"],
-  ["examples/two-storey.arch", "8270a50214426c8ef16e3f10979c9ac4bc4a37b368f78f148343026039b93e3b"],
-  ["inline:gable-attic", "ee2ab80e45769be8ded74094de7606da8df91244278880695f11e06c9dabae97"],
-  ["inline:wing-attic", "5d4215475af0107e39f5492d13e81116c8f457d51fc6b928ccacc5a98678d4cd"],
-  ["inline:section-attic", "a8bea86d877d39011a12b99952b0b07660fd163c79c70fa3bff88237ba04794b"],
-  ["inline:low-attic", "1741153f5276ae35850451622badf56c3e8e5782499dd121211bffde3bbfae65"],
-  ["inline:two-own-roofs", "e508b07fa6086e45909e7cdcb5488b4d9c512d0f72a4ab9ad920d64790c020b0"],
+  ["examples/accessible.arch", "2c14a8fa27a30a54d3193d7e8427aa69ea927903fe4827a47bf1a9d59481eae1"],
+  ["examples/aquarium.arch", "bdc0620165e3917bb3404a41fdf0e89951d40c7d241ada1eea43773ef6d3bef9"],
+  ["examples/attached.arch", "351e1f233db3dea739d85a9c5d029b6188bb8e00299847245b8b8b22f461983e"],
+  ["examples/bungalow.arch", "9972c649106f7d89c51948963b00666454d26e75572e9ff284084a4d61245346"],
+  ["examples/classroom-block.arch", "b91177dba50c86318a450b3c4fdb1a66a285063bbbd76e1fc9a07413100a53d6"],
+  ["examples/clinic.arch", "4b01d88462c55ed7d9a46a4d4499f6d494159d519b90d02049a9dde9558210c3"],
+  ["examples/corner-cafe.arch", "83441bd6d3b2d1a0cfe44080a075a975f8ab45c7cfc42e460bf0f9d81b104c59"],
+  ["examples/courtyard-family.arch", "b5a0fd53e3be769895326b2a1b2146afaa8cd878c9ace1b738384d1cbeb5f42d"],
+  ["examples/courtyard-house.arch", "f3d6ea5f78a9f26ebbbee762bf5a90de585ac8964dc576525e4f2313eff54ce6"],
+  ["examples/furnished-flat.arch", "c33ace06ea936124e223140794ab52d6869061c056c9f1eff7bdfb7766887cc1"],
+  ["examples/gallery-l.arch", "278e66da76b201d7d6cb072d05379a6266028332378676538ac8b5efcf8ac33e"],
+  ["examples/garden-house.arch", "1bef36de6e6bd03858bea2a62094a51cbbc5786da1e80386cb828fef87cfcdd9"],
+  ["examples/garden-loft.arch", "3ce7c1a53cbdeb6c4c12514c8d5a7613870a038bc9ac1327166cab501644adb5"],
+  ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
+  ["examples/hillside-villa.arch", "a1c3842ce557329ca8d8b87e218faa30777e432230fcca6d22343b2ada175f0d"],
+  ["examples/imports.arch", "0d6e470b94e921870ed529f3d190cd6f50a1e235f07fe9d0a039ec8930e4149c"],
+  ["examples/knob-flat.arch", "933918f9eb8723250b796fb07fcb7af8c64d963facd6f56cb18f1f06b718fd04"],
+  ["examples/laneway-house.arch", "1fd9021818878bfd34aee62259e9b1da578b4aa8d6909e7793e3ac31c8644be6"],
+  ["examples/library.arch", "88d300424ae55c7663b1dd0681c11c717045523fe3b9ea314fadfe7e3d45ea40"],
+  ["examples/materials.arch", "22684d75b139e909c192622b28ccecf154598fddfd211d6f561535a717e315b8"],
+  ["examples/museum-wing.arch", "d1f084134b53bcaf8485d2786c13fa7e3cd5d4fce307b339c580ba8a480a48c8"],
+  ["examples/museum-wings.arch", "398434401fb5c4986ab1ebc4c1f2aa872b1f675f739116aba83ec812ee02002b"],
+  ["examples/museum.arch", "570fba947b55a58b58028f19d357a2c68d15268ac471e5a6d5c25dc06e300f73"],
+  ["examples/one-room.arch", "57acd334259281617f6d33ff232d116d544f6d0285bc817582ced5ae9e5f3086"],
+  ["examples/parametric.arch", "e792a361cacdea2658991ad78930ee92a6dede5a50f23f5cac295f0928e9bd01"],
+  ["examples/practice-office.arch", "fc94c116d7c069924168bc549e9400aab7c6be67b6737596303aef871d75db80"],
+  ["examples/relational.arch", "8e16d3e34af5ae18c864e31b0960d731254a78b0c72ceb6b6fed23ab65fed5a5"],
+  ["examples/remodel.arch", "d65e0c51401efd06d14b9ce149aad8899b6b7bc2d5f6806090af5fa86b16a259"],
+  ["examples/sheet-notes.arch", "9396334c806c1a7a9eb4aae41af2e2fdc69cae0b911c491ba9da17036584c6a4"],
+  ["examples/studio.arch", "e76cbdc872ef9b0ed012c1325466c7f05ac74ddc17c0fabafce6af002dd6654c"],
+  ["examples/terrace-row.arch", "856a397087064797caa90f8e3e9cc56d0f870f1c90e3f35b915d72a49eaf8168"],
+  ["examples/themed.arch", "de96a131cac1e48f114354b8dcf0a3be336e94bab4dc27f200ac4a96edf70482"],
+  ["examples/tiny-house.arch", "9e7f91ae46f8d27861abe4aed1b4e7cb0fcc8e4156ca5a657fc5b4f6aa4fc574"],
+  ["examples/townhouse.arch", "583b5f6af68917bc95f484f6f3a03491e0230f1c9f57395872d5385ec7239235"],
+  ["examples/transit-hall.arch", "61aab48d98f8ce760c76e56cbee120dd8a54bc6081627ae495d200320dccf0de"],
+  ["examples/turning-stair.arch", "74ece5db0365583485ad3787f6b9535de9c047f5724250b040a832339f353c09"],
+  ["examples/two-bed.arch", "3de41e726c6d4c8f4addf11ed1998cf4b17077abcc854aaa24d4308cf8d8e5b2"],
+  ["examples/two-storey.arch", "6a0a81f6b145fe8bbae65fe8097b088958c94727a4a28a15ab97207425572b34"],
+  ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
+  ["inline:wing-attic", "7c1a0e73fccc089d6facf509eaa10ce95603d39dfce4cd29c3e0f5bc862902f7"],
+  ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
+  ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
+  ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],
 ];
 
 const ROWS = new Map(stairUnderRoofLawRows().map((r) => [r.name, r]));
@@ -105,6 +115,10 @@ suite("a stair under the roof of a storey below — the byte-identity law", () =
     expect(carried, "storeys a roof is carried onto").toBeGreaterThan(0);
     expect(arriving, "storeys a stair arrives on").toBeGreaterThan(0);
   }, 60_000);
+
+  it("an attic with no stair costs `lint()` the analysis steps it did: 321, measured on `main` before the change", () => {
+    expect(countAnalysisSteps(() => lint(GABLE_ATTIC)).steps).toBe(321);
+  });
 
   it.each(BASELINE)(
     "%s: the surfaces measured before a stair was read under a roof",

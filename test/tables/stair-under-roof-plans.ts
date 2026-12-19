@@ -133,3 +133,24 @@ export const TWO_ROOFS = `plan "Two roofs" {
   }
 }
 `;
+
+/** Stair `a` alone, moved east so its flight runs past the ring's east wall, x 7000 to 10100: some of it has no roof. */
+export const PARTLY_OUT = only("a").replaceAll("at (2950,3050) size 3100x900", "at (7000,3050) size 3100x900");
+
+/** Stair `b` alone, drawn on the attic only, `dir down`: no stop below, so it arrives on its own. */
+export const SELF_RUN = edited(only("b"), ["    stair id=b at (1200,5000) size 3100x900 dir up\n", ""]);
+
+/** Stair `b` alone, the attic under a roof of its own over its own closed ring: that roof is read first. */
+export const OWN_ROOF = edited(only("b"), [
+  '    room id=attic at (0,908) size 9000x5184 label "Attic" uses storage\n',
+  '    room id=attic at (0,908) size 9000x5184 label "Attic" uses storage\n    wall id=aw exterior thickness 200 { (0,0) (9000,0) (9000,7000) (0,7000) close }\n    roof overhang 300 wall aw ridge x pitch 45 eaves 2200\n',
+]);
+
+/**
+ * Stair `a` alone, a storey above the attic: the attic's clear height under its slab, 2100 − 220 = 1880 mm, is
+ * lower than the roof over `a`'s head (2553.20 mm). The fact is capped at it; the roof is not what binds.
+ */
+export const CAPPED = edited(only("a"), [
+  '  level 3 "Attic" height 2400 slab 220 {',
+  '  level 3 "Attic" height 2100 slab 220 {',
+]).replace(/\n}\n$/, '\n  level 4 "Loft" height 2000 slab 220 {\n    room id=loft at (2000,2000) size 3000x3000 label "Loft" uses storage\n  }\n}\n');
