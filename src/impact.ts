@@ -175,7 +175,7 @@ export interface ImpactContact {
 export interface ImpactChange {
   /** How the report names it: its id, or a derived wall's room phrase. */
   name: string;
-  /** Its id, when an author can type it (absent on a derived wall or opening). */
+  /** Its id on the after side, or the before side for a removal. Absent on a derived wall or opening. */
   id?: string;
   kind: string;
   derived?: true;
@@ -713,6 +713,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   const A = readSide(before, beforeOpts);
   const B = readSide(after, opts);
   const ok = A.ok && B.ok;
+  const alignment = ok ? alignFurniture(A, B) : undefined;
   const report: ImpactReport = {
     ok,
     lets: [],
@@ -720,7 +721,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     held: [],
     ...(ok && A.contactsTruncated ? { contacts_truncated: true as const } : {}),
     // Both sides resolved: a broken keep is reported once, in `keeps`, never also here.
-    diagnostics: diagnosticDelta(A, B, ok),
+    diagnostics: diagnosticDelta(A, B, ok, alignment?.keys),
     // After `diagnostics`, before `summary`, as the JSON prints it; only when there is a keep.
     ...(ok && (A.keeps || B.keeps) ? { keeps: keepDelta(A, B) } : {}),
     summary: [],
@@ -741,7 +742,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       { world: opts.world, plugins: opts.plugins },
       areas,
     );
-    buildChanges(A, B, diff, report, areas);
+    buildChanges(A, B, diff, report, areas, alignment?.removed);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
@@ -806,9 +807,8 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
  * a private key in case that spelling was reused, and prints its original id. Neither
  * the IR nor the lock tables receive comparison keys.
  */
-function alignFurniture(A: Side, B: Side): Map<string, string> {
-  // Two sides of at most MAX_ELEMENTS each. Pay for all passes, the row sort
-  // (at most 13 levels for 5,000 pieces) and the index copies up front.
+function alignFurniture(A: Side, B: Side) {
+  // Pay for the grouping, statement and geometry passes and index copies up front.
   const result = withStepMeter(0, () => {
     chargeSteps(96 * (A.bodies.size + B.bodies.size));
     const groups = new Map<string, [RFurniture[], RFurniture[]]>();
@@ -818,6 +818,17 @@ function alignFurniture(A: Side, B: Side): Map<string, string> {
     ] as const) {
       for (const f of side.bodies.values()) {
         if (f.kind !== "furniture" || f._idAuthored) continue;
+        // Writing a piece's current id changes no geometry. Keep ordinary id
+        // comparison for that exact transition in either direction.
+        const other = side === A ? B : A;
+        const peer = other.bodies.get(f.id);
+        if (
+          peer?.kind === "furniture" &&
+          peer._idAuthored &&
+          peer._mirror === f._mirror &&
+          side.fp.get(f.id) === other.fp.get(f.id)
+        )
+          continue;
         // Drop the positional id from the usual semantic fingerprint, keeping handedness.
         side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
         const key = JSON.stringify([f._instance, f.category]);
@@ -837,16 +848,43 @@ function alignFurniture(A: Side, B: Side): Map<string, string> {
         keys.set(a.id, b.id);
         used.add(b.id);
       };
+      // An unchanged statement with the same number of occurrences identifies
+      // each one in expansion order. Match it before geometry: a whole row may
+      // move by its pitch. Never zip distinct statements that just look alike.
+      function byStatement(side: Side, pieces: RFurniture[]) {
+        const groups = new Map<string, RFurniture[]>();
+        for (const f of pieces) {
+          const text = side.stmt.get(f.id);
+          if (!text) continue;
+          const key = JSON.stringify([f._file, text]);
+          const group = groups.get(key) ?? [];
+          group.push(f);
+          groups.set(key, group);
+        }
+        return groups;
+      }
+      const after = byStatement(B, right);
+      const oneSite = (pieces: RFurniture[]) =>
+        pieces.length === 1 || pieces.every((f) => f.span && f.span.start === pieces[0]!.span?.start);
+      for (const [stmt, a] of byStatement(A, left)) {
+        const b = after.get(stmt);
+        if (b && a.length === b.length && oneSite(a) && oneSite(b)) {
+          for (const [i, piece] of a.entries()) pair(piece, b[i]!);
+        }
+      }
+
       // Equal copies cancel as a multiset. Never use the sequence numbers to
       // choose between different destinations for the remaining pieces.
       const exact = new Map<string, RFurniture[]>();
       for (const b of right) {
+        if (used.has(b.id)) continue;
         const fp = B.fp.get(b.id)!;
         const bucket = exact.get(fp) ?? [];
         bucket.push(b);
         exact.set(fp, bucket);
       }
       for (const a of left) {
+        if (keys.has(a.id)) continue;
         const b = exact.get(A.fp.get(a.id)!)?.pop();
         if (b) pair(a, b);
       }
@@ -860,39 +898,18 @@ function alignFurniture(A: Side, B: Side): Map<string, string> {
           return by;
         };
         const before = index(left.filter((f) => !keys.has(f.id)));
-        const after = index(right.filter((f) => !used.has(f.id)));
+        const remaining = index(right.filter((f) => !used.has(f.id)));
         for (const [k, a] of before) {
-          const b = after.get(k);
+          const b = remaining.get(k);
           if (a && b) pair(a, b);
         }
       };
-      // Same position (a resize or turn), then same footprint, then the
-      // sole remaining piece of this category (possibly moved AND resized).
-      unique((f) => JSON.stringify(f.at));
-      unique((f) => JSON.stringify([f.size, f.rotate, f._mirror]));
+      // A distinctive footprint travels with the piece when two positions
+      // are exchanged. An unchanged position alone can explain a resize.
+      unique((f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
+      unique((f) => JSON.stringify([f.at, f.label]));
       unique((f) => f.category);
 
-      // One unchanged expression can generate a whole row (parametric.arch).
-      // Only accept a move when the old and new positions lie in one another's
-      // disjoint neighbourhoods on that row, independently of their ids.
-      const a = left.filter((f) => !keys.has(f.id));
-      const b = right.filter((f) => !used.has(f.id));
-      if (a.length > 1 && a.length === b.length) {
-        const stmt = A.stmt.get(a[0]!.id);
-        const row = (side: Side, pieces: RFurniture[]) =>
-          pieces.every(
-            (f) => f.at.y === a[0]!.at.y && f.span?.start === pieces[0]!.span?.start && side.stmt.get(f.id) === stmt,
-          );
-        if (stmt && row(A, a) && row(B, b)) {
-          const order = (p: RFurniture, q: RFurniture) => p.at.x - q.at.x;
-          a.sort(order);
-          b.sort(order);
-          const gap = (v: RFurniture[], i: number) =>
-            Math.min(v[i]!.at.x - (v[i - 1]?.at.x ?? -Infinity), (v[i + 1]?.at.x ?? Infinity) - v[i]!.at.x);
-          for (const [i, f] of a.entries())
-            if (2 * Math.abs(f.at.x - b[i]!.at.x) < Math.min(gap(a, i), gap(b, i))) pair(f, b[i]!);
-        }
-      }
       for (const f of left) {
         if (keys.has(f.id)) continue;
         const key = `removed\u0000${f.id}`;
@@ -926,12 +943,19 @@ function alignFurniture(A: Side, B: Side): Map<string, string> {
     rekey(A.instance);
     rekey(A.at);
     rekey(A.size);
-    return removed;
+    return { keys, removed };
   });
-  return "value" in result ? result.value : new Map();
+  return "value" in result ? result.value : undefined;
 }
 
-function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, areas: DiffAreas): void {
+function buildChanges(
+  A: Side,
+  B: Side,
+  diff: PlanDiff,
+  report: ImpactReport,
+  areas: DiffAreas,
+  removals?: ReadonlyMap<string, string>,
+): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
   // one in the compiled source.
@@ -957,7 +981,6 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
   report.lets = [...lets.values()].sort((x, y) => cmp(x.name, y.name));
 
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
-  const removals = alignFurniture(A, B);
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
@@ -1156,7 +1179,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id: removals.get(id) ?? id }),
+      ...(derived ? {} : { id: removals?.get(id) ?? id }),
       kind,
       ...(derived ? { derived: true as const } : {}),
       change: n.change,
@@ -1230,7 +1253,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
 
 /** The element whose statement contains `d`'s span (the narrowest; the first in element
  *  order on a tie, e.g. the instances of one loop body). */
-function elementOf(side: Side, d: Diagnostic): string | undefined {
+function elementOf(side: Side, d: Diagnostic): ResolvedElement | undefined {
   const s = d.span;
   if (!s || d.file !== undefined) return undefined;
   let best: ResolvedElement | undefined;
@@ -1239,19 +1262,28 @@ function elementOf(side: Side, d: Diagnostic): string | undefined {
     if (!es || e._file !== undefined || es.start > s.start || es.end < s.end) continue;
     if (!best || es.end - es.start < best.span!.end - best.span!.start) best = e;
   }
-  if (!best) return undefined;
-  return nameOf(best).name;
+  return best;
 }
 
 /** A broken hard keep's compile code, which `keeps` reports instead. */
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
-function diagnosticDelta(A: Side, B: Side, dropKeeps: boolean): ImpactReport["diagnostics"] {
+function diagnosticDelta(
+  A: Side,
+  B: Side,
+  dropKeeps: boolean,
+  keys?: ReadonlyMap<string, string>,
+): ImpactReport["diagnostics"] {
   const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> =>
     side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const element = elementOf(side, d);
+        const body = elementOf(side, d);
+        const element = body && nameOf(body).name;
+        // Compare by the confirmed pair, but print the id from the source
+        // that raised the diagnostic. A higher storey can reuse a lower id.
+        const paired = side === A && body?.kind === "furniture" ? keys?.get(body.id) : undefined;
+        const identity = paired && A.bodies.get(paired) === body ? paired : element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
@@ -1260,7 +1292,7 @@ function diagnosticDelta(A: Side, B: Side, dropKeeps: boolean): ImpactReport["di
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        return { key: `${channel}\u0000${out.code}\u0000${element ?? ""}\u0000${d.level ?? ""}`, out };
+        return { key: `${channel}\u0000${out.code}\u0000${identity ?? ""}\u0000${d.level ?? ""}`, out };
       });
   const a = project(A);
   const b = project(B);

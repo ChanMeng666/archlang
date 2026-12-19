@@ -963,3 +963,60 @@ it("never infers moves from the numbers of indistinguishable chairs", () => {
       .sort(),
   ).toEqual(["added", "added", "removed", "removed"]);
 });
+
+suite("anonymous furniture follows the authored statement before positional coincidences", () => {
+  it("a whole pitch moves every occurrence of the loop, with the correct id and why", () => {
+    const source = plan(`let X = 0
+    for i in 0..5 { furniture chair at (X + i*1000, 0) size 500x500 }`);
+    const report = setImpact(source, "X", "1000");
+    expect(report.ok).toBe(true);
+    expect(report.held).toEqual([]);
+    expect(report.changed.map((c) => c.id)).toEqual(["chair_1", "chair_2", "chair_3", "chair_4", "chair_5"]);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.detail).toBe("moved 1000 mm right");
+      expect(change.root).toBe("let");
+      expect(change.why.map((w) => w.name)).toEqual(["X"]);
+    }
+  });
+
+  it("preserves multiple statements, vertical rows and grids when a parameter changes", () => {
+    for (const [body, count] of [
+      ["furniture chair at (0,Y) size 500x500\n furniture chair at (1000,Y) size 500x500", 2],
+      ["for i in 0..3 { furniture chair at (0,Y+i*1000) size 500x500 }", 3],
+      ["for j in 0..2 { for i in 0..2 { furniture chair at (j*1000,Y+i*1000) size 500x500 } }", 4],
+    ] as const) {
+      const report = setImpact(plan(`let Y = 0\n${body}`), "Y", "100");
+      expect(report.changed.map((c) => c.change)).toEqual(Array(count).fill("moved"));
+      expect(report.held).toEqual([]);
+    }
+  });
+
+  it("distinguishes swapped tables by their footprint or label", () => {
+    for (const second of ["size 1400x800", 'size 800x800 label "Work"']) {
+      const tables = (x: number, y: number) =>
+        plan(`furniture table at (${x},0) size 800x800\n furniture table at (${y},0) ${second}`);
+      const report = impact(tables(0, 2000), tables(2000, 0));
+      expect(report.changed.map((c) => c.change)).toEqual(["moved", "moved"]);
+    }
+  });
+
+  it("matches the same overlap after a deletion, retaining the real id on each side", () => {
+    const first = "furniture bed at (5000,0) size 1800x2000\n";
+    const rest = "furniture chair at (0,0) size 500x500\nfurniture table at (100,100) size 800x800";
+    const old = plan(first + rest);
+    const next = plan(rest);
+    const healed = plan(rest.replace("(100,100)", "(1200,100)"));
+    expect(impact(old, next).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    expect(impact(old, healed).diagnostics.healed[0]?.element).toBe("table_3");
+    expect(impact(healed, next).diagnostics.broke[0]?.element).toBe("table_2");
+    expect(impact(old, next).changed.map((c) => c.id)).toEqual(["bed_1"]);
+  });
+
+  it("writing an existing automatic id leaves its piece unchanged", () => {
+    const literal = plan("furniture bed at (0,0) size 1800x2000");
+    const named = literal.replace("furniture bed", "furniture id=bed_1 bed");
+    expect(impact(literal, named).changed).toEqual([]);
+    expect(impact(named, literal).changed).toEqual([]);
+  });
+});
