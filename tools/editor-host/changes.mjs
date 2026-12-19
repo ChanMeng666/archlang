@@ -70,7 +70,7 @@ export const NOTES = Object.freeze({
   "coverage-changed":
     "the two drafts' checks skipped different things, so a finding that came or went may be a rule that stopped or started judging, not the edit; no difference is shown as new or fixed",
   "finding-changed":
-    "both drafts hold this finding, and its text is not the same in both, so it may be worse (a door that now swings further into a chair, or into a second one); it is not shown as unchanged, and no difference is shown as new or fixed",
+    "both drafts hold this finding, and its text is not the same in both, so it may be worse (a door that now swings further into a chair); it is not shown as unchanged, and no difference is shown as new or fixed",
   "fixed-or-skipped":
     "a finding is gone, but the candidate's check skipped rooms, and what it skips in a room is listed once however many objects stand there, so the object may have moved where nobody judges it; no difference is shown as new or fixed",
 });
@@ -316,27 +316,36 @@ export const LIMIT_CODES = Object.freeze([
 ]);
 
 /**
- * A `finding-changed` note for every code whose findings `impact()` calls unchanged though their text
- * differs between the drafts: it pairs by code and object, so a shortfall that grew, or a second piece
- * hit by a door that already hit one, reads as the same finding. What it lists as new or fixed is taken
- * out first. A text that differs only because the edited number stands in it is refused too: whether it
- * is worse is the author's to judge. A hard keep's `W_KEEP_VIOLATED` is left to `keepsOf()` when the
- * edit changes which keeps hold.
+ * A `finding-changed` note for every object whose findings under one code `impact()` calls unchanged
+ * though their text differs between the drafts: it pairs by code and object, so a shortfall that grew
+ * reads as the same finding. What it lists as new or fixed is taken out first. The object is the
+ * innermost statement's id, so two rooms that trade the same two texts are two changes, not none. A
+ * text that differs only because the edited number stands in it is refused too: whether it is worse is
+ * the author's to judge. A hard keep's `W_KEEP_VIOLATED` is left to `keepsOf()` when the edit changes
+ * which keeps hold.
  */
-function changedFindings(report, raw) {
+function changedFindings(report, raw, statements) {
   const { broke, healed, added, removed } = report.keeps ?? {};
   const keepsMoved = [broke, healed, added, removed].some((k) => k?.length > 0);
+  const objectOf = (draft, d) => {
+    if (!d.span || d.file !== undefined) return null;
+    const rows = statements[draft].filter(([a, b]) => a <= d.span.start && b >= d.span.end);
+    if (rows.length === 0) return null;
+    return rows.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x))[2];
+  };
   const texts = (draft, gone) => {
+    const rows = [...raw[draft].compile, ...raw[draft].check.diagnostics]
+      .filter((d) => !(keepsMoved && d.code === "W_KEEP_VIOLATED"))
+      .map((d) => ({ d, object: objectOf(draft, d) }));
+    for (const g of gone) {
+      const same = ({ d }) => d.code === g.code && d.message === g.message && (d.level ?? null) === (g.level ?? null);
+      const named = rows.findIndex((r) => same(r) && r.object === g.element);
+      const at = named >= 0 ? named : rows.findIndex(same);
+      if (at >= 0) rows.splice(at, 1);
+    }
     const out = new Map();
-    const left = gone.map((d) => JSON.stringify([d.code, d.level ?? null, d.message]));
-    for (const d of [...raw[draft].compile, ...raw[draft].check.diagnostics]) {
-      if (keepsMoved && d.code === "W_KEEP_VIOLATED") continue;
-      const at = left.indexOf(JSON.stringify([d.code, d.level ?? null, d.message]));
-      if (at >= 0) {
-        left.splice(at, 1);
-        continue;
-      }
-      const key = JSON.stringify([d.code ?? null, d.level ?? null]);
+    for (const { d, object } of rows) {
+      const key = JSON.stringify([d.code ?? null, object, d.level ?? null]);
       out.set(key, [...(out.get(key) ?? []), String(d.message)].sort());
     }
     return out;
@@ -347,8 +356,8 @@ function changedFindings(report, raw) {
     .filter((k) => JSON.stringify(before.get(k)) !== JSON.stringify(after.get(k)))
     .sort()
     .map((k) => {
-      const [code, level] = JSON.parse(k);
-      return { kind: "finding-changed", draft: null, code, level };
+      const [code, object, level] = JSON.parse(k);
+      return { kind: "finding-changed", draft: null, code, ...(object === null ? {} : { ids: [object] }), level };
     });
 }
 
@@ -357,19 +366,21 @@ function changedFindings(report, raw) {
  * check finding is gone. The coverage names a room once however many pieces or doors the rule passed
  * over in it, so a piece moved into a room already skipped leaves both drafts' coverage the same, and
  * its finding goes because nothing judged it. The package does not export which family a code belongs
- * to, so any family's skip counts.
+ * to, so any family's skip counts. An edit that only changes door widths carries nothing into another
+ * room, so what it cures is listed as fixed.
  */
 function fixedOrSkipped(report, unchecked) {
   if (!report.diagnostics.healed.some((d) => d.channel === "lint")) return [];
+  if (report.changed.every((c) => c.kind === "door" && c.change === "resized")) return [];
   return unchecked.candidate.families.flatMap((f) =>
     f.skipped
-      .filter((s) => s.rooms?.length > 0 || s.reason === "arc-window-unattributed")
+      .filter((s) => s.rooms?.length > 0)
       .map((s) => ({
         kind: "fixed-or-skipped",
         draft: "candidate",
         cause: s.reason,
         family: f.family,
-        ids: [...(s.rooms ?? [])],
+        ids: [...s.rooms],
         level: s.level ?? null,
       })),
   );
@@ -402,7 +413,8 @@ function itemOf(draft, d) {
  * `compared` is false when either draft does not resolve, either check did not run, stopped part
  * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
  * labels differ, the two drafts' coverage differs, a finding in both drafts reads differently in each
- * (`finding-changed`), a finding is gone while the candidate's check skipped rooms
+ * (`finding-changed`), a finding is gone while the candidate's check skipped rooms and more than door
+ * widths changed
  * (`fixed-or-skipped`), or a diagnostic cannot be tied to one copy (the same diagnostic twice at one span, a statement that
  * makes several elements, such as a `for` loop's body or `walls from rooms`, or an id that names a
  * different statement in each draft); `new`, `fixed`
@@ -469,7 +481,7 @@ export function diagnosticList(original, candidate, opts = {}) {
   ]);
   let compared = notes.every((n) => !blocking.has(n.kind) && !(n.kind === "unpairable" && n.cause !== "no-element"));
   if (compared) {
-    const doubts = [...changedFindings(report, raw), ...fixedOrSkipped(report, unchecked)];
+    const doubts = [...changedFindings(report, raw, statements), ...fixedOrSkipped(report, unchecked)];
     notes.push(...doubts);
     compared = doubts.length === 0;
   }

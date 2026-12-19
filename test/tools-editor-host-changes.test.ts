@@ -361,12 +361,47 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(p.diagnostics!.unchanged).toBeNull();
     // The way out past the chair quotes the width of the door, so its text differs as well.
     expect(p.diagnostics!.notes).toEqual([
-      { kind: "finding-changed", draft: null, code: "W_EXIT_APPROACH_BLOCKED", level: null },
-      { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", level: null },
+      { kind: "finding-changed", draft: null, code: "W_EXIT_APPROACH_BLOCKED", ids: ["d_front"], level: null },
+      { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", ids: ["d_front"], level: null },
     ]);
     expect(p.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["finding-changed"] }]);
     expect(editor.confirm()).toMatchObject({ ok: false, written: false });
     expect(store.writes).toBe(0);
+  }, 60_000);
+
+  it("two rooms that trade the same two texts: one got worse, so they are not unchanged", () => {
+    const pair = (mid: number): string => `plan "Swap" {
+  units mm
+  let mid = ${mid}
+  room id=hall at (0,2000) size 3400x3000 label "Hall" uses hall
+  room id=a at (0,0) size (mid) x 2000 label "Room" uses office
+  room id=b at (mid,0) size (3400 - mid) x 2000 label "Room" uses office
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900
+  door between hall and a at center width 700
+  door between hall and b at center width 700
+}
+`;
+    const small = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    const texts = (s: string) => small(s).map((d) => d.message);
+    expect(texts(pair(1500))).toHaveLength(2);
+    expect(texts(pair(1900))).toEqual(texts(pair(1500)).reverse());
+    expect(impact(pair(1500), pair(1900)).diagnostics).toMatchObject({ broke: [], healed: [] });
+    const l: List = diagnosticList(pair(1500), pair(1900));
+    expect(l.compared).toBe(false);
+    const changed = l.notes.filter((n) => n.kind === "finding-changed" && n.code === "W_ROOM_TOO_SMALL");
+    expect(changed.map((n) => n.ids)).toEqual([["a"], ["b"]]);
+  }, 60_000);
+
+  it("a door widened until its findings go is listed as fixed, though a room has no use", () => {
+    const narrow = set(independent, "front_w", "650");
+    const codes = ["W_DOOR_CLEARANCE", "W_PATH_TOO_NARROW"];
+    expect(lint(narrow).map((d) => d.code)).toEqual(codes);
+    const p: Preview = previewEdit(narrow, { ...DOOR, value: "900" });
+    expect(p.diagnostics!.fixed!.map((i) => i.code)).toEqual(codes);
+    expect(p.diagnostics!.notes).toEqual([]);
+    expect(p.blocked).toEqual([]);
+    expect(p.confirmable).toBe(true);
   }, 60_000);
 
   it("a WC moved into a room the rule skips: the finding it leaves is not listed as fixed", () => {
