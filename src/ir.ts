@@ -237,7 +237,10 @@ const RESOLVE_CACHE_MAX = 32;
 /**
  * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
  * one is marked in place; a frozen or sealed one is listed beside the IR instead
- * (`frozenPluginElements`), never written to or copied.
+ * (`frozenPluginElements`) and never copied. Only this mark spares it: the fields the core stamps
+ * on every element (`_zone`, `_file`, `_placement`, `_idAuthored`) are still written, so a frozen
+ * plugin element in a `zone`, an imported module or under a placement word throws as on `main`
+ * (a residue on card RM9.287).
  */
 function markedPlugin<T extends ResolvedElement>(el: T): T {
   if (Object.isExtensible(el)) el._plugin = true;
@@ -1544,8 +1547,10 @@ function resolveBody(
         if (pluginDefOf(registry, def.kind) !== undefined) {
           // A plugin result that names a built-in kind must carry the fields the core reads for
           // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
-          // is left out of the plan, as a `place` leaves out what it cannot carry. Nothing reads
-          // it: it joins no wall or room list, and `ctx.group()` never sees it.
+          // is left out of the plan, as a `place` leaves out what it cannot carry. It joins no
+          // wall or room list and `ctx.group()` never sees it. A refused wall is recorded as a
+          // refused wall (below); a statement naming a refused ROOM (`right-of`, `in`, `between`,
+          // a datum) still reports it as unknown: a residue on card RM9.287.
           const gaps = pluginShapeGaps(r, def.kind, chargeSteps);
           if (gaps !== null) {
             const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;

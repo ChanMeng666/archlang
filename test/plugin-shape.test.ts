@@ -171,8 +171,10 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
     }, 60_000);
   }
 
-  it("a refused wall or room is the only report: what stood on it follows silently", () => {
-    // `examples/one-room.arch`: a door and a window on the shell wall, furniture in the room.
+  it("on one-room.arch a refused wall or room is the only report: what stands on the wall follows it", () => {
+    // `examples/one-room.arch`: a door and a window on the shell wall, furniture at fixed points.
+    // Nothing there names the room. A statement that does (`right-of`, `in`, `between`, a datum)
+    // still reports it as unknown: a residue on card RM9.287, not pinned here.
     const src = read("examples/one-room.arch");
     for (const [kind, head] of [
       ["wall", "wall id=shell"],

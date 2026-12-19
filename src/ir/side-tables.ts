@@ -18,7 +18,8 @@ import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, RWal
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
- * core never writes to the plugin's object, nor copies it (a plugin may key its own tables by it).
+ * mark is listed here instead of written, and the object is never copied (a plugin may key its
+ * own tables by it).
  * Read through {@link isPluginElement}.
  */
 export const frozenPluginElements = new WeakSet<ResolvedElement>();
