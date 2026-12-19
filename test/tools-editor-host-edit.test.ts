@@ -274,6 +274,39 @@ suite("what the host will not write", () => {
     ]);
   }, 60_000);
 
+  it("a keep broken before and after, which one more door misses after (RM9.283)", () => {
+    const back = "  door id=d_back on main.right at center width 1400 swing into main";
+    const residuals = [
+      { target: "d_front", residual_mm: 0 },
+      { target: "d_back", residual_mm: 500 },
+    ];
+    for (const grade of ["soft", "advisory", "hard"]) {
+      const src = withLines(`${back}\n  keep equal width d_inner d_front d_back ${grade}`);
+      const p = refused(src);
+      // impact() keys a broken keep by its largest residual, 500 mm at d_back in both drafts, so it
+      // counts the keep unchanged though d_front now misses it by 100 mm too.
+      expect(p.impact!.keeps).toMatchObject({ broke: [], held: [], healed: [], unchanged_count: 1 });
+      expect(p.blocked).toContainEqual({
+        reason: "keep-still-broken",
+        keeps: [
+          {
+            keep: "equal width d_inner d_front d_back",
+            grade,
+            level: null,
+            occurrence: 1,
+            before: residuals,
+            after: [{ target: "d_front", residual_mm: 100 }, residuals[1]],
+          },
+        ],
+      });
+    }
+    // A keep broken in both drafts that the edit does not move is no reason to refuse.
+    const still = withLines(`${back}\n  keep equal width d_inner d_back soft`);
+    const p: Preview = openEditor(storeOf(still)).preview(ASK);
+    expect(p.blocked).toEqual([]);
+    expect(p.confirmable).toBe(true);
+  }, 60_000);
+
   it("an element that reads the parameter but holds still", () => {
     const src = withLines("  window id=w1 on main.top at center width max(front_w, 1200)");
     const p = refused(src);
