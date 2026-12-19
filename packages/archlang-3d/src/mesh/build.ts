@@ -141,7 +141,7 @@ import {
   roofField,
   roofParts,
 } from "./roof.js";
-import { type LeftOut, type Solid, SolidSink } from "./solids.js";
+import { type LeftOut, type RoofStop, type Solid, SolidSink } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
@@ -712,9 +712,10 @@ function levelNodes(
   // The storey's declared roof planes (card RM9.77): what stands under them ends at their underside.
   // Absent on a storey that declares none, where every top below is as it always was.
   const field = roofField(lv.roofs);
-  /** A solid built under the planes, told to the sink as the prism up to its lowest top. */
-  const underRoof = (poly: Polygon, bottom: number, built: FollowedSolid): FollowedSolid => {
-    sink?.follows(built.shells, poly, e + bottom, e + built.low, e + built.high);
+  /** A solid built under the planes, told to the sink with its lowest and highest top, and its top past the roof's edge. */
+  const underRoof = (poly: Polygon, bottom: number, built: FollowedSolid, outside?: number): FollowedSolid => {
+    const tops = { low: e + built.low, high: e + built.high };
+    sink?.follows(built.shells, poly, e + bottom, tops, outside === undefined ? undefined : e + outside);
     return built;
   };
   const overhead = field && above ? slabRegion(above.footprint, above.floors, []) : [];
@@ -1102,7 +1103,9 @@ function levelNodes(
       : splits;
     if (field && to) {
       const follow = (x: Piece): Follow => (x.stop ? underSlab : to);
-      const built = bodyOf(w).map((x) => underRoof(x.poly, 0, field.solid(x.poly, 0, e, follow(x), splitsHere)));
+      const built = bodyOf(w).map((x) =>
+        underRoof(x.poly, 0, field.solid(x.poly, 0, e, follow(x), splitsHere), follow(x).outside),
+      );
       const shells = built.flatMap((b) => b.shells);
       holesLeftOut += bodyOf(w).reduce((s, x) => s + degenerateHoles(x.poly), 0);
       for (const id of w.cuts) {
@@ -1112,7 +1115,8 @@ function levelNodes(
         for (const x of cutOf(o)) {
           if (Math.min(o.sill, low) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, low)));
           const from = Math.min(o.head, low);
-          const lintel = underRoof(x.poly, from, field.solid(x.poly, from, e, follow(x), split && splitsHere));
+          const solid = field.solid(x.poly, from, e, follow(x), split && splitsHere);
+          const lintel = underRoof(x.poly, from, solid, follow(x).outside);
           shells.push(...lintel.shells);
           built.push(lintel);
         }
@@ -1940,12 +1944,14 @@ export interface CollectedMesh {
   mesh: Mesh3D;
   solids: Solid[];
   leftOut: LeftOut[];
+  /** One entry a sloped roof with something under it. */
+  roofStops: RoofStop[];
 }
 /** `buildMesh`, keeping every vertical prism as it is extruded (`solids.ts`): what a section reads. */
 export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMesh {
   const sink = new SolidSink();
   const mesh = build(scene, opts, sink);
-  return { mesh, solids: sink.solids, leftOut: sink.leftOut };
+  return { mesh, solids: sink.solids, leftOut: sink.leftOut, roofStops: sink.roofStops };
 }
 
 function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
@@ -2052,9 +2058,22 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   // on this storey or one above must stand clear of (card RM9.134).
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
-  const nodes = scene.levels.flatMap((lv, i) =>
-    levelNodes(lv, ledger, defaulted, i === top, doors, scene.levels[i - 1], scene.levels[i + 1], guards, sink),
-  );
+  const nodes = scene.levels.flatMap((lv, i) => {
+    sink?.storey(lv);
+    const made = levelNodes(
+      lv,
+      ledger,
+      defaulted,
+      i === top,
+      doors,
+      scene.levels[i - 1],
+      scene.levels[i + 1],
+      guards,
+      sink,
+    );
+    sink?.endStorey(lv);
+    return made;
+  });
   nodes.sort(
     (a, b) => a.level - b.level || byText(a.kind, b.kind) || byText(a.id, b.id) || byText(a.part ?? "", b.part ?? ""),
   );

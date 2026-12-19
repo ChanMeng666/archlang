@@ -30,7 +30,7 @@ const ON_LINE_UM = 2;
 /** Two heights this near (µm) are one: a vertex snapped to a line is at most this far off either side's plane. */
 const SAME_Z_UM = 10;
 /** More than this much plan overlap (µm², 1 cm²) counts as lying under a roof. */
-const OVERLAP_MIN_UM2 = 1e8;
+export const OVERLAP_MIN_UM2 = 1e8;
 
 const cross = (a: Pt, b: Pt, p: Pt): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 

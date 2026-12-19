@@ -5,12 +5,18 @@
  * row of the mesh reads it back, so a build with a sink and one without are the same bytes.
  *
  * A shell the builder did not tell the sink about (a stair's, a piece of furniture, a sloped roof) is
- * counted in {@link LeftOut}, never dropped silently. So is the part of a wall or a post above its lowest
- * top, where it follows a sloped roof. A wall is several solids (its pieces, sills and lintels), and all of
- * them stop at the one height: a lintel kept to its own lowest top would stand up out of the wall.
+ * counted in {@link LeftOut}, never dropped silently.
+ *
+ * One height under one sloped roof. A wall or a post that follows a roof has a sloping top, which no
+ * prism has. Everything under one roof stops at the lowest its underside gets over the outer walls there
+ * ({@link RoofStop}): the gables, the inner walls, the posts, and the doors, windows and trim in them.
+ * An inner wall under the ridge kept to its own lowest top would stand up over the eaves with no roof
+ * drawn to hide it, and a window would hang over a wall that stops below it.
  */
-import type { Polygon, Pt, Um } from "../scene3d/types.js";
+import type { Level, Polygon, Pt, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
+import { areaUnder, OVERLAP_MIN_UM2, type RoofField, roofField } from "./roof.js";
+import { cutUnder, planArea } from "./slab.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
 
 /** One vertical prism: the region inside `rings` (even-odd) from `z0` to `z1`, whole micrometres. */
@@ -26,7 +32,7 @@ export interface Solid {
   z1: Um;
 }
 
-export type LeftOutWhy = "not-collected" | "above-lowest-top" | "demolished";
+export type LeftOutWhy = "not-collected" | "under-slope" | "demolished";
 
 /** What of one mesh node is in no {@link Solid}. */
 export interface LeftOut {
@@ -38,42 +44,188 @@ export interface LeftOut {
   why: LeftOutWhy;
   /** How many of the node's shells it is about. */
   shells: number;
-  /** `above-lowest-top` only: the lowest height left out, and the highest (µm). */
+  /** `under-slope` only: the lowest height left out, and the highest (µm). */
   from?: Um;
   to?: Um;
+}
+
+/** Where what stands under one sloped roof stops. */
+export interface RoofStop {
+  level: number;
+  /** The roof's id. */
+  roof: string;
+  /** The one height (µm, on the scene's z). */
+  at: Um;
+  /** Nothing that follows a roof on its storey is left: those walls and posts are inside it. A wall with its own height is not asked. */
+  inside: boolean;
 }
 
 interface Made {
   poly: Polygon;
   z0: Um;
   z1: Um;
-  /** The highest point of a solid that follows a roof, `z1` its lowest top; absent on a plain prism. */
-  top?: Um;
+  /** Present on a solid that follows a roof, `z1` its highest top: its lowest, and its top where no roof is over it. */
+  follows?: { low: Um; outside: Um | undefined };
 }
+
+/** A piece of a solid's plan and the roofs it stands under: one, none, or several where it could not be cut. */
+interface Piece {
+  poly: Polygon;
+  roofs: number[];
+}
+
+interface Cover {
+  id: string;
+  field: RoofField;
+  region: Polygon[];
+}
+
+const OPENINGS: ReadonlySet<NodeKind> = new Set<NodeKind>(["door", "window", "opening"]);
+/** The core's word for a wall on the building's outside. */
+const OUTER = "exterior";
+const least = (xs: readonly number[]): number => xs.reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+
+/** The lowest of the heights `at` gives for `roofs`; `undefined` under none. */
+const lowest = (at: readonly number[], roofs: readonly number[]): number | undefined =>
+  roofs.length > 0 ? least(roofs.map((r) => at[r] as number)) : undefined;
 
 /** Collects the prisms of one build. Looked up by shell, never iterated. */
 export class SolidSink {
   readonly solids: Solid[] = [];
   readonly leftOut: LeftOut[] = [];
+  readonly roofStops: RoofStop[] = [];
   private readonly made = new WeakMap<Shell, Made | "with-the-first">();
+  /** The nodes of a storey with a sloped roof, until it ends: its roofs' heights need every one of them. */
+  private held: MeshNode[] = [];
+  private sloped = false;
+
+  /** What follows is `lv`'s, up to {@link endStorey}. */
+  storey(lv: Level): void {
+    this.sloped = lv.roofs.some((r) => r.planes);
+  }
 
   /** `shell` is the prism over `poly` from `z0` to `z1`. */
   prism(shell: Shell, poly: Polygon, z0: Um, z1: Um): void {
     this.made.set(shell, { poly, z0, z1 });
   }
 
-  /** `shells` together are the solid over `poly` from `z0` to a top between `low` and `high`. */
-  follows(shells: ReadonlyArray<Shell | null>, poly: Polygon, z0: Um, low: Um, high: Um): void {
+  /**
+   * `shells` together are the solid over `poly` from `z0` up to a roof's underside, its tops from `low` to
+   * `high`, and to `outside` where no roof is over it (a post has no such part).
+   */
+  follows(
+    shells: ReadonlyArray<Shell | null>,
+    poly: Polygon,
+    z0: Um,
+    { low, high }: { low: Um; high: Um },
+    outside?: Um,
+  ): void {
     let first = true;
     for (const s of shells) {
       if (!s) continue;
-      this.made.set(s, first ? { poly, z0, z1: low, top: high } : "with-the-first");
+      this.made.set(s, first ? { poly, z0, z1: high, follows: { low, outside } } : "with-the-first");
       first = false;
     }
   }
 
   /** `n` is in the mesh: its prisms are kept, and what of it is none is counted. */
   node(n: MeshNode): void {
+    if (this.sloped) this.held.push(n);
+    else this.keep(n, () => []);
+  }
+
+  /** Every node of the storey is in: what its sloped roofs stop is stopped. */
+  endStorey(lv: Level): void {
+    const nodes = this.held;
+    this.held = [];
+    if (!this.sloped) return;
+    this.sloped = false;
+    const covers: Cover[] = lv.roofs.flatMap((r) => {
+      const field = roofField([r]);
+      return field ? [{ id: r.id, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
+    });
+    const regions = covers.map((c) => c.region);
+    const follower = (n: MeshNode): Made[] => this.known(n).filter((m) => m.follows);
+    const standing = nodes.filter((n) => n.extras.status !== "demolish" && follower(n).length > 0);
+    /** A post belongs whole to the roof its centre is under, as the mesh builds it; a wall is cut where roofs end. */
+    const piecesOf = (n: MeshNode, poly: Polygon): Piece[] => {
+      if (n.kind !== "column") return split(poly, regions);
+      const xs = poly.outer.map((p) => p[0]);
+      const ys = poly.outer.map((p) => p[1]);
+      const mid: Pt = [(least(xs) - least(xs.map((x) => -x))) / 2, (least(ys) - least(ys.map((y) => -y))) / 2];
+      const roof = covers.findIndex((c) => c.field.over(mid));
+      return [{ poly, roofs: roof < 0 ? [] : [roof] }];
+    };
+    /** Each follower's lowest top under each roof over it (µm on the scene's z, never below its floor). */
+    const lows = new Map<string, number[]>();
+    for (const n of standing) {
+      const at = covers.map(() => Number.POSITIVE_INFINITY);
+      for (const m of follower(n))
+        for (const { poly, roofs } of piecesOf(n, m.poly))
+          for (const roof of roofs) {
+            // A post's outer half may stand past the roof's edge, still in its plane: the mesh's own lowest top.
+            const under = n.kind === "column" ? undefined : covers[roof]?.field.underside([poly]);
+            const low = n.kind === "column" ? m.follows?.low : under && lv.elevation + Math.max(0, under.low);
+            if (low !== undefined) at[roof] = Math.min(at[roof] as number, low);
+          }
+      lows.set(n.key, at);
+    }
+    const stops = covers.map((_, k): number => {
+      const over = (of: (n: MeshNode) => boolean): number =>
+        least(standing.filter(of).map((n) => (lows.get(n.key) as number[])[k] as number));
+      for (const of of [
+        (n: MeshNode) => n.kind === "wall" && n.extras.category === OUTER,
+        (n: MeshNode) => n.kind === "wall",
+        () => true,
+      ]) {
+        const at = over(of);
+        if (at < Number.POSITIVE_INFINITY) return at;
+      }
+      return Number.POSITIVE_INFINITY;
+    });
+    /** The height `n` stops at under each roof: the roof's, or its own lowest top where that is lower. */
+    const limits = (n: MeshNode): number[] =>
+      (lows.get(n.key) as number[]).map((z, k) => Math.min(z, stops[k] as number));
+    const before = this.solids.length;
+    const byWall = new Map(standing.filter((n) => n.kind === "wall").map((n) => [n.id, limits(n)] as const));
+    const openings = new Map(lv.openings.map((o) => [o.id, o] as const));
+    for (const n of nodes) {
+      if (lows.has(n.key)) {
+        const at = limits(n);
+        this.keep(n, (m) => piecesOf(n, m.poly).map(({ poly, roofs }) => ({ poly, at: lowest(at, roofs) })));
+        continue;
+      }
+      const o = OPENINGS.has(n.kind) ? openings.get(n.id) : undefined;
+      const host = o && byWall.get(o.host);
+      if (!o || !host) {
+        this.keep(n, () => []);
+        continue;
+      }
+      // What fills an opening stops where the wall round it does, its casing past the cut too.
+      const over = split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
+      const at = lowest(host, over);
+      this.keep(n, (m) => [{ poly: m.poly, at }]);
+    }
+    const left = this.solids.slice(before).some((s) => lows.has(s.key));
+    covers.forEach((c, k) => {
+      const at = stops[k] as number;
+      if (at < Number.POSITIVE_INFINITY)
+        this.roofStops.push({ level: lv.level, roof: c.id, at, inside: !left && at === lv.elevation });
+    });
+  }
+
+  private known(n: MeshNode): Made[] {
+    return n.shells.flatMap((s) => {
+      const m = this.made.get(s);
+      return m === undefined || m === "with-the-first" ? [] : [m];
+    });
+  }
+
+  /**
+   * `n`'s prisms, each in the pieces `cut` gives (none: whole) and up to the piece's own height at the
+   * most (none: as high as it is); what they stop short of is counted.
+   */
+  private keep(n: MeshNode, cut: (m: Made) => Array<{ poly: Polygon; at: number | undefined }>): void {
     const left = (why: LeftOutWhy, shells: number, range?: { from: Um; to: Um }): void => {
       const { key, level, kind, id, part } = n;
       this.leftOut.push({ key, level, kind, id, ...(part ? { part } : {}), why, shells, ...range });
@@ -82,26 +234,59 @@ export class SolidSink {
       left("demolished", n.shells.length);
       return;
     }
-    const made = n.shells.map((s) => this.made.get(s));
-    const known = made.filter((m) => m !== undefined && m !== "with-the-first");
-    const followed = known.filter((m) => m.top !== undefined);
-    // Where every top is level there is nothing to leave out.
-    const ceiling = followed.some((m) => (m.top as Um) > m.z1)
-      ? followed.reduce((z, m) => Math.min(z, m.z1), Number.POSITIVE_INFINITY)
-      : Number.POSITIVE_INFINITY;
     let [above, from, to] = [0, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-    for (const m of known) {
-      const z1 = Math.min(m.z1, ceiling);
-      const rings = z1 > m.z0 ? tidyRings(m.poly) : null;
-      if (rings) this.solids.push({ key: n.key, level: n.level, kind: n.kind, id: n.id, rings, z0: m.z0, z1 });
-      const top = m.top ?? m.z1;
-      if (top <= z1) continue;
-      above++;
-      from = Math.min(from, Math.max(z1, m.z0));
-      to = Math.max(to, top);
+    for (const m of this.known(n)) {
+      const pieces = cut(m);
+      let short = false;
+      for (const { poly, at } of pieces.length > 0 ? pieces : [{ poly: m.poly, at: undefined }]) {
+        // Past the roof's edge a wall keeps its own level top; under it, the one height.
+        const top = at === undefined && m.follows?.outside !== undefined ? Math.min(m.z1, m.follows.outside) : m.z1;
+        const z1 = Math.min(top, at ?? top);
+        const rings = z1 > m.z0 ? tidyRings(poly) : null;
+        if (rings) this.solids.push({ key: n.key, level: n.level, kind: n.kind, id: n.id, rings, z0: m.z0, z1 });
+        if (top <= z1) continue;
+        short = true;
+        from = Math.min(from, Math.max(z1, m.z0));
+        to = Math.max(to, top);
+      }
+      if (short) above++;
     }
-    const unknown = made.length - made.filter((m) => m !== undefined).length;
+    const unknown = n.shells.filter((s) => !this.made.has(s)).length;
     if (unknown > 0) left("not-collected", unknown);
-    if (above > 0) left("above-lowest-top", above, { from, to });
+    if (above > 0) left("under-slope", above, { from, to });
   }
+}
+
+/**
+ * `poly` in the pieces that lie under each roof, the first of two that overlap taking what both cover, and
+ * what lies under none. A piece `cut` cannot cut stays whole under every roof over any of it, and so stops at
+ * the lowest of them: lower, never higher, than it is.
+ */
+export function split(poly: Polygon, regions: ReadonlyArray<readonly Polygon[]>, cut = cutUnder): Piece[] {
+  const out: Piece[] = [];
+  const touches = (p: Polygon, region: readonly Polygon[]): number =>
+    areaUnder(
+      p,
+      region.map((r) => r.outer),
+    );
+  let rest = [poly];
+  regions.forEach((region, roof) => {
+    rest = rest.flatMap((p) => {
+      const under = touches(p, region);
+      if (under <= OVERLAP_MIN_UM2) return [p];
+      if (planArea([p]) - under <= OVERLAP_MIN_UM2) {
+        out.push({ poly: p, roofs: [roof] });
+        return [];
+      }
+      const parts = cut(p, [...region]);
+      if (!parts) {
+        const over = regions.flatMap((r, k) => (k >= roof && touches(p, r) > OVERLAP_MIN_UM2 ? [k] : []));
+        out.push({ poly: p, roofs: over });
+        return [];
+      }
+      out.push(...parts.under.map((q) => ({ poly: q, roofs: [roof] })));
+      return parts.clear;
+    });
+  });
+  return [...out, ...rest.map((p) => ({ poly: p, roofs: [] }))];
 }

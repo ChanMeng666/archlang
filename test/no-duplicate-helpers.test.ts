@@ -53,6 +53,8 @@ const WORKSPACE = "a workspace package's tests cannot import the root test/ help
 
 /** file -> rule -> why this file may keep its own. */
 const ALLOW: Record<string, Partial<Record<Rule, string>>> = {
+  "packages/archlang-3d/test/cli.test.ts": { sha256: WORKSPACE },
+  "packages/archlang-3d/test/drawing.test.ts": { sha256: WORKSPACE },
   "packages/archlang-3d/test/glb.test.ts": { sha256: WORKSPACE, runner: HASHES_BYTES },
   "packages/archlang-3d/test/mesh.test.ts": { sha256: WORKSPACE },
   "packages/archlang-3d/test/replay.test.ts": { sha256: WORKSPACE, runner: HASHES_BYTES },
