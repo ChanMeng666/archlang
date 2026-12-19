@@ -15,6 +15,7 @@ import { checkGlb, checkShells, signedVolume, writeGlb } from "../src/node.js";
 import { roofOf } from "../src/scene3d/roof.js";
 import type { Assumption } from "../src/scene3d/types.js";
 import { REPO, WORLD } from "./corpus.js";
+import { inside, sharedVolumes } from "./probe.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
@@ -133,6 +134,7 @@ describe("glTF-Validator accepts every roof shape", () => {
     ["two roofs that meet", MEETING],
     ["an L-shaped house", ELL],
     ["a verge on from a wall", WALL_IN_THE_MIDDLE],
+    ["a roof over a storey with part of another above it", storeys("(0,0) (4000,0) (4000,6000) (0,6000)")],
     ["eaves that cut the wall's corners to slivers", SHARP],
     ...[23, 67, 90, 137, 211].flatMap((deg) =>
       [99.99, 99.998].map(
@@ -224,6 +226,23 @@ describe("where a roof and what stands under it disagree", () => {
       ["door", "front", 2050],
       ["window", "south", 2050],
     ]);
+  });
+
+  it("a window with no room between its sill and the roof is left out, and the wall is solid there", () => {
+    const mesh = meshOf(
+      house(`window id=high on shell at 25000 width 1200 sill 2500 head 2590
+  roof polygon (-500,-500) (8500,-500) (8500,6500) (-500,6500) rise right pitch 10 eaves 2600`),
+    );
+    expect(mesh.nodes.filter((n) => n.id === "high")).toEqual([]);
+    // In the west wall, its lowest top over the window at the outer face, x = -100.
+    const rows = mesh.assumptions.filter((a) => a.id === "high");
+    expect(rows).toMatchObject([{ field: "geometry(L1)", value: { sill_mm: 2500 }, rule: "opening-omitted-at-roof" }]);
+    const { top_mm } = (rows[0] as Assumption).value as { top_mm: number };
+    expect(Math.abs(top_mm - (2450 + 400 * tan(10)))).toBeLessThan(0.02);
+    const shell = nodeOf(mesh, "L1/wall:shell");
+    expect(shell.shells.some((s) => inside(s, [0, 2_450_000, 3_000_000]))).toBe(true);
+    expect(sharedVolumes(shell.shells)).toEqual([]);
+    expect(checkShells(mesh).failures).toEqual([]);
   });
 
   it("a wall that runs on past the roof's edge goes back to its own height there", () => {

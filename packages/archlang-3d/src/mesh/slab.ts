@@ -13,6 +13,7 @@
  */
 import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
+import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
 export type Rect = [number, number, number, number];
@@ -255,8 +256,13 @@ export function coveredBy(ring: readonly Pt[], region: readonly Polygon[]): bool
 
 /** Two points this near (µm) are one, and a point this near an edge lies on it: no cut leaves a sliver. */
 const SNAP_UM = 2;
-/** How far off an edge (µm) a side is looked at: past anything {@link SNAP_UM} can have moved. */
-const SIDE_UM = 5;
+/** How far off an edge (µm) a side is looked at: only its own points bound it there, so a hair will do. */
+const SIDE_UM = 0.01;
+/**
+ * A part clear of the slab no wider than this (µm) is the two storeys' chords of one curve: each is
+ * within the curve tolerance of it, so the lower wall shows past the slab by at most that much.
+ */
+const SLIVER_UM = DEFAULT_CURVE_TOL_MM * 1000;
 
 /** A plan region as the slab above divides it: the part under the slab and the part clear of it. */
 export interface SlabSplit {
@@ -277,11 +283,11 @@ function crossing(a: Pt, b: Pt, c: Pt, d: Pt): Pt | undefined {
   return t > 0 && t < 1 && u > 0 && u < 1 ? [Math.round(p[0] + dx * t), Math.round(p[1] + dy * t)] : undefined;
 }
 
-/** How far along `ab` (0…1) `p` lies, when it lies on it by {@link SNAP_UM} and is neither of its ends. */
-function onEdge(p: Pt, a: Pt, b: Pt): number | undefined {
+/** How far along `ab` (0…1) `p` lies, when it lies on it by `off` µm and is neither of its ends. */
+function onEdge(p: Pt, a: Pt, b: Pt, off: number = SNAP_UM): number | undefined {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const len = Math.hypot(dx, dy);
-  if (Math.abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) > SNAP_UM * len) return undefined;
+  if (Math.abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) > off * len) return undefined;
   const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (len * len);
   return t > 0 && t < 1 && (p[0] !== a[0] || p[1] !== a[1]) && (p[0] !== b[0] || p[1] !== b[1]) ? t : undefined;
 }
@@ -336,6 +342,12 @@ function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   return out;
 }
 
+/** Whether a piece is no wider than {@link SLIVER_UM}: a strip's area is half its outline times its width. */
+const isSliver = (p: Polygon): boolean =>
+  2 * planArea([p]) <=
+  SLIVER_UM *
+    [p.outer, ...(p.holes ?? [])].flatMap(edgesOf).reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
+
 /** The plan area (µm²) of `polys`, their holes left out. */
 export const planArea = (polys: readonly Polygon[]): number =>
   polys.reduce(
@@ -346,8 +358,13 @@ export const planArea = (polys: readonly Polygon[]): number =>
 /**
  * `poly` cut along the edges of `region` (the union of its polygons, each less its holes): the part
  * under it and the part clear of it, which share every point of the cut. The only points added are the
- * cut's own corners: where two polygons of the region meet, nothing is cut and no point is left. `null` when the pieces do not add up to `poly` (never a guess: the caller
- * keeps it whole and ledgers it).
+ * cut's own corners: a point either outline only passes through (where two polygons of the region
+ * meet, where an edge of the region ran along one of `poly`'s) is left out when it is within
+ * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
+ * Both outlines are first split at one set of points, and a side is read off the outlines so split,
+ * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
+ * with the part under the slab. `null` when the pieces do not add up to `poly` (never a guess: the
+ * caller keeps it whole and ledgers it).
  */
 export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit | null {
   const rings = tidyRings(poly);
@@ -361,7 +378,8 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
     Math.min(a[0], b[0]) <= box[2] + SNAP_UM &&
     Math.max(a[1], b[1]) >= box[1] - SNAP_UM &&
     Math.min(a[1], b[1]) <= box[3] + SNAP_UM;
-  const own = rings.flatMap(edgesOf);
+  const ownRings = rings.map(edgesOf);
+  const own = ownRings.flat();
   const points: Pt[] = own.map(([a]) => a);
   /** The point already there within {@link SNAP_UM} of `p`, else `p` itself. */
   const snap = (p: Pt): Pt => {
@@ -369,29 +387,45 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
     if (!there) points.push(p);
     return there ?? p;
   };
-  const theirs = region
-    .flatMap((s) => [s.outer, ...(s.holes ?? [])].flatMap(edgesOf))
-    .filter(near)
-    .map(([a, b]) => [snap(a), snap(b)] as const)
-    .filter(([a, b]) => a !== b);
+  // The region's rings with every point near `poly` snapped; only the edges near it are split or cut.
+  const slab = region.map((s) =>
+    [s.outer, ...(s.holes ?? [])].map((r) => {
+      const by = edgesOf(r).map(near);
+      const at = r.map((p, k) => (by[k] || by[(k + r.length - 1) % r.length] ? snap(p) : p));
+      return edgesOf(at).flatMap((e, k) => (e[0] === e[1] ? [] : [{ e, near: by[k] === true }]));
+    }),
+  );
+  const theirs = slab.flatMap((s) => s.flatMap((r) => r.flatMap((x) => (x.near ? [x.e] : []))));
   const all = [...own, ...theirs];
+  /** The points two edges cross at, for each: on both by that, however far snapping moved them. */
+  const crossed = new Map<readonly [Pt, Pt], Set<Pt>>(all.map((e) => [e, new Set()]));
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++) {
-      const p = crossing(...(all[i] as readonly [Pt, Pt]), ...(all[j] as readonly [Pt, Pt]));
-      if (p) snap(p);
+      const [d, e] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
+      const p = crossing(...d, ...e);
+      if (!p) continue;
+      const at = snap(p);
+      for (const x of [d, e]) crossed.get(x)?.add(at);
     }
   /** An edge in its stretches between the points that lie on it. */
-  const stretched = ([a, b]: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
+  const stretched = (e: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
+    const [a, b] = e;
     const on = points.flatMap((p) => {
-      const t = onEdge(p, a, b);
+      const t = onEdge(p, a, b, crossed.get(e)?.has(p) ? 2 * SNAP_UM : SNAP_UM);
       return t === undefined ? [] : [[t, p] as const];
     });
     const at = [a, ...on.sort((p, q) => p[0] - q[0]).map(([, p]) => p), b];
     return at.slice(1).map((p, k) => [at[k] as Pt, p] as const);
   };
+  const ownSplit = ownRings.map((r) => r.flatMap(stretched));
+  const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
+  const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
+  const slabRings = slabSplit.map((s) => s.map(ringOf));
   const inRegion = (p: Pt): boolean =>
-    region.some((s) => where(p, s.outer) !== false && !(s.holes ?? []).some((h) => where(p, h) === true));
-  const inPoly = (p: Pt): boolean => where(p, outer) === true && !rings.slice(1).some((h) => where(p, h) !== false);
+    slabRings.some(([o, ...holes]) => where(p, o as Pt[]) !== false && !holes.some((h) => where(p, h) === true));
+  const [ownOuter, ...ownHoles] = ownSplit.map(ringOf);
+  const inPoly = (p: Pt): boolean =>
+    where(p, ownOuter as Pt[]) === true && !ownHoles.some((h) => where(p, h) !== false);
   /** The point beside the middle of `ab`, on its left in plan numbers (`by` > 0) or its right. */
   const beside = ([a, b]: readonly [Pt, Pt], by: number): Pt => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -401,11 +435,11 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
   const clear: Array<readonly [Pt, Pt]> = [];
   const seen = new Set<string>();
   const name = ([a, b]: readonly [Pt, Pt]): string => [keyOf(a), keyOf(b)].sort().join(" ");
-  for (const e of own.flatMap(stretched)) {
+  for (const e of ownSplit.flat()) {
     seen.add(name(e));
     (inRegion(beside(e, SIDE_UM)) ? under : clear).push(e);
   }
-  for (const e of theirs.flatMap(stretched)) {
+  for (const e of slabSplit.flat(2)) {
     const [a, b] = e;
     if (seen.has(name(e)) || !inPoly(beside(e, 0))) continue;
     seen.add(name(e));
@@ -414,18 +448,34 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
     (left ? under : clear).push(e);
     (left ? clear : under).push([b, a]);
   }
-  const [ru, rc] = [chained(under), chained(clear)];
-  if (!ru || !rc) return null;
-  // A point the region left on a straight run of both parts (its polygons' own joints) is no corner.
+  const pieces = (edges: ReadonlyArray<readonly [Pt, Pt]>): Polygon[] | null => {
+    const rs = chained(edges);
+    return rs && polygonsOf(rs);
+  };
+  let [u, c] = [pieces(under), pieces(clear)];
+  if (!u || !c) return null;
+  const slivers = c.filter(isSliver);
+  if (u.length > 0 && slivers.length > 0) {
+    // Joined to the part under the slab: the edges the two share, written once each way, go.
+    const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));
+    const ways = new Set(edges.map(([a, b]) => `${keyOf(a)} ${keyOf(b)}`));
+    u = pieces(edges.filter(([a, b]) => !ways.has(`${keyOf(b)} ${keyOf(a)}`)));
+    c = c.filter((p) => !slivers.includes(p));
+    if (!u) return null;
+  }
   const corners = new Set(own.map(([a]) => keyOf(a)));
-  for (const r of [...ru, ...rc])
+  const ringsOf = (ps: readonly Polygon[]): Pt[][] => ps.flatMap((p) => [p.outer, ...(p.holes ?? [])]);
+  for (const r of ringsOf([...u, ...c]))
     r.forEach((p, k) => {
       const [a, b] = [r[(k + r.length - 1) % r.length] as Pt, r[(k + 1) % r.length] as Pt];
-      if ((p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0])) corners.add(keyOf(p));
+      if (onEdge(p, a, b) === undefined) corners.add(keyOf(p));
     });
-  const [u, c] = [ru, rc].map((rs) => polygonsOf(rs.map((r) => r.filter((p) => corners.has(keyOf(p))))));
-  if (!u || !c) return null;
+  const tidy = (ps: readonly Polygon[]): Polygon[] => {
+    const at = (r: readonly Pt[]): Pt[] => r.filter((p) => corners.has(keyOf(p)));
+    return ps.map((p) => ({ outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) }));
+  };
+  const split = { under: tidy(u), clear: tidy(c) };
   // Off by no more than its own edges can have moved to the points on them.
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
-  return Math.abs(planArea(u) + planArea(c) - planArea([poly])) <= round ? { under: u, clear: c } : null;
+  return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;
 }

@@ -15,6 +15,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell } from "../src/index.js";
+import { prism } from "../src/mesh/extrude.js";
 import { cutUnder, planArea } from "../src/mesh/slab.js";
 import { checkShells, signedVolume } from "../src/node.js";
 import { replayPayload } from "../src/replay/payload.js";
@@ -22,7 +23,7 @@ import { steppedTop, wallLines } from "../src/replay/wall-lines.js";
 import { overlapArea } from "../src/scene3d/overlap.js";
 import type { Polygon, Pt } from "../src/scene3d/types.js";
 import { EXAMPLE_FILES, EXAMPLES_LIST, WORLD } from "./corpus.js";
-import { inside } from "./probe.js";
+import { inside, sharedVolumes } from "./probe.js";
 
 const SLAB_UM = 200 * 1000;
 
@@ -457,6 +458,213 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     expect(mesh.assumptions.filter((a) => a.rule === PART).map((a) => a.id)).toEqual(["shell", "mid"]);
     expect(checkShells(mesh).failures).toEqual([]);
   });
+
+  const partsOf = (mesh: Mesh3D, id: string): MeshNode[] => mesh.nodes.filter((n) => n.level === 1 && n.id === id);
+  const wallSolids = (mesh: Mesh3D): MeshNode => {
+    const n = mesh.nodes.find((x) => x.key === "L1/wall:shell");
+    if (!n) throw new Error("no shell");
+    return n;
+  };
+  /** The wall solids' heights `[foot, top]`, mm, that stand over the plan point `x`, `y` (mm). */
+  const standing = (mesh: Mesh3D, x: number, y: number): number[][] =>
+    wallSolids(mesh)
+      .shells.filter((s) => {
+        const ys = s.positions.filter((_, k) => k % 3 === 1);
+        return inside(s, [x * 1000, (Math.min(...ys) + Math.max(...ys)) / 2, y * 1000]);
+      })
+      .map((s) => {
+        const ys = s.positions.filter((_, k) => k % 3 === 1);
+        return [Math.min(...ys) / 1000, Math.max(...ys) / 1000];
+      })
+      .sort((a, b) => (a[0] as number) - (b[0] as number));
+
+  it("no two solids of one wall share any volume, in any example", () => {
+    let walls = 0;
+    for (const { name, mesh } of corpus)
+      for (const n of mesh.nodes.filter((x) => x.kind === "wall")) {
+        walls++;
+        expect(sharedVolumes(n.shells), `${name} ${n.key}`).toEqual([]);
+      }
+    expect(walls).toBeGreaterThan(100);
+    // The check sees what it is for: a sill run 50 mm up into its lintel, each of them closed. 600 × 200 × 50 mm.
+    const plan: Polygon = {
+      outer: [
+        [0, 0],
+        [600_000, 0],
+        [600_000, 200_000],
+        [0, 200_000],
+      ],
+    };
+    const solids = [prism(plan, 0, 2_550_000), prism(plan, 2_500_000, 2_700_000)].filter((s) => s !== null);
+    expect(sharedVolumes(solids).map(Math.round)).toEqual([6000]);
+    expect(sharedVolumes([solids[0] as Shell, prism(plan, 2_550_000, 2_700_000) as Shell])).toEqual([]);
+  });
+
+  it("leaves out a window with no room between its sill and the underside, and the wall is solid there", () => {
+    const west = (upTo: number, sill: number): string =>
+      wing(`window id=clere on shell at 6100 width 1200 sill ${sill} head 2650`)
+        .replaceAll("6000,", `${upTo},`)
+        .replace("size 6000x6000", `size ${upTo}x6000`);
+    // Astride the slab's edge, x = 6100, and wholly under the slab: one rule.
+    for (const [upTo, east] of [
+      [6000, 2700],
+      [12000, 2500],
+    ] as const) {
+      const { mesh } = built(west(upTo, 2550));
+      expect(partsOf(mesh, "clere")).toEqual([]);
+      expect([standing(mesh, 6000, 0), standing(mesh, 6400, 0)], `${upTo}`).toEqual([[[0, 2500]], [[0, east]]]);
+      expect(mesh.assumptions.filter((a) => a.id === "clere")).toEqual([
+        {
+          kind: "window",
+          id: "clere",
+          field: "geometry(L1)",
+          value: { omitted: "no room over the sill", sill_mm: 2550, top_mm: 2500 },
+          provenance: "derived",
+          rule: "opening-omitted-at-slab-above",
+        },
+      ]);
+      expect(sharedVolumes(wallSolids(mesh).shells)).toEqual([]);
+      expect(checkShells(mesh).failures).toEqual([]);
+      // Nothing marks where it was: the outline is the one of the plan that has no such window.
+      const none = built(wing("").replaceAll("6000,", `${upTo},`).replace("size 6000x6000", `size ${upTo}x6000`));
+      expect(linesBelow(mesh, 2_499_000)).toEqual(linesBelow(none.mesh, 2_499_000));
+    }
+    // A frame has a 40 mm member at its sill and at its head: 80 mm is no window, 90 mm is one.
+    expect(partsOf(built(west(6000, 2420)).mesh, "clere")).toEqual([]);
+    const { mesh } = built(west(6000, 2410));
+    const frame = partsOf(mesh, "clere").find((n) => n.part === "frame");
+    expect(frame && topOf(frame)).toBe(2_500_000);
+    expect([standing(mesh, 6000, 0), standing(mesh, 6400, 0)]).toEqual([
+      [[0, 2410]],
+      [
+        [0, 2410],
+        [2500, 2700],
+      ],
+    ]);
+  });
+
+  it("trims a tall doorway by the slab only where its trim reaches it", () => {
+    // The slab's edge is x = 6100, its underside 2500; a 200 mm wall's casing is 70 mm wide, its lining 20.
+    const of = (at: number) => {
+      const { mesh } = built(wing(`door id=tall on shell at ${at} width 1000 head 2600`));
+      const parts = partsOf(mesh, "tall");
+      const row = (field: string) => mesh.assumptions.find((a) => a.id === "tall" && a.field === field)?.value;
+      const slab = mesh.nodes.find((n) => n.level === 2 && n.kind === "slab")?.shells ?? [];
+      expect(parts.flatMap((n) => n.shells.flatMap((s) => slab.flatMap((x) => sharedVolumes([s, x]))))).toEqual([]);
+      expect(sharedVolumes(wallSolids(mesh).shells)).toEqual([]);
+      expect(checkShells(mesh).failures).toEqual([]);
+      return {
+        tops: parts.map((n) => [n.part ?? "leaf", topOf(n) / 1000]),
+        lining: row("lining_mm"),
+        casing: row("casing_mm"),
+      };
+    };
+    const lining = (head: boolean) => ({ thickness: 20, slot: 40, head });
+    const casing = (head: boolean, legs?: number[]) => ({ width: 70, proud: 20, head, ...(legs ? { legs } : {}) });
+    // Its cut from 6200 and its casing from 6130: clear, all of it.
+    expect(of(6700)).toEqual({
+      tops: [
+        ["leaf", 2600],
+        ["casing", 2670],
+        ["lining", 2600],
+      ],
+      lining: lining(true),
+      casing: casing(true),
+    });
+    // Its cut from 6140, its casing from 6070: that leg stops, and no head piece runs over it.
+    expect(of(6640)).toEqual({
+      tops: [
+        ["leaf", 2600],
+        ["casing", 2600],
+        ["lining", 2600],
+      ],
+      lining: lining(true),
+      casing: casing(false, [2500, 2600]),
+    });
+    // Its cut from 5600: the whole doorway is 2500 high.
+    expect(of(6100)).toEqual({
+      tops: [
+        ["leaf", 2500],
+        ["casing", 2500],
+        ["lining", 2500],
+      ],
+      lining: lining(false),
+      casing: casing(false),
+    });
+  });
+
+  it("an arc wall under the same arc above stops with no strip left standing beside the slab", () => {
+    // The south side bows out on a 6500 mm radius about (6000, 3500); the storey above has the arc's first
+    // 9000 mm, so each storey's chords start elsewhere and cross all along it.
+    const { mesh } = built(`plan "Bow" { units mm height 2700
+      level 1 "Ground" {
+        wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,6000) arc (0,6000) radius 6500 cw close }
+        room id=hall at (200,200) size 11000x3000 label "Hall"
+        window id=bow on shell at 28000 width 1200 sill 900 head 2600
+      }
+      level 2 "Upper" {
+        wall id=up exterior thickness 200 { (0,0) (9000,0) (9000,9266.281) arc (0,6000) radius 6500 cw close }
+      }
+    }`);
+    expect(mesh.assumptions.filter((a) => a.rule.endsWith("slab-above")).map((a) => `${a.id} ${a.rule}`)).toEqual([
+      "shell part-stops-under-slab-above",
+      "bow head-at-slab-above",
+    ]);
+    const shell = wallSolids(mesh);
+    const full = shell.shells.filter((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) === 2_700_000);
+    // One solid keeps its height, all of it east of the slab's edge, x = 9100; the window's sill is one solid.
+    expect(full.map((s) => Math.round(Math.min(...s.positions.filter((_, k) => k % 3 === 0)) / 1000))).toEqual([9100]);
+    expect(shell.shells.filter((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) === 900_000)).toHaveLength(
+      1,
+    );
+    expect(Math.max(...partsOf(mesh, "bow").map(topOf))).toBe(2_500_000);
+    expect(sharedVolumes(shell.shells)).toEqual([]);
+    expect(checkShells(mesh).failures).toEqual([]);
+  });
+
+  it("straight, slanted and curved walls cut anywhere share no volume with themselves or the slab", () => {
+    const walls = [
+      ["(0,0) (12000,0) (12000,6000) (0,6000)", (x: number) => `(0,0) (${x},0) (${x},6000) (0,6000)`],
+      [
+        "(0,0) (12000,1234) (12000,7234) (0,6000)",
+        (x: number) => {
+          const y = Number(((x * 1234) / 12000).toFixed(3));
+          return `(0,0) (${x},${y}) (${x},${y + 6000}) (0,6000)`;
+        },
+      ],
+      [
+        "(0,0) (12000,0) (12000,6000) arc (0,6000) radius 6500 cw",
+        (x: number) =>
+          `(0,0) (${x},0) (${x},${(3500 + Math.sqrt(6500 ** 2 - (x - 6000) ** 2)).toFixed(3)}) arc (0,6000) radius 6500 cw`,
+      ],
+    ] as const;
+    let cut = 0;
+    for (const [ground, upper] of walls)
+      for (const x of [3001, 5377, 8848])
+        for (const [sill, head] of [
+          [0, 2600],
+          [900, 2500],
+          [2450, 2700],
+          [2550, 2600],
+        ] as const) {
+          const src = `plan "Cut" { units mm height 2700
+            level 1 "Ground" {
+              wall id=shell exterior thickness 200 { ${ground} close }
+              window id=a on shell at 2932 width 900 sill ${sill} head ${head}
+              ${x === 3001 ? "" : `window id=b on shell at ${x} width 600 sill ${sill} head ${head}`}
+              window id=c on shell at 26000 width 1200 sill ${sill} head ${head}
+            }
+            level 2 "Upper" { wall id=up exterior thickness 200 { ${upper(x)} close } }
+          }`;
+          const { mesh } = built(src);
+          if (mesh.assumptions.some((a) => a.rule === PART)) cut++;
+          expect(sharedVolumes(wallSolids(mesh).shells), src).toEqual([]);
+          // A micrometre of rounding along a 12 m edge, 200 mm high, is 2.4 cm³.
+          for (const [key, v] of sharedWithSlabAbove(mesh)) expect(v, `${key} ${src}`).toBeLessThan(5);
+          expect(checkShells(mesh).failures, src).toEqual([]);
+        }
+    expect(cut).toBe(36);
+  });
 });
 
 describe("cutUnder", () => {
@@ -466,29 +674,72 @@ describe("cutUnder", () => {
     [x1, y1],
     [x0, y1],
   ];
-  const strip: Polygon = { outer: ring(0, 0, 10_000, 1000) };
+  /** A wall 10 m long and 200 mm thick. */
+  const strip: Polygon = { outer: ring(0, 0, 10_000_000, 200_000) };
 
   it("leaves no point where two polygons of the region meet, and none on a line run on past its outline", () => {
-    const s = cutUnder(strip, [{ outer: ring(-500, -500, 2000, 3000) }, { outer: ring(2000, -500, 4000, 3000) }]);
+    const s = cutUnder(strip, [
+      { outer: ring(-500, -500, 2_000_000, 300_000) },
+      { outer: ring(2_000_000, -500, 4_000_000, 300_000) },
+    ]);
     expect(s?.under.map((p) => p.outer.length)).toEqual([4]);
     expect(s?.clear.map((p) => p.outer.length)).toEqual([4]);
-    expect([planArea(s?.under ?? []), planArea(s?.clear ?? [])]).toEqual([4_000_000, 6_000_000]);
+    expect([planArea(s?.under ?? []), planArea(s?.clear ?? [])]).toEqual([8e11, 12e11]);
   });
 
   it("an edge within 2 µm of the plan's own cuts no sliver off it", () => {
     for (const d of [-2, -1, 0, 1, 2]) {
-      const s = cutUnder(strip, [{ outer: ring(-500, d, 4000, 1000 - d) }]);
+      const s = cutUnder(strip, [{ outer: ring(-500, d, 4_000_000, 200_000 - d) }]);
       expect([s?.under.length, s?.clear.length], `${d}`).toEqual([1, 1]);
-      // The slab's corners lie on the plan's own edges, which run through them: 2 µm at most, over 10 mm.
-      expect(Math.abs(planArea(s?.clear ?? []) - 6_000_000), `${d}`).toBeLessThanOrEqual(12_000);
-      expect(Math.abs(planArea(s?.under ?? []) - 4_000_000), `${d}`).toBeLessThanOrEqual(8000);
+      // The slab's corners lie on the plan's own edges, which run through them: 2 µm at most, over 10 m.
+      expect(Math.abs(planArea(s?.clear ?? []) - 12e11), `${d}`).toBeLessThanOrEqual(12e6 * 2);
+      expect(Math.abs(planArea(s?.under ?? []) - 8e11), `${d}`).toBeLessThanOrEqual(12e6 * 2);
     }
   });
 
+  it("a gap of any width is cut one way, and one no wider than the curve tolerance is no strip", () => {
+    for (const [d, clear] of [
+      [1, 0],
+      [3, 0],
+      [4, 0],
+      [5, 0],
+      [100, 0],
+      [1900, 0],
+      [3000, 2],
+      [50_000, 2],
+    ] as const) {
+      const s = cutUnder(strip, [{ outer: ring(-500, d, 10_000_500, 200_000 - d) }]);
+      expect([s?.under.length, s?.clear.length], `${d}`).toEqual([1, clear]);
+      expect(s?.under[0]?.outer.length, `${d}`).toBe(4);
+    }
+  });
+
+  it("leaves no point on a slanted wall where two polygons of the region meet", () => {
+    const wall: Polygon = {
+      outer: [
+        [0, 0],
+        [10_000_000, 3_000_000],
+        [10_000_000, 3_200_000],
+        [0, 200_000],
+      ],
+    };
+    // The joint crosses the wall at y = 1500000.3 and 1700000.3: neither rounded point is on the line.
+    const s = cutUnder(wall, [
+      { outer: ring(-500, -500, 5_000_001, 9_000_000) },
+      { outer: ring(5_000_001, -500, 20_000_000, 9_000_000) },
+    ]);
+    expect(s).toEqual({ under: [wall], clear: [] });
+  });
+
   it("a hole of the region wholly inside the plan is clear, and the part under the slab goes round it", () => {
-    const big: Polygon = { outer: ring(0, 0, 10_000, 10_000) };
-    const s = cutUnder(big, [{ outer: ring(-500, -500, 20_000, 20_000), holes: [ring(4000, 4000, 6000, 6000)] }]);
+    const big: Polygon = { outer: ring(0, 0, 10_000_000, 10_000_000) };
+    const s = cutUnder(big, [
+      {
+        outer: ring(-500, -500, 20_000_000, 20_000_000),
+        holes: [ring(4_000_000, 4_000_000, 6_000_000, 6_000_000)],
+      },
+    ]);
     expect(s?.under.map((p) => p.holes?.length)).toEqual([1]);
-    expect([planArea(s?.under ?? []), planArea(s?.clear ?? [])]).toEqual([96_000_000, 4_000_000]);
+    expect([planArea(s?.under ?? []), planArea(s?.clear ?? [])]).toEqual([96e12, 4e12]);
   });
 });
