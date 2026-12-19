@@ -331,5 +331,5 @@
 <text x="-1250" y="10330" font-size="105" fill="#666">archlang-roof, an independent community package, not part of ArchLang and not reviewed by its maintainers. Lengths along the slope, without cuts at ridge and eaves.</text>
 </g>
 </svg>
-<text x="540" y="606" text-anchor="middle" font-size="18" fill="#212733"><tspan>Roof frame drawn by archlang-roof at commit 348fe45 (gerontec, MIT), an independent community tool.</tspan> <tspan x="540" dy="25">Not reviewed by ArchLang's maintainers. Not a structural design. Not a compliance check.</tspan></text>
+<text x="540" y="606" text-anchor="middle" font-size="18" fill="#212733"><tspan>Roof frame drawn by archlang-roof at commit 348fe45 (gerontec, MIT), an independent community package.</tspan> <tspan x="540" dy="25">Not reviewed by ArchLang's maintainers. Not a structural design. Not a compliance check.</tspan></text>
 </svg>
