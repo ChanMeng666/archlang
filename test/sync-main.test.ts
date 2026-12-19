@@ -356,7 +356,9 @@ describe("partial artifacts in the real generator table", () => {
         mkdirSync(join(root, "scripts"), { recursive: true });
         writeFileSync(
           join(root, "package.json"),
-          JSON.stringify({ scripts: { "gen:doors": "tsx scripts/gen-doors.ts" } }),
+          JSON.stringify({
+            scripts: { "gen:doors": "tsx scripts/gen-doors.ts", "gen:other": "tsx scripts/gen-other.ts" },
+          }),
         );
         writeFileSync(join(root, "scripts/gen-doors.ts"), text);
       };
@@ -368,8 +370,8 @@ describe("partial artifacts in the real generator table", () => {
         `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
       );
       expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
-      // A surface row that names no artifact of the generator is not placed: read through a path the
-      // module also writes, it counts against every artifact.
+      // A surface that no generator's row lists is not placed: read through a path the module also
+      // writes, it counts against every artifact.
       plant(
         [
           'import { readFileSync, writeFileSync } from "node:fs";',
@@ -381,6 +383,10 @@ describe("partial artifacts in the real generator table", () => {
         ].join("\n"),
       );
       expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+      // The same file in another generator's row is placed there, not here.
+      const other = { script: "gen:other", artifacts: ["elsewhere.md"] };
+      writeFileSync(join(root, "scripts/gen-other.ts"), "export {};\n");
+      expect(selfReadArtifacts(root, [...table, other])).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

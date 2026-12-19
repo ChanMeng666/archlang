@@ -216,6 +216,9 @@ const PAGE_PICTURES = pagePictures(
   FEATURES,
 );
 
+/** A name as Markdown text: its `_` and `*` are not emphasis. */
+const literal = (s: string): string => s.replace(/[\\*_`]/g, "\\$&");
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -327,7 +330,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
     const built = md.slice(md.indexOf("## Built with ArchLang"), md.indexOf("## Plans written in ArchLang"));
     expect(built.length).toBeGreaterThan(0);
-    for (const e of community.community) expect(built).toContain(`- [${e.name}](${e.page}) by ${e.author}: `);
+    for (const e of community.community)
+      expect(built).toContain(`- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: `);
     expect(built).toContain(community.communityNote);
     expect(built).toContain(`[Add your project](${community.criteria})`);
     expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
@@ -490,7 +494,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       if (p) expect(cards, e.name).toContain(`How the picture was made: Made with ${p.made.with}.`);
     }
     for (const e of c.community) {
-      const line = cards.split("\n").find((l: string) => l.startsWith(`- [${e.name}](${e.page}) by ${e.author}: `));
+      const line = cards
+        .split("\n")
+        .find((l: string) => l.startsWith(`- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: `));
       expect(line, e.name).toBeDefined();
       const where =
         e.page === e.source ? [`[Source code on ${e.on}](${e.source})`] : [`[${e.on}](${e.page})`, `(${e.source})`];
@@ -564,7 +570,10 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         expect(count(md, `](${p.src})`) - count(md, `)](${p.src})`), `${route}: ${e.name}`).toBe(1);
       }
       // The home tile's caption, worded as the README's, on the line under its picture.
-      expect(count(home, `(/extend#community-packages)\n  ${pictureCaption(c, e)}\n`), `/index.md: ${e.name}`).toBe(1);
+      expect(
+        count(home, `(/extend#community-packages)\n  ${literal(pictureCaption(c, e))}\n`),
+        `/index.md: ${e.name}`,
+      ).toBe(1);
     }
   });
 
@@ -600,7 +609,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       // The home tile still carries its caption under the words.
       const caption = pictureCaption(c, gone);
       expect(caption).toContain("arch_new_tools");
-      expect(md).toContain(`\n  ${c.noPicture}\n  ${caption.replaceAll("_", "\\_")}\n`);
+      expect(md).toContain(`\n  ${c.noPicture}\n  ${literal(caption)}\n`);
       expect(md.split("- [arch\\_new\\_tools](").length - 1, "the home tile and the /extend card").toBe(2);
       expect(md).not.toContain(gone.picture!.alt);
       expect(md).toContain(`![${c.community[0]!.picture!.alt}](${c.community[0]!.picture!.src})`);

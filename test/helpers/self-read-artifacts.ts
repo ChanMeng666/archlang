@@ -107,8 +107,16 @@ export function moduleClosure(root: string, entry: string): string[] {
   return seen;
 }
 
-/** The artifacts one module reads, by the rules in the header; `artifacts` is its generator's row. */
-function moduleReads(src: string, artifacts: readonly string[], constants: Map<string, string>): string[] {
+/**
+ * The artifacts one module reads, by the rules in the header; `artifacts` is its generator's row and
+ * `known` every row's artifacts.
+ */
+function moduleReads(
+  src: string,
+  artifacts: readonly string[],
+  known: ReadonlySet<string>,
+  constants: Map<string, string>,
+): string[] {
   const found = new Set<string>();
   // `readFileSync` and the one-line helpers that wrap it (`const read = (p) => readFileSync(…)`).
   const readers = ["readFileSync"];
@@ -169,11 +177,11 @@ function moduleReads(src: string, artifacts: readonly string[], constants: Map<s
     if (field?.[1] !== undefined) {
       const files = loopFiles(field[1]);
       const placed = files === null ? [] : artifacts.filter((a) => files.includes(a));
-      if (placed.length > 0) return placed;
+      if (placed.length > 0 || files?.every((f) => known.has(f))) return placed;
       // …or the `file:` of one object literal of this module (`resolve(ROOT, README_SURFACE.file)`).
       const file = objectFile(field[1]);
-      if (file !== null && artifacts.includes(file)) return [file];
-      // A path that is none of the row's artifacts is not placed: the write-back fallback decides.
+      if (file !== null && known.has(file)) return artifacts.filter((a) => a === file);
+      // A path no generator's row lists is not placed: the write-back fallback decides.
       return null;
     }
     const local = /^(?:resolve|join)\(\s*ROOT\s*,\s*([A-Za-z_$][\w$]*)\s*\)$|^([A-Za-z_$][\w$]*)$/.exec(expr);
@@ -204,10 +212,11 @@ export function selfReadArtifacts(
   generators: readonly { script: string; artifacts: readonly string[] }[] = GENERATORS,
 ): string[] {
   const constants = exportedPathConstants(root);
+  const known = new Set(generators.flatMap((g) => g.artifacts));
   const found = new Set<string>();
   for (const { script, artifacts } of generators) {
     for (const file of moduleClosure(root, scriptFile(root, script))) {
-      for (const a of moduleReads(readFileSync(join(root, file), "utf8"), artifacts, constants)) found.add(a);
+      for (const a of moduleReads(readFileSync(join(root, file), "utf8"), artifacts, known, constants)) found.add(a);
     }
   }
   return [...found].sort();

@@ -260,16 +260,17 @@ describe("community pictures", () => {
    * A machine path in `bytes` (a picture file read as latin1, or a registered picture string): a
    * drive-letter path (`X:\` or `X:/` after a non-letter, so not `http://`, then a path character),
    * `/Users/`, `/home/`, `/tmp/`, `/mnt/`, `~/`, a UNC path (`\\host\share`), `file://`,
-   * `claude-scratch` or a `created by:` stamp. Web addresses are taken out first, so one with `/home/`
-   * in it does not count; everywhere else those folders count, also after a drive (`/c/Users/`).
+   * `claude-scratch` or a `created by:` stamp. The folders count anywhere, also after a drive
+   * (`/c/Users/`), except in a public web address; a local server's address can serve a real path.
    * Compressed image data can hold short runs by chance, so a drive letter, `~/` and a UNC path count
    * only when path characters follow; for a WebP that is not all, see {@link webpChunks}.
    */
   const machinePaths = (bytes: string): string[] => {
     const found: string[] = [];
-    const lower = bytes.toLowerCase().replace(/https?:\/\/[^\s"'<>()\\]+/g, " ");
-    for (const needle of ["file://", "claude-scratch", "created by:", "/users/", "/home/", "/tmp/", "/mnt/"])
-      if (lower.includes(needle)) found.push(needle);
+    const all = bytes.toLowerCase();
+    for (const needle of ["file://", "claude-scratch", "created by:"]) if (all.includes(needle)) found.push(needle);
+    const lower = all.replace(/https?:\/\/(?!localhost|127\.|0\.0\.0\.0|\[)[^\s"'<>(),;?\\]+/g, " ");
+    for (const needle of ["/users/", "/home/", "/tmp/", "/mnt/"]) if (lower.includes(needle)) found.push(needle);
     for (const m of lower.matchAll(/(?<![\w./~-])~\/(?:[\w.-]{3}|[\w.-]{1,2}\/[\w.-])/g)) found.push(m[0]);
     for (const m of lower.matchAll(/(?<!\\)\\\\[\w.$-]{2,64}\\[\w.$-]{2}/g)) found.push(m[0]);
     const letter = (ch: string | undefined) => ch !== undefined && /[A-Za-z]/.test(ch);
@@ -298,6 +299,10 @@ describe("community pictures", () => {
       "python D:/work/arch_section.py two-storey.arch",
       "node /home/someone/roof/src/cli.js",
       "node /c/Users/someone/roof/cli.js",
+      "open http://localhost:8000/.claude-scratch/x/index.html",
+      "open http://localhost:5173/@fs/home/someone/repo/a.svg",
+      "open http://127.0.0.1:8080/Users/someone/a.html",
+      "open https://example.org/a,/home/someone/b.svg",
       "cp /var/home/someone/a.svg out.svg",
       "cp /home/王/a.svg out.svg",
       "node ~/a/b.js",
