@@ -110,7 +110,8 @@ export const DEMOS = [
     plan: "docs/lessons/words/house.arch",
     mistake: ["window on living.top", "windw on living.top"],
     code: "E_PARSE",
-    picture: "The small house the fixed text describes: a living room and a guest room, with two doors and two windows.",
+    picture:
+      "The small house the fixed text describes: a living room and a guest room, with two doors and two windows.",
   },
   {
     key: "cli",
@@ -129,7 +130,8 @@ export const DEMOS = [
     page: "/from-an-image",
     doc: "docs/from-an-image.md",
     says: "ArchLang does not read images.",
-    between: "Your AI assistant looks at the picture and writes the plan as text. ArchLang reads the text, never the picture.",
+    between:
+      "Your AI assistant looks at the picture and writes the plan as text. ArchLang reads the text, never the picture.",
     start: "A rough pencil sketch of three rooms, drawn for this page from the plan beside it, in place of your photo.",
     end: "The plan ArchLang drew from the text: a living room that is also the bedroom, an entry and a bath.",
   },
@@ -289,7 +291,10 @@ export async function demosPage(repo, core, run, table = DEMOS) {
     return { src: `${DEMO_PICTURES}/${file}`, ...(size ?? { width: PICTURE_WIDTH, height: PICTURE_WIDTH }), alt };
   };
   /** How long each step waits, so the whole demo plays in at most MAX_PLAY_MS. */
-  const timing = (steps) => ({ steps, stepMs: Math.min(MAX_STEP_MS, Math.floor(MAX_PLAY_MS / Math.max(1, steps - 1))) });
+  const timing = (steps) => ({
+    steps,
+    stepMs: Math.min(MAX_STEP_MS, Math.floor(MAX_PLAY_MS / Math.max(1, steps - 1))),
+  });
 
   for (const d of table) {
     const { key } = d;
@@ -340,7 +345,9 @@ export async function demosPage(repo, core, run, table = DEMOS) {
         const codes = (answer?.diagnostics ?? []).map((x) => x.code);
         const want = t.expect ?? [];
         if (codes.join(",") !== want.join(","))
-          fail(`${key}: ${t.tool} on the ${t.plan} plan reports ${codes.join(", ") || "nothing"}, not ${want.join(", ") || "nothing"}`);
+          fail(
+            `${key}: ${t.tool} on the ${t.plan} plan reports ${codes.join(", ") || "nothing"}, not ${want.join(", ") || "nothing"}`,
+          );
         last = answer;
         const turn = {
           step: i,
@@ -351,7 +358,8 @@ export async function demosPage(repo, core, run, table = DEMOS) {
           ok: answer?.ok === true,
           findings: codes.length,
         };
-        if (t.picture) turn.picture = picture(key, `${t.plan}`, answer?.output ?? "", t.picture, `${key} turn ${i + 1}`);
+        if (t.picture)
+          turn.picture = picture(key, `${t.plan}`, answer?.output ?? "", t.picture, `${key} turn ${i + 1}`);
         turns.push(turn);
       }
       demos[key] = { key, label: d.label, page: d.page, kind: "chat", ...timing(d.turns.length), turns };
@@ -366,7 +374,9 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       const problems = [...compile(typed, { noCache: true }).diagnostics, ...lint(typed)];
       const problem = problems[0];
       if (problems.length !== 1 || problem.code !== d.code)
-        fail(`${key}: the typed plan has ${problems.map((p) => p.code).join(", ") || "no problem"}, not ${d.code} alone`);
+        fail(
+          `${key}: the typed plan has ${problems.map((p) => p.code).join(", ") || "no problem"}, not ${d.code} alone`,
+        );
       const span = problem?.span;
       if (problem && !span) fail(`${key}: ${d.code} points at no text`);
       const action = span
@@ -434,8 +444,10 @@ export async function demosPage(repo, core, run, table = DEMOS) {
           for (const a of argv.slice(1).filter((x) => x.startsWith("-")))
             if (!flags.includes(a)) fail(`${key}: \`${manifest.invoke} ${argv[0]}\` has no flag ${a}`);
           const r = await run(argv, dir);
-          if (r.status !== 0) fail(`${key}: \`${manifest.invoke} ${argv.join(" ")}\` exits ${r.status}: ${r.stderr.trim()}`);
-          if (r.stdout && r.stderr) fail(`${key}: \`${argv.join(" ")}\` writes to both streams; the order would be a guess`);
+          if (r.status !== 0)
+            fail(`${key}: \`${manifest.invoke} ${argv.join(" ")}\` exits ${r.status}: ${r.stderr.trim()}`);
+          if (r.stdout && r.stderr)
+            fail(`${key}: \`${argv.join(" ")}\` writes to both streams; the order would be a guess`);
           const output = (r.stdout || r.stderr).replace(/\r\n/g, "\n").replace(/\n$/, "");
           if (output.includes(dir) || output.includes(repo) || /[A-Za-z]:\\|\/tmp\//.test(output))
             fail(`${key}: \`${argv.join(" ")}\` prints a path of this machine`);

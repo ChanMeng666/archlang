@@ -34,7 +34,15 @@ import { runArch } from "./helpers/cli.js";
 import * as demosModule from "../docs-site/demos.mjs";
 
 type Picture = { src: string; width: number; height: number; alt: string };
-type Turn = { step: number; who: string; text?: string; tool?: string; call?: string; answer?: string; picture?: Picture };
+type Turn = {
+  step: number;
+  who: string;
+  text?: string;
+  tool?: string;
+  call?: string;
+  answer?: string;
+  picture?: Picture;
+};
 type Demo = {
   key: string;
   label: string;
@@ -77,7 +85,8 @@ const run: Run = (argv, cwd) => runArch(argv, { cwd });
 const row = (key: string): Row => DEMOS.find((d) => d.key === key)!;
 /** The script with one row changed (and only that row, so each planted fault runs one demo). */
 const only = (key: string, change: Record<string, unknown>): Row[] => [{ ...row(key), ...change }];
-const failsWith = (table: Row[], why: RegExp, c: object = core) => expect(demosPage(repo, c, run, table)).rejects.toThrow(why);
+const failsWith = (table: Row[], why: RegExp, c: object = core) =>
+  expect(demosPage(repo, c, run, table)).rejects.toThrow(why);
 
 let page: Page;
 let client: Client;
@@ -102,7 +111,9 @@ const BANNED = /(?<![-\w])(first|only)\b|\b(design|layout|lay out|arrang)\w*/i;
 const prose = (d: Demo): string[] => [
   d.label,
   d.note,
-  ...(d.turns ?? []).filter((t) => t.who !== "tool").map((t) => t.text!.replace(/^The check says: .*? I will/, "I will")),
+  ...(d.turns ?? [])
+    .filter((t) => t.who !== "tool")
+    .map((t) => t.text!.replace(/^The check says: .*? I will/, "I will")),
   ...(d.turns ?? []).flatMap((t) => (t.picture ? [t.picture.alt] : [])),
   ...[d.picture, d.start, d.end].flatMap((p) => (p ? [p.alt] : [])),
   d.between ?? "",
@@ -117,9 +128,14 @@ suite("the simulated demos", () => {
       ["image", "/from-an-image"],
     ]);
     expect(DEMO_PICTURES).toBe("/demo-pictures");
-    expect(Object.keys(page.files).sort()).toEqual(
-      ["chat.draft.svg", "chat.fixed.svg", "cli.plan.svg", "editor.plan.svg", "image.plan.svg", "image.sketch.svg"],
-    );
+    expect(Object.keys(page.files).sort()).toEqual([
+      "chat.draft.svg",
+      "chat.fixed.svg",
+      "cli.plan.svg",
+      "editor.plan.svg",
+      "image.plan.svg",
+      "image.sketch.svg",
+    ]);
     for (const f of Object.values(page.files)) expect(f).toMatch(/^<svg\b/);
   });
 
@@ -129,9 +145,9 @@ suite("the simulated demos", () => {
     const d = demo("chat");
     const calls = d.turns!.filter((t) => t.who === "tool");
     expect(calls.map((t) => t.tool)).toEqual(["compile", "lint", "compile"]);
-    const script = (row("chat").turns as Array<{ tool?: string; plan?: string; args?: Record<string, unknown> }>).filter(
-      (t) => t.tool,
-    );
+    const script = (
+      row("chat").turns as Array<{ tool?: string; plan?: string; args?: Record<string, unknown> }>
+    ).filter((t) => t.tool);
     const source = read(row("chat").plan as string);
     const plans: Record<string, string> = {
       draft: source
@@ -146,7 +162,8 @@ suite("the simulated demos", () => {
       expect(tool, t.tool).toBeDefined();
       const args = { source: plans[s.plan!]!, ...(s.args ?? {}) };
       // Every argument the demo sends is one the tool takes.
-      for (const k of Object.keys(args)) expect(Object.keys(tool.inputSchema.properties ?? {}), `${t.tool} ${k}`).toContain(k);
+      for (const k of Object.keys(args))
+        expect(Object.keys(tool.inputSchema.properties ?? {}), `${t.tool} ${k}`).toContain(k);
       const result = await client.callTool({ name: t.tool!, arguments: args });
       const text = (result.content as Array<{ type: string; text?: string }>).find((c) => c.type === "text")!.text!;
       const answer = JSON.parse(text) as Record<string, unknown>;
@@ -239,7 +256,9 @@ suite("the simulated demos", () => {
     expect(MAX_PLAY_MS).toBe(12000);
     for (const d of Object.values(page.demos)) {
       expect(d.stepMs * (d.steps - 1), d.key).toBeLessThanOrEqual(MAX_PLAY_MS);
-      for (const p of [d.picture, d.start, d.end, ...(d.turns ?? []).map((t) => t.picture)].filter(Boolean) as Picture[]) {
+      for (const p of [d.picture, d.start, d.end, ...(d.turns ?? []).map((t) => t.picture)].filter(
+        Boolean,
+      ) as Picture[]) {
         expect(p.width, p.src).toBeGreaterThan(0);
         expect(p.height, p.src).toBeGreaterThan(0);
         expect(p.alt.length, p.src).toBeGreaterThan(20);
@@ -309,19 +328,36 @@ suite("the simulated demos", () => {
 suite("the demos fail the build when the script no longer holds", () => {
   const timeout = { timeout: 120_000 };
 
-  it("a wrong example: the line the chat adds is not in the plan, or the plan has another finding", timeout, async () => {
-    await failsWith(only("chat", { plan: "examples/tiny-house.arch" }), /chat: `furniture double_bed` is not one line/);
-    await failsWith(only("editor", { plan: "examples/tiny-house.arch" }), /editor: `window on living.top` is not once/);
-    await failsWith(
-      only("cli", { plan: "examples/two-bed.arch" }),
-      /cli: `lint two-bed.arch --json` reports W_SCALE_WITHOUT_PAPER/,
-    );
-  });
+  it(
+    "a wrong example: the line the chat adds is not in the plan, or the plan has another finding",
+    timeout,
+    async () => {
+      await failsWith(
+        only("chat", { plan: "examples/tiny-house.arch" }),
+        /chat: `furniture double_bed` is not one line/,
+      );
+      await failsWith(
+        only("editor", { plan: "examples/tiny-house.arch" }),
+        /editor: `window on living.top` is not once/,
+      );
+      await failsWith(
+        only("cli", { plan: "examples/two-bed.arch" }),
+        /cli: `lint two-bed.arch --json` reports W_SCALE_WITHOUT_PAPER/,
+      );
+    },
+  );
 
   it("a finding that vanished: the check reports nothing on the draft", timeout, async () => {
     const quiet = { ...core, lint: () => [] };
-    await failsWith(only("chat", {}), /chat: lint on the draft plan reports nothing, not W_ROOM_MISSING_DEFINING/, quiet);
-    await failsWith(only("editor", { code: "E_UNKNOWN_REF" }), /editor: the typed plan has E_PARSE, not E_UNKNOWN_REF alone/);
+    await failsWith(
+      only("chat", {}),
+      /chat: lint on the draft plan reports nothing, not W_ROOM_MISSING_DEFINING/,
+      quiet,
+    );
+    await failsWith(
+      only("editor", { code: "E_UNKNOWN_REF" }),
+      /editor: the typed plan has E_PARSE, not E_UNKNOWN_REF alone/,
+    );
   });
 
   it("a fix that no longer clears: no quick fix, or one that does not give the plan back", timeout, async () => {
@@ -340,7 +376,12 @@ suite("the demos fail the build when the script no longer holds", () => {
     );
     await failsWith(only("chat", { turns }), /chat: the MCP servers serve no tool check/);
     await failsWith(
-      only("cli", { runs: [["compile", "{file}", "-o", "{stem}.svg"], ["lint", "{file}", "--jsonn"]] }),
+      only("cli", {
+        runs: [
+          ["compile", "{file}", "-o", "{stem}.svg"],
+          ["lint", "{file}", "--jsonn"],
+        ],
+      }),
       /cli: `archlang lint` has no flag --jsonn/,
     );
     const noLint = {
