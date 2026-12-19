@@ -492,5 +492,9 @@ describe("Mesh3D determinism and budget", () => {
  * RM8.8) goes. No node moved: with that one row taken out of the old Mesh3D, it hashes to 23fc3112…
  * exactly (as every one of the 49 corpus and stress plans does to its old Mesh3D without the row).
  * Its GLB (no ledger) and its event table are unchanged.
+ *
+ * RM8.12 (was 23fc3112…): only the bed, sofa, two chairs, table and wardrobe shells move.
+ * The upholstery, taper, bevel and cornice bring the triangle count from 8,100 to 8,396.
+ * Replacing those six shell arrays with c53a24b53's restores the old hash.
  */
-const LANEWAY_MESH_SHA256 = "23fc31128c171d45f1187d6df521d980799e060924a958cf32d6403a507fc802";
+const LANEWAY_MESH_SHA256 = "151ea15c7d1f1f72187477087fea81f938a9b0332f3a243e0fc07b4e37578b72";

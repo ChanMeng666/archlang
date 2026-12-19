@@ -53,5 +53,9 @@ export const PIN_GENERATOR = "archlang-3d 0.0.0";
  * so the stove has a worktop abutting each side; a new `furniture:counter_15` node, and the stove
  * and sink nodes moved along the run. The writer is unchanged: the base source reproduces 4ed1ffaa…
  * exactly on this tree.
+ *
+ * RM8.12 (was fe3207f7…): the bed, sofa, two chairs, table and wardrobe change the vertex
+ * and index data. The writer and PIN_GENERATOR are unchanged. Restoring the six previous
+ * sets of shells reproduces the old GLB, including the header and material bindings.
  */
-export const LANEWAY_GLB_SHA256 = "fe3207f72a71b3bd572e8303b812aebe07ca183fe91240126cb1696c57825264";
+export const LANEWAY_GLB_SHA256 = "3782713d9a35673d2d61295a462fd046ee9c4e5411c620f465c2d5dd7c7fb7ba";

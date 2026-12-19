@@ -343,6 +343,107 @@ describe("RM8.11 sections and lofts", () => {
   });
 });
 
+describe("RM8.12 living and bedroom details", () => {
+  // Read the emitted vertices: an annotation on the part alone cannot establish a taper.
+  function section(p: Part, y: number) {
+    const shell = partShell(p);
+    expectSound(shell, p, JSON.stringify(p));
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let i = 0; i < shell.positions.length; i += 3) {
+      if (shell.positions[i + 1] !== Math.round(y * 1000)) continue;
+      xs.push(shell.positions[i] as number);
+      zs.push(shell.positions[i + 2] as number);
+    }
+    expect(xs.length).toBeGreaterThanOrEqual(4);
+    return [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)] as const;
+  }
+
+  function insetTop(p: Part) {
+    const [w, d] = section(p, p.y0);
+    const [topW, topD] = section(p, p.y1);
+    expect(topW).toBeLessThan(w);
+    expect(topD).toBeLessThan(d);
+  }
+
+  function legs(parts: Part[]) {
+    const feet = parts.filter((p) => p.y0 === 0);
+    expect(feet).toHaveLength(4);
+    for (const foot of feet) insetTop(foot);
+  }
+
+  function soft(p: Part) {
+    expect(p.squareness).toBe(4);
+    const s = partShell(p);
+    expectSound(s, p, JSON.stringify(p));
+    expect(s.positions).toHaveLength(2 * 16 * 3);
+  }
+
+  for (const [family, w, d, seats] of [
+    ["sofa", 2000, 900, 3],
+    ["loveseat", 1500, 850, 2],
+    ["armchair", 900, 850, 1],
+  ] as const) {
+    it(`${family} has tapered feet, two curved arms and ${seats} full-depth cushions`, () => {
+      const parts = t0LocalParts(family, w, d)!;
+      legs(parts);
+      const pads = parts.filter((p) => p.y1 === 430 || p.y1 === 620);
+      expect(pads).toHaveLength(seats + 2);
+      pads.forEach(soft);
+      expect(parts.filter((p) => p.profile && p.y1 === 760)).toHaveLength(seats);
+    });
+  }
+
+  it("sofa_l meets the crowned corner at the same height on both runs", () => {
+    const seats = t0LocalParts("sofa_l", 2600, 1600)!.filter((p) => p.y1 === 430);
+    for (const axis of ["x", "z"]) {
+      const run = seats.filter((p) => p.axis === axis);
+      expect(run.length).toBeGreaterThan(0);
+      run.forEach(soft);
+    }
+    const corner = seats.find((p) => !p.axis)!;
+    insetTop(corner);
+    expect(section(corner, 340)).toEqual(section(corner, 250));
+  });
+
+  it("bed crowns the mattress and rounds the duvet and both pillows", () => {
+    const linen = t0LocalParts("bed", 1500, 2000)!.filter((p) => p.mat === "linen");
+    insetTop(linen.find((p) => p.y1 === 500)!);
+    const bedding = linen.filter((p) => p.y1 === 540 || p.y1 === 645);
+    expect(bedding).toHaveLength(3);
+    bedding.forEach(soft);
+  });
+
+  it("chair has four tapered supports and a crowned upholstered seat", () => {
+    const parts = t0LocalParts("chair", 450, 500)!;
+    legs(parts);
+    insetTop(parts.find((p) => p.mat === "fabric")!);
+  });
+
+  for (const [family, w, d, top] of [
+    ["table", 1600, 900, 750],
+    ["desk", 1400, 700, 750],
+    ["bench", 1200, 400, 450],
+  ] as const) {
+    it(`${family} keeps full width until the last 7 mm of the slab`, () => {
+      const parts = t0LocalParts(family, w, d)!;
+      if (family === "table") legs(parts);
+      const slab = parts.find((p) => p.mat === "wood" && p.y1 === top)!;
+      expect(section(slab, top - 7)).toEqual([w * 1000, d * 1000]);
+      expect(section(slab, top)).toEqual([(w - 14) * 1000, (d - 14) * 1000]);
+    });
+  }
+
+  it("wardrobe recesses a rail under the cornice within the original height", () => {
+    const parts = t0LocalParts("wardrobe", 1800, 600)!;
+    const crown = parts.find((p) => p.y1 === 2100)!;
+    const rail = parts.find((p) => p.y1 === crown.y0)!;
+    expect(section(rail, rail.y1)[0]).toBeLessThan(section(crown, crown.y0)[0]);
+    expect(rail.z1).toBeLessThan(crown.z1);
+    insetTop(crown);
+  });
+});
+
 describe("phase G triangle ceilings shared by RM8.12–14", () => {
   // Both examples gained one 108-triangle counter on Nov 29. Fix the 1.25× ceilings once,
   // from the new totals of 8,100 and 7,776 (Nov 27: 7,992 and 7,668).

@@ -39,6 +39,7 @@ import type { Furniture, Pt } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
 import { degenerateHoles, prism } from "./extrude.js";
 import {
+  bevel,
   cabinet,
   clamp,
   MAX_DOORS,
@@ -197,13 +198,20 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
       P("wood", -hw, hw, -hd, head, 0, 1000, { axis: "x", radius: hb * 0.45 }),
       ...legs,
       P("wood", -hw, hw, head, hd, legH, deck, { radius: 12 }),
-      P("linen", -hw + rail, hw - rail, head + 8, hd - rail, deck, mTop, { radius: 45 }),
+      P("linen", -hw + rail, hw - rail, head + 8, hd - rail, deck, mTop, {
+        radius: 45,
+        loft: [
+          { height: 0.84, width: 1 },
+          { height: 0.96, width: 0.978, depth: 0.984 },
+          { width: 0.92, depth: 0.94 },
+        ],
+      }),
       // The duvet, its turned-down sheet at the head and a wool throw across the foot.
-      P("linen", -hw + 6, hw - 6, fold, hd - 6, deck + 70, mTop + 40, { axis: "x", radius: 45 }),
+      P("linen", -hw + 6, hw - 6, fold, hd - 6, deck + 70, mTop + 40, { axis: "x", squareness: 4 }),
       P("linen", -hw + 8, hw - 8, fold - 40, fold + 150, mTop + 10, mTop + 62, { axis: "x", round: true }),
-      P("wool", -hw + 2, hw - 2, throwZ, hd - 2, deck + 90, mTop + 52, { axis: "x", radius: 40 }),
+      P("wool", -hw + 2, hw - 2, throwZ, hd - 2, deck + 90, mTop + 52, { axis: "x", squareness: 6 }),
       ...span(n, hw - rail - 50, 70).map(([a, b]) =>
-        P("linen", a, b, head + 50, head + 50 + pd, mTop, mTop + 120, { axis: "x", radius: 55 }),
+        P("linen", a, b, head + 50, head + 50 + pd, mTop, mTop + 145, { axis: "x", squareness: 4 }),
       ),
     ];
   },
@@ -216,7 +224,7 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
     const ins = clamp(s * 0.05, 20, 70);
     const under = 715;
     const legs = [-hd + ins, hd - ins - leg].flatMap((z) =>
-      pair(P("wood", -hw + ins, -hw + ins + leg, z, z + leg, 0, under, { radius: leg * 0.3 })),
+      pair(P("wood", -hw + ins, -hw + ins + leg, z, z + leg, 0, under, { radius: leg * 0.3, loft: [{ width: 0.72 }] })),
     );
     const a = ins + 8;
     // The apron is a 20 mm frame under the top; a table too small to frame an opening has none.
@@ -228,7 +236,11 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
             }),
           ]
         : [];
-    return [P("wood", -hw, hw, -hd, hd, under, 750, { radius: clamp(s * 0.02, 4, 20) }), ...legs, ...apron];
+    return [
+      P("wood", -hw, hw, -hd, hd, under, 750, bevel(W, D, 750 - under, clamp(s * 0.02, 4, 20))),
+      ...legs,
+      ...apron,
+    ];
   },
   rug(W, D) {
     const [hw, hd] = [W / 2, D / 2];
@@ -251,8 +263,11 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
     const fz = hd - 12;
     return [
       P("wood_dark", -hw + 20, hw - 20, -hd, hd - 60, 0, 80),
-      P("wood", -hw, hw, -hd, hd - 30, 80, 2100),
-      ...doors.map(([a, b]) => P("wood", a, b, hd - 30, fz, 96, 2084)),
+      P("wood", -hw, hw, -hd, hd - 30, 80, 2064),
+      // Recess the rail above the doors, then return the cornice to the full footprint.
+      P("wood_dark", -hw + 8, hw - 8, -hd, hd - 22, 2064, 2076),
+      P("wood", -hw, hw, -hd, hd, 2076, 2100, bevel(W, D, 24, 5)),
+      ...doors.map(([a, b]) => P("wood", a, b, hd - 30, fz, 96, 2060)),
       ...doors.map(([a, b], k) => {
         const x = k % 2 === 0 ? b - 40 : a + 22;
         return P("metal", x, x + 18, fz, hd, 900, 1340, { radius: 6 });
