@@ -10,7 +10,7 @@ plan "Gable cottage" {
   room id=bed at (4500,0) size 3500x6000 label "Bedroom" uses bedroom
   door id=front on shell at 2000 width 1000
   door id=inner on mid at 1500 width 800
-  window id=gable_end on shell at 22000 width 1500 sill 900 head 2200
-  window id=south on shell at 16000 width 1500 sill 900 head 2200
+  window id=gable_end on shell at 25000 width 1500 sill 900 head 2200
+  window id=south on shell at 18000 width 1500 sill 900 head 2200
   roof overhang 500 wall shell ridge x pitch 37
 }

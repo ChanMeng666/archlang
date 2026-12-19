@@ -374,6 +374,12 @@ export const DOOR_POSES: readonly DoorPose[] = ["closed", "plan"];
 export interface MeshOptions {
   /** Default `closed`: every leaf across its doorway. `plan`: each swinging leaf at its drawn swing. */
   doors?: DoorPose;
+  /**
+   * The caller's view starts with the roof shown (`archlang3d view --roof`, card RM9.77): ledgered, as
+   * an explicit choice. The roof's nodes are the same, `hidden` included: which the viewer shows is its
+   * own (`ReplayOptions.roof`).
+   */
+  roofShown?: boolean;
 }
 
 /**
@@ -1824,6 +1830,9 @@ export function buildMesh(scene: Scene3D, opts: MeshOptions = {}): Mesh3D {
             rule: "roof-flat-150",
           },
         ]),
+    ...(opts.roofShown
+      ? [{ kind: "roof", field: "view", value: "shown", provenance: "user-param" as const, rule: "roof-view-shown" }]
+      : []),
     ...(pitched
       ? [
           {

@@ -102,11 +102,12 @@ afterEach(() => {
 });
 
 /** A view that records what the buttons ask of it. */
-function fakeView(storeys: number): ViewControl & { calls: string[] } {
+function fakeView(storeys: number, roofs = false): ViewControl & { calls: string[] } {
   const calls: string[] = [];
   const fns: Array<() => void> = [];
   let camera: CameraHolder = "replay";
   let shown = storeys;
+  let roof = false;
   return {
     calls,
     at: () => {},
@@ -128,6 +129,15 @@ function fakeView(storeys: number): ViewControl & { calls: string[] } {
     },
     get shown() {
       return shown;
+    },
+    roofs,
+    get roof() {
+      return roof;
+    },
+    showRoof: (on: boolean) => {
+      calls.push(`roof:${on}`);
+      roof = on;
+      for (const f of fns) f();
     },
     get camera() {
       return camera;

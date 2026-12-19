@@ -4,12 +4,13 @@
  *
  *   archlang3d view <plan.arch|-> --replay -o plan.html [--video out.mp4] [--seconds 15] [--fps 30]
  *                   [--size 1920x1080] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>]
- *                   [--doors closed|plan] [--json]
+ *                   [--doors closed|plan] [--roof] [--json]
  *
  * `--storey all` (the default) replays the storeys combined; `--storey <n>` (1-based, lowest first)
  * replays storey n on its own over its own page of the core's drawing. `--doors plan` swings each
  * hinged or double leaf to the pose the plan draws (Q11: closed by default; `mesh/build.ts`); the
- * timing is the same either way, since the event table reads no geometry. With `--json` the report
+ * timing is the same either way, since the event table reads no geometry. `--roof` starts with the roof
+ * shown (card RM9.77; hidden by default, with a "Roof" button in the page), ledgered `roof-view-shown`. With `--json` the report
  * carries the key frames of EVERY view (`views`), the rendered one's also at the top level.
  *
  * Exit codes as the core's (ADR 0015, plan §7.3): 0 ok · 2 the plan is refused (`E3D_*`, with the
@@ -33,7 +34,7 @@ import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
-  "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--json]";
+  "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
 const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
 
 interface Args {
@@ -48,6 +49,7 @@ interface Args {
   storey: ReplayView;
   curveTol?: number;
   doors: DoorPose;
+  roof: boolean;
   json: boolean;
 }
 
@@ -62,6 +64,7 @@ function parse(argv: string[]): Args {
     theme: "light",
     storey: "all",
     doors: "closed",
+    roof: false,
     json: false,
   };
   const num = (flag: string, v: string | undefined): number => {
@@ -79,6 +82,7 @@ function parse(argv: string[]): Args {
     else if (f === "--fps") a.fps = num(f, v());
     else if (f === "--curve-tol") a.curveTol = num(f, v());
     else if (f === "--json") a.json = true;
+    else if (f === "--roof") a.roof = true;
     else if (f === "--doors") a.doors = doorPose(v() ?? true);
     else if (f === "--storey") {
       const t = v();
@@ -142,7 +146,7 @@ async function view(args: Args): Promise<number> {
     say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
     return 2;
   }
-  const mesh = buildMesh(r.scene, { doors: args.doors });
+  const mesh = buildMesh(r.scene, { doors: args.doors, roofShown: args.roof });
   const storeys = storeysOf(mesh);
   if (args.storey !== "all" && args.storey > storeys.length) {
     process.stderr.write(
@@ -177,6 +181,7 @@ async function view(args: Args): Promise<number> {
       height: args.height,
       seconds: args.seconds,
       theme: args.theme,
+      roof: args.roof,
       ...facts(view),
       notices: noticesOf(view),
     });
@@ -238,6 +243,7 @@ async function view(args: Args): Promise<number> {
         rendered: false,
         view: viewLabel(args.storey),
         doors: args.doors,
+        roof: args.roof ? "shown" : "hidden",
         storeys: storeys.length,
         warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
         assumptions: mesh.assumptions.length,
@@ -256,6 +262,7 @@ async function view(args: Args): Promise<number> {
     size: [video.width, video.height],
     view: viewLabel(args.storey),
     doors: args.doors,
+    roof: args.roof ? "shown" : "hidden",
     storeys: storeys.length,
     keyFrames: video.keyFrames,
     ...(video.strips ? { strips: video.strips } : {}),
