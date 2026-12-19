@@ -93,9 +93,11 @@ the six files there. Writing is `openEditor(store)`'s, over a store the host own
 
 **What it can write.** One door's width, set by one top-level `let` whose value is one numeric
 literal, which that door alone reads. The door changes by its width only: `impact()` calls it a
-resize, its `describe()` row keeps every other field, and its drawn opening (the scene node
-`compile(…, { annotate: true })` tags with its id) widens by the same amount at both jambs, so it
-does not move. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
+resize, its `describe()` row keeps every other field, and its drawn opening widens by the same
+amount at both jambs, so it does not move. The jambs are read off the opening's shape (the scene
+node `compile(…, { annotate: true })` tags with the door's id as its primary shape): on a straight
+wall it is a rectangle whose two short edges are the jambs, measured along the wall, not its
+bounding box. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
 from start`) a resize all the same; the jambs tell it apart. Every protected element is checked by
 `impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` breaks, names the
 door, appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
@@ -130,8 +132,10 @@ never from a message's words). Each leaves the document untouched:
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
-  changes other than by its width: `not-a-door-width`. A door that moves as it widens:
-  `door-moved`.
+  changes other than by its width: `not-a-door-width` (`fields` names a `describe()` field that
+  moved, such as a `between` door's `centreline_at`). A door that moves as it widens:
+  `door-moved`. A door on a curved wall, whose opening is the cut's annular sector with no two
+  straight jambs to measure: `door-shape-unread`, so whether it moved is not known.
 - A `keep` inside an `if` that reads the parameter, so the edit adds or removes it:
   `keep-added-or-removed`.
 - A request with no target, a target that is also protected, or a `protect` that is not a list of
@@ -179,17 +183,45 @@ compile and check results as returned (`raw`), and lists nothing as new, fixed o
 list is never a pass.
 
 - `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
-- `check-skipped`: a draft's check did not run. `check-truncated`: it failed part way, or a
-  budget cut a rule family short.
-- `rules-differ`: the drafts were checked by different rules, or by rules other than the ones
-  `impact()` compares with (a host that kept the original's result from an older release).
-- `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its statement
-  draws several elements (`example/changes/row.arch`, two bedrooms from one `for`: `impact()`
-  names both by the statement, so the window's move reads as unchanged). `same-span`: its draft
-  returns it twice at one span (`example/changes/shaft.arch`: moving the ground floor's flight
-  files the warnings on the upper storey's copy). `no-element`: a plan-level diagnostic with no
-  span (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
-- `coverage-changed`: the drafts' checks skipped different things; the preview is refused.
+- `check-skipped`: a draft's check did not run. `check-truncated`: it threw or returned no list
+  (`cause: "failed"`), or its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
+  lacks or how it is drawn: no site, no use, one storey, a curved wall a rule does not measure).
+  Every other skip is a count or a cap that cut a rule family short (`annotation-budget`,
+  `stair-budget`, `enclosure-budget`, …; `cause` names it, with its `family`). The package
+  exports its skip reasons as a type only, so the host cannot read the list: a reason added later
+  counts as a cut, which refuses an edit rather than passing one.
+- `coverage-missing`: a draft's check ran but reported no coverage (a plain `lint()`,
+  `cause: "none"`) or coverage the host cannot read (`cause: "malformed"`).
+- `rules-differ`: the drafts' checks carry different rule labels, or a label other than
+  `"default"`, the one `impact()` compares with (a host that kept the original's result from an
+  older release). It compares labels only: the package exposes no version or digest of its rules,
+  so a check labelled `"default"` is taken at its word.
+- `coverage-changed`: the drafts' checks skipped different things, so a finding that came or went
+  may be a rule that stopped or started judging. With the front door switched off by an `if`, the
+  candidate has no way in, the privacy rules skip it (`no-entrance`), and `W_ROOM_VIA_PRIVATE` at
+  Bedroom B goes: that is not listed as fixed.
+- `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its innermost
+  statement makes several elements, read over the same elements `impact()` names diagnostics by
+  (`resolvePlan()`'s, walls included): `example/changes/row.arch`, two bedrooms from one `for`,
+  and `example/changes/partitions.arch`, two partitions from one `for`, one of which stops 80 mm
+  short of the shell (`W_WALL_END_SHORT`); `impact()` names both copies by the statement, so a
+  move from one to the other reads as unchanged. The walls of `walls from rooms` share their
+  statement too. `same-span`: its draft returns it twice at one span. `no-element`: a diagnostic
+  with no span (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
+
+**Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
+a stair that runs through two storeys changes the stair on the lowest storey, which is all
+`impact()` compares, but every warning it raises is filed on the upper storey's copy:
+`W_SHAFT_FOOTPRINT_MISMATCH`, `W_STAIR_NO_LANDING` (twice, at one span) and `W_STAIR_NO_VOID`, all
+on level 2. The list refuses it (`same-span`), and a warning on level 2 cannot be traced to the
+level 1 statement that caused it; the host does not try. Such a plan is view-only in `edit.mjs`
+(`multi-storey`) anyway.
+
+**Keeps** are listed apart (`keeps`): `impact()` takes a broken hard keep's `W_KEEP_VIOLATED` out
+of its diagnostics once both sides resolve, and a soft or advisory keep is never a diagnostic, so
+the list names each keep that broke or healed, or that the edit makes appear or vanish, with the
+draft it stands in (`kept-equal.arch`: `keep broken, in the candidate: equal width d_front
+d_inner`).
 
 A check is `{ rules, run(source) }` per draft (`previewEdit(source, request, { checks })`,
 `openEditor(store, { checks })`); absent, it is the package's `lintWithCoverage()`; `null` means
@@ -201,7 +233,8 @@ none.
 - It does not check that a brief's requirements are met; that is another report.
 - Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`,
   `edit.mjs` takes `applyLetOverride`, `compile`, `describe` and `impact` (and `host.mjs` and
-  `changes.mjs`), and `changes.mjs` takes `compile`, `impact` and `lintWithCoverage`. No editor,
+  `changes.mjs`), and `changes.mjs` takes `compile`, `impact`, `lintWithCoverage` and
+  `resolvePlan`. No editor,
   no reformatting of the plan, no Plan JSON.
 
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing

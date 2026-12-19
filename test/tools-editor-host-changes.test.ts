@@ -7,27 +7,44 @@
  * same codes the same number of times; a comment-only edit and a kept warning list only a count;
  * a check that was skipped or cut short, rules that differ and a draft that does not resolve each
  * get their own note, keep both raw results and list nothing as new or fixed, and the edit is not
- * confirmed on an empty list; a warning on one of two copies drawn by one statement, or filed
- * twice at one span on the upper storey of a stair shaft, cannot be paired and is not netted out;
- * a plan-level diagnostic is listed with no object; the document changed after the preview is not
- * written; and a revert lists the reverse.
+ * confirmed on an empty list; a check cut short by a real budget (and by any skip that is not a
+ * plan skip), a check with no coverage, and two drafts whose coverage differs are refused the same
+ * way; a warning on one of two copies made by one statement (rooms or walls), or filed twice at
+ * one span on the upper storey of a stair shaft, cannot be paired and is not netted out; a
+ * diagnostic with no span is listed with no object; a broken keep is listed apart; the document
+ * changed after the preview is not written; and a revert lists the reverse.
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { describe, impact, lint, lintWithCoverage } from "../src/index.js";
-// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
-import { NOTES, UNPAIRABLE_CAUSES, diagnosticList, presentDiagnostics } from "../tools/editor-host/changes.mjs";
+import { SKIP_WHY } from "../src/lint/coverage.js";
+import {
+  NOTES,
+  PLAN_SKIPS,
+  UNPAIRABLE_CAUSES,
+  diagnosticList,
+  presentDiagnostics,
+  // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+} from "../tools/editor-host/changes.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { REASONS, main, openEditor, previewEdit } from "../tools/editor-host/edit.mjs";
 
 type Item = { draft: string; object: string | null; code: string; severity: string; level: number | null };
-type Note = { kind: string; cause?: string; draft?: string | null; code?: string; ids?: string[] };
+type Note = {
+  kind: string;
+  cause?: string;
+  draft?: string | null;
+  code?: string;
+  ids?: string[];
+  family?: string;
+};
 type Raw = { compile: { code?: string }[]; check: { ran: boolean; diagnostics: { code?: string }[] | null } };
 type List = {
   compared: boolean;
   new: Item[] | null;
   fixed: Item[] | null;
   unchanged: { count: number } | null;
+  keeps: { status: string; draft: string; keep: string; grade: unknown; changed: string[] }[] | null;
   unchecked: { original: unknown; candidate: unknown };
   notes: Note[];
   raw: { original: Raw; candidate: Raw };
@@ -44,6 +61,7 @@ const read = (f: string): string => readFileSync(new URL(f, dir), "utf8");
 const twoBedrooms = read("example/changes/two-bedrooms.arch");
 const row = read("example/changes/row.arch");
 const shaft = read("example/changes/shaft.arch");
+const partitions = read("example/changes/partitions.arch");
 const independent = read("example/doors/independent.arch");
 const MOVE = { name: "win_x", value: "6500", target: "w1" };
 const DOOR = { name: "front_w", value: "1000", target: "d_front", protect: ["d_inner"] };
@@ -224,6 +242,83 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(store.writes).toBe(0);
   }, 60_000);
 
+  it("a check cut short by a real budget: the drawing is too crowded to measure for collisions", () => {
+    // `n` walls of `n` thicknesses (so `dims auto walls` letters `n` figures) and `n` chairs: past
+    // MAX_ANNOTATION_WORK, the annotation family files `annotation-budget` and judges nothing.
+    const n = 1001;
+    const walls = Array.from(
+      { length: n },
+      (_, i) => `  wall partition thickness ${10 + i} { (${i * 3000},-20000) (${i * 3000 + 2000},-20000) }`,
+    );
+    const chairs = Array.from(
+      { length: n },
+      (_, i) => `  furniture chair at (${(i % 40) * 500},${Math.floor(i / 40) * 500}) size 400x400`,
+    );
+    const crowd = `plan "B" {\n  units mm\n  dims auto walls\n  room id=r at (0,0) size 20000x20000 label "Hall" uses hall\n${walls.join("\n")}\n${chairs.join("\n")}\n}\n`;
+    const l: List = diagnosticList(crowd, `# a note\n${crowd}`);
+    expect(l.compared).toBe(false);
+    expect([l.new, l.fixed, l.unchanged]).toEqual([null, null, null]);
+    for (const draft of ["original", "candidate"])
+      expect(l.notes).toContainEqual({
+        kind: "check-truncated",
+        draft,
+        cause: "annotation-budget",
+        family: "annotation",
+      });
+    expect(l.notes.filter((n) => n.kind === "check-truncated")).toHaveLength(2);
+    expect(l.raw.original.check.ran).toBe(true);
+  }, 120_000);
+
+  it("every skip that is not a plan skip counts as a check cut short, a reason added later among them", () => {
+    // PLAN_SKIPS names only reasons the package has, and none of its counts or caps.
+    const reasons = Object.keys(SKIP_WHY);
+    for (const r of PLAN_SKIPS) expect(reasons).toContain(r);
+    for (const r of ["enclosure-budget", "stair-budget", "annotation-budget", "chain-line-budget", "outdoor-budget"])
+      expect(PLAN_SKIPS).not.toContain(r);
+    const withSkip = (reason: string) => ({
+      rules: "default",
+      run: (s: string) => {
+        const out = lintWithCoverage(s);
+        const families = [
+          ...out.coverage!.families,
+          { family: "stairs", status: "partial", skipped: [{ reason, why: "" }] },
+        ];
+        return { diagnostics: out.diagnostics, coverage: { ...out.coverage!, families } };
+      },
+    });
+    for (const reason of [...reasons, "a-reason-added-later"]) {
+      const both = { original: withSkip(reason), candidate: withSkip(reason) };
+      const l: List = diagnosticList(independent, set(independent, "front_w", "1000"), { checks: both });
+      const cut = l.notes.filter((n) => n.kind === "check-truncated").map((n) => [n.draft, n.cause, n.family]);
+      if (PLAN_SKIPS.includes(reason)) expect(cut).toEqual([]);
+      else
+        expect(cut).toEqual([
+          ["original", reason, "stairs"],
+          ["candidate", reason, "stairs"],
+        ]);
+      expect(l.compared).toBe(PLAN_SKIPS.includes(reason));
+    }
+  }, 120_000);
+
+  it("a check that ran but reported no coverage, or coverage the host cannot read", () => {
+    const plain = withChecks({ candidate: { rules: "default", run: (s: string) => lint(s) } });
+    expect(plain.diagnostics!.notes).toEqual([{ kind: "coverage-missing", draft: "candidate", cause: "none" }]);
+    expect(plain.diagnostics!.raw.candidate.check.ran).toBe(true);
+    expect(plain.diagnostics!.new).toBe(null);
+    expect(plain.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["coverage-missing"] }]);
+    for (const coverage of [{ families: 3 }, { families: [{ family: "rooms", status: "partial", skipped: 1 }] }]) {
+      const odd = withChecks({ original: { rules: "default", run: () => ({ diagnostics: [], coverage }) } });
+      expect(odd.diagnostics!.notes).toEqual([{ kind: "coverage-missing", draft: "original", cause: "malformed" }]);
+      expect(odd.confirmable).toBe(false);
+    }
+    // A check that is no check at all, or returns no list, is cut short; never thrown.
+    for (const bad of [5, { rules: "default" }, { rules: "default", run: () => ({ coverage: null }) }]) {
+      const p = withChecks({ candidate: bad });
+      expect(p.diagnostics!.notes).toContainEqual({ kind: "check-truncated", draft: "candidate", cause: "failed" });
+      expect(p.confirmable).toBe(false);
+    }
+  }, 60_000);
+
   it("rules that differ between the drafts", () => {
     const older = { rules: "1.70.0", run: (s: string) => lintWithCoverage(s) };
     const p = withChecks({ original: older });
@@ -257,8 +352,17 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
   it("every reason and note is a closed set with its words", () => {
     expect(REASONS).toContain("diagnostics-not-compared");
     expect(REASONS).toContain("coverage-changed");
+    expect(REASONS).toContain("door-shape-unread");
     expect(Object.keys(NOTES).sort()).toEqual(
-      ["check-skipped", "check-truncated", "coverage-changed", "not-resolved", "rules-differ", "unpairable"].sort(),
+      [
+        "check-skipped",
+        "check-truncated",
+        "coverage-changed",
+        "coverage-missing",
+        "not-resolved",
+        "rules-differ",
+        "unpairable",
+      ].sort(),
     );
     expect(Object.keys(UNPAIRABLE_CAUSES).sort()).toEqual(["no-element", "same-span", "shared-statement"]);
   });
@@ -308,29 +412,139 @@ suite("a diagnostic that cannot be tied to one object", () => {
     ]);
   }, 60_000);
 
-  it("a plan-level diagnostic is listed with no object, and said so", () => {
+  it("two partitions from one statement: the slit moves, impact() calls it unchanged; the list will not", () => {
+    const after = set(partitions, "short_i", "1");
+    // The slit moves from the partition on x 2700 to the one on x 5400.
+    const slit = (src: string) => lint(src).filter((d) => d.code === "W_WALL_END_SHORT");
+    expect(slit(partitions).map((d) => d.message)).not.toEqual(slit(after).map((d) => d.message));
+    expect(slit(partitions)[0]!.message).toContain("on the line x 2700");
+    expect(slit(after)[0]!.message).toContain("on the line x 5400");
+    const r = impact(partitions, after);
+    expect([r.diagnostics.broke, r.diagnostics.healed]).toEqual([[], []]);
+    const l: List = diagnosticList(partitions, after);
+    expect(l.compared).toBe(false);
+    expect(l.new).toBe(null);
+    for (const draft of ["original", "candidate"])
+      expect(l.notes).toContainEqual(
+        expect.objectContaining({
+          kind: "unpairable",
+          cause: "shared-statement",
+          draft,
+          code: "W_WALL_END_SHORT",
+          ids: ["partition_2", "partition_3"],
+        }),
+      );
+  }, 60_000);
+
+  it("a diagnostic on `walls from rooms`: one element to impact(), many walls; it cannot be tied to one", () => {
+    // No rule in the corpus files on that statement today; a check that does is refused all the same.
+    const text = "walls from rooms exterior 200 partition 100";
+    const start = twoBedrooms.indexOf(text);
+    const onWalls = {
+      rules: "default",
+      run: (s: string) => {
+        const out = lintWithCoverage(s);
+        const span = { start, end: start + text.length };
+        return { ...out, diagnostics: [...out.diagnostics, { code: "W_WALL_END_SHORT", severity: "warning", span }] };
+      },
+    };
+    const l: List = diagnosticList(twoBedrooms, `${twoBedrooms}# a note\n`, { checks: { original: onWalls } });
+    expect(l.compared).toBe(false);
+    const note = l.notes.find((n) => n.kind === "unpairable")!;
+    expect(note).toMatchObject({ cause: "shared-statement", draft: "original", code: "W_WALL_END_SHORT" });
+    // The statement's element, and every wall it makes.
+    expect(note.ids).toContain("walls_1");
+    expect(note.ids).toContain("exterior");
+    expect(note.ids!.length).toBeGreaterThan(2);
+  }, 60_000);
+
+  it("a diagnostic with no span is listed with no object, and said so", () => {
+    // impact()'s own report, with the one diagnostic it names no element for (W_NO_ENTRANCE).
     const noDoor = independent.replace(/ {2}door id=d_front[^\n]*\n/, "");
     expect(lint(noDoor).map((d) => [d.code, d.span ?? null])).toEqual([["W_NO_ENTRANCE", null]]);
-    const l: List = diagnosticList(independent, noDoor);
-    expect(l.compared).toBe(true);
-    expect(l.new).toContainEqual(expect.objectContaining({ code: "W_NO_ENTRANCE", object: null }));
-    expect(l.notes).toContainEqual({
-      kind: "unpairable",
-      cause: "no-element",
-      draft: "candidate",
-      code: "W_NO_ENTRANCE",
-      level: null,
+    const after = set(independent, "front_w", "1000");
+    const report = impact(independent, after);
+    const spanless = impact(independent, noDoor).diagnostics.broke;
+    expect(spanless.map((d) => [d.code, d.element ?? null])).toEqual([["W_NO_ENTRANCE", null]]);
+    const l: List = diagnosticList(independent, after, {
+      impact: { ...report, diagnostics: { ...report.diagnostics, broke: spanless } },
     });
+    expect(l.compared).toBe(true);
+    expect(l.new).toEqual([expect.objectContaining({ code: "W_NO_ENTRANCE", object: null, draft: "candidate" })]);
+    expect(l.notes).toEqual([
+      { kind: "unpairable", cause: "no-element", draft: "candidate", code: "W_NO_ENTRANCE", level: null },
+    ]);
+    expect(presentDiagnostics(l)).toContain("new in the candidate: W_NO_ENTRANCE (no object)");
+  }, 60_000);
+});
+
+suite("what a rule stopped judging is not listed as fixed", () => {
+  // The front door behind an `if`: switched off, the plan has no way in.
+  const gated = twoBedrooms
+    .replace("  let win_x = 3500\n", "  let win_x = 3500\n  let front = 1\n")
+    .replace(/ {2}(door id=d_front[^\n]*)\n/, "  if front > 0 {\n    $1\n  }\n");
+
+  it("the coverage differs: W_ROOM_VIA_PRIVATE goes because the privacy rules skip the plan", () => {
+    const off = set(gated, "front", "0");
+    // impact() reports it healed at Bedroom B: the rule filed `no-entrance` and stopped judging.
+    const r = impact(gated, off);
+    expect(r.diagnostics.healed.map((d) => [d.code, d.element])).toEqual([["W_ROOM_VIA_PRIVATE", "bed_b"]]);
+    const skips = (src: string) =>
+      lintWithCoverage(src)
+        .coverage!.families.filter((f) => f.family === "privacy")
+        .flatMap((f) => (f.skipped ?? []).map((s) => s.reason));
+    expect(skips(gated)).toEqual([]);
+    expect(skips(off)).toEqual(["no-entrance"]);
+    const p: Preview = previewEdit(gated, { name: "front", value: "0", target: "d_front" });
+    const l = p.diagnostics!;
+    expect(l.compared).toBe(false);
+    expect(l.notes).toEqual([{ kind: "coverage-changed" }]);
+    expect([l.new, l.fixed, l.unchanged]).toEqual([null, null, null]);
+    expect(presentDiagnostics(l).some((line: string) => line.startsWith("fixed"))).toBe(false);
+    expect(p.blocked.slice(-2)).toEqual([
+      { reason: "diagnostics-not-compared", notes: ["coverage-changed"] },
+      { reason: "coverage-changed" },
+    ]);
+    // Switched back on: the reverse, refused the same way.
+    expect(diagnosticList(off, gated).notes).toEqual([{ kind: "coverage-changed" }]);
+  }, 60_000);
+});
+
+suite("keeps are listed apart from the diagnostics", () => {
+  it("a broken hard keep: impact() takes its W_KEEP_VIOLATED out of the diagnostics; the list names the keep", () => {
+    const kept = read("example/doors/kept-equal.arch");
+    const after = set(kept, "front_w", "1000");
+    const r = impact(kept, after);
+    expect(r.diagnostics.broke).toEqual([]);
+    const l: List = diagnosticList(kept, after);
+    expect(l.new).toEqual([]);
+    expect(l.keeps).toEqual([
+      {
+        status: "broke",
+        draft: "candidate",
+        keep: "equal width d_front d_inner",
+        grade: "hard",
+        level: null,
+        occurrence: 1,
+        changed: ["d_front"],
+      },
+    ]);
+    expect(presentDiagnostics(l)).toContain("keep broken, in the candidate: equal width d_front d_inner");
+    // The reverse: it healed, in the original.
+    const back: List = diagnosticList(after, kept);
+    expect(back.keeps!.map((k) => [k.status, k.draft])).toEqual([["healed", "original"]]);
+    // A plan with no keep lists none.
+    expect(diagnosticList(independent, set(independent, "front_w", "1000")).keeps).toEqual([]);
   }, 60_000);
 });
 
 suite("the program", () => {
-  it("changes.mjs imports compile, impact and lintWithCoverage from the package root, and nothing else", () => {
+  it("changes.mjs imports compile, impact, lintWithCoverage and resolvePlan from the package root, and nothing else", () => {
     const text = read("changes.mjs");
     const specifiers = [...text.matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
     expect(specifiers).toEqual(["@chanmeng666/archlang"]);
     expect(text).not.toMatch(/\bimport\s*\(|^export[^\n]*\bfrom\b|\brequire\s*\(/m);
     const root = text.match(/^import \{([^}]*)\} from "@chanmeng666\/archlang"/m)?.[1];
-    expect(root?.split(",").map((s) => s.trim())).toEqual(["compile", "impact", "lintWithCoverage"]);
+    expect(root?.split(",").map((s) => s.trim())).toEqual(["compile", "impact", "lintWithCoverage", "resolvePlan"]);
   });
 });

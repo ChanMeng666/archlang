@@ -42,10 +42,14 @@ import { runRevision } from "./host.mjs";
  * - `not-a-door-width`: the target changed, but it is not a door, or not by its width alone: its
  *   `kind` and `change` in `impact()`, and every other field of its `describe()` row (its relation,
  *   the spaces it joins, its swing), must stay. `fields` names those that moved.
- * - `door-moved`: the door's opening did not widen evenly about where it stood: its two jambs, read
- *   off the drawn opening (`compile(…, { annotate: true })`'s scene, the node tagged with the door's
- *   id as its primary shape), moved apart by different amounts, so the door moved as well as
- *   widened (a position that reads the width, `at (600 + front_w / 2) from start`).
+ * - `door-moved`: the door's opening did not widen about where it stood: its two jambs, read off the
+ *   drawn opening's shape (`compile(…, { annotate: true })`'s scene, the node tagged with the
+ *   door's id as its primary shape) and measured along the host, moved apart by different amounts,
+ *   or one moved across the wall, so the door moved as well as widened (a position that reads the
+ *   width, `at (600 + front_w / 2) from start`).
+ * - `door-shape-unread`: the jambs cannot be read off the drawn opening: a door on a curved wall,
+ *   whose opening is the cut's annular sector, not a rectangle with two straight jambs, so whether
+ *   it moved is not known.
  * - `keep-added-or-removed`: the edit makes a `keep` appear or vanish (one inside an `if` that
  *   reads the parameter).
  * - `also-changes`: something other than the target changes; the ids are listed.
@@ -54,8 +58,12 @@ import { runRevision } from "./host.mjs";
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
  *   on what changed, or its contact search was cut short.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
- *   made (`changes.mjs`: a draft does not resolve, a check was skipped or cut short, the rules
- *   differ, or a draft returns one diagnostic twice at one span). An empty list is never a pass.
+ *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
+ *   failure, a count or a cap, or reported no coverage; the rule labels differ; the drafts'
+ *   coverage differs; a keep broke, healed, appeared or vanished; or a diagnostic cannot be tied to
+ *   one copy: `same-span`, one diagnostic twice at one span, or `shared-statement`, one statement
+ *   that makes several elements, walls included). `notes` names the kinds. An empty list is never
+ *   a pass.
  * - `coverage-changed`: the two drafts' checks skipped different things.
  * - `stale`: the document changed after the preview (confirm), or after the confirm (revert).
  * - `nothing-to-confirm`, `nothing-to-revert`: no pending preview, no confirmed edit.
@@ -75,6 +83,7 @@ export const REASONS = Object.freeze([
   "target-unchanged",
   "not-a-door-width",
   "door-moved",
+  "door-shape-unread",
   "keep-added-or-removed",
   "also-changes",
   "protected-changed",
@@ -116,23 +125,55 @@ function codeCounts(record) {
 /** Half the 0.001 mm lattice: two jamb moves closer than this are the same move. */
 const JAMB_TOLERANCE_MM = 0.0005;
 
-/** The door `id`'s `describe()` row, and the corners of its drawn opening, or null for either. */
-function doorFacts(source, id) {
-  const row = describe(source).doors?.find((d) => d.id === id) ?? null;
-  const node = compile(source, { annotate: true }).scene?.nodes.find(
-    (n) => n.elementId === id && n.elementPrimary && n.prim?.t === "polygon",
-  );
-  return { row, corners: node ? node.prim.pts : null };
+/**
+ * The two jambs of a door's drawn opening, read off its shape: the node
+ * `compile(…, { annotate: true })` tags with the door's id as its primary shape. On a straight
+ * host that is the cover rectangle, its corners in the order the door draws them: the first two on
+ * one face of the wall, from the start jamb to the end jamb, the last two back on the other face,
+ * so the start jamb is the edge from the fourth corner to the first and the end jamb the edge from
+ * the second to the third. Returns the host direction (start jamb to end jamb, unit), and each
+ * jamb's midpoint; null for any other shape: a door on a curved wall, whose cover is the cut's
+ * annular sector (a path), or a cover whose two faces do not run the same way.
+ */
+function jambsOf(node) {
+  if (node?.prim?.t !== "polygon" || node.prim.pts.length !== 4) return null;
+  const [a, b, c, d] = node.prim.pts;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0)) return null;
+  const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  // The other face runs the same way, as long: a rectangle, not a sector or a twisted quad.
+  if (Math.abs(c.x - d.x - (b.x - a.x)) > JAMB_TOLERANCE_MM || Math.abs(c.y - d.y - (b.y - a.y)) > JAMB_TOLERANCE_MM)
+    return null;
+  const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  return { dir, start: mid(d, a), end: mid(b, c) };
 }
 
-/** Did the opening widen evenly, both jambs out (or in) by the same amount, on each axis? */
+/** The door `id`'s `describe()` row, and the jambs of its drawn opening (`jambsOf`), or null for either. */
+function doorFacts(source, id) {
+  const row = describe(source).doors?.find((d) => d.id === id) ?? null;
+  const node = compile(source, { annotate: true }).scene?.nodes.find((n) => n.elementId === id && n.elementPrimary);
+  return { row, jambs: jambsOf(node) };
+}
+
+/**
+ * Did the opening widen about where it stood? Measured along the host direction the original's
+ * jambs give: the start jamb moves back by as much as the end jamb moves on, the host runs the same
+ * way, and neither jamb moves across the wall.
+ */
 function widenedInPlace(before, after) {
-  const span = (pts, k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))];
-  return ["x", "y"].every((k) => {
-    const [b0, b1] = span(before, k);
-    const [a0, a1] = span(after, k);
-    return Math.abs(b0 - a0 - (a1 - b1)) <= JAMB_TOLERANCE_MM;
-  });
+  const { dir } = before;
+  const along = (p) => p.x * dir.x + p.y * dir.y;
+  const across = (p) => p.x * -dir.y + p.y * dir.x;
+  const sameWay =
+    Math.abs(after.dir.x - dir.x) <= JAMB_TOLERANCE_MM && Math.abs(after.dir.y - dir.y) <= JAMB_TOLERANCE_MM;
+  const startBack = along(before.start) - along(after.start);
+  const endOn = along(after.end) - along(before.end);
+  return (
+    sameWay &&
+    Math.abs(startBack - endOn) <= JAMB_TOLERANCE_MM &&
+    Math.abs(across(after.start) - across(before.start)) <= JAMB_TOLERANCE_MM &&
+    Math.abs(across(after.end) - across(before.end)) <= JAMB_TOLERANCE_MM
+  );
 }
 
 /** The fields of two `describe()` rows of one door that differ, `width` aside. */
@@ -276,8 +317,8 @@ export function previewEdit(source, request, opts = {}) {
       const now = doorFacts(override.source, req.target);
       const fields = was.row && now.row ? otherFields(was.row, now.row) : ["row"];
       if (fields.length > 0) block("not-a-door-width", { kind: mine.kind, change: mine.change, fields });
-      if (!was.corners || !now.corners || !widenedInPlace(was.corners, now.corners))
-        block("door-moved", { ids: [req.target] });
+      if (!was.jambs || !now.jambs) block("door-shape-unread", { ids: [req.target] });
+      else if (!widenedInPlace(was.jambs, now.jambs)) block("door-moved", { ids: [req.target] });
     }
     const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
     if (others.length > 0) block("also-changes", { ids: others });

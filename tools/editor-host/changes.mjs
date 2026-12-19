@@ -4,10 +4,52 @@
 // (`lintWithCoverage()`); this file pairs nothing across the drafts itself.
 //
 // Imports only the package root, `@chanmeng666/archlang`.
-import { compile, impact, lintWithCoverage } from "@chanmeng666/archlang";
+import { compile, impact, lintWithCoverage, resolvePlan } from "@chanmeng666/archlang";
 
-/** The rules `impact()` checks both drafts with: the package's own `lint()`, default ruleset. */
+/**
+ * The rules `impact()` checks both drafts with: the package's own `lint()`, default ruleset. A
+ * label, not a version: the package exposes no identity for its rules (no ruleset version or
+ * digest), so `rules-differ` compares the labels the host gives each draft's check, and a check
+ * labelled `"default"` is taken at its word.
+ */
 export const IMPACT_RULES = "default";
+
+/**
+ * The coverage skips that say what a plan lacks or how it is drawn (no site, no use, one storey, a
+ * curved wall the rule does not measure), not that a count or a cap stopped a rule part way. The
+ * package exports `LintSkipReason` as a type only, so this host cannot read the list of reasons;
+ * every skip not named here, a reason added later among them, counts as a check cut short
+ * (`check-truncated`): the budgets (`enclosure-budget`, `stair-budget`, `annotation-budget`,
+ * `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`), the caps
+ * (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries) and a floor that could not be
+ * measured (`unmeasured-floor`). Fail closed: a reason wrongly left out of this list refuses an
+ * edit, never lets one through.
+ */
+export const PLAN_SKIPS = Object.freeze([
+  "no-uses",
+  "no-site",
+  "no-orientation",
+  "single-storey",
+  "arc-window-unattributed",
+  "non-rectangular-room",
+  "no-entrance",
+  "no-brief",
+  "no-dwelling",
+  "no-operable-window-data",
+  "balcony-only-entrance",
+  "unsupported-host-geometry",
+  "no-kitchen-fixtures",
+  "open-exterior-run",
+  "no-main-entrance",
+  "non-dwelling",
+  "no-bed",
+  "curved-window-host",
+  "curved-wc-wall",
+  "no-storey-height",
+  "curved-landing-wall",
+  "no-vehicle-door",
+  "wide-wc-pan",
+]);
 
 /**
  * Why the list says less than "new, fixed, unchanged", each with the host's explanation. A closed
@@ -19,48 +61,79 @@ export const NOTES = Object.freeze({
   "check-skipped":
     "this draft's check did not run, so an empty list says nothing about it; no difference is shown as new or fixed",
   "check-truncated":
-    "this draft's check stopped part way (it failed, or a budget cut a rule family short), so what it returned is not all there is; no difference is shown as new or fixed",
+    "this draft's check stopped part way (it failed, or a count, a cap or a skip this host does not know cut a rule family short), so what it returned is not all there is; no difference is shown as new or fixed",
+  "coverage-missing":
+    "this draft's check ran but reported no coverage (or coverage this host cannot read), so what it did not look at is unknown; no difference is shown as new or fixed",
   "rules-differ":
-    "the drafts were checked by different rules (or by rules other than the ones impact() compares with), so a code that came or went may be the rules, not the edit; no difference is shown as new or fixed",
+    "the drafts' checks carry different rule labels (or a label other than the one impact() compares with), so a code that came or went may be the rules, not the edit; no difference is shown as new or fixed",
   unpairable:
     "this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged",
   "coverage-changed":
-    "the two drafts' checks skipped different things, so something checked in one draft is unchecked in the other",
+    "the two drafts' checks skipped different things, so a finding that came or went may be a rule that stopped or started judging, not the edit; no difference is shown as new or fixed",
 });
 
 /** Why an `unpairable` diagnostic cannot be tied to one object. */
 export const UNPAIRABLE_CAUSES = Object.freeze({
   "no-element": "it names no element (a plan-level diagnostic, with no byte span)",
   "same-span": "its draft returns it more than once at the same code, byte span and storey",
-  "shared-statement": "its statement draws several elements (a `for` loop's body), listed by id",
+  "shared-statement":
+    "its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id",
 });
 
 /** A draft's check: `{ rules, run(source) → { diagnostics, coverage } }`, `null` for none. */
 const DEFAULT_CHECK = Object.freeze({ rules: IMPACT_RULES, run: (source) => lintWithCoverage(source) });
 
-/** Run one draft's check; never throws. */
+/** What a check result holds when a part of it is absent. */
+const NOTHING = Object.freeze({ diagnostics: null, coverage: null, unchecked: null });
+
+/**
+ * Run one draft's check; never throws. A check that throws, or returns no list of diagnostics, is
+ * `truncated`; one that returns diagnostics with no coverage (a plain `lint()`), or coverage this
+ * host cannot read, ran with `coverage: null`, and `coverageMissing` says which.
+ */
 function runCheck(check, source) {
-  if (check === null) return { ran: false, reason: "skipped", rules: null, diagnostics: null, coverage: null };
+  if (check === null) return { ran: false, reason: "skipped", rules: null, ...NOTHING };
   const c = check ?? DEFAULT_CHECK;
+  const rules = typeof c?.rules === "string" ? c.rules : null;
   try {
     const out = c.run(source);
+    const diagnostics = Array.isArray(out) ? out : out?.diagnostics;
+    if (!Array.isArray(diagnostics))
+      return { ran: false, reason: "truncated", failure: "no list of diagnostics", rules, ...NOTHING };
+    const given = Array.isArray(out) ? null : (out.coverage ?? null);
+    let coverage = null;
+    let unchecked = null;
+    let coverageMissing = given === null ? "none" : null;
+    if (given !== null)
+      try {
+        unchecked = uncheckedOf(given);
+        coverage = structuredClone(given);
+      } catch {
+        coverageMissing = "malformed";
+      }
     return {
       ran: true,
       reason: null,
-      rules: c.rules,
-      diagnostics: structuredClone(out.diagnostics),
-      coverage: out.coverage ? structuredClone(out.coverage) : null,
+      rules,
+      diagnostics: structuredClone(diagnostics),
+      coverage,
+      unchecked,
+      ...(coverageMissing ? { coverageMissing } : {}),
     };
   } catch (e) {
-    return { ran: false, reason: "truncated", failure: String(e), rules: c.rules, diagnostics: null, coverage: null };
+    return { ran: false, reason: "truncated", failure: String(e), rules, ...NOTHING };
   }
 }
 
-/** What a draft's check did not look at: families that did not fully run, and unclassified rooms. */
-function uncheckedOf(check) {
-  if (!check.coverage) return null;
+/**
+ * What a check's coverage says it did not look at: families that did not fully run, and
+ * unclassified rooms. Throws on coverage of another shape; `runCheck()` catches it.
+ */
+function uncheckedOf(coverage) {
+  if (!Array.isArray(coverage?.families) || !Array.isArray(coverage.unclassifiedRooms))
+    throw new TypeError("coverage without families or unclassifiedRooms");
   return {
-    families: check.coverage.families
+    families: coverage.families
       .filter((f) => f.status !== "ran")
       .map((f) => ({
         family: f.family,
@@ -73,11 +146,28 @@ function uncheckedOf(check) {
           ...(s.levels ? { levels: [...s.levels] } : {}),
         })),
       })),
-    unclassifiedRooms: check.coverage.unclassifiedRooms.map((u) => ({
+    unclassifiedRooms: coverage.unclassifiedRooms.map((u) => ({
       id: u.id,
       ...(u.level !== undefined ? { level: u.level } : {}),
     })),
   };
+}
+
+/** A `check-truncated` note for every skip in a draft's coverage that is not a plan skip. */
+function cutShort(draft, unchecked) {
+  const plan = new Set(PLAN_SKIPS);
+  const notes = [];
+  for (const f of unchecked?.families ?? [])
+    for (const s of f.skipped)
+      if (!plan.has(s.reason))
+        notes.push({
+          kind: "check-truncated",
+          draft,
+          cause: s.reason,
+          family: f.family,
+          ...(s.cap ? { cap: s.cap } : {}),
+        });
+  return notes;
 }
 
 /** Diagnostics one draft returns more than once at the same code, byte span, storey and file. */
@@ -103,34 +193,34 @@ function sameSpan(draft, diagnostics) {
 }
 
 /**
- * Where each drawn element's statement stands, per storey: `compile(…, { annotate: true })` tags
- * every scene node with its element's id and statement span. A map from storey (`null` on a
- * one-storey plan) to `[start, end, id]` rows; empty when nothing was drawn.
+ * Where each element's statement stands, over the elements `impact()` names diagnostics by
+ * (`resolvePlan()`'s, every storey's together, an imported one left out), and over every wall
+ * the plan resolves to as well: `walls from rooms` is one element to `impact()`, but the walls it
+ * makes are many, each with that statement's span. `[start, end, id]` rows; empty when the plan
+ * does not resolve.
  */
 function statementsOf(source) {
-  const c = compile(source, { annotate: true });
-  const scenes = c.pages ? c.pages.map((p) => [p.level, p.scene]) : c.scene ? [[null, c.scene]] : [];
-  const out = new Map();
-  for (const [level, scene] of scenes) {
-    const rows = [];
-    for (const n of scene.nodes)
-      if (n.elementId && n.span && n.file === undefined) rows.push([n.span.start, n.span.end, n.elementId]);
-    out.set(level, rows);
-  }
-  return out;
+  const { ir, levels } = resolvePlan(source);
+  if (!ir) return [];
+  const plans = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
+  const rows = [];
+  for (const plan of plans)
+    for (const [i, e] of [...plan.elements, ...(plan.walls ?? [])].entries())
+      if (e.span && e._file === undefined) rows.push([e.span.start, e.span.end, e.id ?? `${e.kind} #${i}`]);
+  return rows;
 }
 
 /**
- * Diagnostics whose innermost statement draws more than one element on their storey (a `for`
- * loop's body): `impact()` names the element by that statement, so it cannot tell which copy is
- * meant, and a warning that moves from one copy to another reads as unchanged.
+ * Diagnostics whose innermost statement makes more than one element (a `for` loop's body, the
+ * walls of `walls from rooms`): `impact()` names the element by that statement, so it cannot tell
+ * which copy is meant, and a warning that moves from one copy to another reads as unchanged.
  */
 function sharedStatement(draft, source, diagnostics) {
   const statements = statementsOf(source);
   const notes = [];
   for (const d of diagnostics) {
     if (!d.span || d.file !== undefined) continue;
-    const rows = (statements.get(d.level ?? null) ?? []).filter(([a, b]) => a <= d.span.start && b >= d.span.end);
+    const rows = statements.filter(([a, b]) => a <= d.span.start && b >= d.span.end);
     if (rows.length === 0) continue;
     const inner = Math.min(...rows.map(([a, b]) => b - a));
     const ids = [...new Set(rows.filter(([a, b]) => b - a === inner).map(([, , id]) => id))].sort();
@@ -146,6 +236,29 @@ function sharedStatement(draft, source, diagnostics) {
       });
   }
   return notes;
+}
+
+/**
+ * The keeps that broke, healed, appeared or vanished, from `impact()`'s own `keeps` (it takes a
+ * broken hard keep's `W_KEEP_VIOLATED` out of its diagnostics once both sides resolve, and a soft
+ * or advisory keep is never a diagnostic): each in the draft where it stands broken or written,
+ * with the targets it names whose element changed. Empty when neither draft has a keep (`impact()`
+ * then reports no `keeps`); `null` when the sides were not compared (a draft does not resolve).
+ */
+function keepsOf(report) {
+  if (!report.keeps) return report.ok ? [] : null;
+  const where = { broke: "candidate", healed: "original", added: "candidate", removed: "original" };
+  return Object.entries(where).flatMap(([status, draft]) =>
+    (report.keeps[status] ?? []).map((k) => ({
+      status,
+      draft,
+      keep: k.keep,
+      grade: structuredClone(k.grade),
+      level: k.level ?? null,
+      occurrence: k.occurrence,
+      changed: [...k.changed],
+    })),
+  );
 }
 
 /** One entry of the list: which draft it stands in, the object it names, and its code. */
@@ -167,14 +280,17 @@ function itemOf(draft, d) {
  * - `new`: `impact()`'s `diagnostics.broke`, each in the candidate draft, with the object it names.
  * - `fixed`: `impact()`'s `diagnostics.healed`, each in the original draft.
  * - `unchanged`: `{ count }` only: `impact()` reports how many, not which.
+ * - `keeps`: the keeps that broke or healed, or that the edit makes appear or vanish (`keepsOf`).
  * - `unchecked`: each draft's own, from its check's coverage (`null` when it has none).
  * - `notes`: every reason the list says less (`NOTES`).
  * - `raw`: both drafts' compile and check results, as returned, always kept.
  *
- * `compared` is false when either draft does not resolve, either check did not run or stopped
- * part way, the rules differ, or a diagnostic cannot be tied to one copy (the same diagnostic
- * twice at one span, or a statement that draws several elements, such as a `for` loop's body); `new`,
- * `fixed` and `unchanged` are then `null`, never an empty list, and only `raw` stands.
+ * `compared` is false when either draft does not resolve, either check did not run, stopped part
+ * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
+ * labels differ, the two drafts' coverage differs, or a
+ * diagnostic cannot be tied to one copy (the same diagnostic twice at one span, or a statement
+ * that makes several elements, such as a `for` loop's body or `walls from rooms`); `new`, `fixed`
+ * and `unchanged` are then `null`, never an empty list, and only `raw` stands.
  *
  * `opts.impact` is an `impact(original, candidate)` report already made; `opts.checks` gives each
  * draft's check (`{ original, candidate }`, each `{ rules, run }` or `null` for none; absent: the
@@ -197,32 +313,40 @@ export function diagnosticList(original, candidate, opts = {}) {
     if (!report.ok && c.some((d) => d.severity === "error")) notes.push({ kind: "not-resolved", draft });
     if (check.reason === "skipped") notes.push({ kind: "check-skipped", draft });
     if (check.reason === "truncated") notes.push({ kind: "check-truncated", draft, cause: "failed" });
-    for (const f of check.coverage?.families ?? [])
-      for (const s of f.skipped ?? [])
-        if (s.reason === "enclosure-budget")
-          notes.push({ kind: "check-truncated", draft, cause: "enclosure-budget", family: f.family });
+    // A draft that does not resolve has no coverage to give, and its own note says so.
+    if (check.ran && check.coverageMissing && !c.some((d) => d.severity === "error"))
+      notes.push({ kind: "coverage-missing", draft, cause: check.coverageMissing });
+    notes.push(...cutShort(draft, check.unchecked));
     const all = [...c, ...(check.diagnostics ?? [])];
     notes.push(...sameSpan(draft, all), ...sharedStatement(draft, sources[draft], all));
   }
   if (!report.ok && !notes.some((n) => n.kind === "not-resolved")) notes.push({ kind: "not-resolved", draft: null });
-  const rules = [raw.original.check, raw.candidate.check].filter((c) => c.rules !== null).map((c) => c.rules);
-  if (rules.some((r) => r !== IMPACT_RULES))
+  // Labels only: a check that was not run has none; one with no string label differs.
+  const checks = [raw.original.check, raw.candidate.check].filter((c) => c.reason !== "skipped");
+  if (checks.some((c) => c.rules !== IMPACT_RULES))
     notes.push({
       kind: "rules-differ",
       original: raw.original.check.rules,
       candidate: raw.candidate.check.rules,
       impact: IMPACT_RULES,
     });
-  const unchecked = { original: uncheckedOf(raw.original.check), candidate: uncheckedOf(raw.candidate.check) };
-  // A draft with no coverage at all (it did not resolve, or its check did not run) has its own note.
+  const unchecked = { original: raw.original.check.unchecked, candidate: raw.candidate.check.unchecked };
+  // A draft with no coverage (it did not resolve, its check did not run, or it reported none) has
+  // its own note above.
   if (
     unchecked.original !== null &&
     unchecked.candidate !== null &&
     JSON.stringify(unchecked.original) !== JSON.stringify(unchecked.candidate)
   )
     notes.push({ kind: "coverage-changed" });
-
-  const blocking = new Set(["not-resolved", "check-skipped", "check-truncated", "rules-differ"]);
+  const blocking = new Set([
+    "not-resolved",
+    "check-skipped",
+    "check-truncated",
+    "coverage-missing",
+    "rules-differ",
+    "coverage-changed",
+  ]);
   const compared = notes.every((n) => !blocking.has(n.kind) && !(n.kind === "unpairable" && n.cause !== "no-element"));
   let items = { new: null, fixed: null, unchanged: null };
   if (compared) {
@@ -237,7 +361,7 @@ export function diagnosticList(original, candidate, opts = {}) {
   }
   // One note per distinct finding: a diagnostic listed twice gives the same note twice.
   const distinct = [...new Map(notes.map((n) => [JSON.stringify(n), n])).values()];
-  return { compared, ...items, unchecked, notes: distinct, raw };
+  return { compared, ...items, keeps: keepsOf(report), unchecked, notes: distinct, raw };
 }
 
 /** How the list names one entry: its code, the object, and the storey on a multi-storey plan. */
@@ -258,6 +382,8 @@ export function presentDiagnostics(list) {
     for (const i of list.fixed) lines.push(`fixed, was in the original: ${where(i)}`);
     lines.push(`unchanged: ${list.unchanged.count}`);
   }
+  const keepWords = { broke: "keep broken", healed: "keep healed", added: "keep added", removed: "keep removed" };
+  for (const k of list.keeps ?? []) lines.push(`${keepWords[k.status]}, in the ${k.draft}: ${k.keep}`);
   for (const draft of ["original", "candidate"]) {
     const u = list.unchecked[draft];
     if (u === null) {
@@ -280,7 +406,8 @@ export function presentDiagnostics(list) {
       n.level === null || n.level === undefined ? "" : `on level ${n.level}`,
       n.count ? `x${n.count}` : "",
       n.ids ? `(${n.ids.join(", ")})` : "",
-      n.kind === "check-truncated" ? `(${n.cause}${n.family ? ` ${n.family}` : ""})` : "",
+      n.kind === "check-truncated" ? `(${n.cause}${n.cap ? `/${n.cap}` : ""}${n.family ? ` ${n.family}` : ""})` : "",
+      n.kind === "coverage-missing" ? `(${n.cause})` : "",
       n.kind === "rules-differ" ? `original ${n.original}, candidate ${n.candidate}, impact ${n.impact}` : "",
     ]
       .filter(Boolean)

@@ -343,6 +343,37 @@ suite("what the host will not write", () => {
     ).toEqual([]);
   }, 60_000);
 
+  it("a door between two rooms that moves as it widens: its describe() row says so too", () => {
+    const moving = independent.replace(
+      "door id=d_inner between hall and main at center width inner_w",
+      "door id=d_inner between hall and main at (500 + inner_w / 2) from start width inner_w",
+    );
+    const p = refused(moving, { ...ASK, name: "inner_w", target: "d_inner", protect: ["d_front"] });
+    expect(p.blocked).toEqual([
+      { reason: "not-a-door-width", kind: "door", change: "resized", fields: ["centreline_at"] },
+      { reason: "door-moved", ids: ["d_inner"] },
+    ]);
+  }, 60_000);
+
+  it("a door on a curved wall: its opening has no straight jambs to measure, so it is not written", () => {
+    const round = `plan "Round" {
+  units mm
+  let door_w = 900
+  wall id=ring exterior thickness 200 {
+    (8000,4000)
+    arc (0,4000) radius 4000
+    arc (8000,4000) radius 4000
+  }
+  room id=r circle at (4000,4000) radius 4000 label "Hall" uses hall
+  door id=d_round on ring at 25% width door_w
+}
+`;
+    const p = refused(round, { name: "door_w", value: "1000", target: "d_round" });
+    // impact() calls it a resize, and its describe() row keeps every other field.
+    expect(p.impact!.changed.map((c) => [c.id, c.change])).toEqual([["d_round", "resized"]]);
+    expect(p.blocked).toEqual([{ reason: "door-shape-unread", ids: ["d_round"] }]);
+  }, 60_000);
+
   it("a keep the edit adds or removes", () => {
     for (const test of ["front_w > 950", "front_w < 950"]) {
       const src = withLines(`  if ${test} {\n    keep equal width d_front d_inner soft\n  }`);
