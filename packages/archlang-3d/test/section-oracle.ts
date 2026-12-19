@@ -458,21 +458,32 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
         const apex = (rings[0] as Array<[number, number]>).find((p) =>
           rings.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])),
         ) as [number, number];
-        const headAt = P(run, c0);
-        let side: [number, number] | undefined;
-        rings.forEach((ring, k) => {
+        // Which side a winder climbs from, read off the treads' own levels, not off the ring's order (the mesh's rule):
+        // a tread's side shared with a lower tread (the one before) is where it starts; the first tread's is the side
+        // it does not share with the second (with one tread alone, the side nearer the flight below).
+        const same = (p: [number, number], q: [number, number]): boolean => {
+          const [a0, a1, b0, b1] = [p[0] - apex[0], p[1] - apex[1], q[0] - apex[0], q[1] - apex[1]];
+          return Math.abs(a0 * b1 - a1 * b0) <= 1e-9 * Math.hypot(a0, a1) * Math.hypot(b0, b1) && a0 * b0 + a1 * b1 > 0;
+        };
+        const sideOf = (ring: Array<[number, number]>) => {
           const a = ring.findIndex((p) => p[0] === apex[0] && p[1] === apex[1]);
-          const nb = [ring[(a + 1) % ring.length], ring[(a + ring.length - 1) % ring.length]] as Array<
-            [number, number]
-          >;
-          // The side shared with what comes before: on the flight's head line, or the last winder's far side.
-          const onLine = (p: [number, number], q: [number, number]): boolean =>
-            (p[0] - apex[0]) * (q[1] - apex[1]) === (p[1] - apex[1]) * (q[0] - apex[0]) &&
-            (p[0] - apex[0]) * (q[0] - apex[0]) + (p[1] - apex[1]) * (q[1] - apex[1]) > 0;
-          const first =
-            k === 0
-              ? (nb.find((p) => (along ? p[1] === headAt[1] : p[0] === headAt[0])) as [number, number])
-              : (nb.find((p) => onLine(p, side as [number, number])) as [number, number]);
+          return [ring[(a + 1) % ring.length], ring[(a + ring.length - 1) % ring.length]] as Array<[number, number]>;
+        };
+        const shares = (p: [number, number], ring: Array<[number, number]> | undefined): boolean =>
+          ring !== undefined && sideOf(ring).some((q) => same(p, q));
+        const flightGap = (p: [number, number]): number => {
+          const [x0, y0, x1, y1] = [f.at[0], f.at[1], f.at[0] + f.size.w, f.at[1] + f.size.h];
+          return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
+        };
+        rings.forEach((ring, k) => {
+          const nb = sideOf(ring);
+          const first = (
+            k > 0
+              ? nb.find((p) => shares(p, rings[k - 1]))
+              : rings.length > 1
+                ? nb.find((p) => !shares(p, rings[1]))
+                : [...nb].sort((p, q) => flightGap(p) - flightGap(q))[0]
+          ) as [number, number];
           const next = (nb[0] === first ? nb[1] : nb[0]) as [number, number];
           solids.push({
             ...base,
@@ -488,7 +499,6 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
               z1: top(k0 + k) - WAIST_UM,
             },
           });
-          side = next;
         });
         k0 += rings.length - 1;
         return;
@@ -546,10 +556,39 @@ function run(
   // Off every whole micrometre, so no sight line runs along an edge.
   const off = (v: number): number => Math.floor(v) + 0.5;
   const fans = bodies.filter((b) => b.inexact);
+  /** The key of the cell the bands give `(u, z)`, a cell that moves read where it is at `z`. */
+  const drawnKey = (u: number, z: number): string | undefined => {
+    const band = bands.find((x) => z > x.z0 && z < x.z1);
+    if (!band) return undefined;
+    const f = (z - band.z0) / (band.z1 - band.z0);
+    const lerp = (a: number, b: number): number => a + (b - a) * f;
+    return band.cells.find((c) => lerp(c.u0, (c.top ?? c).u0) < u && u < lerp(c.u1, (c.top ?? c).u1))?.key;
+  };
+  /** Whether the sight line through `(u, z)` meets `fan` before anything else: inside it at the plane, or seeing it. */
+  const meetsFirst = (fan: Body, u: number, z: number): boolean => {
+    if (u < fan.u[0] || u > fan.u[1] || z < fan.z[0] || z > fan.z[1]) return false;
+    const ahead = (b: Body): number[] => hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+    if (view.kind === "section") {
+      const inside = bodies.filter((b) => ahead(b).length % 2 === 1);
+      if (inside.length > 0) return inside.includes(fan);
+    }
+    const nearest = (b: Body): number => Math.min(Infinity, ...ahead(b));
+    const own = nearest(fan);
+    return Number.isFinite(own) && bodies.every((b) => b === fan || nearest(b) >= own);
+  };
   const go = (u: number, z: number, into: Report): void => {
     const [x, y] = [off(u), off(z) + 0.25];
-    // A fan's body is exact at its readings alone (§ 9.3): between them, within its span, it is not asked about.
-    if (fans.some((b) => x >= b.u[0] && x <= b.u[1] && (b.inexact ?? []).some(([a, c]) => y > a && y < c))) {
+    // A fan's body is exact at its readings alone (§ 9.3): between two of them, a point whose sight line meets that
+    // body first (cut, or the nearest thing it sees), or that the cells give to its stair, is not asked about: there the
+    // drawing's straight side and the body's curved one may differ. A point that neither the body nor the cells give
+    // to the fan (a wall in front of it or behind it, the floor it is cut through) is asked, as is every point the
+    // fan's span and heights miss.
+    const passed = (b: Body): boolean =>
+      (b.inexact ?? []).some(([a, c]) => y > a && y < c) &&
+      x >= b.u[0] &&
+      x <= b.u[1] &&
+      (drawnKey(x, y) === b.key || meetsFirst(b, x, y));
+    if (fans.some(passed)) {
       into.between++;
       return;
     }
@@ -569,6 +608,14 @@ function run(
     for (const h of new Set((b.inexact ?? []).flat()))
       if (!heights || heights.includes(h))
         for (let i = 0; i < 8; i++) reading(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, h, out.aimed);
+  // Across each fan's body, 8 by 8 over its span and its heights, between its readings and past them: a point whose
+  // sight line meets the fan first between two readings is passed over and counted (`between`), every other is asked.
+  // So the count says how much of the stair the check does not look at, and a test can bound it.
+  if (!heights)
+    for (const b of fans)
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++)
+          go(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, b.z[0] + ((b.z[1] - b.z[0]) * (j + 0.5)) / 8, out.aimed);
   for (const c of crossings(bodies)) {
     if (view.kind === "section" && c.d < 0) continue;
     const nearest = Math.min(
@@ -730,8 +777,9 @@ function footAtPoint(foot: Foot, p: readonly [number, number]): number {
 
 /**
  * The heights at which a footed solid's horizontal section changes its corners: its bottom and top, where the
- * foot passes a corner of its ring, the foot's own ends, and a fan's quarter risers. A fan's drawing is exact at
- * these (§ 9.3).
+ * foot passes a corner of its ring, the foot's own ends, and a fan's quarter risers, each to the whole micrometre as
+ * the drawing reads it. A fan's drawing is exact at these (§ 9.3), and only at these: a hair off one, where a fan's
+ * nearly level side moves millimetres a micrometre of height, it is not.
  */
 export function readingsOf(s: Solid): number[] {
   const foot = s.foot;
@@ -739,8 +787,9 @@ export function readingsOf(s: Solid): number[] {
   const ring = s.rings[0] as Array<[number, number]>;
   const hs = [s.z0, s.z1, foot.z0, foot.z1];
   for (const p of ring)
-    if (foot.kind === "plane" || p[0] !== foot.apex[0] || p[1] !== foot.apex[1]) hs.push(footAtPoint(foot, p));
-  if (foot.kind === "fan") for (const i of [1, 2, 3]) hs.push(foot.z0 + ((foot.z1 - foot.z0) * i) / 4);
+    if (foot.kind === "plane" || p[0] !== foot.apex[0] || p[1] !== foot.apex[1])
+      hs.push(Math.round(footAtPoint(foot, p)));
+  if (foot.kind === "fan") for (const i of [1, 2, 3]) hs.push(Math.round(foot.z0 + ((foot.z1 - foot.z0) * i) / 4));
   return [...new Set(hs.filter((h) => h >= s.z0 && h <= s.z1))].sort((a, b) => a - b);
 }
 
