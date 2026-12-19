@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
+Totals: 723 exports (246 values, 477 types), 457 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -399,7 +399,7 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
-| `SectionSummary` | type | none |
+| `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |
 | `StairLandingSummary` | type | none |
@@ -605,7 +605,7 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 | `PAPER_ORIENTATIONS` | value | none |
 | `PAPER_SIZES` | value | none |
 | `PaperOrientation` | type | none |
-| `PaperSize` | type | none |
+| `PaperSize` | type | `packages/archlang-3d` |
 | `RetainingSide` | type | none |
 | `WallStatus` | type | none |
 | `WindowKind` | type | none |
@@ -1092,15 +1092,15 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `AUTO_SCALE_DENOMINATORS` | value | none |
+| `AUTO_SCALE_DENOMINATORS` | value | `packages/archlang-3d` |
 | `PAPER_MM` | value | none |
 | `PaperSpec` | type | none |
 | `ResolvedSheet` | type | none |
-| `SHEET_MM` | value | `scripts` |
+| `SHEET_MM` | value | `packages/archlang-3d`, `scripts` |
 | `SheetFitInput` | type | none |
 | `chooseScaleDenominator` | value | none |
 | `fitsOnSheet` | value | none |
-| `paperMm` | value | none |
+| `paperMm` | value | `packages/archlang-3d` |
 | `resolveSheetSpec` | value | none |
 | `scaleDenominator` | value | none |
 | `sizesFromPaper` | value | none |

@@ -47,10 +47,19 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `commands.ts` | `archlang3d build \| check \| manifest \| schema \| doctor` (card A4; archlang-3d plan §7). Flags are parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit codes as the core's (ADR 0015, plan §7.3): 0 ok… | none |
+| `commands.ts` | `archlang3d build \| check \| section \| elevation \| manifest \| schema \| doctor` (cards A4, DS13; archlang-3d plan §7). Flags are parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit codes as the core's… | none |
 | `main.ts` | `archlang3d`'s entry: runs `run.ts`'s command and sets the exit code (usage and codes there). | none |
 | `manifest.ts` | `archlang3d manifest --json` (archlang-3d plan §7.4): the CLI as data, the same shape as the core's `archlang manifest --json` (`name, invoke, version, description, exitCodes, globalFlags, commands[{name, summary, flags, input, output… | none |
-| `run.ts` | `archlang3d` (cards A3, A4; archlang-3d plan §7): `build`, `check`, `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here: | none |
+| `run.ts` | `archlang3d` (cards A3, A4, DS13; archlang-3d plan §7): `build`, `check`, `section`, `elevation`, `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here: | none |
+
+## `packages/archlang-3d/src/drawing/`
+
+| Module | Summary | Budget |
+| --- | --- | --- |
+| `annotate.ts` | What is written round a drawing with heights (card DS13): the ground line, the level marks and the storey heights beside it, the axes under it, and the title, the fixed words and the notes below, all as marks in millimetres on the sheet.… | none |
+| `sheet.ts` | The sheet of a drawing (card DS13): a scale off the core's own ladder and a paper off its own table. It knows nothing of what is drawn: the caller says how much room its drawing takes at a scale. | none |
+| `style.ts` | The pens and lettering of a drawing (card DS13), in millimetres on the sheet. Project conventions: no drafting standard is claimed, because the texts of GB/T 50001 and GB/T 50104 were not readable. The heavy and thin pens and the page… | none |
+| `svg.ts` | Writes a drawing as SVG (card DS13): marks in millimetres on the sheet, layer by layer in the order given, one user unit a millimetre. It knows nothing of what is drawn. Pure: the same marks are the same bytes, every number goes through… | none |
 
 ## `packages/archlang-3d/src/glb/`
 
@@ -115,9 +124,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `draw.ts` | A plan's section or elevation as one SVG sheet (card DS13): the view asked for, its lines and cut areas in layers, and what a reader must be told of what is not in it. Pure: source in, text out, the same bytes every time. What cannot be… | none |
 | `envelope.ts` | The band envelope (card DS13; `docs/plans/drawing-set/design/section.md`): what one axis-aligned section or elevation shows, as data. Every solid is a vertical prism (`mesh/solids.ts`), so between two neighbouring heights of the solids'… | none |
 | `lines.ts` | A band envelope's lines (card DS13): one wherever two neighbouring cells differ, left and right of each other in a band or above each other in two. Two solids of one class that meet flush draw no line between them, so a wall and the sill… | none |
-| `view.ts` | One section or elevation of a plan as data (card DS13): its bands and lines, and what it leaves out or assumes (ADR 0030 decision 5). No style, no annotation and no drawing; those read this. | none |
+| `view.ts` | One section or elevation of a plan as data (card DS13): its bands and lines, and what it leaves out or assumes (ADR 0030 decision 5). No style, no annotation and no drawing: `draw.ts` reads this. | none |
 
 ## `packages/archlang-3d/src/walls/`
 
