@@ -231,38 +231,25 @@ export function stairParts(stair: Stair, z0: number, rise: number, name: string)
     const top = riserTop(climbed);
     if (landing.winders?.length) {
       const treads = landing.winders;
-      // The corner every tread of the landing shares: their fans turn about it.
-      const apex = (treads[0] as Pt[]).find((p) => treads.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])));
-      const head = runCoordinate(f, run);
-      let from: Pt | undefined;
+      // Each tread's ring is `[corner, end on the side before, (far corner), end on the side after]`: the order
+      // `treadRings` (`scene3d/build.ts`) builds every winder in, sorted by angle from the side the flight before
+      // stands against. So the fan turns about the corner, from the side it shares with what comes before to the one
+      // it shares with what comes after, read off the ring, never off coordinates compared for equality.
       treads.forEach((ring, k) => {
-        const a = apex ? ring.findIndex((p) => p[0] === apex[0] && p[1] === apex[1]) : -1;
-        const [next, last] = [ring[(a + 1) % ring.length] as Pt, ring[(a - 1 + ring.length) % ring.length] as Pt];
-        // From the side shared with what comes before: the flight's head line for the first, else the side the last
-        // tread turned to, which runs from the corner the same way.
-        const onHead = (p: Pt): boolean => (yRun ? p[1] : p[0]) === head;
-        const along = (p: Pt, q: Pt | undefined): boolean => {
-          if (!apex || !q) return false;
-          const [a0, a1, b0, b1] = [p[0] - apex[0], p[1] - apex[1], q[0] - apex[0], q[1] - apex[1]];
-          return a0 * b1 - a1 * b0 === 0 && a0 * b0 + a1 * b1 > 0;
-        };
-        const back = k === 0 ? onHead(last) && !onHead(next) : along(last, from) && !along(next, from);
-        const [first, to] = back ? [last, next] : [next, last];
         out.push({
           ring,
           z0,
           z1: riserTop(climbed + k),
           foot: {
             kind: "fan",
-            apex: apex ?? (ring[0] as Pt),
-            from: first,
-            to,
+            apex: ring[0] as Pt,
+            from: ring[1] as Pt,
+            to: ring[ring.length - 1] as Pt,
             z0: riserTop(climbed + k - 1) - waist,
             z1: riserTop(climbed + k) - waist,
             stair: name,
           },
         });
-        from = to;
       });
       climbed += treads.length - 1;
       return;
