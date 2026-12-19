@@ -826,3 +826,9 @@
   max-width: none;
   height: auto;
 }
+/* In a scrolling table the columns shrink to their narrowest; the third, which describes the symbol
+   in a sentence ("Kind | Plan and 3D preview | Symbol | Footprint | Facing | Wall"), keeps a reading
+   width so it does not wrap a word to a line. */
+.vp-doc table:has(img[src^="/catalogue/"]) td:nth-child(3) {
+  min-width: 18rem;
+}
