@@ -3266,3 +3266,12 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `doing` · 0.5 日 · opus · 依赖无
 
 触发：RM9.199 第 1 张 PR 实测嵌入路径余 5 B、编译器路径余 214 B，低于稿里要求的 300 B。演示页从不要 `facts`，这两个读取器只因 `describe()` 导入而在首载路径上。做法照 `compileWithoutErrorCard`（卡 3.19）：给演示页一个不带它们的 `describe`，公开接口与结果不变。证明：三条路径的实测降幅；编译路径的导入图到不了这两个模块，放回去测试就红；语料上两个 `describe` 逐字节相同。不抬预算。
+
+<a id="rm9-285"></a>
+### RM9.285 · `describe()` 移出嵌入页的首载路径（#1788，gerontec） — `todo` · 1 日 · opus · 依赖 RM9.284
+
+观察（已复核）：`embed.html` 只用 `compile`、`THEMES` 与 `makeVirtualWorld`，却因 `playground/src/compiler.ts` 一扇门而载入 `describe()` 和只有它用的分析。用 esbuild 打包 `src/compile-path.ts` 的导出，去掉 `describe`、`describeLevel` 后 gzip 少 22,752 B（main 7111e6979，报告人当时量得 22,670 B）；其中净高与 WoFlV 两个读取器由 RM9.284 先移走，余下约 18 KB。**主页省不了：** 每次首次渲染，编译 worker 都调 `describe()`（`playground/src/compile-worker.ts:225`），页面调 `describeLevel()`（`main.ts:822`），所以这些字节仍要计入 `compilerPathBudget` 与 `firstUsePathBudget`。
+
+要做：把门分成两扇，`compiler.ts` 留编译，另一扇给 `describe`、`describeLevel`，各有构建入口与块；改 `core-files.mjs`、`vite.config.js` 的分组和 `test/core-files.test.ts`。量体积的脚本与门禁须把新块算进主页的两条路径，不能因为换了块名就漏算。`compile` 自己也用的 `analyze` 模块不动。公开包的导出不变。
+
+证明：`npm run size:embed` 三条路径前后实测；嵌入路径的导入图到不了 `describe.ts`，放回去测试就红；主页首次渲染前的请求数与总字节不明显增加，有实测；嵌入页与主页的 e2e 绿。落地后由协调者按 RM-D83 往下重取 `embedPathBudget`。先在 #1788 问报告人是否愿意提 PR。
