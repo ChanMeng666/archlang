@@ -315,6 +315,8 @@ export interface ClearHeightReaders {
 export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
   /** {@link DescribeOptions.facts}, but never `"headroom"` or `"woflv"`. */
   facts?: readonly Exclude<DescribeFact, ClearHeightFact>[];
+  /** Never asked for here. */
+  netFloorRings?: never;
 }
 
 /** {@link HeightFacts}' `slab` and clear-height keys, from one storey's resolved facts. */
@@ -1213,8 +1215,7 @@ export function describeWithoutClearHeights(
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = CLEAR_HEIGHT_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
-  if ((opts as DescribeOptions).netFloorRings)
-    throw new RangeError("describe: this build has no reader of netFloorRings");
+  if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
   return describeSource(source, opts);
 }
 
