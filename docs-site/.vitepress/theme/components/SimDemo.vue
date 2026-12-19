@@ -549,6 +549,7 @@ const written = computed(() => {
 }
 .sim__cmd {
   margin: 6px 0 0;
+  line-height: 1.5;
   font-family: var(--font-mono);
   color: var(--src-fg);
 }

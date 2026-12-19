@@ -11,7 +11,7 @@ wrong, and for many mistakes offers a fix you apply in one click.
 
 ## Get the extension
 
-The links are on [Get a floor plan from your AI](/start#door-vscode), under "Write it in VS Code".
+The links are on [Get a floor plan from your AI](/start), under "Write it in VS Code".
 Search for "ArchLang" in the editor's Extensions view to find the same one.
 
 ## What it does
