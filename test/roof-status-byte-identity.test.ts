@@ -7,7 +7,7 @@
  * `lint()`, plus `compile().diagnostics`), measured against `src/` at `92b416c47` (`main`, which this
  * branch is based on) with that tree extracted by `git archive` and this suite's own digest body
  * (`test/helpers/byte-identity-digest.ts`) run against it: all 57 digests identical with the branch. The 58th,
- * `measured-living-room`, was measured the same way at `c53a24b53`.
+ * `measured-living-room`, and the two inline plans were measured the same way at `c53a24b53`.
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
