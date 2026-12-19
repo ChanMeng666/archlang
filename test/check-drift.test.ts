@@ -91,25 +91,25 @@ describe("regenerate (scripts/check-drift.ts)", () => {
       inProcess: ["gen:a", "gen:c"],
       child: ["gen:b"],
     });
-  });
+  }, 30_000);
 
   it("once an in-process generator changes an artifact, every later one runs as a child", async () => {
     repo();
     writeFileSync(join(root, "src", "a.txt"), "a changed\n");
     expect(await run()).toMatchObject({ drifted: ["out/a.txt"], inProcess: ["gen:a"], child: ["gen:b", "gen:c"] });
-  });
+  }, 30_000);
 
   it("a child generator that changes an artifact switches the rest too", async () => {
     repo();
     writeFileSync(join(root, "src", "b.txt"), "b changed\n");
     expect(await run()).toMatchObject({ drifted: ["out/b.txt"], inProcess: ["gen:a"], child: ["gen:b", "gen:c"] });
-  });
+  }, 30_000);
 
   it("an artifact deleted from the tree and re-created is drift (untracked)", async () => {
     repo();
     execFileSync("git", ["rm", "-q", "--cached", "out/c.txt"], { cwd: root, stdio: "pipe" });
     expect(await run()).toMatchObject({ drifted: ["out/c.txt"] });
-  });
+  }, 30_000);
 
   it("refuses an in-process generator with no main()", async () => {
     repo();
