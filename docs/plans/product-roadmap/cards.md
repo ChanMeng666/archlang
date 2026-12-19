@@ -1283,7 +1283,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af29"></a>
 
-### AF29 · 修正 starter 的停止条件与计量提示 — `todo` · 0.5 日 · sonnet · 依赖无
+### AF29 · 修正 starter 的停止条件与计量提示 — `done`（本 PR） · 0.5 日 · sonnet · 依赖无
 
 **内容**　由 `src/cli/context-starter.ts` 改生成入口。无卧室窗案例分开报告普通检查、严格检查、未满足意图及人工待核。给净面积读数和外轮廓各写明口径。
 
