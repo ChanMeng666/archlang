@@ -5,8 +5,8 @@
  *
  * Run by hand when the label's look changes: `npx tsx scripts/font-readme-pictures.ts`. The PNGs are
  * committed, not built: the docs build has no PNG export, and a rasteriser's bytes are not promised
- * across platforms, so no drift check holds them. `test/readme-package-pictures.test.ts` makes them
- * again and checks what they show.
+ * across platforms, so no drift check writes them. `test/readme-package-pictures.test.ts` makes them
+ * again and compares the pixels. The font is switched off through the tests' own seam.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

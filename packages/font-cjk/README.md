@@ -4,11 +4,11 @@ The CJK font [ArchLang](https://github.com/ChanMeng666/archlang)'s PDF and PNG e
 Chinese, Japanese and Korean labels.
 
 <p align="center">
-  <img src="https://archlang.uk/font-cjk/without.png" alt="A room's name on a PNG floor plan without this font: two empty boxes above the area." width="336">
+  <img src="https://archlang.uk/font-cjk/without.png" alt="A room's name on a PNG floor plan without this font: two crossed boxes above the area." width="336">
   <img src="https://archlang.uk/font-cjk/with.png" alt="The same name with this font: 卧室, Chinese for bedroom, above the area." width="336">
 </p>
 
-The same label in a PNG export, close up: without this package on the left, with it on the right.
+The same label in a PNG export, close up: first without this package, then with it.
 
 **You normally never install this yourself.** It is an `optionalDependency` of
 [`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang), so `npm install`

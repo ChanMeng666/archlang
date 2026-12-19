@@ -210,12 +210,19 @@ describe("community pictures", () => {
     svgText === null
       ? [e.author, e.name, "not reviewed by ArchLang's maintainers"].filter((s) => !e.picture.alt.includes(s))
       : creditGaps([`(${e.author}, ${e.licence})`, "Not reviewed by ArchLang's maintainers"], svgText);
-  /** What of `wanted` the `<text>` element that holds most of it still lacks. */
-  const creditGaps = (wanted: string[], svgText: string): string[] =>
+  /** `svgText` without its comments. */
+  const uncommented = (svgText: string): string =>
     svgText
+      .split("<!--")
+      .map((part, i) => (i === 0 ? part : part.slice(part.indexOf("-->") + 3)))
+      .join("");
+  /** What of `wanted` the `<text>` element that holds most of it still lacks; a hidden one holds nothing. */
+  const creditGaps = (wanted: string[], svgText: string): string[] =>
+    uncommented(svgText)
       .split("<text")
       .slice(1)
       .map((t) => t.slice(0, t.indexOf("</text>")))
+      .filter((t) => !/display="none"|visibility="hidden"|opacity="0"/.test(t.slice(0, t.indexOf(">"))))
       .map((t) => wanted.filter((s) => !t.includes(s)))
       .reduce((best, gaps) => (gaps.length < best.length ? gaps : best), wanted);
 
@@ -244,25 +251,27 @@ describe("community pictures", () => {
     const marking = "Not reviewed by ArchLang's maintainers";
     expect(missingCredit(e, `<svg><!-- ${credit} ${marking} --><text>A plan</text></svg>`)).toHaveLength(2);
     expect(missingCredit(e, `<svg><text>${credit}</text><text>${marking}</text></svg>`)).toHaveLength(1);
+    expect(missingCredit(e, `<svg><!-- <text>${credit} ${marking}</text> --></svg>`)).toHaveLength(2);
+    expect(missingCredit(e, `<svg><text display="none">${credit} ${marking}</text></svg>`)).toHaveLength(2);
+    expect(missingCredit(e, `<svg><text>${credit} ${marking}</text></svg>`)).toEqual([]);
   });
 
   /**
    * A machine path in `bytes` (a picture file read as latin1, or a registered picture string): a
    * drive-letter path (`X:\` or `X:/` after a non-letter, so not `http://`, then a path character),
    * `/Users/`, `/home/`, `/tmp/`, `/mnt/`, `~/`, a UNC path (`\\host\share`), `file://`,
-   * `claude-scratch` or a `created by:` stamp. A folder counts only where a path starts, so a web
-   * address with `/home/` in it does not. Compressed image data can hold short runs by chance, so a
-   * drive letter, `~/` and a UNC path count only when path characters follow; for a WebP that is not
-   * all, see {@link webpChunks}.
+   * `claude-scratch` or a `created by:` stamp. Web addresses are taken out first, so one with `/home/`
+   * in it does not count; everywhere else those folders count, also after a drive (`/c/Users/`).
+   * Compressed image data can hold short runs by chance, so a drive letter, `~/` and a UNC path count
+   * only when path characters follow; for a WebP that is not all, see {@link webpChunks}.
    */
   const machinePaths = (bytes: string): string[] => {
     const found: string[] = [];
-    const lower = bytes.toLowerCase();
-    for (const needle of ["file://", "claude-scratch", "created by:"]) if (lower.includes(needle)) found.push(needle);
-    // After a host or a folder name the same letters are part of a longer address or path.
-    for (const m of lower.matchAll(/(?<![\w.~-])\/(?:users|home|tmp|mnt)\/[\w.-]/g)) found.push(m[0]);
-    for (const m of lower.matchAll(/(?<![\w./~-])~\/[\w.-]{3}/g)) found.push(m[0]);
-    for (const m of lower.matchAll(/(?<!\\)\\\\[\w.-]{2,64}\\[\w.$-]{2}/g)) found.push(m[0]);
+    const lower = bytes.toLowerCase().replace(/https?:\/\/[^\s"'<>()\\]+/g, " ");
+    for (const needle of ["file://", "claude-scratch", "created by:", "/users/", "/home/", "/tmp/", "/mnt/"])
+      if (lower.includes(needle)) found.push(needle);
+    for (const m of lower.matchAll(/(?<![\w./~-])~\/(?:[\w.-]{3}|[\w.-]{1,2}\/[\w.-])/g)) found.push(m[0]);
+    for (const m of lower.matchAll(/(?<!\\)\\\\[\w.$-]{2,64}\\[\w.$-]{2}/g)) found.push(m[0]);
     const letter = (ch: string | undefined) => ch !== undefined && /[A-Za-z]/.test(ch);
     for (const sep of [":\\", ":/"])
       for (let at = bytes.indexOf(sep); at >= 0; at = bytes.indexOf(sep, at + 1)) {
@@ -288,6 +297,11 @@ describe("community pictures", () => {
       "python D:\\.claude-scratch\\x\\arch_section.py two-storey.arch",
       "python D:/work/arch_section.py two-storey.arch",
       "node /home/someone/roof/src/cli.js",
+      "node /c/Users/someone/roof/cli.js",
+      "cp /var/home/someone/a.svg out.svg",
+      "cp /home/王/a.svg out.svg",
+      "node ~/a/b.js",
+      "python \\\\wsl$\\Ubuntu\\x.py",
       "cp /tmp/a.svg out.svg",
       "node ~/work/cli.js",
       "open file:///tmp/a.svg",

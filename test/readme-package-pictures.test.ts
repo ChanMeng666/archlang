@@ -7,6 +7,8 @@
  * from the package. No network access.
  */
 import { existsSync, readFileSync } from "node:fs";
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   compile,
@@ -25,6 +27,10 @@ import { PREVIEW_LABEL, PREVIEW_LIMITS } from "../packages/archlang-3d/src/repla
 import * as featuresModule from "../docs-site/features.mjs";
 
 const SITE = "https://archlang.uk";
+const HAS_RESVG = await import("@resvg/resvg-js" as string).then(
+  () => true,
+  () => false,
+);
 
 /**
  * The READMEs and what each first screen shows: the `/features` tile (`tile`) whose pictures it
@@ -237,18 +243,13 @@ describe("the web component shows the lines its picture is drawn from", () => {
 /**
  * `@chanmeng666/archlang-font-cjk` has no /features tile: its pictures are one label exported to PNG
  * without and with the font (scripts/font-readme-pictures.ts), since an SVG draws CJK labels in the
- * reader's own font. They are committed, so this makes them again and checks what each one shows.
+ * reader's own font. They are committed, so this makes them again and compares
+ * every pixel with the committed ones.
  */
 describe("the font package shows a label without and with the font", () => {
   const file = "packages/font-cjk/README.md";
   const text = read(file);
   const before = images(text).filter((p) => p.at < firstFence(text));
-  /** A PNG's width and height, from its header. */
-  const sizeOf = (png: Uint8Array): number[] => {
-    const b = Buffer.from(png);
-    expect(b.toString("latin1", 1, 4)).toBe("PNG");
-    return [b.readUInt32BE(16), b.readUInt32BE(20)];
-  };
 
   it("has the two pictures, in that order, before the first code block", () => {
     expect(before.map((p) => p.src)).toEqual(["without", "with"].map((n) => `${SITE}/font-cjk/${n}.png`));
@@ -261,18 +262,24 @@ describe("the font package shows a label without and with the font", () => {
     expect(text.slice(before[0]!.at, before[1]!.at), "side by side").not.toContain("\n\n");
   });
 
-  it("is what the PNG export draws: boxes and a warning without the font, the name with it", {
-    timeout: 60_000,
-  }, async () => {
-    const made = await fontPictures();
-    expect(made.without.codes).toEqual(["W_CJK_FONT_MISSING"]);
-    expect(made.with.codes).toEqual([]);
-    expect(Buffer.from(made.without.png).equals(Buffer.from(made.with.png))).toBe(false);
-    for (const name of ["without", "with"] as const) {
-      const committed = readFileSync(`${FONT_PICTURES}/${name}.png`);
-      expect(sizeOf(committed), name).toEqual(sizeOf(made[name].png));
-    }
-    const [a, b] = (["without", "with"] as const).map((n) => readFileSync(`${FONT_PICTURES}/${n}.png`));
-    expect(a!.equals(b!), "the two committed pictures differ").toBe(false);
-  });
+  // The rasteriser is an optional dependency: absent, this skips visibly on a machine and fails in CI.
+  it.skipIf(!HAS_RESVG && !process.env.CI)(
+    "is what the PNG export draws: boxes and a warning without the font, the name with it",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const made = await fontPictures();
+      expect(made.without.codes).toEqual(["W_CJK_FONT_MISSING"]);
+      expect(made.with.codes).toEqual([]);
+      expect(Buffer.from(made.without.png).equals(Buffer.from(made.with.png))).toBe(false);
+      for (const name of ["without", "with"] as const) {
+        const a = PNG.sync.read(Buffer.from(made[name].png));
+        const b = PNG.sync.read(readFileSync(`${FONT_PICTURES}/${name}.png`));
+        expect([a.width, a.height], name).toEqual([b.width, b.height]);
+        const off = pixelmatch(a.data, b.data, undefined, a.width, a.height, { threshold: 0 });
+        expect(off, `${name}.png is stale: run npx tsx scripts/font-readme-pictures.ts and look at it`).toBe(0);
+      }
+    },
+  );
 });

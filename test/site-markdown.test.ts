@@ -570,8 +570,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
 
   it("a planted entry with no picture reads 'no picture' in both copies", () => {
     const c = loadCommunity();
-    const gone = c.community[1]!;
-    const planted = { ...c, community: c.community.map((e, i) => (i === 1 ? { ...e, picture: null } : e)) };
+    // Its name holds underscores, which Markdown could read as emphasis.
+    const gone = { ...c.community[1]!, name: "arch_new_tools" };
+    const planted = { ...c, community: c.community.map((e, i) => (i === 1 ? { ...gone, picture: null } : e)) };
     const repo = mkTmp("archlang-no-picture-");
     try {
       for (const f of [
@@ -597,7 +598,10 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       });
       expect(md.split(`\n  ${c.noPicture}`).length - 1, "the home tile and the /extend card").toBe(2);
       // The home tile still carries its caption under the words.
-      expect(md).toContain(`\n  ${c.noPicture}\n  ${pictureCaption(c, gone)}\n`);
+      const caption = pictureCaption(c, gone);
+      expect(caption).toContain("arch_new_tools");
+      expect(md).toContain(`\n  ${c.noPicture}\n  ${caption.replaceAll("_", "\\_")}\n`);
+      expect(md.split("- [arch\\_new\\_tools](").length - 1, "the home tile and the /extend card").toBe(2);
       expect(md).not.toContain(gone.picture!.alt);
       expect(md).toContain(`![${c.community[0]!.picture!.alt}](${c.community[0]!.picture!.src})`);
     } finally {

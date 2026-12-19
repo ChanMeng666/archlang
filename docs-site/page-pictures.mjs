@@ -688,7 +688,7 @@ export function insertFigures(markdown, figures, where) {
  * side by side, each with its caption and no taller than `fit` (or `TALLEST`) pixels; then the key to
  * its colours (each swatch drawn as the picture draws its part), a finding quoted, a list, a caption
  * for the whole.
- * @param {{ id: string, first?: boolean, fit?: number, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
+ * @param {{ id: string, first?: boolean, fit?: number, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, totalLabel: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
@@ -724,7 +724,9 @@ export function figureHtml(fig) {
   for (const m of fig.messages ?? []) parts.push(`<p class="${FIGURE_CLASS}__msg">${html(m)}</p>`);
   if (fig.facts) {
     const rows = fig.facts.rooms.map((r) => `<tr><th>${html(r.label)}</th><td>${html(r.area)}</td></tr>`);
-    rows.push(`<tr class="${FIGURE_CLASS}__total"><th>All rooms</th><td>${html(fig.facts.total)}</td></tr>`);
+    rows.push(
+      `<tr class="${FIGURE_CLASS}__total"><th>${html(fig.facts.totalLabel)}</th><td>${html(fig.facts.total)}</td></tr>`,
+    );
     parts.push(`<table class="${FIGURE_CLASS}__facts"><tbody>${rows.join("")}</tbody></table>`);
     parts.push(`<p class="${FIGURE_CLASS}__counts">${html(fig.facts.counts)}</p>`);
   }

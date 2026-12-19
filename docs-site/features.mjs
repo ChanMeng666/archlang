@@ -271,7 +271,7 @@ const shownText = (card) => [
   ...card.pictures.flatMap((p) => [p.alt ?? "", p.caption ?? ""]),
   ...(card.formats ?? []).map((f) => f.name),
   card.message ?? "",
-  ...(card.facts ? [...card.facts.rooms.map((r) => r.label), card.facts.counts] : []),
+  ...(card.facts ? [...card.facts.rooms.map((r) => r.label), card.facts.totalLabel, card.facts.counts] : []),
   ...(card.lines ? [card.lines.lead, card.lines.rest, card.lines.limits] : []),
 ];
 
