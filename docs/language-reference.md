@@ -2946,7 +2946,9 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
   its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
 - Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
   are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
-  without `edges` draws as before. `describe()` and `lint()` read the same with or without them.
+  without `edges` draws as before. `describe()` reads the same with or without them; `lint()` reads the
+  faces where it compares an opening's written `head` with the roof over it
+  ([`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)).
 - Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
   refuses, rather than approximates: a word count that differs from the point count, no `eave`, a
   reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave

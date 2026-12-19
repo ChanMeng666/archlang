@@ -160,8 +160,8 @@ export type LintSkipReason =
   /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
    *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
   | "no-roof-plane"
-  /** Two roofs stand over one opening and do not agree, or it leads into a wing whose junction with the
-   *  roof is not declared, so the plane over it is not known (`opening-head-slope`). */
+  /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
+   *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
   | "roof-junction"
   /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
   | "curved-opening-host"

@@ -1577,8 +1577,9 @@ how much of the width is too high and the lowest height there; a head through bo
 The head is compared as written, so an opening that writes none is not judged. Where no plane settles
 the width, the [coverage report](#coverage-what-lint-did-not-check) says so instead: `no-roof-plane`
 (part of the width is under no declared plane), `roof-junction` (two roofs disagree over the opening,
-or it leads into a wing whose junction with the roof is not declared), `curved-opening-host` and
-`slope-budget`.
+or it leads into a wing, or stands in the wing's own wall under the roof's eaves, and the junction is
+not declared), `curved-opening-host` and `slope-budget`. An opening off every wall is not judged:
+`W_DOOR_OFF_WALL` and its siblings report it.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
@@ -1697,7 +1698,7 @@ label, as in every lint message. The reasons:
 | `no-dwelling` | room checks | under `uk-residential-advisory`, a multi-storey plan with double bedrooms: "one double bedroom of every home 2.75 m wide" needs to know which bedrooms share a home (declared dwellings are still to come) |
 | `no-vehicle-door` | room checks | a rectangular garage with no `door garage` on its perimeter: `W_GARAGE_TOO_NARROW` has no vehicle door to measure its depth from, so only its width is judged |
 | `no-roof-plane` | opening checks | part or all of the width of an opening that writes a `head` stands under no declared roof plane, on a storey whose roofs declare some; the rest of its width is still compared |
-| `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing whose junction with that roof is not declared |
+| `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
 
