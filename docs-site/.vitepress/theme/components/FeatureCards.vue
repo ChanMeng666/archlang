@@ -4,20 +4,26 @@
 // features-data.js, which sync-docs.mjs writes from docs-site/features.mjs: the titles, sentences
 // and links, the pictures the compiler drew of plans in the repo, the line of source or HTML a tile
 // shows, the finding the check tile quotes, the areas describe() reports, the export formats and the
-// 3D preview's two lines. Nothing here compiles: each picture is a static file, and the page
+// 3D preview's two lines; a demo tile plays its simulated demo (SimDemo.vue, card RM9.244) in place of
+// its picture. Nothing here compiles: each picture is a static file, and the page
 // registers this component locally, so no other route loads the data. site-markdown.mjs renders the
 // same tiles for the raw /features.md.
 import { highlightArch } from "../arch-highlight.js";
 import { FEATURES_PAGE } from "../features-data.js";
+import SimDemo from "./SimDemo.vue";
 
 /** One picture of a tile: a drawing in /feature-pictures, or the 3D poster with its WebP. */
 type Picture = { src: string; width: number; height: number; alt: string; caption?: string; webp?: string };
-const CARDS = FEATURES_PAGE.cards.map((c) => ({ ...c, pictures: c.pictures as Picture[] }));
+const CARDS = FEATURES_PAGE.cards.map((c) => ({
+  ...c,
+  pictures: c.pictures as Picture[],
+  demo: (c as { demo?: string }).demo,
+}));
 /**
  * The tiles that take the whole row: their pictures are compared side by side or there are many, the
- * sheet is a whole page, and the facts table sits beside its drawing.
+ * sheet is a whole page, the facts table sits beside its drawing, and a demo needs the room.
  */
-const FULL = new Set(["levels", "facts", "themes", "check", "repair", "sheet", "preview3d"]);
+const FULL = new Set(["levels", "facts", "themes", "check", "repair", "sheet", "preview3d", "demo"]);
 /** The tiles of the first row, whose pictures load at once; every later picture loads lazily. */
 const EAGER = FULL.has(CARDS[0]?.show ?? "") ? 1 : 2;
 /**
@@ -50,7 +56,9 @@ const columns = (ps: Picture[]): string => ps.map((p) => `minmax(0, ${(p.width /
           :aria-label="c.code.label"
         ><code>{{ c.code.text }}</code></pre>
         <pre v-else-if="c.code" class="feature__src"><code>{{ c.code.text }}</code></pre>
-        <div class="feature__pics" :style="{ '--cols': columns(c.pictures) }">
+        <!-- A demo tile plays its demo; its picture (the drawing the demo ends on) is for the Markdown copy. -->
+        <SimDemo v-if="c.demo" :which="c.demo" />
+        <div v-else class="feature__pics" :style="{ '--cols': columns(c.pictures) }">
           <div v-for="p in c.pictures" :key="p.src" class="feature__one">
             <picture v-if="p.webp">
               <source :srcset="p.webp" type="image/webp" />
@@ -153,6 +161,15 @@ const columns = (ps: Picture[]): string => ps.map((p) => `minmax(0, ${(p.width /
   border: 1px solid var(--hairline);
   border-radius: 4px;
   background: var(--paper-panel);
+}
+/* A demo draws its own frame. */
+.feature--demo .feature__pic {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.feature--demo .feature__pic > :deep(.sim) {
+  margin: 0;
 }
 /* Pictures to compare sit side by side at every width, at one height; the themes fill their row. */
 .feature__pics {

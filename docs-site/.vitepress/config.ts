@@ -313,6 +313,11 @@ const PAGE_META = [
     "What ArchLang can do, one card each: from measurements and furniture to checks, repair and a 3D preview, with drawings made from real plans.",
   ],
   [
+    "/vs-code",
+    "Write a floor plan in VS Code",
+    "The ArchLang extension for VS Code underlines mistakes in a .arch floor plan as you type, says what is wrong and offers a quick fix.",
+  ],
+  [
     "/adr",
     "Architecture decision records",
     "Index of ArchLang's architecture decision records: the decisions behind the compiler, each with its context, the decision taken and the trade-offs accepted.",
@@ -1000,6 +1005,7 @@ export default defineConfig({
         text: TASK_GROUPS.change,
         collapsed: true,
         items: [
+          { text: "Write a plan in VS Code", link: "/vs-code" },
           { text: "Change one room without moving the others", link: "/edit-one-room" },
           { text: "Relational placement", link: "/relational" },
           { text: "Furniture & fixtures", link: "/furniture" },

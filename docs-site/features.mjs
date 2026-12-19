@@ -15,9 +15,9 @@
 //
 // Every tile's first picture is served at `/feature-pictures/<key>.svg`, the URL other pages (and,
 // later, the package READMEs) may link to; a tile's other pictures at `<key>.<part>.svg`, except the
-// 3D preview's poster, which is the one the site already serves under `/3d/`. A tile whose picture
-// is a live component rather than a file (card RM9.244) is a new `show` kind: its card carries the
-// component's name in place of `pictures`, and the table's shape does not change.
+// 3D preview's poster, which is the one the site already serves under `/3d/`. A tile that plays a
+// simulated demo (card RM9.244, demos.mjs) is the `demo` kind: its card carries the demo's key,
+// which the component plays in the tile, and keeps one picture, the drawing the demo ends on.
 //
 // sync-docs.mjs writes the pictures and the theme's data module (`features-data.js`) from
 // `featuresPage()` and hands the same result to site-markdown.mjs for the raw `/features.md`, so the
@@ -25,6 +25,7 @@
 // the repo: the core is passed in (the built `dist/` at build time, `src/` in the tests).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { finalSource } from "./demos.mjs";
 import { previewLines, threeDAssets } from "./three-d.mjs";
 import {
   EMPHASIS,
@@ -79,7 +80,10 @@ const PICTURE_WIDTH = 800;
  * - `{ markdown }`: a fenced `arch` block of the plan, and the drawing the Markdown plugin
  *   (packages/markdown, its default `output: "svg"`) puts in its place: `compile(fence.source)`;
  * - `{ preview3d }`: the plan beside its 3D preview (public/3d/manifest.json), with the package's
- *   two lines.
+ *   two lines;
+ * - `{ demo }`: the simulated demo of that key (demos.mjs), which the tile plays in place of its
+ *   picture; the picture is the drawing the demo ends on (`finalSource()`), for the page's Markdown
+ *   copy and the stable URL.
  * `alt` is one text per picture, in order; for `themes`, one text in which `{theme}` is replaced by
  * each theme's name.
  */
@@ -194,6 +198,38 @@ export const FEATURES = [
     link: { href: "/vs-mermaid#floor-plans-in-markdown", text: "Plans in your notes" },
     alt: ["The drawing that takes the place of that text: a small house with a living room and a guest room."],
     show: { markdown: "docs/lessons/words/house.arch" },
+  },
+  {
+    key: "chat",
+    title: "In a chat",
+    sentence: "Ask your AI for a plan in plain words; ArchLang draws it and says what to fix.",
+    link: { href: "/mcp", text: "Use it in a chat" },
+    alt: ["The bedroom the chat ends with: furnished, its double bed against the top wall."],
+    show: { demo: "chat" },
+  },
+  {
+    key: "editor",
+    title: "In a code editor",
+    sentence: "Mistakes are underlined as you type, many with a one-click fix; the editor does not draw .arch files.",
+    link: { href: "/vs-code", text: "Write a plan in VS Code" },
+    alt: ["The small house the editor's text describes once its mistake is fixed."],
+    show: { demo: "editor" },
+  },
+  {
+    key: "command-line",
+    title: "On the command line",
+    sentence: "Type one line to draw a plan and one more to check it.",
+    link: { href: "/cli", text: "Every command" },
+    alt: ["The tiny house the command drew, as the file it wrote shows it."],
+    show: { demo: "cli" },
+  },
+  {
+    key: "from-a-picture",
+    title: "From a picture",
+    sentence: "Your AI reads a photo or a sketch and writes the text; ArchLang draws the plan.",
+    link: { href: "/from-an-image", text: "Start from a photo or a PDF" },
+    alt: ["The plan ArchLang drew from the text an assistant wrote while looking at a sketch."],
+    show: { demo: "image" },
   },
   {
     key: "3d-preview",
@@ -671,6 +707,16 @@ export function featuresPage(repo, core, table = FEATURES) {
         const { lead, rest, limits } = previewLines(repo);
         card.lines = { lead, rest, limits };
       }
+    } else if (show.demo) {
+      card.show = "demo";
+      card.demo = show.demo;
+      let source = "";
+      try {
+        source = finalSource(repo, show.demo, extractArchBlocks);
+      } catch (e) {
+        fail(`${key}: ${e.message}`);
+      }
+      add(compiled(source, `${key}: the plan its demo ends on`, { noCache: true }).svg ?? "", key);
     } else fail(`${key}: unknown picture ${JSON.stringify(show)}`);
 
     card.pictures = pictures;
