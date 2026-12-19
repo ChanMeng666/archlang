@@ -80,7 +80,9 @@ onMounted(() => {
       seen?.disconnect();
       play();
     },
-    { threshold: 0.35 },
+    // Once its top edge is a quarter of the way up the screen: a tall demo never shows a third of
+    // itself in a short window, so a share of the demo would never be reached.
+    { rootMargin: "0px 0px -25% 0px" },
   );
   seen.observe(root.value);
 });
@@ -171,7 +173,7 @@ const written = computed(() => {
       </div>
       <figure class="sim__view">
         <div class="sim__stack">
-          <p class="sim__wait" :class="{ sim__later: step >= DRAWING_AT }">No drawing while the text has a mistake.</p>
+          <p class="sim__wait" :class="{ sim__past: step >= DRAWING_AT }">No drawing while the text has a mistake.</p>
           <img
             class="sim__img"
             :class="later(DRAWING_AT)"
@@ -310,8 +312,10 @@ const written = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* A step not reached yet: hidden in its place, so nothing below it moves when it appears. */
-.sim__later {
+/* A step not reached yet, or a note a later step replaced: hidden in its place, so nothing below it
+   moves when it appears. */
+.sim__later,
+.sim__past {
   visibility: hidden;
   opacity: 0;
 }
@@ -332,6 +336,19 @@ const written = computed(() => {
 .sim code {
   font-family: var(--font-mono);
   font-size: 0.85em;
+}
+/* Text in the editor, the terminal and the tool calls is the window's own, not an inline code chip:
+   the page's chip (background, border, padding) is taken off there. */
+.sim__code code,
+.sim__cmd code,
+.sim__json code,
+.sim__msg code,
+.sim__out code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
 }
 .sim__note {
   margin: 0;

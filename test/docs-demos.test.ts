@@ -306,7 +306,8 @@ suite("the simulated demos", () => {
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
     // The server's HTML is the last frame: every step is drawn, a later one only hidden in its place.
     expect(vue).toContain("const step = ref(d.value.steps - 1);");
-    expect(vue).toMatch(/\.sim__later \{\n {2}visibility: hidden;/);
+    expect(vue).toMatch(/\.sim__later,\n\.sim__past \{\n {2}visibility: hidden;/);
+    expect(vue).toContain('{ rootMargin: "0px 0px -25% 0px" }');
     expect(vue).toContain('window.matchMedia?.("(prefers-reduced-motion: reduce)").matches');
     expect(vue).toContain("seen?.disconnect();");
     expect(vue).not.toMatch(/setInterval|\bloop\b|autoplay/);
