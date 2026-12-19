@@ -2817,7 +2817,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 - RM9.198 · 演练场旋钮拖动的长任务端到端测试时红时绿 → done （#1730，列车 #1735：量得长任务全是换图那一步，其中约三分之二是 SVG 消毒器快路径逐字符去空白与控制字符；改成一次正则替换，三份副本同改；测试的取样不变；同一提交各 75 次：超过 100 ms 由 11 次降到 0 次，最长由 138 ms 降到 86 ms，分布见 PR；连红三次的 `main` 推送运行没有别的原因，是修复前约 15% 的单次超限碰上重试也超限）
 
 <a id="rm9-199"></a>
-### RM9.199 · 坡屋面延续到上一层（#1370 反馈第 2 点） — `doing`（第 1 张 #1853 已合，train #1854；第 2 张 #1858 在评审；设计稿 #1842，四个问题已定 RM-D326、RM-D327、RM-D328、RM-D329：不加语法，不占 spec 字节；分三张实现 PR） · 设计 1 日 · opus · 依赖 RM9.72、RM9.284
+### RM9.199 · 坡屋面延续到上一层（#1370 反馈第 2 点） — `done`（#1853、#1858、#1874；余项 [RM9.286](#rm9-286)、[RM9.293](#rm9-293)、[RM9.296](#rm9-296)；设计稿 #1842，四个问题已定 RM-D326、RM-D327、RM-D328、RM-D329：不加语法，不占 spec 字节；分三张实现 PR） · 设计 1 日 · opus · 依赖 RM9.72、RM9.284
 
 车道：本地核心。类别：语言形式（先出稿）。观察：屋面从膝墙层起坡时，阁楼层的外墙处屋面线低于阁楼地面（报告人的房子约低 1.3 m；12-17 他按实测剖面从 1.6 m 更正）；在阁楼层声明同一屋面要写负的 `eaves`，报 `E_HEIGHT_RANGE`；不声明则阁楼报 `no-lining`。要做：设计稿比较两种做法：(a) 在下层声明的屋面自动成为上一层的衬面；(b) 允许 `eaves` 低于本层地面。写清 `describe --facts headroom`/`woflv` 与平面净高线的变化、关闭时的字节恒等、spec 字节从哪里腾。语法与 spec 字节问所有者。证明：报告人 #1370 的例子加一层阁楼，阁楼的净高带与手算一致。
 
@@ -3158,7 +3158,7 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 与本卡原文的偏差：新增一页 `/vs-code`（原先没有编辑器的详细页）；因此生成的 `_headers` 多一条规则，PR 按 high 档评审。上线后在 Chromium 里 1280 宽看过一次六个页面的演示，正常播放与减少动效两种，最后一帧相同、内容对。没有核对：390 宽与其他浏览器；读屏软件下的体验。余项见 [RM9.264](cards.md#rm9-264)。
 
 <a id="rm9-245"></a>
-### RM9.245 · 零图页逐页补首屏图 — `todo` · 2 日 · opus · 依赖 RM9.243
+### RM9.245 · 零图页逐页补首屏图 — `done`（#1807、#1867） · 2 日 · opus · 依赖 RM9.243
 
 文档站。重数（2026-12-19，线上，浏览器渲染后滚动到底，1280×800；36 个 ADR 页不计）：40 个页面里 13 个没有任何图：`/agents`、`/analysis`、`/cli`、`/common-mistakes`、`/edit-one-room`、`/embed`、`/errors`、`/furniture`、`/intent`、`/says-no`、`/adr`、`/privacy`、`/terms`；另有 16 个有图但第一屏没有：`/3d`、`/check-a-floor-plan`、`/examples`、`/floor-plan-tools-for-ai-agents`、`/floor-plan-with-a-coding-agent`、`/from-an-image`、`/gallery`、`/import`、`/javascript`、`/mcp`、`/reference`、`/relational`、`/repair-a-room`、`/spec`、`/vs-mermaid`、`/whats-new`。本卡先前写的“37 个页面里 25 个没有图”只数了静态 HTML，漏了挂载后才出现的实时图，作废。每页第一屏放一张图或一个小演示，能复用图鉴的就复用；先做没有任何图的内容页（家具目录 `/furniture` 约一万两千词、零图，排第一），法律页与 `/adr`、`/errors` 列入允许清单并写理由。“第一屏”按图的上沿在 800 px 以内算，执行时再按页核对。
 
@@ -3183,7 +3183,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 实测（2026-12-19，未登录）：Marketplace 与 Open VSX 显示扩展 README 的三张真实图片，没有“在编辑器里写、看到诊断”的画面；Glama 只有徽标；PulseMCP 与 skills.sh 没有图位；npm 的核心包页 14 张图、无破图，3D 包与网页组件页 0 张（归 [RM9.242](cards.md#rm9-242)）。ChatGPT 与 Claude 目录页要登录，未核对。
 
 <a id="rm9-248"></a>
-### RM9.248 · 守卫：每个公开页面的图片数 — `todo` · 0.5 日 · sonnet · 依赖 RM9.245
+### RM9.248 · 守卫：每个公开页面的图片数 — `done`（#1867） · 0.5 日 · sonnet · 依赖 RM9.245
 
 测试。统计文档站每个页面的图片数；0 图的页面必须写进允许清单并说明理由，清单只减不增（新页面默认要有图）。社区条目的图由 RM9.241 的测试把住，不在这里重复。
 
@@ -3199,7 +3199,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 没有核对：本卡验收写的两个探针（把动画拉长后仍过、去掉等待能复现失败）没有跑，证据只有 CI 上该用例通过。评审所见的产品侧问题另记 [RM9.265](cards.md#rm9-265)。
 
 <a id="rm9-250"></a>
-### RM9.250 · 社区包成果图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
+### RM9.250 · 社区包成果图的评审余项 — `done`（#1870；余项 [RM9.269](#rm9-269)） · 1 日 · sonnet · 依赖无
 
 生成器、测试与文档站。[RM9.241](cards.md#rm9-241) 两轮评审留下的：(1) `test/helpers/self-read-artifacts.ts` 新加的对象字面量形式读不到时返回空数组，会盖住旧的回退；模板文件缺失的报错没有测试。(2) SVG 署名的测试在文件任意位置匹配即过，应限定到署名行。(3) `@webwriter/floor-plan` 的替代文字写 “project”，图注写 “tool”，统一。(4) 本机路径守卫漏 `/tmp/`、`/mnt/`、`~/` 与 UNC 路径，且可能误伤网址里的 `/home/`。(5) 首页 Markdown 副本的图注没有转义 `_` 与 `*`。(6) `scripts/templates/README.md` 里约 30 KB 的 `#z=` 链接；“Made with / Input / Command / Changes” 的措辞写了三处；首页格子里名称与作者出现两次。(7) `.claude/rules/docs-prose.md` 仍指向 README 而不是模板；`llms.txt` 生成块之外还有一处手写的水电图说明；`/extend` 两折之间的空隙偏松。(8) 在 GitHub 与 npm 页面上看一次图片表格的实际显示。
 
@@ -3210,12 +3210,12 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **完成（2026-12-19）：** #1808，Windows 上的扫描与漂移用例各自给时限。余项见 [RM9.278](#rm9-278)。
 <a id="rm9-261"></a>
-### RM9.261 · 字体包 README 的对比图：同一张图，有字体与没字体 — `todo` · 1 日 · opus · 依赖无
+### RM9.261 · 字体包 README 的对比图：同一张图，有字体与没字体 — `done`（#1870；npm 页要等文档站部署与该包下次发布才显示） · 1 日 · opus · 依赖无
 
 `packages/font-cjk/README.md` 与出图脚本。[RM9.242](cards.md#rm9-242) 的余项。SVG 里的中文标注由读者自己的字体显示，放 SVG 不能如实展示这个包；这个包管的是 `-f pdf` 与 `-f png` 导出。做法：同一张带中文房间名的小图，用真实编译器导出两张 PNG（不带字体是空框，带字体是正常标注），并排放在 README 第一屏。先定图从哪里来：构建时派生并由文档站提供（要看 PNG 导出在构建环境里是否可用、是否确定），还是出图后提交成品并登记出处（做法照 RM-D317）。完成后删掉 `test/readme-package-pictures.test.ts` 里的 `NO_PICTURE_YET`，把这个 README 纳入同一守卫。
 
 <a id="rm9-262"></a>
-### RM9.262 · 功能图鉴与包页首图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
+### RM9.262 · 功能图鉴与包页首图的评审余项 — `done`（#1870；余项 [RM9.269](#rm9-269)） · 1 日 · sonnet · 依赖无
 
 文档站与测试。[RM9.243](cards.md#rm9-243)、[RM9.242](cards.md#rm9-242) 评审留下的：(1) “读数”一格的“全部房间”合计与逐间一位小数之和可能差 0.1，先算清再决定显示口径。(2) `features.mjs` 给 arch 与 html 两个代码块设的标签不再被断言，模板也不用，删掉或用上。(3) “修复”失败路径的测试靠替换字面坐标 `(5300, -800)`，课程图改了坐标会静默失效，改成替换不到就失败。(4) `test/docs-features.test.ts` 把 `<pre>` 的个数写死为 3。(5) 网页组件 README 的那几行 HTML 没有像 Markdown 插件那样绑到图鉴卡片的代码上。(6) 守卫只认 `<img>` 与 `![]()`，`<picture>` 会漏过字体包的例外检查。(7) 在 GitHub 与 npm 页面上看一次三个包页的实际显示。(8) `/3d/…` 文件的“已提供”判断在 `featuresPage()` 之外只看文件存在。
 
@@ -3248,6 +3248,16 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `todo` · 0.5 日 · sonnet · 无依赖
 
 `playground/src/diagnostics-panel.ts` 的 `renderDiagnostics` 每次重渲染都重写 `innerHTML`，晚到的一次编译会把读者刚展开的一条收起来（读代码推断，尚未复现）。症状：`playground/e2e/layout.spec.ts:174` 在 #1867 的 CI 上首次与重试都红，而那张 PR 不碰演示页。做法：先用延迟的第二次渲染复现；同一条诊断仍在时保留展开状态；该断言不放松，也不靠加重试过关。
+
+<a id="rm9-269"></a>
+### RM9.269 · 可视化一轮的剩余小项 — `todo` · 1 日 · sonnet · 无依赖
+
+文档站与测试。原卡已收，没做的小项并在这里。来自 [RM9.250](#rm9-250)：(1) 模板文件缺失的报错没有测试；(6) `#z=` 长链接与写了三处的措辞；(7) `/extend` 两折之间的空隙；(8) 在 GitHub 与 npm 页面上看一次图片表格。来自 [RM9.262](#rm9-262)：(6) 守卫不认 `<picture>`；(7) 在 GitHub 与 npm 页面上看三个包页；(8) `/3d/…` 文件的“已提供”判断。另：`test/site-community.test.ts` 去网址的正则不在方括号、花括号、反引号处停，网址后紧跟的本机路径会漏。`docs-site/e2e/routes.spec.ts` 在默认 30 s 内逐个打开所有功能格的链接页，超时过一次：给它单独的时限或拆开，断言不动。RM9.263、RM9.264、RM9.266 收卡时没做的项也并入本卡。
+
+<a id="rm9-270"></a>
+### RM9.270 · `garden-house` 的栅栏注释与图不符 — `todo` · 0.5 日 · sonnet · 无依赖
+
+一、`examples/garden-house.arch` 里 `f_street` 上方的注释说栅栏停在小路与车道“either side”，实际只有一段；`/examples.md` 会带出这份源码。改示例会动语料测试，所以单独做：改注释，或按注释补第二段，二选一。二、`docs-site/page-pictures.mjs` 判断“一间房同时是两者”时只看最低一层；目前的示例是单层，没有影响。
 
 <a id="rm9-271"></a>
 ### RM9.271 · `impact` 未命名家具配对的评审余项（RM9.56） — `todo` · 1 日 · opus · 依赖 RM9.56
@@ -3335,7 +3345,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-286"></a>
 ### RM9.286 · 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） — `todo` · 0.5 日 · sonnet · 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完）
 
-一、`src/analyze/woflv.ts` 两处注释仍说扣除只看墙带与洞口，要写上屋面线外的条带；给该条带的计步加一条计量测试（`test/woflv-meter.test.ts` 没有下层屋面的用例，去掉那次计步仍绿）。二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。四、`describeWithoutClearHeights` 拒绝三项（两个事实与净地面环），`src/compile-path.ts`、`playground/src/compiler.ts`、`src/describe.ts` 文件头和它的测试的文字仍写两项。五、`test/compile-path-intent.test.ts` 的名单加上 `carried-roof.ts`、`charged-slabs.ts`；`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
+（第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
 ### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo` · 1 日 · opus · 依赖 AF27
@@ -3381,3 +3391,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.295 · 剖面几何的评审余项（DS13 第 1 张 PR） — `todo` · 0.5–1 日 · opus · 依赖 DS13；第一、二条在 DS13 第 2 张 PR 出图前做
 
 一、山墙高度按每道墙各自定，屋脊下的内墙在檐口立面上会露出一大块（`gable-cottage` 沿屋脊加一道隔墙约高出 2.3 m），真屋顶会挡住它。二、没有矮墙的阁楼，外墙最低处就是地面，整道墙不画，窗会悬空：图上要写明，或改法。三、坡屋面夹具只有一份：把 `veranda`、`mono-canopy` 加进 `PLANS`，补坡下立柱的剖面测试。四、`section-oracle.ts` 遇到顶面分级而不倾斜的墙会抛错。五、断点成串合并时最多移动 2(n−1) µm，写明这个界。六、射线检验可跳过离格边 4 µm 内的点，没有断言跳过数为零。
+
+<a id="rm9-296"></a>
+### RM9.296 · 屋面封住外墙环的评审余项（RM9.199） — `todo` · 1 日 · opus · 依赖 RM9.199 第 3 张 PR
+
+一、露天地面若是凹形（两翼压在屋檐线上、中间是有墙的房间），线会从一翼断到另一翼，环其实已封住，警告仍在：按真实区间断开，不取两端（`openAirOver`，`src/lint/ring-by-roof.ts`）。二、离屋檐线 100 mm 以外的露台不断开这条线，四周没有墙也不报：定要不要管。三、随机检验 4,500 张里有 156 张环其实已封住、警告仍在（通宽山墙带短折返、内横墙、斜山墙）：看能否不放松“只有证明了才不报”而收窄。四、随机检验的生成器里没有露台，补上。
