@@ -696,3 +696,139 @@
 .VPDoc .vp-doc .sheets__inner {
   padding-inline: 0;
 }
+
+/* ── Pictures on the content pages (page-pictures.mjs, PagePictures.vue) ──────
+   A figure the build puts on a page that had nothing to look at: compiled drawings side by
+   side, each with its caption, then the finding quoted, the facts, the check's lines and a
+   caption for the whole. Every <img> carries its width and height, so the box is reserved
+   before the picture loads; the drawings shrink with the column and never scroll sideways. */
+.vp-doc .page-pictures {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--paper-panel);
+}
+.vp-doc .page-pictures__pics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.vp-doc .page-pictures__one {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vp-doc .page-pictures__one img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+.vp-doc .page-pictures__cap {
+  margin-top: auto;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.vp-doc .page-pictures__msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--redline);
+  background: var(--src-surface);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.vp-doc .page-pictures__facts {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.vp-doc .page-pictures__facts th,
+.vp-doc .page-pictures__facts td {
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+}
+.vp-doc .page-pictures__facts td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vp-doc .page-pictures__total th,
+.vp-doc .page-pictures__total td {
+  font-weight: 650;
+  border-bottom: 0;
+}
+.vp-doc .page-pictures__counts,
+.vp-doc .page-pictures__verdict {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+.vp-doc .page-pictures__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.vp-doc .page-pictures__check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.vp-doc .page-pictures__check--miss {
+  color: var(--ink-muted);
+}
+.vp-doc .page-pictures__mark {
+  flex: none;
+  font-weight: 700;
+  color: var(--plum-deep);
+}
+.vp-doc .page-pictures__caption {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+/* The symbol catalogue's pictures on /furniture (docs-site/public/catalogue/, 240 x 90 each) sit in
+   six-column tables: at the column's share of the width they shrank to a quarter of their size.
+   They keep it. Such a table is wider than the text column at every width, so (unlike the other
+   tables, which do this only on a narrow screen, above) it is its own scrolling box at every width;
+   it keeps VitePress's tabindex="0", so a keyboard can scroll it. */
+.vp-doc table:has(img[src^="/catalogue/"]) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.vp-doc td img[src^="/catalogue/"] {
+  width: 240px;
+  max-width: none;
+  height: auto;
+}
+/* In a scrolling table the columns shrink to their narrowest; the third, which describes the symbol
+   in a sentence ("Kind | Plan and 3D preview | Symbol | Footprint | Facing | Wall"), keeps a reading
+   width so it does not wrap a word to a line. */
+.vp-doc table:has(img[src^="/catalogue/"]) td:nth-child(3) {
+  min-width: 18rem;
+}
