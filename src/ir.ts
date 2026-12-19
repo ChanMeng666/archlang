@@ -2006,6 +2006,7 @@ function resolveBody(
     if (poisoned.size > 0) {
       const goneIds = new Set<string>();
       const readsOf = new Map<Entry, readonly string[]>();
+      const present = new Set([...resolvedElements, ...walls].map((x) => x.id));
       // The wall-deriving statements (`walls from rooms`) of each group, by instance: an opening
       // placed by rooms (`between`, `on <room>.<edge>`) stands in the walls one of them derives.
       const derivers = new Map<string, string[]>();
@@ -2020,8 +2021,9 @@ function resolveBody(
         let ids = readsOf.get(e);
         if (ids === undefined) {
           const inst = el._instance;
-          // A plugin's statement (a new kind or a replaced built-in) is opaque: only the ids its
-          // `reads` declares are read, none when it declares none (AF27).
+          // A plugin's statement (a new kind, or a built-in kind's replacement with its own
+          // `resolve`: `pluginDefOf`) is opaque: only the ids its `reads` declares are read, none
+          // when it declares none (AF27). A wrapper keeping the built-in `resolve` is read here.
           const plugin = pluginDefOf(registry, e.node.kind);
           const own = [...statementReadIds(e.node, plugin)];
           const n = e.node as { attach?: { wall?: string }; wall?: string; against?: { wall?: string } };
@@ -2031,8 +2033,12 @@ function resolveBody(
             // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
             for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
           }
-          const out = own.map((id) => (inst ? `${inst}.${id}` : id));
-          if (!plugin) {
+          let out = own.map((id) => (inst ? `${inst}.${id}` : id));
+          // A declared id that names no element or wall of the storey: the declaration is
+          // invalid, so it proves nothing and takes none (AF27, as `depends.unknown` lists it).
+          if (plugin) {
+            if (out.some((id) => !present.has(id))) out = [];
+          } else {
             const k = e.node.kind;
             const byRooms =
               ((k === "door" || k === "window" || k === "opening") &&

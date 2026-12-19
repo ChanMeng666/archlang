@@ -5406,26 +5406,37 @@ replacement whose `resolve` returns a different shape must provide its own
 `transform`.
 
 **`reads` — what the element depends on.** The core cannot read a plugin's
-node, whether the plugin adds a new kind or replaces a built-in. So
-`describe(src, { plugins, facts: ["depends"] })`, `impact()`, the editor's rename
-and the resolver's sweep of what an error value takes learn what such a statement
-reads from `reads(node)`. It returns `{ exprs, ids? }`: every expression the
-statement evaluates, in source order, and the element ids it names outside an
-expression, as written. An `undefined` entry in `exprs` (an optional clause not
-written) is skipped. The expressions are read as a built-in's are: the names they
-read become the element's `params`, a datum's room (`a.cx`) its `on`, an axis its
-`axes`; the `ids` go to `on`. Given, `reads` is the whole truth for the statement.
+node when the plugin adds a new kind, or replaces a built-in with its own
+`resolve`. A wrapper that keeps the built-in's `resolve` (`{ ...builtin, render }`)
+resolves the built-in's node, so the core reads it as it reads the built-in, and
+never calls its `reads`; which it is follows from the identity of `resolve`. For
+the others, `describe(src, { plugins, facts: ["depends"] })`, `impact()`, the
+editor's rename and the resolver's sweep of what an error value takes learn what
+a statement reads from `reads(node)`. `node` is the shared parse node: read it,
+never change it. It returns `{ exprs, ids? }`: every expression the statement
+evaluates, in source order, and the element ids it names outside an expression,
+as written. An `undefined` entry in `exprs` (an optional clause not written) is
+skipped, and a repeated one read once. The expressions are read as a built-in's
+are: the names they read become the element's `params`, a datum's room (`a.cx`)
+its `on`, an axis its `axes`; the `ids` go to `on`. Given, `reads` is the whole
+truth for the statement.
 
 Without a usable `reads`, nothing proves what the element depends on. It gets no
 row in `depends.elements` (no empty lists that would read as "depends on
-nothing"), the sweep takes nothing from it, and a rename of a name written inside
-its statement is refused. It is listed in `depends.unknown`, and in `impact()`'s
-`unknown` with the `side` it was read on, under one of three reasons:
+nothing"), the sweep takes nothing from it, and a rename of a name written
+anywhere in its statement, a string's `{…}` included, is refused. It is listed in
+`depends.unknown`, and in `impact()`'s `unknown` with the `side` it was read on
+(one unknown on both sides is listed once, as the after side reads it), under one
+of three reasons:
 
 - `reads-undeclared`: the plugin declares no `reads`.
 - `reads-invalid`: the declaration is malformed. An entry of `exprs` is not an
-  expression, an id is not a string or names no element of the storey, or `reads`
-  threw.
+  expression tree as the parser builds one (a node missing a field, a node reached
+  twice, as in a cycle), an id is not a string or names no element of the storey,
+  or `reads` threw. Checking it never throws. The sweep takes nothing from such an
+  element. The editor, which does not resolve, treats an id that no statement of
+  the plan writes as naming nothing, and also treats as malformed an expression
+  whose span lies outside its statement, so it never edits there.
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 
@@ -5435,6 +5446,13 @@ no dependency, so outside a `place` they are never `held`, and a change of one
 ends with an empty `why`. Inside a `place`, the names the instance's `at (x, y)`
 reads still reach them. A lock on such an element is still checked: a change to
 any resolved field is a violation.
+
+**`lint()` with plugins.** `lint(src, { plugins })` draws the plan with the
+plugins' elements, as `compile()` does. The drafting rules that read the drawn
+sheet (`W_ANNOTATION_OVERLAP`, `W_DIM_THICKNESS_UNPLACED`, and the drawing budget
+they check first) measure and draw a plugin's element with its own def. Before,
+they drew with the built-in elements, so a replaced kind was drawn from the
+built-in's shape and could throw.
 
 ### Community packages
 

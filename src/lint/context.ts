@@ -386,7 +386,7 @@ export function buildLintContext(
   };
   return {
     ir,
-    ...(runtime ? { runtime } : {}),
+    runtime,
     rules,
     lintRules,
     rooms,

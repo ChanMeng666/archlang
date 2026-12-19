@@ -2,11 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  BUILTIN_REGISTRY,
   compile,
   clearCache,
   createRegistry,
   describe as describePlan,
   diffPlans,
+  hover,
   impact,
   lint,
   registerElement,
@@ -657,5 +659,149 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     );
     const w = elsewhere.indexOf("let W") + 4;
     expect(rename(elsewhere, w, "V", createRegistry([legacy]))?.length).toBe(2);
+  });
+
+  it("malformed expressions in `reads` never throw: not in describe, impact, the LSP or compile()", {
+    timeout: 60_000,
+  }, () => {
+    const cyclic: any = { t: "unary", op: "-" };
+    cyclic.e = cyclic;
+    const shared = { t: "num", value: 1 };
+    const start = PARAM.indexOf("tree (");
+    const typo = PARAM.replace("size 4000x3000", "size wdth x 3000");
+    for (const bad of [
+      { t: "bin", op: "+" },
+      { t: "ref" },
+      { t: "call", callee: "f" },
+      cyclic,
+      { t: "bin", op: "+", l: shared, r: shared },
+    ]) {
+      const plugins = [registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r, bad] }) })];
+      expect(depends(PARAM, plugins).unknown?.map((u) => u.reason)).toEqual(["reads-invalid"]);
+      expect(impact(BASE, PARAM, { plugins }).unknown?.map((u) => u.reason)).toEqual(["reads-invalid"]);
+      const registry = createRegistry(plugins);
+      expect(rename(PARAM, PARAM.indexOf("let T") + 4, "U", registry)).toBeNull();
+      expect(() => hover(PARAM, start, registry)).not.toThrow();
+      expect(compile(typo, { plugins, noCache: true }).diagnostics.map((d) => d.code)).toEqual(["E_UNKNOWN_REF"]);
+    }
+  });
+
+  it("LSP rename: an expression whose span lies outside its statement is never edited", () => {
+    const outside = registerElement({
+      ...makeTreePlugin(),
+      reads: (n: any) => ({ exprs: [n.r, { t: "ref", name: "W", span: { start: 0, end: 1 } }] }),
+    });
+    const registry = createRegistry([outside]);
+    expect(depends(PARAM, [outside]).unknown).toBeUndefined();
+    // `T` is written in the statement: refused. `W` is not: renamed, and position 0 untouched.
+    expect(rename(PARAM, PARAM.indexOf("let T") + 4, "U", registry)).toBeNull();
+    const src = PARAM.replace("  room id=a", "  let W = 4000\n  room id=a").replace("size 4000x3000", "size W x 3000");
+    const w = src.indexOf("let W") + 4;
+    expect(rename(src, w, "V", registry)?.map((e) => e.span.start)).toEqual([w, src.indexOf("size W") + 5]);
+  });
+
+  it("LSP rename: a name written in an opaque statement's string (`{T}`) refuses the rename", () => {
+    /** A tree with a label (`tree (x,y) r n label "<text>"`), its label an interpolated string. */
+    const labelled = (reads: boolean): ElementDef =>
+      registerElement({
+        ...makeTreePlugin(),
+        parse(ctx: ParseCtx) {
+          const kw = ctx.eatKeyword("tree");
+          const at = ctx.parsePoint();
+          ctx.eatKeyword("r");
+          const r = ctx.parseExpr();
+          ctx.eatKeyword("label");
+          return { kind: "tree", id: "", at, r, label: ctx.parseStringExpr(), line: kw.line } as any;
+        },
+        ...(reads ? { reads: (n: any) => ({ exprs: [n.at.x, n.at.y, n.r, n.label] }) } : {}),
+      });
+    const src = BASE.replace("  room id=a", "  let T = 600\n  room id=a").replace("r 400", 'r 400 label "{T}"');
+    const at = src.indexOf("let T") + 4;
+    expect(rename(src, at, "U", createRegistry([labelled(false)]))).toBeNull();
+    // Declared, the use inside the string is an expression like any other: it is edited.
+    expect(rename(src, at, "U", createRegistry([labelled(true)]))?.map((e) => e.span.start)).toEqual([
+      at,
+      src.indexOf("{T}") + 1,
+    ]);
+  });
+
+  it("a wrapper keeping the built-in `resolve` is read as the built-in; a replacement with its own is not", () => {
+    const furn = BUILTIN_REGISTRY.byKind.get("furniture")!;
+    /** Draws through the built-in: the same `resolve`, so the core reads its node itself. */
+    const wrapper = registerElement({ ...furn, render: (el, ctx) => furn.render(el, ctx) });
+    /** Its own `resolve`, which pins every piece at one point, whatever room its clauses name. */
+    const pinned = registerElement({
+      ...furn,
+      resolve: (n: any, ctx: ResolveCtx) =>
+        furn.resolve(
+          {
+            ...n,
+            againstEdge: undefined,
+            room: undefined,
+            at: { x: { t: "num", value: 5100 }, y: { t: "num", value: 100 } },
+          },
+          ctx,
+        ),
+    });
+    const sweep = (src: string, plugins: ElementDef[]) => {
+      const registry = createRegistry(plugins);
+      const r = resolveAll(link(parse(src, registry).plan!, NULL_WORLD, registry).plan, registry, NULL_WORLD);
+      return {
+        dropped: [...droppedForErrorValue(r.ir)].sort(),
+        ids: r.ir.elements.map((e) => e.id),
+        codes: compile(src, { plugins, noCache: true }).diagnostics.map((d) => d.code),
+      };
+    };
+    const plan = (body: string) =>
+      `plan "P" {\n  units mm\n  grid 50\n  room id=a at (0,0) size wdth x 3000 label "R"\n${body}\n}`;
+    // `in a` at fixed coordinates: the piece is the poisoned room's (the sweep's first guard).
+    const inA = plan("  room id=b at (5000,0) size 3000x3000\n  furniture bed at (100,100) in a");
+    // Against `b.right`, beside a `walls from rooms` that went with `a` (the second guard).
+    const byRooms = plan(
+      "  room id=b at (4000,0) size 3000x3000\n  walls from rooms exterior 200 partition 100 { open between a and b }\n" +
+        "  furniture bed against b.right size 1500x2000",
+    );
+    for (const src of [inA, byRooms]) {
+      expect(sweep(src, [wrapper])).toEqual(sweep(src, []));
+      expect(sweep(src, []).dropped).toContain("bed_1");
+      // Opaque: no `reads`, so nothing proves it read `a`, and the sweep leaves it.
+      expect(sweep(src, [pinned]).dropped).not.toContain("bed_1");
+      expect(sweep(src, [pinned]).ids).toContain("bed_1");
+    }
+    // The same rule in the dependency facts and the LSP: the wrapper's piece has the built-in's row.
+    const healthy = inA.replace("wdth", "4000");
+    expect(JSON.stringify(depends(healthy, [wrapper]))).toBe(JSON.stringify(depends(healthy, [])));
+    expect(depends(healthy, [pinned]).unknown?.map((u) => [u.id, u.reason])).toEqual([["bed_1", "reads-undeclared"]]);
+    // Every built-in def passed back as a plugin is still the core's: only the tree is unknown.
+    expect(depends(BASE, [...BUILTIN_REGISTRY.order, legacy]).unknown?.map((u) => u.id)).toEqual(["tree_1"]);
+    expect(JSON.stringify(depends(BASE, [...BUILTIN_REGISTRY.order, legacy]))).toBe(
+      JSON.stringify(depends(BASE, [legacy])),
+    );
+  });
+
+  it("a declared id naming nothing is invalid everywhere: the sweep takes none, the LSP refuses", () => {
+    const poisoned = BASE.replace("size 4000x3000", "size wdth x 3000").replace(
+      TREE,
+      `room id=b at (5000,0) size 3000x3000\n  ${TREE}`,
+    );
+    const ghost = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a", "ghost"] }) });
+    const registry = createRegistry([ghost]);
+    const r = resolveAll(link(parse(poisoned, registry).plan!, NULL_WORLD, registry).plan, registry, NULL_WORLD);
+    expect([...droppedForErrorValue(r.ir)]).toEqual(["a"]);
+    expect(depends(BASE, [ghost]).unknown?.map((u) => u.reason)).toEqual(["reads-invalid"]);
+    expect(rename(PARAM, PARAM.indexOf("let T") + 4, "U", createRegistry([ghost]))).toBeNull();
+  });
+
+  it("lint draws with the compile's plugins: a plugin element adds no finding and never throws", {
+    timeout: 60_000,
+  }, () => {
+    const control = BASE.replace(`  ${TREE}\n`, "");
+    const codes = (src: string, plugins: ElementDef[]) => lint(src, { plugins }).map((d) => d.code);
+    expect(codes(control, [])).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
+    expect(codes(BASE, [legacy])).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
+    // A replaced kind is measured and drawn by its own def: the built-in `column` would read a
+    // `size` the round one has not, so a drafting rule drawing with the built-ins threw here.
+    const round = BASE.replace(TREE, "column at (1000,1000) r 200");
+    expect(codes(round, [roundColumn(false)])).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
   });
 });

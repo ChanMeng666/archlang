@@ -109,7 +109,8 @@ import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
 import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 
-/** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on. */
+/** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on.
+ *  One entry per id: for an id unknown on both sides, the after side's wins. */
 export interface ImpactUnknown extends DependsUnknown {
   side: "before" | "after";
 }

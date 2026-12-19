@@ -42,9 +42,10 @@
  *   It is what lets `arch impact` report an element written at fixed coordinates as `held`
  *   when a room edge it lay on moves and it does not. A derived wall has none: it follows.
  *
- * **A plugin's element** (AF27), of a new kind or a replaced built-in, is opaque to the core:
- * what its statement reads is what its `ElementDef.reads` declares (its expressions, read as
- * above, and the ids it names), the whole truth for the statement. One that declares none, whose
+ * **A plugin's element** (AF27), of a new kind or of a built-in kind replaced by a def with its
+ * own `resolve` (`pluginDefOf`; a wrapper keeping the built-in `resolve` is read as the built-in
+ * is), is opaque to the core: what its statement reads is what its `ElementDef.reads` declares
+ * (its expressions, read as above, and the ids it names), the whole truth for the statement. One that declares none, whose
  * declaration is malformed (an id naming no element of the storey included), or whose element
  * carries no span that finds its statement has no row in `elements`: nothing proves what it
  * depends on, so it is listed in `unknown` with the reason (and its span, when its statement was
@@ -64,7 +65,7 @@ import { exprChildren, hasStatementRow, statementBodies, statementReads } from "
 import type { Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import type { RFurniture, ResolvedElement, ResolvedPlan, RRoof, RRoom, RWall, RWallsFromRooms } from "../ir.js";
-import type { ElementDef } from "../registry.js";
+import { type ElementDef, pluginDefOf } from "../registry.js";
 import { axisRead, splitDatum } from "../room-datums.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
@@ -138,9 +139,7 @@ interface Reads {
   ids: ReadonlySet<string>;
   axes: ReadonlySet<string>;
   /** The ids a plugin declared (`ElementReads.ids`), checked against the storey's elements. */
-  declared: readonly string[];
-  /** The plugin's declaration is malformed: nothing in it is used. */
-  invalid?: true;
+  declared?: readonly string[];
 }
 
 type ClauseHit = { stmt: WallsFromRoomsNode; pair: WallsPairClause };
@@ -149,8 +148,9 @@ type ClauseHit = { stmt: WallsFromRoomsNode; pair: WallsPairClause };
 export interface StatementIndex {
   statement(span: Span | undefined, file: string | undefined): Statement | undefined;
   clause(span: Span | undefined, file: string | undefined): ClauseHit | undefined;
-  /** What `s` reads; `undefined` when nothing proves it (a plugin with no `reads`). */
-  reads(s: Statement): Reads | undefined;
+  /** What `s` reads; `undefined` when nothing proves it (a plugin with no `reads`), `null` when
+   *  its plugin's declaration is malformed (`statementReads`). */
+  reads(s: Statement): Reads | null | undefined;
   /** Whether an element of `kind` whose statement is not found may still be given a row: a
    *  kind the core reads itself, with no plugin def for it. */
   readable(kind: string): boolean;
@@ -161,7 +161,7 @@ const BUILTINS: ReadonlySet<string> = new Set(BUILTIN_NAMES);
 
 /** Index every statement of the linked plan: its body, its components, their nested scopes.
  *  `plugins` are the compile's (`CompileOptions.plugins`): a statement of a kind one of them
- *  defines reads what its `reads` declares (the last plugin of a kind wins, as in the registry). */
+ *  defines with its own `resolve` reads what its `reads` declares (`pluginDefOf`). */
 export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[]): StatementIndex {
   const byKey = new Map<string, Statement>();
   const clauses = new Map<string, ClauseHit>();
@@ -183,16 +183,18 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
   };
   go(plan.body, undefined);
   comps(plan.components);
-  const memo = new Map<Statement, Reads | undefined>();
-  const defs = new Map(plugins?.map((p) => [p.kind, p]));
+  const memo = new Map<Statement, Reads | null | undefined>();
+  // The registry's rule (`pluginDefOf`), over the compile's plugins: the last of a kind wins.
+  const byKind = new Map(plugins?.map((p) => [p.kind, p]));
+  const pluginOf = (kind: string) => pluginDefOf({ byKind }, kind);
   return {
     statement: (span, file) => (span ? byKey.get(key(span, file)) : undefined),
     clause: (span, file) => (span ? clauses.get(key(span, file)) : undefined),
     reads(s) {
-      if (!memo.has(s)) memo.set(s, readsOf(s, defs.get(s.kind)));
+      if (!memo.has(s)) memo.set(s, readsOf(s, pluginOf(s.kind)));
       return memo.get(s);
     },
-    readable: (kind) => !defs.has(kind) && hasStatementRow(kind),
+    readable: (kind) => !pluginOf(kind) && hasStatementRow(kind),
   };
 }
 
@@ -228,15 +230,16 @@ const datumRoom = (name: string | undefined, ids: Set<string>): void => {
 };
 
 /** What `s` reads: `plugin`'s declared `reads` when its kind has a plugin def, else the core's
- *  own reading; `undefined` when nothing proves it (`statementReads`). */
-function readsOf(s: Statement, plugin?: ElementDef): Reads | undefined {
+ *  own reading; `undefined` when nothing proves it, `null` when it is malformed
+ *  (`statementReads`). */
+function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undefined {
   const r = statementReads(s, plugin);
-  if (!r) return undefined;
+  if (!r) return r;
   const names = new Set<string>();
   const ids = new Set<string>(r.ids);
   const axes = new Set<string>();
   walkExprs(r.exprs, names, ids, axes);
-  if (plugin) return { names, ids, axes, declared: r.ids, ...(r.invalid ? { invalid: r.invalid } : {}) };
+  if (plugin) return { names, ids, axes, declared: r.ids };
   switch (s.kind) {
     case "room":
       if (s.rel) ids.add(s.rel.ref);
@@ -287,16 +290,16 @@ function readsOf(s: Statement, plugin?: ElementDef): Reads | undefined {
     default:
       nonElementKind(s.kind);
   }
-  return { names, ids, axes, declared: [] };
+  return { names, ids, axes };
 }
 
 /** The ids one statement's resolution reads (its `on`, before namespacing), for the resolver's
  *  AF3 sweep: a statement that reads an element dropped for the error value goes with it.
  *  `plugin` is its kind's plugin def (`pluginDefOf`): one that declares no `reads`, or a
- *  malformed one, names no id the sweep can prove, so the sweep takes none with it (AF27). */
+ *  malformed one, names no id the sweep can prove, so the sweep takes none with it (AF27); nor
+ *  does one whose declared id names nothing, which the sweep checks against the storey. */
 export function statementReadIds(s: Statement, plugin?: ElementDef): ReadonlySet<string> {
-  const r = readsOf(s, plugin);
-  return r && !r.invalid ? r.ids : new Set();
+  return readsOf(s, plugin)?.ids ?? new Set();
 }
 
 const sorted = (xs: Iterable<string>): string[] => [...new Set(xs)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -328,13 +331,8 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
   };
 
   const contacts = contactIndex(rooms);
-  /** Every id an element of the storey or a wall carries: what a plugin's declared id must name
-   *  (built on the first declared id). */
-  let known: Set<string> | undefined;
-  const names = (id: string): boolean => {
-    known ??= new Set([...ir.elements.map((e) => e.id), ...wallsById.keys()]);
-    return known.has(id);
-  };
+  /** Every id an element of the storey or a wall carries: what a plugin's declared id must name. */
+  const known = new Set([...ir.elements.map((e) => e.id), ...wallsById.keys()]);
   const elements: DependsEntry[] = [];
   const unknown: DependsUnknown[] = [];
   for (const e of ir.elements as ResolvedElement[]) {
@@ -357,9 +355,9 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
         ? index.readable(e.kind)
           ? undefined
           : "no-statement"
-        : !r
+        : r === undefined
           ? "reads-undeclared"
-          : r.invalid || r.declared.some((id) => !names(prefix(id)))
+          : !r || r.declared?.some((id) => !known.has(prefix(id)))
             ? "reads-invalid"
             : undefined;
       if (reason) {
@@ -367,7 +365,8 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
           id: e.id,
           kind: e.kind,
           reason,
-          ...(stmt && e.span ? { span: [e.span.start, e.span.end] as [number, number] } : {}),
+          // A statement is found only by a span.
+          ...(stmt ? { span: [e.span!.start, e.span!.end] as [number, number] } : {}),
           ...(stmt && e._file !== undefined ? { file: e._file } : {}),
         });
         continue;
