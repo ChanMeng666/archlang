@@ -2197,3 +2197,106 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     },
   },
 }));
+
+// ---------------------------------------------------------------------------
+// intentScope — what a check covered, apart from how it scored (AF31).
+// ---------------------------------------------------------------------------
+
+/** How a net reading compares with a room-area band (AF31). `undetermined`: the printed net figure
+ *  (0.01 m²) equals a bound, so the rounding could hide either side. */
+export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
+
+/** One checked number and what it reads (AF31): the band is judged on this basis only. */
+export interface IntentBasis {
+  /** The intent path of the assertion (`/roomsInclude/0/areaM2`). */
+  path: string;
+  /** What the number measures, in words. */
+  reads: string;
+  /** A room-area band only: each room of the concept, its net area (inside the wall faces, as
+   *  `describe()` prints it) and whether THAT figure is in the band. The verdict above it stays
+   *  the centreline one; this says what the band would say read net. */
+  net?: { room: string; net_m2?: number; verdict: NetVerdict }[];
+}
+
+/** What a brief's check covered, kept apart from how it scored (AF31). The score's definition and
+ *  every field of {@link IntentCheckResult} are unchanged; this is read beside them. */
+export interface IntentScope {
+  /** The assertions checked: the denominator of `satisfied` (equal to `total`). */
+  checked: number;
+  /** Of them, how many hold. */
+  satisfied: number;
+  /** Something was checked and every checked assertion holds, advisory ones included. Never
+   *  true on an empty intent: nothing checked is not "met". */
+  holds: boolean;
+  /** Each assertion that does not hold, by intent path; `gate: false` ones leave `ok` true. */
+  unmet: { path: string; code: IntentCode; gate: boolean }[];
+  /** Intent paths the plan has no value for (`E_INTENT_UNMEASURED`): asked, never measured. */
+  unmeasured: string[];
+  /** How much of the ORIGINAL brief these assertions cover: always unknown, as the check never
+   *  sees the brief, only the assertions written from it. A requirement no assertion states is
+   *  not checked, whatever `holds` says. */
+  coverage: "unknown";
+  /** What each checked number reads (area and size bands only). */
+  bases: IntentBasis[];
+}
+
+/** The words for what each measured predicate kind reads. */
+const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
+  "room-area": "area_m2: the room's floor to its wall centrelines, not net_area_m2",
+  "total-area": "totals.floor_area_m2: every room to its wall centrelines, not net",
+  "gross-area": "totals.gross_internal_area_m2: the floor inside the exterior walls' inner faces",
+  "room-dimension": "the room's size on wall centrelines, not its clear span",
+  "room-size": "the room's size on wall centrelines, not its clear span",
+};
+
+/** A net figure against a band, never crediting a rounded figure that sits on a bound. */
+function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
+  if (net === undefined) return "unmeasured";
+  if ((min !== undefined && net === min) || (max !== undefined && net === max)) return "undetermined";
+  return (min === undefined || net > min) && (max === undefined || net < max) ? "within" : "outside";
+}
+
+/**
+ * {@link IntentScope} for `result`, the {@link validateIntent} result of `intent` over `source`
+ * (the same `opts`). Pure; reads the plan's facts through the memoised `describe()`.
+ */
+export function intentScope(
+  source: string,
+  intent: Intent,
+  result: IntentCheckResult,
+  opts: DescribeOptions = {},
+): IntentScope {
+  const { paths } = compileWithPaths(intent);
+  const pathOf = (a: AssertionResult): string => paths[result.assertions.indexOf(a)] ?? "";
+  const unmet = result.assertions
+    .filter((a) => !a.pass)
+    .map((a) => {
+      const v = result.violations.find((x) => x.predicate === a.predicate);
+      return { path: pathOf(a), code: v?.code ?? ("E_INTENT_UNMEASURED" as IntentCode), gate: a.predicate.gate };
+    });
+  const unmeasured = result.violations
+    .filter((v) => v.code === "E_INTENT_UNMEASURED")
+    .map((v) => {
+      const a = result.assertions.find((x) => x.predicate === v.predicate);
+      return a ? pathOf(a) : "";
+    });
+  const needsRooms = result.assertions.some((a) => a.predicate.kind === "room-area");
+  const rooms = needsRooms ? allRooms(describe(source, opts)) : [];
+  const bases: IntentBasis[] = [];
+  for (const a of result.assertions) {
+    const p = a.predicate;
+    const reads = BASIS_WORDS[p.kind];
+    if (reads === undefined) continue;
+    const base: IntentBasis = { path: pathOf(a), reads };
+    if (p.kind === "room-area" && (p.minM2 !== undefined || p.maxM2 !== undefined)) {
+      base.net = roomsMatchingConcept(p.concept, rooms).map((r) => ({
+        room: r.id,
+        ...(r.net_area_m2 !== undefined ? { net_m2: r.net_area_m2 } : {}),
+        verdict: netVerdict(r.net_area_m2, p.minM2, p.maxM2 === INF ? undefined : p.maxM2),
+      }));
+    }
+    bases.push(base);
+  }
+  const holds = result.total > 0 && unmet.length === 0;
+  return { checked: result.total, satisfied: result.satisfied, holds, unmet, unmeasured, coverage: "unknown", bases };
+}
