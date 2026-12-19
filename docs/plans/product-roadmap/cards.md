@@ -2261,6 +2261,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **评审余项（#1887 两轮红队，未在该 PR 做）：** (1) 同一目录下主名相同的两份文档（`README.md` 与 `README.markdown`、`x.md` 与 `x.mdx`）写同名图，互相覆盖，带 `commit` 时每次推送都提交；要么在 action 里查重，要么在文档写明。(2) action 的提交路径在 CI 里没跑过：自测只用 `commit: "false"`；游离 HEAD 的拒绝、`git add` 绝对路径、仓库忽略了 `*.svg` 时 `git add` 以 git 的报错退出，都未覆盖；推送前不 rebase，两次快速推送时后一个非快进失败。(3) `--expected-hash` 只测了读时已过期；渲染与写之间的复查（`writeGuardSeam`）没有进程内测试。(4) 行尾混用的文件，折叠行写成 LF；以四格缩进代码块展示的 ```` ```arch ```` 示例也被当作代码块折叠（`extractArchBlocks` 原有行为）；带标题的图片行或 `<img>` 不认作本块的图，会在其下另插一行（之后稳定）；`--keep-source` 与 `--in-place` 同用时被默默隐含。
 
+**评审余项（#1887 同步后复评，未推）：** `md --help` 里 `--expected-hash` 沿用共用文案，提到 `md` 没有的 `--dry-run`，而带 `-o` 时 `md` 会拒绝该参数；action README 示例的 `actions/checkout`、`actions/setup-node` 用 `@v5`，自测钉的是 `@v7`。
+
 <a id="emb-2"></a>
 
 - EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 → done （#1625，仓内 Markdown 插件，发包另决）
@@ -3371,6 +3373,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。**裁定（[RM-D332](rulings.md#rm-d332)）：批准写全**，只碰一件时消息不变，宿主随后把问题变重算作变化。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
 
+**第二项（[RM-D332](rulings.md#rm-d332)，#1919）的评审余项：** 双扇门只列第一扇受阻门扇碰到的物件；门对门只列一扇；消息没有长度上限（加上限与“全部列出”相冲，要改先问所有者）；keep 基线的文件头写“只有 `lint()` 移动”，实际 `validate --json` 同移。钉值随 #1919 按 RM-D332 重取：`legend-all` REST 7b806852→29f061ca（city-apartment `d_bath`，a11y），keep 弱律两行（first-contact `rerun-row6/2-house` 5c042dda、`rerun-arm1/2-house` a899cb33，默认 lint，不在 808 份语料内）；协调者认定三处同属这条规则的直接后果。
+
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
 
@@ -3398,6 +3402,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
 
 进展（云 D，#1898）：主项停下，界线两条都走不通。给诊断要新的目录码：没有现成码合用（`E_INSTANCE_NO_TRANSFORM` 是现成的模板，`src/frame.ts` 与 `src/ir.ts` 在沿用的内置动作读不了插件形状时 try 住并拒绝，但它的名字只说 `place` 的实例，平面级借用会贴错标签）；插件才触发的码进不了 `.arch` 例子，只能进 `test/error-catalog-examples.test.ts` 的 `NOT_REPRODUCED`，该表已 69 条、上限 69。所有者可选：抬到 70，或让某条 `FRAGMENT` 例子能复现、换出一个位置（这也可能算放宽，归所有者）。只跳过形状不符的同名元素而不报，是静默吞掉作者的错；整类都不看，会破坏依赖形状正确的插件墙和柱的现有测试（`retaining-band`、`plugins`、`transform-seam`）。实测：把每种内置种类换成 `resolve` 只返回 `{ kind, id, span }` 的插件，在 `examples/`、`examples/showcase/` 里写了该关键字的例子上，`compile`、`lint`、`describe` 对 15 种全抛（wall、walls、room、door、window、opening、furniture、stair、roof、void、outdoor、fence、section、elevator、escalator）；一类是核心解析器读形状（墙的 `points`、房间的 `size`），一类是插件沿用的内置 `bounds`、`measures` 在范围与绘制预算检查里读不到自己的形状。AF27 两条余项在 #1898 做完：插件 `reads` 声明的 `ids`、表达式节点、字符串的 `parts` 与函数字面量的 `params` 都先计步再读（各 5,000,001 条由过放变为 `E_STEP_LIMIT`），`walkExprs` 不再在每层函数字面量复制已绑定的名字；新种类插件解析成内置种类且无源位置的元素，`describe --facts depends` 由空行改列 `unknown`（`no-statement`），靠解析时盖上的 `_plugin`。评审余项：插件自己的 `transform` 若新建对象（不展开 `el`），`place` 后的元素丢了 `_plugin`，无源位置时又出空行（`src/ir.ts` 在 `tryTransformElement` 后可补盖）；插件冻结或封住的结果不盖 `_plugin`（写入会抛），同样可能出空行，没有测试钉住。
+
+**主项（[RM-D331](rulings.md#rm-d331)，#1921）的评审余项（三轮红队，超出两轮上限一轮，第三轮修掉嵌套 `place` 抛异常）：** 被拒房间被别的语句引用时报 unknown；冻结插件元素仍会被核心写 `_zone`、`_file`、`_placement`（main 原有）；`column`、`dim`、`route`、`roof_window` 不检查（无 `size` 的圆柱是已测用法）；数组与 `host` 只查一层；`E_PLUGIN_SHAPE` 按实例重复报；实例内被拒 id 的祖先 `keep` 看不见；被拒插件墙之后读墙的第二个坏插件元素被静默丢弃；`test/plugins.test.ts` 的圆家具测试现带完整形状，应换到不检查的种类以保住原性质。
 
 <a id="rm9-288"></a>
 ### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206
