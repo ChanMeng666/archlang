@@ -2239,6 +2239,18 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 - EMB.1 · README 里放 `.arch`，自动生成 SVG：GitHub Action 配方 → done （#1620，仓内 Action 配方，未含独立上架；"README 里的图在 GitHub 桌面与手机网页上都显示"已在 Chrome 1280 px 与 657 px 窄视口核对，5 张编译器 SVG 均加载并缩放）
 
+<a id="emb-15"></a>
+
+### EMB.15 · 在同一份 README 里写源码、看图 — `todo` · 1–1.5 日 · opus · 依赖 EMB.1
+
+**现象：** 所有者 2026-12-20 点名要在 GitHub README 里直接看到图。GitHub 只内置渲染 Mermaid 等少数几种代码块，`arch` 代码块会显示成源码，别人的插件改不了这一点，所以只能把图写进 README。今天三条路各差一步：`archlang md` 与 `arch-render` 把结果写进另一份 `README.out.md`，不是读者看到的那份；`actions/compile` 把 `.arch` 文件变成 SVG，图要自己引用；演练场的 Copy Markdown 给出带图的链接，源码一改就要重新复制。
+
+**内容：** 给 `archlang md` 加原地更新：README 里留着 `arch` 代码块，上方放图，源码沿用 `--keep-source` 的折叠写法；再跑一次只换图，不重复插入，其余字节不动。写回沿用已有的原地写入保护（`src/cli/source-hash.ts`）。`arch-render` 加同样的开关，推送后自动提交更新的图。图的文件名不随内容变，源码没变就不产生提交。刷新 `arch-render` README 里过时的版本示例。文档给一段可以整段复制的工作流。
+
+**证明：** 连跑两次，第二次零改动；改一处源码只动那一张图；多个代码块、编译失败的代码块、已折叠的代码块、CRLF 文件各一例；缩进和列表里的代码块不被弄坏。不加新开关时输出逐字节不变。在一个测试分支的 README 上用 GitHub 网页看过，桌面与手机宽度各一次。
+
+**不许：** 改 `compile()` 输出或语法；默认覆盖用户的文件；声称 GitHub 原生支持 `arch` 代码块。上架 GitHub Marketplace、发布 npm 包和发版另问所有者：固定到版本号的写法要等下一次发布才对外可用。
+
 <a id="emb-2"></a>
 
 - EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 → done （#1625，仓内 Markdown 插件，发包另决）

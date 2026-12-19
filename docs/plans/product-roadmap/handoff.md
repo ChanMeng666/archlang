@@ -17,7 +17,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF28 → AF29 → AF30 → AF31；D：[RM9.283](cards.md#rm9-283) → [RM9.287](cards.md#rm9-287)；R：RM9.275 → RM9.289 → RM9.294。AF32 等 AF29。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF28 → AF29 → AF30 → AF31；D：[RM9.283](cards.md#rm9-283) → [RM9.287](cards.md#rm9-287)；R：[EMB.15](cards.md#emb-15)（README 里看图）→ RM9.275 → RM9.289 → RM9.294。AF32 等 AF29。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.11 → RM8.14 串行；2D：[RM9.299](cards.md#rm9-299) 第一步，所有者看图后才重画 | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
