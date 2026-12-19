@@ -219,42 +219,30 @@ export function drawBathtub(r: Rect, g: GlyphCtx): SceneNode[] {
 // this file's reading order follows that table's, and that table's order is the legend's.
 
 /**
- * A bidet: the bowl with its rim, the tap deck on the bowl's rear rim, its jet and the waste.
- *
- * Read it against {@link drawWc}, because that is the only symbol it can be confused with and
- * the drawing has to settle it at a glance. A WC's back is a CISTERN — a band across most of
- * the width, a quarter of the depth deep, with a flush button on it. A bidet has no cistern at
- * all; its back carries a small tap deck a third of the width and an eighth of the depth,
- * standing ON the rim of a bowl that reaches nearly to the back edge. The other tell is the
- * waste: a bidet's is on the bowl centre, where a WC has none drawn.
- *
- * - **Bowl** (white, outline pen): a four-centre oval 86% of the width — the first node.
- * - **Rim** (white, detail pen): the inner oval, a wider ring at the back where the jet is.
- * - **Tap deck** (body fill, outline pen): a rounded block over the bowl's back rim, a tap disc
- *   on it and a short jet stub running forward.
- * - **Waste** (detail pen): a disc on the bowl centre.
- *
+ * A bidet: the back of the ceramic bowl widens into a shelf for the mixer. The two
+ * valve bases on that shelf flank the nozzle, with the waste just forward of its tip.
+ * The narrow tap assembly sits inside the rim, unlike the WC's separate cistern.
  * Mirror-symmetric about the centre line. Prim count: 6.
  */
 export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
-  const cx = r.x + r.w / 2;
-  const s = shortSide(r);
+  const bowl = insetRect(r, 0.035);
+  const { x, y, w, h } = bowl;
+  const cx = x + w / 2;
+  const s = shortSide(bowl);
+  const back = s * 0.16;
+  const front = s * 0.49;
+  g.path(roundedRectPath(bowl, [back, back, front, front]), g.basin);
+  g.path(ovalPath(cx, y + h * 0.61, w * 0.37, h * 0.305), g.basin, "extraThin");
 
-  const bowlCy = r.y + r.h * 0.545;
-  const rx = r.w * 0.43;
-  const ry = r.h * 0.42;
-  g.path(ovalPath(cx, bowlCy, rx, ry), g.basin);
-  const ring = Math.min(rx * 2 * 0.14, ry * 0.3);
-  g.path(ovalPath(cx, bowlCy + ring * 0.5, rx - ring, ry - ring * 1.5), g.basin, "extraThin");
-
-  const deckW = Math.min(r.w / 3, r.h * 0.5);
-  const deckH = r.h * 0.12;
-  const deckY = r.y + r.h * 0.03;
-  g.path(roundedRectPath({ x: cx - deckW / 2, y: deckY, w: deckW, h: deckH }, Math.min(deckW, deckH) * 0.22), g.body);
-  const tapY = deckY + deckH * 0.5;
-  g.dot({ x: cx, y: tapY }, s * 0.035);
-  g.seg({ x: cx, y: deckY + deckH }, { x: cx, y: bowlCy - ry + ring * 2.2 }, "extraThin");
-  g.dot({ x: cx, y: bowlCy + ring * 0.5 }, s * 0.04);
+  const tapY = y + h * 0.14;
+  const valve = (side: number) => {
+    const d = s * 0.07;
+    return roundedRectPath({ x: cx + side * s * 0.15 - d / 2, y: tapY - d / 2, w: d, h: d }, d * 0.32);
+  };
+  g.path([valve(-1), valve(1)], g.body, "extraThin");
+  g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
+  g.seg({ x: cx, y: tapY + s * 0.047 }, { x: cx, y: y + h * 0.395 }, "extraThin");
+  g.dot({ x: cx, y: y + h * 0.57 }, s * 0.041);
   return g.nodes;
 }
 
