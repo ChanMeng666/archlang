@@ -19,6 +19,18 @@ import { areaUnder, OVERLAP_MIN_UM2, type RoofField, roofField } from "./roof.js
 import { cutUnder, planArea } from "./slab.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
 
+/**
+ * A foot that slopes: below it a {@link Solid} is not, so its underside is a soffit (card DS15;
+ * `docs/plans/drawing-set/design/section.md` § 9). `plane`: level across the line from `from` to `to`, at
+ * `z0` through `from` and `z1` through `to`. `fan`: swept by level lines through `apex`, at `z0` along the
+ * line to `from` and `z1` along the one to `to`; between them a line's height goes with its share of the two
+ * unit directions (`section/foot.ts`). A footed solid's ring is convex and has no holes. Feet that name one
+ * `stair` are one soffit: no line is drawn between them.
+ */
+export type Foot =
+  | { kind: "plane"; from: Pt; to: Pt; z0: Um; z1: Um; stair?: string }
+  | { kind: "fan"; apex: Pt; from: Pt; to: Pt; z0: Um; z1: Um; stair?: string };
+
 /** One vertical prism: the region inside `rings` (even-odd) from `z0` to `z1`, whole micrometres. */
 export interface Solid {
   /** The Mesh3D node it belongs to (`MeshNode.key`); a node holds several. */
@@ -30,6 +42,8 @@ export interface Solid {
   rings: Pt[][];
   z0: Um;
   z1: Um;
+  /** Present on a solid whose underside slopes; without it the solid is the prism above. */
+  foot?: Foot;
 }
 
 export type LeftOutWhy = "not-collected" | "under-slope" | "demolished";

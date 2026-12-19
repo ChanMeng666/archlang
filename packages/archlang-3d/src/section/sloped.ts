@@ -1,0 +1,966 @@
+/**
+ * The band envelope where some solids have a sloping foot (card DS15; `docs/plans/drawing-set/design/section.md`
+ * § 9). `envelope.ts` hands a view here when any solid has a `foot`; a view with none never comes here.
+ *
+ * A footed solid is read in phases (`foot.ts`): between two of its reading heights its section's corners go
+ * straight. So a band in which one moves is still one plan problem, whose corners move on straight lines in
+ * the view. The band splits again wherever the order of what is in it can change: where a moving corner
+ * passes another corner's place along the view, crosses the plane, or meets an edge, or a moving edge meets a
+ * corner. Each such height is a root of a polynomial of degree one or two in the band's own share of height,
+ * written out: nothing is bisected or iterated. Two moving edges that cross on the plane are not looked for
+ * (a cubic); footed solids that do not run into one another give none.
+ *
+ * Each piece is solved once at its middle height, as a band of prisms is, then every boundary between its
+ * cells is read at both ends: a corner where it is, the plane where an edge crosses it, two faces where they
+ * cross. A cell is then a trapezoid (`RawBand.top`).
+ *
+ * The work is counted before any of it is done (`footedLooks`): the bands of prisms as `viewLooks` counts
+ * them; for a band that moves, its setup, every pair the split heights are looked for in, then every piece
+ * the split makes, each with the breakpoints and faces it adds.
+ */
+import type { Foot, Solid } from "../mesh/solids.js";
+import type { Pt, Um } from "../scene3d/types.js";
+import {
+  type Band,
+  byText,
+  classOf,
+  crossing,
+  depthAt,
+  envelopeOver,
+  type Face,
+  indexOf,
+  type Piece,
+  type RawBand,
+  type RawEnvelope,
+  SNAP_UM,
+  SOLID_CLASSES,
+  type SolidClass,
+  toView,
+  type View,
+} from "./envelope.js";
+import { cornersAt, type Phase, phasesOf } from "./foot.js";
+
+/** Where the plane cuts a solid between two of its crossings: grid indices, and the crossings' own places. */
+interface Span {
+  i0: number;
+  i1: number;
+  u0: Um;
+  u1: Um;
+  solid: number;
+}
+
+/** What stands still over some heights: a solid, or a footed solid where it is whole. */
+interface Still {
+  solid: number;
+  z0: Um;
+  z1: Um;
+  faces: Face[];
+  spans: Span[];
+}
+
+/** A footed solid's phase that moves, and its solid's rank. */
+interface Moving {
+  solid: number;
+  phase: Phase;
+  stair: string | undefined;
+}
+
+const byNumbers = (a: readonly number[], b: readonly number[]): number => {
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    const d = (a[i] as number) - (b[i] as number);
+    if (d !== 0) return d;
+  }
+  return a.length - b.length;
+};
+
+const footNumbers = (f: Foot | undefined): number[] =>
+  f === undefined ? [] : [...(f.kind === "fan" ? [1, ...f.apex] : [0]), ...f.from, ...f.to, f.z0, f.z1];
+
+/** The solids a view shows in the one order every tie is settled by: `envelope.ts`'s, a foot's numbers last. */
+function ranked(solids: readonly Solid[]): Array<{ s: Solid; cls: SolidClass }> {
+  return solids
+    .flatMap((s) => {
+      const cls = classOf(s.kind);
+      const points = [...s.rings.flat(2), ...footNumbers(s.foot)];
+      return cls === null ? [] : [{ s, cls, order: SOLID_CLASSES.indexOf(cls), points }];
+    })
+    .sort(
+      (a, b) =>
+        a.order - b.order ||
+        byText(a.s.key, b.s.key) ||
+        a.s.z0 - b.s.z0 ||
+        a.s.z1 - b.s.z1 ||
+        byNumbers(a.points, b.points),
+    );
+}
+
+/** The faces beyond the plane and the plane's crossings of rings already in the view: as `envelope.ts` reads a prism. */
+function edgesOf(rings: readonly Pt[][], solid: number, section: boolean): { faces: Face[]; spans: Span[] } {
+  const faces: Face[] = [];
+  const through: number[] = [];
+  for (const pts of rings)
+    pts.forEach((p, k) => {
+      const q = pts[(k + 1) % pts.length] as Pt;
+      const [a, b] = p[0] < q[0] || (p[0] === q[0] && p[1] <= q[1]) ? [p, q] : [q, p];
+      let [u0, u1] = [a[0], b[0]];
+      if (section) {
+        const [fore, aft] = [a[1] < 0, b[1] < 0];
+        if (fore !== aft) {
+          const u = Math.round(a[0] + ((b[0] - a[0]) * -a[1]) / (b[1] - a[1]));
+          through.push(u);
+          if (fore) u0 = u;
+          else u1 = u;
+        } else if (fore) return;
+      }
+      if (u0 < u1) faces.push({ a, b, i0: 0, i1: 0, u0, u1, solid });
+    });
+  through.sort((x, y) => x - y);
+  const spans: Span[] = [];
+  for (let i = 0; i + 1 < through.length; i += 2) {
+    const [u0, u1] = [through[i] as number, through[i + 1] as number];
+    spans.push({ i0: 0, i1: 0, u0, u1, solid });
+  }
+  return { faces, spans };
+}
+
+/** Breakpoints this near are one, read at the first of a run (`envelope.ts`). */
+function gridOf(marks: number[]): { grid: number[]; ends: number[] } {
+  marks.sort((x, y) => x - y);
+  const grid: number[] = [];
+  const ends: number[] = [];
+  for (const u of marks) {
+    if (grid.length === 0 || u - (ends[ends.length - 1] as number) > SNAP_UM) grid.push(u);
+    ends[grid.length - 1] = u;
+  }
+  return { grid, ends };
+}
+
+/** `u` on the breakpoints: the one whose run it is in or next to, else itself. */
+function snapper(grid: readonly number[], ends: readonly number[]): (u: number) => number {
+  return (u) => {
+    if (grid.length === 0 || u < (grid[0] as number) - SNAP_UM) return u;
+    if (u < (grid[0] as number)) return grid[0] as number;
+    const i = indexOf(grid, u);
+    const [lo, hi] = [grid[i] as number, grid[i + 1]];
+    return u - (ends[i] as number) <= SNAP_UM ? lo : hi !== undefined && hi - u <= SNAP_UM ? hi : u;
+  };
+}
+
+/** How many of the sorted `xs` are under `v` (`below`), or at most `v` (`upTo`). */
+function below(xs: readonly number[], v: number): number {
+  let [lo, hi] = [0, xs.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((xs[mid] as number) < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function upTo(xs: readonly number[], v: number): number {
+  let [lo, hi] = [0, xs.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((xs[mid] as number) <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+/** How many of the sorted `xs` lie in `[lo, hi]`. */
+const countIn = (xs: readonly number[], lo: number, hi: number): number => Math.max(0, upTo(xs, hi) - below(xs, lo));
+
+/** The view's plan polygon of a footed solid, corners as tracks: where each is at the band's foot and top. */
+interface Track {
+  p0: Pt;
+  p1: Pt;
+}
+interface Poly {
+  m: Moving;
+  at: Track[];
+}
+
+/** What a band that moves holds of what stands still, sorted for the questions asked of it. */
+interface Context {
+  faces: Face[];
+  spans: Span[];
+  /** Raw places of every mark, sorted. */
+  marks: number[];
+  /** Corners: the faces' ends and the plane's crossings, by u; and their places along the view alone. */
+  corners: Pt[];
+  cornerUs: number[];
+  /** Faces by `u0`, and the most `u1` over each block of them (an interval tree laid flat). */
+  byStart: Face[];
+  starts: number[];
+  ends: number[];
+  maxEnd: number[];
+}
+
+const fold = (xs: readonly number[]): number[] => {
+  // maxEnd as a binary heap over the faces in `byStart` order: node k covers its leaves.
+  let n = 1;
+  while (n < xs.length) n *= 2;
+  const tree = new Array<number>(2 * n).fill(Number.NEGATIVE_INFINITY);
+  xs.forEach((x, i) => {
+    tree[n + i] = x;
+  });
+  for (let k = n - 1; k >= 1; k--) tree[k] = Math.max(tree[2 * k] as number, tree[2 * k + 1] as number);
+  return tree;
+};
+
+function contextOf(faces: Face[], spans: Span[]): Context {
+  const marks: number[] = [];
+  const corners: Pt[] = [];
+  for (const f of faces) {
+    marks.push(f.u0, f.u1);
+    corners.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
+  }
+  for (const c of spans) {
+    marks.push(c.u0, c.u1);
+    corners.push([c.u0, 0], [c.u1, 0]);
+  }
+  marks.sort((x, y) => x - y);
+  corners.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const byStart = [...faces].sort((f, g) => f.u0 - g.u0 || f.u1 - g.u1);
+  const ends = faces.map((f) => f.u1).sort((x, y) => x - y);
+  for (const c of spans) ends.push(c.u1);
+  ends.sort((x, y) => x - y);
+  const starts = [...faces.map((f) => f.u0), ...spans.map((c) => c.u0)].sort((x, y) => x - y);
+  const cornerUs = corners.map((c) => c[0]);
+  return { faces, spans, marks, corners, cornerUs, byStart, starts, ends, maxEnd: fold(byStart.map((f) => f.u1)) };
+}
+
+/** A face's depth at `u` on its own line, not rounded and not held at its ends. */
+function depthOf(f: Face, u: number): number {
+  const slope = f.b[1] - f.a[1];
+  return slope === 0 || f.b[0] === f.a[0] ? f.a[1] : f.a[1] + (slope * (u - f.a[0])) / (f.b[0] - f.a[0]);
+}
+
+/** The faces of `ctx` whose stretch meets `[lo, hi]`, each once. */
+function facesOver(ctx: Context, lo: number, hi: number, out: (f: Face) => void): void {
+  const n = ctx.maxEnd.length / 2;
+  const last = ctx.byStart.length === 0 || hi < (ctx.byStart[0] as Face).u0 ? -1 : indexOfStart(ctx.byStart, hi);
+  const walk = (k: number, from: number, to: number): void => {
+    if (from > last || (ctx.maxEnd[k] as number) < lo) return;
+    if (to - from === 1) {
+      out(ctx.byStart[from] as Face);
+      return;
+    }
+    const mid = (from + to) >> 1;
+    walk(2 * k, from, mid);
+    walk(2 * k + 1, mid, to);
+  };
+  if (last >= 0) walk(1, 0, n);
+}
+function indexOfStart(fs: readonly Face[], v: number): number {
+  let lo = 0;
+  let hi = fs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((fs[mid] as Face).u0 <= v) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+const at = (t: Track, s: number): Pt => [t.p0[0] + (t.p1[0] - t.p0[0]) * s, t.p0[1] + (t.p1[1] - t.p0[1]) * s];
+const moves = (t: Track): boolean => t.p0[0] !== t.p1[0] || t.p0[1] !== t.p1[1];
+const spread = (...ts: Track[]): [number, number] => {
+  const us = ts.flatMap((t) => [t.p0[0], t.p1[0]]);
+  return [Math.min(...us), Math.max(...us)];
+};
+
+/** The roots in (0, 1) of `a t² + b t + c`. */
+function roots(a: number, b: number, c: number, out: (t: number) => void): void {
+  const put = (t: number): void => {
+    if (t > 0 && t < 1) out(t);
+  };
+  if (a === 0) {
+    if (b !== 0) put(-c / b);
+    return;
+  }
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return;
+  const r = Math.sqrt(disc);
+  const q = -(b + (b < 0 ? -r : r)) / 2;
+  if (q === 0) {
+    put(0);
+    return;
+  }
+  put(q / a);
+  put(c / q);
+}
+
+/** Where on `(0, 1)` point track `q` lies on the line of edge `e0`–`e1` (all tracks), with `ok` asked at each. */
+function onLine(e0: Track, e1: Track, q: Track, ok: (t: number) => boolean, out: (t: number) => void): void {
+  const d0: Pt = [e1.p0[0] - e0.p0[0], e1.p0[1] - e0.p0[1]];
+  const dv: Pt = [e1.p1[0] - e0.p1[0] - d0[0], e1.p1[1] - e0.p1[1] - d0[1]];
+  const r0: Pt = [q.p0[0] - e0.p0[0], q.p0[1] - e0.p0[1]];
+  const rv: Pt = [q.p1[0] - e0.p1[0] - r0[0], q.p1[1] - e0.p1[1] - r0[1]];
+  const x = (p: Pt, r: Pt): number => p[0] * r[1] - p[1] * r[0];
+  roots(x(dv, rv), x(d0, rv) + x(dv, r0), x(d0, r0), (t) => {
+    if (ok(t)) out(t);
+  });
+}
+
+const still = (p: Pt): Track => ({ p0: p, p1: p });
+
+/** The pairs the split heights of a band are looked for in, counted without looking (`events` looks at each). */
+function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean): number {
+  const all = polys.flatMap((p) => p.at);
+  let n = all.length * (all.length - 1) + all.length;
+  const edges = polys.flatMap((p) => p.at.map((t, i) => [t, p.at[(i + 1) % p.at.length] as Track] as const));
+  const movingEdges = edges.filter(([a, b]) => moves(a) || moves(b));
+  for (const t of all) {
+    if (!moves(t)) continue;
+    const [lo, hi] = spread(t);
+    // Its marks, and the faces whose stretch meets its own: begun by `hi` less those over before `lo`.
+    n += countIn(ctx.marks, lo, hi) + upTo(ctx.starts, hi) - below(ctx.ends, lo);
+  }
+  for (const [a, b] of movingEdges) {
+    const [lo, hi] = spread(a, b);
+    n += countIn(ctx.cornerUs, lo, hi) + (section ? countIn(ctx.marks, lo, hi) : 0);
+  }
+  return n + all.length * movingEdges.length * (section ? 2 : 1);
+}
+
+/** The heights strictly inside `(z0, z1)` at which the order of what is in the band can change. */
+function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: boolean): number[] {
+  const out = new Set<number>();
+  const put = (t: number): void => {
+    const z = Math.round(z0 + (z1 - z0) * t);
+    if (z > z0 && z < z1) out.add(z);
+  };
+  const tracks = polys.flatMap((p, k) => p.at.map((t, i) => ({ t, k, i })));
+  const edges = polys.flatMap((p, k) =>
+    p.at.map((t, i) => ({ a: t, b: p.at[(i + 1) % p.at.length] as Track, k, i, j: (i + 1) % p.at.length })),
+  );
+  const within = (e: { a: Track; b: Track }, u: (t: number) => number) => (t: number) => {
+    const [ua, ub, v] = [at(e.a, t)[0], at(e.b, t)[0], u(t)];
+    return v >= Math.min(ua, ub) && v <= Math.max(ua, ub);
+  };
+  for (const { t: p, k, i } of tracks) {
+    // Along the view: against every mark that stands still and every other corner.
+    if (moves(p)) {
+      const [lo, hi] = spread(p);
+      const du = p.p1[0] - p.p0[0];
+      if (du !== 0)
+        for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
+          const m = ctx.marks[n] as number;
+          if (m > hi) break;
+          const t = (m - p.p0[0]) / du;
+          if (t > 0 && t < 1) put(t);
+        }
+      if (section) {
+        const [d0, d1] = [p.p0[1], p.p1[1]];
+        if (d0 !== d1) {
+          const t = -d0 / (d1 - d0);
+          if (t > 0 && t < 1) put(t);
+        }
+      }
+      // A moving corner on an edge that stands still, within the edge's stretch beyond the plane.
+      facesOver(ctx, lo, hi, (f) => {
+        const e = { a: still(f.a), b: still(f.b) };
+        onLine(
+          e.a,
+          e.b,
+          p,
+          (t) => {
+            const u = at(p, t)[0];
+            return u >= f.u0 && u <= f.u1;
+          },
+          put,
+        );
+      });
+    }
+    for (const { t: q, k: kq, i: iq } of tracks) {
+      if (kq < k || (kq === k && iq <= i) || (!moves(p) && !moves(q))) continue;
+      const [a, b] = [p.p0[0] - q.p0[0], p.p1[0] - q.p1[0] - (p.p0[0] - q.p0[0])];
+      if (b !== 0) {
+        const t = -a / b;
+        if (t > 0 && t < 1) put(t);
+      }
+    }
+  }
+  for (const e of edges) {
+    const moving = moves(e.a) || moves(e.b);
+    const [lo, hi] = spread(e.a, e.b);
+    if (moving) {
+      // A corner that stands still on a moving edge; in a section, the edge's crossing of the plane passing a mark.
+      for (let n = below(ctx.cornerUs, lo); n < ctx.corners.length; n++) {
+        const c = ctx.corners[n] as Pt;
+        if (c[0] > hi) break;
+        onLine(
+          e.a,
+          e.b,
+          still(c),
+          within(e, () => c[0]),
+          put,
+        );
+      }
+      if (section) {
+        const ds = [e.a.p0[1], e.a.p1[1], e.b.p0[1], e.b.p1[1]];
+        if (Math.min(...ds) <= 0 && Math.max(...ds) >= 0)
+          for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
+            const m = ctx.marks[n] as number;
+            if (m > hi) break;
+            onLine(
+              e.a,
+              e.b,
+              still([m, 0]),
+              within(e, () => m),
+              put,
+            );
+          }
+      }
+    }
+    // Every corner of the footed solids on this edge, and (in a section) under its crossing of the plane.
+    for (const { t: p, k, i } of tracks) {
+      if (!moving && !moves(p)) continue;
+      if (k === e.k && (i === e.i || i === e.j)) continue;
+      if (k !== e.k)
+        onLine(
+          e.a,
+          e.b,
+          p,
+          within(e, (t) => at(p, t)[0]),
+          put,
+        );
+      if (section) {
+        const under: Track = { p0: [p.p0[0], 0], p1: [p.p1[0], 0] };
+        onLine(
+          e.a,
+          e.b,
+          under,
+          within(e, (t) => at(p, t)[0]),
+          put,
+        );
+      }
+    }
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+/** A face of a footed solid's section at mid-height, and the same edge at the piece's two ends. */
+interface Edge extends Face {
+  /** Its two ends as faces, at the foot and at the top of the piece. */
+  end: [Face, Face];
+}
+interface Cut extends Span {
+  end: [[Um, Um], [Um, Um]];
+}
+
+/** `a`–`b` (view) where it crosses the plane. */
+const planeU = (a: Pt, b: Pt): number =>
+  b[1] === a[1] ? a[0] : Math.round(a[0] + ((b[0] - a[0]) * -a[1]) / (b[1] - a[1]));
+
+/**
+ * The faces and cuts of a section polygon whose corners are `mid` at mid-height and `lo`, `hi` at the ends
+ * (view, one for one). Its edges are read at mid-height as a prism's are, and each keeps its ends.
+ */
+function movingEdges(
+  mid: readonly Pt[],
+  lo: readonly Pt[],
+  hi: readonly Pt[],
+  soffit: readonly boolean[],
+  stair: string | undefined,
+  solid: number,
+  section: boolean,
+): { faces: Edge[]; spans: Cut[] } {
+  const faces: Edge[] = [];
+  const through: Array<{ u: number; end: [Um, Um] }> = [];
+  mid.forEach((p, k) => {
+    const j = (k + 1) % mid.length;
+    const q = mid[j] as Pt;
+    const flip = !(p[0] < q[0] || (p[0] === q[0] && p[1] <= q[1]));
+    const [a, b] = flip ? [q, p] : [p, q];
+    const [ia, ib] = flip ? [j, k] : [k, j];
+    let [u0, u1] = [a[0], b[0]];
+    let fore = false;
+    let crossed = false;
+    if (section) {
+      const aft = b[1] < 0;
+      fore = a[1] < 0;
+      if (fore !== aft) {
+        crossed = true;
+        const u = planeU(a, b);
+        const ends = [lo, hi].map((c) => planeU(c[ia] as Pt, c[ib] as Pt)) as [Um, Um];
+        through.push({ u, end: ends });
+        if (fore) u0 = u;
+        else u1 = u;
+      } else if (fore) return;
+    }
+    if (!(u0 < u1)) return;
+    const foot = soffit[k] ? { soffit: stair === undefined ? {} : { stair } } : {};
+    const end = [lo, hi].map((c): Face => {
+      const [ea, eb] = [c[ia] as Pt, c[ib] as Pt];
+      const cut = crossed ? planeU(ea, eb) : 0;
+      let [v0, v1] = [crossed && fore ? cut : ea[0], crossed && !fore ? cut : eb[0]];
+      // Gone to a point along the view at this end: the nearer of its ends, facing as it does at mid-height (a
+      // face's depth is read within its own stretch, so only which way it turns sees the direction).
+      if (!(ea[0] < eb[0])) {
+        const near: Pt = ea[1] <= eb[1] ? ea : eb;
+        v0 = v1 = crossed ? cut : near[0];
+        const toward: Pt = [near[0] + b[0] - a[0], near[1] + b[1] - a[1]];
+        return { a: near, b: toward, i0: 0, i1: 0, u0: v0, u1: v1, solid, ...foot };
+      }
+      if (v1 < v0) v1 = v0;
+      return { a: ea, b: eb, i0: 0, i1: 0, u0: v0, u1: v1, solid, ...foot };
+    }) as [Face, Face];
+    faces.push({ a, b, i0: 0, i1: 0, u0, u1, solid, ...foot, end });
+  });
+  through.sort((x, y) => x.u - y.u);
+  const spans: Cut[] = [];
+  for (let i = 0; i + 1 < through.length; i += 2) {
+    const [x, y] = [through[i] as (typeof through)[number], through[i + 1] as (typeof through)[number]];
+    spans.push({
+      i0: 0,
+      i1: 0,
+      u0: x.u,
+      u1: y.u,
+      solid,
+      end: [
+        [x.end[0], y.end[0]],
+        [x.end[1], y.end[1]],
+      ],
+    });
+  }
+  return { faces, spans };
+}
+
+/** A cell while a piece is worked on: what it shows, and, cut, the cut that decides it. */
+interface Mid {
+  u0: Um;
+  u1: Um;
+  solid: number;
+  face: (Face & { src?: Face }) | null;
+  span: (Span & { src?: Span }) | null;
+}
+
+/** The pieces of one height's plan problem, solved as `envelope.ts` solves a band, over the breakpoints `grid`. */
+function solve(
+  grid: readonly number[],
+  ends: readonly number[],
+  here: Array<Face & { src?: Face }>,
+  cut: Array<Span & { src?: Span }>,
+): Mid[] {
+  const snap = snapper(grid, ends);
+  const used = new Uint8Array(grid.length);
+  for (const x of here) used[x.i0] = used[x.i1] = 1;
+  for (const x of cut) used[x.i0] = used[x.i1] = 1;
+  here.sort((x, y) => x.i0 - y.i0 || x.solid - y.solid);
+  cut.sort((x, y) => x.i0 - y.i0 || x.solid - y.solid);
+  const pieces: Mid[] = [];
+  // Joined as `envelope.ts` joins them: one solid and one face (none, cut); a cut keeps the first of its spans.
+  const push = (u0: Um, u1: Um, solid: number, face: Mid["face"], span: Mid["span"]): void => {
+    const last = pieces[pieces.length - 1];
+    if (last && last.u1 === u0 && last.solid === solid && last.face === face) last.u1 = u1;
+    else pieces.push({ u0, u1, solid, face, span });
+  };
+  let [over, inside]: [Array<Face & { src?: Face }>, Array<Span & { src?: Span }>] = [[], []];
+  let [f, c] = [0, 0];
+  for (let i = 0; i < grid.length; ) {
+    let j = i + 1;
+    while (j < grid.length && used[j] === 0) j++;
+    if (j >= grid.length) break;
+    if (over.some((x) => x.i1 <= i)) over = over.filter((x) => x.i1 > i);
+    if (inside.some((x) => x.i1 <= i)) inside = inside.filter((x) => x.i1 > i);
+    while (f < here.length && (here[f] as Face).i0 <= i) over.push(here[f++] as Face);
+    while (c < cut.length && (cut[c] as Span).i0 <= i) inside.push(cut[c++] as Span);
+    const [a, b] = [grid[i] as number, grid[j] as number];
+    if (inside.length > 0) {
+      const first = inside.reduce((m, x) => (x.solid < m.solid ? x : m));
+      push(a, b, first.solid, null, first);
+    } else envelopeOver(over, a, b, snap, (u0, u1, face) => push(u0, u1, face.solid, face, null));
+    i = j;
+  }
+  return pieces;
+}
+
+/** Where a footed view's every solid stands, in the view, before any band is worked out. */
+interface Plan {
+  all: ReadonlyArray<{ s: Solid; cls: SolidClass }>;
+  section: boolean;
+  stills: Still[];
+  moving: Moving[];
+  grid: number[];
+  ends: number[];
+  zs: number[];
+  toPlanView: (p: Pt) => Pt;
+}
+
+function planOf(solids: readonly Solid[], view: View): Plan {
+  const all = ranked(solids);
+  const to = toView(view);
+  const section = view.kind === "section";
+  const stills: Still[] = [];
+  const moving: Moving[] = [];
+  all.forEach(({ s }, solid) => {
+    if (!s.foot) {
+      stills.push({
+        solid,
+        z0: s.z0,
+        z1: s.z1,
+        ...edgesOf(
+          s.rings.map((r) => r.map(to)),
+          solid,
+          section,
+        ),
+      });
+      return;
+    }
+    for (const phase of phasesOf(s, view)) {
+      if (phase.whole)
+        stills.push({ solid, z0: phase.z0, z1: phase.z1, ...edgesOf([phase.lo.map(to)], solid, section) });
+      else moving.push({ solid, phase, stair: s.foot.stair });
+    }
+  });
+  const marks: number[] = [];
+  for (const x of stills) {
+    for (const f of x.faces) marks.push(f.u0, f.u1);
+    for (const c of x.spans) marks.push(c.u0, c.u1);
+  }
+  const { grid, ends } = gridOf(marks);
+  for (const x of stills) {
+    for (const f of x.faces) [f.i0, f.i1] = [indexOf(grid, f.u0), indexOf(grid, f.u1)];
+    for (const c of x.spans) [c.i0, c.i1] = [indexOf(grid, c.u0), indexOf(grid, c.u1)];
+  }
+  const zs = [
+    ...new Set([...stills.flatMap((x) => [x.z0, x.z1]), ...moving.flatMap((m) => [m.phase.z0, m.phase.z1])]),
+  ].sort((x, y) => x - y);
+  return { all, section, stills, moving, grid, ends, zs, toPlanView: to };
+}
+
+/** Whether anything moves in the band from `zs[k]` to `zs[k + 1]`. */
+const movesIn = (plan: Plan, k: number): boolean =>
+  plan.moving.some((m) => m.phase.z0 <= (plan.zs[k] as number) && m.phase.z1 >= (plan.zs[k + 1] as number));
+
+/** The band from `zs[k]` to `zs[k + 1]`: what stands still in it and what moves. */
+function bandAt(plan: Plan, k: number): { z0: Um; z1: Um; stills: Still[]; moving: Moving[] } {
+  const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
+  return {
+    z0,
+    z1,
+    stills: plan.stills.filter((x) => x.z0 <= z0 && x.z1 >= z1),
+    moving: plan.moving.filter((m) => m.phase.z0 <= z0 && m.phase.z1 >= z1),
+  };
+}
+
+const polysAt = (plan: Plan, moving: readonly Moving[], z0: Um, z1: Um): Poly[] =>
+  moving.map((m) => {
+    const [lo, hi] = [cornersAt(m.phase, z0), cornersAt(m.phase, z1)].map((c) => c.map(plan.toPlanView));
+    return { m, at: (lo as Pt[]).map((p0, i) => ({ p0, p1: (hi as Pt[])[i] as Pt })) };
+  });
+
+/** The still part of a band that moves, sorted for the questions asked of it. */
+const stillContext = (stills: readonly Still[]): Context =>
+  contextOf(
+    stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1)),
+    stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1)),
+  );
+
+/** One piece of a band that moves: its section polygons at mid-height and both ends, as faces and cuts. */
+function pieceEdges(plan: Plan, moving: readonly Moving[], z0: Um, z1: Um) {
+  return moving.map((m) => {
+    const [lo, hi] = [cornersAt(m.phase, z0), cornersAt(m.phase, z1)].map((c) => c.map(plan.toPlanView)) as [
+      Pt[],
+      Pt[],
+    ];
+    const mid = lo.map((p, i): Pt => {
+      const q = hi[i] as Pt;
+      return [Math.round((p[0] + q[0]) / 2), Math.round((p[1] + q[1]) / 2)];
+    });
+    return movingEdges(mid, lo, hi, m.phase.soffit, m.stair, m.solid, plan.section);
+  });
+}
+
+/**
+ * The breakpoints of a piece: the still ones and those of what moves at mid-height. A mark that moves joins the
+ * still breakpoint it is next to (as a still one would), or makes its own; still breakpoints keep their places.
+ */
+function piecesGrid(
+  grid: readonly number[],
+  ends: readonly number[],
+  marks: readonly number[],
+): { grid: number[]; ends: number[]; still: number[]; of: Map<number, number> } {
+  const ms = [...new Set(marks)].sort((x, y) => x - y);
+  const join = new Map<number, number>();
+  const fresh: number[] = [];
+  for (const m of ms) {
+    if (grid.length > 0 && m >= (grid[0] as number) - SNAP_UM) {
+      const i = m < (grid[0] as number) ? -1 : indexOf(grid, m);
+      if (i >= 0 && m - (ends[i] as number) <= SNAP_UM) {
+        join.set(m, i);
+        continue;
+      }
+      const hi = grid[i + 1];
+      if (hi !== undefined && hi - m <= SNAP_UM) {
+        join.set(m, i + 1);
+        continue;
+      }
+    }
+    fresh.push(m);
+  }
+  const runs: Array<{ first: number; last: number; members: number[] }> = [];
+  for (const m of fresh) {
+    const r = runs[runs.length - 1];
+    if (r && m - r.last <= SNAP_UM) {
+      r.last = m;
+      r.members.push(m);
+    } else runs.push({ first: m, last: m, members: [m] });
+  }
+  const out: number[] = [];
+  const outEnds: number[] = [];
+  const still: number[] = [];
+  const of = new Map<number, number>();
+  let r = 0;
+  grid.forEach((g, i) => {
+    while (r < runs.length && (runs[r] as (typeof runs)[number]).first < g) {
+      const run = runs[r++] as (typeof runs)[number];
+      for (const m of run.members) of.set(m, out.length);
+      out.push(run.first);
+      outEnds.push(run.last);
+    }
+    still[i] = out.length;
+    out.push(g);
+    outEnds.push(ends[i] as number);
+  });
+  while (r < runs.length) {
+    const run = runs[r++] as (typeof runs)[number];
+    for (const m of run.members) of.set(m, out.length);
+    out.push(run.first);
+    outEnds.push(run.last);
+  }
+  for (const [m, i] of join) of.set(m, still[i] as number);
+  return { grid: out, ends: outEnds, still, of };
+}
+
+/** The work of one piece of a band that moves, counted as `viewLooks` counts a band (an upper bound). */
+function pieceLooks(plan: Plan, ctx: Context, statics: number, moving: readonly Moving[], z0: Um, z1: Um): number {
+  const edges = pieceEdges(plan, moving, z0, z1);
+  const marks: number[] = [];
+  for (const e of edges) {
+    for (const f of e.faces) marks.push(f.u0, f.u1);
+    for (const c of e.spans) marks.push(c.u0, c.u1);
+  }
+  marks.sort((x, y) => x - y);
+  let n = plan.grid.length + marks.length + statics;
+  // A moving breakpoint splits the stretch of every still face and cut over it.
+  for (const m of marks) n += upTo(ctx.starts, m) - below(ctx.ends, m);
+  for (const e of edges)
+    for (const x of [...e.faces, ...e.spans])
+      n += countIn(plan.grid, x.u0 - SNAP_UM, x.u1 + SNAP_UM) + countIn(marks, x.u0, x.u1) + 1;
+  return n;
+}
+
+/** The pieces of band `k` that moves, low to high, each worked out and read at both ends. */
+function movingBand(plan: Plan, k: number, splits: readonly number[]): RawBand[] {
+  const band = bandAt(plan, k);
+  const statics = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
+  const cuts = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
+  const snapStill = snapper(plan.grid, plan.ends);
+  const heights = [band.z0, ...splits, band.z1];
+  const out: RawBand[] = [];
+  for (let n = 0; n + 1 < heights.length; n++) {
+    const [z0, z1] = [heights[n] as number, heights[n + 1] as number];
+    const edges = pieceEdges(plan, band.moving, z0, z1);
+    const moved = edges.flatMap((e) => e.faces);
+    const movedCuts = edges.flatMap((e) => e.spans);
+    const marks = [...moved.flatMap((f) => [f.u0, f.u1]), ...movedCuts.flatMap((c) => [c.u0, c.u1])];
+    const g = piecesGrid(plan.grid, plan.ends, marks);
+    const here: Array<Face & { src?: Face }> = [
+      ...statics.map((f) => ({ ...f, i0: g.still[f.i0] as number, i1: g.still[f.i1] as number, src: f })),
+      ...moved.map((f) => ({ ...f, i0: g.of.get(f.u0) as number, i1: g.of.get(f.u1) as number, src: f })),
+    ].filter((f) => f.i0 < f.i1);
+    const cut: Array<Span & { src?: Span }> = [
+      ...cuts.map((c) => ({ ...c, i0: g.still[c.i0] as number, i1: g.still[c.i1] as number, src: c })),
+      ...movedCuts.map((c) => ({ ...c, i0: g.of.get(c.u0) as number, i1: g.of.get(c.u1) as number, src: c })),
+    ].filter((c) => c.i0 < c.i1);
+    const mids = solve(g.grid, g.ends, here, cut);
+    if (mids.length === 0) continue;
+
+    /** A face as it is at end `e`: one that stands still is itself. */
+    const faceAt = (f: Face & { src?: Face }, e: 0 | 1): Face => {
+      const src = f.src as Face;
+      return "end" in src ? (src as Edge).end[e] : src;
+    };
+    /** Where boundary `u` between `p` and `q` (either may be none) is at end `e`. */
+    const boundary = (p: Mid | undefined, q: Mid | undefined, u: number, e: 0 | 1): number => {
+      const i = indexOf(g.grid, u);
+      const onGrid = g.grid[i] === u;
+      const place = (x: Face | Span, right: boolean): number => {
+        if ("end" in x && Array.isArray((x as Cut).end[0])) return snapStill((x as Cut).end[e][right ? 1 : 0]);
+        if ("end" in x) {
+          const f = (x as Edge).end[e];
+          return snapStill(right ? f.u1 : f.u0);
+        }
+        return plan.grid[right ? x.i1 : x.i0] as number;
+      };
+      if (onGrid) {
+        if (p?.face && p.face.i1 === i) return place(p.face.src as Face, true);
+        if (q?.face && q.face.i0 === i) return place(q.face.src as Face, false);
+        if (p?.span && p.span.i1 === i) return place(p.span.src as Span, true);
+        if (q?.span && q.span.i0 === i) return place(q.span.src as Span, false);
+      }
+      if (p?.face && q?.face) {
+        const [f, h] = [faceAt(p.face, e), faceAt(q.face, e)];
+        if (Math.max(f.u0, h.u0) <= Math.min(f.u1, h.u1)) return snapStill(crossing(f, h));
+      }
+      // Something of a third that ends here: one that moves first, else the breakpoint, which stands still.
+      for (const x of [...here, ...cut]) {
+        if (!(x.i0 === i || x.i1 === i) || !onGrid) continue;
+        if ("end" in (x.src as object)) return place(x.src as Face | Span, x.i1 === i);
+      }
+      return u;
+    };
+    const read = (e: 0 | 1): Piece[] => {
+      const out: Piece[] = [];
+      let floor = Number.NEGATIVE_INFINITY;
+      mids.forEach((m, n) => {
+        const [p, q] = [mids[n - 1], mids[n + 1]];
+        const left = p && p.u1 === m.u0 ? boundary(p, m, m.u0, e) : boundary(undefined, m, m.u0, e);
+        const right = q && q.u0 === m.u1 ? boundary(m, q, m.u1, e) : boundary(m, undefined, m.u1, e);
+        const u0 = Math.max(left, floor);
+        const u1 = Math.max(right, u0);
+        floor = u1;
+        out.push({ u0, u1, solid: m.solid, face: m.face ? faceAt(m.face, e) : null });
+      });
+      return out;
+    };
+    const [lo, hi] = [read(0), read(1)];
+    // A cell gone to nothing at both ends is no cell.
+    const keep = lo.map((p, i) => p.u0 < p.u1 || (hi[i] as Piece).u0 < (hi[i] as Piece).u1);
+    out.push({ z0, z1, pieces: lo.filter((_, i) => keep[i]), top: hi.filter((_, i) => keep[i]) });
+  }
+  return out;
+}
+
+/** The pieces of a band where nothing moves: `envelope.ts`'s own band, over the view's breakpoints. */
+function stillBand(plan: Plan, k: number): Piece[] {
+  const band = bandAt(plan, k);
+  const here = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
+  const cut = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
+  return solve(plan.grid, plan.ends, here, cut).map(({ u0, u1, solid, face }) => ({ u0, u1, solid, face }));
+}
+
+/** The split heights of every band that moves, `undefined` where the count passes `limit` first. */
+function splitsOf(plan: Plan, limit: number, counted: { n: number }): Map<number, number[]> | undefined {
+  const out = new Map<number, number[]>();
+  const bands: number[] = [];
+  for (let k = 0; k + 1 < plan.zs.length; k++) if (movesIn(plan, k)) bands.push(k);
+  const ctxs = new Map<number, Context>();
+  for (const k of bands) {
+    const band = bandAt(plan, k);
+    const ctx = stillContext(band.stills);
+    ctxs.set(k, ctx);
+    counted.n += pairsOf(ctx, polysAt(plan, band.moving, band.z0, band.z1), plan.section);
+    if (counted.n > limit) return undefined;
+  }
+  for (const k of bands) {
+    const band = bandAt(plan, k);
+    out.set(
+      k,
+      events(band.z0, band.z1, ctxs.get(k) as Context, polysAt(plan, band.moving, band.z0, band.z1), plan.section),
+    );
+  }
+  return out;
+}
+
+/** How many looks a footed view takes (`viewLooks`), counted before any band is worked out; past `limit`, more than it. */
+export function footedLooks(solids: readonly Solid[], view: View, limit: number): number {
+  const plan = planOf(solids, view);
+  const bands = Math.max(0, plan.zs.length - 1);
+  // Each still face and cut once a stretch and band it stands in; a band that moves sets up over the same.
+  const across = new Array<number>(bands + 1).fill(0);
+  const size = new Array<number>(bands + 1).fill(0);
+  for (const x of plan.stills) {
+    let n = 0;
+    for (const f of x.faces) n += f.i1 - f.i0;
+    for (const c of x.spans) n += c.i1 - c.i0;
+    const [b0, b1] = [indexOf(plan.zs, x.z0), indexOf(plan.zs, x.z1)];
+    across[b0] = (across[b0] as number) + n;
+    across[b1] = (across[b1] as number) - n;
+    size[b0] = (size[b0] as number) + x.faces.length + x.spans.length;
+    size[b1] = (size[b1] as number) - x.faces.length - x.spans.length;
+  }
+  const counted = { n: 0 };
+  const statics: number[] = [];
+  let [a, s] = [0, 0];
+  for (let k = 0; k < bands; k++) {
+    [a, s] = [a + (across[k] as number), s + (size[k] as number)];
+    statics[k] = a;
+    counted.n += movesIn(plan, k) ? s : plan.grid.length + a;
+  }
+  if (counted.n > limit) return counted.n;
+  const splits = splitsOf(plan, limit, counted);
+  if (!splits) return counted.n;
+  for (const [k, at] of splits) {
+    const band = bandAt(plan, k);
+    const ctx = stillContext(band.stills);
+    const heights = [band.z0, ...at, band.z1];
+    for (let n = 0; n + 1 < heights.length; n++)
+      counted.n += pieceLooks(
+        plan,
+        ctx,
+        statics[k] as number,
+        band.moving,
+        heights[n] as number,
+        heights[n + 1] as number,
+      );
+  }
+  return counted.n;
+}
+
+/** The envelope of a view in which some solids have a sloping foot. */
+export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
+  const plan = planOf(solids, view);
+  const splits = splitsOf(plan, Number.POSITIVE_INFINITY, { n: 0 }) as Map<number, number[]>;
+  const bands: RawBand[] = [];
+  for (let k = 0; k + 1 < plan.zs.length; k++) {
+    const at = splits.get(k);
+    if (at) {
+      bands.push(...movingBand(plan, k, at));
+      continue;
+    }
+    const [z0, z1] = [plan.zs[k] as number, plan.zs[k + 1] as number];
+    const pieces = stillBand(plan, k);
+    if (pieces.length === 0) continue;
+    const last = bands[bands.length - 1];
+    const same =
+      last !== undefined &&
+      last.top === undefined &&
+      last.z1 === z0 &&
+      last.pieces.length === pieces.length &&
+      last.pieces.every((p, n) => {
+        const q = pieces[n] as Piece;
+        return p.u0 === q.u0 && p.u1 === q.u1 && p.solid === q.solid && p.face === q.face;
+      });
+    if (same) last.z1 = z1;
+    else bands.push({ z0, z1, pieces });
+  }
+  return { solids: plan.all, bands };
+}
+
+/** The bands as data, a cell that moves with its top (`Cell.top`). */
+export function footedBands(raw: RawEnvelope): Band[] {
+  const cell = (p: Piece) => {
+    const { s, cls } = raw.solids[p.solid] as { s: Solid; cls: SolidClass };
+    return {
+      u0: p.u0,
+      u1: p.u1,
+      cut: p.face === null,
+      cls,
+      key: s.key,
+      d0: p.face ? depthAt(p.face, p.u0) : 0,
+      d1: p.face ? depthAt(p.face, p.u1) : 0,
+    };
+  };
+  return raw.bands.map(({ z0, z1, pieces, top }) => ({
+    z0,
+    z1,
+    cells: pieces.map((p, n) => {
+      const c = cell(p);
+      if (!top) return c;
+      const t = cell(top[n] as Piece);
+      return { ...c, top: { u0: t.u0, u1: t.u1, d0: t.d0, d1: t.d1 } };
+    }),
+  }));
+}
