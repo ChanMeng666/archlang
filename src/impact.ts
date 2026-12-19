@@ -41,7 +41,8 @@
  * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only),
  *   matched as a multiset keyed by code, element and storey, and `unchanged_count`. The
  *   element is the one whose statement contains the diagnostic's span (its byte offsets move
- *   when `--set` changes the length of a value, so spans themselves never key). A side that
+ *   when `--set` changes the length of a value, so spans themselves never key); for furniture
+ *   with no written id it is the statement, followed through {@link alignFurniture}. A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -806,9 +807,10 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
 
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
-  /** What a finding on a piece is compared by, on either side. A finding is laid at the first piece
-   *  its statement makes, whichever raised it, so a statement both sides hold is the key; else the
-   *  after-side partner's id, or a private key when there is none. */
+  /** What a finding laid at a piece is compared by, on either side. A finding is laid at the first
+   *  piece its statement makes, whichever raised it, so the key is the statement: the after side's,
+   *  and for a before-side statement the one most of its pieces went to, or a private key when none
+   *  found a partner. */
   key: Map<ResolvedElement, string>;
   /** The private keys, with the id each removed piece had. */
   removed: Map<string, string>;
@@ -831,7 +833,7 @@ interface FurnitureMatch {
  *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
  * 5. **The only piece left** on both sides, unless the two carry different labels.
  *
- * What is left is reported as removed and added; the automatic numbers never choose a partner.
+ * What is left is reported as removed and added: automatic numbers alone never choose a partner.
  * Every pass is one walk over the pieces, so O(E) map lookups in all.
  */
 function alignFurniture(A: Side, B: Side): FurnitureMatch {
@@ -965,6 +967,24 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
   }
 
   const key = new Map<ResolvedElement, string>();
+  const site = (f: RFurniture): string => `${f._file ?? ""}\u0000${f.span?.start ?? f.id}`;
+  const goes = new Map<string, Map<string, number>>();
+  const pieces: RFurniture[] = [...groups.values()].flatMap((g) => g.a);
+  for (const a of new Set([...pieces, ...partner.keys()])) {
+    const to = goes.get(site(a)) ?? new Map<string, number>();
+    goes.set(site(a), to);
+    const b = partner.get(a);
+    if (!b) continue;
+    to.set(site(b), (to.get(site(b)) ?? 0) + 1);
+    key.set(b, `at\u0000${site(b)}`);
+  }
+  for (const g of groups.values()) for (const b of g.b) key.set(b, `at\u0000${site(b)}`);
+  for (const a of new Set([...pieces, ...partner.keys()])) {
+    let best: string | undefined;
+    const to = goes.get(site(a))!;
+    for (const [s, n] of to) if (best === undefined || n > to.get(best)!) best = s;
+    key.set(a, best === undefined ? `gone\u0000${site(a)}` : `at\u0000${best}`);
+  }
   const removed = new Map<string, string>();
   const moves = new Map<string, string>();
   const remove = (f: RFurniture): void => {
@@ -977,25 +997,11 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
       const b = partner.get(a);
       if (b) moves.set(a.id, b.id);
       else remove(a);
-      key.set(a, moves.get(a.id)!);
     }
-    const texts = [A, B].map((side, i) => new Set((i ? g.b : g.a).map((f) => side.stmt.get(f.id))));
-    for (const [side, fs] of [
-      [A, g.a],
-      [B, g.b],
-    ] as const)
-      for (const f of fs) {
-        const text = side.stmt.get(f.id);
-        if (text !== undefined && texts.every((t) => t.has(text)))
-          key.set(f, `stmt\u0000${f._instance ?? ""}\u0000${text}`);
-      }
     // A new automatic id can be spelled like an id the old plan wrote on another piece.
     for (const b of g.b) {
       const was = written(A, b.id);
-      if (was && partner.get(was) !== b) {
-        remove(was);
-        key.set(was, moves.get(was.id)!);
-      }
+      if (was && partner.get(was) !== b) remove(was);
     }
   }
   const rekey = <T>(map: Map<string, T>): void => {
@@ -1340,13 +1346,16 @@ function diagnosticDelta(
   dropKeeps: boolean,
   keys?: ReadonlyMap<ResolvedElement, string>,
 ): ImpactReport["diagnostics"] {
+  // Only the lowest storey's pieces were paired; a storey above keeps the names.
+  const onLowest = (side: Side, d: Diagnostic): boolean =>
+    d.level === undefined || side.levels.length === 0 || d.level === side.levels.find((l) => l.ir === side.ir)?.level;
   const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> =>
     side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
         const e = elementOf(side, d);
         const element = e && nameOf(e).name;
-        const same = (e && keys?.get(e)) || element;
+        const same = (e && onLowest(side, d) && keys?.get(e)) || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,

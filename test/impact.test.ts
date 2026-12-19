@@ -1097,4 +1097,50 @@ suite("anonymous furniture: evidence that conflicts, loops that change, ids that
     expect(r.diagnostics.unchanged_count).toBeGreaterThan(0);
     expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP")).toEqual([]);
   });
+
+  const overlaps = (a: string, b: string) => {
+    const d = impact(a, b).diagnostics;
+    const of = (xs: typeof d.broke) => xs.filter((x) => x.code === "W_FURNITURE_OVERLAP").length;
+    return { broke: of(d.broke), healed: of(d.healed), unchanged: d.unchanged_count };
+  };
+  const TABLE = "  furniture table at (3000,0) size 800x800\n";
+  const chairs = (n: number, x: string) => `  for i in 0..${n} { furniture chair at (${x},0) size 500x500 }`;
+
+  it("an unchanged finding follows its statement however the statement is rewritten", () => {
+    const old = plan(TABLE + chairs(4, "i*1000"));
+    expect(overlaps(old, plan(TABLE + chairs(3, "1000 + i*1000")))).toMatchObject({ broke: 0, healed: 0 });
+    expect(overlaps(old, plan(TABLE + chairs(4, "3000 - i*1000")))).toMatchObject({ broke: 0, healed: 0 });
+    const two = (x: number, id = "") =>
+      plan(`  furniture chair at (0,0) size 500x500\n  furniture ${id}chair at (${x},0) size 500x500`);
+    expect(overlaps(two(200), two(0))).toEqual({ broke: 0, healed: 0, unchanged: 1 });
+    expect(overlaps(two(0), two(0, "id=chair_2 "))).toEqual({ broke: 0, healed: 0, unchanged: 1 });
+  });
+
+  it("a new finding on one statement is not hidden by an old one on a statement of the same words", () => {
+    const rows = (x: number) =>
+      plan(`  furniture table at (${x},0) size 800x800
+  for x in [0, 1000] { furniture chair at (x,0) size 500x500 }
+  for x in [5000, 6000] { furniture chair at (x,0) size 500x500 }`);
+    expect(overlaps(rows(5000), rows(0))).toMatchObject({ broke: 1, healed: 1 });
+  });
+
+  it("the storey above keeps its findings when the same pieces leave the lowest one", () => {
+    const pair = (x: number) =>
+      `    furniture chair at (${x},0) size 500x500\n    furniture chair at (${x + 200},0) size 500x500\n`;
+    const building = (low: string) =>
+      plan(`  component bath() {
+${pair(0)}  }
+  level 1 {
+    room id=a at (0,0) size 4000x4000
+${low}  }
+  level 2 {
+    room id=b at (0,0) size 4000x4000
+    place bath() as bath at (0,0)
+  }`);
+    const r = impact(building("    place bath() as bath at (0,0)\n"), building(""));
+    expect(r.ok).toBe(true);
+    const upper = [...r.diagnostics.broke, ...r.diagnostics.healed].filter((d) => d.level === 2);
+    expect(upper).toEqual([]);
+    expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP" && d.level === 1)).toHaveLength(1);
+  });
 });
