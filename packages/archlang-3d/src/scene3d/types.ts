@@ -113,7 +113,7 @@ export interface Opening {
   head: Um;
   hinge?: "left" | "right";
   swing?: "in" | "out";
-  slide?: "left" | "right";
+  slide?: "left" | "right" | "both";
 }
 
 export interface Furniture {

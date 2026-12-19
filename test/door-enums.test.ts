@@ -153,7 +153,7 @@ suite("door enums — the generators fail loudly, not silently", () => {
     ["door-clause", `"hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr`],
     ["hinge-val", `"near" rws ( "start" | "end" ) | "left" | "right"`],
     ["swing-val", `"into" rws ref | "inward" | "outward" | "in" | "out"`],
-    ["slide-val", `"left" | "right"`],
+    ["slide-val", `"left" | "right" | "both"`],
   ];
 
   it("gen-gbnf accepts the shipped grammar", () => {
@@ -244,7 +244,7 @@ suite("door enums — the generators fail loudly, not silently", () => {
 
   it("gen-llm-spec throws when the door line stops rendering a clause", () => {
     const line =
-      "door … [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right]";
+      "door … [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both]";
     expect(() => assertDoorEnumsRendered(line, DOOR_ENUMS, DOOR_HINGE_NEAR, DOOR_KINDS)).not.toThrow();
     expect(() =>
       assertDoorEnumsRendered(line, { ...DOOR_ENUMS, latch: ["left", "right"] }, DOOR_HINGE_NEAR, DOOR_KINDS),

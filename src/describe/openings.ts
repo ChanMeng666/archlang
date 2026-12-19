@@ -36,6 +36,7 @@ export function doorSummaries(
       width: d.width,
       ...(d._relation ? { relation: relationText(d._relation) } : {}),
       ...(d.doorKind !== undefined ? { kind: d.doorKind } : {}),
+      ...(d.slide === "both" ? { slide: "both" as const } : {}),
       ...(heights ? { head: d.head } : {}),
       ...centrelineAt(d),
     };
