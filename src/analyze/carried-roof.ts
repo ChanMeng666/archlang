@@ -293,8 +293,10 @@ export interface Outline {
 /**
  * {@link carriedOver}, and when only outlines settle the room (roofs with no planes, which say that the storey
  * stands up through the roof below), whether a roof would be carried over it without them: then those outlines,
- * nearest first, and that roof. Read past the outlines only then, so a room nothing hides is charged as
- * {@link carriedOver} charges it.
+ * nearest first, and that roof. Where {@link carriedOver} stops at the first layer with a roof over the room, this
+ * reads on past a layer of outlines only, to the first layer with a planed roof over it or to the last, each
+ * layer charged as {@link carriedOver} charges it: a room with no outline over it is charged exactly as there, and
+ * one with an outline over it is charged for more layers, whether or not a roof is hidden.
  */
 export function settledOver(
   layers: RoofLayers,

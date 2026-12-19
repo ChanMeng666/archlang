@@ -1391,7 +1391,9 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
   that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
   (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
-  `W_HEADROOM_NOT_DRAWN` names that statement. A `polygon` roof does not carry.
+  `W_HEADROOM_NOT_DRAWN` names that statement. `roof-outline` is given only where the room would
+  otherwise read `no-lining`: `curved-room` and the other reasons come first, and over an unwritten
+  storey height, where nothing is carried, the room stays `no-lining`. A `polygon` roof does not carry.
 - **The 0 m line.** Where the surface meets the floor, reported at its true position when the room
   reaches to within 1 mm of it. Floor past it is `no_headroom_m2`.
 - **Another roof at the eaves.** Where another roof of the lower storey stands against part of the
@@ -1408,7 +1410,9 @@ floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each oute
 
 The work is counted on the evaluator's step meter before it runs, one meter per storey, so no
 storey's figures depend on another's; past the budget the room in progress and every later room of
-that storey read `budget`, in source order.
+that storey read `budget`, in source order. Under a roof with no planes over a room, the `headroom` and
+`woflv` facts read on past it to the storeys further down, to tell `roof-outline` from `no-lining`, so such
+a storey can reach `budget` a little earlier than it would without the outline.
 
 ```bash
 archlang describe attic.arch --facts headroom --json --select headroom

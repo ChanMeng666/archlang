@@ -120,8 +120,10 @@ function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) =>
   ];
   const below = [...new Set(m.hidden!.map((c) => levelAt(c.from)))];
   const several = m.hidden!.length > 1;
+  // The verb agrees with the statements named: two outlines of one spelling on one storey are named once.
+  const many = named.length > 1;
   return (
-    `${named.join(" and ")} ${m.outlines!.length > 1 ? "have" : "has"} no pitched face and ${m.outlines!.length > 1 ? "stand" : "stands"} over it, ` +
+    `${named.join(" and ")} ${many ? "have" : "has"} no pitched face and ${many ? "stand" : "stands"} over it, ` +
     `so the ${several ? "roofs" : "roof"} of level ${below.join(" and ")} ${several ? "are" : "is"} not read as its ceiling`
   );
 }
@@ -390,13 +392,15 @@ function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
  * read under it (`under`), joined where two rooms meet: so it is drawn on each storey the roof covers, and only
  * inside rooms, which the page holds. A carried plane is a rectangle, so its ridge runs along x or y; each room
  * covers its line by the even-odd rule, an edge on the line counting for the room on its greater side, so a
- * ridge along two rooms' shared edge is drawn once. A room past the measurement's budget is not read under a
- * roof, so the work here is that of rooms the measurement charged, one pass over each ring.
+ * ridge along two rooms' shared edge is drawn once. It stops where the carried surface does, at the ring's
+ * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
+ * A room past the measurement's budget is not read under a roof, so the work here is that of rooms the
+ * measurement charged, one pass over each ring.
  */
 function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRoom[]): { a: Point; b: Point }[] {
   const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
   measured.forEach((m, k) => {
-    for (const { roof } of m.under ?? []) {
+    for (const { roof, box } of m.under ?? []) {
       const ridge = ridgeOf(roof);
       if (!ridge) continue;
       const [a, b] = ridge;
@@ -404,7 +408,9 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
       if (!along) continue;
       const across = along === "x" ? "y" : "x";
       const at = a[across];
-      const [lo, hi] = a[along] < b[along] ? [a[along], b[along]] : [b[along], a[along]];
+      const ax = along === "x" ? 0 : 1;
+      const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
+      const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
       const ring = roomRing(rooms[k]!);
       const cuts: number[] = [];
       ring.forEach((p, i) => {
