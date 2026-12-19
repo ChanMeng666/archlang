@@ -1,0 +1,78 @@
+/**
+ * The ridge of a lower storey's roof, drawn by the `headroom` overlay on the storey it is carried onto: the
+ * byte-identity law of that overlay's attic page.
+ *
+ * `test/roof-storeys-byte-identity.test.ts` leaves the four plans whose attic stands under a lower storey's roof
+ * out of its clear-height table, and the attic of three stairs is in none, so their overlay-on surface is held
+ * here, on two digests per plan:
+ * - {@link ON}: the two clear-height facts, every page as drawn with both overlays, and `compile().diagnostics`
+ *   (`clearHeightDigest`, `test/helpers/roof-storeys-law.ts`), as this tree gives them;
+ * - {@link WITHOUT_RIDGES}: the same with every page as its scene and the ridge strokes taken off the attic's
+ *   page (`withoutRidgesDigest`), which the tree from before the ridge was carried gave for each plan, measured
+ *   by a probe on that tree with this very body.
+ * So the change drew the ridge on the attic page and nothing else, and the attic storey writes no roof of its
+ * own, so every ridge stroke on it is a carried one.
+ *
+ * A digest here moving is a finding to explain before it is a diff to re-measure.
+ */
+
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import type { CompilerApi } from "./helpers/byte-identity-payload.js";
+import { clearHeightDigest, isRidge, withoutRidgesDigest } from "./helpers/roof-storeys-law.js";
+import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
+
+const API: CompilerApi = { compile, describe: describePlan, lint };
+
+/** Each plan's attic storey, whose page the ridge is carried onto. */
+const PLANS = new Map([
+  ["inline:gable-attic", GABLE_ATTIC],
+  ["inline:wing-attic", WING_ATTIC],
+  ["inline:section-attic", SECTION_ATTIC],
+  ["inline:low-attic", LOW_ATTIC],
+  ["inline:stairs-attic", STAIRS_ATTIC],
+]);
+const ATTIC = 3;
+
+/** `[plan, digest of the overlay-on surface]`, measured on this tree. */
+// biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
+const ON: [string, string][] = [
+  ["inline:gable-attic", "9feb208c553f718bb9892ce4e0fa88c72f59be7aab029f16d6aeda9a13257c11"],
+  ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
+  ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
+  ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
+  ["inline:stairs-attic", "f0da94766148031db6578dd88111d02ca26eaf1ae3f4d0c792f6e163f716ee2c"],
+];
+
+/** `[plan, digest of that surface less the attic page's ridge strokes]`, measured on the tree before the ridge was carried. */
+// biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
+const WITHOUT_RIDGES: [string, string][] = [
+  ["inline:gable-attic", "5f3dad6390749e12ea69ac84b605710e0d569ceed27cbce7021343f47e1ca29d"],
+  ["inline:wing-attic", "9c3dd931216f22787c42e9323a26b6ee1c002070f041d447356237d452ef92fe"],
+  ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
+  ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
+  ["inline:stairs-attic", "af0af36d90883e81dbedd20e22db3f04673f92a7b164b247a83a5445ae4fc813"],
+];
+
+suite("the ridge carried onto an attic page — the byte-identity law", () => {
+  it("the tables and the plans are the same set", () => {
+    expect(ON.map(([name]) => name)).toEqual([...PLANS.keys()]);
+    expect(WITHOUT_RIDGES.map(([name]) => name)).toEqual([...PLANS.keys()]);
+  });
+
+  it.each(ON)("%s: the overlay-on surface", (name, digest) => {
+    expect(clearHeightDigest(API, PLANS.get(name)!, undefined)).toBe(digest);
+  });
+
+  it.each(WITHOUT_RIDGES)(
+    "%s: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn",
+    (name, digest) => {
+      const src = PLANS.get(name)!;
+      expect(withoutRidgesDigest(API, src, ATTIC)).toBe(digest);
+      const attic = resolvePlan(src).levels.find((l) => l.level === ATTIC)!;
+      expect(attic.ir.elements.filter((e) => e.kind === "roof")).toEqual([]);
+      const page = compile(src, { noCache: true, overlays: ["headroom", "woflv"] }).pages!;
+      expect(page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge)).toHaveLength(1);
+    },
+  );
+});

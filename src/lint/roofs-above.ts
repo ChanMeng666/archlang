@@ -30,10 +30,10 @@ export const roofsAbove: RoofReader = (levels) => {
   // The stairs reader is handed the storey's arrivals by its one caller, the stair rule, which reads them off
   // the shaft's stops the building context holds: read once, at the first call.
   const stairsOn = (i: number, layers: RoofLayers) => {
-    let read: (() => ReturnType<RoofsAbove["stairs"]>) | undefined;
+    let stairs: (() => ReturnType<RoofsAbove["stairs"]>) | undefined;
     return (arrivals: readonly StairArrival[]) => {
-      read ??= once(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
-      return read();
+      stairs ??= once(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
+      return stairs();
     };
   };
   return (i) => {

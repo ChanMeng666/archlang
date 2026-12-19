@@ -6,10 +6,14 @@
  * The rows: every `.arch` file of the corpus (`./corpus.ts`), the roof-lining and attic plans written
  * inline (`./headroom-law.ts`), the four plans whose attic stands under a lower storey's roof and the plan
  * whose two storeys each write their own roof (`test/tables/roof-storeys-plans.ts`).
+ *
+ * `test/headroom-ridge-byte-identity.test.ts` reads the clear-height body too, and the one without an attic's
+ * ridge strokes, measured against the older `src/` the same way.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { SceneNode } from "../../src/scene.js";
 import type { World } from "../../src/world.js";
 import { allStoreysDigestWithDiagnostics, sha256 } from "./byte-identity-digest.js";
 import type { CompilerApi } from "./byte-identity-payload.js";
@@ -38,6 +42,26 @@ export function roofStoreysLawRows(): LawRow[] {
 /** The default surface: every storey's SVG, `describe()`, `lint()` and `compile().diagnostics`. */
 export const defaultDigest = (api: CompilerApi, src: string, world: World | undefined): string =>
   allStoreysDigestWithDiagnostics(api, src, world ? { world } : {});
+
+/** A stroke of a roof's ridge as the `headroom` overlay draws it. */
+export const isRidge = (n: SceneNode): boolean => n.overlay === true && n.layerName === "A-ROOF" && n.prim.t === "line";
+
+/**
+ * {@link clearHeightDigest}'s surfaces, each page as its scene, with the ridge strokes taken off the page of
+ * `level`: so it is the same before and after a change that only draws a ridge there.
+ */
+export function withoutRidgesDigest(api: CompilerApi, src: string, level: number): string {
+  const on = api.compile(src, { noCache: true, overlays: ["headroom", "woflv"] });
+  return sha256(
+    JSON.stringify([
+      api.describe(src, { facts: ["headroom", "woflv"] }),
+      on.pages!.map((p) =>
+        p.level === level ? { ...p.scene, nodes: p.scene.nodes.filter((n) => !isRidge(n)) } : p.scene,
+      ),
+      on.diagnostics,
+    ]),
+  );
+}
 
 /** The opt-in surfaces that read a roof: the two clear-height facts, and the two overlays as drawn. */
 export function clearHeightDigest(api: CompilerApi, src: string, world: World | undefined): string {
