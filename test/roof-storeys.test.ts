@@ -459,13 +459,14 @@ suite("a roof of the room's own storey settles it", () => {
     expect([r.no_headroom_m2, r.unlined]).toEqual([undefined, undefined]);
   });
 
-  it("an outline without planes, or planes without a lining: `no-lining`, as a storey standing up through the roof", () => {
-    for (const body of [
-      `${ring(9000)}    roof overhang 300 wall r3\n`,
-      `${ring(9000)}    roof overhang 300 wall r3 ridge x pitch 45 eaves 600\n`,
-      "    roof polygon (-300,-300) (9300,-300) (9300,7300) (-300,7300)\n",
+  it("an outline without planes says `roof-outline`, planes without a lining `no-lining`: a storey standing up through the roof", () => {
+    // The outline keeps the roof below from the room, which is the reason; planes of its own with no lining are not.
+    for (const [body, omitted] of [
+      [`${ring(9000)}    roof overhang 300 wall r3\n`, "roof-outline"],
+      [`${ring(9000)}    roof overhang 300 wall r3 ridge x pitch 45 eaves 600\n`, "no-lining"],
+      ["    roof polygon (-300,-300) (9300,-300) (9300,7300) (-300,7300)\n", "roof-outline"],
     ])
-      expect(roomOf(own(body)), body).toEqual({ id: "attic", omitted: "no-lining" });
+      expect(roomOf(own(body!)), body).toEqual({ id: "attic", omitted });
   });
 
   it("a canopy over one corner, and a neighbour's eaves over the edge, change nothing", () => {
@@ -492,8 +493,8 @@ suite("a roof of the room's own storey settles it", () => {
         "    roof overhang 100 wall l3\n",
     );
     const at = 'at (0,0) size 9000x7000 label "Attic"';
-    // Over the L's arms the outline settles it; in its notch, inside its box, it does not.
-    expect(roomOf(src)).toEqual({ id: "attic", omitted: "no-lining" });
+    // Over the L's arms the outline settles it, keeping the roof below from it; in its notch, inside its box, it does not.
+    expect(roomOf(src)).toEqual({ id: "attic", omitted: "roof-outline" });
     expect(roomOf(edit(src, [at, 'at (2000,2000) size 2000x2000 label "Attic"'])).unlined).toBe(true);
   });
 });
@@ -847,6 +848,190 @@ suite("what the overlays draw and name", () => {
   it("a round room under a carried lining puts its storey's table on the page; under the outer surface it does not", () => {
     expect(tableOf(edit(GABLE_ATTIC, ROUND))).toEqual([]);
     expect(tableOf(edit(GABLE_ATTIC, ROUND, ...LINED)).slice(6, 11)).toEqual(["Attic", "(c)", "(c)", "(c)", "(c)"]);
+  });
+});
+
+suite("#1734: the ridge on every storey the roof covers", () => {
+  /** The ridges the overlay draws on the page of `level`, each as `[ax, ay, bx, by]`. */
+  const ridgesOn = (src: string, level = 3, opts: object = ON): number[][] =>
+    compile(src, { noCache: true, ...opts })
+      .pages!.find((p) => p.level === level)!
+      .scene.nodes.flatMap((n) =>
+        n.overlay && n.layerName === "A-ROOF" && n.prim.t === "line"
+          ? [[n.prim.a.x, n.prim.a.y, n.prim.b.x, n.prim.b.y]]
+          : [],
+      );
+  /** #1878's plan: a 50° gable over the 9 m × 7 m ring and three stairs up to the attic. */
+  const STAIRS = `plan "Three stairs to the attic" {
+  units mm
+  north up
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    door id=d on main at 30500 width 900
+    window id=w1 on main at 12500 width 1200 sill 800 head 2000
+    stair id=a at (2950,3050) size 3100x900 dir up
+    stair id=b at (1200,5000) size 3100x900 dir up
+    stair id=c at (4700,500) size 3100x900 dir up
+    roof overhang 400 wall main ridge x pitch 50 eaves 1250
+  }
+  level 3 "Attic" height 2400 slab 220 {
+    wall id=gw exterior thickness 400 { (0,908) (0,6092) }
+    wall id=ge exterior thickness 400 { (9000,908) (9000,6092) }
+    room id=attic at (0,908) size 9000x5184 label "Attic" uses storage
+    stair id=a at (2950,3050) size 3100x900 dir down
+    void id=va at (2950,3050) size 3100x900
+    stair id=b at (1200,5000) size 3100x900 dir down
+    void id=vb at (1200,5000) size 3100x900
+    stair id=c at (4700,500) size 3100x900 dir down
+    void id=vc at (4700,500) size 3100x900
+  }
+}
+`;
+
+  it("on the attic page too, over the rooms under the roof, from wall centreline to wall centreline", () => {
+    // A `ridge x` gable's ridge is midway between the outer wall faces: (−200 + 7200) / 2 = 3500 for the 400 mm
+    // walls on y 0 and 7000. On its own storey it runs to the eaves outline, 400 out: x −600 to 9600.
+    expect(ridgesOn(GABLE_ATTIC, 2)).toEqual([[-600, 3500, 9600, 3500]]);
+    // On the attic, over the room written x 0 to 9000.
+    expect(ridgesOn(GABLE_ATTIC)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(STAIRS, 2)).toEqual([[-600, 3500, 9600, 3500]]);
+    expect(ridgesOn(STAIRS)).toEqual([[0, 3500, 9000, 3500]]);
+    // The main roof's 420 mm walls on y 4400 and 11940: (4190 + 12150) / 2 = 8170; the attic room x 0 to 11500.
+    expect(ridgesOn(WING_ATTIC, 2)).toEqual([
+      [-610, 8170, 12110, 8170],
+      [8700, -560, 8700, 4960],
+    ]);
+    expect(ridgesOn(WING_ATTIC)).toEqual([[0, 8170, 11500, 8170]]);
+  });
+
+  it("not where no room of the storey is under it: the wing's roof reaches the attic, but no attic room stands under it", () => {
+    expect(carriedRoofs(irsOf(WING_ATTIC)).map((c) => [c.roof._follows, c.onto])).toEqual([
+      ["main", 1],
+      ["wing", 1],
+    ]);
+    expect(ridgesOn(WING_ATTIC).some(([ax, , bx]) => ax === 8700 && bx === 8700)).toBe(false);
+  });
+
+  it("drawn once where two rooms meet on it, and joined where they meet across it", () => {
+    const ROOM = 'room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage';
+    // Split at the ridge, y 3500: the edge on the line counts for the room above it in y.
+    const along = edit(GABLE_ATTIC, [
+      ROOM,
+      'room id=attic at (0,1552) size 9000x1948 label "Attic"\n    room id=loft at (0,3500) size 9000x1948 label "Loft"',
+    ]);
+    expect(ridgesOn(along)).toEqual([[0, 3500, 9000, 3500]]);
+    const across = edit(GABLE_ATTIC, [
+      ROOM,
+      'room id=attic at (0,1552) size 4500x3896 label "Attic"\n    room id=loft at (4500,1552) size 4500x3896 label "Loft"',
+    ]);
+    expect(ridgesOn(across)).toEqual([[0, 3500, 9000, 3500]]);
+  });
+
+  it("two storeys up, on the storey between and on the attic", () => {
+    const src = edit(
+      GABLE_ATTIC,
+      ["  level 2 ", "  level 1 "],
+      [
+        "  level 3 ",
+        '  level 2 "Mid" height 400 slab 200 { room id=mid at (0,0) size 9000x7000 label "Mid" }\n  level 3 ',
+      ],
+      [ATTIC_ROOM, "at (0,2083) size 9000x2834"],
+    );
+    expect(ridgesOn(src, 1)).toEqual([[-600, 3500, 9600, 3500]]);
+    expect(ridgesOn(src, 2)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(src)).toEqual([[0, 3500, 9000, 3500]]);
+  });
+
+  it("none on a storey the roof does not cover: above the ridge, over an unwritten height, or under a roof of its own", () => {
+    // The ridge stands 1468.15 above the attic floor, so a storey 1469 higher is above it.
+    const high = edit(
+      GABLE_ATTIC,
+      ['  level 3 "Attic" height 1500', '  level 3 "Attic" height 1469'],
+      ["\n}\n", '\n  level 4 "Top" height 2000 slab 200 { room id=top at (0,2000) size 9000x3000 }\n}\n'],
+    );
+    expect(ridgesOn(high)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(high, 4)).toEqual([]);
+    expect(ridgesOn(edit(GABLE_ATTIC, ["height 2570 slab 250", "slab 250"]))).toEqual([]);
+    // The attic's own lined roof settles the room: only its own ridge, to its own outline (300 past the 400 mm walls).
+    const own = withoutWalls(
+      edit(FULL, [
+        "    room id=attic",
+        "    wall id=r3 exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\n" +
+          "    roof overhang 300 wall r3 ridge x pitch 45 eaves 600 ceiling 500\n    room id=attic",
+      ]),
+      "gw",
+      "ge",
+    );
+    expect(ridgesOn(own)).toEqual([[-500, 3500, 9500, 3500]]);
+  });
+
+  it("off, no ridge on any page", () => {
+    for (const src of [GABLE_ATTIC, WING_ATTIC, STAIRS])
+      for (const level of [2, 3]) expect(ridgesOn(src, level, { overlays: [] })).toEqual([]);
+  });
+});
+
+suite("#1733: an outline that keeps the roof below from the attic", () => {
+  const POLYGON = "roof polygon (-400,-400) (9400,-400) (9400,7400) (-400,7400)";
+  const outlined = edit(GABLE_ATTIC, ["    room id=attic", `    ${POLYGON}\n    room id=attic`]);
+
+  it("has a reason of its own in the facts, not `no-lining`", () => {
+    expect(roomOf(outlined)).toEqual({ id: "attic", omitted: "roof-outline" });
+    expect(levelOf(summary(outlined)).woflv!.rooms).toEqual([
+      { id: "attic", withheld: "coverage", withheld_by: ["roof-outline"] },
+    ]);
+    // Without it, the roof below is read.
+    expect(roomOf(GABLE_ATTIC).unlined).toBe(true);
+  });
+
+  it("the overlay names the room and the statement, its id in the hint and the statement in a note", () => {
+    const { warned } = pageOf(outlined);
+    expect(warned.map((w) => w.message)).toEqual([
+      'The headroom is not drawn in room "Attic" on level 3: the `roof polygon` on level 3 has no pitched face and stands over it, so the roof of level 2 is not read as its ceiling',
+    ]);
+    expect(warned[0]!.hints![0]).toBe(
+      'The room is `attic`; `describe --facts headroom` reports it with `omitted: "roof-outline"`.',
+    );
+    expect(warned[0]!.relatedSpans!.map((r) => [outlined.slice(r.span.start, r.span.end), r.message])).toEqual([
+      [POLYGON, "this roof has no planes"],
+    ]);
+    expect(drawnOf(outlined).lines).toEqual([]);
+    expect(tableOf(outlined)).toEqual([]);
+  });
+
+  it("an outline on the storey between hides the roof from the storeys above it, and says on which storey it is", () => {
+    const src = edit(
+      GABLE_ATTIC,
+      ["  level 2 ", "  level 1 "],
+      [
+        "  level 3 ",
+        `  level 2 "Mid" height 400 slab 200 {\n    ${POLYGON}\n    room id=mid at (0,0) size 9000x7000 label "Mid"\n  }\n  level 3 `,
+      ],
+      [ATTIC_ROOM, "at (0,2083) size 9000x2834"],
+    );
+    expect(roomOf(src)).toEqual({ id: "attic", omitted: "roof-outline" });
+    expect(pageOf(src).warned.map((w) => w.message)).toEqual([
+      'The headroom is not drawn in room "Attic" on level 3: the `roof polygon` on level 2 has no pitched face and stands over it, so the roof of level 1 is not read as its ceiling',
+    ]);
+  });
+
+  it("`no-lining` where it is the true reason: nothing would be carried without the outline, or the outline has planes", () => {
+    const none = { id: "attic", omitted: "no-lining" };
+    // An unwritten storey height carries nothing, outline or not.
+    const unwritten = edit(outlined, ["height 2570 slab 250", "slab 250"]);
+    expect(roomOf(unwritten)).toEqual(none);
+    expect(pageOf(unwritten).warned).toEqual([]);
+    // The same outline over a room beyond the lower ring.
+    const beyond = edit(
+      GABLE_ATTIC,
+      ["    room id=attic", "    roof polygon (9600,-400) (14400,-400) (14400,7400) (9600,7400)\n    room id=attic"],
+      [ATTIC_ROOM, "at (10000,1552) size 4000x3896"],
+    );
+    expect(roomOf(beyond)).toEqual(none);
+    expect(pageOf(beyond).warned).toEqual([]);
+    // Planes with no lining: the attic's own roof declares none.
+    expect(roomOf(edit(outlined, [POLYGON, `${POLYGON} ridge x pitch 37 eaves 1250`]))).toEqual(none);
   });
 });
 

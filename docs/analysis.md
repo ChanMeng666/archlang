@@ -1336,7 +1336,8 @@ carries its own), every room in source order measured under the declared roof li
 the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
-storey's plan, labelled, and the roof's ridge, names each room it `omitted` (but `no-lining`) and
+storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
+rooms read under it), names each room it `omitted` (but `no-lining`) and
 each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
@@ -1363,7 +1364,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -1388,7 +1389,9 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. An `overhang` counts by its wall ring, not by its eaves, and a
   `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
-  that one, and `no-lining` when it has no planes or no lining. A `polygon` roof does not carry.
+  that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
+  (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
+  `W_HEADROOM_NOT_DRAWN` names that statement. A `polygon` roof does not carry.
 - **The 0 m line.** Where the surface meets the floor, reported at its true position when the room
   reaches to within 1 mm of it. Floor past it is `no_headroom_m2`.
 - **Another roof at the eaves.** Where another roof of the lower storey stands against part of the
