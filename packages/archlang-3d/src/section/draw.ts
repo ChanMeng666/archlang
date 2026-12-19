@@ -1,0 +1,591 @@
+/**
+ * A plan's section or elevation as one SVG sheet (card DS13): the view asked for, its lines and cut areas in
+ * layers, and what a reader must be told of what is not in it. Pure: source in, text out, the same bytes
+ * every time. What cannot be drawn is refused by name, never half drawn.
+ *
+ * Sides. An elevation is named for the side of the building it shows. `top`, `bottom`, `left` and `right` are
+ * the plan sheet's own sides and true on every plan. A compass side is taken only where the plan's `north`
+ * is a whole quarter turn: the core reads a north of 30 degrees as the nearest quarter for a window's
+ * facing, but a face 30 degrees off is no north elevation.
+ */
+import * as core from "@chanmeng666/archlang";
+import type { SectionSummary, World } from "@chanmeng666/archlang";
+import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
+import { type Annotated, layOut, NOT_FOR_CONSTRUCTION, type Words } from "../drawing/annotate.js";
+import { chooseSheet, type Sheet } from "../drawing/sheet.js";
+import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
+import { type Box, type Layer, type Mark, type Seg, writeSvg } from "../drawing/svg.js";
+import { type CollectedMesh, collectMesh } from "../mesh/build.js";
+import { planArea } from "../mesh/slab.js";
+import type { Solid } from "../mesh/solids.js";
+import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
+import { overlapArea } from "../scene3d/overlap.js";
+import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/types.js";
+import type { Storey } from "../scene3d/build.js";
+import { um } from "../units.js";
+import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
+import type { LineKind, ViewLine } from "./lines.js";
+import { sectionView, standsOn } from "./view.js";
+
+export type SheetSide = "top" | "right" | "bottom" | "left";
+export type CompassSide = "north" | "east" | "south" | "west";
+export type Side = SheetSide | CompassSide;
+/** Both clockwise from the top of the sheet. */
+const SHEET_SIDES: readonly SheetSide[] = ["top", "right", "bottom", "left"];
+const COMPASS_SIDES: readonly CompassSide[] = ["north", "east", "south", "west"];
+export const SIDES: readonly Side[] = [...COMPASS_SIDES, ...SHEET_SIDES];
+
+/** `at`: the section mark's id; it may be left out on a plan with one. `side`: the side of the building shown. */
+export type ViewAsk = { kind: "section"; at?: string } | { kind: "elevation"; side: Side };
+
+export type DrawRefusalCode =
+  | Refusal["code"]
+  | "E3D_NO_SECTION"
+  | "E3D_SECTION_CHOICE"
+  | "E3D_SIDE_NOT_SQUARE"
+  | "E3D_VIEW_TOO_LARGE"
+  | "E3D_VIEW_EMPTY";
+
+export interface DrawRefusal {
+  code: DrawRefusalCode;
+  message: string;
+  diagnostics?: Refusal["diagnostics"];
+}
+
+export interface DrawnView {
+  ok: true;
+  svg: string;
+  /**
+   * The drawing's name for a file beside the plan: `section-<mark>` or `elevation-<side>`. Two marks that
+   * differ only in case get two names that differ in more, since a file system may not tell `A` from `a`.
+   */
+  name: string;
+  /** What was drawn: a section's mark or an elevation's side, and the way it looks on the plan sheet. */
+  view: { kind: "section"; mark: string; look: Look } | { kind: "elevation"; side: Side; look: Look };
+  sheet: { scale: string; w_mm: number; h_mm: number; paper?: string };
+  /** What the sheet tells its reader is missing or assumed, as it is written there. */
+  notes: Words[];
+  assumptions: Assumption[];
+  warnings: Warning3D[];
+}
+export type DrawResult = DrawnView | { ok: false; refusal: DrawRefusal };
+
+export interface DrawOptions {
+  world?: World;
+  coreVersion?: string;
+  curveTolMm?: number;
+}
+
+/**
+ * The most looks (`viewLooks`) a view may take; past it the view is refused before any work. A count, never a
+ * time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
+ */
+export const MAX_VIEW_LOOKS = 2_000_000;
+
+const MM = 1000;
+const refuse = (code: DrawRefusalCode, message: string): { ok: false; refusal: DrawRefusal } => ({
+  ok: false,
+  refusal: { code, message },
+});
+
+/** How many clockwise quarter turns north is from the top of the sheet; `undefined` when it is not a whole one. */
+function quarterTurns(north: Scene3D["meta"]["north"]): number | undefined {
+  if (north === undefined || typeof north === "string")
+    return Math.max(0, ["up", "right", "down", "left"].indexOf(north ?? "up"));
+  return north % 90 === 0 ? (((north / 90) % 4) + 4) % 4 : undefined;
+}
+
+/** Whoever looks at the top side of the plan stands above it and looks down the sheet. */
+const LOOK_AT: Readonly<Record<SheetSide, Look>> = { top: "down", right: "left", bottom: "up", left: "right" };
+
+const SIDE_WORDS: Readonly<Record<Side, Words>> = {
+  north: { zh: "北立面图", en: "North elevation" },
+  east: { zh: "东立面图", en: "East elevation" },
+  south: { zh: "南立面图", en: "South elevation" },
+  west: { zh: "西立面图", en: "West elevation" },
+  top: { zh: "平面图上侧立面图", en: "Elevation of the plan's top side" },
+  right: { zh: "平面图右侧立面图", en: "Elevation of the plan's right side" },
+  bottom: { zh: "平面图下侧立面图", en: "Elevation of the plan's bottom side" },
+  left: { zh: "平面图左侧立面图", en: "Elevation of the plan's left side" },
+};
+
+/** The extent of `solids` along `k` (0: x, 1: y). */
+function extent(solids: readonly Solid[], k: 0 | 1): [number, number] {
+  let [lo, hi] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const s of solids)
+    for (const p of s.rings[0] ?? []) {
+      lo = Math.min(lo, p[k]);
+      hi = Math.max(hi, p[k]);
+    }
+  return [lo, hi];
+}
+const isBuilding = (s: Solid): boolean => s.kind === "wall" || s.kind === "column" || s.kind === "slab";
+
+/** A mark line the plan could carry: level across the middle of the building, looking up the sheet. */
+function exampleMark(scene: Scene3D, solids: readonly Solid[]): string {
+  const building = solids.filter(isBuilding);
+  const [[x0, x1], [y0, y1]] = [extent(building, 0), extent(building, 1)];
+  const north = scene.meta.north;
+  // The quarter the core reads a compass word under, half way going clockwise.
+  const turns = quarterTurns(north) ?? ((Math.floor(((north as number) + 45) / 90) % 4) + 4) % 4;
+  const up = COMPASS_SIDES[(4 - turns) % 4];
+  const y = Math.round((y0 + y1) / 2 / MM);
+  return `section A (${Math.floor(x0 / MM) - 1000},${y})->(${Math.ceil(x1 / MM) + 1000},${y}) look ${up}`;
+}
+
+/** `ids` as names no two of which are one where case is not told apart: a later one gets `-2`, `-3`, … */
+function fileNames(ids: readonly string[]): string[] {
+  const taken = new Set(ids.map((id) => id.toLowerCase()));
+  const first = new Set<string>();
+  return ids.map((id) => {
+    const low = id.toLowerCase();
+    if (!first.has(low)) {
+      first.add(low);
+      return id;
+    }
+    let k = 2;
+    while (taken.has(`${low}-${k}`)) k++;
+    taken.add(`${low}-${k}`);
+    return `${id}-${k}`;
+  });
+}
+
+interface Chosen {
+  view: View;
+  said: DrawnView["view"];
+  name: string;
+  title: Words;
+  /** A section mark's two ends in the view (µm), left to right. */
+  ends?: [Um, Um];
+}
+
+function choose(
+  source: string,
+  ask: ViewAsk,
+  opts: DrawOptions,
+  scene: Scene3D,
+  solids: readonly Solid[],
+): Chosen | { ok: false; refusal: DrawRefusal } {
+  if (ask.kind === "elevation") {
+    const turns = quarterTurns(scene.meta.north);
+    const compass = (COMPASS_SIDES as readonly Side[]).indexOf(ask.side);
+    if (compass >= 0 && turns === undefined)
+      return refuse(
+        "E3D_SIDE_NOT_SQUARE",
+        `north is ${scene.meta.north} degrees off the top of the plan, so no side of the sheet faces ${ask.side}; name a side of the plan sheet instead: ${SHEET_SIDES.join(", ")}`,
+      );
+    const k = compass >= 0 ? (compass + (turns as number)) % 4 : (SHEET_SIDES as readonly Side[]).indexOf(ask.side);
+    const look = LOOK_AT[SHEET_SIDES[k] as SheetSide];
+    const side: Side =
+      turns === undefined ? (SHEET_SIDES[k] as SheetSide) : (COMPASS_SIDES[(k + 4 - turns) % 4] as CompassSide);
+    return {
+      view: { kind: "elevation", look },
+      said: { kind: "elevation", side, look },
+      name: `elevation-${side}`,
+      title: SIDE_WORDS[side],
+    };
+  }
+  const marks: SectionSummary[] =
+    core.describe(source, opts.world ? { world: opts.world } : {}).sections ?? ([] as SectionSummary[]);
+  const names = marks.map((m) => m.id).join(", ");
+  if (marks.length === 0)
+    return refuse(
+      "E3D_NO_SECTION",
+      `the plan marks no section; write one at plan level (outside every level block), for example: ${exampleMark(scene, solids)}`,
+    );
+  if (ask.at === undefined && marks.length > 1)
+    return refuse("E3D_SECTION_CHOICE", `the plan marks ${marks.length} sections; say which with --at: ${names}`);
+  const mark = ask.at === undefined ? marks[0] : marks.find((m) => m.id === ask.at);
+  if (!mark) return refuse("E3D_SECTION_CHOICE", `the plan marks no section "${ask.at}"; it marks ${names}`);
+  const { toward, from, to } = mark;
+  const look: Look = toward.y < 0 ? "up" : toward.y > 0 ? "down" : toward.x < 0 ? "left" : "right";
+  const view: View = { kind: "section", look, at: um(toward.y === 0 ? from.x : from.y) };
+  const at = toView(view);
+  const ends = [from, to].map((p) => at([um(p.x), um(p.y)])[0]).sort((a, b) => a - b) as [Um, Um];
+  return {
+    view,
+    said: { kind: "section", mark: mark.id, look },
+    name: `section-${fileNames(marks.map((m) => m.id))[marks.indexOf(mark)]}`,
+    title: { zh: `${mark.id}–${mark.id} 剖面图`, en: `Section ${mark.id}–${mark.id}` },
+    ends,
+  };
+}
+
+/** ±0 on the scene's z: the ground less what the plan's `site` says it is above ±0. */
+function zeroOf(scene: Scene3D, storeys: readonly Storey[]): Um {
+  const ir = storeys[0]?.ir;
+  const site = ir?.site ?? ir?.siteWithoutStreet;
+  return (scene.meta.groundZ ?? 0) - um(site?.ground ?? 0);
+}
+
+/** A height from ±0 in metres, three places: `+2.800`, `±0.000`, `-2.510`. */
+export function levelFigure(v: Um): string {
+  const mm = Math.round(Math.abs(v) / MM);
+  const m = `${Math.floor(mm / 1000)}.${String(mm % 1000).padStart(3, "0")}`;
+  return mm === 0 ? `±${m}` : `${v < 0 ? "-" : "+"}${m}`;
+}
+
+/** The stretches along which the plane cuts something standing in the ground: there the earth is dug out. */
+function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
+  const spans = bands
+    .filter((b) => b.z0 < ground)
+    .flatMap((b) => b.cells.flatMap((c): Array<[Um, Um]> => (c.cut && c.cls === "structure" ? [[c.u0, c.u1]] : [])))
+    .sort((a, b) => a[0] - b[0]);
+  const out: Array<[Um, Um]> = [];
+  for (const [a, b] of spans) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** `lines` less what lies in the earth: below the ground, outside the stretches dug out. */
+function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
+  return lines.flatMap((l): ViewLine[] => {
+    if (l.u0 === l.u1) {
+      if (l.z0 >= ground || dug.some(([a, b]) => a <= l.u0 && l.u0 <= b)) return [l];
+      return l.z1 > ground ? [{ ...l, z0: ground }] : [];
+    }
+    if (l.z0 >= ground) return [l];
+    return dug.flatMap(([a, b]) => {
+      const [u0, u1] = [Math.max(a, l.u0), Math.min(b, l.u1)];
+      return u0 < u1 ? [{ ...l, u0, u1 }] : [];
+    });
+  });
+}
+
+/** The rows of an opening that is lower than the plan has it, or gone: the mesh's, then the view's. */
+const OPENING_RULES = [
+  "opening-omitted-at-roof",
+  "head-at-roof",
+  "opening-omitted-at-slab-above",
+  "head-at-slab-above",
+  "section-omits-opening-under-slope",
+] as const;
+const SLOPED_ROOF_RULE = "section-omits-sloped-roof";
+/** Less than this of a storey's plan (µm², a tenth of a square metre) uncovered is a wall's step, not an open part. */
+const OPEN_MIN_UM2 = 1e11;
+
+const ringsOf = (l: Level): Array<readonly Pt[]> => [...l.footprint, ...l.floors.map((f) => f.polygon.outer)];
+/**
+ * Whether more than a wall's step of a polygon lies under none of `rings`. Each ring takes away the area it shares,
+ * one inside a larger ring nothing; where two others overlap what both cover is taken twice, so nothing is called
+ * open that may not be. It costs a pair of outlines at a time, however many free-standing walls a storey has.
+ */
+function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean {
+  const kept: Polygon[] = [];
+  const sized = rings.map((r) => ({ outer: [...r] })).map((p) => ({ p, area: planArea([p]) }));
+  for (const { p, area } of sized.sort((a, b) => b.area - a.area))
+    if (!kept.some((k) => area - overlapArea(p, k) <= OPEN_MIN_UM2)) kept.push(p);
+  return (p) => planArea([p]) - kept.reduce((sum, k) => sum + overlapArea(p, k), 0) > OPEN_MIN_UM2;
+}
+
+/** The rooms of each storey that neither a roof the plan writes, its own or one further up, nor anything of a storey above covers; none where a roof is assumed. */
+function unroofed(levels: readonly Level[], rows: readonly Assumption[]): Array<{ level: Level; rooms: string[] }> {
+  const assumed = rows.some((a) => a.rule === "roof-default-footprint");
+  return levels.flatMap((level, i) => {
+    if (assumed && i === levels.length - 1) return [];
+    const over = [
+      ...level.roofs.map((r) => r.ring),
+      ...levels
+        .slice(i + 1)
+        .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]),
+    ];
+    const open = openUnder(over);
+    const rooms = level.floors.filter((f) => open(f.polygon)).map((f) => f.id);
+    return rooms.length > 0 ? [{ level, rooms }] : [];
+  });
+}
+
+/**
+ * How far the slab of a storey that should stand on the ground hangs over it (µm): the lowest storey, and the one
+ * over a storey mostly buried where it reaches past that one. A storey higher up may overhang as it likes.
+ */
+function hanging(levels: readonly Level[], solids: readonly Solid[], ground: Um): Array<{ level: Level; gap: Um }> {
+  return levels.flatMap((level, i) => {
+    const below = levels[i - 1];
+    if (below && ground - below.elevation <= below.storeyHeight / 2) return [];
+    const foot = solids.reduce(
+      (z, s) => (s.kind === "slab" && s.level === level.level ? Math.min(z, s.z0) : z),
+      Number.POSITIVE_INFINITY,
+    );
+    if (foot === Number.POSITIVE_INFINITY || foot <= ground) return [];
+    const plan = ringsOf(level).map((r): Polygon => ({ outer: [...r] }));
+    const open = plan.some(openUnder(levels.slice(0, i).flatMap(ringsOf)));
+    return open ? [{ level, gap: foot - ground }] : [];
+  });
+}
+
+/**
+ * Whether the opening a row of {@link OPENING_RULES} names loses anything: it is gone, or its head is under its
+ * wall's height. One that goes to the top of its wall (a passage that writes no head) ends where the wall does.
+ */
+function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
+  const whole = (a.value as { omitted?: unknown } | null)?.omitted;
+  if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
+  const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
+  const opening = level?.openings.find((o) => o.id === a.id);
+  const host = level?.walls.find((w) => w.id === opening?.host);
+  return !opening || !host || opening.head < host.height;
+}
+
+/** What the sheet's reader is told: what is not there, and what the plan does not say. */
+function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: readonly Assumption[]): Words[] {
+  const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
+  const out: Words[] = [];
+  const roofs = of(SLOPED_ROOF_RULE).length;
+  if (roofs > 0) {
+    const at = [...new Set(c.roofStops.map((r) => r.at))].sort((a, b) => a - b).map((z) => levelFigure(z - zero));
+    const upTo = at.length > 0;
+    out.push({
+      zh: `未画坡屋面（${roofs} 处）${upTo ? `；墙、柱止于坡屋面之处，连同其中的门窗，只画到 ${at.join("、")}。` : "。"}`,
+      en: `Not drawn: pitched roofs (${roofs}).${upTo ? ` Where walls and posts end at one, they and the doors and windows in them are drawn only up to ${at.join(", ")}.` : ""}`,
+    });
+  }
+  for (const level of new Set(c.roofStops.filter((r) => r.inside).map((r) => r.level))) {
+    const name = storeys.find((l) => l.level === level)?.name ?? String(level);
+    out.push({
+      zh: `“${name}”层止于坡屋面的墙、柱及其中的门窗都在屋面之内，未画。`,
+      en: `Not drawn on the storey "${name}": walls and posts that end at a pitched roof, inside it from the floor up, and their doors and windows.`,
+    });
+  }
+  // One opening may have a row for the mesh's cut and one for the view's; its storey is in the field.
+  const openings = new Set(
+    OPENING_RULES.flatMap(of)
+      .filter((a) => loses(a, storeys))
+      .map((a) => `${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`),
+  ).size;
+  if (openings > 0)
+    out.push({
+      zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
+      en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
+    });
+  // Off the plan: a stair with nowhere to climb from is built nowhere, and is missing from the sheet all the same.
+  const stairs = new Set(storeys.flatMap((l) => l.stairs.map((s) => s.id))).size;
+  if (stairs > 0) out.push({ zh: `未画楼梯（${stairs} 部）。`, en: `Not drawn: stairs (${stairs}).` });
+  if (of("v0-omits-vertical-transport").length > 0)
+    out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
+  if (of("section-omits-demolished").length > 0)
+    out.push({ zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." });
+  if (of(GROUND_Z_TERRAIN_RULE).length > 0)
+    out.push({
+      zh: "未画地形；室外地面按 ±0.000 画平。",
+      en: "Not drawn: the terrain. The ground is drawn level at ±0.000.",
+    });
+  if (of(GROUND_Z_DEFAULT_RULE).length > 0)
+    out.push({
+      zh: "平面图没有写室外地面标高，按 ±0.000 画。",
+      en: "The plan gives no ground level; it is taken as ±0.000.",
+    });
+  if (of("roof-default-footprint").length > 0)
+    out.push({
+      zh: "平面图没有写屋面，图中的平屋面为假定。",
+      en: "The plan writes no roof over the top storey; the flat one is assumed.",
+    });
+  return out;
+}
+
+const PEN_OF: Readonly<Record<LineKind, PenName>> = { cut: "cut", outline: "outline", edge: "edge" };
+
+/** The plan in `source` drawn as `ask` says, or the reason it is not. */
+export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
+  const plan = adaptPlan(source, opts);
+  if (!plan.ok) return plan;
+  const { scene, storeys, warnings } = plan;
+  const built = collectMesh(scene);
+  const chosen = choose(source, ask, opts, scene, built.solids);
+  if ("ok" in chosen) return chosen;
+  const { view, said, name, title, ends } = chosen;
+  const looks = viewLooks(built.solids, view);
+  if (looks > MAX_VIEW_LOOKS)
+    return refuse(
+      "E3D_VIEW_TOO_LARGE",
+      `this view takes ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
+    );
+  const { bands, lines, assumptions } = sectionView(built, view);
+  const zero = zeroOf(scene, storeys);
+  const ground = scene.meta.groundZ ?? 0;
+  const section = view.kind === "section";
+  const dug = section ? dugOut(bands, ground) : [];
+  const shown = aboveGround(lines, ground, dug);
+  // A line at the ground's own height is the ground line's, not the building's.
+  if (!shown.some((l) => l.z0 < ground || l.z1 > ground))
+    return refuse(
+      "E3D_VIEW_EMPTY",
+      section
+        ? "there is nothing to draw: nothing of the plan is cut by the section line or shows above the ground beyond it, the way it looks"
+        : "there is nothing to draw: nothing of the plan shows above the ground on this side",
+    );
+  const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
+  const notes = notesOf(built, zero, scene.levels, rows);
+  const assume = (field: string, value: unknown, rule: string): void => {
+    rows.push({ kind: "view", field, value, provenance: "default", rule });
+  };
+
+  const building = built.solids.filter(isBuilding);
+  const at = toView(view);
+  let [b0, b1] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const s of building)
+    for (const p of s.rings[0] ?? []) {
+      const u = at(p)[0];
+      b0 = Math.min(b0, u);
+      b1 = Math.max(b1, u);
+    }
+  if (ends && (b0 < ends[0] || b1 > ends[1])) {
+    assume(
+      "extent_mm",
+      { mark: ends.map((u) => u / MM), building: [b0 / MM, b1 / MM], drawn: "the whole building" },
+      "section-runs-past-its-mark",
+    );
+    notes.push({
+      zh: "剖切线比建筑短；本图仍剖切整栋建筑。",
+      en: "The section line is shorter than the building; the cut runs through all of it.",
+    });
+  }
+  if (section && !bands.some((b) => b.cells.some((c) => c.cut && c.cls === "structure"))) {
+    assume("cut", "nothing", "section-cuts-nothing");
+    notes.push({ zh: "剖切线没有切到墙、柱或楼板。", en: "The section line cuts no wall, post or slab." });
+  }
+  for (const { level, gap } of hanging(scene.levels, built.solids, ground)) {
+    assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
+    notes.push({
+      zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,
+      en: `Not drawn: what stands between the floor slab and the ground (${gap / MM} mm).`,
+    });
+  }
+  for (const { level, rooms } of unroofed(scene.levels, rows)) {
+    assume(`roof(L${level.level})`, { none_over: rooms }, "section-no-roof-written");
+    const of = level.name ?? `Level ${level.level}`;
+    notes.push(
+      scene.levels.length > 1
+        ? {
+            zh: `平面图没有给“${of}”层的一部分写屋面。`,
+            en: `The plan writes no roof over part of the storey "${of}".`,
+          }
+        : { zh: "平面图没有给建筑的一部分写屋面。", en: "The plan writes no roof over part of the building." },
+    );
+  }
+  if (shown.length !== lines.length || shown.some((l, i) => l !== lines[i]))
+    assume("below_ground", "omitted outside the building", "section-omits-below-ground");
+
+  // An elevation says nothing of a storey wholly below the ground: the earth is in front of it.
+  const told = scene.levels.filter((l) => section || l.elevation + l.storeyHeight > ground);
+  const floors = told.map((l) => ({
+    z: l.elevation,
+    name: l.name ?? (scene.levels.length > 1 ? `层 Level ${l.level}` : "室内地面 Floor"),
+  }));
+  let roofTop = Number.NEGATIVE_INFINITY;
+  for (const b of bands)
+    if (b.z1 > ground && b.cells.some((c) => c.cls === "structure")) roofTop = Math.max(roofTop, b.z1);
+  const partial = rows.some((a) => a.rule === SLOPED_ROOF_RULE);
+  const heights = [
+    ...floors,
+    ...(floors.some((f) => f.z === ground) ? [] : [{ z: ground, name: "室外地面 Ground" }]),
+    ...(roofTop > ground && !floors.some((f) => f.z === roofTop)
+      ? [{ z: roofTop, name: partial ? "所画最高处 Highest drawn" : "顶 Top" }]
+      : []),
+  ].sort((a, b) => a.z - b.z);
+  // Seen end on, an axis is a point of the view: the plan's x axes when looking up or down it.
+  const along = view.look === "up" || view.look === "down" ? "x" : "y";
+  const axes: Array<{ u: Um; label: string }> = [];
+  for (const a of scene.levels.flatMap((l) => l.axes ?? [])) {
+    if (a.axis !== along) continue;
+    const u = at(along === "x" ? [a.pos, 0] : [0, a.pos])[0];
+    if (!axes.some((x) => x.u === u)) axes.push({ u, label: a.label });
+  }
+
+  const us = [...shown.flatMap((l) => [l.u0, l.u1]), ...axes.map((a) => a.u)];
+  const zs = [ground, ...shown.flatMap((l) => [l.z0, l.z1]), ...heights.map((h) => h.z)];
+  const span = (xs: readonly number[]): [number, number] =>
+    xs.reduce<[number, number]>(
+      ([lo, hi], x) => [Math.min(lo, x), Math.max(hi, x)],
+      [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
+    );
+  // A storey inside its roof, with nothing of it drawn, has its floor's mark and no height into the empty air.
+  const hidden = new Set(
+    built.roofStops.filter((r) => r.inside && !standsOn(built.solids, r.level)).map((r) => r.level),
+  );
+  const standing = told.filter((l) => !hidden.has(l.level));
+  const storeyHeights = standing.map((l) => ({ z0: l.elevation, z1: l.elevation + l.storeyHeight }));
+  const [[u0, u1], [z0, z1]] = [span(us), span([...zs, ...storeyHeights.flatMap((s) => [s.z0, s.z1])])];
+  const bare: Array<[Um, Um]> = [];
+  let from = Number.NEGATIVE_INFINITY;
+  for (const [a, b] of dug) {
+    bare.push([from, a]);
+    from = b;
+  }
+  bare.push([from, Number.POSITIVE_INFINITY]);
+  const annotated: Annotated = {
+    u0,
+    u1,
+    z0,
+    z1,
+    ground: { z: ground, open: bare },
+    levels: heights.map(({ z, name }) => ({ z, text: `${levelFigure(z - zero)} ${name}` })),
+    storeys: storeyHeights,
+    axes,
+    axesThrough: section,
+    title,
+    plan: scene.meta.name,
+    notes,
+  };
+  const sheet: Sheet = chooseSheet((denom, width) => layOut(annotated, denom, width));
+  const width = sheet.w - 2 * MARGIN;
+  const size = layOut(annotated, sheet.denom, width);
+  const laid = layOut(annotated, sheet.denom, width, (sheet.w - size.w) / 2, (sheet.h - size.h) / 2);
+  const { x, y } = laid;
+  const drawn = (pen: PenName, name: string, want: (l: ViewLine) => boolean): Mark => ({
+    t: "lines",
+    pen,
+    name,
+    segs: shown.filter(want).map((l): Seg => [x(l.u0), y(l.z0), x(l.u1), y(l.z1)]),
+  });
+  const poche: Box[] = bands.flatMap((b) =>
+    b.cells.flatMap((c): Box[] =>
+      c.cut && c.cls === "structure" ? [[x(c.u0), y(b.z1), x(c.u1) - x(c.u0), y(b.z0) - y(b.z1)]] : [],
+    ),
+  );
+  const layers: Layer[] = [
+    {
+      name: "projection",
+      marks: [
+        drawn(PEN_OF.edge, "edge", (l) => l.kind === "edge"),
+        drawn(PEN_OF.outline, "outline", (l) => l.kind === "outline"),
+      ],
+    },
+    {
+      name: "cut",
+      marks: [
+        { t: "fill", boxes: poche, fill: POCHE, name: "poche" },
+        // Not filled, and in the thin pen: a frame is thinner on the sheet than two heavy lines.
+        drawn(PEN_OF.edge, "cut-secondary", (l) => l.kind === "cut" && l.cls !== "structure"),
+        drawn(PEN_OF.cut, "cut", (l) => l.kind === "cut" && l.cls === "structure"),
+      ],
+    },
+    { name: "ground", marks: laid.ground },
+    { name: "annotation", marks: laid.marks },
+  ];
+  const svg = writeSvg({
+    w: sheet.w,
+    h: sheet.h,
+    title: `${scene.meta.name}: ${title.zh} ${title.en} (${NOT_FOR_CONSTRUCTION.zh}; ${NOT_FOR_CONSTRUCTION.en})`,
+    data: { view: said.kind, look: said.look, scale: `1:${sheet.denom}` },
+    layers,
+  });
+  return {
+    ok: true,
+    svg,
+    name,
+    view: said,
+    sheet: {
+      scale: `1:${sheet.denom}`,
+      w_mm: sheet.w,
+      h_mm: sheet.h,
+      ...(sheet.paper ? { paper: sheet.paper } : {}),
+    },
+    notes,
+    assumptions: rows,
+    warnings,
+  };
+}

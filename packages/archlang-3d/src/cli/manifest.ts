@@ -7,6 +7,7 @@
  */
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import type { CheckId } from "../check/verify.js";
+import { SIDES } from "../section/draw.js";
 
 export interface Flag {
   flag: string;
@@ -39,6 +40,16 @@ const DOORS: Flag = {
   description:
     "closed (default): every leaf across its doorway; plan: each hinged or double leaf swung as the plan draws it (other kinds stay closed)",
 };
+
+const SVG_OUT: Flag = {
+  flag: "--out",
+  alias: "-o",
+  arg: "<file|->",
+  description:
+    "output file, or '-' for stdout (default: the input path with .section-<mark>.svg, -2 after a mark that differs from an earlier one only in case, or .elevation-<side>.svg, the compass side where the plan has one)",
+};
+const SVG_OUTPUT =
+  "an .svg file, or stdout with -o -; what the sheet leaves out is written on it, on stderr and in --json's notes and assumptions";
 
 export const COMMANDS: readonly Command[] = [
   {
@@ -113,6 +124,47 @@ export const COMMANDS: readonly Command[] = [
     ],
   },
   {
+    name: "section",
+    summary: "the section at one of the plan's section marks, as an SVG sheet",
+    flags: [
+      {
+        flag: "--at",
+        arg: "<mark>",
+        description: "the section mark's id, as the plan writes it (may be left out when the plan has one)",
+      },
+      SVG_OUT,
+      CURVE_TOL,
+      JSON_FLAG,
+    ],
+    input: "<plan.arch|->",
+    output: SVG_OUTPUT,
+    examples: [
+      { cmd: "archlang3d section plan.arch --at A -o plan.section-A.svg --json", note: "the section at mark A" },
+      { cmd: "archlang3d section plan.arch", note: "the plan's only section, to plan.section-<mark>.svg" },
+    ],
+  },
+  {
+    name: "elevation",
+    summary: "one side of the building, as an SVG sheet",
+    flags: [
+      {
+        flag: "--side",
+        arg: `<${SIDES.join("|")}>`,
+        description:
+          "the side shown (required). top, right, bottom and left are the plan sheet's sides, on every plan; a compass side needs a north on a whole quarter turn",
+      },
+      SVG_OUT,
+      CURVE_TOL,
+      JSON_FLAG,
+    ],
+    input: "<plan.arch|->",
+    output: SVG_OUTPUT,
+    examples: [
+      { cmd: "archlang3d elevation plan.arch --side south -o plan.south.svg --json", note: "the south elevation" },
+      { cmd: "archlang3d elevation plan.arch --side left -o -", note: "the side on the plan's left, to stdout" },
+    ],
+  },
+  {
     name: "manifest",
     summary: "this CLI as data",
     flags: [JSON_FLAG],
@@ -147,6 +199,11 @@ export const DIAGNOSTIC_CODES = [
   "E3D_NO_WALLS",
   "E3D_VERIFY_FAILED",
   "E3D_STRICT",
+  "E3D_NO_SECTION",
+  "E3D_SECTION_CHOICE",
+  "E3D_SIDE_NOT_SQUARE",
+  "E3D_VIEW_TOO_LARGE",
+  "E3D_VIEW_EMPTY",
   "W3D_MIXED_HEIGHT_JOINT",
   "W3D_FLOOR_OVERLAP",
 ] as const;
@@ -161,14 +218,14 @@ export function buildManifest() {
     exitCodes: {
       "0": "ok",
       "1": "internal / IO / environment error (a missing playwright-core, Chromium or ffmpeg with view --video, a file that cannot be written)",
-      "2": "the plan is refused, a check failed, or build --strict met a warning (E3D_STRICT); nothing is written (deterministic: fix it, don't blindly retry)",
+      "2": "the plan is refused, the section or elevation asked for cannot be drawn, a check failed, or build --strict met a warning (E3D_STRICT); nothing is written (deterministic: fix it, don't blindly retry)",
       "3": "bad usage",
     },
     globalFlags: [JSON_FLAG],
     commands: COMMANDS,
     d3: {
       scene3dSchemaVersion: 1,
-      formats: ["glb", "scene3d"],
+      formats: ["glb", "scene3d", "svg"],
       checks: CHECKS,
       diagnosticCodes: DIAGNOSTIC_CODES,
     },

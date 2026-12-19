@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type MeshNode, prism } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
-import type { Solid } from "../src/mesh/solids.js";
+import { type Solid, split } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import type { Band, Look, View } from "../src/section/envelope.js";
 import { sectionView } from "../src/section/view.js";
@@ -20,13 +20,16 @@ import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { check, FAULTS, unlikeItsShell } from "./section-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
-const COTTAGE = readFileSync(join(ROOFS, "gable-cottage.arch"), "utf8");
+const roofed = (name: string): string => readFileSync(join(ROOFS, `${name}.arch`), "utf8");
+const COTTAGE = roofed("gable-cottage");
 const WINDERS = readFileSync(join(REPO, "test", "stair-facts-fixtures", "haus_winders.arch"), "utf8");
 
 const PLANS: ReadonlyArray<readonly [name: string, source: string]> = [
   ...EXAMPLES_LIST.map(([n, s]) => [n.replace(/\.arch$/, ""), s] as const),
   ...Object.entries(STRESS_PLANS),
   ["gable-cottage", COTTAGE],
+  ["veranda", roofed("veranda")],
+  ["mono-canopy", roofed("mono-canopy")],
   ["haus_winders", WINDERS],
 ];
 
@@ -74,31 +77,196 @@ describe("the solids kept beside the mesh", () => {
     for (const name of names) expect(unlikeItsShell(plan(name)), name).toEqual([]);
   }, 60_000);
 
-  it("stop at one height in a wall under a sloped roof, its lintels with it", () => {
-    const { solids, leftOut } = plan("gable-cottage");
-    const tops = (key: string) => [...new Set(solids.filter((s) => s.key === key).map((s) => s.z1))];
+  const topsOf = (c: CollectedMesh, key: string): number[] => [
+    ...new Set(c.solids.filter((s) => s.key === key).map((s) => s.z1)),
+  ];
+  const slopeRows = (c: CollectedMesh) =>
+    c.leftOut.filter((l) => l.why === "under-slope").map((l) => [l.key, l.from, l.to]);
+
+  it("stop at one height under one sloped roof, the gables and the inner wall alike", () => {
+    const c = plan("gable-cottage");
     // The roof's underside is 2450 mm up at the eave walls' outer face (y = -150) and climbs tan 37° = 0.75355
-    // a mm: 2676.066 at their inner face (y = 150), where `mid` ends, 4823.695 at the ridge (y = 3000). Its own
-    // lowest top would put the lintel over `gable_end` (y from 2250) at 4258.530, `mid`'s door's at 3391.942.
-    expect(tops("L1/wall:shell")).toEqual([2_450_000, 900_000]);
-    expect(tops("L1/wall:mid")).toEqual([2_676_066]);
-    expect(tops("L1/wall:ch")).toEqual([5_600_000]);
-    expect(leftOut.filter((l) => l.why === "above-lowest-top").map((l) => [l.key, l.from, l.to])).toEqual([
+    // a mm, to 4823.695 at the ridge (y = 3000). Its own lowest top, at y = 150 where `mid` ends, is 2676.066.
+    expect(c.roofStops.map((r) => [r.level, r.at, r.inside])).toEqual([[1, 2_450_000, false]]);
+    expect(topsOf(c, "L1/wall:shell")).toEqual([2_450_000, 900_000]);
+    expect(topsOf(c, "L1/wall:mid")).toEqual([2_450_000]);
+    expect(topsOf(c, "L1/wall:ch")).toEqual([5_600_000]);
+    expect(slopeRows(c)).toEqual([
       ["L1/wall:shell", 2_450_000, 4_823_695],
-      ["L1/wall:mid", 2_676_066, 4_823_695],
+      ["L1/wall:mid", 2_450_000, 4_823_695],
     ]);
-    expect(leftOut.some((l) => l.kind === "roof" && l.why === "not-collected")).toBe(true);
+    expect(c.leftOut.some((l) => l.kind === "roof" && l.why === "not-collected")).toBe(true);
   });
 
-  it("so a gable is drawn to its eaves; the inner wall `mid` and the chimney stand above", () => {
+  it("so above the eaves stands the chimney alone, an inner wall under the ridge or not", () => {
+    const ridge = COTTAGE.replace(
+      "  wall id=ch ",
+      "  wall id=under partition thickness 100 { (0,3000) (4500,3000) }\n  wall id=ch ",
+    );
+    expect(ridge).not.toBe(COTTAGE);
+    for (const c of [plan("gable-cottage"), collectMesh(sceneOf(ridge))])
+      for (const look of LOOKS) {
+        const { bands } = sectionView(c, { kind: "elevation", look });
+        const above = bands.filter((b) => b.z1 > 2_450_000).flatMap((b) => b.cells.map((x) => x.key));
+        expect(new Set(above), look).toEqual(new Set(["L1/wall:ch"]));
+      }
+    // From the west, right is down the sheet: the house from y = -150 to 6150, the chimney from 3340 to 4060.
     const { bands } = sectionView(plan("gable-cottage"), { kind: "elevation", look: "right" });
     const at = (z: number) => bands.find((b) => b.z0 < z && z < b.z1)?.cells ?? [];
     const low = at(2_449_000);
     expect([low[0]?.u0, low[low.length - 1]?.u1]).toEqual([-150_000, 6_150_000]);
-    expect(new Set(low.map((c) => c.key))).toEqual(new Set(["L1/wall:shell"]));
-    expect(new Set(at(2_600_000).map((c) => c.key))).toEqual(new Set(["L1/wall:mid"]));
-    for (const z of [3_000_000, 4_000_000, 5_000_000])
+    for (const z of [2_451_000, 4_000_000, 5_599_000])
       expect(at(z).map((c) => [c.key, c.u0, c.u1])).toEqual([["L1/wall:ch", 3_340_000, 4_060_000]]);
+    expect(topsOf(collectMesh(sceneOf(ridge)), "L1/wall:under")).toEqual([2_450_000]);
+  });
+
+  it("posts under a slope stop with it, the house beside them does not", () => {
+    // Canopy: 150 thick under 2400 at its eave, where the posts' outer faces are. Veranda: 150 under 2500 at
+    // an eave over the posts' centres; the outer faces, 60 mm past it, are tan 7° = 0.12278 a mm lower.
+    for (const [name, level, stop] of [
+      ["mono-canopy", 1, 2_250_000],
+      ["veranda", 0, 2_342_633],
+    ] as const) {
+      const c = plan(name);
+      expect(
+        c.roofStops.map((r) => [r.level, r.at, r.inside]),
+        name,
+      ).toEqual([[level, stop, false]]);
+      const posts = c.solids.filter((s) => s.kind === "column");
+      expect(posts.length, name).toBe(name === "veranda" ? 5 : 2);
+      expect(new Set(posts.map((s) => s.z1)), name).toEqual(new Set([stop]));
+      const at = posts[0] as Solid;
+      const mid = at.rings[0]?.reduce((t, p) => t + p[1] / 4, 0) as number;
+      const { bands } = sectionView(c, { kind: "section", look: "up", at: mid });
+      const cut = bands.filter((b) => b.cells.some((x) => x.cut && x.key === at.key));
+      expect([cut[0]?.z0, cut[cut.length - 1]?.z1], name).toEqual([at.z0, stop]);
+      expect(Math.max(...c.solids.filter((s) => s.kind === "wall").map((s) => s.z1)), name).toBeGreaterThan(stop);
+    }
+  });
+
+  // Pitch 45°, so a roof climbs a mm a mm: its underside over a wall's outer face, 200 in from the eave line, is
+  // the eaves plus 200 less the slab's 150.
+  const TWO = `plan "Two gables" { units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+  wall id=mid partition thickness 100 { (0,3000) (12000,3000) }
+  room id=a at (0,0) size 12000x3000 label "A"
+  room id=b at (0,3000) size 12000x3000 label "B"
+  opening id=high at (3000,3000) wall mid width 900 head 2100
+  opening id=low at (9000,3000) wall mid width 900 head 2100
+  roof polygon (-300,-300) (6000,-300) (6000,6300) (-300,6300) ridge x pitch 45 eaves 2400
+  roof polygon (6000,-300) (12300,-300) (12300,6300) (6000,6300) ridge x pitch 45 eaves 1900
+}`;
+  const RUN = `plan "Wall running out" { units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (5700,0) (5700,6000) (0,6000) close }
+  wall id=run partition thickness 100 { (1000,3000) (10000,3000) }
+  room id=a at (0,0) size 5700x6000 label "A"
+  opening id=in at (3000,3000) wall run width 900 head 2500
+  opening id=out at (8000,3000) wall run width 900 head 2500
+  roof polygon (-300,-300) (6000,-300) (6000,6300) (-300,6300) ridge x pitch 45 eaves 2400
+}`;
+  /** Every top of `key` and the stretch of x it is over, left to right, one entry a stretch. */
+  const along = (c: CollectedMesh, key: string): Array<[top: number, x0: number, x1: number]> => {
+    const all = c.solids
+      .filter((s) => s.key === key)
+      .map((s): [number, number, number] => {
+        const xs = s.rings.flat().map((p) => p[0]);
+        return [s.z1, Math.min(...xs), Math.max(...xs)];
+      });
+    return all.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
+  };
+
+  it("two roofs on one storey each stop what is under them: one wall is cut where they meet", () => {
+    const c = collectMesh(sceneOf(TWO));
+    // 2400 + 200 - 150 and 1900 + 200 - 150; the roofs meet at x = 6000.
+    expect(c.roofStops.map((r) => r.at)).toEqual([2_450_000, 1_950_000]);
+    expect(along(c, "L1/wall:shell")).toEqual([
+      [2_450_000, -100_000, 6_000_000],
+      [1_950_000, 6_000_000, 12_100_000],
+    ]);
+    // The inner wall stands under both ridges; its opening at 3000 keeps its lintel, the one at 9000 loses it.
+    expect(along(c, "L1/wall:mid")).toEqual([
+      [2_450_000, 100_000, 2_550_000],
+      [2_450_000, 2_550_000, 3_450_000],
+      [2_450_000, 3_450_000, 6_000_000],
+      [1_950_000, 6_000_000, 8_550_000],
+      [1_950_000, 9_450_000, 11_900_000],
+    ]);
+    const topOf = (id: string): number => Math.max(...c.solids.filter((s) => s.id === id).map((s) => s.z1));
+    expect([topOf("high"), topOf("low")]).toEqual([2_150_000, 1_950_000]); // its casing's 50 over the head; cut
+    expect(slopeRows(c).map(([key]) => key)).toEqual([
+      "L1/wall:shell",
+      "L1/wall:mid",
+      "L1/opening:low:lining",
+      "L1/opening:low:casing",
+    ]);
+  });
+
+  it("a wall that runs out from under its roof keeps its own height past the edge, its openings too", () => {
+    const c = collectMesh(sceneOf(RUN));
+    expect(c.roofStops.map((r) => r.at)).toEqual([2_450_000]);
+    expect(along(c, "L1/wall:run")).toEqual([
+      [2_450_000, 950_000, 2_550_000],
+      [2_450_000, 3_450_000, 5_600_000],
+      [2_450_000, 5_800_000, 6_000_000],
+      [2_600_000, 6_000_000, 7_550_000],
+      [2_600_000, 7_550_000, 8_450_000],
+      [2_600_000, 8_450_000, 10_050_000],
+    ]);
+    const topOf = (id: string): number => Math.max(...c.solids.filter((s) => s.id === id).map((s) => s.z1));
+    expect([topOf("in"), topOf("out")]).toEqual([2_450_000, 2_550_000]);
+  });
+
+  it("a wall that cannot be cut stands under every roof over any of it, the lowest of which stops it", () => {
+    const under = (a: number, b: number) => [{ outer: boxed(a, 0, b, 1_000_000) }];
+    const wall = { outer: boxed(1_000_000, 0, 9_000_000, 100_000) };
+    const roofs = [under(0, 4_000_000), under(4_000_000, 8_000_000)];
+    expect(split(wall, roofs).map((p) => p.roofs)).toEqual([[0], [1], []]);
+    expect(split(wall, roofs, () => null)).toEqual([{ poly: wall, roofs: [0, 1] }]);
+  });
+
+  /** A storey under a gable roof whose eaves are `eaves` over its floor, a window high in each gable. */
+  const attic = (eaves: number): CollectedMesh =>
+    collectMesh(
+      sceneOf(`plan "Attic" { units mm
+    level 0 "Ground" height 2600 {
+      wall id=g exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      room id=a at (0,0) size 8000x6000 label "A"
+    }
+    level 1 "Attic" height 2600 {
+      wall id=w exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      room id=b at (0,0) size 8000x6000 label "B"
+      window id=low at (8000,3000) wall w width 1000 sill 300 head 1400
+      window id=high at (0,3000) wall w width 1000 sill 1400 head 2000
+      roof overhang 500 wall w ridge x pitch 45 eaves ${eaves}
+    }
+  }`),
+    );
+  const glazed = (c: CollectedMesh, id: string): Solid[] => c.solids.filter((s) => s.kind === "window" && s.id === id);
+
+  it("a window across the one height is cut there, one above it is left out", () => {
+    const c = attic(1500);
+    // 1500 less the slab's 150 over a floor at 2600: inside the low window (300 to 1400), under the high one (1400 up).
+    const stop = 3_950_000;
+    expect(c.roofStops.map((r) => [r.level, r.at, r.inside])).toEqual([[1, stop, false]]);
+    expect(Math.max(...glazed(c, "low").map((s) => s.z1))).toBe(stop);
+    expect(glazed(c, "high")).toEqual([]);
+    const rows = sectionView(c, { kind: "elevation", look: "left" }).assumptions;
+    const windows = rows.filter((a) => a.rule === "section-omits-opening-under-slope");
+    expect(windows.map((a) => [a.id, (a.value as { omitted: string }).omitted])).toEqual([
+      ["low", "the part above"],
+      ["high", "all of it"],
+    ]);
+  });
+
+  it("an attic with no knee wall leaves nothing: no window hangs in the air", () => {
+    const c = attic(100);
+    expect(c.roofStops.map((r) => [r.level, r.at, r.inside])).toEqual([[1, 2_600_000, true]]);
+    expect(c.solids.filter((s) => s.level === 1 && s.kind !== "slab" && s.kind !== "floor")).toEqual([]);
+    const rows = sectionView(c, { kind: "elevation", look: "left" }).assumptions;
+    const inside = rows.filter((a) => a.rule === "section-storey-inside-roof");
+    expect(inside.map((a) => a.value)).toEqual([{ omitted: "what ends at the roof" }]);
   });
 });
 
@@ -117,8 +285,8 @@ describe("what a view leaves out is said", () => {
   it("a sloped roof, the tops under it, and furniture", () => {
     expect(said("gable-cottage", "section-omits-sloped-roof").length).toBe(1);
     expect(said("gable-cottage", "section-omits-top-under-slope").map((a) => [a.id, a.field, a.value])).toEqual([
-      ["shell", "above_mm(L1)", { omitted: "the part under the roof's slope", from: 2450, to: 4823.695 }],
-      ["mid", "above_mm(L1)", { omitted: "the part under the roof's slope", from: 2676.066, to: 4823.695 }],
+      ["shell", "above_mm(L1)", { omitted: "the part above", from: 2450, to: 4823.695 }],
+      ["mid", "above_mm(L1)", { omitted: "the part above", from: 2450, to: 4823.695 }],
     ]);
     const pieces = plan("laneway-house").mesh.nodes.filter((n) => n.kind === "furniture").length;
     expect(said("laneway-house", "section-omits-furniture").map((a) => a.value)).toEqual([{ omitted: pieces }]);
@@ -202,7 +370,12 @@ function bare(parts: readonly Part[]): CollectedMesh {
     if (!shell) throw new Error(id);
     return { key: `L0/${kind}:${id}`, level: 0, kind, id, stage: "walls", order, extras: {}, shells: [shell] };
   });
-  return { mesh: { version: 0, kind: "mesh3d", name: "bare", assumptions: [], nodes }, solids, leftOut: [] };
+  return {
+    mesh: { version: 0, kind: "mesh3d", name: "bare", assumptions: [], nodes },
+    solids,
+    leftOut: [],
+    roofStops: [],
+  };
 }
 /** Two wedges whose near faces cross half way along, at x = 4 m: `a` runs away up the sheet, `b` toward its foot. */
 const CROSSED = bare([
@@ -488,6 +661,8 @@ describe("T3: rays through the mesh's triangles see what the cells say", () => {
         const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1);
         expect(uniform.samples, `${v.kind} ${v.look}`).toBeGreaterThan(0);
         expect([...uniform.wrong, ...aimed.wrong]).toEqual([]);
+        // No point of this corpus falls on a cell's edge: a check that began to pass points over would say so.
+        expect(uniform.skipped + aimed.skipped, `${v.kind} ${v.look} skipped`).toBe(0);
       });
     },
     60_000,
@@ -535,13 +710,15 @@ describe("T4: the rays find each planted fault", () => {
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "421b6a5f7589ca5de44d2007805a1d019a700579eb54024ae906406c06c5244d"],
-  ["gable-cottage", "49bb72789ec1d7ad015c139aa1035c8ee8515402a532387e23dce700bb8c4531"],
+  ["gable-cottage", "8d402cd37bada8670d8c434d3dd7c4e21187f4b788940b4bb3c15e50e65cbb36"],
   ["garden-house", "80a7748639e004edb5663991b23d00e10dcef966b99fe6b49ffc69e2830cd110"],
   ["haus_winders", "f9d880102d7522633c529ad75892aee5d5b3a6f6e9e66a81a8bc6908dbea7681"],
   ["hillside-villa", "9f5e5a1007ddd706f51c78fb24da1c442891adecf5ab58d072fb7ea65c0f42e6"],
   ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
   ["s5-door-on-arc", "279b89fde4f80dfa0a720ab83c0205f1859ffb848a8cad7ade8488fff9cb8c36"],
+  ["mono-canopy", "26b29545c8c4739f1c94abf0d7251847d3b6ec39e80c134be9c0d29fea0ccc2f"],
   ["two-storey", "1c98d74267a015ccacbf545cb5d9a23d00e800a0c0fc937eed52b83ce734333f"],
+  ["veranda", "77a553e0a1d68d277b5b21070cb6de100f2ec0fef56a50920111c8c3c8e75dab"],
 ];
 describe("T7: one digest on every machine", () => {
   it.each(PINS)("%s", (name, want) => {

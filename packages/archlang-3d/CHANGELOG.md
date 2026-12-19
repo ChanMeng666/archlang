@@ -4,6 +4,19 @@
 
 ### Added
 
+- `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
+  (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
+  level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,
+  and the fixed words 示意，非施工图 / Schematic, not for construction. `--side` takes a compass side when
+  the plan's `north` is a whole quarter turn and the sheet's `top`, `right`, `bottom` or `left` always.
+  Stairs and pitched roofs are not drawn yet; what stands under a pitched roof stops at one height, the
+  lowest its underside gets over the outer walls, under several roofs each part at its own, and a wall
+  that writes a `height` keeps it. The sheet, stderr and `--json` (`notes`, `assumptions`) say what is
+  missing: a part with no storey and no written or assumed roof over it (`section-no-roof-written`) and the gap between a raised slab
+  and the ground (`section-omits-below-slab`) too. The default file takes the compass name where there is
+  one, and `-2` for a mark that differs from an earlier one only in case. New refusals, exit 2: `E3D_NO_SECTION`, `E3D_SECTION_CHOICE`,
+  `E3D_SIDE_NOT_SQUARE`, `E3D_VIEW_TOO_LARGE` (a count, `MAX_VIEW_LOOKS`) and `E3D_VIEW_EMPTY`.
+  `drawView` does the same from code, in Node and in a browser. No Mesh3D or GLB moves.
 - Declared roof planes are built in 3D (card RM9.77, issue #1603), on a storey with nothing above the
   roof. A `roof` that writes `ridge`, `rise` or `edges` becomes the core's own planes, each a 150 mm
   slab (measured vertically, ledgered `roof-pitched-buildup-default`) whose top face is the plane,
