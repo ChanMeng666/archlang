@@ -34,6 +34,12 @@ export interface ReplayNode {
    * the GLB writes too; absent on every other node.
    */
   colour?: string;
+  /**
+   * The height (µm, on the positions' Y) at which the part of a wall under the slab above stops (card
+   * RM9.206, `extras.top_under_slab_mm`): its level faces looking up there are a cut top, as the faces
+   * at the wall's full height are. Absent on every other node.
+   */
+  cutTop?: number;
 }
 
 export interface ReplayPayload {
@@ -141,6 +147,9 @@ export function viewBoxOf(svg: string): [number, number, number, number] {
  */
 export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload {
   const lifts = explodeLifts(mesh);
+  /** The lowest height of a node: a wall's is its storey's floor. */
+  const footOf = (positions: readonly number[]): number =>
+    positions.reduce((low, y, k) => (k % 3 === 1 ? Math.min(low, y) : low), Number.POSITIVE_INFINITY);
   const nodeOf = (n: MeshNode): ReplayNode => {
     const positions: number[] = [];
     const indices: number[] = [];
@@ -169,6 +178,9 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
       indices,
       ...(slotted ? { groups: runs } : {}),
       ...(n.kind === "floor" && finish ? { finish } : {}),
+      ...(typeof n.extras.top_under_slab_mm === "number"
+        ? { cutTop: footOf(positions) + Math.round(n.extras.top_under_slab_mm * 1000) }
+        : {}),
       ...((n.kind === "outdoor" || n.kind === "fence") && colour ? { colour } : {}),
     };
   };

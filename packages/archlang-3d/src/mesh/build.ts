@@ -1091,6 +1091,7 @@ function levelNodes(
         thickness_mm: w.thickness / MM,
         top_low_mm: Math.min(...built.map((b) => b.low)) / MM,
         top_high_mm: Math.max(...built.map((b) => b.high)) / MM,
+        ...(split ? { top_under_slab_mm: ceiling / MM } : {}),
       });
       return;
     }
@@ -1109,7 +1110,7 @@ function levelNodes(
       ...(w.category ? { category: w.category } : {}),
       height_mm: w.height / MM,
       thickness_mm: w.thickness / MM,
-      ...(split ? { top_low_mm: ceiling / MM, top_high_mm: height / MM } : {}),
+      ...(split ? { top_under_slab_mm: ceiling / MM } : {}),
     });
   });
 

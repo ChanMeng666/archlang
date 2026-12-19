@@ -17,7 +17,8 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell } from "../src/index.js";
 import { cutUnder, planArea } from "../src/mesh/slab.js";
 import { checkShells, signedVolume } from "../src/node.js";
-import { wallLines } from "../src/replay/wall-lines.js";
+import { replayPayload } from "../src/replay/payload.js";
+import { steppedTop, wallLines } from "../src/replay/wall-lines.js";
 import { overlapArea } from "../src/scene3d/overlap.js";
 import type { Polygon, Pt } from "../src/scene3d/types.js";
 import { EXAMPLE_FILES, EXAMPLES_LIST, WORLD } from "./corpus.js";
@@ -282,7 +283,7 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     ] as const) {
       expect([at(x, z, high - 1), at(x, z, high + 1)], `${x},${z}`).toEqual([true, false]);
     }
-    expect(shell.extras).toMatchObject({ height_mm: 3000, top_low_mm: 2800, top_high_mm: 3000 });
+    expect(shell.extras).toMatchObject({ height_mm: 3000, top_under_slab_mm: 2800 });
     expect(checkShells(mesh).failures).toEqual([]);
     // One row, and the outline of the part that was shortened.
     expect(mesh.assumptions.filter((a) => a.rule === PART)).toEqual([
@@ -338,6 +339,35 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
       expect(upright(lines), name).toEqual(upright(before));
       expect(Math.abs(length(lines) - length(before)), name).toBeLessThan(10);
       if (name === "garden-house.arch") expect(lines).toEqual(before);
+    }
+  });
+
+  it("the viewer draws the shortened part's top as a cut top, all of it and nothing else", () => {
+    for (const { name, scene, mesh } of corpus) {
+      const { nodes } = replayPayload(mesh, { title: name, svg: '<svg viewBox="0 0 1 1"></svg>' });
+      const marked = nodes.filter((n) => n.cutTop !== undefined);
+      const cut = name === "garden-house.arch" || name === "hillside-villa.arch";
+      expect(
+        marked.map((n) => [n.key, n.cutTop]),
+        name,
+      ).toEqual(cut ? [["L1/wall:shell", 2_800_000]] : []);
+      for (const n of marked) {
+        const isTop = steppedTop(n);
+        const tops: Polygon[] = [];
+        for (let i = 0; i < n.indices.length; i += 3) {
+          const tri = n.indices.slice(i, i + 3);
+          if (isTop?.(tri))
+            tops.push({ outer: tri.map((v): Pt => [n.positions[3 * v] as number, n.positions[3 * v + 2] as number]) });
+        }
+        const plan = [
+          ...(scene.levels[0]?.walls.find((w) => w.id === "shell")?.body ?? []),
+          ...(scene.levels[0]?.openings ?? []).filter((o) => o.host === "shell").map((o) => ({ outer: o.cut })),
+        ];
+        const slab = scene.levels[1]?.footprint.map((outer) => ({ outer })) ?? [];
+        const under = plan.reduce((s, p) => s + slab.reduce((a, r) => a + overlapArea(p, r), 0), 0);
+        // In mm²: the part's whole plan, its openings' lintels with it.
+        expect(Math.abs(planArea(tops) - under) / 1e6, name).toBeLessThan(1);
+      }
     }
   });
 
