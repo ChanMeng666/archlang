@@ -8,7 +8,7 @@
  * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
-import type { Diagnostic, World } from "@chanmeng666/archlang";
+import type { Diagnostic, PlanNode, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { buildScene3D, type Storey } from "../scene3d/build.js";
 import { type MixedHeightJoint, mixedHeightJoints, wallOwnership } from "../walls/ownership.js";
@@ -97,6 +97,47 @@ export function authoredSlabs(
   return levels.map((n) => d.levels?.find((l) => l.level === n)?.heights?.slab);
 }
 
+/** A wall statement: its place in its source and its category. */
+const wallKey = (w: { span?: { start: number; end: number }; category: string }): string | undefined =>
+  w.span ? `${w.span.start}:${w.span.end}:${w.category}` : undefined;
+
+/**
+ * Which walls the plan writes a `height` on (card RM9.77, ruling RM-D291), read off the core's parsed
+ * plan: a `wall` statement's `height` is there only when written (`WallNode.height`), and a resolved
+ * wall keeps its statement's span. The resolved wall's own flag is an underscore field, outside the
+ * core's promise (ADR 0031), so it is not read. A height that is not its storey's is the wall's own
+ * whatever the source says. One case stays open: two files of one plan (an `import`) whose wall
+ * statements take the same span and category, one written with a height equal to the storey's; that
+ * wall is read as the storey's.
+ */
+export function writtenHeights(plan: PlanNode | undefined): (w: RWall, storeyHeight: number) => boolean {
+  const written = new Set<string>();
+  const plain = new Set<string>();
+  const seen = new Set<object>();
+  const work: unknown[] = [plan];
+  while (work.length > 0) {
+    const v = work.pop();
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    if (v instanceof Map) {
+      for (const x of v.values()) work.push(x);
+      continue;
+    }
+    const n = v as { kind?: unknown; category?: unknown; height?: unknown; span?: { start: number; end: number } };
+    if (n.kind === "wall" && typeof n.category === "string") {
+      const key = wallKey({ ...(n.span ? { span: n.span } : {}), category: n.category });
+      if (key) (n.height !== undefined ? written : plain).add(key);
+      continue;
+    }
+    for (const x of Object.values(v)) if (typeof x === "object" && x !== null) work.push(x);
+  }
+  return (w, storeyHeight) => {
+    if (w.height !== storeyHeight) return true;
+    const key = wallKey(w);
+    return key !== undefined && written.has(key) && !plain.has(key);
+  };
+}
+
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
@@ -138,6 +179,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
     coreVersion: opts.coreVersion ?? "unknown",
     ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
     ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
+    heightAuthored: writtenHeights(res.plan ?? undefined),
     ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
     // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
     ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)

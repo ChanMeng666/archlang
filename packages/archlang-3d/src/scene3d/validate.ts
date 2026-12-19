@@ -1,5 +1,5 @@
 /**
- * The Scene3D v0 validator: zero dependencies, so it runs in the browser bundle. It checks what
+ * The Scene3D v1 validator: zero dependencies, so it runs in the browser bundle. It checks what
  * `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a
  * JSON Schema cannot (ids unique per collection and level, each opening's host a wall of its
  * level, each wall's `cuts` an opening of its level). `test/scene3d-schema.test.ts` holds this
@@ -104,7 +104,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string },
+  { category: string, material: string, heightAuthored: oneOf(true) },
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {
@@ -129,7 +129,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
-        slide: oneOf("left", "right"),
+        slide: oneOf("left", "right", "both"),
       },
     ),
   ),
@@ -160,7 +160,22 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
   columns: array(box),
   outdoor: array(object({ id, source, surface: string, polygon }, { rail: array(string) })),
   fences: array(object({ id, source, style: string, points: array(pt, 2), closed: boolean })),
-  roofs: array(object({ id, source, form: oneOf("flat"), ring, provenance })),
+  roofs: array(
+    object(
+      { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
+      {
+        planes: array(
+          object({
+            ring,
+            z: array(integer, 3),
+            edges: array(oneOf("eave", "verge", "wall", "high", "join"), 3),
+          }),
+          1,
+        ),
+        fields: object({ form: provenance, eaves: provenance, planes: provenance }),
+      },
+    ),
+  ),
 };
 
 const level = object(
@@ -175,7 +190,7 @@ const level = object(
 );
 
 const scene = object({
-  version: oneOf(0),
+  version: oneOf(1),
   kind: oneOf("scene3d"),
   meta: object(
     {
@@ -235,6 +250,21 @@ function references(v: Obj, out: ValidationIssue[]): void {
           fail(out, `/levels/${li}/voidRails/${i}/edges/${j}`, "edges are ascending, each named once");
       });
     });
+    // A pitched roof carries its planes, a flat one none, and each plane a height and an edge word per
+    // vertex (card RM9.77).
+    (Array.isArray(lv.roofs) ? lv.roofs : []).forEach((r, i) => {
+      if (!isObj(r)) return;
+      const at = `/levels/${li}/roofs/${i}`;
+      for (const k of ["planes", "fields"])
+        if (k in r !== (r.form !== "flat"))
+          fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
+      (Array.isArray(r.planes) ? r.planes : []).forEach((p, j) => {
+        if (!isObj(p) || !Array.isArray(p.ring)) return;
+        for (const k of ["z", "edges"])
+          if (Array.isArray(p[k]) && p[k].length !== p.ring.length)
+            fail(out, `${at}/planes/${j}/${k}`, `must have one entry per ring vertex (${p.ring.length})`);
+      });
+    });
     (Array.isArray(lv.walls) ? lv.walls : []).forEach((w, i) => {
       if (!isObj(w) || !Array.isArray(w.cuts)) return;
       w.cuts.forEach((c, j) => {
@@ -245,7 +275,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
   });
 }
 
-/** Every way `v` is not a valid Scene3D v0; `[]` when it is. */
+/** Every way `v` is not a valid Scene3D v1; `[]` when it is. */
 export function validateScene3D(v: unknown): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   scene(v, "", out);

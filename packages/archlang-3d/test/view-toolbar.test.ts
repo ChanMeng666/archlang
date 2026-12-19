@@ -102,11 +102,12 @@ afterEach(() => {
 });
 
 /** A view that records what the buttons ask of it. */
-function fakeView(storeys: number): ViewControl & { calls: string[] } {
+function fakeView(storeys: number, roofs = false): ViewControl & { calls: string[] } {
   const calls: string[] = [];
   const fns: Array<() => void> = [];
   let camera: CameraHolder = "replay";
   let shown = storeys;
+  let roof = false;
   return {
     calls,
     at: () => {},
@@ -128,6 +129,15 @@ function fakeView(storeys: number): ViewControl & { calls: string[] } {
     },
     get shown() {
       return shown;
+    },
+    roofs,
+    get roof() {
+      return roof;
+    },
+    showRoof: (on: boolean) => {
+      calls.push(`roof:${on}`);
+      roof = on;
+      for (const f of fns) f();
     },
     get camera() {
       return camera;
@@ -208,6 +218,24 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
       view.showStoreys(1);
       expect(view.calls).toEqual(["storeys:1"]);
     }
+  });
+
+  it("adds a Roof button, off, after the storeys and before the hint, only for a view that has a roof", () => {
+    for (const compact of [false, true])
+      for (const storeys of [true, false]) {
+        const opts = { buttonClass: "b", hintId: "h", compact, storeys };
+        const without = outline(viewToolbar(fakeView(2), opts) as unknown as FakeElement);
+        const view = fakeView(2, true);
+        const bar = viewToolbar(view, opts) as unknown as FakeElement;
+        const roof = 'BUTTON .b "Roof" [Show the roof] data-roof= pressed=false';
+        expect(outline(bar)).toEqual([...without.slice(0, -1), roof, without[without.length - 1]]);
+        const button = bar.all().find((e) => e.dataset.roof !== undefined) as FakeElement;
+        button.click();
+        expect(button.getAttribute("aria-pressed")).toBe("true");
+        button.click();
+        expect(button.getAttribute("aria-pressed")).toBe("false");
+        expect(view.calls).toEqual(["roof:true", "roof:false"]);
+      }
   });
 
   it("a preset and Reset do what they did", () => {

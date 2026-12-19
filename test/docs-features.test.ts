@@ -187,6 +187,10 @@ const KEYS = [
   "sheets",
   "web-page",
   "markdown",
+  "chat",
+  "editor",
+  "command-line",
+  "from-a-picture",
   "3d-preview",
 ];
 
@@ -202,7 +206,8 @@ suite("the /features page", () => {
       ...["dimensions.svg", "furniture.svg", "floors.svg", "floors.L2.svg", "facts.svg", "relations.svg"],
       ...["export.svg", "themes.svg", "themes.mono.svg", "themes.dark.svg", "themes.presentation.svg"],
       ...["themes.rendered.svg", "checks.svg", "checks.fixed.svg", "repair.svg", "repair.repaired.svg"],
-      ...["sheets.svg", "web-page.svg", "markdown.svg", "3d-preview.svg"],
+      ...["sheets.svg", "web-page.svg", "markdown.svg", "chat.svg", "editor.svg", "command-line.svg"],
+      ...["from-a-picture.svg", "3d-preview.svg"],
     ];
     const ours = page.cards
       .flatMap((c) => c.pictures.map((p) => p.src))
@@ -241,6 +246,9 @@ suite("the /features page", () => {
     expect(focusable[0]).toContain(':aria-label="c.code.label"');
     expect(card("markdown").code!.label.length).toBeGreaterThan(10);
     expect(template.match(/<figure\b/g)).toHaveLength(1);
+    // A demo tile (card RM9.244) plays its demo in place of its pictures (test/docs-demos.test.ts).
+    expect(template.match(/<SimDemo v-if="c\.demo" :which="c\.demo" \/>/g)).toHaveLength(1);
+    expect(template).toContain('<div v-else class="feature__pics"');
     expect(template.match(/v-for="p in c\.pictures"/g)).toHaveLength(1);
     const imgs = template.match(/<img\b[^>]*>/g) ?? [];
     expect(imgs.length).toBeGreaterThan(0);

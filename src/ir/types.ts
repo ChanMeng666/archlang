@@ -483,6 +483,10 @@ export interface RDoor extends RBase {
    * `0` by definition (you walk through it), so there is no `sill` here.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -533,6 +537,10 @@ export interface RWindow extends RBase {
   /** Top of the glazing, in mm — the authored `head` or
    *  {@link import("./datum.js").WINDOW_HEAD}. Always above {@link RWindow.sill}. */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RWindow.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface ROpening extends RBase {
   kind: "opening";
@@ -564,6 +572,10 @@ export interface ROpening extends RBase {
    * falling back to the storey height when the opening sits on no wall at all.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link ROpening.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface RFurniture extends RBase {
   kind: "furniture";
@@ -802,7 +814,7 @@ export interface RRoof extends RBase {
   kind: "roof";
   ring: Point[];
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
-   *  Read only by `describe --facts depends`. Internal. */
+   *  Read by `describe --facts depends` and by the lint rule `opening-head-slope`. Internal. */
   _follows?: string;
   /**
    * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
@@ -912,6 +924,28 @@ export interface RFence extends RBase {
 }
 
 /**
+ * A resolved `roof_window` (RM9.146): a window in a declared exterior face of `roof`. A refused one
+ * has an empty {@link RRoofWindow.footprint} and `roof` "": it draws, bounds and reports nothing.
+ */
+export interface RRoofWindow extends RBase {
+  kind: "roof_window";
+  /** The centre in plan, mm, as written. */
+  at: Point;
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** The host roof's id. */
+  roof: string;
+  /** The plan footprint, `width × length · cos(pitch)`: clockwise on the page, its least-y, then
+   *  least-x, corner first. */
+  footprint: Point[];
+  /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
+  sill: number;
+  head: number;
+}
+
+/**
  * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
  * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
  * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
@@ -945,7 +979,8 @@ export type ResolvedElement =
   | RFence
   | RWallsFromRooms
   | RSection
-  | RRoute;
+  | RRoute
+  | RRoofWindow;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {

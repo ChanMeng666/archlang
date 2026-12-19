@@ -187,6 +187,8 @@ const KNOWN_GAPS: Record<string, string> = {
   // RM9.79 ships the form; a showcase site plan that draws its routes is a follow-up, since writing one
   // into a showcase plan re-measures that plan's row in every corpus byte-identity law.
   "element:route": "RM9.79: add to a showcase plan",
+  // RM9.146 likewise: a roof window in a showcase plan re-measures that plan in every corpus law.
+  "element:roof_window": "RM9.146: add to a showcase plan",
 };
 
 const missing = (category: string): string[] => {

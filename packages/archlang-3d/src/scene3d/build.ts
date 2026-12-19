@@ -1,5 +1,5 @@
 /**
- * Resolved storeys → Scene3D v0. A mapping of the core's resolved facts into micrometres and
+ * Resolved storeys → Scene3D v1. A mapping of the core's resolved facts into micrometres and
  * plan-aligned records: no geometry is built here beyond the core's own (wall ownership through
  * `joinWallSet`; arcs tessellated to a chord tolerance, `curves.ts`). Every value the plan did not state goes to the
  * assumption ledger.
@@ -27,6 +27,7 @@ import {
   type RStair,
   type RStairPiece,
   type RVoid,
+  type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
@@ -34,6 +35,7 @@ import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { type Point, wallOwnership } from "../walls/ownership.js";
 import { groundZOf } from "./ground.js";
+import { roofOf } from "./roof.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
@@ -92,6 +94,11 @@ export interface BuildOptions {
    * one, and every slab is the default. `adaptPlan` fills it from the core's `describe()`.
    */
   slabs?: ReadonlyArray<number | undefined>;
+  /**
+   * Whether the plan writes this wall's own `height` (card RM9.77): `Wall.heightAuthored`. Omitted: a
+   * wall whose height is not its storey's. `adaptPlan` fills it from the core's parsed plan.
+   */
+  heightAuthored?: (w: RWall, storeyHeight: number) => boolean;
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -386,6 +393,7 @@ function wallsAndOpenings(
   ir: ResolvedPlan,
   byId: ReadonlyMap<string, ResolvedElement>,
   tol: number,
+  authored: (w: RWall) => { heightAuthored?: true },
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
   const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol));
   const cutsOf = new Map<number, string[]>();
@@ -437,6 +445,7 @@ function wallsAndOpenings(
     footprint: o.pieces.map((p) => polygon(p.outer, p.holes)),
     body: o.body.map((p) => polygon(p.outer, p.holes)),
     height: um(o.wall.height),
+    ...authored(o.wall),
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
@@ -454,7 +463,13 @@ function wallsAndOpenings(
  * that corner; what it then overlaps of any standing wall is measured and ledgered
  * (`wall-demolish-overlap`), never guessed away.
  */
-function demolishedOf(ir: ResolvedPlan, standing: readonly Wall[], ledger: Assumption[], tol: number): Wall[] {
+function demolishedOf(
+  ir: ResolvedPlan,
+  standing: readonly Wall[],
+  ledger: Assumption[],
+  tol: number,
+  authored: (w: RWall) => { heightAuthored?: true },
+): Wall[] {
   const gone = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
   if (gone.length === 0) return [];
   const own = wallOwnership([...ir.walls, ...gone], (loops) => tessellateLoops(loops, tol));
@@ -485,6 +500,7 @@ function demolishedOf(ir: ResolvedPlan, standing: readonly Wall[], ledger: Assum
         footprint: pieces,
         body: pieces,
         height: um(o.wall.height),
+        ...authored(o.wall),
         thickness: um(o.wall.thickness),
         cuts: [],
       },
@@ -528,14 +544,18 @@ function levelOf(
   tol: number,
   mirrored: ReadonlySet<string> | null,
   slab: number | undefined,
+  heightAuthored: BuildOptions["heightAuthored"],
 ): Level {
   const { ir } = s;
   const els = ir.elements;
   const byId = new Map(els.map((e) => [e.id, e] as const));
   const of = <K extends ResolvedElement["kind"]>(k: K): Extract<ResolvedElement, { kind: K }>[] =>
     els.filter((e): e is Extract<ResolvedElement, { kind: K }> => e.kind === k);
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol);
-  const demolished = demolishedOf(ir, walls, ledger, tol);
+  const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
+  const authored = (w: RWall): { heightAuthored?: true } =>
+    ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
+  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored);
+  const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {
     ledger.push({
       kind: "wall",
@@ -561,23 +581,7 @@ function levelOf(
     });
     return { ...f, lift };
   });
-  const roofs: Roof[] = of("roof").map((r: RRoof) => ({
-    id: r.id,
-    source: source(r),
-    form: "flat",
-    ring: ring(r.ring),
-    provenance: "default",
-  }));
-  for (const r of roofs) {
-    ledger.push({
-      kind: "roof",
-      id: r.id,
-      field: "form",
-      value: "flat",
-      provenance: "default",
-      rule: "roof-default-flat",
-    });
-  }
+  const roofs = of("roof").map((r: RRoof): Roof => roofOf(r, source(r), ledger));
   for (const k of ["elevator", "escalator"] as const) {
     for (const e of of(k)) {
       ledger.push({
@@ -620,7 +624,7 @@ function levelOf(
   };
 }
 
-/** Resolved storeys (lowest first) → a Scene3D v0. */
+/** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
   const first = storeys[0];
   if (!first) throw new Error("buildScene3D needs at least one storey");
@@ -635,10 +639,12 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
       rule: "curve-tol",
     },
   ];
-  const levels = storeys.map((s, i) => levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i]));
+  const levels = storeys.map((s, i) =>
+    levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+  );
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
-    version: 0,
+    version: 1,
     kind: "scene3d",
     meta: {
       name: first.ir.name,

@@ -9,18 +9,29 @@
  * door and writes nothing, as do a name no one number stands for, a comment or an expression in
  * the old or the new value, the same value again, a candidate that does not draw, a keep it breaks
  * (hard, soft or advisory) or that names the door, an element that holds still, an unread
- * parameter, a target that is not a door's width, a malformed request, a broken original and a
- * two-storey plan (view-only); a document replaced after the preview (same widths) or after the
- * confirm keeps the later text, and a forged preview confirms nothing; and the program imports only
+ * parameter, a target that is not a door's width, a door that moves as it widens, a keep the edit
+ * adds or removes, a malformed request, a broken original and a two-storey plan (view-only); a document replaced after the preview (same widths) or after the
+ * confirm keeps the later text, a forged, malformed or missing preview confirms nothing, and a
+ * revert reads its own copy of what was written, not the object it handed out; and the program imports only
  * the package root, and runs as a process against the source, with no build.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { describe, lint } from "../src/index.js";
-// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
-import { REASONS, confirmEdit, main, openEditor, previewEdit, viewPreview } from "../tools/editor-host/edit.mjs";
+import { compile, describe, lint } from "../src/index.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
+import {
+  REASONS,
+  confirmEdit,
+  main,
+  openEditor,
+  previewEdit,
+  readsOf,
+  revertEdit,
+  viewPreview,
+  // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+} from "../tools/editor-host/edit.mjs";
 
 type Blocked = { reason: string; ids?: string[]; diagnostics?: { code?: string }[] };
 type Preview = {
@@ -30,7 +41,7 @@ type Preview = {
   change: { name: string; before: string; after: string; span: { start: number; end: number } | null } | null;
   impact: {
     ok: boolean;
-    changed: { id?: string; name: string; root: string; why: { via: string; name: string }[] }[];
+    changed: { id?: string; name: string; change: string; root: string; why: { via: string; name: string }[] }[];
     held: unknown[];
     lock: { ok: boolean; checked: boolean; locked: string[]; violations: { id: string }[]; refused: { id: string }[] };
   } | null;
@@ -287,8 +298,21 @@ suite("what the host will not write", () => {
       const store = storeOf(src);
       const editor = openEditor(store);
       const p: Preview = editor.preview(ASK);
-      // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
-      expect(reasons(p), name).toEqual(["scope-unproven"]);
+      // RM9.215: three are refused first by another check, and the read count runs only when nothing
+      // else refused, so each of those is held below on its own; the rest only the read count refuses.
+      const first: Record<string, string> = {
+        "conditional keep": "keep-added-or-removed",
+        head: "not-a-door-width",
+        moves: "door-moved",
+      };
+      if (name in first) {
+        expect(reasons(p), name).toEqual([first[name]]);
+        const reads = readsOf(compile(src).ast, ASK.name, ASK.target);
+        expect(reads.all !== 1 || reads.width !== 1, name).toBe(true);
+      } else {
+        // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
+        expect(reasons(p), name).toEqual(["scope-unproven"]);
+      }
       expect(editor.confirm().written, name).toBe(false);
       expect(store.writes, name).toBe(0);
     }
@@ -306,6 +330,8 @@ suite("what the host will not write", () => {
     expect(p.blocked).toEqual([
       { reason: "candidate-cannot-draw", diagnostics: [expect.objectContaining({ code: "E_OPENING_NIB" })] },
       { reason: "new-diagnostics", diagnostics: [expect.objectContaining({ code: "E_OPENING_NIB" })] },
+      // RM9.215: the candidate does not resolve, so the list of what changed cannot be made.
+      { reason: "diagnostics-not-compared", notes: ["not-resolved"] },
     ]);
   }, 60_000);
 
@@ -331,6 +357,106 @@ suite("what the host will not write", () => {
   it("an original that does not draw", () => {
     const broken = independent.slice(0, independent.lastIndexOf("}"));
     expect(reasons(refused(broken))).toEqual(["original-cannot-draw", "not-a-parameter"]);
+  }, 60_000);
+
+  it("a door that moves as it widens: its position reads the width", () => {
+    const moving = independent.replace(
+      "door id=d_front on hall.bottom at center width front_w",
+      "door id=d_front on hall.bottom at (600 + front_w / 2) from start width front_w",
+    );
+    // impact() calls it a resize all the same; the drawn opening shows both jambs did not move alike.
+    const p = refused(moving);
+    expect(p.impact!.changed.map((c) => [c.id, c.change])).toEqual([["d_front", "resized"]]);
+    expect(p.blocked).toEqual([{ reason: "door-moved", ids: ["d_front"] }]);
+    // The control: a door that stands at a fixed point widens about it, and is written.
+    const fixed = independent.replace(
+      "door id=d_front on hall.bottom at center width front_w",
+      "door id=d_front on hall.bottom at 1000 from start width front_w",
+    );
+    expect(previewEdit(fixed, ASK).blocked).toEqual([]);
+    // So is the other door, placed between two rooms.
+    expect(
+      previewEdit(independent, { ...ASK, name: "inner_w", target: "d_inner", protect: ["d_front"] }).blocked,
+    ).toEqual([]);
+  }, 60_000);
+
+  it("a door between two rooms that moves as it widens: its describe() row says so too", () => {
+    const moving = independent.replace(
+      "door id=d_inner between hall and main at center width inner_w",
+      "door id=d_inner between hall and main at (500 + inner_w / 2) from start width inner_w",
+    );
+    const p = refused(moving, { ...ASK, name: "inner_w", target: "d_inner", protect: ["d_front"] });
+    expect(p.blocked).toEqual([
+      { reason: "not-a-door-width", kind: "door", change: "resized", fields: ["centreline_at"] },
+      { reason: "door-moved", ids: ["d_inner"] },
+    ]);
+  }, 60_000);
+
+  it("a door that moves across its wall, or whose wall turns round, as it widens", () => {
+    // The wall the door stands in reads the width: it moves 100 mm across, the door with it.
+    const across = `plan "Across" {
+  units mm
+  let front_w = 900
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=w partition thickness 100 { (0, 2000 + front_w) (6000, 2000 + front_w) }
+  room id=a at (0,0) size 6000x2900 label "Hall" uses hall
+  room id=b at (0,2900) size 6000x3100 label "Living" uses living
+  door id=d_in at (3000,0) width 900 wall shell
+  door id=d_x at (3000, 2000 + front_w) width front_w wall w
+}
+`;
+    const ask = { name: "front_w", value: "1000", target: "d_x" };
+    const pa = refused(across, ask);
+    expect(pa.impact!.changed.map((c) => [c.id, c.change])).toEqual([
+      ["d_x", "resized"],
+      ["w", "moved"],
+    ]);
+    expect(reasons(pa)).toEqual(["new-findings", "new-diagnostics", "not-a-door-width", "door-moved", "also-changes"]);
+    // The wall is written the other way round after the edit: the jambs swap ends, and measured
+    // along each draft's own direction they would match.
+    const flip = `plan "Flip" {
+  units mm
+  let front_w = 900
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=w partition thickness 100 { (3000 + (950 - front_w) * 60, 3000) (3000 - (950 - front_w) * 60, 3000) }
+  room id=a at (0,0) size 6000x3000 label "Hall" uses hall
+  room id=b at (0,3000) size 6000x3000 label "Living" uses living
+  door id=d_in at (3000,0) width 900 wall shell
+  door id=d_x at (3000, 3000) width front_w wall w
+}
+`;
+    expect(refused(flip, ask).blocked).toEqual([
+      { reason: "door-moved", ids: ["d_x"] },
+      { reason: "also-changes", ids: ["w"] },
+    ]);
+  }, 60_000);
+
+  it("a door on a curved wall: its opening has no straight jambs to measure, so it is not written", () => {
+    const round = `plan "Round" {
+  units mm
+  let door_w = 900
+  wall id=ring exterior thickness 200 {
+    (8000,4000)
+    arc (0,4000) radius 4000
+    arc (8000,4000) radius 4000
+  }
+  room id=r circle at (4000,4000) radius 4000 label "Hall" uses hall
+  door id=d_round on ring at 25% width door_w
+}
+`;
+    const p = refused(round, { name: "door_w", value: "1000", target: "d_round" });
+    // impact() calls it a resize, and its describe() row keeps every other field.
+    expect(p.impact!.changed.map((c) => [c.id, c.change])).toEqual([["d_round", "resized"]]);
+    expect(p.blocked).toEqual([{ reason: "door-shape-unread", ids: ["d_round"] }]);
+  }, 60_000);
+
+  it("a keep the edit adds or removes", () => {
+    for (const test of ["front_w > 950", "front_w < 950"]) {
+      const src = withLines(`  if ${test} {\n    keep equal width d_front d_inner soft\n  }`);
+      expect(refused(src).blocked).toEqual([
+        { reason: "keep-added-or-removed", keeps: [expect.objectContaining({ keep: "equal width d_front d_inner" })] },
+      ]);
+    }
   }, 60_000);
 
   it("a two-storey plan is view-only, even with nothing protected", () => {
@@ -386,6 +512,37 @@ suite("the document is checked again when it is written", () => {
     expect(confirmEdit(s2, claimed)).toMatchObject({ written: false, reason: "also-changes" });
     expect(store.writes + s2.writes).toBe(0);
   }, 60_000);
+
+  it("a missing or malformed preview or commit is refused, never thrown", () => {
+    const store = storeOf(independent);
+    const good: Preview = previewEdit(independent, ASK);
+    const nothing = { ok: false, written: false, reason: "nothing-to-confirm" };
+    for (const bad of [
+      null,
+      undefined,
+      "x",
+      {},
+      { original: independent },
+      { ...good, request: null },
+      { ...good, blocked: null },
+    ])
+      expect(confirmEdit(store, bad)).toEqual(nothing);
+    for (const bad of [null, {}, { original: independent }, { candidate: 1, original: independent }])
+      expect(revertEdit(store, bad)).toEqual({ ok: false, written: false, reason: "nothing-to-revert" });
+    expect(store.writes).toBe(0);
+  }, 60_000);
+
+  it("revert reads its own copy of what was written, not the object the host was handed", () => {
+    const store = storeOf(independent);
+    const editor = openEditor(store);
+    editor.preview(ASK);
+    const done = editor.confirm();
+    done.original = "tampered";
+    done.candidate = store.text.replace("1000", "1100");
+    expect(editor.revert()).toEqual({ ok: true, written: true });
+    expect(store.text).toBe(independent);
+    expect(store.writes).toBe(2);
+  }, 60_000);
 });
 
 suite("the program", () => {
@@ -423,20 +580,25 @@ suite("the program", () => {
       expect(main(bad, quiet, quiet)).toBe(2);
   }, 60_000);
 
-  it("imports applyLetOverride, compile and impact from the package root, this host, and Node's modules", () => {
+  it("imports applyLetOverride, compile, describe and impact from the package root, this host, and Node's modules", () => {
     const text = read("edit.mjs");
     const specifiers = [...text.matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
     expect(text).not.toMatch(/\bimport\s*\(|^export[^\n]*\bfrom\b|\brequire\s*\(/m);
     for (const s of specifiers)
-      expect(s === "@chanmeng666/archlang" || s === "./host.mjs" || s!.startsWith("node:"), s).toBe(true);
+      expect(
+        s === "@chanmeng666/archlang" || s === "./host.mjs" || s === "./changes.mjs" || s!.startsWith("node:"),
+        s,
+      ).toBe(true);
     const root = text.match(/^import \{([^}]*)\} from "@chanmeng666\/archlang"/m)?.[1];
-    expect(root?.split(",").map((s) => s.trim())).toEqual(["applyLetOverride", "compile", "impact"]);
+    expect(root?.split(",").map((s) => s.trim())).toEqual(["applyLetOverride", "compile", "describe", "impact"]);
   });
 
   // A case about the process itself: the command-line entry and the package import resolving.
   // Give the child Vitest's package-root alias as a file URL. A scratch tsconfig can
   // fall through to the self-export in dist/ on Windows, where CI has no build (#1826).
-  it("runs as a process against the source, with no build", () => {
+  it("runs as a process against the source, with no build", async () => {
+    // The spawn blocks this worker; settle its messages first, and keep the spawn under 60 s.
+    await settleWorkerRpc();
     const r = spawnSync(
       process.execPath,
       [
@@ -456,7 +618,7 @@ suite("the program", () => {
       {
         cwd: fileURLToPath(dir),
         encoding: "utf8",
-        timeout: 100_000,
+        timeout: 50_000,
       },
     );
     expect(r.error).toBeUndefined();

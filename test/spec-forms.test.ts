@@ -280,6 +280,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "barn/pocket `slide both` = two leaves of width/2, one per jamb",
+    src: plan(
+      `${BOX}\n  door barn on w1 at 25% width 1600 swing in slide both open 0.5\n  door pocket on w1 at 75% width 1200 slide both`,
+    ),
+  },
+  {
+    keyword: "door",
     note: "a `double` pair takes `swing` (in, out or into a room), never `hinge`",
     src: plan(`${BOX}\n${ROOM}\n  door double on w1 at 70% width 1800 swing into r1`),
   },
@@ -805,6 +812,13 @@ const POSITIVE: Snippet[] = [
       `  room id=a at (0,0) size 6000x4000\n  route ped (0,-500) (6000,-500)\n  route veh (0,-1000) (6000,-1000)\n  route fire (0,-1500) (6000,-1500)`,
     ),
   },
+  {
+    keyword: "roof_window",
+    note: "in a gable's plane, found by its centre; and one naming its roof",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window id=rw1 at (2000,1200) width 780 length 1180\n  roof_window at (6000,3800) width 680 length 980 roof roof_1`,
+    ),
+  },
   // --- site boundary ---------------------------------------------------------
   {
     keyword: "site",
@@ -1032,6 +1046,12 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_DOOR_KIND_CLAUSE",
     channel: "compile",
+    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
+  },
+  {
+    code: "E_DOOR_KIND_CLAUSE",
+    channel: "compile",
     note: "`hinge` is hinged-only",
     src: plan(`${BOX}\n  door pocket on w1 at 50% width 900 hinge left`),
   },
@@ -1218,6 +1238,18 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "no closed `exterior` wall to infer the ring from",
     src: plan(`${ROOM}\n  roof overhang 600`),
+  },
+  {
+    code: "E_ROOF_WINDOW_HOST",
+    channel: "compile",
+    note: "a roof window sits in a declared plane: an outline alone has none",
+    src: plan(`${BOX}\n  roof overhang 600\n  roof_window at (4000,1200) width 780 length 1180`),
+  },
+  {
+    code: "E_ROOF_WINDOW_FACE",
+    channel: "compile",
+    note: "the footprint must stay in one face: this one crosses the ridge",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window at (4000,2300) width 780 length 1180`),
   },
   {
     code: "E_ROOF_WALL",

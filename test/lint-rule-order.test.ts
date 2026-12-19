@@ -94,6 +94,7 @@ const EXPECTED_ORDER = [
   "wall-outside-shell",
   "opening-longer-than-wall",
   "opening-past-wall-end",
+  "opening-head-slope",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

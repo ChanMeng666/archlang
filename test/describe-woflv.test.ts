@@ -4,7 +4,8 @@
  * `docs/plans/product-roadmap/design/sloped-ceilings.md`).
  *
  * Held here: the design's 6 m × 4 m pair, 12/8/4/16 m² becoming 16/8/0/20 m², against its closed form
- * `A(2) + ½(A(1) − A(2))`; the constructed reference section (14.10 m² before, 17.10 m² after); the bands
+ * `A(2) + ½(A(1) − A(2))`; the constructed reference section (14.10 m² before, 17.10 m² after); a measured room against its
+ * reporter's hand calculation; the bands
  * equal to `headroom`'s; a total that is the rounded unrounded sum where the printed cells sum to a cent
  * less; every withheld reason (a use not known, one outside the ordinary list, open air; a stair, a lift,
  * an escalator, a column and a fireplace on the floor; a room not measured, floor no lining covers), each
@@ -113,6 +114,44 @@ suite("the constructed reference section", () => {
       counted_m2: 17.1,
     });
   });
+});
+
+suite("a measured room (RM9.210): the reporter's own hand calculation, not this compiler's output", () => {
+  // Widths, depths and wall thicknesses from a tape; heights from photos, with the errors the fixture's
+  // header gives. By hand: the 2.00 m line is (2.00 - 1.34) / tan 37 degrees from the kneewall's inner face,
+  // and the band below it is that times the room's width, 4.065 m.
+  const MEASURED = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8").replace(/\r\n/g, "\n");
+  const summary = describe(MEASURED, { facts: ["woflv", "headroom"] });
+  const storey = (level: number) => summary.levels!.find((l) => l.level === level)!;
+
+  it("the fixture names its source and says the heights come from photos", () => {
+    expect(MEASURED).toContain("Heights from photos");
+    expect(MEASURED).toContain("issues/1370#issuecomment-7798461627");
+  });
+
+  it.each([
+    [1, "living_now", 25.38, 27.16],
+    [2, "living_new", 17.86, 19.64],
+  ])("level %i, %s: %d m² from 2 m, 3.56 m² from 1 to 2 m, none lower; %d m² counted", (level, id, high, counted) => {
+    const room = storey(level).woflv!.rooms.find((r) => r.id === id);
+    expect(room).toEqual({
+      id,
+      bands: { from_2_m2: high, from_1_to_2_m2: 3.56, under_1_m2: 0 },
+      counted_m2: counted,
+    });
+  });
+
+  it.each([1, 2])(
+    "level %i: the 2.00 m line is 0.876 m from the kneewall, across the whole room; no 1.00 m line",
+    (n) => {
+      const innerFace = 7540 - 420 / 2;
+      const lines = storey(n).headroom!.rooms.flatMap((r) => r.lines ?? []);
+      expect(lines.map((l) => l.threshold_mm)).toEqual([2000]);
+      const [line] = lines;
+      for (const end of [line!.from, line!.to]) expect((innerFace - end.y) / 1000).toBeCloseTo(0.876, 3);
+      expect(Math.abs(line!.to.x - line!.from.x)).toBe(4065);
+    },
+  );
 });
 
 suite("totals are summed unrounded and rounded once", () => {
