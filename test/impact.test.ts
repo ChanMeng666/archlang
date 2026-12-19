@@ -931,97 +931,170 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
   });
 });
 
-suite("furniture with no written id across edits (RM9.56)", () => {
+suite("anonymous furniture across edits (RM9.56)", () => {
   const first = "  furniture chair at (0,0) size 500x500";
   const rest = `  furniture table at (1000,0) size 800x800
   furniture bed at (2000,0) size 1500x2000
   furniture sofa at (4000,0) size 2000x900`;
   const before = plan(`${first}\n${rest}`);
-  const furniture = (a: string, b: string) => impact(a, b).changed.filter((c) => c.kind === "furniture");
-  const changes = (a: string, b: string) =>
-    furniture(a, b)
-      .map((c) => `${c.change} ${c.id}`)
-      .sort();
-  const row = (x: number, n = 5) =>
-    plan(`  let X = ${x}\n  for i in 0..${n} { furniture chair at (X + i*1000, 0) size 500x500 }`);
+  const rows = (a: string, b: string) => impact(a, b).changed.filter((c) => c.kind === "furniture");
 
-  it("removing one statement removes one piece, whatever the later ids became", () => {
-    const chairs = (n: number) =>
-      plan(
-        [0, 1, 2]
-          .slice(3 - n)
-          .map((i) => `  furniture chair at (${i * 1000},0) size ${500 + i}x500`)
-          .join("\n"),
-      );
-    expect(changes(before, plan(rest))).toEqual(["removed chair_1"]);
-    expect(changes(plan(rest), before)).toEqual(["added chair_1"]);
-    expect(changes(chairs(3), chairs(2))).toEqual(["removed chair_1"]);
-    expect(changes(chairs(2), chairs(3))).toEqual(["added chair_1"]);
+  it("removing one statement removes one piece despite three shifted ids", () => {
+    expect(rows(before, plan(rest)).map((r) => r.change)).toEqual(["removed"]);
+    expect(rows(plan(rest), before).map((r) => r.change)).toEqual(["added"]);
   });
 
-  it("still finds a unique move after the removal", () => {
-    const rows = furniture(before, plan(rest.replace("2000,0", "2100,0")));
-    expect(rows.map((r) => r.change).sort()).toEqual(["moved", "removed"]);
-    expect(rows.find((r) => r.change === "moved")?.detail).toContain("100 mm");
+  it("still finds a unique move after the deletion", () => {
+    const changes = rows(before, plan(rest.replace("2000,0", "2100,0")));
+    expect(changes.map((r) => r.change).sort()).toEqual(["moved", "removed"]);
+    expect(changes.find((r) => r.change === "moved")?.detail).toContain("100 mm");
   });
+});
 
-  it("a row moved by its own pitch moved whole, and nothing in it is held", () => {
-    const r = impact(row(0), row(1000));
-    const rows = r.changed.filter((c) => c.kind === "furniture");
-    expect(rows).toHaveLength(5);
-    for (const c of rows) {
-      expect(c).toMatchObject({ change: "moved", detail: "moved 1000 mm right", root: "let" });
-      expect(c.why[0]).toMatchObject({ via: "param", name: "X" });
+it("never infers moves from the numbers of indistinguishable chairs", () => {
+  const chairs = (x: number, y: number) =>
+    plan([x, y].map((n) => `  furniture chair at (${n},0) size 500x500`).join("\n"));
+  const old = chairs(0, 1000);
+  expect(impact(old, chairs(1000, 0)).changed).toEqual([]);
+  expect(impact(old, chairs(1000, 2000)).changed.map((r) => r.change)).toEqual(["moved"]);
+  expect(
+    impact(old, chairs(2000, 3000))
+      .changed.map((r) => r.change)
+      .sort(),
+  ).toEqual(["added", "added", "removed", "removed"]);
+});
+
+suite("anonymous furniture follows the authored statement before positional coincidences", () => {
+  it("a whole pitch moves every occurrence of the loop, with the correct id and why", () => {
+    const source = plan(`let X = 0
+    for i in 0..5 { furniture chair at (X + i*1000, 0) size 500x500 }`);
+    const report = setImpact(source, "X", "1000");
+    expect(report.ok).toBe(true);
+    expect(report.held).toEqual([]);
+    expect(report.changed.map((c) => c.id)).toEqual(["chair_1", "chair_2", "chair_3", "chair_4", "chair_5"]);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.detail).toBe("moved 1000 mm right");
+      expect(change.root).toBe("let");
+      expect(change.why.map((w) => w.name)).toEqual(["X"]);
     }
-    expect(r.held).toEqual([]);
   });
 
-  it("like pieces moved by a parameter are moves, in two statements, along y or in a grid", () => {
-    const two = (y: number) =>
-      plan(`  let Y = ${y}\n  furniture chair at (0,Y) size 500x500\n  furniture chair at (1000,Y) size 500x500`);
-    const grid = (y: number) =>
-      plan(`  let Y = ${y}
-  for i in 0..2 { for j in 0..2 { furniture chair at (i*1000, Y + j*1000) size 500x500 } }`);
-    expect(furniture(two(0), two(100)).map((c) => c.detail)).toEqual(Array(2).fill("moved 100 mm down"));
-    expect(furniture(grid(0), grid(700)).map((c) => c.detail)).toEqual(Array(4).fill("moved 700 mm down"));
+  it("preserves multiple statements, vertical rows and grids when a parameter changes", () => {
+    for (const [body, count] of [
+      ["furniture chair at (0,Y) size 500x500\n furniture chair at (1000,Y) size 500x500", 2],
+      ["for i in 0..3 { furniture chair at (0,Y+i*1000) size 500x500 }", 3],
+      ["for j in 0..2 { for i in 0..2 { furniture chair at (j*1000,Y+i*1000) size 500x500 } }", 4],
+    ] as const) {
+      const report = setImpact(plan(`let Y = 0\n${body}`), "Y", "100");
+      expect(report.changed.map((c) => c.change)).toEqual(Array(count).fill("moved"));
+      expect(report.held).toEqual([]);
+    }
   });
 
-  it("a loop that runs once more adds one piece, and one fewer removes one", () => {
-    expect(furniture(row(0, 4), row(0, 5)).map((c) => c.change)).toEqual(["added"]);
-    expect(furniture(row(0, 5), row(0, 4)).map((c) => c.change)).toEqual(["removed"]);
+  it("identifies identical loop bodies by their enclosing ranges", () => {
+    const source = plan(`let Y = 0
+    for i in 0..2 { furniture chair at (i*1000,Y) size 500x500 }
+    for i in 3..5 { furniture chair at (i*1000,Y) size 500x500 }`);
+    const report = setImpact(source, "Y", "100");
+    expect(report.changed).toHaveLength(4);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.why.map((w) => w.name)).toEqual(["Y"]);
+    }
+    expect(report.held).toEqual([]);
   });
 
-  it("two tables that swap places are not two resized tables", () => {
-    const tables = (a: number, b: number) =>
-      plan(`  furniture table at (${a},0) size 800x800\n  furniture table at (${b},0) size 1600x900`);
-    expect(furniture(tables(0, 2000), tables(2000, 0)).map((c) => c.change)).not.toContain("resized");
+  it("keeps the overlap on the second identical chair even when both ids shift", () => {
+    const chair = "furniture chair at (0,0) size 500x500";
+    const copies = `${chair}\n${chair}`;
+    const same = plan(copies);
+    for (const before of [same, plan(`furniture bed at (5000,0) size 1800x2000\n${copies}`)]) {
+      expect(impact(before, same).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    }
   });
 
-  it("an edited literal on one of two like pieces is one move; with no evidence left, nothing is guessed", () => {
-    const chairs = (x: number, y: number) =>
-      plan([x, y].map((n) => `  furniture chair at (${n},0) size 500x500`).join("\n"));
-    const old = chairs(0, 1000);
-    expect(impact(old, chairs(1000, 0)).changed).toEqual([]);
-    expect(furniture(old, chairs(1000, 2000)).map((r) => r.detail)).toEqual(["moved 2000 mm right"]);
-    expect(changes(old, chairs(2000, 3000))).toEqual([
-      "added chair_1",
-      "added chair_2",
-      "removed chair_1",
-      "removed chair_2",
+  it("distinguishes swapped tables by their footprint or label", () => {
+    for (const second of ["size 1400x800", 'size 800x800 label "Work"']) {
+      const tables = (x: number, y: number) =>
+        plan(`furniture table at (${x},0) size 800x800\n furniture table at (${y},0) ${second}`);
+      const report = impact(tables(0, 2000), tables(2000, 0));
+      expect(report.changed.map((c) => c.change)).toEqual(["moved", "moved"]);
+    }
+  });
+
+  it("matches the same overlap after a deletion, retaining the real id on each side", () => {
+    const first = "furniture bed at (5000,0) size 1800x2000\n";
+    const rest = "furniture chair at (0,0) size 500x500\nfurniture table at (100,100) size 800x800";
+    const old = plan(first + rest);
+    const next = plan(rest);
+    const healed = plan(rest.replace("(100,100)", "(1200,100)"));
+    expect(impact(old, next).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    expect(impact(old, healed).diagnostics.healed[0]?.element).toBe("table_3");
+    expect(impact(healed, next).diagnostics.broke[0]?.element).toBe("table_2");
+    expect(impact(old, next).changed.map((c) => c.id)).toEqual(["bed_1"]);
+  });
+
+  it("writing an existing automatic id leaves its piece unchanged", () => {
+    const literal = plan("furniture bed at (0,0) size 1800x2000");
+    const named = literal.replace("furniture bed", "furniture id=bed_1 bed");
+    expect(impact(literal, named).changed).toEqual([]);
+    expect(impact(named, literal).changed).toEqual([]);
+  });
+});
+
+suite("anonymous furniture: evidence that conflicts, loops that change, ids that appear", () => {
+  const changes = (a: string, b: string) =>
+    impact(a, b)
+      .changed.filter((c) => c.kind === "furniture")
+      .map((c) => `${c.change} ${c.id} ${c.detail}`)
+      .sort();
+  const tables = (...xs: [number, string][]) =>
+    plan(xs.map(([x, size]) => `  furniture table at (${x},0) size ${size}`).join("\n"));
+
+  it("two pieces resized where they stand did not move, even when one takes the other's old size", () => {
+    const old = tables([0, "800x800"], [5000, "1400x800"]);
+    expect(changes(old, tables([0, "1400x800"], [5000, "1000x800"]))).toEqual([
+      "resized table_1 resized (800 mm × 800 mm → 1400 mm × 800 mm)",
+      "resized table_2 resized (1400 mm × 800 mm → 1000 mm × 800 mm)",
+    ]);
+    expect(changes(old, tables([0, "1400x800"]))).toEqual([
+      "removed table_2 removed",
+      "resized table_1 resized (800 mm × 800 mm → 1400 mm × 800 mm)",
     ]);
   });
 
-  it("writing a piece's automatic id on it, or taking it off, changes nothing", () => {
-    const named = plan(rest.replace("bed at", "bed id=bed_1 at"));
-    expect(furniture(plan(rest), named)).toEqual([]);
-    expect(furniture(named, plan(rest))).toEqual([]);
+  it("a loop that runs once more adds one piece, also when its row shifts by its own pitch", () => {
+    const row = (from: number, n: number) =>
+      plan(`  for i in 0..${n} { furniture chair at (${from} + i*1000, 0) size 500x500 }`);
+    expect(changes(row(0, 4), row(0, 5))).toEqual(["added chair_5 added"]);
+    expect(changes(row(0, 5), row(0, 4))).toEqual(["removed chair_5 removed"]);
+    const shifted = (n: number) =>
+      plan(`  let N = ${n}\n  for i in 0..N { furniture chair at (N*1000 + i*1000, 0) size 500x500 }`);
+    expect(changes(shifted(3), shifted(4))).toEqual([
+      "added chair_4 added",
+      ...[1, 2, 3].map((i) => `moved chair_${i} moved 1000 mm right`),
+    ]);
   });
 
-  it("a finding follows its piece: an unrelated removal neither breaks nor heals it", () => {
-    const overlap = `  furniture chair at (3000,0) size 600x600
-  furniture chair at (3100,0) size 610x600`;
-    const r = impact(plan(`  furniture chair at (0,3000) size 500x500\n${overlap}`), plan(overlap));
+  it("the same pieces listed in another order did not move", () => {
+    const list = (xs: string) => plan(`  for x in [${xs}] { furniture chair at (x,0) size 500x500 }`);
+    expect(changes(list("0, 5000"), list("5000, 0"))).toEqual([]);
+  });
+
+  it("a piece moved in the edit that writes its automatic id, or takes it off, is one move", () => {
+    const bed = (id: string, x: number) => plan(`  furniture ${id}bed at (${x},0) size 1800x2000`);
+    expect(changes(bed("", 0), bed("id=bed_1 ", 500))).toEqual(["moved bed_1 moved 500 mm right"]);
+    expect(changes(bed("id=bed_1 ", 500), bed("", 0))).toEqual(["moved bed_1 moved 500 mm left"]);
+  });
+
+  it("an unchanged finding in a loop stays unchanged when the loop loses its first piece", () => {
+    const src = plan(`  let S = 0
+  furniture table at (3000,0) size 800x800
+  for i in S..4 { furniture chair at (i*1000,0) size 500x500 }`);
+    const r = setImpact(src, "S", "1");
+    expect(r.diagnostics.broke).toEqual([]);
     expect(r.diagnostics.unchanged_count).toBeGreaterThan(0);
-    expect(r.diagnostics).toMatchObject({ broke: [], healed: [] });
+    expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP")).toEqual([]);
   });
 });

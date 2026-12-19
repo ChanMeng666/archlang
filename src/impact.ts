@@ -806,7 +806,9 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
 
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
-  /** A before-side piece's comparison key: its partner's id, or a private key when it has none. */
+  /** What a finding on a piece is compared by, on either side. A finding is laid at the first piece
+   *  its statement makes, whichever raised it, so a statement both sides hold is the key; else the
+   *  after-side partner's id, or a private key when there is none. */
   key: Map<ResolvedElement, string>;
   /** The private keys, with the id each removed piece had. */
   removed: Map<string, string>;
@@ -818,14 +820,15 @@ interface FurnitureMatch {
  * the IR nor the lock tables see a comparison key. The evidence, strongest first, within one
  * instance and category:
  *
- * 1. **The statement.** Pieces of an unchanged statement pair in order when both sides have as
- *    many; a parameter that moves a whole row moves every piece of it, even by its own pitch.
- *    When one statement in a loop makes another number of them, equal pieces pair, then the rest
- *    in loop order.
+ * 1. **The statement.** Pieces of an unchanged statement pair in the order it makes them, so a
+ *    parameter that moves a whole row moves every piece of it, even by its own pitch. When one
+ *    statement in a loop makes another number of them, the first ones pair. Not when the pieces of
+ *    the smaller side all have an equal one: those were listed in another order, came or went.
  * 2. **The same piece**, every resolved field equal (equal copies cancel as a multiset).
  * 3. **The same id, written on one side only.**
- * 4. **Position, footprint and label**, each where it is unique on both sides. They must not name
- *    different partners: two tables that swapped places are not two resized tables.
+ * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
+ *    win when they account for every piece left on both sides: two that swapped places. Else
+ *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
  * 5. **The only piece left** on both sides, unless the two carry different labels.
  *
  * What is left is reported as removed and added; the automatic numbers never choose a partner.
@@ -877,7 +880,34 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
       if (b) pair(a, b);
     }
   };
+  /** How many of `as` have an equal piece of their own in `bs`. */
+  const equalCount = (as: RFurniture[], bs: RFurniture[]): number => {
+    const spare = new Map<string, number>();
+    for (const b of bs) spare.set(B.fp.get(b.id)!, (spare.get(B.fp.get(b.id)!) ?? 0) + 1);
+    let n = 0;
+    for (const a of as) {
+      const left = spare.get(A.fp.get(a.id)!) ?? 0;
+      if (left > 0) n++;
+      spare.set(A.fp.get(a.id)!, left - 1);
+    }
+    return n;
+  };
   const oneStatement = (fs: RFurniture[]): boolean => fs.every((f) => f.span?.start === fs[0]!.span?.start);
+  /** The pieces whose `of` is unique on each side and the same on both. */
+  const uniquePairs = (g: { a: RFurniture[]; b: RFurniture[] }, of: (f: RFurniture) => string) => {
+    const index = (fs: RFurniture[]): Map<string, RFurniture[]> => {
+      const by = new Map<string, RFurniture[]>();
+      for (const f of fs) bucket(by, of(f), f);
+      return by;
+    };
+    const bs = index(g.b);
+    const out = new Map<RFurniture, RFurniture>();
+    for (const [k, as] of index(g.a)) {
+      const b = bs.get(k);
+      if (as.length === 1 && b?.length === 1) out.set(as[0]!, b[0]!);
+    }
+    return out;
+  };
   for (const g of groups.values()) {
     const stmts = new Map<string, RFurniture[]>();
     for (const b of g.b) {
@@ -891,12 +921,10 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
     }
     for (const [s, as] of before) {
       const bs = stmts.get(s)!;
-      if (as.length !== bs.length) {
-        if (!oneStatement(as) || !oneStatement(bs)) continue;
-        pairEqual(as, bs);
-      }
-      const rest = free({ a: as, b: bs });
-      for (let i = 0; i < Math.min(rest.a.length, rest.b.length); i++) pair(rest.a[i]!, rest.b[i]!);
+      // Pieces that only changed places in the list, came or went did not move: equal ones pair below.
+      if (equalCount(as, bs) === Math.min(as.length, bs.length)) continue;
+      if (as.length !== bs.length && !(oneStatement(as) && oneStatement(bs))) continue;
+      for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
     }
     let left = free(g);
     pairEqual(left.a, left.b);
@@ -914,42 +942,26 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
       unnamed(A, a);
     }
 
+    // Both readings are made before either is believed. Pieces exchanged are told by their looks, but
+    // only when that accounts for every piece; else a piece that stands where one stood is that one.
     left = free(g);
-    const votes = new Map<RFurniture, Set<RFurniture>>();
-    const voted = new Map<RFurniture, Set<RFurniture>>();
-    const vote = (key: (f: RFurniture) => string | undefined): void => {
-      const index = (fs: RFurniture[]): Map<string, RFurniture[]> => {
-        const by = new Map<string, RFurniture[]>();
-        for (const f of fs) {
-          const k = key(f);
-          if (k !== undefined) bucket(by, k, f);
-        }
-        return by;
-      };
-      const bs = index(left.b);
-      for (const [k, as] of index(left.a)) {
-        const b = bs.get(k);
-        if (as.length !== 1 || b?.length !== 1) continue;
-        votes.set(as[0]!, (votes.get(as[0]!) ?? new Set()).add(b[0]!));
-        voted.set(b[0]!, (voted.get(b[0]!) ?? new Set()).add(as[0]!));
+    const all = Math.min(left.a.length, left.b.length);
+    const byLook = uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
+    const byPlace = uniquePairs(left, (f) => JSON.stringify(f.at));
+    const whole = left.a.length === left.b.length && byLook.size === all ? byLook : byPlace;
+    if (whole.size === all) for (const [a, b] of whole) pair(a, b);
+    else {
+      const placeOf = new Map([...byPlace].map(([a, b]) => [b, a]));
+      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
+      for (const a of left.a) {
+        const b = byPlace.get(a) ?? byLook.get(a);
+        if (!b || (byLook.get(a) ?? b) !== b) continue;
+        if ((placeOf.get(b) ?? a) === a && (lookOf.get(b) ?? a) === a) pair(a, b);
       }
-    };
-    vote((f) => JSON.stringify(f.at));
-    vote((f) => JSON.stringify([f.size, f.rotate, f._mirror]));
-    vote((f) => f.label);
-    for (const [a, bs] of votes) {
-      const [b] = bs;
-      if (bs.size === 1 && voted.get(b!)!.size === 1) pair(a, b!);
+      const last = free(g);
+      const [a, b] = [last.a[0], last.b[0]];
+      if (last.a.length === 1 && last.b.length === 1 && !(a!.label && b!.label && a!.label !== b!.label)) pair(a!, b!);
     }
-    left = free(g);
-    const [a, b] = [left.a[0], left.b[0]];
-    if (
-      left.a.length === 1 &&
-      left.b.length === 1 &&
-      votes.size <= 1 &&
-      !(a!.label && b!.label && a!.label !== b!.label)
-    )
-      pair(a!, b!);
   }
 
   const key = new Map<ResolvedElement, string>();
@@ -967,6 +979,16 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
       else remove(a);
       key.set(a, moves.get(a.id)!);
     }
+    const texts = [A, B].map((side, i) => new Set((i ? g.b : g.a).map((f) => side.stmt.get(f.id))));
+    for (const [side, fs] of [
+      [A, g.a],
+      [B, g.b],
+    ] as const)
+      for (const f of fs) {
+        const text = side.stmt.get(f.id);
+        if (text !== undefined && texts.every((t) => t.has(text)))
+          key.set(f, `stmt\u0000${f._instance ?? ""}\u0000${text}`);
+      }
     // A new automatic id can be spelled like an id the old plan wrote on another piece.
     for (const b of g.b) {
       const was = written(A, b.id);
@@ -1310,7 +1332,7 @@ function elementOf(side: Side, d: Diagnostic): ResolvedElement | undefined {
 /** A broken hard keep's compile code, which `keeps` reports instead. */
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
-/** `keys` is how the before side's unnamed furniture is keyed ({@link alignFurniture}), so that a
+/** `keys` is how unnamed furniture is keyed ({@link alignFurniture}), so that a
  *  finding follows its piece through a renumbering. */
 function diagnosticDelta(
   A: Side,
@@ -1324,7 +1346,7 @@ function diagnosticDelta(
       .map(({ d, channel }) => {
         const e = elementOf(side, d);
         const element = e && nameOf(e).name;
-        const same = (side === A && e && keys?.get(e)) || element;
+        const same = (e && keys?.get(e)) || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
