@@ -708,7 +708,14 @@ export const door: ElementDef = {
         : undefined;
     // The vertical datum. A door's sill is the floor by definition, so only the
     // head is authorable and the `sill: 0` below is the fact, not a default.
-    const { head } = resolveOpeningHeights(ctx, `Door "${id}"`, n, { sill: 0, head: DOOR_HEAD }, host, n.span);
+    const { sill: _, ...heads } = resolveOpeningHeights(
+      ctx,
+      `Door "${id}"`,
+      n,
+      { sill: 0, head: DOOR_HEAD },
+      host,
+      n.span,
+    );
     return {
       kind: "door",
       id,
@@ -717,7 +724,7 @@ export const door: ElementDef = {
       hinge,
       swing,
       host,
-      head,
+      ...heads,
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),

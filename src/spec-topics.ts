@@ -126,6 +126,8 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_FURN_CLEAR_FRONT: ["furniture"],
   W_FURN_CLEAR_SIDES: ["furniture"],
   W_KEEP_VIOLATED: ["keep"],
+  W_OPENING_ABOVE_LINING: ["door", "window", "opening"],
+  W_OPENING_ABOVE_ROOF: ["door", "window", "opening"],
   W_OPENING_AT_JUNCTION: ["door", "window", "opening"],
   W_OPENING_LONGER_THAN_WALL: ["door", "window", "opening"],
   W_OPENING_NOT_DIMENSIONED: ["door", "window", "opening"],

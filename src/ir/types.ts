@@ -483,6 +483,10 @@ export interface RDoor extends RBase {
    * `0` by definition (you walk through it), so there is no `sill` here.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -533,6 +537,10 @@ export interface RWindow extends RBase {
   /** Top of the glazing, in mm — the authored `head` or
    *  {@link import("./datum.js").WINDOW_HEAD}. Always above {@link RWindow.sill}. */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RWindow.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface ROpening extends RBase {
   kind: "opening";
@@ -564,6 +572,10 @@ export interface ROpening extends RBase {
    * falling back to the storey height when the opening sits on no wall at all.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link ROpening.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface RFurniture extends RBase {
   kind: "furniture";

@@ -45,6 +45,8 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_LEAF_ACROSS_DOORWAY",
     "W_LEAF_TOO_WIDE",
     "W_NO_ENTRANCE",
+    "W_OPENING_ABOVE_LINING",
+    "W_OPENING_ABOVE_ROOF",
     "W_OPENING_AT_JUNCTION",
     "W_OPENING_LONGER_THAN_WALL",
     "W_OPENING_OVERLAP",

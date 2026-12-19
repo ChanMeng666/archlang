@@ -1,0 +1,452 @@
+/**
+ * `W_OPENING_ABOVE_LINING`, `W_OPENING_ABOVE_ROOF` and the coverage skips beside them: an opening's written
+ * head against the declared slopes over it, across its whole width.
+ *
+ * Every height is worked out by hand. The shell's inner faces are x 0 to 6000 and y 0 to 4000 and its walls
+ * are 200 mm thick, so its outer faces are x -200 and 6200. With `ridge y pitch 45 eaves 1200 ceiling 1000` a
+ * millimetre of run is a millimetre of rise: over x the lining stands at 1000 + min(x, 6000 - x), and the
+ * roof at 1200 at the outer faces, 1400 + min(x, 6000 - x) in all.
+ */
+import { describe, expect, it } from "vitest";
+import { resolvePlan } from "../src/analyze.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { makeFrame, tp } from "../src/frame.js";
+import { applyFixes, compile, type Diagnostic, lint, lintWithCoverage } from "../src/index.js";
+import { resolveAll } from "../src/ir.js";
+import { buildLintContext } from "../src/lint/context.js";
+import type { LintSkipReason } from "../src/lint/coverage.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { openingHeadMetered, openingHeadSlope } from "../src/lint/rules/opening-head.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { parse } from "../src/parser.js";
+import { makeVirtualWorld } from "../src/world.js";
+
+const LINING = "W_OPENING_ABOVE_LINING";
+const ROOF = "W_OPENING_ABOVE_ROOF";
+const SKIPS: readonly LintSkipReason[] = ["no-roof-plane", "roof-junction", "curved-opening-host", "slope-budget"];
+
+const plan = (body: string) => `plan "Heads" {\n  units mm\n${body}\n}\n`;
+const SHELL = `  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom`;
+const GABLE = "  roof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000";
+/** A window in the top wall, a gable end: `x` its centre. */
+const top = (x: number, width: number, head: number | string) =>
+  `  window id=v1 at (${x},-100) width ${width} sill 300 head ${head}`;
+
+const opts = (modules?: Record<string, string>) => (modules ? { world: makeVirtualWorld(modules) } : {});
+
+/** The two codes' findings on a plan that compiles, and the skips beside them with the rooms they name. */
+function read(src: string, modules?: Record<string, string>): { found: Diagnostic[]; skips: string[] } {
+  const errors = compile(src, opts(modules)).diagnostics.filter((d) => d.severity === "error");
+  expect(errors).toEqual([]);
+  const r = lintWithCoverage(src, opts(modules));
+  const family = r.coverage!.families.find((f) => f.family === "openings")!;
+  return {
+    found: r.diagnostics.filter((d) => d.code === LINING || d.code === ROOF),
+    skips: (family.skipped ?? [])
+      .filter((s) => SKIPS.includes(s.reason))
+      .map((s) => `${s.reason}: ${(s.rooms ?? []).join(", ")}`),
+  };
+}
+
+/** `code width-in-conflict of width, height there, place, excess`, off the message. */
+function brief(d: Diagnostic): string {
+  const m = d.message;
+  const over = /over (?:(\d+) mm of its|its whole) (\d+) mm width/.exec(m)!;
+  const down = /down to (-?\d+) mm at \((-?\d+), (-?\d+)\) \((\d+) mm too high\)/.exec(m)!;
+  return `${d.code === LINING ? "lining" : "roof"} ${over[1] ?? over[2]}/${over[2]} z ${down[1]} at ${down[2]},${down[3]} +${down[4]}`;
+}
+const briefs = (src: string, modules?: Record<string, string>) => read(src, modules).found.map(brief);
+
+describe("the lining on the room side", () => {
+  it("one jamb too high and the other fine: the low jamb is found, not the centre", () => {
+    // Jambs at x 1000 and 2000: the lining is 2000 and 3000 there, 2500 at the centre, against a 2100 head.
+    const src = plan(`${SHELL}\n${top(1500, 1000, 2100)}\n${GABLE}`);
+    const { found, skips } = read(src);
+    expect(found.map(brief)).toEqual(["lining 100/1000 z 2000 at 1000,-100 +100"]);
+    expect(found[0]!.message).toBe(
+      'The window of "Attic" has its head above the sloped ceiling: the head is at 2100 mm, and over 100 mm of its ' +
+        "1000 mm width the ceiling lining is lower, down to 2000 mm at (1000, -100) (100 mm too high).",
+    );
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(top(1500, 1000, 2100).trim());
+    expect(found[0]!.fixes).toBeUndefined();
+    expect(skips).toEqual([]);
+  });
+
+  it("the other jamb, on the far side of the ridge", () => {
+    expect(briefs(plan(`${SHELL}\n${top(4500, 1000, 2100)}\n${GABLE}`))).toEqual([
+      "lining 100/1000 z 2000 at 5000,-100 +100",
+    ]);
+  });
+
+  it("both jambs too high and the middle fine", () => {
+    // Jambs at 500 and 5500, the lining 1500 at each: under 2100 for 600 mm in from either.
+    expect(briefs(plan(`${SHELL}\n${top(3000, 5000, 2100)}\n${GABLE}`))).toEqual([
+      "lining 1200/5000 z 1500 at 500,-100 +600",
+    ]);
+  });
+
+  it("a high window under the ridge is legal up to the millimetre", () => {
+    // Jambs at 2000 and 4000: the lining is exactly 3000 at both.
+    expect(read(plan(`${SHELL}\n${top(3000, 2000, 3000)}\n${GABLE}`))).toEqual({ found: [], skips: [] });
+    const [d] = read(plan(`  height 4000\n${SHELL}\n${top(3000, 2000, 3001)}\n${GABLE}`)).found;
+    expect(brief(d!)).toBe("lining 2/2000 z 3000 at 2000,-100 +1");
+  });
+
+  it("a flat collar is read as flat, and the crossing into it is read", () => {
+    // The collar stands at 2200 from x 1200 on. Jambs at 1000 (2000) and 3000 (2200).
+    const roof = `${GABLE} flat 2200`;
+    expect(briefs(plan(`${SHELL}\n${top(2000, 2000, 2200)}\n${roof}`))).toEqual([
+      "lining 200/2000 z 2000 at 1000,-100 +200",
+    ]);
+    expect(briefs(plan(`${SHELL}\n${top(2000, 1600, 2200)}\n${roof}`))).toEqual([]);
+    expect(briefs(plan(`${SHELL}\n${top(2000, 1600, 2250)}\n${roof}`))).toEqual([
+      "lining 1600/1600 z 2200 at 1200,-100 +50",
+    ]);
+  });
+
+  it("a partition has a lining on both faces, and the lower one is named", () => {
+    // Faces at x 1950 and 2050: 2950 and 3050. The partition is no junction of the roof with a wing.
+    const src = (head: number) =>
+      plan(`  height 4000
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  wall id=mid partition thickness 100 { (2000,-100) (2000,4100) }
+  room id=a at (-100,-100) size 2100x4200 label "A"
+  room id=b at (2000,-100) size 4100x4200 label "B"
+  door id=d1 at (2000,2000) width 900 head ${head}
+${GABLE}`);
+    const { found, skips } = read(src(2960));
+    expect(found.map(brief)).toEqual(["lining 900/900 z 2950 at 2000,1550 +10"]);
+    expect(found[0]!.message).toContain('The door between "A" and "B"');
+    expect(skips).toEqual([]);
+    expect(briefs(src(2950))).toEqual([]);
+  });
+
+  it("a wall at an angle to the slope is read along itself", () => {
+    // The centreline x = y from (1000,1000); 100 mm thick, so the face nearer x 0 stands 50/√2 = 35.36 mm
+    // lower in x. Centre 2000, half the width 500·√2/2 = 353.55: the low jamb's face is at x 1611.09, so 2611.09.
+    const src = plan(`  height 4000
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  wall id=slant partition thickness 100 { (1000,1000) (3000,3000) }
+  opening id=o1 on slant at center width 1000 head 2700
+${GABLE}`);
+    expect(briefs(src)).toEqual(["lining 126/1000 z 2611 at 1646,1646 +89"]);
+  });
+});
+
+describe("the roof over the wall", () => {
+  it("a head through the roof and the lining raises both, each with its own figures", () => {
+    // x 500 to 1500: lining 1500 to 2500, roof 1900 to 2900, against 2000.
+    const { found } = read(plan(`${SHELL}\n${top(1000, 1000, 2000)}\n${GABLE}`));
+    expect(found.map(brief)).toEqual([
+      "lining 500/1000 z 1500 at 500,-100 +500",
+      "roof 100/1000 z 1900 at 500,-100 +100",
+    ]);
+    expect(found[1]!.message).toBe(
+      'The window of "Attic" has its head above the roof: the head is at 2000 mm, and over 100 mm of its 1000 mm width ' +
+        "the roof plane is lower, down to 1900 mm at (500, -100) (100 mm too high).",
+    );
+  });
+
+  it("a head between the two planes is a lining conflict only", () => {
+    expect(briefs(plan(`${SHELL}\n${top(1000, 1000, 1800)}\n${GABLE}`))).toEqual([
+      "lining 300/1000 z 1500 at 500,-100 +300",
+    ]);
+  });
+
+  it("in a bearing wall the roof is lowest at the outer face, and that governs", () => {
+    // Over the left wall the roof climbs from 1200 outside to 1400 inside, so 1300 is through it.
+    const left = (head: number) =>
+      plan(
+        `${SHELL}\n  window id=v1 at (-100,2000) width 1000 sill 300 head ${head}\n  roof overhang 500 ridge y pitch 45 eaves 1200`,
+      );
+    expect(briefs(left(1300))).toEqual(["roof 1000/1000 z 1200 at -100,2500 +100"]);
+    expect(briefs(left(1200))).toEqual([]);
+  });
+
+  it("every kind of opening is read", () => {
+    const at = (kind: string) => plan(`${SHELL}\n  ${kind} id=v1 at (1500,-100) width 1000 head 2100\n${GABLE}`);
+    for (const kind of ["door", "window", "opening"])
+      expect(briefs(at(kind)), kind).toEqual(["lining 100/1000 z 2000 at 1000,-100 +100"]);
+  });
+});
+
+describe("each declared form", () => {
+  it("a mono-pitch, rising either way", () => {
+    expect(
+      briefs(
+        plan(`${SHELL}\n${top(1500, 1000, 2100)}\n  roof overhang 500 rise right pitch 45 eaves 1200 ceiling 1000`),
+      ),
+    ).toEqual(["lining 100/1000 z 2000 at 1000,-100 +100"]);
+    expect(
+      briefs(
+        plan(`${SHELL}\n${top(1500, 1000, 2100)}\n  roof overhang 500 rise left pitch 45 eaves 1200 ceiling 1000`),
+      ),
+    ).toEqual([]);
+    expect(
+      briefs(
+        plan(`${SHELL}\n${top(4500, 1000, 2100)}\n  roof overhang 500 rise left pitch 45 eaves 1200 ceiling 1000`),
+      ),
+    ).toEqual(["lining 100/1000 z 2000 at 5000,-100 +100"]);
+  });
+
+  it("a ridge along x: the side walls are the gable ends", () => {
+    // Over y the lining stands at 1000 + min(y, 4000 - y); the window runs y 1000 to 2000.
+    expect(
+      briefs(
+        plan(
+          `${SHELL}\n  window id=v1 at (-100,1500) width 1000 sill 300 head 2100\n  roof overhang 500 ridge x pitch 45 eaves 1200 ceiling 1000`,
+        ),
+      ),
+    ).toEqual(["lining 100/1000 z 2000 at -100,1000 +100"]);
+  });
+
+  it("a `roof polygon` with a rectangle's plane", () => {
+    // Its eaves are at its own edge, x -600: 1200 + (x + 600), so 2800 at the jamb at x 1000.
+    const roof = "  roof polygon (-600,-600) (6600,-600) (6600,4600) (-600,4600) rise right pitch 45 eaves 1200";
+    expect(briefs(plan(`${SHELL}\n${top(1500, 1000, 2850)}\n${roof}`))).toEqual([
+      "roof 50/1000 z 2800 at 1000,-100 +50",
+    ]);
+    expect(briefs(plan(`${SHELL}\n${top(1500, 1000, 2800)}\n${roof}`))).toEqual([]);
+  });
+
+  it("a `roof polygon` with hips, crossing from one face into the next", () => {
+    // Every edge an eave at 1200, rising at 45 degrees inward. At the top wall's outer face (y -200) the top
+    // face stands at 1200 + 400 = 1600, and the left face at 1200 + (x + 600), lower only while x < -200.
+    const roof =
+      "  roof polygon (-600,-600) (6600,-600) (6600,4600) (-600,4600) edges eave eave eave eave pitch 45 eaves 1200";
+    expect(briefs(plan(`${SHELL}\n${top(1500, 1000, 1650)}\n${roof}`))).toEqual([
+      "roof 1000/1000 z 1600 at 1000,-100 +50",
+    ]);
+    expect(briefs(plan(`${SHELL}\n${top(1500, 1000, 1600)}\n${roof}`))).toEqual([]);
+  });
+
+  it("a valley between two patches inside the width, whose jambs both pass", () => {
+    // Two mono-pitches falling to x 3000, 2000 high there: 2500 at the jambs, x 2500 and 3500.
+    const roofs =
+      "  roof polygon (-600,-600) (3000,-600) (3000,4600) (-600,4600) rise left pitch 45 eaves 2000\n" +
+      "  roof polygon (3000,-600) (6600,-600) (6600,4600) (3000,4600) rise right pitch 45 eaves 2000";
+    const { found, skips } = read(plan(`${SHELL}\n${top(3000, 1000, 2100)}\n${roofs}`));
+    expect(found.map(brief)).toEqual(["roof 200/1000 z 2000 at 3000,-100 +100"]);
+    expect(skips).toEqual([]);
+    expect(briefs(plan(`${SHELL}\n${top(3000, 1000, 2000)}\n${roofs}`))).toEqual([]);
+  });
+});
+
+describe("the written head, before the host wall clamps it", () => {
+  // The wall stands 1800 high, so a 2100 head is clamped to 1800, under the 2000 lining it conflicts with.
+  const src = plan(
+    `  wall id=shell exterior thickness 200 height 1800 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom
+${top(1500, 1000, 2100)}
+${GABLE}`,
+  );
+
+  it("the clamp does not hide the conflict from the rule", () => {
+    const { ir, diagnostics } = resolveAll(parse(src).plan!);
+    expect(diagnostics.map((d) => d.code)).toContain("E_OPENING_ABOVE_WALL");
+    const v = ir.elements.find((e) => e.kind === "window")!;
+    expect([v.head, v._head]).toEqual([1800, 2100]);
+    const found = openingHeadSlope.check(buildLintContext(ir, DEFAULT_RULESET, LINT_RULES));
+    expect(found.map(brief)).toEqual(["lining 100/1000 z 2000 at 1000,-100 +100"]);
+  });
+
+  it("through lint(): the error comes first, its own fix leaves no conflict, and a taller wall shows it", () => {
+    expect(lint(src)).toEqual([]);
+    const { output } = applyFixes(
+      src,
+      compile(src).diagnostics.flatMap((d) => d.fixes ?? []),
+    );
+    expect(output).toContain("head 1800");
+    expect(briefs(output)).toEqual([]);
+    expect(briefs(src.replace("height 1800", "height 3000"))).toEqual(["lining 100/1000 z 2000 at 1000,-100 +100"]);
+  });
+
+  it("an opening that writes no head says nothing, whatever its default", () => {
+    // A door's default is 2100 and the lining here is 1000.
+    const none = plan(
+      `${SHELL}\n  door at (-100,2000) width 900\n  window at (6100,2000) width 900\n  opening at (1000,4100) width 900\n${GABLE}`,
+    );
+    expect(read(none)).toEqual({ found: [], skips: [] });
+    expect(
+      briefs(none.replace("door at (-100,2000) width 900", "door at (-100,2000) width 900 head 2100")),
+    ).toHaveLength(2);
+  });
+
+  it("a head written as an expression is known", () => {
+    expect(briefs(plan(`  let h = 2000\n${SHELL}\n${top(1500, 1000, "h + 100")}\n${GABLE}`))).toEqual([
+      "lining 100/1000 z 2000 at 1000,-100 +100",
+    ]);
+  });
+});
+
+describe("where no plane settles the width: a coverage skip, never a guess", () => {
+  const HALF = "  roof polygon (-600,-600) (3000,-600) (3000,4600) (-600,4600) rise left pitch 45 eaves 2200";
+
+  it("part of the width under no plane, and the rest still compared", () => {
+    expect(read(plan(`${SHELL}\n${top(3000, 1000, 2200)}\n${HALF}`))).toEqual({
+      found: [],
+      skips: ["no-roof-plane: Attic"],
+    });
+    const { found, skips } = read(plan(`${SHELL}\n${top(3000, 1000, 2300)}\n${HALF}`));
+    expect(found.map(brief)).toEqual(["roof 100/1000 z 2200 at 3000,-100 +100"]);
+    expect(skips).toEqual(["no-roof-plane: Attic"]);
+    expect(read(plan(`${SHELL}\n${top(2500, 1000, 2200)}\n${HALF}`)).skips).toEqual([]);
+  });
+
+  it("a canopy whose edge only touches the wall's outer face is not over the door", () => {
+    const { found, skips } = read(
+      plan(`${SHELL}\n  door at (3000,4100) width 1000 head 2100
+  roof polygon (2000,4200) (4000,4200) (4000,5700) (2000,5700) rise down pitch 10 eaves 1500`),
+    );
+    expect(found).toEqual([]);
+    expect(skips).toEqual(["no-roof-plane: Attic"]);
+  });
+
+  const LEFT = "  window id=v1 at (-100,2000) width 1000 sill 300 head 2100";
+
+  it("a dormer drawn with no planes takes the main roof's word away; without it the conflict is certain", () => {
+    const dormer = "  roof polygon (-300,1000) (2000,1000) (2000,3000) (-300,3000)";
+    expect(briefs(plan(`${SHELL}\n${LEFT}\n${GABLE}`))).toEqual([
+      "lining 1000/1000 z 1000 at -100,2500 +1100",
+      "roof 1000/1000 z 1200 at -100,2500 +900",
+    ]);
+    expect(read(plan(`${SHELL}\n${LEFT}\n${GABLE}\n${dormer}`))).toEqual({
+      found: [],
+      skips: ["roof-junction: Attic"],
+    });
+  });
+
+  it("a dormer with its own plane: the two disagree, or agree", () => {
+    const dormer = (eaves: number) =>
+      `  roof polygon (-300,1000) (2000,1000) (2000,3000) (-300,3000) rise left pitch 1 eaves ${eaves}`;
+    const bare = GABLE.replace(" ceiling 1000", "");
+    // 2300 and up over the window: the main roof says through, the dormer says under.
+    expect(read(plan(`${SHELL}\n${LEFT}\n${bare}\n${dormer(2300)}`))).toEqual({
+      found: [],
+      skips: ["roof-junction: Attic"],
+    });
+    // Both under the head: the higher of the two is what is left to clear, the dormer's. It rises leftwards
+    // from x 2000, so over this wall it is lowest at the inner face, x 0: 1900 + 2000·tan 1° = 1934.9.
+    const { found, skips } = read(plan(`${SHELL}\n${LEFT}\n${bare}\n${dormer(1900)}`));
+    expect(found.map(brief)).toEqual(["roof 1000/1000 z 1934 at -100,2500 +166"]);
+    expect(skips).toEqual([]);
+  });
+
+  it("a wing with no plane: the door into it and its own window are not judged", () => {
+    const src = (head: number) =>
+      plan(`${SHELL}
+  wall id=wing exterior thickness 200 { (6100,1000) (9000,1000) (9000,3000) (6100,3000) }
+  room id=wing_room at (6100,1000) size 2900x2000 label "Wing"
+  door id=d1 at (6100,2000) width 900 head ${head}
+  window id=v1 at (9000,2000) width 900 head 2100
+${GABLE}`);
+    expect(read(src(2100))).toEqual({
+      found: [],
+      skips: ["roof-junction: Attic, Wing", "no-roof-plane: Wing"],
+    });
+    // A head under every plane declared there has nothing unsettled about it.
+    expect(read(src(1000)).skips).toEqual(["no-roof-plane: Wing"]);
+  });
+
+  it("an opening on a curved wall is not read", () => {
+    const { found, skips } = read(
+      plan(`  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  wall id=bow partition thickness 100 { (1000,1000) arc (3000,1000) radius 1500 }
+  opening id=o1 on bow at center width 700 head 2900
+${GABLE}`),
+    );
+    expect(found).toEqual([]);
+    expect(skips).toEqual(["curved-opening-host: "]);
+  });
+
+  it("past the step budget the rest is not judged; a storey with no planes spends nothing", () => {
+    const run = (src: string, used: number) => {
+      const reasons: string[] = [];
+      const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, LINT_RULES, undefined, (r) =>
+        reasons.push(r),
+      );
+      const { value, steps } = countAnalysisSteps(() => openingHeadMetered(ctx, used));
+      return { found: value.length, reasons, steps };
+    };
+    const src = plan(`${SHELL}\n${top(1500, 1000, 2100)}\n${GABLE}`);
+    const whole = run(src, 0);
+    expect([whole.found, whole.reasons]).toEqual([1, []]);
+    expect(whole.steps).toBeGreaterThan(0);
+    expect(run(src, MAX_EVAL_STEPS - whole.steps).found).toBe(1);
+    expect(run(src, MAX_EVAL_STEPS - whole.steps + 1)).toMatchObject({ found: 0, reasons: ["slope-budget"] });
+    expect(run(plan(`${SHELL}\n${top(1500, 1000, 2100)}\n  roof overhang 500`), 0)).toEqual({
+      found: 0,
+      reasons: [],
+      steps: 0,
+    });
+  });
+});
+
+describe("frames and storeys", () => {
+  it("every turn and mirror of a placed plan: the same finding, its place carried by the frame", () => {
+    const mod = plan(`${SHELL}\n${top(1500, 1000, 2100)}\n${GABLE}`);
+    for (const rotate of [0, 90, 180, 270] as const)
+      for (const mirror of [undefined, "x", "y"] as const) {
+        const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
+        const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${extra}\n}\n`;
+        const f = makeFrame({
+          origin: { x: 1300, y: -700 },
+          rotate,
+          ...(mirror ? { mirror } : {}),
+          prefix: "g",
+          component: "m",
+        });
+        const at = tp(f, { x: 1000, y: -100 });
+        expect(read(src, { "m.arch": mod }), extra).toMatchObject({
+          found: [
+            {
+              code: LINING,
+              message: expect.stringContaining(`down to 2000 mm at (${at.x}, ${at.y}) (100 mm too high)`),
+            },
+          ],
+          skips: [],
+        });
+      }
+  });
+
+  it("each storey's heads are read against its own roof, from its own floor", () => {
+    const storey = (more: string) => `${SHELL}\n${top(1500, 1000, 2100)}${more}`;
+    const src = plan(
+      `  level 0 height 2800 {\n${storey("")}\n  }\n  level 1 height 3000 {\n${storey(`\n${GABLE}`)}\n  }`,
+    );
+    const { found, skips } = read(src);
+    expect(found.map((d) => [d.level, brief(d)])).toEqual([[1, "lining 100/1000 z 2000 at 1000,-100 +100"]]);
+    expect(skips).toEqual([]);
+  });
+});
+
+describe("the hint", () => {
+  it("quotes a head that clears the warning on a plan that still compiles", () => {
+    for (const [src, code] of [
+      [plan(`${SHELL}\n${top(1500, 1000, 2100)}\n${GABLE}`), LINING],
+      [plan(`${SHELL}\n${top(1000, 1000, 2000)}\n${GABLE}`), LINING],
+      [plan(`${SHELL}\n${top(1000, 1000, 2000)}\n${GABLE}`), ROOF],
+      [
+        plan(`${SHELL}\n${top(1500, 1000, 2300)}\n  roof overhang 500 rise right pitch 20 eaves 1500 ceiling 1200`),
+        LINING,
+      ],
+    ] as const) {
+      const d = read(src).found.find((x) => x.code === code)!;
+      const quoted = /Write `(head \d+)` or less on `v1`/.exec(d.hints![0]!)![1]!;
+      const pasted = src.replace(/head \d+/, quoted);
+      expect(read(pasted).found.filter((x) => x.code === code)).toEqual([]);
+      // And it is the highest whole head that does.
+      const more = src.replace(/head \d+/, `head ${Number(quoted.slice(5)) + 1}`);
+      expect(read(more).found.filter((x) => x.code === code)).toHaveLength(1);
+    }
+  });
+
+  it("quotes none at or under the window's sill, and no message quotes an id", () => {
+    const src = plan(`${SHELL}\n  window id=v1 at (-100,2000) width 1000 sill 1000 head 2100\n${GABLE}`);
+    const { found } = read(src);
+    expect(found.map((d) => d.hints![0]!.startsWith("Write"))).toEqual([false, true]);
+    for (const d of found) expect(d.message).not.toMatch(/v1|shell|attic\b/);
+  });
+});
