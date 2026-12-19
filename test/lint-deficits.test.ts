@@ -40,6 +40,27 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
     expect(d.message).toMatch(/needs 1000 mm of clear radius but "X" is \d+ mm from the hinge \(\d+ mm short\)/);
   });
 
+  // RM-D332 (RM9.283 item 2): every piece the leaf meets is named, in source order; the first is
+  // worded exactly as when it is the only one, so a single-piece warning is byte-for-byte unchanged.
+  it("names every piece the leaf meets, in source order, the first worded as when it is alone", () => {
+    const B = `furniture box at (3300,2600) size 200x400 label "B"`;
+    const C = `furniture box at (2600,3000) size 300x300 label "C"`;
+    const D = `furniture box at (3000,3300) size 200x200 label "D"`;
+    const alone = one(swingPlan(B), "W_SWING_OBSTRUCTED").message;
+    expect(alone).toBe(
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "B" is 1000 mm from the hinge (0 mm short).`,
+    );
+    expect(one(swingPlan(`${B}\n  ${C}`), "W_SWING_OBSTRUCTED").message).toBe(
+      `${alone.slice(0, -1)} and "C" is 921 mm (79 mm short).`,
+    );
+    expect(one(swingPlan(`${C}\n  ${B}`), "W_SWING_OBSTRUCTED").message).toBe(
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short) and "B" is 1000 mm (0 mm short).`,
+    );
+    expect(one(swingPlan(`${C}\n  ${B}\n  ${D}`), "W_SWING_OBSTRUCTED").message).toBe(
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short), "B" is 1000 mm (0 mm short) and "D" is 583 mm (417 mm short).`,
+    );
+  });
+
   it("measures a swing↔swing overlap as hinge separation against the two leaves", () => {
     const d = one(
       `plan "P" {
