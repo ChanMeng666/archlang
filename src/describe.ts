@@ -163,7 +163,7 @@ export type {
   TranslationRepeat,
 } from "./analyze/symmetry.js";
 export type { SyntaxFacts, SyntaxRoom } from "./analyze/syntax.js";
-export type { DependsEntry, DependsFacts, DerivedWallDepends } from "./analyze/depends.js";
+export type { DependsEntry, DependsFacts, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -1245,7 +1245,7 @@ export function describeWithAutoIds(
   const autoRoomIds = new Set<string>();
   if (ir)
     for (const e of ir.elements) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) autoRoomIds.add(e.id);
-  const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan) : undefined;
+  const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan, opts.plugins) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
     summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, clearHeights),
