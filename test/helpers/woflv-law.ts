@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { World } from "../../src/world.js";
 import { sha256 } from "./byte-identity-digest.js";
 import { allStoreysDiagnosticsPayload, type CompilerApi } from "./byte-identity-payload.js";
-import { headroomLawRows, OTHER_FACTS as BEFORE_HEADROOM } from "./headroom-law.js";
+import { headroomLawRows, OTHER_FACTS as BEFORE_HEADROOM, withoutCatalogueFronts } from "./headroom-law.js";
 import type { LawRow } from "./law-digest.js";
 
 /** The opt-in facts that existed before `woflv`: the payload asks for all of them. */
@@ -132,6 +132,6 @@ export function woflvLawRows(root: string): LawRow[] {
 /** SHA-256 over the whole-surface payload, then `describe()` with every other opt-in fact. */
 export function woflvLawDigest(api: CompilerApi, src: string, world: World | undefined): string {
   const opts = world ? { world } : {};
-  const others = JSON.stringify(api.describe(src, { ...opts, facts: OTHER_FACTS }));
+  const others = JSON.stringify(withoutCatalogueFronts(api.describe(src, { ...opts, facts: OTHER_FACTS })));
   return sha256([allStoreysDiagnosticsPayload(api, src, opts), others].join(" "));
 }

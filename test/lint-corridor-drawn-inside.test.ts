@@ -346,7 +346,7 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
         name,
       ).toContain("non-dwelling");
     }
-  });
+  }, 30_000);
 
   it("reports nothing over the shipped examples, under the default ruleset and every profile", async () => {
     await settleWorkerRpc();

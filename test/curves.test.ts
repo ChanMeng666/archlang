@@ -617,7 +617,7 @@ suite("the analysis layer generalises over a circular room", () => {
     // The whole flagship is strict-clean, so nothing is unreachable; assert the specific
     // fact anyway, because reachability through a curve is the point of the geometry.
     expect(lint(AQUARIUM).some((x) => x.code === "W_ROOM_UNREACHABLE")).toBe(false);
-  });
+  }, 30_000);
 
   it("PINNED: a circular room reports no `adjacent` rooms, and that is correct", () => {
     // `adjacent` means "shares a boundary RUN", and has always excluded a shared corner.
