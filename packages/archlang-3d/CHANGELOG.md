@@ -92,6 +92,22 @@
 
 ### Fixed
 
+- A wall only part of which stands under the storey above no longer stands inside that storey's slab
+  (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
+  the underside, the rest keeps its height, and an opening any of which lies under the slab has its head
+  cut there (`head-at-slab-above`). One ledger row a wall, `part-stops-under-slab-above`, gives the
+  height and the plan outline (mm) of the part that was shortened, and the wall's node carries
+  `top_under_slab_mm`, in the Mesh3D and in the GLB (`extras.archlang`), which the viewer reads
+  (`ReplayNode.cutTop`) to draw that part's top as a cut top. The cut draws no line below the
+  underside. An arc wall under the same arc above is cut with no strip left beside the slab. In the
+  examples this moves the ground-storey shells of `garden-house` and `hillside-villa` and nothing else.
+- A window whose sill is at the underside of the slab above, or at the roof over it, or leaves it less
+  room than its frame's two members (80 mm), is left out and the wall is solid there (card RM9.206);
+  it was built as two loose frame bars, one of them below its own sill. One ledger row says so,
+  `opening-omitted-at-slab-above` or `opening-omitted-at-roof`, with the sill and the top it met. No
+  example has one.
+- A door's casing that reaches past its cut to the slab above stops at the underside: that leg is cut
+  there (`casing_mm` gains `legs`) and no head piece runs over it (card RM9.206).
 - A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
   storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
   digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now

@@ -65,7 +65,7 @@ import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
 import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
-import { faceParts, joinedGroups, slopedTop, wallFaces, wallOutline } from "./wall-lines.js";
+import { faceParts, joinedGroups, slopedTop, steppedTop, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -436,11 +436,13 @@ export function mountReplay(
       const atTop = (v: number) => (n.positions[v * 3 + 1] as number) / 1000 === topY;
       // Under a declared roof (card RM9.77) the cut top slopes, and may lie at several heights.
       const slopes = slopedTop(n);
+      // The part of it under the slab above is cut lower (card RM9.206).
+      const step = steppedTop(n);
       const cap: number[] = [];
       const body: number[] = [];
       for (let i = 0; i < n.indices.length; i += 3) {
         const tri = n.indices.slice(i, i + 3);
-        (tri.every(atTop) || slopes?.(tri) ? cap : body).push(...tri);
+        (tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body).push(...tri);
       }
       add(attr, body, theme.colors.wall ?? furniture, false, 1, true, outline === undefined);
       if (cap.length) add(attr, cap, theme.cap, false, 1, true, false);
