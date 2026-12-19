@@ -72,8 +72,8 @@ place unit() as m at (1500,4500) mirror x`,
     const src = plan(`room id=r at (0,0) size 4000x4000\nfurniture id=w wc against r.top size 400x700`);
     expect(describe(src).clearances).toBeUndefined();
     expect(JSON.stringify(describe(src))).not.toContain("catalogue_front_mm");
-    expect(describe(plan(`room id=r at (0,0) size 4000x4000`), { facts: ["clearances"] }).clearances).not.toHaveProperty(
-      "furniture",
-    );
+    expect(
+      describe(plan(`room id=r at (0,0) size 4000x4000`), { facts: ["clearances"] }).clearances,
+    ).not.toHaveProperty("furniture");
   });
 });
