@@ -382,14 +382,18 @@ function main(): number {
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
       const facts = describe(src, { world });
+      // Both outputs go through the strict read-back: `toDxf(scene)`, what `archlang compile -f dxf`
+      // writes by default, and the one with the room-area loops (RM9.289 item 1).
       if (c.pages)
         for (const p of c.pages) {
           add(`${name} L${p.level}`, p.scene, facts.levels![c.pages.indexOf(p)]!);
           addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.areas);
+          addPage(`${name} L${p.level} (default)`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
         }
       else {
         add(name, c.scene!, facts);
         addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.areas);
+        addPage(`${name} (default)`, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
       }
     }
     // The showcase is read back too; the block check above has every case its plans could add.
@@ -466,12 +470,18 @@ function main(): number {
     for (const [label, row, expected] of blockPlants) if (!plant(label, runCheck, row, expected)) return 1;
 
     // Prove the reader can distinguish lost, open and geometrically wrong
-    // room loops. Pick a real arc so changing its bulge changes the area.
-    const curved = rows.find((r) => {
-      const text = readFileSync(r.areas, "utf8").split("\n");
-      return recordsOf(text, "ENTITIES", "LWPOLYLINE").some((at) => groupIn(text, at, "42"));
-    });
-    if (!curved) throw new Error("no circular room edge to plant on");
+    // room loops. A named example with a real arc, so changing its bulge changes the area; named,
+    // so a new example sorting ahead of it cannot move the plant onto a loop it does not suit.
+    const CURVED = "aquarium.arch";
+    const curved = rows.find((r) => r.name === CURVED);
+    if (!curved) throw new Error(`${CURVED} is not among the DXF rows: the bulge plant names it`);
+    if (
+      !(() => {
+        const text = readFileSync(curved.areas, "utf8").split("\n");
+        return recordsOf(text, "ENTITIES", "LWPOLYLINE").some((at) => groupIn(text, at, "42"));
+      })()
+    )
+      throw new Error(`${CURVED} has no circular room edge to plant on`);
     const areaText = readFileSync(curved.areas, "utf8").split("\n");
     const loop = recordsOf(areaText, "ENTITIES", "LWPOLYLINE").find((at) => groupIn(areaText, at, "42"))!;
     for (const [label, text, expected] of [
