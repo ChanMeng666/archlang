@@ -1,0 +1,381 @@
+/**
+ * An independent check of the band envelope (card DS13): rays along the view direction through the
+ * Mesh3D's TRIANGLES, compared with the view's cells at the same point. It shares nothing with
+ * `src/section/`: not the solids, not their polygons, not the view's sign (`rightOf` is read off a
+ * compass rose, below). `section.test.ts` runs it over the corpus, and plants faults it must find.
+ */
+import type { CollectedMesh } from "../src/mesh/build.js";
+import type { Shell } from "../src/index.js";
+import type { Solid } from "../src/mesh/solids.js";
+import type { Band, Cell, Look, SolidClass, View } from "../src/section/envelope.js";
+
+/** Standing on the sheet and looking `up` it, the right hand points right; and so on round. */
+const RIGHT_OF: Record<Look, "right" | "left" | "up" | "down"> = {
+  up: "right",
+  right: "down",
+  down: "left",
+  left: "up",
+};
+/** A plan point's coordinate toward a side of the sheet (plan y runs down it). */
+const toward = (side: "up" | "down" | "left" | "right", x: number, y: number): number =>
+  side === "right" ? x : side === "left" ? -x : side === "down" ? y : -y;
+
+const CLASS: Record<string, SolidClass> = {
+  wall: "structure",
+  column: "structure",
+  slab: "structure",
+  roof: "structure",
+  door: "secondary",
+  window: "secondary",
+  opening: "secondary",
+  outdoor: "site",
+  fence: "site",
+};
+const ORDER: readonly SolidClass[] = ["structure", "secondary", "site"];
+
+/** One closed shell in the view's axes: its triangles `[u, z, d] × 3` and the box they fill. */
+interface Body {
+  key: string;
+  cls: SolidClass;
+  tris: number[][];
+  u: [number, number];
+  z: [number, number];
+  /** Nothing of it is asked about from here up: its node's top under a slope, which the view leaves out. */
+  stop: number;
+}
+
+function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, view: View): Body[] {
+  const right = RIGHT_OF[view.look];
+  const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
+  return mesh.nodes.flatMap((n) => {
+    const cls = CLASS[n.kind];
+    if (!cls || n.extras.status === "demolish" || (n.kind === "roof" && n.extras.form !== "flat")) return [];
+    const stop = leftOut.find((l) => l.key === n.key && l.why === "above-lowest-top")?.from ?? Infinity;
+    return n.shells.map((s): Body => {
+      const at = (i: number): [number, number, number] => {
+        const [x, up, y] = s.positions.slice(3 * i, 3 * i + 3) as [number, number, number];
+        return [toward(right, x, y), up, toward(view.look, x, y) - plane];
+      };
+      const tris: number[][] = [];
+      const [u, z]: [[number, number], [number, number]] = [
+        [Infinity, -Infinity],
+        [Infinity, -Infinity],
+      ];
+      for (let t = 0; t < s.indices.length; t += 3) {
+        const tri = s.indices.slice(t, t + 3).flatMap(at);
+        tris.push(tri);
+        for (const k of [0, 3, 6]) {
+          u[0] = Math.min(u[0], tri[k] as number);
+          u[1] = Math.max(u[1], tri[k] as number);
+          z[0] = Math.min(z[0], tri[k + 1] as number);
+          z[1] = Math.max(z[1], tri[k + 1] as number);
+        }
+      }
+      return { key: n.key, cls, tris, u, z, stop };
+    });
+  });
+}
+
+/** The depths at which the sight line through `(u, z)` passes a body's surface. */
+function hits(b: Body, u: number, z: number): number[] {
+  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return [];
+  const out: number[] = [];
+  for (const t of b.tris) {
+    const [au, az, ad, bu, bz, bd, cu, cz, cd] = t as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const den = (bu - au) * (cz - az) - (cu - au) * (bz - az);
+    if (den === 0) continue;
+    const p = ((u - au) * (cz - az) - (cu - au) * (z - az)) / den;
+    const q = ((bu - au) * (z - az) - (u - au) * (bz - az)) / den;
+    if (p < 0 || q < 0 || p + q > 1) continue;
+    out.push(ad + p * (bd - ad) + q * (cd - ad));
+  }
+  return out;
+}
+
+export interface Report {
+  samples: number;
+  /** Points not asked about: a cell's edge is nearer than its rounding. */
+  skipped: number;
+  wrong: string[];
+}
+
+/** mulberry32: a fixed sequence for a fixed seed. */
+function random(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** How near (µm) a cell's edge a point may not lie: breakpoints within 2 µm are one, and each is rounded. */
+const EDGE_UM = 4;
+
+function ask(bodies: readonly Body[], bands: readonly Band[], view: View, u: number, z: number, into: Report): void {
+  const band = bands.find((b) => z > b.z0 && z < b.z1);
+  const cells = band?.cells ?? [];
+  if (cells.some((c) => Math.abs(c.u0 - u) < EDGE_UM || Math.abs(c.u1 - u) < EDGE_UM)) {
+    into.skipped++;
+    return;
+  }
+  into.samples++;
+  const got: Cell | undefined = cells.find((c) => c.u0 < u && u < c.u1);
+  const inside: Body[] = [];
+  const seen: Array<{ d: number; b: Body }> = [];
+  for (const b of bodies) {
+    const beyond = hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+    if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
+    for (const d of beyond) seen.push({ d, b });
+  }
+  const say = (why: string): void => {
+    into.wrong.push(`${view.kind} ${view.look} (${u}, ${z}): ${why}, got ${JSON.stringify(got ?? null)}`);
+  };
+  if (inside.length > 0) {
+    const cls = ORDER.find((c) => inside.some((b) => b.cls === c));
+    if (!got?.cut) say(`inside ${inside[0]?.key}`);
+    else if (got.cls !== cls || !inside.some((b) => b.key === got.key && b.cls === cls)) say(`cut as ${cls}`);
+    return;
+  }
+  if (seen.length === 0) {
+    if (got) say("nothing there");
+    return;
+  }
+  const near = Math.min(...seen.map((s) => s.d));
+  if (!got || got.cut) {
+    say(`a face at ${near}`);
+    return;
+  }
+  const slope = (got.d1 - got.d0) / (got.u1 - got.u0);
+  const off = 3 + 3 * Math.abs(slope);
+  const depth = got.d0 + slope * (u - got.u0);
+  if (Math.abs(depth - near) > off) say(`nearest at ${near}, not ${depth}`);
+  else if (!seen.some((s) => s.d <= near + 2 * off && s.b.key === got.key && s.b.cls === got.cls))
+    say(`nearest is ${seen.find((s) => s.d === near)?.b.key}`);
+}
+
+/**
+ * Where two upright faces cross in plan, off the triangles: an even scatter of points is blind to a
+ * crossing missed (the research's §4.3), so points are aimed beside each one.
+ */
+function crossings(bodies: readonly Body[]): Array<{ u: number; z: number; d: number }> {
+  interface Edge {
+    a: [number, number];
+    b: [number, number];
+    z: [number, number];
+  }
+  const edges: Edge[] = bodies.flatMap((b) => {
+    const known = new Set<string>();
+    return b.tris.flatMap((t) => {
+      const ps = [0, 3, 6].map((k): [number, number] => [t[k] as number, t[k + 2] as number]);
+      ps.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const [a, m, c] = ps as [[number, number], [number, number], [number, number]];
+      // An upright face: its three corners lie on one plan line.
+      if ((m[0] - a[0]) * (c[1] - a[1]) !== (m[1] - a[1]) * (c[0] - a[0]) || a[0] === c[0]) return [];
+      const name = `${a},${c}`;
+      if (known.has(name)) return [];
+      known.add(name);
+      return [{ a, b: c, z: [b.z[0], Math.min(b.z[1], b.stop)] }];
+    });
+  });
+  edges.sort((p, q) => p.a[0] - q.a[0]);
+  const out: Array<{ u: number; z: number; d: number }> = [];
+  edges.forEach((e, i) => {
+    for (let j = i + 1; j < edges.length; j++) {
+      const f = edges[j] as Edge;
+      if (f.a[0] >= e.b[0]) break;
+      if (e.a[1] === e.b[1] && f.a[1] === f.b[1]) continue;
+      const [z0, z1] = [Math.max(e.z[0], f.z[0]), Math.min(e.z[1], f.z[1])];
+      if (z0 >= z1) continue;
+      const on = (g: Edge, u: number): number => g.a[1] + ((g.b[1] - g.a[1]) * (u - g.a[0])) / (g.b[0] - g.a[0]);
+      const [a, b] = [f.a[0], Math.min(e.b[0], f.b[0])];
+      const [da, db] = [on(e, a) - on(f, a), on(e, b) - on(f, b)];
+      // A true crossing, not two ends that round to one point.
+      if (Math.abs(da) < 5 || Math.abs(db) < 5 || da > 0 === db > 0) continue;
+      const u = a + ((b - a) * da) / (da - db);
+      out.push({ u, z: (z0 + z1) / 2, d: on(e, u) });
+    }
+  });
+  return out;
+}
+
+export interface Checked {
+  uniform: Report;
+  aimed: Report;
+  /** The crossings that are the nearest thing on their sight line, so a view that misses one is wrong. */
+  crossings: number;
+}
+
+/** Ask `bands` about `count` points over the whole view, and about points beside every crossing seen. */
+export function check(
+  of: Pick<CollectedMesh, "mesh" | "leftOut">,
+  view: View,
+  bands: readonly Band[],
+  count: number,
+  seed = 1,
+): Checked {
+  const bodies = bodiesOf(of, view);
+  const report = (): Report => ({ samples: 0, skipped: 0, wrong: [] });
+  const out: Checked = { uniform: report(), aimed: report(), crossings: 0 };
+  const least = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.min(m, f(b)), Infinity);
+  const most = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.max(m, f(b)), -Infinity);
+  const [u0, u1] = [least((b) => b.u[0]), most((b) => b.u[1])];
+  const [z0, z1] = [least((b) => b.z[0]), most((b) => b.z[1])];
+  const rnd = random(seed);
+  // Off every whole micrometre, so no sight line runs along an edge.
+  const off = (v: number): number => Math.floor(v) + 0.5;
+  const go = (u: number, z: number, into: Report): void => ask(bodies, bands, view, off(u), off(z) + 0.25, into);
+  for (let i = 0; i < count; i++) go(u0 + (u1 - u0) * rnd(), z0 + (z1 - z0) * rnd(), out.uniform);
+  for (const c of crossings(bodies)) {
+    if (view.kind === "section" && c.d < 0) continue;
+    const nearest = Math.min(
+      ...bodies.flatMap((b) => hits(b, off(c.u), off(c.z) + 0.25)).filter((d) => view.kind === "elevation" || d >= 0),
+    );
+    if (nearest < c.d - 50) continue;
+    out.crossings++;
+    for (const by of [8, 60, 400, 2500]) for (const side of [-1, 1]) go(c.u + side * by, c.z, out.aimed);
+  }
+  return out;
+}
+
+/**
+ * Five ways an envelope goes wrong, each as the cells it would have given. The check must find every one
+ * (`farthest` reads the view from behind: its nearest face is this view's farthest).
+ */
+export const FAULTS = {
+  mirrored: (bands: readonly Band[]): Band[] =>
+    bands.map((b) => ({
+      ...b,
+      cells: b.cells.map((c) => ({ ...c, u0: -c.u1, u1: -c.u0, d0: c.d1, d1: c.d0 })).reverse(),
+    })),
+  farthest: (behind: readonly Band[]): Band[] =>
+    behind.map((b) => ({
+      ...b,
+      cells: b.cells.map((c) => ({ ...c, u0: -c.u1, u1: -c.u0, d0: -c.d1, d1: -c.d0 })).reverse(),
+    })),
+  /** The crossings of the plane paired from the second on: the gaps are cut and the solids are not. */
+  pairedOffByOne: (bands: readonly Band[]): Band[] =>
+    bands.map((b) => {
+      const cut = b.cells.filter((c) => c.cut);
+      return {
+        ...b,
+        cells: cut.slice(1).map((c, i) => ({ ...c, u0: (cut[i] as Cell).u1, u1: c.u0 })),
+      };
+    }),
+  /** Two faces that cross taken as one, the wider of their two cells over both. */
+  crossingMissed: (bands: readonly Band[]): Band[] =>
+    bands.map((b) => {
+      const cells: Cell[] = [];
+      for (const c of b.cells) {
+        const p = cells[cells.length - 1];
+        if (!p || p.cut || c.cut || p.u1 !== c.u0 || p.key === c.key || Math.abs(p.d1 - c.d0) > 2) {
+          cells.push(c);
+          continue;
+        }
+        const wide = p.u1 - p.u0 >= c.u1 - c.u0 ? p : c;
+        const on = (u: number): number => wide.d0 + ((wide.d1 - wide.d0) * (u - wide.u0)) / (wide.u1 - wide.u0);
+        cells[cells.length - 1] = { ...wide, u0: p.u0, u1: c.u1, d0: on(p.u0), d1: on(c.u1) };
+      }
+      return { ...b, cells };
+    }),
+};
+
+/** A shell off its triangles alone: twice the plan area at its top, at its foot, and at any other height or slope. */
+function plansOf(s: Shell, z0: number, z1: number): bigint[] {
+  const out = [0n, 0n, 0n];
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const [a, b, c] = s.indices.slice(t, t + 3).map((i) => s.positions.slice(3 * i, 3 * i + 3)) as [
+      number[],
+      number[],
+      number[],
+    ];
+    const by = (p: number[], k: number): bigint => BigInt((p[k] as number) - (a[k] as number));
+    const twice = by(b, 0) * by(c, 2) - by(b, 2) * by(c, 0);
+    const all = (z: number): boolean => a[1] === z && b[1] === z && c[1] === z;
+    const at = all(z1) ? 0 : all(z0) ? 1 : 2;
+    out[at] = (out[at] as bigint) + (twice < 0n ? -twice : twice);
+  }
+  return out;
+}
+
+/** The heights of the corners of a shell's triangles that neither stand upright nor lie level. */
+function slopingHeights(s: Shell): number[] {
+  const out: number[] = [];
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const [a, b, c] = s.indices.slice(t, t + 3).map((i) => s.positions.slice(3 * i, 3 * i + 3)) as [
+      number[],
+      number[],
+      number[],
+    ];
+    const by = (p: number[], k: number): bigint => BigInt((p[k] as number) - (a[k] as number));
+    const upright = by(b, 0) * by(c, 2) === by(b, 2) * by(c, 0);
+    if (!upright && !(a[1] === b[1] && b[1] === c[1])) out.push(a[1] as number, b[1] as number, c[1] as number);
+  }
+  return out;
+}
+
+/** Twice the area inside a solid's rings: its outline less its holes. */
+const areaOf = (s: Solid): bigint =>
+  s.rings.reduce((sum, r, i) => {
+    const twice = r.reduce((t, a, k) => {
+      const b = r[(k + 1) % r.length] as [number, number];
+      return t + BigInt(a[0]) * BigInt(b[1]) - BigInt(b[0]) * BigInt(a[1]);
+    }, 0n);
+    const size = twice < 0n ? -twice : twice;
+    return i === 0 ? size : sum - size;
+  }, 0n);
+
+/**
+ * T1: every shell of the mesh is a kept solid (upright sides, both caps the solid's own area and box) or is
+ * counted as left out; where a top slopes, the part left out is from the lowest point of any sloping top of
+ * the node to the highest, and no solid of it stands above. What is not so, by name.
+ */
+export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string[] {
+  const out: string[] = [];
+  const of = new Map<string, Solid[]>();
+  for (const s of solids) of.set(s.key, [...(of.get(s.key) ?? []), s]);
+  for (const n of mesh.nodes) {
+    const left = leftOut.filter((l) => l.key === n.key);
+    if (left.some((l) => l.why === "above-lowest-top")) {
+      const tops = n.shells.flatMap(slopingHeights);
+      const [from, to] = [tops.reduce((a, b) => Math.min(a, b)), tops.reduce((a, b) => Math.max(a, b))];
+      if (left.length !== 1 || left[0]?.from !== from || left[0]?.to !== to) out.push(`${n.key}: not ${from} to ${to}`);
+      if ((of.get(n.key) ?? []).some((s) => s.z1 > from)) out.push(`${n.key}: a solid above ${from}`);
+      continue;
+    }
+    const mine = of.get(n.key) ?? [];
+    const gone = left.reduce((s, l) => s + l.shells, 0);
+    if (mine.length + gone !== n.shells.length)
+      out.push(`${n.key}: ${mine.length} solids and ${gone} left out of ${n.shells.length}`);
+    if (gone > 0) {
+      if (mine.length > 0) out.push(`${n.key}: partly left out`);
+      continue;
+    }
+    n.shells.forEach((shell, i) => {
+      const s = mine[i];
+      if (!s) return;
+      const area = areaOf(s);
+      const [top, foot, other] = plansOf(shell, s.z0, s.z1);
+      const box = (xs: number[]): string =>
+        `${xs.reduce((a, b) => Math.min(a, b))},${xs.reduce((a, b) => Math.max(a, b))}`;
+      const same = [0, 1].every(
+        (k) =>
+          box(s.rings.flat().map((p) => p[k] as number)) ===
+          box(shell.positions.filter((_, j) => j % 3 === (k === 0 ? 0 : 2))),
+      );
+      if (top !== area || foot !== area || other !== 0n || !same) out.push(`${n.key} shell ${i}`);
+    });
+  }
+  return out;
+}

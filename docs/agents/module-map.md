@@ -69,6 +69,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `outdoor.ts` | The site in 3D (product-roadmap card RM8.3, backlog VA.2): each `outdoor` surface a thin slab and each `fence` a low-poly solid per style, built from the Scene3D's `outdoor` and `fences` (the core's `ROutdoor` and `RFence`, read as they… | none |
 | `roof.ts` | The declared roof planes in the mesh (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md` §3, §4, decided by RM-D197): | none |
 | `slab.ts` | The storey slab's plan region (archlang-3d plan §4.2; card A2b): the rooms ∪ the wall outline, before the voids are cut. The wall outline (its outer rings, holes dropped) already covers every room the walls enclose; what a room adds is… | none |
+| `solids.ts` | The vertical prisms a Mesh3D is built of, kept as they are extruded (card DS13): a section or an elevation reads a plan polygon between two heights, which a shell's triangles no longer say. The mesh builder writes into a {@link SolidSink}… | none |
 | `stair.ts` | A stair as stepped solids (card X3, `stairSolid`) and in its parts (card RM8.6, `stairDetail`: what the mesh builds), from the Scene3D's flights and landings, which are the core's own (`scene3d/build.ts`): nothing here re-derives a stair… | none |
 | `t0-kit.ts` | The T0 kit (visual-assets V2, V5, V6): the part type every generator returns and the few helpers the generators share, kept apart from `t0.ts` so the batch modules (`t0-living.ts`, `t0-utility.ts`) and `t0.ts` itself read them without an… | none |
 | `t0-living.ts` | T0 batch V5 (visual-assets): living, bedroom, dining and office. Each family is declared once with every fact the mesh builder and the ledger read (`T0Family`); `t0.ts` merges the batch into its tables. Local frame, units and the clip to… | none |
@@ -109,6 +110,14 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `roof.ts` | The core's declared roof planes as Scene3D records (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md`, decided by RM-D197). A roof that declares its planes (`roof … ridge`, `rise` or `edges`) arrives with… | none |
 | `types.ts` | Scene3D v1: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an integer number of micrometres ({@link Um}); handedness is… | none |
 | `validate.ts` | The Scene3D v1 validator: zero dependencies, so it runs in the browser bundle. It checks what `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a JSON Schema cannot (ids unique per collection and… | none |
+
+## `packages/archlang-3d/src/section/`
+
+| Module | Summary | Budget |
+| --- | --- | --- |
+| `envelope.ts` | The band envelope (card DS13; `docs/plans/drawing-set/design/section.md`): what one axis-aligned section or elevation shows, as data. Every solid is a vertical prism (`mesh/solids.ts`), so between two neighbouring heights of the solids'… | none |
+| `lines.ts` | A band envelope's lines (card DS13): one wherever two neighbouring cells differ, left and right of each other in a band or above each other in two. Two solids of one class that meet flush draw no line between them, so a wall and the sill… | none |
+| `view.ts` | One section or elevation of a plan as data (card DS13): its bands and lines, and what it leaves out or assumes (ADR 0030 decision 5). No style, no annotation and no drawing; those read this. | none |
 
 ## `packages/archlang-3d/src/walls/`
 
