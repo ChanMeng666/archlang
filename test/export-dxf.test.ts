@@ -13,7 +13,7 @@ import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import type { Scene } from "../src/scene.js";
-import { compile } from "../src/index.js";
+import { compile, describe as summary } from "../src/index.js";
 import { dxfPatternScale } from "../src/export/dxf-patterns.js";
 import { fmt4 } from "../src/num-format.js";
 import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
@@ -1181,4 +1181,49 @@ describe("DXF layer lineweights (group 370)", () => {
       "V-3D-GLAZ": 18,
     });
   }, 30_000);
+});
+
+describe("DXF centreline measurements (RM9.47)", () => {
+  it("adds a closed A-AREA entity per room while retaining every existing entity", () => {
+    const src = `plan "Areas" {
+      units mm
+      room id=box at (0,0) size 3000x4000 label "厅"
+      room id=bow polygon (4000,0) (8000,0) arc (8000,4000) radius 2000 cw (4000,4000)
+      room id=round circle at (13000,3000) radius 1500
+    }`;
+    const scene = compile(src).scene!;
+    const rooms = summary(src).rooms;
+    const dxf = toDxf(scene, { roomAreas: true });
+    const all = dxfEntities(dxf);
+    const areas = all.filter((e) => e.layer === "A-AREA");
+    expect(areas).toHaveLength(3);
+    expect(all.filter((e) => e.layer !== "A-AREA")).toEqual(dxfEntities(toDxf(scene)));
+    expect(all.some((e) => e.layer === "A-FLOR" && e.type === "LINE")).toBe(true);
+    expect(dxfDeclaredLayers(dxf)).toContain("A-AREA");
+    for (const [i, e] of areas.entries()) {
+      expect(e.type).toBe("LWPOLYLINE");
+      const values = (n: number) => e.body.filter(([code]) => code === n).map(([, v]) => v);
+      expect(values(70)).toEqual(["1"]);
+      expect(values(1001)).toEqual(["ARCHLANG"]);
+      expect(JSON.parse(values(1000).join(""))).toEqual([rooms[i]!.id, rooms[i]!.label ?? ""]);
+      const points: { x: number; y: number; bulge: number }[] = [];
+      for (const [code, value] of e.body) {
+        if (code === 10) points.push({ x: Number(value), y: 0, bulge: 0 });
+        if (code === 20) points.at(-1)!.y = Number(value);
+        if (code === 42) points.at(-1)!.bulge = Number(value);
+      }
+      expect(values(90)).toEqual([String(points.length)]);
+      let area = 0;
+      for (const [j, p] of points.entries()) {
+        const q = points[(j + 1) % points.length]!;
+        area += (p.x * q.y - p.y * q.x) / 2;
+        if (p.bulge) {
+          const sweep = 4 * Math.atan(p.bulge);
+          const radius = Math.hypot(p.x - q.x, p.y - q.y) / (2 * Math.sin(sweep / 2));
+          area += (radius ** 2 * (sweep - Math.sin(sweep))) / 2;
+        }
+      }
+      expect(Math.abs(area) / 1e6).toBeCloseTo(rooms[i]!.area_m2, 2);
+    }
+  });
 });

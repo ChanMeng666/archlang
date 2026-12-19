@@ -71,6 +71,8 @@ interface Row {
   name: string;
   dxf: string;
   flat: string;
+  areas: string;
+  rooms: Facts["rooms"];
   inserts: number;
   dimensions: number;
 }
@@ -350,13 +352,15 @@ function main(): number {
       };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
-    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
+    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture" | "rooms">): void => {
       const dxf = join(dir, `${rows.length}.dxf`);
       const flat = join(dir, `${rows.length}.flat.dxf`);
       writeFileSync(dxf, toDxf(scene));
       writeFileSync(flat, toDxf({ ...scene }));
       const dimensions = scene.parts?.filter((p) => p.t === "dimension").length ?? 0;
-      rows.push({ name, dxf, flat, inserts: blockCount(facts), dimensions });
+      const areas = join(dir, `${rows.length}.areas.dxf`);
+      writeFileSync(areas, toDxf(scene, { roomAreas: true }));
+      rows.push({ name, dxf, flat, areas, rooms: facts.rooms, inserts: blockCount(facts), dimensions });
     };
     const world = makeNodeWorld("examples");
     const plans = readdirSync("examples")
