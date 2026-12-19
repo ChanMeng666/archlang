@@ -19,7 +19,8 @@
  * - the component plays once, has a real Replay button, honours reduced motion and keeps its size,
  *   and the text a reader sees uses plain words.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CodeActionKind, CodeActionTriggerKind } from "vscode-languageserver-protocol";
@@ -136,6 +137,8 @@ const prose = (d: Demo): string[] => [
   ...(d.turns ?? []).flatMap((t) => (t.picture ? [t.picture.alt] : [])),
   ...[d.picture, d.start, d.end].flatMap((p) => (p ? [p.alt] : [])),
   d.between ?? "",
+  ...(d.outside ? [d.outside.note, d.outside.how, d.outside.rest] : []),
+  ...(d.captions ? [d.captions.start, d.captions.end] : []),
 ];
 
 suite("the simulated demos", () => {
@@ -479,6 +482,31 @@ suite("the demos fail the build when the script no longer holds", () => {
       /editor: the command-line tool has no command compile, which the drawing's caption names/,
       noCompile,
     );
+  });
+
+  it("runs the commands in one temporary folder, with the plan's name filled in, and removes it", timeout, async () => {
+    const seen: Array<{ argv: string[]; cwd: string }> = [];
+    const spy: Run = (argv, cwd) => {
+      seen.push({ argv, cwd });
+      expect(existsSync(join(cwd, "tiny-house.arch"))).toBe(true);
+      return run(argv, cwd);
+    };
+    await demosPage(repo, core, spy, only("cli", {}));
+    expect(seen.map((s) => s.argv)).toEqual([
+      ["compile", "tiny-house.arch", "-o", "tiny-house.svg"],
+      ["lint", "tiny-house.arch", "--json"],
+    ]);
+    expect(new Set(seen.map((s) => s.cwd)).size).toBe(1);
+    expect(existsSync(seen[0]!.cwd)).toBe(false);
+    // Also when a command throws.
+    let left = "";
+    const broken: Run = async (_, cwd) => {
+      left = cwd;
+      throw new Error("planted");
+    };
+    await expect(demosPage(repo, core, broken, only("cli", {}))).rejects.toThrow(/planted/);
+    expect(left).not.toBe("");
+    expect(existsSync(left)).toBe(false);
   });
 
   it("a command that did not finish: a time-out, a signal or a process that would not start", timeout, async () => {

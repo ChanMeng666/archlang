@@ -180,6 +180,17 @@ export const emphasisCss = (color, ink) =>
   `#${EMPHASIS} [fill]:not([fill="none"]):not(text){fill:${color};fill-opacity:.3}` +
   `#${EMPHASIS} text{fill:${ink};font-weight:700}`;
 
+/**
+ * Whether {@link emphasisCss} puts ink on a copied leaf (kept beside it, so a change to one is made to
+ * both): a stroke, a room's primary polygon, a fill that is not `none`, or text. A copied leaf with
+ * none of these stays invisible.
+ */
+export const emphasisPaints = (leaf) =>
+  leaf.startsWith("<text") ||
+  / stroke="/.test(leaf) ||
+  / fill="(?!none")/.test(leaf) ||
+  (leaf.startsWith("<polygon") && leaf.includes(' data-arch-kind="room"') && leaf.includes(" data-arch-primary"));
+
 /** A `--name: #rrggbb` token of the site's style sheet, or a build error naming it. */
 export function token(css, name) {
   const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(css);

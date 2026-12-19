@@ -157,7 +157,8 @@ export type FeatureCard = {
 /**
  * Every page a simulated demo is embedded on, and which demo: the `<SimDemo which="…" />` tags in the
  * site's page sources (the hand-written pages, and the canonical docs' site copies sync-docs writes),
- * plus each demo's own page from `docs-site/demos.mjs`, so a page is covered wherever a demo is put.
+ * plus each demo's own page from `docs-site/demos.mjs`, so a page that writes the tag is covered; one that puts a demo on it
+ * another way (a /features tile) is not.
  */
 export const DEMO_PAGES: ReadonlyArray<{ route: string; key: string }> = (() => {
   const dir = join(ROOT, "docs-site");

@@ -140,6 +140,9 @@ export function dropFolds(text, where = "page") {
   return out;
 }
 
+/** `s` as Markdown text: a name with `_` or `*` in it is not emphasis. */
+const literal = (s) => s.replace(/[\\*_`]/g, "\\$&");
+
 /**
  * @param {string} src repo-relative path of the page (e.g. `docs-site/guide.md`)
  * @param {{
@@ -305,7 +308,7 @@ export function siteMarkdown(src, deps) {
           c.facts
             ? [
                 ...c.facts.rooms.map((r) => `- ${r.label}: ${r.area}`),
-                `- All rooms: ${c.facts.total}`,
+                `- ${c.facts.totalLabel}: ${c.facts.total}`,
                 "",
                 c.facts.counts,
               ].join("\n")
@@ -528,7 +531,7 @@ export function siteMarkdown(src, deps) {
       captionOf.replace(/\{\{ (e\.)?(\w+) \}\}/g, (m, entry, key) => {
         const v = entry ? e[key] : c[key];
         if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
-        return v;
+        return literal(v);
       });
     const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
     const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
@@ -552,7 +555,7 @@ export function siteMarkdown(src, deps) {
         c.community
           .map(
             (e) =>
-              `- [${e.name}](${e.page}) by ${e.author}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}\n  ${caption(e)}`,
+              `- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}\n  ${caption(e)}`,
           )
           .join("\n"),
         `${c.communityNote} [${add}](${c.criteria})`,
@@ -582,7 +585,7 @@ export function siteMarkdown(src, deps) {
     return c.community
       .map(
         (e) =>
-          `- [${e.name}](${e.page}) by ${e.author}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture)}`,
+          `- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture)}`,
       )
       .join("\n");
   });

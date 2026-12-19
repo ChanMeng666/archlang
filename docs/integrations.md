@@ -79,6 +79,8 @@ unpinned: Cursor users keep PNG output and offline use, and nothing is sent.
 
 `https://mcp.archlang.uk/mcp` is the same tool set over Streamable HTTP, with no sign-in
 ([ADR 0026](adr/0026-hosted-mcp-worker.md)). claude.ai takes it as a custom connector; it is listed in the Claude Connectors Directory, and `compile` renders as an MCP App card.
+The directory's carousel loads its pictures from `docs-site/public/claude-directory/`, so those files stay
+where they are: the hosted viewer page with real results from the hosted compiler, not screenshots of Claude.
 
 ## Submission
 

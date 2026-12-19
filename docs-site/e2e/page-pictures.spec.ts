@@ -24,7 +24,7 @@ const MIN_HEIGHT = 60;
 /** A picture is in the first screen when its top edge is above this, in a 1280 by 800 window. */
 const FIRST_SCREEN = 800;
 
-/** How many pages may have no picture. Lower it with the list; never raise it. */
+/** How many pages have no picture. Taking one off the list means lowering this too; never raise it. */
 const MOST_WITHOUT = 4;
 /** The pages that may have no picture, and why. Take a page off when it gets one; add none. */
 const NO_PICTURE: Readonly<Record<string, string>> = {
@@ -63,7 +63,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 test("the pages allowed to have no picture are published pages, each with a reason", () => {
   expect(PAGES.length).toBeGreaterThan(30);
-  expect(Object.keys(NO_PICTURE).length).toBeLessThanOrEqual(MOST_WITHOUT);
+  expect(Object.keys(NO_PICTURE).length).toBe(MOST_WITHOUT);
   for (const [route, why] of Object.entries(NO_PICTURE)) {
     expect(PAGES, `${route} is not a published page: take it off NO_PICTURE`).toContain(route);
     expect(why.length, route).toBeGreaterThan(10);
