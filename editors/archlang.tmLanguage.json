@@ -101,7 +101,7 @@
           "name": "keyword.control.arch"
         },
         {
-          "match": "\\b(wall|room|door|window|opening|furniture|dim|column|stair|elevator|escalator|roof|void|outdoor|fence|walls|section|route)\\b",
+          "match": "\\b(wall|room|door|window|opening|furniture|dim|column|stair|elevator|escalator|roof|void|outdoor|fence|walls|section|route|roof_window)\\b",
           "name": "storage.type.element.arch"
         },
         {

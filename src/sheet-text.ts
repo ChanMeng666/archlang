@@ -75,6 +75,7 @@ export const SHEET_WORDS = {
   route_veh: "vehicle route",
   route_fire: "fire access route",
   route_service: "service route",
+  roof_window: "roof window",
 } as const;
 
 /** The entry that sets the decimal mark rather than a word. */

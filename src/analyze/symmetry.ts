@@ -675,6 +675,10 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
       case "roof":
         if (e.ring.length >= 3) out.push({ form: "ring", label: "roof", pts: e.ring });
         break;
+      // A roof window draws its footprint, a rectangle with no hand.
+      case "roof_window":
+        if (e.footprint.length === 4) out.push({ form: "ring", label: "roof_window", pts: e.footprint });
+        break;
       case "outdoor": {
         const ring = e.poly ?? boxRing(e.at, e.size);
         out.push({ form: "ring", label: `outdoor ${e.surface}`, pts: ring });

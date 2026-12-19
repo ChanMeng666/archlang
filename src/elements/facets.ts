@@ -56,6 +56,7 @@ export const KIND_FACETS = {
   walls:     { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: false, label: null },
   section:   { cropped: false, shell: false, stacked: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
   route:     { cropped: false, shell: false, stacked: false, unprojected: true,  opening: false, vertical: false, styled: false, label: null },
+  roof_window: { cropped: false, shell: false, stacked: false, unprojected: true, opening: false, vertical: false, styled: true,  label: null },
 } as const satisfies Record<ElementKind, KindFacets>;
 
 /** A yes/no facet of {@link KindFacets}. */

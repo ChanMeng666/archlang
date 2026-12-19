@@ -201,6 +201,7 @@ export type {
   RWallsFromRooms,
   RSection,
   RRoute,
+  RRoofWindow,
   RAxis,
   ResolvedPlan,
   ResolvedLevel,

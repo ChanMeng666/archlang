@@ -78,7 +78,8 @@ export type ElementKind =
   | "fence"
   | "walls"
   | "section"
-  | "route";
+  | "route"
+  | "roof_window";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -1100,6 +1101,21 @@ export const ROUTE_KINDS = Object.freeze(["ped", "veh", "fire", "service"] as co
 export type RouteKind = (typeof ROUTE_KINDS)[number];
 
 /**
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
+ * plane (RM9.146): `at` its centre in plan, `width` along the plane's level line, `length` up the
+ * slope as true length in the plane, `roof` the host when written.
+ */
+export interface RoofWindowNode extends NodeBase {
+  kind: "roof_window";
+  at: ExprPoint;
+  width: Expr;
+  length: Expr;
+  /** `roof <id>`: the host roof, when written. */
+  roof?: string;
+  roofSpan?: Span;
+}
+
+/**
  * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
  * (DS16; RM9.79). Hidden by default: it draws only when the plan writes `show route <kind>` for
  * its kind ({@link PlanNode.showRoutes}), and `describe().routes[]` reports it either way. It is
@@ -1266,7 +1282,8 @@ export type AstElement =
   | FenceNode
   | WallsFromRoomsNode
   | SectionNode
-  | RouteNode;
+  | RouteNode
+  | RoofWindowNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design

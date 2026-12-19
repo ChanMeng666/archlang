@@ -3009,6 +3009,53 @@ plan "Bungalow" {
 }
 ```
 
+### Roof window — a window in the roof plane
+
+```
+roof_window [id=<id>] at (x,y) width <mm> length <mm> [roof <id>]
+```
+
+A window set into a declared roof plane (card RM9.146). `at` is its centre on the plan, `width`
+runs along the plane's level line and `length` up the slope, both as the product is sized
+(a 780 × 1180 window is `width 780 length 1180`). Its roof is the one named with `roof <id>`,
+or else the one roof of its storey whose planes lie over `at`. The window draws one thin
+dashed rectangle on the roof's layer (`A-ROOF`): its footprint, the length foreshortened by
+the slope (`length · cos(pitch)`), so on a 26° slope a 1180 mm window is 1060.58 mm deep on
+the plan. Nothing else is cut or drawn. Under `grid`, `at` and `width` snap as a window's do;
+`length` does not, since it is measured up the slope.
+
+The roof has to have planes: a `ridge`, `rise` or `edges` roof does, a bare `roof overhang`
+does not. With no such roof over `at`, with two, or with a `roof <id>` that names no roof
+with planes, the window is refused with
+[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) (two roofs over `at`: name one). The
+footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
+the roof's outline, the window is refused with
+[`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
+zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+`component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
+and a placed whole-file import carries it, turned and mirrored with the rest.
+
+A roof window does not change the roof: the planes, the lining, `describe --facts headroom`
+and the `--overlay headroom` lines are the same with it and without it. `describe --json` lists
+it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
+door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
+(`z(at) ∓ length/2 · sin(pitch)`).
+When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
+dashed line; the row's words are the `sheet text` key `roof_window`.
+
+```arch
+plan "Attic window" {
+  units mm
+  height 2600
+
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+
+  roof overhang 600 ridge x pitch 26
+  roof_window id=rw1 at (4200,1500) width 780 length 1180
+}
+```
+
 ### Void — a hole in the floor (v1.29)
 
 ```
@@ -3836,6 +3883,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 | `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
+| `roof_window` | `roof window` | The legend's row when the plan draws a roof window |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
 no key. What you wrote yourself, such as a room's `label`, a `notes` line or a title value, is
