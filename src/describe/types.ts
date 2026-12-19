@@ -130,6 +130,12 @@ export interface DoorSummary {
    */
   kind?: DoorKind;
   /**
+   * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
+   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * drafting handedness and stays out, as above; `width` is still the one doorway.
+   */
+  slide?: "both";
+  /**
    * Top of the doorway above this storey's floor, in mm (the vertical datum).
    *
    * Present **only when the plan authored a height clause somewhere** — see

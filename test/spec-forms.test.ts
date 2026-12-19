@@ -280,6 +280,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "barn/pocket `slide both` = two leaves of width/2, one per jamb",
+    src: plan(
+      `${BOX}\n  door barn on w1 at 25% width 1600 swing in slide both open 0.5\n  door pocket on w1 at 75% width 1200 slide both`,
+    ),
+  },
+  {
+    keyword: "door",
     note: "a `double` pair takes `swing` (in, out or into a room), never `hinge`",
     src: plan(`${BOX}\n${ROOM}\n  door double on w1 at 70% width 1800 swing into r1`),
   },
@@ -1035,6 +1042,12 @@ const NEGATIVE: Negative[] = [
     src: plan(
       `  room id=p polygon (0,0) (4000,0) (2000,3000)\n  wall interior thickness 100 { (p.left, 0) (0, 4000) }`,
     ),
+  },
+  {
+    code: "E_DOOR_KIND_CLAUSE",
+    channel: "compile",
+    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
   },
   {
     code: "E_DOOR_KIND_CLAUSE",

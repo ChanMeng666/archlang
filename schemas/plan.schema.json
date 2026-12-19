@@ -745,7 +745,8 @@
           "slide": {
             "enum": [
               "left",
-              "right"
+              "right",
+              "both"
             ],
             "description": "Which way a sliding-family panel travels to open, along the wall's direction (as `hinge` is). Sliding family only."
           },

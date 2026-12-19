@@ -547,7 +547,8 @@ function doorRec(d: RDoor): Rec<Point> {
   const kind = d.doorKind ?? "hinged";
   const drawnOpen =
     kind === "sliding" || kind === "glazed_sliding" || kind === "barn" || kind === "bifold" || kind === "pocket";
-  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}`;
+  const both = d.slide === "both";
+  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}`;
   const swing = doorSwing(d);
   if (swing) return { form: "seq", label, pts: [swing.hinge, swing.farJamb, swing.leafEnd] };
   if (!d.host) return { form: "set", label, pts: [d.at] };
@@ -562,6 +563,13 @@ function doorRec(d: RDoor): Rec<Point> {
   const o = cut ? cut[s > 0 ? 0 : 1] : { x: d.at.x - dir.x * hw * s, y: d.at.y - dir.y * hw * s };
   const face = d.swing === "in" ? n : { x: -n.x, y: -n.y };
   const off = (from: Point, v: Point): Point => ({ x: from.x + v.x * d.width, y: from.y + v.y * d.width });
+  // A `slide both` pair (card RM9.144) is symmetric about the door's centre line: a pocket pair
+  // across the wall line too, so its record is the unordered jambs; a barn pair is handed only by
+  // its face, the record a `double` door uses.
+  if (both)
+    return kind === "pocket"
+      ? { form: "set", label, pts: [p, o] }
+      : { form: "head", label, pts: [off(d.at, face), p, o] };
   switch (kind) {
     case "sliding":
     case "glazed_sliding": {

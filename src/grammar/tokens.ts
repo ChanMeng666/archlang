@@ -272,6 +272,8 @@ export const KEYWORDS = {
     "right",
     "in",
     "out",
+    // `slide both` (DOOR_ENUMS.slide): two leaves, one past each jamb.
+    "both",
     // `swing inward|outward` (DOOR_SWING_BUILDING): the building-relative swing values.
     "inward",
     "outward",
@@ -447,8 +449,16 @@ export type RetainingSide = (typeof RETAINING_SIDES)[number];
 export const DOOR_ENUMS = {
   hinge: ["left", "right"],
   swing: ["in", "out"],
-  slide: ["left", "right"],
+  slide: ["left", "right", "both"],
 } as const;
+
+/**
+ * The kinds that take `slide both` (card RM9.144, ruling RM-D246): two leaves of `width/2`, one
+ * parking past each jamb. A `barn` pair hangs on its `swing` face, a `pocket` pair runs into the
+ * wall. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and `bifold`
+ * does not take it for now, so on those it is `E_DOOR_KIND_CLAUSE` at the word `both`.
+ */
+export const DOOR_SLIDE_BOTH_KINDS = ["barn", "pocket"] as const;
 
 /**
  * `hinge near start|end` — the same clause addressed by wall VERTEX instead of by
@@ -578,7 +588,7 @@ export type DoorEnumClause = keyof typeof DOOR_ENUMS;
 export type DoorHinge = (typeof DOOR_ENUMS.hinge)[number];
 /** `swing in|out`, relative to the host wall's normal. */
 export type DoorSwingDir = (typeof DOOR_ENUMS.swing)[number];
-/** `slide left|right`, relative to the host wall's traversal direction (like `hinge`). */
+/** `slide left|right|both`, relative to the host wall's traversal direction (like `hinge`); `both` parts two leaves. */
 export type DoorSlideDir = (typeof DOOR_ENUMS.slide)[number];
 /** `swing inward|outward`, relative to the face of the host wall that has floor. */
 export type DoorSwingBuilding = (typeof DOOR_SWING_BUILDING)[number];
