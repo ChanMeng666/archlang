@@ -1300,7 +1300,9 @@ roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` an
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
 (`W_STAIR_PAST_ROOF`). A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
-`{ "omitted": "budget" }`. On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
+`{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
+stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
+capped at the storey's clear height; `W_STAIR_HEADROOM_LOW` judges the roof before that cap (below). On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
 `{ "roof_level": 2, "unlined": true, "head_at_most_mm": 229.28, "flight_at_most_mm": 229.28 }`. The playground's
 `describe` (`describeWithoutClearHeights`) does not read the `stairs` fact.
 
@@ -1634,9 +1636,12 @@ measured exactly.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
-fires when the clear height at its head (the `under_roof` of `describe --facts stairs`) is below the ruleset's
-`stairHeadroomMm`: 2000 mm by default (Approved Document K (2013) 1.11 and Diagram 1.3), 2032 mm under
-`us-residential-advisory` (IRC (2021) R311.7.2), `null` to turn it off. Under a roof with no declared lining
+fires when the roof itself is below the ruleset's `stairHeadroomMm` at the stair's head: 2000 mm by default
+(Approved Document K (2013) 1.11 and Diagram 1.3), 2032 mm under `us-residential-advisory` (IRC (2021)
+R311.7.2), `null` to turn it off. It prints the head figure of `under_roof` (`describe --facts stairs`), the
+headroom there, which that fact caps at the storey's clear height; the rule judges the roof before the cap, so a
+low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
+2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
 

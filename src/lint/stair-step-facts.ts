@@ -77,6 +77,12 @@ export interface StairStepFact {
  * flight's width, and over its whole footprint. Floor past the line where that roof meets this floor counts
  * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
  *
+ * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
+ * `stairHeadroomMm` at the stair's head, and then prints this head figure, the headroom there. A low ceiling
+ * alone (a storey above whose slab leaves less clear height than the roof does) is the clear-height rules' to
+ * report: under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
+ * 1880 mm here, and the stair rule says nothing.
+ *
  * Where the roof declares no lining above this floor the height is read to its OUTER surface, so the figure
  * is an upper limit: `unlined` is `true` and the keys say `at_most`. The clear height is lower by the roof's
  * build-up, by how much nobody declared, so such a figure never says there is enough headroom. A roof that
@@ -102,7 +108,9 @@ export type StairUnderRoofFact =
     }
   | {
       /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
-       *  of it has no single roof over it (`partly-uncovered`), or the reading passed the step budget. */
+       *  of it has no single roof over it (`partly-uncovered`), or the reading passed the step budget
+       *  (`budget`). At that budget's edge `lint()` and `describe()` can part: `lint()` reads the roofs and
+       *  the stairs under a meter each, `describe()` both under one, so one can finish where the other stops. */
       omitted: "overlapping-ceilings" | "partly-uncovered" | "budget";
     };
 
