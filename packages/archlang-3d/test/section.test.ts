@@ -90,7 +90,7 @@ describe("the solids kept beside the mesh", () => {
     expect(leftOut.some((l) => l.kind === "roof" && l.why === "not-collected")).toBe(true);
   });
 
-  it("so a gable is drawn to its eaves, and only the chimney stands above", () => {
+  it("so a gable is drawn to its eaves; the inner wall `mid` and the chimney stand above", () => {
     const { bands } = sectionView(plan("gable-cottage"), { kind: "elevation", look: "right" });
     const at = (z: number) => bands.find((b) => b.z0 < z && z < b.z1)?.cells ?? [];
     const low = at(2_449_000);
