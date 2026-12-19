@@ -346,14 +346,14 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
     }
   });
 
-  test("every tile's link opens a page with the anchor it names", async ({ page }) => {
-    for (const f of FEATURES) {
-      const [path, anchor] = f.link.href.split("#");
+  // One case a page, each with its own time limit: all of them in one case ran past it once.
+  for (const href of new Set(FEATURES.map((f) => f.link.href)))
+    test(`a tile's link opens ${href}, with the anchor it names`, async ({ page }) => {
+      const [path, anchor] = href.split("#");
       const res = await page.goto(path);
-      expect(res?.status(), f.link.href).toBe(200);
-      if (anchor) await expect(page.locator(`[id="${anchor}"]`), f.link.href).toHaveCount(1);
-    }
-  });
+      expect(res?.status(), href).toBe(200);
+      if (anchor) await expect(page.locator(`[id="${anchor}"]`), href).toHaveCount(1);
+    });
 
   test("the docs home and /start each link to it once", async ({ page }) => {
     await page.goto("/");
@@ -423,11 +423,15 @@ test.describe("the simulated demos' Replay button", () => {
     const button = sim.getByRole("button", { name: /^Replay/ });
     await expect(button).not.toHaveAttribute("aria-disabled", "true");
     await expect(sim.locator(".sim__later")).toHaveCount(0);
+    const whole = await sim.locator(".sim__editor").ariaSnapshot();
+    expect(whole).toContain("No problems");
     await button.focus();
     await page.keyboard.press("Enter");
     // The press played the demo: its later steps are hidden again and the button says it is busy.
     await expect(button).toHaveAttribute("aria-disabled", "true");
     expect(await sim.locator(".sim__later").count()).toBeGreaterThan(0);
+    // A screen reader meets the same finished result while it plays, never a half-way mix.
+    expect(await sim.locator(".sim__editor").ariaSnapshot()).toBe(whole);
     await expect(button).toBeFocused();
   });
 });

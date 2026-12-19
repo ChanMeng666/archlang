@@ -146,6 +146,8 @@ defineProps<{ list: "community" | "official" }>();
   font-size: 0.82rem;
 }
 .package-cards__start summary {
+  /* VitePress gives a summary 16px above and below, which sets two closed folds far apart. */
+  margin: 2px 0;
   cursor: pointer;
   color: var(--ink);
 }
