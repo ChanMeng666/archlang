@@ -401,7 +401,8 @@ function report(
   };
   out.push(d);
   const fix = fixOf(ctx, room, ring, past, over, roofs);
-  if (fix) d.fixes = [fix];
+  // Written with its code, which is how the fix inventory reads whose fix this is.
+  if (fix) out[out.length - 1] = { ...d, code: "W_ROOM_PAST_ROOF", fixes: [fix] };
 }
 
 /** The rooms of the storey against the roofs carried over them, warnings onto `out` as they are found. */
