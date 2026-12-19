@@ -242,10 +242,15 @@ describe("where a roof and what stands under it disagree", () => {
     expect(rules(mesh, "roof-over-storey-above-not-read")).toMatchObject([{ id: "roof_1", field: "over(L1)" }]);
   });
 
-  it("under a part of a storey the roof lowers a wall and never raises it", () => {
+  it("under a part of a storey the roof lowers a wall and never raises it, and its slab stops that part", () => {
     const mesh = meshOf(storeys("(0,0) (4000,0) (4000,6000) (0,6000)"));
-    expectTops(nodeOf(mesh, "L0/wall:g"), (_, y) => [Math.min(2600, 2450 + Math.min(y + 100, 6100 - y) * tan(40))]);
+    // The upper storey's slab, [2400, 2600], ends at its wall's outer face, x = 4100 (card RM9.206).
+    expectTops(nodeOf(mesh, "L0/wall:g"), (x, y) => [
+      Math.min(x < 4100 ? 2400 : 2600, 2450 + Math.min(y + 100, 6100 - y) * tan(40)),
+    ]);
     expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2600);
+    expect(topsOf(nodeOf(mesh, "L0/wall:g")).filter((p) => p[0] < 4100 && p[2] === 2400).length).toBeGreaterThan(0);
+    expect(rules(mesh, "part-stops-under-slab-above")).toMatchObject([{ kind: "wall", id: "g", value: { top: 2400 } }]);
   });
 
   it("a lining under the roof is not shown, and the ledger says so", () => {
