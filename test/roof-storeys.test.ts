@@ -341,13 +341,22 @@ suite("the design's hand table", () => {
     expect(linesOf(r).slice(0, 2)).toEqual(["0@200,1551.7-8800,1551.7", "0@200,5448.3-8800,5448.3"]);
   });
 
-  it("only the facts read the roof: a steeper one moves them, and no default summary, drawing or finding of the attic", () => {
+  it("a steeper roof moves the facts and `W_ROOM_PAST_ROOF`, and no default summary, drawing or other finding of the attic", () => {
     const steep = edit(FULL, ["pitch 37", "pitch 38"]);
     expect(roomOf(steep)).not.toEqual(roomOf(FULL));
     expect(describe(steep)).toEqual(describe(FULL));
     expect(compile(steep).pages![1]!.svg).toBe(compile(FULL).pages![1]!.svg);
-    const found = (s: string) => lint(s).map((d) => [d.code, d.message]);
-    expect(found(steep)).toEqual(found(FULL));
+    const past = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_PAST_ROOF");
+    const others = (s: string) =>
+      lint(s)
+        .filter((d) => d.code !== "W_ROOM_PAST_ROOF")
+        .map((d) => [d.code, d.message]);
+    expect(others(steep)).toEqual(others(FULL));
+    expect(others(FULL)).not.toEqual([]);
+    const said = (s: string) => past(s).map((d) => /on the lines (.*), and the room's floor/.exec(d.message)?.[1]);
+    expect(said(FULL)).toEqual(["y 1551.7 (x 0 to 9000) and y 5448.3 (x 0 to 9000)"]);
+    // The wall's outer face is at -200: -200 + (1551.7 + 200) × tan 37° / tan 38° = 1489.52.
+    expect(said(steep)).toEqual(["y 1489.52 (x 0 to 9000) and y 5510.48 (x 0 to 9000)"]);
   });
 });
 
