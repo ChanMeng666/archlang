@@ -48,13 +48,16 @@ inputs:
       When "true", update each Markdown file itself (`archlang md --in-place`): every
       ```arch block stays, folded under its image (<name>-<n>.svg next to the file), and a
       rerun changes only the images whose plan changed. Off by default, so your files are
-      never rewritten unless you ask. out-dir must be empty.
+      never rewritten unless you ask. out-dir must be empty. Set `files` to the files you mean
+      (e.g. "README.md"): the default glob would fold every arch block in every Markdown file.
+      With the default error-svg, a plan that does not compile gets an error-card image.
     required: false
     default: "false"
   commit:
     description: >-
       With in-place "true": commit and push the updated Markdown and images when anything
-      changed (nothing changed: no commit). Needs `permissions: contents: write`.
+      changed (nothing changed: no commit). Needs `permissions: contents: write` and a
+      branch checkout (a push event, not a pull request's detached HEAD).
     required: false
     default: "true"
   commit-message:
@@ -197,7 +200,12 @@ runs:
 
         # In-place with commit: commit only the files this run changed, and only when there
         # are any, so a push that did not change a plan makes no commit.
-        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ]; then
+        # Not when the job is about to fail: a broken run commits nothing.
+        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ "${fatal}" -eq 0 ]; then
+          if ! git symbolic-ref -q HEAD > /dev/null; then
+            echo "::error::arch-render: commit needs a branch checkout, and HEAD is detached (a pull_request event?). Run it on push, or set commit: \"false\"."
+            exit 1
+          fi
           git add -- "${touched[@]}"
           if git diff --cached --quiet; then
             echo "arch-render: nothing to commit."

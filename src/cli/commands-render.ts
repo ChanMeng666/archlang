@@ -20,7 +20,13 @@ import {
   strictDiagnostics,
 } from "../index.js";
 import type { Diagnostic, PlanJsonDropped } from "../index.js";
-import { applyEdits, inPlaceEdit, keepSourceReplacement } from "../markdown.js";
+import {
+  applyEdits,
+  inPlaceEdit,
+  inPlaceImageTarget,
+  isInPlaceImageTarget,
+  keepSourceReplacement,
+} from "../markdown.js";
 import type { InPlaceEdit } from "../markdown.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
 import {
@@ -1009,8 +1015,11 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
  * every line ends in CRLF is edited as LF text and written back with CRLF, so the lines a run adds
  * match the file's own. A block that fails to render stays as it is (with `--error-svg` its image
  * is the error card). The write goes through the in-place guard (`src/cli/source-hash.ts`):
- * `--expected-hash` refuses a stale file before anything is written, and the file is re-read just
- * before the Markdown is written.
+ * every block is rendered first, then `--expected-hash` is checked again just before the first
+ * image is written and once more before the Markdown, so a stale file is refused with nothing
+ * written. A file that is not valid UTF-8 is refused (writing it back as text would replace its
+ * undecodable bytes). Image link targets are percent-encoded where CommonMark needs it, so
+ * `plan(1).md` still links its images (`inPlaceImageTarget`).
  */
 async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "png"): Promise<number> {
   if (input === "-") return usageErrorFor(io, "md", "--in-place rewrites a file by path, and stdin (`-`) is not one");
@@ -1018,21 +1027,30 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const read = readGuarded(io, args, "md", input);
   if ("code" in read) return read.code;
 
+  // The file is written back as text, so a file that is not valid UTF-8 would have every
+  // undecodable byte replaced: refuse it before anything is written.
+  if (sha256Hex(read.source) !== read.hash)
+    return ioError(
+      io,
+      `${input} is not valid UTF-8; md --in-place rewrites only UTF-8 files, and nothing was written`,
+      args.json,
+    );
   const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
   const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
   const mdAbs = resolvePath(input);
   const dir = dirname(mdAbs);
   const base = basename(mdAbs).replace(/\.[^.]+$/, "");
   const baseDir = baseDirOf(io, input);
+  const isOwnImage = (target: string): boolean => isInPlaceImageTarget(base, target);
 
   const blocks = extractArchBlocks(md);
   const edits: InPlaceEdit[] = [];
   const images: PerFile[] = [];
-  const updated: string[] = [];
+  const pending: Array<{ abs: string; bytes: Buffer; index: number }> = [];
 
+  // Render every block first; nothing is written until the file is checked unchanged.
   for (const b of blocks) {
-    const imgName = `${base}-${b.index + 1}.${format}`;
-    const imgAbs = resolvePath(dir, imgName);
+    const imgAbs = resolvePath(dir, `${base}-${b.index + 1}.${format}`);
     const r = await renderArtifact(b.source, format, args, baseDir, "first", undefined, io);
     if (r.error || r.bytes === undefined) {
       images.push({
@@ -1053,22 +1071,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
     } catch {
       same = false; // no image yet
     }
-    if (!same) {
-      try {
-        writeOutput(imgAbs, bytes);
-      } catch (e) {
-        images.push({
-          input: `block ${b.index + 1}`,
-          ok: false,
-          format,
-          error: (e as Error).message,
-          diagnostics: r.diagnostics,
-          source: b.source,
-        });
-        continue;
-      }
-      updated.push(imgAbs);
-    }
+    if (!same) pending.push({ abs: imgAbs, bytes, index: images.length });
     images.push({
       input: `block ${b.index + 1}`,
       ok: !hasErrors(r.diagnostics),
@@ -1078,11 +1081,27 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
       diagnostics: r.diagnostics,
       source: b.source,
     });
-    edits.push(inPlaceEdit(md, b, imgName, blockAlt(b.index)));
+    edits.push(inPlaceEdit(md, b, inPlaceImageTarget(base, b.index + 1, format), blockAlt(b.index), isOwnImage));
   }
 
   const rewritten = applyEdits(md, edits);
   const changed = rewritten !== md;
+  // With `--expected-hash`, the file must still be the revision it names before the first image
+  // is written (and `writeBack` checks again before the Markdown), so a refusal writes nothing.
+  if (pending.length > 0 || changed) {
+    const stop = read.recheck();
+    if (stop !== undefined) return stop;
+  }
+  const updated: string[] = [];
+  for (const p of pending) {
+    try {
+      writeOutput(p.abs, p.bytes);
+      updated.push(p.abs);
+    } catch (e) {
+      const row = images[p.index]!;
+      images[p.index] = { ...row, ok: false, output: undefined, bytes: undefined, error: (e as Error).message };
+    }
+  }
   let writtenHash: string | undefined;
   if (changed) {
     const out = crlf ? rewritten.replace(/\n/g, "\r\n") : rewritten;

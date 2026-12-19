@@ -152,18 +152,26 @@ export interface InPlaceEdit {
  *
  * A block not yet folded gets {@link keepSourceReplacement}'s shape: the image line, then the
  * block itself (fences, info string and body verbatim) in a `<details>` fold. A block already
- * folded, by an earlier run or by hand, keeps its fold: the edit spans from the image line above
- * it (when there is one) to its `</details>`, and writes the same shape again with the image line
- * pointing at `target`. The alt text and `<summary>` text already there are kept, so a reader's
- * edits to them survive; a fold with no image line gets one. When nothing about the image changed,
- * `text` equals the bytes it replaces.
+ * folded, by an earlier run or by hand, keeps its fold: the edit spans from its image line (when
+ * there is one) to its `</details>`, and writes the same shape again with the image line pointing
+ * at `target`. The alt text and `<summary>` already there are kept, so a reader's edits to them
+ * survive. The image line above a fold is this block's only when `isOwnImage` says its target is
+ * one the command writes (`<name>-<n>.<ext>`): any other image a reader put there (a screenshot)
+ * stays as it is, and the block's image goes between it and the fold. A fold with no image line
+ * of its own gets one. When nothing about the image changed, `text` equals the bytes it replaces.
  *
  * A fold is recognised only when it sits directly around the block, at the block's own
  * indentation, with the blank lines CommonMark needs (`<details>`, `<summary>…</summary>` on one
  * line, a blank line, the fence; after it a blank line and `</details>`). Anything else is not
  * a fold of this block, and the block is folded afresh inside it.
  */
-export function inPlaceEdit(md: string, block: ArchBlock, target: string, defaultAlt: string): InPlaceEdit {
+export function inPlaceEdit(
+  md: string,
+  block: ArchBlock,
+  target: string,
+  defaultAlt: string,
+  isOwnImage: (target: string) => boolean,
+): InPlaceEdit {
   const fresh = (): InPlaceEdit => ({
     range: block.range,
     text: foldedBlock(md, block, block.range[1], `![${defaultAlt}](${target})`, "ArchLang source"),
@@ -178,13 +186,14 @@ export function inPlaceEdit(md: string, block: ArchBlock, target: string, defaul
   // then, optionally, a blank line and the image line.
   const blank = prevLine(md, block.range[0]);
   const summaryLine = blank?.text === "" ? prevLine(md, blank.start) : undefined;
-  const summary = summaryLine && /^<summary>([^<\n]*)<\/summary>$/.exec(unindent(summaryLine.text, indent) ?? "");
+  const summary = summaryLine && /^<summary>(.*)<\/summary>$/.exec(unindent(summaryLine.text, indent) ?? "");
   const details = summary ? prevLine(md, summaryLine.start) : undefined;
   if (!summary || !details || details.text !== `${indent}<details>`) return fresh();
   const gap = prevLine(md, details.start);
   const imageLine = gap?.text === "" ? prevLine(md, gap.start) : undefined;
-  const image = imageLine && /^!\[([^\]\n]*)\]\([^)\n]*\)$/.exec(unindent(imageLine.text, indent) ?? "");
-  const start = image ? imageLine.start : details.start;
+  const found = imageLine && /^!\[([^\]\n]*)\]\(([^()\s]*)\)$/.exec(unindent(imageLine.text, indent) ?? "");
+  const image = found && isOwnImage(found[2]!) ? found : undefined;
+  const start = image ? imageLine!.start : details.start;
   const alt = image ? image[1]! : defaultAlt;
   return { range: [start, closeEnd], text: foldedBlock(md, block, closeEnd, `![${alt}](${target})`, summary[1]!) };
 }
@@ -212,5 +221,32 @@ export function applyEdits(md: string, edits: ReadonlyArray<InPlaceEdit>): strin
   let out = md;
   for (const e of [...edits].sort((a, b) => b.range[0] - a.range[0]))
     out = out.slice(0, e.range[0]) + e.text + out.slice(e.range[1]);
+  return out;
+}
+
+/**
+ * The link target `md --in-place` writes for a block's image: `<base>-<n>.<ext>`, with the
+ * characters an unbracketed CommonMark link target cannot hold as they are (space, parentheses,
+ * angle brackets, `%`, controls) percent-encoded, so `plan(1).md` and `Design Notes.md` still
+ * link to their images and a rerun reads the line back as its own.
+ */
+export function inPlaceImageTarget(base: string, n: number, ext: string): string {
+  return `${encodeTarget(base)}-${n}.${ext}`;
+}
+
+/** Whether `target` is one {@link inPlaceImageTarget} writes for `base`, at any position. */
+export function isInPlaceImageTarget(base: string, target: string): boolean {
+  const head = `${encodeTarget(base)}-`;
+  return target.startsWith(head) && /^\d+\.(svg|png)$/.test(target.slice(head.length));
+}
+
+function encodeTarget(s: string): string {
+  const manual: Record<string, string> = { "(": "%28", ")": "%29", "\\": "%5C" };
+  let out = "";
+  for (const c of s) {
+    const code = c.codePointAt(0)!;
+    const encode = code < 0x20 || code === 0x7f || /[\s()<>%\\]/.test(c);
+    out += encode ? (manual[c] ?? encodeURIComponent(c)) : c;
+  }
   return out;
 }

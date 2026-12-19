@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { extractArchBlocks } from "../src/index.js";
-import { applyEdits, inPlaceEdit } from "../src/markdown.js";
+import { applyEdits, inPlaceEdit, inPlaceImageTarget, isInPlaceImageTarget } from "../src/markdown.js";
 import { sha256Hex } from "../src/cli/source-hash.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -20,7 +20,11 @@ function pass(md: string): string {
   const blocks = extractArchBlocks(md);
   return applyEdits(
     md,
-    blocks.map((b) => inPlaceEdit(md, b, `d-${b.index + 1}.svg`, `Floor plan ${b.index + 1}`)),
+    blocks.map((b) =>
+      inPlaceEdit(md, b, inPlaceImageTarget("d", b.index + 1, "svg"), `Floor plan ${b.index + 1}`, (t) =>
+        isInPlaceImageTarget("d", t),
+      ),
+    ),
   );
 }
 
@@ -49,10 +53,42 @@ describe("inPlaceEdit (pure)", () => {
   });
 
   it("an earlier fold keeps its alt text and summary; only the image target is written again", () => {
-    const md = `x\n\n${FOLD("![My studio](old.svg)", "```arch\nplan a\n```").replace("ArchLang source", "Source")}\n`;
+    // `d-3.svg`: the block was third before a block above it was removed.
+    const md = `x\n\n${FOLD("![My studio](d-3.svg)", "```arch\nplan a\n```").replace("ArchLang source", "Source")}\n`;
     const out = pass(md);
-    expect(out).toBe(md.replace("old.svg", "d-1.svg"));
+    expect(out).toBe(md.replace("d-3.svg", "d-1.svg"));
     expect(pass(out)).toBe(out);
+  });
+
+  it("an image a reader put above a hand fold is not taken over: the block's image goes below it", () => {
+    const fold = "<details>\n<summary>Source</summary>\n\n```arch\nplan a\n```\n\n</details>\n";
+    const md = `![Screenshot](docs/shot.png)\n\n${fold}`;
+    const out = pass(md);
+    expect(out).toBe(`![Screenshot](docs/shot.png)\n\n![Floor plan 1](d-1.svg)\n\n${fold}`);
+    expect(pass(out)).toBe(out);
+  });
+
+  it("a summary with markup is still the fold's summary (no second fold)", () => {
+    const md = "<details>\n<summary><b>Plan</b> source</summary>\n\n```arch\nplan a\n```\n\n</details>\n";
+    const out = pass(md);
+    expect(out.match(/<details>/g)).toHaveLength(1);
+    expect(out).toContain("<summary><b>Plan</b> source</summary>");
+    expect(pass(out)).toBe(out);
+  });
+
+  it("two blocks with no blank line between them: each folded once, and the rerun is the identity", () => {
+    const md = "```arch\nplan a\n```\n```arch\nplan b\n```\n";
+    const once = pass(md);
+    expect(once.match(/<details>/g)).toHaveLength(2);
+    expect(pass(once)).toBe(once);
+  });
+
+  it("an image target is percent-encoded where a link target needs it, and read back as the command's own", () => {
+    expect(inPlaceImageTarget("plan(1)", 2, "svg")).toBe("plan%281%29-2.svg");
+    expect(inPlaceImageTarget("Design Notes", 1, "png")).toBe("Design%20Notes-1.png");
+    expect(isInPlaceImageTarget("plan(1)", "plan%281%29-7.svg")).toBe(true);
+    expect(isInPlaceImageTarget("plan(1)", "plan%281%29-x.svg")).toBe(false);
+    expect(isInPlaceImageTarget("d", "docs/shot.png")).toBe(false);
   });
 
   it("a block folded by hand with no image gets its image above the fold, not a second fold", () => {
@@ -170,6 +206,17 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect(JSON.parse(ok.stdout).written_hash).toBe(sha256Hex(readFileSync(doc)));
     expect((await runArch(["md", doc, "--expected-hash", sha256Hex(text)])).status).toBe(3);
     expect((await runArch(["md", doc, "--in-place", "-o", join(dir, "x.md")])).status).toBe(3);
+  }, 120_000);
+
+  it("a file named with parentheses and a space links its image and the rerun changes nothing", async () => {
+    const text = `\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;
+    const { dir, doc } = docDir("My plan(1).md", text);
+    expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(0);
+    expect(readFileSync(doc, "utf8")).toContain("![Floor plan 1](My%20plan%281%29-1.svg)");
+    expect(readdirSync(dir)).toContain("My plan(1)-1.svg");
+    const before = snapshot(dir);
+    expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(0);
+    expect(snapshot(dir)).toEqual(before);
   }, 120_000);
 
   it("without --in-place the input file is untouched and <name>.out.md is what it was", async () => {

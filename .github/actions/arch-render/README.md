@@ -69,9 +69,8 @@ jobs:
 ```
 
 The same works by hand: `npx @chanmeng666/archlang md README.md --in-place`, then commit.
-`--in-place` ships in the first CLI release after 1.74.1: the action runs the published CLI
-(`version: latest`), so this workflow works once that release is out. Pin a tag from that
-release on, not before.
+The action runs the published CLI (`version: latest`), so this needs a release whose
+`archlang md --help` lists `--in-place`; pin a tag only from such a release.
 
 ## Usage
 
@@ -106,7 +105,7 @@ plus the image files alongside it. The originals are left untouched.
 
 ### Commit the output
 
-The action never commits. Pair it with
+Without `in-place`, the action never commits. Pair it with
 [`stefanzweifel/git-auto-commit-action`](https://github.com/stefanzweifel/git-auto-commit-action):
 
 ```yaml
