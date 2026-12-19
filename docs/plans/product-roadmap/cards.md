@@ -1303,11 +1303,13 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af31"></a>
 
-### AF31 · 分开报告已检查范围与满足情况 — `todo` · 1.5 日 · opus · 依赖AF29、AF30
+### AF31 · 分开报告已检查范围与满足情况 — `done`（#1903） · 1.5 日 · opus · 依赖AF29、AF30
 
 **内容**　在现有 intent 与 `score` 消费入口标出分母、未满足项、未映射要求和计量口径。空对象、只映射部分、未知字段、advisory 失败及净面积例各一项。用[中心线与净跨对照](design/chat-replies.md#what-a-successful-call-proves)核对同一个数值换了口径不能算满足。读者为 CLI 和 MCP 调用者。
 
 **证明与边界**　空集合不宣称完成，11.97 m² 净面积面对 12 m² 下限仍未达标。没有原清单时覆盖率未知。保留原分数定义及字段兼容性，不擅改 `areaM2` 或添加新语法。
+
+**余项（#1903）**　净面积用 `describe()` 舍入到 0.01 m² 的值（未舍入值不对外），恰等于界值判 `undetermined`；`--stage` 下不给 `scope`；无从传入原清单，覆盖率一律 `unknown`；`packages/mcp` 的改动随下次发布的 lockstep 版本号发出。
 
 <a id="af32"></a>
 
