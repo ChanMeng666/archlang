@@ -6,7 +6,7 @@
  * `playground/e2e/preview3d.spec.ts`.
  */
 import type {} from "../src/replay/viewer.js";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh } from "../src/index.js";
 import { replayHtml } from "../src/node.js";
 import { SWIFTSHADER_ARGS } from "../src/replay/swiftshader.js";
-import { EXAMPLES_LIST, WORLD } from "../test/corpus.js";
+import { EXAMPLES_LIST, REPO, WORLD } from "../test/corpus.js";
 
 async function htmlOf(name: string, autoplay = false): Promise<string> {
   const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";
@@ -89,6 +89,58 @@ describe("the replay HTML's free camera (card CR4)", () => {
         return window.__frameHash();
       });
       expect(seeked).toBe(end);
+    } finally {
+      await browser.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the Roof button draws the roof and takes it away; Reset hides it; --roof starts with it (card RM9.77)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-roof-"));
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({ args: SWIFTSHADER_ARGS });
+    try {
+      const src = readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/gable-cottage.arch"), "utf8");
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.code);
+      const mesh = buildMesh(r.scene);
+      const opts = { title: "cottage", svg: compile(src, { world: WORLD }).svg, width: 480, height: 270 };
+      const open = async (roof: boolean) => {
+        const file = join(dir, roof ? "roof.html" : "plain.html");
+        writeFileSync(file, await replayHtml(mesh, { ...opts, ...(roof ? { roof } : {}) }));
+        const page = await browser.newPage({ viewport: { width: 640, height: 480 }, deviceScaleFactor: 1 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto(pathToFileURL(file).href);
+        await page.evaluate(() => window.__ready);
+        const at = (t: number) =>
+          page.evaluate(async (x) => {
+            window.__seek(x);
+            return window.__frameHash();
+          }, t);
+        return { page, at, now: () => page.evaluate(() => window.__frameHash()) };
+      };
+      const plain = await open(false);
+      const button = plain.page.getByRole("button", { name: "Show the roof" });
+      const [start, end] = [await plain.at(0), await plain.at(1)];
+      expect(await button.getAttribute("aria-pressed"), "hidden until asked for").toBe("false");
+      await button.click();
+      const roofed = await plain.now();
+      expect(roofed).not.toBe(end);
+      expect(await button.getAttribute("aria-pressed")).toBe("true");
+      // Before the walls stand there is no roof to draw, and the camera has not moved.
+      expect(await plain.at(0), "the first frame is the same with the roof on").toBe(start);
+      expect(await plain.at(1)).toBe(roofed);
+      await button.click();
+      expect(await plain.now(), "off again: the end frame, pixel for pixel").toBe(end);
+      await button.click();
+      await plain.page.getByRole("button", { name: /^Reset the view/ }).click();
+      expect(await plain.now(), "Reset hides it").toBe(end);
+      expect(await button.getAttribute("aria-pressed")).toBe("false");
+
+      const shown = await open(true);
+      expect(await shown.at(1), "view --roof opens on the same frame").toBe(roofed);
+      await shown.page.getByRole("button", { name: "Show the roof" }).click();
+      expect(await shown.now(), "and its button hides it").toBe(end);
     } finally {
       await browser.close();
       rmSync(dir, { recursive: true, force: true });

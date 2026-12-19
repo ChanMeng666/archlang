@@ -65,7 +65,7 @@ import { paintStrip } from "./strip-dom.js";
 
 import { stateAt } from "./timeline.js";
 import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
-import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js";
+import { faceParts, joinedGroups, slopedTop, wallFaces, wallOutline } from "./wall-lines.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -96,9 +96,13 @@ export type { PresetName } from "./camera.js";
 export type CameraHolder = "replay" | PresetName | "free";
 
 /** A view to carry over to a new mount of an edited plan (`ViewControl.state`, `restore`). */
-export type ViewState =
+export type ViewState = (
   | { camera: "replay" | PresetName; storeys: Shown }
-  | { camera: "free"; position: Vec3; target: Vec3; fov: number; storeys: Shown };
+  | { camera: "free"; position: Vec3; target: Vec3; fov: number; storeys: Shown }
+) & {
+  /** Whether the roof is shown (card RM9.77); left out, a restore leaves it as it is. */
+  roof?: boolean;
+};
 /** The storeys shown: 1…n, or every one (so an edit that adds a storey shows it too). */
 type Shown = number | "all";
 
@@ -113,7 +117,10 @@ export interface ViewControl {
   at: (t: number) => void;
   /** Draw the current `t` from a preset camera (`presetCamera`); `iso` is the end camera exactly. */
   preset: (name: PresetName) => void;
-  /** The replay's own camera and every storey: at t = 1 the end frame, byte for byte. */
+  /**
+   * The replay's own camera, every storey and the roof as the replay starts with it (hidden, unless
+   * the payload's `roofShown`): at t = 1 the end frame, byte for byte.
+   */
   reset: () => void;
   /** How many storeys the replay has (1: nothing to hide). */
   readonly storeys: number;
@@ -121,6 +128,15 @@ export interface ViewControl {
   showStoreys: (upTo: number) => void;
   /** How many storeys are shown, from the lowest. */
   readonly shown: number;
+  /** Whether the view has a roof to show (card RM9.77). */
+  readonly roofs: boolean;
+  /** Whether the roof is shown. */
+  readonly roof: boolean;
+  /**
+   * Show or hide the roof; the camera and its framing stay. A storey's roof is drawn once its walls
+   * and columns stand at full height, so the replay still builds the storey in the open.
+   */
+  showRoof: (on: boolean) => void;
   readonly camera: CameraHolder;
   state: () => ViewState;
   /**
@@ -128,7 +144,7 @@ export interface ViewControl {
    * (a preset, the user's orbit) is taken as a preset is: `onTake`.
    */
   restore: (s: ViewState) => void;
-  /** Hear when `camera` or `shown` changes (a drag, a preset, a seek, a restore); returns the unsubscribe. */
+  /** Hear when `camera`, `shown` or `roof` changes (a drag, a preset, a seek, a restore); returns the unsubscribe. */
   onChange: (fn: () => void) => () => void;
   /**
    * Turn the view `degrees` about its pivot, as a drag across would (a host's turntable, playground
@@ -418,11 +434,13 @@ export function mountReplay(
       // `outlines`' (it rims the cap too).
       // The same division as `topY`'s, so the comparison is exact.
       const atTop = (v: number) => (n.positions[v * 3 + 1] as number) / 1000 === topY;
+      // Under a declared roof (card RM9.77) the cut top slopes, and may lie at several heights.
+      const slopes = slopedTop(n);
       const cap: number[] = [];
       const body: number[] = [];
       for (let i = 0; i < n.indices.length; i += 3) {
         const tri = n.indices.slice(i, i + 3);
-        (tri.every(atTop) ? cap : body).push(...tri);
+        (tri.every(atTop) || slopes?.(tri) ? cap : body).push(...tri);
       }
       add(attr, body, theme.colors.wall ?? furniture, false, 1, true, outline === undefined);
       if (cap.length) add(attr, cap, theme.cap, false, 1, true, false);
@@ -493,6 +511,34 @@ export function mountReplay(
     g.visible = false;
     scene.add(g);
     nodes.set(n.key, { g, flat: Math.min(1, FOOTPRINT_MM / Math.max(1e-6, topY - base)), base, lift: n.lift ?? 0 });
+  }
+
+  // The roofs (card RM9.77): drawn only while shown, never read by a camera's framing.
+  const roofs: Array<{ key: string; g: Group; base: number; lift: number }> = [];
+  for (const n of p.roofs ?? []) {
+    const pos = new Float32Array(n.positions.length);
+    let base = Infinity;
+    for (let i = 1; i < n.positions.length; i += 3) base = Math.min(base, (n.positions[i] as number) / 1000);
+    for (let i = 0; i < n.positions.length; i++) pos[i] = (n.positions[i] as number) / 1000 - (i % 3 === 1 ? base : 0);
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new BufferAttribute(pos, 3));
+    geo.setIndex(n.indices);
+    geo.computeVertexNormals();
+    const mat = new MeshLambertMaterial({
+      color: new Color(theme.colors.roof ?? furniture),
+      flatShading: true,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    const edges = new EdgesGeometry(geo, 30);
+    const line = new LineBasicMaterial({ color: new Color(theme.edge) });
+    owned.push(geo, mat, edges, line);
+    const g = new Group();
+    g.add(new Mesh(geo, mat), new LineSegments(edges, line));
+    g.visible = false;
+    scene.add(g);
+    roofs.push({ key: n.key, g, base, lift: n.lift ?? 0 });
   }
 
   // The first frame frames the core drawing's viewBox exactly, letterboxed as the image is.
@@ -585,6 +631,17 @@ export function mountReplay(
   const storeys = Math.max(1, ...p.events.filter((e) => !e.hidden).map((e) => (e.storey ?? 0) + 1));
   /** Storeys 1…shown are drawn; all of them unless the viewer hid some (`view.showStoreys`). */
   let shown = storeys;
+  /** Whether the roofs are shown: off, unless the payload starts with them on or the viewer does. */
+  const roofAtStart = roofs.length > 0 && p.roofShown === true;
+  let roofOn = roofAtStart;
+  /** The walls and columns of each storey: its roof is drawn once they all stand at full height. */
+  const bearers = new Map<number, string[]>();
+  if (roofs.length > 0)
+    for (const n of p.nodes) {
+      if ((n.kind !== "wall" || n.part !== undefined) && n.kind !== "column") continue;
+      const k = storeyOf.get(n.key) ?? 0;
+      bearers.set(k, [...(bearers.get(k) ?? []), n.key]);
+    }
   /** Who holds the camera; "replay" unless the viewer took it (`view`). */
   let holder: CameraHolder = "replay";
   /** The replay time last drawn. */
@@ -592,13 +649,24 @@ export function mountReplay(
   /** Whether any frame has been drawn yet (a `resize` before the first one draws nothing). */
   let drawn = false;
   const halfDiagonal = size.length() / 2;
+  // How much further than the building the roofs reach from its centre: the clip range widens by it
+  // while they are shown, and only then.
+  const roofReach = ((): number => {
+    if (roofs.length === 0) return 0;
+    const b = boxOfNodes(p.roofs ?? []);
+    return (
+      Math.max(0, new Vector3(...b.lo).distanceTo(mid), new Vector3(...b.hi).distanceTo(mid), halfDiagonal) -
+      halfDiagonal
+    );
+  })();
   /**
    * The clip radius round a target the replay never aims at (a preset, the user's orbit): every
    * point drawn lies within half the box's diagonal of its centre. The replay's own `radius` when
    * that is wider, as it is for the end camera's target (`reach` covers it), so a preset that is the
    * end camera draws the end frame's own near and far planes.
    */
-  const reachFrom = (target: Vector3): number => Math.max(endRadius, mid.distanceTo(target) + halfDiagonal);
+  const reachFrom = (target: Vector3): number =>
+    Math.max(endRadius, mid.distanceTo(target) + halfDiagonal) + (roofOn ? roofReach : 0);
 
   /** Aim the perspective camera from `f`, its near and far planes `r` either side of the target. */
   function place(f: FrameCamera, r: number): void {
@@ -695,6 +763,14 @@ export function mountReplay(
       g.scale.y = Math.max(flat, st?.rise ?? 0);
       if (lift !== 0) g.position.y = base + settledLift(lift, s.settle);
     }
+    for (const { key, g, base, lift } of roofs) {
+      const k = storeyOf.get(key) ?? 0;
+      g.visible =
+        roofOn &&
+        k < shown &&
+        (bearers.get(k) ?? []).every((b) => (s.nodes.get(b)?.visible && s.nodes.get(b)?.rise) === 1);
+      g.position.y = base + settledLift(lift, s.settle);
+    }
     // Nodes leave out the faces they share only while their whole group stands at full height
     // (`patched`).
     const together = joinedGroups(faces, (i) => {
@@ -725,7 +801,7 @@ export function mountReplay(
       place(f, reachFrom(new Vector3(...f.target)));
       cam = persp;
     } else if (s.tilt > 0 || s.dolly > 0) {
-      place(frameCamera(s, fits, frameView), s.settle > 0 ? endRadius : radius);
+      place(frameCamera(s, fits, frameView), (s.settle > 0 ? endRadius : radius) + (roofOn ? roofReach : 0));
       cam = persp;
     }
     if (samples === 1) {
@@ -922,6 +998,7 @@ export function mountReplay(
         halt();
         holder = "replay";
         shown = storeys;
+        roofOn = roofAtStart;
         notify();
         draw(tNow);
       },
@@ -929,6 +1006,16 @@ export function mountReplay(
       showStoreys: (k) => {
         if (disposed) return;
         shown = clampStoreys(k);
+        notify();
+        draw(tNow);
+      },
+      roofs: roofs.length > 0,
+      get roof() {
+        return roofOn;
+      },
+      showRoof: (on) => {
+        if (disposed || roofs.length === 0) return;
+        roofOn = on;
         notify();
         draw(tNow);
       },
@@ -961,12 +1048,14 @@ export function mountReplay(
               target: c.target.toArray() as Vec3,
               fov: persp.fov,
               storeys: shownState(),
+              roof: roofOn,
             }
-          : { camera: holder, storeys: shownState() },
+          : { camera: holder, storeys: shownState(), roof: roofOn },
       restore: (s) => {
         if (disposed) return;
         halt();
         shown = s.storeys === "all" ? storeys : clampStoreys(s.storeys);
+        if (s.roof !== undefined) roofOn = s.roof && roofs.length > 0;
         if (s.camera === "free") aim(s.position, s.target, s.fov);
         holder = s.camera;
         // A view the user held stays held: the host pauses, as for a drag or a preset.

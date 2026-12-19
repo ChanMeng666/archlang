@@ -2412,8 +2412,9 @@ rejects an unchecked detector. **Trigger:** the first example page whose plan wr
 
 ### 3D.4 · Pitched roofs in the 3D preview (design first) — `todo`
 
-A plan's roof becomes a hidden 150 mm flat slab (`roof-flat-150`); every surface says "no pitched
-roofs yet". **Gate:** a design note (which roof forms the core states, how the replay shows them)
+Built for a storey with nothing above the roof (RM9.77): the planes a plan declares, and without them
+the 150 mm flat slab (`roof-flat-150`). The viewer hides either until it is asked for, and every
+surface's limits line says so. A roof over the storey above is still to do. **Gate:** a design note (which roof forms the core states, how the replay shows them)
 before any code; the laneway GLB pin moves only with its reason.
 See [RM9.72 and RM9.77](plans/product-roadmap/design/sloped-ceilings.md) for the authored planes, pitched preview and gable tops requested in #1370.
 

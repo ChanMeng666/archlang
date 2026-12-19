@@ -1251,7 +1251,7 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
       const s = Math.min(W, D);
       // `drawGazebo`: the deck 0.1 of the short side in, four posts at 0.14 to the ring beam at
       // 2400 mm, and the hipped roof over the whole footprint, one lofted part to its apex (its
-      // own geometry, not a `roof` element; 3D pitched roofs are backlog 3D.4).
+      // own geometry, not a `roof` element).
       const [px, pz, h] = [hw - s * 0.14, hd - s * 0.14, s * 0.025];
       return [
         P("wood", -hw + s * 0.1, hw - s * 0.1, -hd + s * 0.1, hd - s * 0.1, 0, 150, { radius: s * 0.02 }),
