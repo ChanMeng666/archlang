@@ -822,18 +822,27 @@ describe("a fan between its readings (§ 9.3)", () => {
     expect(worst).toBeLessThanOrEqual(4);
   });
 
-  it("halfway between readings it is straight, and as far off the fan as this measures", () => {
-    // § 9.3 says at most 5.8 mm beyond 100 mm from the inner corner and 17.7 mm near it. Measured here it is more
-    // where a cut runs close along one of the fan's two sides: 30.9 mm 10 mm off the second side, 273 mm from the
-    // corner, where the fan's height changes fastest across the cut. Held here so it cannot grow unnoticed.
-    let worst = 0;
+  it("halfway between readings it is straight, and as far off the fan as this measures, by region", () => {
+    // Readings evenly spaced in height bunch where a cut's height along it levels off, so the chord between two is
+    // furthest off where a cut runs close along one of the fan's two sides (x = 2000, y = 1000). Measured here:
+    // within 100 mm of a side 30.9 mm (10 mm off the first side, 273 mm from the corner); 100 mm or more from both
+    // sides (and so from the corner) 8.3 mm (170 mm off it, 380 mm from the corner); 500 mm or more, 5.0 mm. One
+    // upper bound a region, a little above it, so it cannot grow unnoticed; none below, since a drawing that comes
+    // nearer the fan is no fault.
+    const worst = { near: 0, mid: 0, far: 0 };
     for (const { p, l } of cuts())
       for (const s of [0.25, 0.5, 0.75]) {
         const [u, z] = [l.u0 + (l.u1 - l.u0) * s, l.z0 + (l.z1 - l.z0) * s];
-        worst = Math.max(worst, Math.abs(footHeight(fan, p(u)) - z));
+        const [x, y] = p(u);
+        const off = Math.abs(footHeight(fan, [x, y]) - z) / MM;
+        const side = Math.min(Math.abs(x - 2000 * MM), Math.abs(y - 1000 * MM)) / MM;
+        if (side < 100) worst.near = Math.max(worst.near, off);
+        else worst.mid = Math.max(worst.mid, off);
+        if (side >= 500) worst.far = Math.max(worst.far, off);
       }
-    expect(worst / MM).toBeGreaterThan(5.8);
-    expect(worst / MM).toBeLessThan(31);
+    expect(worst.near).toBeLessThan(32);
+    expect(worst.mid).toBeLessThan(9);
+    expect(worst.far).toBeLessThan(5.5);
   });
 });
 
