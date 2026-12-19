@@ -756,7 +756,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | `LINT_CODE_STAGES` | value | `test` |
 | `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
-| `lintWithCoverage` | value | `test` |
+| `lintWithCoverage` | value | `test`, `tools` |
 
 ## `src/lint/clearance-facts.ts`
 

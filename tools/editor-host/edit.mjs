@@ -1,16 +1,18 @@
 // Change one number in a plan the editor shows, and only that number: preview it, look at it,
 // cancel or confirm it, and take it back, from the public `applyLetOverride()` and `impact()`.
 //
-//   node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] plan.arch [plan2.arch …]
+//   node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] [--list] plan.arch [plan2.arch …]
 //
 // Each file is a separate document, previewed with the same request; the command prints one line
 // per file and never writes. Confirm and revert are `openEditor()`'s, over a store the host owns.
-// Imports only the package root, `@chanmeng666/archlang`, this host's `host.mjs`, and Node's own
-// modules.
+// Before a confirm, the preview lists what the edit does to the diagnostics (`changes.mjs`).
+// Imports only the package root, `@chanmeng666/archlang`, this host's `host.mjs` and
+// `changes.mjs`, and Node's own modules.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLetOverride, compile, describe, impact } from "@chanmeng666/archlang";
+import { diagnosticList, presentDiagnostics } from "./changes.mjs";
 import { runRevision } from "./host.mjs";
 
 /**
@@ -51,6 +53,10 @@ import { runRevision } from "./host.mjs";
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
  *   on what changed, or its contact search was cut short.
+ * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
+ *   made (`changes.mjs`: a draft does not resolve, a check was skipped or cut short, the rules
+ *   differ, or a draft returns one diagnostic twice at one span). An empty list is never a pass.
+ * - `coverage-changed`: the two drafts' checks skipped different things.
  * - `stale`: the document changed after the preview (confirm), or after the confirm (revert).
  * - `nothing-to-confirm`, `nothing-to-revert`: no pending preview, no confirmed edit.
  */
@@ -74,6 +80,8 @@ export const REASONS = Object.freeze([
   "protected-changed",
   "protected-unchecked",
   "scope-unproven",
+  "diagnostics-not-compared",
+  "coverage-changed",
   "stale",
   "nothing-to-confirm",
   "nothing-to-revert",
@@ -171,9 +179,11 @@ function placements(original, candidate, before, after) {
  *
  * The preview keeps the original verbatim, the candidate, where the change stands, the impact
  * report as returned, a drawing record of each side (`runRevision()` from `host.mjs`), and every
- * reason it cannot be confirmed. `confirmable` is true only when that list is empty.
+ * reason it cannot be confirmed. `confirmable` is true only when that list is empty. With a
+ * candidate, `diagnostics` is `diagnosticList()`'s list (`changes.mjs`) over the same impact
+ * report; `opts.checks` gives each draft's check, as that function takes it.
  */
-export function previewEdit(source, request) {
+export function previewEdit(source, request, opts = {}) {
   const req = requestOf(request);
   const blocked = [];
   const block = (reason, extra = {}) => blocked.push({ reason, ...extra });
@@ -185,6 +195,7 @@ export function previewEdit(source, request) {
     change: null,
     impact: null,
     drawings: { original, candidate: null },
+    diagnostics: null,
     blocked,
     confirmable: false,
   };
@@ -276,6 +287,10 @@ export function previewEdit(source, request) {
     if (report.held.length > 0 || report.contacts_truncated)
       block("scope-unproven", { ids: report.held.map((h) => h.id ?? h.name) });
   }
+  const list = diagnosticList(source, override.source, { impact: report, checks: opts.checks });
+  preview.diagnostics = list;
+  if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
+  if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");
   preview.confirmable = blocked.length === 0;
   return preview;
 }
@@ -303,7 +318,7 @@ export function viewPreview(preview, side) {
  * is then rebuilt from that text, so a preview edited or forged after the fact confirms nothing.
  * Writes once, or not at all.
  */
-export function confirmEdit(store, preview) {
+export function confirmEdit(store, preview, opts = {}) {
   const refuse = (reason, extra = {}) => ({ ok: false, written: false, reason, ...extra });
   // Anything but a preview this host made (null, or a forged object missing its parts) is no preview.
   if (
@@ -319,7 +334,7 @@ export function confirmEdit(store, preview) {
   const now = store.read();
   if (now !== preview.original) return refuse("stale");
   if (!preview.confirmable) return refuse(preview.blocked[0]?.reason ?? "request", { blocked: preview.blocked });
-  const again = previewEdit(now, preview.request);
+  const again = previewEdit(now, preview.request, opts);
   if (!again.confirmable) return refuse(again.blocked[0].reason, { blocked: again.blocked });
   if (again.candidate !== preview.candidate) return refuse("stale");
   store.write(again.candidate);
@@ -342,12 +357,12 @@ export function revertEdit(store, commit) {
  * The editor's session over one document: preview, look at either side, cancel or confirm, and
  * revert the last confirm. Only `confirm()` and `revert()` write, each at most once per call.
  */
-export function openEditor(store) {
+export function openEditor(store, opts = {}) {
   let pending = null;
   let last = null;
   return {
     preview(request) {
-      pending = previewEdit(store.read(), request);
+      pending = previewEdit(store.read(), request, opts);
       return pending;
     },
     view(side) {
@@ -358,7 +373,7 @@ export function openEditor(store) {
     },
     confirm() {
       if (!pending) return { ok: false, written: false, reason: "nothing-to-confirm" };
-      const done = confirmEdit(store, pending);
+      const done = confirmEdit(store, pending, opts);
       pending = null;
       // A private copy: the host may change the object it is handed; revert reads only this.
       if (done.written) last = Object.freeze({ original: done.original, candidate: done.candidate });
@@ -402,6 +417,7 @@ export function presentPreview(preview) {
             b.codes ??
             b.diagnostics?.map((d) => d.code) ??
             b.keeps?.map((k) => `keep ${k.keep}`) ??
+            b.notes ??
             (b.field ? [b.field] : b.kind ? [`${b.kind} ${b.change}`] : undefined);
           return what && what.length > 0 ? `${b.reason} ${what.join(", ")}` : b.reason;
         })
@@ -415,16 +431,18 @@ export function main(args, out, err) {
   let set;
   let target;
   let protect = [];
+  let list = false;
   const files = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--set") set = args[++i];
     else if (args[i] === "--target") target = args[++i];
     else if (args[i] === "--protect") protect = (args[++i] ?? "").split(",").filter(Boolean);
+    else if (args[i] === "--list") list = true;
     else files.push(args[i]);
   }
   const eq = set?.indexOf("=") ?? -1;
   if (eq < 1 || !target || files.length === 0) {
-    err("usage: node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] <plan.arch> [plan2.arch …]\n");
+    err("usage: node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] [--list] <plan.arch> [plan2.arch …]\n");
     return 2;
   }
   const request = { name: set.slice(0, eq), value: set.slice(eq + 1), target, protect };
@@ -433,6 +451,7 @@ export function main(args, out, err) {
     const preview = previewEdit(readFileSync(file, "utf8"), request);
     all &&= preview.confirmable;
     out(`${basename(file)} · ${presentPreview(preview)}\n`);
+    if (list && preview.diagnostics) for (const line of presentDiagnostics(preview.diagnostics)) out(`  ${line}\n`);
   }
   return all ? 0 : 1;
 }

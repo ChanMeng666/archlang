@@ -153,19 +153,63 @@ while the document still holds what the confirm wrote; if it has changed since, 
 nothing and returns the original to copy out. A missing or malformed preview or commit is refused
 (`nothing-to-confirm`, `nothing-to-revert`), never thrown.
 
+## What an edit does to the diagnostics
+
+Before a confirm, every preview with a candidate carries `preview.diagnostics`, the list
+`changes.mjs` makes (`diagnosticList(original, candidate)`; `presentDiagnostics()` gives its lines,
+and `node edit.mjs --list …` prints them under each file; `example/changes/session.txt`). It
+pairs nothing itself: its entries are `impact()`'s own `diagnostics`, and what is unchecked is
+each draft's own `lintWithCoverage()` coverage.
+
+- **New**: `impact()`'s `broke`, each in the candidate draft, with the object (room, door, …) it
+  names and its storey.
+- **Fixed**: `impact()`'s `healed`, each in the original draft.
+- **Unchanged**: a count only. `impact()` reports how many, not which, so no code is listed.
+- **Unchecked**: per draft, the rule families that did not fully run and why, and the rooms with
+  no use.
+
+In `example/changes/two-bedrooms.arch`, moving the window from Bedroom A to Bedroom B lists
+`W_BEDROOM_NO_WINDOW` once as new (Bedroom A, in the candidate) and once as fixed (Bedroom B, in
+the original). Both drafts hold the same codes the same number of times, so a count by code would
+see nothing; the list does not net them out.
+
+When the list cannot say that much, it says why (`NOTES` in `changes.mjs`), keeps both drafts'
+compile and check results as returned (`raw`), and lists nothing as new, fixed or unchanged
+(`null`, never an empty list). The preview is then refused (`diagnostics-not-compared`): an empty
+list is never a pass.
+
+- `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
+- `check-skipped`: a draft's check did not run. `check-truncated`: it failed part way, or a
+  budget cut a rule family short.
+- `rules-differ`: the drafts were checked by different rules, or by rules other than the ones
+  `impact()` compares with (a host that kept the original's result from an older release).
+- `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its statement
+  draws several elements (`example/changes/row.arch`, two bedrooms from one `for`: `impact()`
+  names both by the statement, so the window's move reads as unchanged). `same-span`: its draft
+  returns it twice at one span (`example/changes/shaft.arch`: moving the ground floor's flight
+  files the warnings on the upper storey's copy). `no-element`: a plan-level diagnostic with no
+  span (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
+- `coverage-changed`: the drafts' checks skipped different things; the preview is refused.
+
+A check is `{ rules, run(source) }` per draft (`previewEdit(source, request, { checks })`,
+`openEditor(store, { checks })`); absent, it is the package's `lintWithCoverage()`; `null` means
+none.
+
 ## What this does not do
 
 - It does not edit anything but one top-level number, as above.
 - It does not check that a brief's requirements are met; that is another report.
-- Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`, and
-  `edit.mjs` takes `applyLetOverride`, `compile`, `describe` and `impact` (and `host.mjs`). No
-  editor, no reformatting of the plan, no Plan JSON.
+- Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`,
+  `edit.mjs` takes `applyLetOverride`, `compile`, `describe` and `impact` (and `host.mjs` and
+  `changes.mjs`), and `changes.mjs` takes `compile`, `impact` and `lintWithCoverage`. No editor,
+  no reformatting of the plan, no Plan JSON.
 
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
 reference, the traps above, records with a failure cleared (each caught by an independent run of
 `compile()` and `lint()`), messages that are never read, storey levels, the name table and the
-language switch; `test/tools-editor-host-edit.test.ts` holds the edit above. Under vitest the
-package name resolves to `src/index.ts`. The case that runs `host.mjs` as a process needs a build
-(`dist/`) and is skipped without one; the case that runs `edit.mjs` as a process runs the source
-through tsx, so it needs no build. Nothing here is part of the npm package, and the core never
-reads it.
+language switch; `test/tools-editor-host-edit.test.ts` holds the edit above, and
+`test/tools-editor-host-changes.test.ts` the list of what it does to the diagnostics. Under
+vitest the package name resolves to `src/index.ts`. The case that runs `host.mjs` as a process
+needs a build (`dist/`) and is skipped without one; the case that runs `edit.mjs` as a process
+runs the source through tsx, so it needs no build. Nothing here is part of the npm package, and
+the core never reads it.

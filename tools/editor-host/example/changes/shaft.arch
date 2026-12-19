@@ -1,0 +1,18 @@
+# One stair on two storeys (the same id). sx moves the ground-floor flight; the warnings it
+# raises are filed on the upper storey's copy, twice at one span.
+plan "Two storeys" {
+  units mm
+  let sx = 4000
+  level 1 "Ground" {
+    wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=hall at (0,0) size 6000x4000 label "Hall" uses hall
+    door id=d_front on shell at 1500 width 900 swing into hall
+    stair id=s at (sx,300) size 1000x3200 dir up
+  }
+  level 2 "Upper" {
+    wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=landing at (0,0) size 6000x4000 label "Landing" uses hall
+    stair id=s at (4000,300) size 1000x3200 dir down
+    void at (4000,300) size 1000x3200
+  }
+}

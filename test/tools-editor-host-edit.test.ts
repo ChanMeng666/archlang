@@ -293,6 +293,8 @@ suite("what the host will not write", () => {
     expect(p.blocked).toEqual([
       { reason: "candidate-cannot-draw", diagnostics: [expect.objectContaining({ code: "E_OPENING_NIB" })] },
       { reason: "new-diagnostics", diagnostics: [expect.objectContaining({ code: "E_OPENING_NIB" })] },
+      // RM9.215: the candidate does not resolve, so the list of what changed cannot be made.
+      { reason: "diagnostics-not-compared", notes: ["not-resolved"] },
     ]);
   }, 60_000);
 
@@ -476,7 +478,10 @@ suite("the program", () => {
     const specifiers = [...text.matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
     expect(text).not.toMatch(/\bimport\s*\(|^export[^\n]*\bfrom\b|\brequire\s*\(/m);
     for (const s of specifiers)
-      expect(s === "@chanmeng666/archlang" || s === "./host.mjs" || s!.startsWith("node:"), s).toBe(true);
+      expect(
+        s === "@chanmeng666/archlang" || s === "./host.mjs" || s === "./changes.mjs" || s!.startsWith("node:"),
+        s,
+      ).toBe(true);
     const root = text.match(/^import \{([^}]*)\} from "@chanmeng666\/archlang"/m)?.[1];
     expect(root?.split(",").map((s) => s.trim())).toEqual(["applyLetOverride", "compile", "describe", "impact"]);
   });
