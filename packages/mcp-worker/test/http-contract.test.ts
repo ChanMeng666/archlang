@@ -430,6 +430,22 @@ function cases(c: Doc): Case[] {
         const profiles = fields.profile.enum as string[];
         out.push({ key: k(400), req: send({ source: TINY, profile: `${profiles.join("-")}-x` }) });
         out.push({ key: k(413), req: send({ source: "#".repeat(fields.source["x-archlang-max-bytes"] + 1) }) });
+        // A body of any other type is the source itself, held to the cap the contract states for it:
+        // one byte past it is refused, at it is checked (the body's own, larger cap is not the one).
+        const textCap = body?.["text/plain"]?.schema?.["x-archlang-max-bytes"] as number;
+        expect(textCap, "the text body's cap").toBeTypeOf("number");
+        const sendText = (text: string) =>
+          new Request(url(path), { method: M, headers: { "content-type": "text/plain" }, body: text });
+        out.push({
+          key: k(413),
+          req: sendText("#".repeat(textCap + 1)),
+          check: async (res) => {
+            const d = ((await res.json()) as Doc).diagnostics[0];
+            expect(op.responses["413"]["x-archlang-codes"]).toContain(d.code);
+            expect(d.message).toContain(String(textCap));
+          },
+        });
+        out.push({ key: k(200), req: sendText("#".repeat(textCap)) });
       } else if (jsonRpc) {
         const send = (b: string, headers: Record<string, string> = { "content-type": JSON_TYPE, ...acceptOf(op) }) =>
           new Request(url(path), { method: M, headers, body: b });

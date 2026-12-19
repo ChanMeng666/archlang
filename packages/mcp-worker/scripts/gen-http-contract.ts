@@ -13,7 +13,7 @@
  * inline branch that can end without returning falls through, and the reply it falls through to
  * is stated with the condition that sends it. The methods are what each handler's 405 sets in
  * `allow` (or what an inline branch tests), the request parameters what `checkRequest` reads and
- * checks, the caps the `src/limits.ts` constants the route's code reads (described by their own
+ * checks (a text body held to the cap of the field it fills), the caps the `src/limits.ts` constants the route's code reads (described by their own
  * doc comments), the rate limits the Workers bindings the route charges, with the numbers
  * `wrangler.jsonc` declares for them, and the codes, messages and diagnostic keys are what the
  * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, what the
@@ -1484,7 +1484,9 @@ function readRequest(r: Reader, fn: ts.FunctionLikeDeclaration) {
         textField = left.text;
     }
   });
-  return { jsonType, properties, required, queryParams, textField };
+  // The text form's cap: the one its field is held to (the text is that field, measured the same way).
+  const textCap = textField !== undefined ? caps.get(textField) : undefined;
+  return { jsonType, properties, required, queryParams, textField, textCap };
 }
 
 /** Each `src/limits.ts` export with the first paragraph of its doc comment. */
@@ -2147,7 +2149,12 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
             description: `JSON with the fields below; any other content type is the ${req.textField ?? "body"} itself, with the other fields in the query.`,
             content: {
               [req.jsonType]: { schema: { type: "object", properties: req.properties, required: req.required } },
-              "text/plain": { schema: { type: "string" } },
+              "text/plain": {
+                schema: {
+                  type: "string",
+                  ...(req.textCap !== undefined ? { "x-archlang-max-bytes": req.textCap } : {}),
+                },
+              },
             },
           };
         } else if (M === "POST" && passthrough) {

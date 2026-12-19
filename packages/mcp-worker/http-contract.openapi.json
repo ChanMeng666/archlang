@@ -783,7 +783,8 @@
             },
             "text/plain": {
               "schema": {
-                "type": "string"
+                "type": "string",
+                "x-archlang-max-bytes": 65536
               }
             }
           }
