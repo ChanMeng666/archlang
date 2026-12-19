@@ -551,6 +551,7 @@ const written = computed(() => {
 .sim__outside-tag {
   margin: 0 0 8px;
   font-size: 0.8rem;
+  line-height: 1.4;
   font-weight: 700;
   color: var(--ink);
 }
