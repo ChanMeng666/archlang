@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { PER_STOREY_OPTIONAL_KEYS } from "../src/index.js";
+import { dxfEntities, dxfStructureProblems } from "./helpers/dxf.js";
 import { runArch } from "./helpers/cli.js";
 
 /**
@@ -287,3 +288,29 @@ suite("v1.21 CLI — the level-free path is unchanged", () => {
     expect(readdirSync(dir)).toEqual(["studio.svg"]);
   });
 });
+
+it("CLI DXF writes one closed A-AREA loop per room on its own storey", async () => {
+  const { dir, plan } = scratch();
+  const r = await run(["compile", plan, "-o", join(dir, "areas.dxf"), "-f", "dxf"]);
+  expect(r.status).toBe(0);
+  for (const [level, ids] of [
+    [1, ["hall", "living", "kitchen"]],
+    [2, ["landing", "bath", "bed1", "bed2"]],
+  ] as const) {
+    const dxf = readFileSync(join(dir, `areas.L${level}.dxf`), "utf8");
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const loops = dxfEntities(dxf).filter((e) => e.layer === "A-AREA");
+    expect(
+      loops.map((e) => {
+        expect(e.type).toBe("LWPOLYLINE");
+        expect(e.body).toContainEqual([70, "1"]);
+        return JSON.parse(
+          e.body
+            .filter(([c]) => c === 1000)
+            .map(([, v]) => v)
+            .join(""),
+        )[0];
+      }),
+    ).toEqual(ids);
+  }
+}, 30_000);
