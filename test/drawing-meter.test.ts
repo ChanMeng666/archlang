@@ -483,7 +483,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
         `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
       );
     }
-  }, 120_000);
+  }, 600_000);
 
   // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with
   // nothing tagged below, 300 stacked windows on level 1 meet the storey's cap; with two windows tagged

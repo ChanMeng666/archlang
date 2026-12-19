@@ -289,11 +289,19 @@ jobs:
   # write the pinned issue. Read it in the run's job summary and the `coverage-summary`
   # artifact. See `docs/testing.md` §1.
   # ---------------------------------------------------------------------------
+  # Three shards, then one merge: the instrumented suite outgrew one 90-minute job. Each shard
+  # writes a vitest blob (its results and its raw coverage); `coverage-report` merges the blobs, and
+  # `reportOnFailure` keeps the report when a test failed. A shard that never finished leaves its
+  # part out, so the merge first says how many of the three it has.
   coverage:
-    name: Coverage (report-only)
+    name: Coverage shard ${{ matrix.shard }}/3 (report-only)
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -306,9 +314,49 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage
+        run: npm run test:coverage -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
+
+      - name: Upload the shard's blob
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-blob-${{ matrix.shard }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage-report:
+    name: Coverage (report-only)
+    needs: coverage
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-blob-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Merge the shards
+        run: |
+          echo "Coverage shards merged: $(ls .vitest-reports/blob-*.json | wc -l) of 3" | tee -a "$GITHUB_STEP_SUMMARY"
+          npx vitest run --merge-reports --coverage --coverage.reportOnFailure
 
       - name: Coverage summary
+        if: ${{ !cancelled() }}
         run: |
           node --input-type=commonjs >> "$GITHUB_STEP_SUMMARY" <<'NODE'
           const t = JSON.parse(require("node:fs").readFileSync("coverage/coverage-summary.json", "utf8")).total;
@@ -332,9 +380,11 @@ jobs:
       # errors, including a missing coverage file). No thresholds are added — see
       # `docs/testing.md` §1 (coverage is report-only).
       - name: Zero-coverage modules (advisory)
+        if: ${{ !cancelled() }}
         run: node scripts/coverage-zero-report.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage summary
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summary
