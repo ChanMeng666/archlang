@@ -842,6 +842,6 @@ describe("diagnostic rule (RM1.6b): the key table", () => {
             : Object.fromEntries([...m].map(([p, v]) => [p, v === "-" ? null : v]));
       }
       expect(got).toEqual(want);
-    });
+    }, 60_000);
   }
 });

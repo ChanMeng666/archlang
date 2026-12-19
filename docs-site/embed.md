@@ -1,9 +1,15 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Embed a floor plan in a web page
 
 The compiler is a zero-dependency ES module that runs in the browser, so a web page can turn
 `.arch` source into an SVG drawing with no server. There are two ways to do it: import the
 compiler from jsDelivr and place the SVG yourself, or add the `<arch-plan>` element and give it a
 plan.
+
+<PagePictures id="embed/element" />
 
 ## Import the compiler from jsDelivr
 

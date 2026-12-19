@@ -10,14 +10,14 @@
  *     (1.00 m chain, 2.00 m short dashes: told apart without a label), layer and linetype, their labels, and their
  *     distinction from the eaves outline;
  *   - RM-D241, the content unchanged: with the option ON the drawn content is the content without it plus the
- *     headroom lines and labels; only the containers' bookkeeping moves. The DXF, handles included, differs only in
+ *     headroom lines, their labels and a `ridge x|y` roof's ridge; only the containers' bookkeeping moves. The DXF, handles included, differs only in
  *     `$HANDSEED`, the LAYER table's count and the new rows (its entities and its layer row, numbered after every
  *     other handle); the PDF's page operators are the operators without it plus the headroom run after everything
  *     else, and its other objects differ only in the font subset (the font file, the `/W` widths, the ToUnicode map)
  *     and the cross-reference offsets;
  *   - the drawing law with the option ON, over every row of the headroom byte law (`test/helpers/headroom-law.ts`:
  *     every example, the roof-plane fixtures, the lining plans): each page's Scene is the Scene without it plus
- *     headroom nodes at its end, every other Scene field equal; the SVG with the `A-CLNG-HGHT` group cut out is the
+ *     headroom and ridge nodes at its end, every other Scene field equal; the SVG with the `A-CLNG-HGHT` group and the ridge cut out is the
  *     SVG without it, byte for byte; the diagnostics are those without it plus `W_HEADROOM_NOT_DRAWN` alone; and
  *     `describe()`/`lint()` take no such option (the Scene `lint()` reads is the one offered before the lines);
  *   - RM-D242: a room the measurement leaves out is named by one `W_HEADROOM_NOT_DRAWN`, with its id, the reason and
@@ -31,6 +31,7 @@
  *   - the line budget refusing an adversarial roof × rooms plan with `E_DRAWING_LIMIT`, which the same plan without
  *     the overlay does not raise; and the lines joining the drawing budget's estimate, a plan just under it refused
  *     with the overlay;
+ *   - #1734: the ridge of a `ridge x|y` roof, once, on `A-ROOF` in the outline's pen, under every frame;
  *   - the CLI flag.
  * The option OFF is the existing laws: `test/headroom-byte-identity.test.ts` (58 rows, measured before RM9.73) and
  * `test/height-byte-identity.test.ts`, which this change does not touch.
@@ -55,7 +56,7 @@ import {
 import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
-import { HEADROOM_LAYER, MAX_HEADROOM_LINES } from "../src/overlays/headroom.js";
+import { HEADROOM_LAYER, headroomLayer, MAX_HEADROOM_LINES } from "../src/overlays/headroom.js";
 import { labelPrim } from "../src/elements/route.js";
 import { drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.js";
 import { drawnView } from "../src/ir.js";
@@ -87,13 +88,25 @@ const linesOf = (s: Scene) =>
 const labelsOf = (s: Scene) =>
   headroomNodes(s).flatMap((n) => (n.prim.t === "text" ? [{ prim: n.prim, node: n }] : []));
 
-/** The SVG with the headroom layer's group cut out (sliced by index: no lazy regex over compiler output). */
-function withoutHeadroomGroup(svg: string): string {
-  const open = `<g id="${HEADROOM_LAYER}" `;
-  const at = svg.indexOf(open);
-  if (at < 0) return svg;
-  const end = svg.indexOf("</g>\n", at) + "</g>\n".length;
-  return svg.slice(0, at) + svg.slice(end);
+const ridgesOf = (s: Scene) =>
+  s.nodes.flatMap((n) => (n.overlay && n.prim.t === "line" ? [{ a: n.prim.a, b: n.prim.b, node: n }] : []));
+
+/** The SVG with the headroom layer's group and the last `ridges` elements of the roof layer's cut out (sliced by
+ *  index: no lazy regex over compiler output). */
+function withoutHeadroomGroup(svg: string, ridges = 1): string {
+  let out = svg;
+  if (ridges > 0) {
+    const from = out.indexOf(`<g id="${ROOF_LAYER}" `);
+    const to = out.indexOf("</g>\n", from);
+    const rows = out.slice(from, to).split("\n").slice(0, -1);
+    const cut = rows.splice(-ridges);
+    expect(cut.every((l) => l.startsWith("<line "))).toBe(true);
+    out = `${out.slice(0, from)}${rows.join("\n")}\n${out.slice(to)}`;
+  }
+  const at = out.indexOf(`<g id="${HEADROOM_LAYER}" `);
+  if (at < 0) return out;
+  const end = out.indexOf("</g>\n", at) + "</g>\n".length;
+  return out.slice(0, at) + out.slice(end);
 }
 
 /** `x1,y1-x2,y2` of each `<line>` in the headroom group, with its dash. */
@@ -230,13 +243,20 @@ suite("the pair read back from the DXF", () => {
     const NOTE = GABLE.replace('label "Attic"', 'label "36.0 m²"');
     for (const src of [GABLE, RAISED, PAPER(GABLE), NOTE, PAPER(NOTE)]) {
       const off = toDxf(compile(src, { noCache: true }).scene!);
-      const on = toDxf(compile(src, { ...ON, noCache: true }).scene!);
+      const scene = compile(src, { ...ON, noCache: true }).scene!;
+      const on = toDxf(scene);
+      // The ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
+      const [ridge] = ridgesOf(scene);
+      const ends = [ridge!.a.x, -ridge!.a.y, ridge!.b.x, -ridge!.b.y].map(fmt2);
       expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
       const added = (r: string[][]) =>
-        groupAt(r, "8") === HEADROOM_LAYER || (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER);
+        groupAt(r, "8") === HEADROOM_LAYER ||
+        (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER) ||
+        (groupAt(r, "8") === ROOF_LAYER && ["10", "20", "11", "21"].every((c, i) => groupAt(r, c) === ends[i]));
       const rows = dxfRecords(on);
       const kept = rows.filter((r) => !added(r));
       const fresh = rows.filter(added);
+      expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER)).toHaveLength(1);
       expect(fresh.length).toBeGreaterThan(2);
       // Every other record, byte for byte, but the seed and the count.
       const seedText = (dxf: string) => {
@@ -381,7 +401,7 @@ suite("the pair read back from the PDF", () => {
 
 suite("the drawing law with the option on, over the headroom law's rows", () => {
   for (const row of headroomLawRows(ROOT)) {
-    it(`${row.name}: only headroom nodes are added, at each page's end; the SVG less their group is the SVG without them`, () => {
+    it(`${row.name}: only headroom and ridge nodes are added, at each page's end; the SVG less them is the SVG without them`, () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       const opts = world ? { world, noCache: true } : { noCache: true };
       const off = compile(row.src, opts);
@@ -396,9 +416,9 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
       b.forEach((p, i) => {
         const s = a[i]!.scene;
         const n = p.scene.nodes.length;
-        expect(s.nodes.slice(n).every((x) => x.layerName === HEADROOM_LAYER)).toBe(true);
+        expect(s.nodes.slice(n).every((x) => x.layerName === HEADROOM_LAYER || x.overlay)).toBe(true);
         expect({ ...s, nodes: s.nodes.slice(0, n) }).toEqual({ ...p.scene });
-        expect(withoutHeadroomGroup(a[i]!.svg)).toBe(p.svg);
+        expect(withoutHeadroomGroup(a[i]!.svg, ridgesOf(s).length)).toBe(p.svg);
         // Every drawn point inside a room of the storey's drawing, so inside its bounds; the page is the page.
         const rings = (resolved.levels[i]?.ir ?? resolved.ir!).elements
           .filter((e): e is RRoom => e.kind === "room")
@@ -412,7 +432,8 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
                 ? textBox(x.prim, inkWidth(x.prim.value, x.prim.size)).rect
                 : [];
           for (const q of pts) {
-            expect(inRoom(q)).toBe(true);
+            // A ridge runs to the roof's outline, past the rooms and inside the drawing.
+            if (!x.overlay) expect(inRoom(q)).toBe(true);
             expect(q.x >= s.bounds.minX && q.x <= s.bounds.maxX && q.y >= s.bounds.minY && q.y <= s.bounds.maxY).toBe(
               true,
             );
@@ -420,7 +441,7 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
         }
         // The budget: one stroke and at most one label per line.
         expect(labelsOf(s).length).toBeLessThanOrEqual(linesOf(s).length);
-        expect(s.nodes.length - n).toBe(linesOf(s).length + labelsOf(s).length);
+        expect(s.nodes.length - n).toBe(linesOf(s).length + labelsOf(s).length + ridgesOf(s).length);
       });
     });
   }
@@ -719,6 +740,100 @@ suite("frames: a placed import under every D4 frame", () => {
   });
 });
 
+suite("#1734: the ridge is drawn with them", () => {
+  const ridge = (src: string, opts = {}) =>
+    ridgesOf(compile(src, { ...ON, noCache: true, ...opts }).scene!).map(({ a, b }) => [a, b]);
+  const ROOF = "roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500";
+
+  it("once per roof, on the roof's layer in the outline's pen, the line its two planes share; never without the option", () => {
+    const scene = compile(GABLE, { ...ON, noCache: true }).scene!;
+    const eaves = scene.nodes.find((n) => n.layerName === ROOF_LAYER)!;
+    const [r] = ridgesOf(scene);
+    expect(ridge(GABLE)).toEqual([
+      [
+        { x: 3000, y: -700 },
+        { x: 3000, y: 4700 },
+      ],
+    ]);
+    expect([r!.node.layerName, r!.node.lineType, r!.node.lineWeight, r!.node.paint]).toEqual([
+      ROOF_LAYER,
+      eaves.lineType,
+      eaves.lineWeight,
+      eaves.paint,
+    ]);
+    expect(ridgesOf(compile(GABLE, { noCache: true }).scene!)).toEqual([]);
+  });
+
+  it("with no lining, and on the `polygon` spelling; none on a mono-pitch or a roof without planes", () => {
+    expect(ridge(GABLE.replace(" ceiling 500", ""))).toEqual(ridge(GABLE));
+    expect(
+      ridge(GABLE.replace(ROOF, "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 30 eaves 2400")),
+    ).toEqual([
+      [
+        { x: 0, y: 2000 },
+        { x: 6000, y: 2000 },
+      ],
+    ]);
+    expect(ridge(GABLE.replace(ROOF, "roof overhang 500 rise up pitch 20 eaves 2400"))).toEqual([]);
+    expect(ridge(GABLE.replace(ROOF, "roof overhang 500"))).toEqual([]);
+  });
+
+  it("an `edges` roof keeps the lines it draws without the option, and gains none", () => {
+    const src = GABLE.replace(
+      ROOF,
+      "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) edges eave verge eave verge pitch 30 eaves 2400",
+    );
+    const roof = (opts: object) =>
+      compile(src, { noCache: true, ...opts }).scene!.nodes.filter((n) => n.layerName === ROOF_LAYER);
+    expect(roof({}).length).toBe(2);
+    expect(roof(ON)).toEqual(roof({}));
+  });
+
+  it("no label stands across it: a 2.00 m line beside the ridge takes its label on the other side", () => {
+    // The 2.00 m lines stand 198 mm either side of the ridge: the first place of the left one's label is clear of
+    // the other line and lies across the ridge.
+    const s = compile(GABLE.replace(ROOF, "roof overhang 500 ridge y pitch 20 eaves 1150 ceiling 980"), {
+      ...ON,
+      noCache: true,
+    }).scene!;
+    const twos = labelsOf(s).filter((l) => l.prim.value === "2.00 m");
+    const [left, right] = twos.map((l) => textBox(l.prim, inkWidth(l.prim.value, l.prim.size)).box);
+    const at = linesOf(s)
+      .filter((l) => l.node.lineType === "hidden")
+      .map((l) => l.a.x);
+    expect([twos.length, at.length]).toEqual([2, 2]);
+    expect(left!.maxX).toBeLessThan(at[0]!);
+    expect(right!.minX).toBeGreaterThan(at[1]!);
+  });
+
+  it("counts one unit in the drawing budget, with no headroom line or label", () => {
+    const units = (src: string) => headroomLayer([{ ir: resolvePlan(src).ir! }], undefined).units;
+    expect(units(GABLE.replace(" ceiling 500", ""))).toBe(1);
+    expect(units(GABLE)).toBe(9);
+    expect(units(GABLE.replace(ROOF, "roof overhang 500"))).toBe(0);
+  });
+
+  it("turned and mirrored with a placed import", () => {
+    const world = makeVirtualWorld({ "m.arch": GABLE });
+    const ends = (ps: { x: number; y: number }[]) => ps.map((p) => `${fmt2(p.x)},${fmt2(p.y)}`).sort();
+    for (const rotate of [0, 90, 180, 270] as const)
+      for (const mirror of [undefined, "x", "y"] as const) {
+        const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
+        const f = makeFrame({
+          origin: { x: 1300, y: -700 },
+          rotate,
+          ...(mirror ? { mirror } : {}),
+          prefix: "g",
+          component: "m",
+        });
+        const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${extra}\n}\n`;
+        expect(ridge(src, { world }).map(ends), extra).toEqual(
+          ridge(GABLE).map((ps) => ends(ps.map((p) => tp(f, p!)))),
+        );
+      }
+  });
+});
+
 suite("the budget", () => {
   /** Strips 100 mm deep across a 6 m gable: four lines each, `n` of them. */
   const STRIPS = (n: number) => `plan "Strips" {
@@ -765,7 +880,7 @@ suite("the budget", () => {
     const base = estimate(pad(0, 0));
     const big = estimate(pad(1, 0)) - base;
     const small = estimate(pad(0, 1)) - base;
-    // Four lines, four labels: eight units. Padded to within a unit of `small` short of the budget less them.
+    // Four lines, four labels (the ridge makes it nine): eight units. Padded to within a unit of `small` short of the budget less them.
     expect(small).toBeLessThanOrEqual(8);
     const k = Math.floor((MAX_DRAW_UNITS - 8 - base) / big);
     const m = Math.ceil((MAX_DRAW_UNITS - 7 - base - k * big) / small);
