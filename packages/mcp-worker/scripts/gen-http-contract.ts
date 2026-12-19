@@ -22,10 +22,11 @@
  * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, what the
  * transport sends is read from the SDK module the Worker imports: the passthrough statuses stated
  * are the transport's Accept and Content-Type checks (its `Accept` requirement, its 406 and 415,
- * with their JSON-RPC bodies); the transport may also refuse with other JSON-RPC errors (an
- * unsupported protocol version among them), which are not enumerated, so a status the Worker states
- * that the transport also sends (400) and its answer to the messages (200) each get an open
- * passthrough alternative under the content type the transport sends it with (read from its
+ * with their JSON-RPC bodies); every other refusal it can reach (an unsupported protocol version
+ * among them) is stated by its status: one the Worker does not send (404) as a passthrough response,
+ * its code and message stated when all its refusals with that status agree, while a status the
+ * Worker states that the transport also sends (400) and its answer to the messages (200) each get an
+ * open passthrough alternative under the content type the transport sends it with (read from its
  * `Content-Type`; `anyOf` where the Worker's own replies share that type, since its bodies fit the
  * open alternative too). A reply, a `return` or a body this walk cannot read stops the
  * generator with its line, rather than leaving it out; the one value stated as any JSON is one the
@@ -1704,6 +1705,8 @@ interface Transport {
   checks: TransportCheck[];
   /** The other statuses its handler can refuse with (`createJsonErrorResponse`), each once, ascending. */
   others: number[];
+  /** The code and message every refusal with that status states, when they all state the same ones. */
+  otherSays: (status: number) => { code: number; message: string } | undefined;
   /** The 2xx statuses of the JSON replies it builds (`new Response(JSON.stringify(…), { status })`): its answers. */
   answers: number[];
   /** The content type those answers are sent with (their `headers`' `Content-Type`). */
@@ -1824,6 +1827,8 @@ function transportChecks(
     );
   };
   const others = new Set<number>();
+  // status → each refusal's code and message, as literals (`undefined` where one is not a literal)
+  const said = new Map<number, Array<{ code: number; message: string } | undefined>>();
   const seen = new Set<ts.MethodDeclaration>();
   const visitMethod = (md: ts.MethodDeclaration): void => {
     if (seen.has(md)) return;
@@ -1845,6 +1850,13 @@ function transportChecks(
               const st = numberLiteral(n.arguments[0]);
               if (st === undefined) src.fail(n, "a refusal whose status this generator cannot read");
               others.add(st);
+              const [, c, m] = n.arguments;
+              const code = numberLiteral(c);
+              const lit = m && strip(m);
+              said.set(st, [
+                ...(said.get(st) ?? []),
+                code !== undefined && lit && ts.isStringLiteral(lit) ? { code, message: lit.text } : undefined,
+              ]);
             }
           } else {
             const callee = klass.members.find(
@@ -1958,6 +1970,11 @@ function transportChecks(
   return {
     checks: out,
     others: [...others].sort((a, b) => a - b),
+    otherSays: (status) => {
+      const all = said.get(status) ?? [];
+      const first = all[0];
+      return first && all.every((x) => x?.code === first.code && x.message === first.message) ? first : undefined;
+    },
     answers: [...answers].sort((a, b) => a - b),
     answerType: [...answerTypes][0]!,
     errorType,
@@ -2182,10 +2199,20 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
         // A status this Worker states that the transport also sends: its body may be the transport's,
         // under the content type the transport sends it with. Where that is one the Worker's own replies
         // use too, `anyOf`, not `oneOf`: the transport's alternative is open, so the Worker's bodies match it.
+        // A status the Worker does not state is the transport's alone: a response marked passthrough.
         const openTo = (status: number, media: string, alt: Schema, says: string) => {
           const res = responses[String(status)] as Record<string, Json> | undefined;
-          const content = res?.content as Record<string, { schema: Schema }> | undefined;
-          if (!res || !content) return;
+          if (!res) {
+            const { "x-archlang-passthrough": _, ...body } = alt;
+            responses[String(status)] = {
+              description: says,
+              content: { [media]: { schema: body as Json } },
+              "x-archlang-passthrough": true,
+            };
+            return;
+          }
+          const content = res.content as Record<string, { schema: Schema }> | undefined;
+          if (!content) return;
           const own = content[media]?.schema;
           content[media] = { schema: own ? ({ anyOf: [alt, own] } as Schema) : alt };
           res.description = `${says} Or this Worker's own: ${res.description as string}`;
@@ -2203,14 +2230,18 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
               },
               "The MCP transport's answer to the messages, sent on.",
             );
-          for (const s of transport.others)
-            if (!checks.some((ch) => ch.status === s))
-              openTo(
-                s,
-                transport.errorType,
-                { "x-archlang-passthrough": true, ...transport.errorBody() },
-                "A JSON-RPC error of the MCP transport's own, sent on.",
-              );
+          for (const s of transport.others) {
+            if (checks.some((ch) => ch.status === s)) continue;
+            const one = transport.otherSays(s);
+            openTo(
+              s,
+              transport.errorType,
+              { "x-archlang-passthrough": true, ...transport.errorBody(one?.code, one?.message) },
+              one
+                ? `${one.message} (JSON-RPC error ${one.code}): a refusal of the MCP transport's own, sent on.`
+                : "A JSON-RPC error of the MCP transport's own, sent on.",
+            );
+          }
         }
         // (Status keys are integer-like, so the object lists them in ascending order as JSON.)
         const op: Record<string, Json> = { operationId: operationId(M, t.path) };
@@ -2274,11 +2305,17 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
         if (passthrough && transport) {
           const names = (h: string) => h.replace(/(^|-)([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
           const checked = [...new Set(checks.map((ch) => names(ch.header)))].join(" and ");
+          const checkStatuses = [...new Set(checks.map((ch) => ch.status))].join(" and ");
           const unlisted = transport.others.filter((st) => !checks.some((ch) => ch.status === st));
+          // Every status named here is one the responses above list.
+          for (const st of [...checks.map((ch) => ch.status), ...unlisted, ...transport.answers])
+            if (!Object.hasOwn(responses, String(st))) src.fail(rt.branch, `the transport's ${st} is not stated`);
           op["x-archlang-passthrough"] =
-            `The statuses marked x-archlang-passthrough are the MCP Streamable HTTP transport's ${checked} checks, sent on unchanged. ` +
-            `The transport may also refuse with other JSON-RPC errors (status ${unlisted.join(" or ")}), such as an unsupported protocol version, not enumerated here; ` +
-            "its answer to the messages is sent on unchanged too.";
+            "The MCP Streamable HTTP transport's own replies are sent on unchanged, each marked x-archlang-passthrough " +
+            "(a response, or a schema beside this Worker's own): " +
+            `its ${checked} checks (${checkStatuses}), ` +
+            `its other JSON-RPC errors (${unlisted.join(" and ")}; an unsupported protocol version among them) ` +
+            `and its answer to the messages (${transport.answers.join(" and ")}).`;
         }
         const accept = checks.filter((ch) => ch.header === "accept" && ch.includes.length > 0);
         if (accept.length > 1) src.fail(rt.branch, "more than one Accept check in the transport");

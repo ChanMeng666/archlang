@@ -130,7 +130,7 @@
           "SOURCE_CAP_BYTES"
         ],
         "x-archlang-rate-limit": "RATE_MCP",
-        "x-archlang-passthrough": "The statuses marked x-archlang-passthrough are the MCP Streamable HTTP transport's Accept and Content-Type checks, sent on unchanged. The transport may also refuse with other JSON-RPC errors (status 400 or 404), such as an unsupported protocol version, not enumerated here; its answer to the messages is sent on unchanged too.",
+        "x-archlang-passthrough": "The MCP Streamable HTTP transport's own replies are sent on unchanged, each marked x-archlang-passthrough (a response, or a schema beside this Worker's own): its Accept and Content-Type checks (406 and 415), its other JSON-RPC errors (400 and 404; an unsupported protocol version among them) and its answer to the messages (200).",
         "x-archlang-accept": [
           "application/json",
           "text/event-stream"
@@ -471,6 +471,45 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Session not found (JSON-RPC error -32001): a refusal of the MCP transport's own, sent on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "const": "2.0"
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": -32001
+                        },
+                        "message": {
+                          "const": "Session not found"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "id": {
+                      "const": null
+                    }
+                  },
+                  "required": [
+                    "jsonrpc",
+                    "error",
+                    "id"
+                  ]
+                }
+              }
+            },
+            "x-archlang-passthrough": true
           },
           "406": {
             "description": "Not Acceptable: Client must accept both application/json and text/event-stream (JSON-RPC error -32000): the MCP transport's own reply to the accept header, sent on",

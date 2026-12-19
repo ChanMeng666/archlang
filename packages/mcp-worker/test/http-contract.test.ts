@@ -21,6 +21,7 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { FRESH, IMMUTABLE, makeWorker } from "../src/app.js";
@@ -410,6 +411,20 @@ function ownSchema(stated: Doc): Doc {
   return own[0]!;
 }
 
+/**
+ * The responses that are the MCP transport's alone (marked passthrough, not a request-header check):
+ * refusals no request to this Worker reaches, since it builds a fresh transport for each request.
+ */
+function transportOnly(c: Doc): string[] {
+  const keys: string[] = [];
+  for (const [path, item] of Object.entries(c.paths as Doc))
+    for (const m of ["get", "head", "post", "options"])
+      for (const [s, r] of Object.entries((item[m]?.responses ?? {}) as Doc))
+        if (r["x-archlang-passthrough"] && !r["x-archlang-request-header"])
+          keys.push(`${m.toUpperCase()} ${path} ${s}`);
+  return keys;
+}
+
 /** The Accept header an operation's transport requires, as the contract lists it. */
 const acceptOf = (op: Doc): Record<string, string> =>
   op["x-archlang-accept"] ? { accept: (op["x-archlang-accept"] as string[]).join(", ") } : {};
@@ -722,7 +737,10 @@ describe("requests built from the contract get the statuses it states, on the Wo
       await c.check?.(res);
       exercised.add(c.key);
     }
-    const unexercised = statedKeys(contract).filter((k) => !exercised.has(k) && !k.endsWith(" 500") && !skipped.has(k));
+    // The transport's own refusals no request to the Worker reaches are sent by the transport below.
+    const unexercised = statedKeys(contract).filter(
+      (k) => !exercised.has(k) && !k.endsWith(" 500") && !skipped.has(k) && !transportOnly(contract).includes(k),
+    );
     expect(unexercised).toEqual([]);
     for (const k of [
       "OTHER /check 405",
@@ -737,6 +755,37 @@ describe("requests built from the contract get the statuses it states, on the Wo
     ])
       expect(exercised).toContain(k);
   }, 60_000);
+});
+
+describe("the MCP transport's own replies, as the contract states them", () => {
+  const op = contract.paths["/mcp"].post as Doc;
+
+  it("every status the passthrough note names is a stated response", () => {
+    const named = (op["x-archlang-passthrough"] as string).match(/\b[1-5]\d\d\b/g) ?? [];
+    expect(named.length).toBeGreaterThan(0);
+    for (const s of named) expect(Object.keys(op.responses), s).toContain(s);
+  });
+
+  it("a refusal of the transport's own that no request to the Worker reaches is its reply as stated", async () => {
+    expect(transportOnly(contract)).toEqual(["POST /mcp 404"]);
+    // The Worker's transport, closed: what it sends once its session is gone.
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    await transport.close();
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    const res = await transport.handleRequest(
+      new Request(`${ORIGIN}/mcp`, {
+        method: "POST",
+        headers: { "content-type": JSON_TYPE, ...acceptOf(op) },
+        body: JSON.stringify(ping),
+      }),
+      { parsedBody: ping },
+    );
+    expect(res.status).toBe(404);
+    await fitsStated(op, res);
+  });
 });
 
 /** A client written against the contract alone: it finds the check, sends a source, and reads the reply. */
