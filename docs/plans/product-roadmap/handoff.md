@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | 云 M、云 D（RM-D258） | 云端 thread | M：[AF49](cards.md#af49) → AF50 → AF27；D：[AF48](cards.md#af48) → RM9.215；文档线程：[RM9.222](cards.md#rm9-222) → RM9.221。AF32 等 AF29。EMB.3 等外部触发 | M 负责 MCP，D 负责[宿主示例](design/agent-design.md#editor-host) | 见 `cloud.md`，high 交本地列车 |
 
-**本地协调者：** 读 TR25 的运行出报告；Claude 插件已重交，等审核（RM-D274–RM-D279）：用 Chrome 看插件页；审核结束前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
+**本地协调者：** 读 TR25 的运行出报告；Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
 **本地核心**　先手动触发 `nightly.yml` 验 vitest 3（RM-D308）。gerontec 的 #1783、#1787 与预算 #1790 先同步、实测、评审，抬预算带实测数问所有者（RM-D320 后余 819／609 B）；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。Codex 取 RM9.239、RM9.251、RM9.47、RM9.217、RM9.36、RM9.56、RM9.192。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 

@@ -626,8 +626,8 @@ Totals: 717 exports (245 values, 472 types), 456 flagged (77 values).
 | `KeepImpact` | type | `test` |
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
-| `applyLetOverride` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
-| `impact` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
+| `applyLetOverride` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `impact` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/import/openplan3d-model.ts`
 
