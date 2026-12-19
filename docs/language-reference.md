@@ -3017,10 +3017,35 @@ plan "Bungalow" {
 }
 ```
 
+#### Status in a remodel
+
+A roof takes the [wall](#wall)'s `status existing|demolish|new` as its last clause, after the
+outline and the planes, on the roof's line: what becomes of the roof in a
+remodel. It is data for the tools that read the plan, a roof framing tool among them (which
+members are there and which are to be made): the roof draws, measures and bounds exactly as it
+does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
+hosts no [roof window](#roof-window--a-window-in-the-roof-plane): a window found by its point sits
+in the roof that stays, and one that names a demolished roof is refused with
+[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host). Without the clause nothing changes.
+
+```arch
+plan "Roof in a remodel" {
+  units mm
+  height 2600
+
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 26 status demolish
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 status new
+  roof_window id=rw1 at (4200,1500) width 780 length 1180 status new
+}
+```
+
 ### Roof window — a window in the roof plane
 
 ```
-roof_window [id=<id>] at (x,y) width <mm> length <mm> [roof <id>]
+roof_window [id=<id>] at (x,y) width <mm> length <mm> [roof <id>] [status existing|demolish|new]
 ```
 
 A window set into a declared roof plane (card RM9.146). `at` is its centre on the plan, `width`
@@ -3047,7 +3072,8 @@ A roof window does not change the roof: the planes, the lining, `describe --fact
 and the `--overlay headroom` lines are the same with it and without it. `describe --json` lists
 it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
 door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
-(`z(at) ∓ length/2 · sin(pitch)`).
+(`z(at) ∓ length/2 · sin(pitch)`). A written `status` (a wall's vocabulary, the
+last clause) is listed as `status`; like a roof's, it draws nothing.
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.
 

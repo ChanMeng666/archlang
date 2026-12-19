@@ -527,6 +527,8 @@ export interface RoofWindowSummary {
   /** mm above the storey's finished floor; present when the plan authors heights. */
   sill?: number;
   head?: number;
+  /** `status existing|demolish|new`, present only when written. */
+  status?: WallStatus;
 }
 
 /**

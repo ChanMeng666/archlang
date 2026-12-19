@@ -889,6 +889,12 @@ export interface RoofNode extends NodeBase {
    * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
    */
   edges?: RoofEdges;
+  /**
+   * `status existing|demolish|new`, the statement's last clause: what becomes of the
+   * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. Data: it draws
+   * nothing; a `demolish` roof hosts no `roof_window`.
+   */
+  status?: WallStatus;
 }
 
 /** The clauses after `roof polygon … edges`, in their one written order. */
@@ -1113,6 +1119,8 @@ export interface RoofWindowNode extends NodeBase {
   /** `roof <id>`: the host roof, when written. */
   roof?: string;
   roofSpan?: Span;
+  /** `status existing|demolish|new`, the last clause. Absent unless written. Data only. */
+  status?: WallStatus;
 }
 
 /**
