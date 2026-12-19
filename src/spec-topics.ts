@@ -146,6 +146,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_ROOM_NO_FIXTURE: ["room"],
   W_ROOM_OUTSIDE_SHELL: ["room"],
   W_ROOM_OVERLAP: ["room"],
+  W_ROOM_PAST_ROOF: ["room"],
   W_ROOM_TOO_NARROW: ["room"],
   W_ROOM_TOO_SMALL: ["room"],
   W_ROOM_UNREACHABLE: ["room"],
