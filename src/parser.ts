@@ -566,7 +566,7 @@ class Parser {
    *  does not in a block, nor a `roof` in a component; there each is read only to be refused. */
   private elementOpens(def: ElementDef, scope: BodyScope): boolean {
     if (def.planLevelOnly !== undefined && scope.block) return false;
-    return !(def.keyword === "roof" && scope.component);
+    return !((def.keyword === "roof" || def.keyword === "roof_window") && scope.component);
   }
 
   /** How many times each word stands in this source as a name, counted once off the tokens: a
@@ -2633,9 +2633,13 @@ class Parser {
   private refuseElement(def: ElementDef, start: number, t: Token): Statement {
     if (def.planLevelOnly === undefined) {
       def.parse(this.ctx);
+      // A roof window sits in a roof's declared plane, and a roof is refused here, so it is too (RM9.146).
       const msg =
-        `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
-        `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
+        def.keyword === "roof_window"
+          ? `"roof_window" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
+            "it sits in a roof's declared plane, and a component has no roof"
+          : `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
+            `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
       this.report({ severity: "error", message: msg, code: "E_ROOF_PLACEMENT", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
     }

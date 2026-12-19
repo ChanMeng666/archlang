@@ -287,6 +287,10 @@ function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undefined {
     case "section":
     case "route":
       break;
+    // A roof window reads the roof it names (`roof <id>`); one found by its centre names none.
+    case "roof_window":
+      if (s.roof !== undefined) ids.add(s.roof);
+      break;
     default:
       nonElementKind(s.kind);
   }

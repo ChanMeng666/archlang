@@ -180,6 +180,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "fences",
   // The routes (RM9.79): present only on a storey that writes one.
   "routes",
+  // The roof windows (RM9.146): present only on a storey that draws one.
+  "roof_windows",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
   "sections",
   // The vertical datum. Conditional like `voids` — present only when the plan

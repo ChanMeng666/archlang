@@ -332,6 +332,7 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
     case "walls":
     case "section":
     case "route":
+    case "roof_window":
       return;
     default: {
       // A new element kind with no case fails the typecheck here.

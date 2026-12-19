@@ -812,6 +812,13 @@ const POSITIVE: Snippet[] = [
       `  room id=a at (0,0) size 6000x4000\n  route ped (0,-500) (6000,-500)\n  route veh (0,-1000) (6000,-1000)\n  route fire (0,-1500) (6000,-1500)`,
     ),
   },
+  {
+    keyword: "roof_window",
+    note: "in a gable's plane, found by its centre; and one naming its roof",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window id=rw1 at (2000,1200) width 780 length 1180\n  roof_window at (6000,3800) width 680 length 980 roof roof_1`,
+    ),
+  },
   // --- site boundary ---------------------------------------------------------
   {
     keyword: "site",
@@ -1231,6 +1238,18 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "no closed `exterior` wall to infer the ring from",
     src: plan(`${ROOM}\n  roof overhang 600`),
+  },
+  {
+    code: "E_ROOF_WINDOW_HOST",
+    channel: "compile",
+    note: "a roof window sits in a declared plane: an outline alone has none",
+    src: plan(`${BOX}\n  roof overhang 600\n  roof_window at (4000,1200) width 780 length 1180`),
+  },
+  {
+    code: "E_ROOF_WINDOW_FACE",
+    channel: "compile",
+    note: "the footprint must stay in one face: this one crosses the ridge",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window at (4000,2300) width 780 length 1180`),
   },
   {
     code: "E_ROOF_WALL",

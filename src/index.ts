@@ -231,6 +231,7 @@ export type {
   FenceSummary,
   SectionSummary,
   RouteSummary,
+  RoofWindowSummary,
   RoomSummary,
   FloorArcSummary,
   DoorSummary,
@@ -652,6 +653,7 @@ export type {
   RFence,
   RSection,
   RRoute,
+  RRoofWindow,
 } from "./ir.js";
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read

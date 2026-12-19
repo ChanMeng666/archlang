@@ -61,6 +61,11 @@ const INLINE: Record<string, string> = {
   ${SHELL}
   void id=v at (1000,1000) size 2000x2000
 }`,
+  roof_window: `plan "w" {
+  ${SHELL}
+  roof overhang 600 ridge x pitch 30
+  roof_window at (3000,1000) width 780 length 1180
+}`,
 };
 const examples = examplePaths().map((f) => readFileSync(f, "utf8"));
 function plansFor(kind: string): string[] {
