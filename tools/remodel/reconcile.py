@@ -1,14 +1,18 @@
-"""Run from the checkout after npm run build. Only the Python standard library is needed."""
+"""Run from the checkout after npm run build. Only the Python standard library is needed.
+
+ARCHLANG_CLI names another CLI entry than dist/cli.js (the repository's own test runs the source)."""
 import csv
 import hashlib
 import io
 import json
 import math
+import os
 import subprocess
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CLI = os.environ.get("ARCHLANG_CLI", "dist/cli.js")
 BEFORE = "tools/remodel/before.arch"
 AFTER = "examples/remodel.arch"
 # Agreed keys for these revisions. A generated id in a JSON export proves no continuity.
@@ -24,8 +28,10 @@ def require(ok, message):
 
 def measure(path, source):
     def run(verb, *args):
-        return subprocess.run(["node", "dist/cli.js", verb, "-", *args], cwd=ROOT,
-                              input=source, capture_output=True, encoding="utf8", check=True).stdout
+        # Bytes both ways: text mode would turn the newlines into CRLF on Windows, away from the hashed source.
+        done = subprocess.run(["node", CLI, verb, "-", *args], cwd=ROOT, input=source.encode(), capture_output=True)
+        require(done.returncode == 0, f"archlang {verb} failed on {path}: {done.stderr.decode(errors='replace')}")
+        return done.stdout.decode()
 
     facts = json.loads(run("describe", "--facts", "quantities", "--json"))
     levels = facts.get("levels") or [facts]
@@ -93,6 +99,8 @@ def ledger(raw):
             length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
             require(length.is_integer(), "this example requires whole-mm straight runs")
             walls[name] = dict(category=cat, status=state or None, centreline_mm=int(length))
+            if not split and wall.get("status") == "demolish":
+                continue  # A six-column CSV counts standing walls only. Its demolition stays unknown.
             groups[cat, state] += int(length)
             counts[cat, state] += 1
         totals = Counter()
@@ -142,7 +150,8 @@ def compare(before, after):
                 require(name in x and x[name]["centreline_mm"] == wall["centreline_mm"]
                         and x[name]["category"] == wall["category"], f"survey mismatch {level}/{name}")
             aligned[name] = wall
-        report[level] = dict(before=old["centreline_mm"], after=new["centreline_mm"], walls=aligned,
+        report[level] = dict(before_centreline_mm=old["centreline_mm"], after_centreline_mm=new["centreline_mm"],
+                             walls=aligned,
                              room_delta_net_m2=delta, unaligned_rooms=unpaired,
                              unaligned_walls=sorted((x.keys() | y.keys()) - aligned.keys()),
                              floor_delta_net_m2=round(new["floor_net_m2"] - old["floor_net_m2"], 2))
@@ -155,8 +164,9 @@ def main():
     result = compare(before, after)
     kitchen = result[""]["walls"]["x_kitchen"]
     require(kitchen["status"] == "demolish" and kitchen["centreline_mm"] == 7600, "kitchen cross-check")
-    require(result[""]["after"]["demolish"] == 10600, "demolition total")
-    print(json.dumps(dict(report=result, measurements=inputs), indent=2, ensure_ascii=False, sort_keys=True))
+    require(result[""]["after_centreline_mm"]["demolish"] == 10600, "demolition total")
+    # ASCII only, so the redirected file is the same valid JSON under every console code page.
+    print(json.dumps(dict(report=result, measurements=inputs), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

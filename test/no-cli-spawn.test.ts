@@ -21,6 +21,7 @@ const ALLOWED: Record<string, string> = {
   "test/cli-expected-hash.test.ts": "exit code 4 from the stale-source guard reaching the real process",
   "test/cli-plan-json-roundtrip.test.ts":
     "a real stdin pipe between two processes (`-f json -o -` into `--from-json -`)",
+  "test/tools-remodel.test.ts": "a Python recipe that runs the CLI as its own child process",
 };
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
