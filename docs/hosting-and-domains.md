@@ -88,14 +88,17 @@ was added.
   with its methods, parameters, caps, rate binding, statuses and the shape of each refusal, for a
   client that sends HTTP without an MCP client (card AF49). It is read from the code: `route()` and
   the handlers it calls in `src/app.ts` (a branch that can fall through, such as the OpenAI
-  challenge path while its token is unset, with the 404 it falls to), the caps in `src/limits.ts`,
-  the bindings in `wrangler.jsonc`, and, for `POST /mcp`, the `Accept` requirement and the 406 and
-  415 of the MCP SDK transport the Worker imports. The route table that opens `src/app.ts` supplies
+  challenge path while its token is unset, with the 404 it falls to), the caps in `src/limits.ts`
+  (and `MAX_ARGUMENT_DEPTH`, which `src/app.ts` declares), the bindings in `wrangler.jsonc`, and, for
+  `POST /mcp`, the `Accept` requirement, the 406 and 415, the other refusals and the answer of the
+  MCP SDK transport the Worker imports, each under the content type the transport sends. The route table that opens `src/app.ts` supplies
   only each route's summary, its first clause, and is cross-checked against `route()` both ways
   (path and method). A reply, a `return` or a body the generator cannot read stops it.
   `packages/mcp-worker/test/http-contract.test.ts` fails when these move and the file does not, and
   sends the Worker a request built from the file for every status it states except the 500, which
-  is the Worker's own fault and never a reply to an input. OpenAPI rather than a smaller JSON of our
+  is the Worker's own fault and never a reply to an input, and the transport's 404, which no request
+  reaches through a Worker that builds a fresh transport for each one, so the test takes it from a
+  closed transport. OpenAPI rather than a smaller JSON of our
   own: a client author's tools read it (client generators, request builders, mock servers), so they
   need neither our format nor an SDK, and what it has no field for (a byte cap, a rate binding, the
   reply to an unlisted method or path) sits in `x-archlang-*` extensions. It is the larger file:
