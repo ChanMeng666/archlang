@@ -19,7 +19,7 @@
 import { resolvePlan, roomUses } from "./analyze.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import type { PlanNode } from "./ast.js";
-import type { ResolvedPlan, RRoom } from "./ir.js";
+import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
@@ -29,11 +29,11 @@ import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
 import { validateRuleset } from "./lint/ruleset-values.js";
-import { lintStoreys } from "./lint/storeys.js";
+import { roofsAbove } from "./lint/roofs-above.js";
+import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
 import { pure } from "./pure.js";
 
-export { buildingContexts } from "./lint/storeys.js";
 export {
   ADVISORY_CODE_PROFILES,
   DEFAULT_RULESET,
@@ -43,6 +43,10 @@ export {
   type LintRuleset,
 } from "./lint/ruleset.js";
 export type { BuildingContext, DiagnosticSite, LintContext, LintLayer, LintRule, LintStage } from "./lint/context.js";
+
+/** The per-storey contexts `lint()`'s rules read, with the reader of the roofs of the storeys below. */
+export const buildingContexts = (levels: readonly ResolvedLevel[], tolMm: number): Map<number, BuildingContext> =>
+  contextsOf(levels, tolMm, roofsAbove);
 
 /**
  * Each lint code's {@link LintLayer}, read off the rule that declares it in its `codes` (ADR
@@ -187,7 +191,7 @@ function lintResolved(
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const notes: SkipNote[] = [];
   const unclassified: LintUnclassifiedRoom[] = [];
-  const storeys = lintStoreys(ir, levels, rules.tolMm, plan);
+  const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
     const out = storeys.flatMap((st) => {
       unclassified.push(...unclassifiedRooms(st.ir, st.level));

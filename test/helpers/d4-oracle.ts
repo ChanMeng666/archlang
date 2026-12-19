@@ -121,6 +121,7 @@ import {
 } from "../../src/index.js";
 import { type BuildingContext, buildLintContext } from "../../src/lint/context.js";
 import { buildingContexts, LINT_RULES, reconcileSharedFixes } from "../../src/lint.js";
+import { roofsAbove } from "../../src/lint/roofs-above.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 import { parse } from "../../src/parser.js";
 
@@ -2150,7 +2151,7 @@ export function levelPlanOf(name: string, storeys: readonly string[]): string {
  */
 function buildingContextsOf(levels: readonly ResolvedLevel[], tol: number): Map<number, BuildingContext> {
   if (levels.length === 0) return buildingContexts(levels, tol);
-  return new Map(lintStoreys(levels[0]!.ir, levels, tol).map((s) => [s.level!, s.building!]));
+  return new Map(lintStoreys(levels[0]!.ir, levels, tol, { roofs: roofsAbove }).map((s) => [s.level!, s.building!]));
 }
 
 /**

@@ -36,6 +36,25 @@ const PLACED = (at: string) =>
     `  component bay() { room id=b at (0,0) size 3000x7000 label "Bay" uses storage }\n  level 2 `,
   ]).replace(/ {4}room id=attic .*\n/, `${at}\n`);
 
+/** {@link ringed}, with component `kit` drawing `drawn` and the attic calling it. */
+const kitted = (shape: string, drawn: string, call = "    kit()\n"): string =>
+  edited(ringed(shape, call), ["  level 2 ", `  component kit() { ${drawn} }\n  level 2 `]);
+
+/** An attic whose storey adds `roof`, 3 m wide. */
+const dormer = (y0: number, y1: number): string =>
+  ringed(FULL, `    roof polygon (3000,${y0}) (6000,${y0}) (6000,${y1}) (3000,${y1})\n`);
+
+/** The full attic with a storey 400 high between it and the gable, which stands as high above it as before; `roof` on that storey. */
+const overMid = (roof: string): string =>
+  edited(
+    ringed(FULL),
+    ["height 2570 slab 250", "height 2170 slab 250"],
+    [
+      "  level 3 ",
+      `  level 3 "Mid" height 400 slab 200 {\n    room id=mid at (0,3000) size 9000x1000\n${roof}  }\n  level 4 `,
+    ],
+  );
+
 /** One row of the design's fix table: the plan, and the room's line once fixed (`null`: no fix is offered). */
 export interface FixRow {
   name: string;
@@ -68,9 +87,9 @@ export const FIX_TABLE: readonly FixRow[] = [
     fixed: "polygon (0,1552) (9000,1552) (9000,5000) (6000,5000) (6000,2500) (3000,2500) (3000,5000) (0,5000)",
   },
   {
-    name: "an L whose step is past the line: two of its points fall on one",
+    name: "an L whose step is past the line: its two corners come to one point, written once",
     src: ringed("polygon (0,0) (4000,0) (4000,1000) (9000,1000) (9000,5448) (0,5448)"),
-    fixed: "polygon (0,1552) (4000,1552) (4000,1552) (9000,1552) (9000,5448) (0,5448)",
+    fixed: "polygon (0,1552) (4000,1552) (9000,1552) (9000,5448) (0,5448)",
   },
   {
     name: "in a `zone`",
@@ -197,6 +216,46 @@ export const FIX_TABLE: readonly FixRow[] = [
     ),
     fixed: null,
   },
+  {
+    name: "furniture `in` the room, in a component called bare",
+    src: kitted(FULL, "furniture wardrobe in attic centered size 1200x600"),
+    fixed: null,
+  },
+  {
+    name: "a window on the room's edge, in a component a bare-called one calls",
+    src: edited(kitted(FULL, "inner()"), [
+      "  component kit() ",
+      "  component inner() { window on attic.right at center width 600 sill 300 head 900 }\n  component kit() ",
+    ]),
+    fixed: null,
+  },
+  {
+    name: "a bare call inside an `if`",
+    src: kitted(FULL, "column at (attic.right - 300,attic.bottom - 3500) size 200x200", "    if true { kit() }\n"),
+    fixed: null,
+  },
+  {
+    name: "a bare call of a component that does not name the room",
+    src: kitted(FULL, "furniture wardrobe at (1000,3000) size 1200x600"),
+    fixed: CUT,
+  },
+  { name: "a dormer's own `roof polygon` over part of the strip", src: dormer(-300, 3000), fixed: null },
+  { name: "a `roof polygon` inside the lines, up to one", src: dormer(1552, 3000), fixed: CUT },
+  { name: "a `roof polygon` outside the ring, up to the strip", src: dormer(-900, 0), fixed: CUT },
+  {
+    name: "a `roof polygon` of the lower storey inside the strip",
+    src: edited(ringed(FULL), [
+      "    roof overhang 400 wall main",
+      "    roof polygon (3000,500) (6000,500) (6000,3000) (3000,3000)\n    roof overhang 400 wall main",
+    ]),
+    fixed: null,
+  },
+  {
+    name: "a `roof polygon` of a storey between, over part of the strip",
+    src: overMid("    roof polygon (3000,-300) (6000,-300) (6000,3000) (3000,3000)\n"),
+    fixed: null,
+  },
+  { name: "a storey between with no roof", src: overMid(""), fixed: CUT },
   {
     name: "the room placed against another",
     src: attic(

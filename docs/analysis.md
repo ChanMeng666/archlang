@@ -1611,10 +1611,25 @@ measured exactly.
 of every line it passes. It reads the record `describe --facts headroom` reads, so a storey with a roof of
 its own over the room gets no finding, and neither does floor beside another roof at the eaves, which has no
 line. Its fix ends the room at the line, rounded into the room: the next whole millimetre, or the next
-multiple of the plan's `grid`. It is offered only where that edit is all it takes: the room's `at` and
-`size`, or its `polygon`, are written as numbers with square edges; nothing stands on the removed floor or on
-its edge, and no stair has its landing there; no other statement takes a position from the room; and at least
-`minPathClearWidthMm` (700 mm) of it is left, in one piece. A room with a curved edge is a
+multiple of the plan's `grid`. Where another roof (a `roof polygon` of the storey itself, of a storey
+between, or of the lower one) covers part of the floor past the line, the message says so, there is no fix,
+and `W_FLOOR_UNASSIGNED` does not count that strip as assigned. There is no fix either when:
+
+- the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
+  placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
+- its floor runs on past the roof's walls or into another roof at the eaves, or two roofs stand over it side
+  by side;
+- cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
+  less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
+  could stand on in no room;
+- it is a bath or WC, whose new edge would have no wall;
+- a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
+  on its edge;
+- anything else on the storey takes its position from the room, in a component called without `place` too.
+
+Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
+left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
+asks for. A room with a curved edge is a
 `curved-room-under-roof` skip, one under two roofs of the same storey `overlapping-roofs`, and the rooms left
 when the step budget runs out `roof-line-budget`; on a storey whose roofs alone pass it, `W_FLOOR_UNASSIGNED`
 files that skip too, since it does not know which floor has headroom.
