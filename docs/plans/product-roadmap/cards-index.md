@@ -298,6 +298,17 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.251 | vitest 3 下 `test/gate-select.test.ts` 的 “caps own + guards + nearest” 只有默认 5 s | `todo` | 依赖无 | RM-D308 | 从首次修改到下游复核 | [↗](cards.md#rm9-251) |
 | RM9.261 | 字体包 README 的对比图：同一张图，有字体与没字体 | `todo` | 依赖无 | RM-D317 | 从首次修改到下游复核 | [↗](cards.md#rm9-261) |
 | RM9.262 | 功能图鉴与包页首图的评审余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-262) |
+| RM9.271 | `impact` 未命名家具配对的评审余项（RM9.56） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-271) |
+| RM9.272 | DXF 房间面积环的余项（RM9.47） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-272) |
+| RM9.273 | 净地面边界的余项（RM9.192） | `todo` | 依赖 RM9.192 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-273) |
+| RM9.274 | 平面屋脊线的余项（#1734 第 1 点） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-274) |
+| RM9.275 | 夜间覆盖率分片的余项（RM-D308） | `todo` | 依赖第一次分片运行 | RM-D308 | 从首次修改到下游复核 | [↗](cards.md#rm9-275) |
+| RM9.276 | 外部两张 PR 的评审余项：`slide both` 与 `roof_window`（RM9.144、RM9.146） | `todo` | 依赖 #1783、#1787 合并 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-276) |
+| RM9.277 | 改门宽示例宿主的余项（AF48） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-277) |
+| RM9.278 | 部署后冒烟与夜间门选择的零星余项 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-278) |
+| RM9.279 | DXF 从哪里来：能力表与 MCP 页的说法补全（RM9.221） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-279) |
+| RM9.280 | 3D 坡屋面的评审余项（RM9.77 单层部分） | `todo` | 依赖 RM9.77 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-280) |
+| RM9.281 | 洞顶与坡面检查的评审余项（RM9.76） | `todo` | 依赖 RM9.76 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-281) |
 
 ## Closed cards (tombstones)
 

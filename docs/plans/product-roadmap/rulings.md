@@ -1199,3 +1199,9 @@ RM-D289 由所有者在决策卡上选定（选项原文如下）；RM-D290 是�
 |---|---|---|---|
 | <a id="rm-d323"></a>RM-D323 | [RM9.144](cards.md#rm9-144)（#1783）与 [RM9.146](cards.md#rm9-146)（#1787）和 main（1e80c1e6b）合并后，embed 路径 334,202 / 332,500（超 1,702 B），compilerPath 348,994 / 347,500（超 1,494 B），firstUse 455,867 / 456,000（剩 133 B）；屋脊线与 #1810 还要各占几十到一百多字节 | 「前两个各 +3,500，firstUse +3,000 (Recommended)」；未选只抬到刚好够、先做 #1788 减体积 | **`embedPathBudget` 332,500 → 336,000，`compilerPathBudget` 347,500 → 351,000，`firstUsePathBudget` 456,000 → 459,000**，单独一个重取 PR，先于两个功能 PR 合并，取代 #1790；不动 `viewBudget`、`growthBudget` 与 `gzip` 基线。#1788（把 `describe()` 移出 embed 路径）照旧开着。 |
 | <a id="rm-d324"></a>RM-D324 | #1787 的新关键字 `roof_window` 让 MCP 工具说明多 13 B，并移动 10 个逐字节测试文件的摘要钉值；206 份测试平面与 main 比对，196 份相同，其余 10 份只有报错的 `expected` 列表多出该词，去掉后逐字节相同 | 「两类都批准 (Recommended)」；未选只批准摘要钉值、都不批准 | **MCP 工具说明基线 stdio 35,034 → 35,047、hosted 35,087 → 35,100；摘要钉值重取。** 两类都随 #1787 走，钉值旁写明旧值与原因。 |
+
+### 6.117 3D 预览的公开说明怎么写屋顶（RM-D325，2026-12-19，所有者授权协调者决定）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d325"></a>RM-D325 | [RM9.77](cards.md#rm9-77) 的单层坡屋面合并后，公开页面上的 “no pitched roofs yet” 不再成立，按 [RM-D197](#rm-d197) 这句话要所有者过目 | 「请你帮我做出最佳决策」 | **限制说明的结尾改为 “the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.”，随功能 PR 一起改掉所有现行副本。** 协调者原拟 “pitched only where…”，而提到 3D 的说明行不许用 “only” 与 “first”（`test/readme-3d.test.ts`），改的是句子，不放宽检查。原拟 “the roof is hidden” 对 GLB 也不成立：glTF 没有通用的隐藏标记，别的查看器会画出屋顶，所以写成“查看器隐藏”，`/3d` 页另行写明。对照表删去坡屋顶一项，只留 “no sections or elevations”。已发布的 CHANGELOG 条目不改。 |
