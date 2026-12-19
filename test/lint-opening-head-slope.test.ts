@@ -395,11 +395,11 @@ ${GABLE}`);
       });
 
       it(`${name}: the main roof's own walls are still judged beside the wing`, () => {
-        // The right wall, clear of the wing: 1200 at its outer face.
+        // The right wall from y 50 to 850, clear of the wing: 1200 all along its outer face, so the first jamb is named.
         const src = plan(
-          `${SHELL}\n${WING}\n${WING_ROOM}\n  window id=v1 at (6100,200) width 1000 sill 300 head 1300\n${roof}`,
+          `${SHELL}\n${WING}\n${WING_ROOM}\n  window id=v1 at (6100,450) width 800 sill 300 head 1300\n${roof}`,
         );
-        expect(briefs(src)).toContain("roof 1000/1000 z 1200 at 6100,700 +100");
+        expect(briefs(src)).toContain("roof 800/800 z 1200 at 6100,50 +100");
       });
     }
 
