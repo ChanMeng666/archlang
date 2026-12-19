@@ -1565,7 +1565,7 @@ What it cannot tell you:
 | Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
-| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`, `W_WALL_OUTSIDE_SHELL` |
+| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
 | Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
 
 Every code is documented — with cause, fix, and example — in the
@@ -1608,8 +1608,8 @@ warnings already found stand and the pairs left are not judged: the coverage rep
 comparisons read, or when building and querying that index had spent more than half of the count. The count is per storey, so
 a plan's total grows with its storeys: ten storeys of 600 overlapping rooms each spend ten
 budgets, about 10 s of `lint()`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
-walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void` or a stair
-also counts as cover), or, whatever the share, when one connected piece of the empty floor holds
+walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void`, a stair and the
+floor past a [lower storey's roof](#an-attic-under-a-lower-storeys-roof) also count as cover), or, whatever the share, when one connected piece of the empty floor holds
 a circle 600 mm across and 0.5 m² of floor, so a person could stand in it (a bay beyond a room's
 straight edge, an alcove); it names the rooms beside the empty floor. A walled pocket with no
 door or window into it and no room on it, such as a duct, is not reported. A wall counts as
@@ -1617,6 +1617,34 @@ the boundary between two rooms when its body stands on their shared edge, not me
 it. `W_ROOM_OUTSIDE_SHELL` fires when part of a room lies outside every wall, and only for a
 room most of whose floor is inside walls: with no closed shell around it, it says nothing. All three measure the shapes themselves, so curved walls and circular rooms are
 measured exactly.
+
+`W_ROOM_PAST_ROOF` fires when a room goes more than 1 mm past the 0 m line of
+[a lower storey's roof](#an-attic-under-a-lower-storeys-roof), once per room, and gives the coordinate
+of every line it passes. It reads the record `describe --facts headroom` reads, so a storey with a roof of
+its own over the room gets no finding, and neither does floor beside another roof at the eaves, which has no
+line. Its fix ends the room at the line, rounded into the room: the next whole millimetre, or the next
+multiple of the plan's `grid`. Where another roof (a `roof polygon` of the storey itself, of a storey
+between, or of the lower one) covers part of the floor past the line, the message says so, there is no fix,
+and `W_FLOOR_UNASSIGNED` does not count that strip as assigned. There is no fix either when:
+
+- the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
+  placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
+- its floor runs on past the roof's walls or into another roof at the eaves, or two roofs stand over it side
+  by side;
+- cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
+  less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
+  could stand on in no room;
+- it is a bath or WC, whose new edge would have no wall;
+- a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
+  on its edge;
+- anything else on the storey takes its position from the room, in a component called without `place` too.
+
+Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
+left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
+asks for. A room with a curved edge is a
+`curved-room-under-roof` skip, one under two roofs of the same storey `overlapping-roofs`, and the rooms left
+when the step budget runs out `roof-line-budget`; on a storey whose roofs alone pass it, `W_FLOOR_UNASSIGNED`
+files that skip too, since it does not know which floor has headroom.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
 closed exterior shell on its storey. If either drawn end of any exterior wall with a
@@ -1769,6 +1797,9 @@ label, as in every lint message. The reasons:
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
+| `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, and `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

@@ -1,3 +1,7 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Generate a floor plan with a coding agent
 
 To get a floor plan from Claude Code, Cursor, Codex or Gemini CLI, give the agent ArchLang: either
@@ -6,6 +10,8 @@ through `npx`. Then ask for the plan in plain language. The agent writes `.arch`
 reads the errors and warnings that come back as JSON, fixes the source and compiles again, until
 the plan compiles and lints clean. You get a `.arch` file you can keep in git and an SVG, DXF or PDF
 drawing.
+
+<PagePictures id="floor-plan-with-a-coding-agent/flat" />
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666), under the MIT licence.

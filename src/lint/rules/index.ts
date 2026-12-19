@@ -59,6 +59,7 @@ import { openingHeadSlope } from "./opening-head.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
+import { roomPastRoof } from "./room-past-roof.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
 import { roomNotEquatorFacing } from "./site.js";
@@ -256,6 +257,9 @@ export const LINT_RULES: readonly LintRule[] = [
   // A written head against the declared roof and ceiling slopes over it. Appended LAST, so no existing
   // diagnostic moves within the array; silent on a storey whose roofs declare no plane.
   openingHeadSlope,
+  // A room's floor past the line where the roof of a storey below meets it. Appended LAST, so no existing
+  // diagnostic moves within the array; silent on a storey no roof is carried onto.
+  roomPastRoof,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

@@ -1,8 +1,14 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # ArchLang vs Mermaid for floor plans
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and compile it to SVG, DXF or
 PDF.
+
+<PagePictures id="vs-mermaid/kitchen-dining" />
 
 [Mermaid](https://mermaid.js.org) has no floor-plan diagram type. Its diagrams — flowcharts,
 sequence, class, state, ER, Gantt, architecture and others — lay out boxes and arrows

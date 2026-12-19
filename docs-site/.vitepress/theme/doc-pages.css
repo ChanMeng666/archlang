@@ -718,6 +718,11 @@
   gap: 12px;
   align-items: stretch;
 }
+/* A strip of three stays one row in the text column beside the outline (598px inside at 1280), so the
+   drawings can be compared; narrower, they wrap as the others do. */
+.vp-doc .page-pictures__pics--strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
 .vp-doc .page-pictures__one {
   display: flex;
   flex-direction: column;
@@ -728,7 +733,8 @@
   display: block;
   width: 100%;
   height: auto;
-  margin: 0;
+  /* Centred: a picture kept to a height (`max-width` on the img) is narrower than its box. */
+  margin: 0 auto;
 }
 .vp-doc .page-pictures__cap {
   margin-top: auto;

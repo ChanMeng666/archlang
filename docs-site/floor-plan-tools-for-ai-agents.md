@@ -1,3 +1,7 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Floor-plan tools for AI agents
 
 An AI coding agent can be given four kinds of floor-plan tool today: an MCP server it calls over
@@ -6,6 +10,8 @@ compiler it runs from the shell, and a web app with an API or a file format it c
 is a text language and compiler with an MCP server and a set of skills beside it, all under the MIT
 licence: the agent writes `.arch` text, and the compiler draws it as SVG, DXF or PDF and reports the
 rooms, areas and warnings back as JSON.
+
+<PagePictures id="floor-plan-tools-for-ai-agents/office" />
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666). This page lists the tools an agent might be offered for

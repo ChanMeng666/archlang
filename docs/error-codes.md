@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**185 errors** · **124 warnings**
+**185 errors** · **125 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -280,6 +280,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_ROOM_NO_FIXTURE`](#w_room_no_fixture) | warning | Bathroom or kitchen has no fixtures. |
 | [`W_ROOM_OUTSIDE_SHELL`](#w_room_outside_shell) | warning | A room lies partly outside the building's walls. |
 | [`W_ROOM_OVERLAP`](#w_room_overlap) | warning | Rooms overlap. |
+| [`W_ROOM_PAST_ROOF`](#w_room_past_roof) | warning | A room runs on past the line where the roof of a storey below meets its floor. |
 | [`W_ROOM_TOO_NARROW`](#w_room_too_narrow) | warning | A room is narrower than its profile asks of its use. |
 | [`W_ROOM_TOO_SMALL`](#w_room_too_small) | warning | Room is implausibly small. |
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
@@ -4412,7 +4413,7 @@ furniture wc at (100,100) size 400x700 in bath   # lint: not inside "bath"
 
 *warning* — Walled floor is in no room.
 
-**Cause.** A closed region of floor the walls enclose (a walled face: a hole of the union of every wall's body, doors and windows not cut, so a room with a door is still closed) is covered by rooms less than `minFaceCoverRatio` (95 % by default), leaving at least `minUnassignedM2` (0.5 m²) in no room, or, whatever share the rooms cover, when one connected piece of the empty floor is a place a person could stand: it holds a circle `minStandableMm` (600 mm) across and at least `minUnassignedM2` of floor on its own (a bay beyond a room's straight edge, an alcove, a corner left empty; never a strip narrower than that circle, such as rooms drawn a little short of their walls leave). Floor under an `outdoor` surface, a `void` or a stair, lift or escalator counts as assigned. Every area is measured in closed form from the shapes, curved walls and circle rooms included (a partition that stops at the chord of a bowed facade leaves the bow in no room; a round room in a square walled box leaves the corners). A sealed face, with no door, cased opening or window into it and no room on its empty floor, is not reported: it is a duct or a pocket behind a curved wall, not floor anyone forgot (a forgotten room has a window or a door). A storey past any of the face budgets (counts charged before the work: wall contacts, `MAX_ENCLOSURE_FACES` (400) faces, loops per grid cell, and the curves, rooms and point tests its measurements would read) is not measured and gets no warning. **Why:** floor inside the walls that no room claims has no use, no area in the schedule and no route the plan can check. The message gives the area in no room (for a piece a person could stand in, that piece's own area), the face's area and the share covered, and names the rooms that border the empty floor (or those behind its walls), and a curved wall along it.
+**Cause.** A closed region of floor the walls enclose (a walled face: a hole of the union of every wall's body, doors and windows not cut, so a room with a door is still closed) is covered by rooms less than `minFaceCoverRatio` (95 % by default), leaving at least `minUnassignedM2` (0.5 m²) in no room, or, whatever share the rooms cover, when one connected piece of the empty floor is a place a person could stand: it holds a circle `minStandableMm` (600 mm) across and at least `minUnassignedM2` of floor on its own (a bay beyond a room's straight edge, an alcove, a corner left empty; never a strip narrower than that circle, such as rooms drawn a little short of their walls leave). Floor under an `outdoor` surface, a `void` or a stair, lift or escalator counts as assigned, and so does the floor past the line where the roof of a storey below meets this one (`W_ROOM_PAST_ROOF`), which has no headroom; the floor another roof stands against there does not. Every area is measured in closed form from the shapes, curved walls and circle rooms included (a partition that stops at the chord of a bowed facade leaves the bow in no room; a round room in a square walled box leaves the corners). A sealed face, with no door, cased opening or window into it and no room on its empty floor, is not reported: it is a duct or a pocket behind a curved wall, not floor anyone forgot (a forgotten room has a window or a door). A storey past any of the face budgets (counts charged before the work: wall contacts, `MAX_ENCLOSURE_FACES` (400) faces, loops per grid cell, and the curves, rooms and point tests its measurements would read) is not measured and gets no warning. **Why:** floor inside the walls that no room claims has no use, no area in the schedule and no route the plan can check. The message gives the area in no room (for a piece a person could stand in, that piece's own area), the face's area and the share covered, and names the rooms that border the empty floor (or those behind its walls), and a curved wall along it.
 
 **Fix.** Extend the bordering rooms over the empty floor, draw a room on it, or move the walls in to the rooms' edges. If the floor is open ground (a courtyard, a light well) draw it as an `outdoor` surface; if it is a shaft, draw its stair or lift. Accept it if the floor is a sealed void, and then draw it as a `void` so the plan says so. There is no machine fix.
 
@@ -5359,6 +5360,38 @@ room at (1000,0) size 2000x2000   # warning
 ```arch static
 room at (0,0) size 2000x2000
 room at (3000,0) size 2000x2000   # fixed: apart
+```
+
+## W_ROOM_PAST_ROOF
+
+*warning* — A room runs on past the line where the roof of a storey below meets its floor.
+
+**Cause.** A storey with no roof of its own over the room stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and the room's floor goes more than 1 mm past the line where that roof comes down to it: the 0.00 m line `describe --facts headroom` reports and the `headroom` overlay draws. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. The message gives every such line, the stretch it runs along and the storey the roof is written on. Where another roof stands against this one at the eaves there is no line, and the floor there is not reported. A room with a curved edge (`curved-room-under-roof`) and one two roofs of a storey stand over (`overlapping-roofs`) are not judged: the coverage report names them. Where a `roof polygon` covers part of the floor past the line, only that part can have headroom, and the message says so. **Why:** past that line the roof is under the floor, so the room's area, its walls and anything placed there stand in or outside the roof.
+
+**Fix.** End the room at the line: the fix moves its edge to the next whole millimetre (or the next multiple of the plan's `grid`) under the roof. There is none where that edge is not all that would have to change (docs/analysis.md, under `lint`, lists when): the message's figures are then the ones to write by hand. If the storey stands up through the roof below, give its `level` its own `roof`: a storey's own roof is read first.
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room at (0,0) size 8000x6000 uses bedroom
+  roof overhang 500 wall w ridge x pitch 45 eaves 1600
+}
+level 2 "Attic" {
+  room id=a at (0,0) size 8000x6000 label "Attic" uses storage   # lint: the roof meets this floor at y 900 and 5100
+}
+```
+
+**Fixed.**
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room at (0,0) size 8000x6000 uses bedroom
+  roof overhang 500 wall w ridge x pitch 45 eaves 1600
+}
+level 2 "Attic" {
+  room id=a at (0,900) size 8000x4200 label "Attic" uses storage   # fixed: the room ends under the roof
+}
 ```
 
 ## W_ROOM_TOO_NARROW
