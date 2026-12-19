@@ -85,10 +85,10 @@ describe("the root README's plan and 3D pairs", () => {
       expect(source, `${name}'s 3D link opens another plan; run \`npm run gen:doors\``).toBe(read(`${path}.arch`));
     }
   });
-  it("states the limits: the roof hidden until shown and pitched only where declared, no BIM", () => {
+  it("states the limits: the viewer hides the roof until you show it, pitched where declared, no BIM", () => {
     // The limits line named the balcony railings from card RM8.3 until backlog VA.2 built them.
     expect(text).toContain(
-      "the roof is hidden until you show it, and is pitched only where the plan declares its slopes; no sections, elevations or BIM.",
+      "the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.",
     );
     expect(text).not.toContain("no pitched roofs yet");
     expect(text).not.toContain("balcony railings yet");

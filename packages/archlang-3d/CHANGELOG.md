@@ -22,8 +22,8 @@
   report's `roof` is `none` and nothing is ledgered. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
   from code; `ViewControl` gains `roofs`, `roof` and `showRoof`, and `ViewState` an optional `roof`.
   With the roof hidden every frame is the frame it was.
-- The limits line (`PREVIEW_LIMITS`) says what the preview does with a roof: it is hidden until you show
-  it, and pitched only where the plan declares its slopes (card RM9.77).
+- The limits line (`PREVIEW_LIMITS`) says what the preview does with a roof: the viewer hides it until you
+  show it, and it is pitched where the plan declares its slopes (card RM9.77).
 - Scene3D is version 1 (was 0; card RM9.77). `Roof.form` takes `gable`, `mono` and `edges` beside
   `flat`, with `planes` (`ring`, `z` in µm, `edges`) and the provenance of each field in `fields`; a
   reader of version 0 could take every roof as flat. A Scene3D written by an earlier version of this
