@@ -30,12 +30,14 @@ type Demo = {
   mark?: { line: number; col: number; start: number; end: number; typed: string };
   problem?: { severity: string; code: string; message: string };
   fix?: { title: string };
-  at?: { problem: number; offer: number; fixed: number; drawing: number };
+  at?: { problem: number; offer: number; fixed: number };
+  outside?: { note: string; how: string; command: string; rest: string };
   runs?: Run[];
   drawingStep?: number;
   picture?: Picture;
   start?: Picture;
   between?: string;
+  captions?: { start: string; end: string };
   end?: Picture;
 };
 
@@ -71,6 +73,12 @@ function play(): void {
     );
 }
 
+/** The Replay button: plays again, unless the demo is playing now (the button is then aria-disabled). */
+function replay(): void {
+  if (playing.value) return;
+  play();
+}
+
 onMounted(() => {
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (still || d.value.steps < 2 || !("IntersectionObserver" in window) || !root.value) return;
@@ -91,11 +99,10 @@ onBeforeUnmount(() => {
   seen?.disconnect();
 });
 
-/** The editor's steps: the problem listed, the quick fix offered, applied, and the drawing shown. */
+/** The editor's steps: the problem listed, the quick fix offered, then applied. */
 const PROBLEM_AT = computed(() => d.value.at?.problem ?? 0);
 const OFFER_AT = computed(() => d.value.at?.offer ?? 0);
 const FIXED_AT = computed(() => d.value.at?.fixed ?? 0);
-const DRAWING_AT = computed(() => d.value.at?.drawing ?? 0);
 /** The editor's line as it reads at this step: the typed mistake underlined, then the fixed text. */
 const markParts = computed(() => {
   const m = d.value.mark!;
@@ -113,7 +120,14 @@ const written = computed(() => {
     <div class="sim__bar">
       <span class="sim__tag">Demo</span>
       <span class="sim__title">{{ d.label }}</span>
-      <button v-if="d.steps > 1" type="button" class="sim__replay" :disabled="playing" @click="play">
+      <!-- aria-disabled, not disabled: a disabled button drops the keyboard focus that pressed it. -->
+      <button
+        v-if="d.steps > 1"
+        type="button"
+        class="sim__replay"
+        :aria-disabled="playing ? 'true' : 'false'"
+        @click="replay"
+      >
         Replay<span class="sim__vh"> the demo: {{ d.label.toLowerCase() }}</span>
       </button>
     </div>
@@ -171,21 +185,22 @@ const written = computed(() => {
           </li>
         </ol>
       </div>
-      <figure class="sim__view">
-        <div class="sim__stack">
-          <p class="sim__wait" :class="{ sim__past: step >= DRAWING_AT }">No drawing while the text has a mistake.</p>
-          <img
-            class="sim__img"
-            :class="later(DRAWING_AT)"
-            :src="d.picture!.src"
-            :alt="d.picture!.alt"
-            :width="d.picture!.width"
-            :height="d.picture!.height"
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
-        <figcaption>What ArchLang draws from this text</figcaption>
+      <!-- Outside the editor window, and the same at every step: the extension draws nothing, so the
+           drawing does not answer the fix; its caption says where a drawing really comes from. -->
+      <figure class="sim__view sim__outside">
+        <p class="sim__outside-tag">{{ d.outside!.note }}</p>
+        <img
+          class="sim__img"
+          :src="d.picture!.src"
+          :alt="d.picture!.alt"
+          :width="d.picture!.width"
+          :height="d.picture!.height"
+          loading="lazy"
+          decoding="async"
+        />
+        <figcaption>
+          {{ d.outside!.how }} <code>{{ d.outside!.command }}</code>{{ d.outside!.rest }}
+        </figcaption>
       </figure>
     </div>
 
@@ -227,7 +242,7 @@ const written = computed(() => {
           loading="lazy"
           decoding="async"
         />
-        <figcaption>The picture you start from (here a sketch drawn for this page)</figcaption>
+        <figcaption>{{ d.captions!.start }}</figcaption>
       </figure>
       <p class="sim__between"><span class="sim__to" aria-hidden="true">→</span>{{ d.between }}</p>
       <figure class="sim__view">
@@ -240,7 +255,7 @@ const written = computed(() => {
           loading="lazy"
           decoding="async"
         />
-        <figcaption>What ArchLang draws from the text</figcaption>
+        <figcaption>{{ d.captions!.end }}</figcaption>
       </figure>
     </div>
 
@@ -300,7 +315,7 @@ const written = computed(() => {
   outline: 2px solid var(--plum-deep);
   outline-offset: 2px;
 }
-.sim__replay:disabled {
+.sim__replay[aria-disabled="true"] {
   cursor: default;
   color: var(--ink-muted);
 }
@@ -312,10 +327,8 @@ const written = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* A step not reached yet, or a note a later step replaced: hidden in its place, so nothing below it
-   moves when it appears. */
-.sim__later,
-.sim__past {
+/* A step not reached yet: hidden in its place, so nothing below it moves when it appears. */
+.sim__later {
   visibility: hidden;
   opacity: 0;
 }
@@ -324,8 +337,7 @@ const written = computed(() => {
 .sim__out,
 .sim__problems li,
 .sim__view,
-.sim__img,
-.sim__wait {
+.sim__img {
   transition: opacity var(--dur-slow) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -529,19 +541,21 @@ const written = computed(() => {
   color: var(--ink-muted);
   text-align: center;
 }
-/* The drawing and the note that stands in for it share one place, so the drawing's size is kept. */
-.sim__stack {
-  display: grid;
+/* The editor's drawing sits apart from the editor window, on the page's own paper, and says so. */
+.sim__outside {
+  padding: 10px;
+  border: 1px dashed var(--src-rule);
+  border-radius: 4px;
+  background: var(--paper);
 }
-.sim__stack > * {
-  grid-area: 1 / 1;
+.sim__outside-tag {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
 }
-.sim__wait {
-  align-self: center;
-  margin: 0;
-  padding: 12px;
-  text-align: center;
-  color: var(--ink-muted);
+.sim__outside figcaption {
+  text-align: left;
 }
 .sim__term {
   padding: 8px 10px;

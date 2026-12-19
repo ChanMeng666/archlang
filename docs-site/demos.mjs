@@ -47,12 +47,25 @@ const MAX_STEP_MS = 1800;
 /** The tool list both MCP servers serve, as gen-capabilities writes it from `tools/list`. */
 export const MCP_TOOLS_FILE = "packages/mcp/capabilities.md";
 
+/**
+ * What the editor demo says of its drawing, in the demo itself, on /vs-code and on the /features tile:
+ * the VS Code extension draws nothing (its README: "The extension edits; the `archlang` CLI renders.").
+ */
+export const EDITOR_DRAWS_NOTHING = "The editor itself draws nothing.";
+
 /** The line under each demo that says what it is. */
 const NOTE = {
   chat: "A simulation. The chat's words are written for it; every tool answer and drawing is ArchLang's real output.",
-  editor: "A simulation. The text is a real plan; the message, the fix and the drawing are ArchLang's real output.",
+  editor: `A simulation. The text is a real plan; the message and the fix are ArchLang's real output. ${EDITOR_DRAWS_NOTHING}`,
   cli: "A simulation. The commands ran when this site was built, and what they print is their real output.",
-  image: "A still. The plan is ArchLang's real drawing; the sketch is made from it to stand in for your photo.",
+  image:
+    "A still. With a real photo, the plan is a starting point to check against the building, not a copy of the picture.",
+};
+
+/** The picture tile's captions: the sketch says what it is, so it is not read as a photo reproduced. */
+const IMAGE_CAPTIONS = {
+  start: "A sketch made from the finished plan, standing in for your photo",
+  end: "What ArchLang draws from the text",
 };
 
 /** An `<img>`'s intrinsic width for a drawing; the height keeps the drawing's proportions. */
@@ -132,7 +145,7 @@ export const DEMOS = [
     says: "ArchLang does not read images.",
     between:
       "Your AI assistant looks at the picture and writes the plan as text. ArchLang reads the text, never the picture.",
-    start: "A rough pencil sketch of three rooms, drawn for this page from the plan beside it, in place of your photo.",
+    start: "A rough pencil sketch of three rooms, made from the finished plan, in place of your photo.",
     end: "The plan ArchLang drew from the text: a living room that is also the bedroom, an entry and a bath.",
   },
 ];
@@ -259,8 +272,9 @@ function sketch(svg, ink) {
  *   extractArchBlocks: (md: string) => Array<{ source: string, info: string }>,
  *   buildManifest: (version: string) => { invoke: string, commands: Array<{ name: string, flags: Array<{ flag: string, alias?: string }> }>, globalFlags: Array<{ flag: string, alias?: string }> },
  * }} core the compiler, as the caller has it built
- * @param {(argv: string[], cwd: string) => Promise<{ status: number | null, stdout: string, stderr: string }>} run
- *   runs the command-line tool with `argv` in the folder `cwd`
+ * @param {(argv: string[], cwd: string) => Promise<{ status: number | null, stdout: string, stderr: string, failure?: string }>} run
+ *   runs the command-line tool with `argv` in the folder `cwd`; `failure` says why a run did not
+ *   finish (a time-out, a signal, a process that would not start)
  * @param {typeof DEMOS} [table] the script (the tests plant broken ones)
  */
 export async function demosPage(repo, core, run, table = DEMOS) {
@@ -316,7 +330,8 @@ export async function demosPage(repo, core, run, table = DEMOS) {
           if (text.includes("{message}")) {
             const m = last?.diagnostics?.[0]?.message;
             if (!m) fail(`${key}: turn ${i + 1} quotes a finding, but the call before it found nothing`);
-            text = text.replace("{message}", m ?? "");
+            // A replacer function: the message is inserted as it is, `$&` and the like included.
+            text = text.replace("{message}", () => m ?? "");
           }
           turns.push({ step: i, who: t.who, text });
           continue;
@@ -398,14 +413,26 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       const changed = typedLines.findIndex((l, i) => l !== fixedLines[i]);
       if (changed !== where.line - 1) fail(`${key}: the quick fix changes another line than the underlined one`);
       const name = d.plan.split("/").pop();
+      // The editor draws nothing: the drawing beside it is the command line's, and the demo says so,
+      // naming a command the command-line tool has.
+      const manifest = buildManifest("demo");
+      if (!manifest.commands.some((c) => c.name === "compile"))
+        fail(`${key}: the command-line tool has no command compile, which the drawing's caption names`);
       demos[key] = {
         key,
         label: d.label,
         page: d.page,
         kind: "editor",
-        ...timing(5),
-        // The mistake underlined, then listed, the quick fix offered, applied, and the drawing shown.
-        at: { problem: 1, offer: 2, fixed: 3, drawing: 4 },
+        ...timing(4),
+        // The mistake underlined, then listed, the quick fix offered, then applied. The drawing is
+        // outside the editor and the same at every step: it does not answer the fix.
+        at: { problem: 1, offer: 2, fixed: 3 },
+        outside: {
+          note: `Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`,
+          how: "ArchLang draws this from the fixed text when you run",
+          command: `${manifest.invoke} compile ${name}`,
+          rest: ", or in the preview of a Markdown file that holds the plan.",
+        },
         file: name,
         lines: fixedLines.length > 0 && fixedLines[fixedLines.length - 1] === "" ? fixedLines.slice(0, -1) : fixedLines,
         mark: {
@@ -437,14 +464,17 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       try {
         writeFileSync(join(dir, file), source);
         for (const [i, argv0] of d.runs.entries()) {
-          const argv = argv0.map((a) => a.replace("{file}", file).replace("{stem}", stem));
+          // Replacer functions: a file name is inserted as it is, `$&` and the like included.
+          const argv = argv0.map((a) => a.replace("{file}", () => file).replace("{stem}", () => stem));
           const cmd = manifest.commands.find((c) => c.name === argv[0]);
           if (!cmd) fail(`${key}: the command-line tool has no command ${argv[0]}`);
           const flags = [...(cmd?.flags ?? []), ...manifest.globalFlags].flatMap((f) => [f.flag, f.alias]);
           for (const a of argv.slice(1).filter((x) => x.startsWith("-")))
             if (!flags.includes(a)) fail(`${key}: \`${manifest.invoke} ${argv[0]}\` has no flag ${a}`);
           const r = await run(argv, dir);
-          if (r.status !== 0)
+          // A run that did not finish (a time-out, a signal, a process that would not start).
+          if (r.failure) fail(`${key}: \`${manifest.invoke} ${argv.join(" ")}\` did not finish: ${r.failure}`);
+          else if (r.status !== 0)
             fail(`${key}: \`${manifest.invoke} ${argv.join(" ")}\` exits ${r.status}: ${r.stderr.trim()}`);
           if (r.stdout && r.stderr)
             fail(`${key}: \`${argv.join(" ")}\` writes to both streams; the order would be a guess`);
@@ -512,6 +542,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
         start: picture(key, "sketch", sketch(lines, ink), d.start, `${key} sketch`),
         between: d.between,
         end: picture(key, "plan", svg, d.end, `${key} plan`),
+        captions: IMAGE_CAPTIONS,
       };
     } else fail(`${key}: unknown demo ${JSON.stringify(Object.keys(d))}`);
   }
@@ -553,11 +584,12 @@ export function demoMarkdown(d) {
       `Quick fix: ${d.fix.title}. The text after it:`,
       fence("arch", d.lines.join("\n")),
       "No problems left.",
+      `${d.outside.note} ${d.outside.how} \`${d.outside.command}\`${d.outside.rest}`,
       img(d.picture),
     ].join("\n\n");
   if (d.kind === "cli")
     return [head, fence("console", d.runs.map((r) => `$ ${r.command}\n${r.output}`).join("\n")), img(d.picture)].join(
       "\n\n",
     );
-  return [head, img(d.start), d.between, img(d.end)].join("\n\n");
+  return [head, `${d.captions.start}:`, img(d.start), d.between, `${d.captions.end}:`, img(d.end)].join("\n\n");
 }

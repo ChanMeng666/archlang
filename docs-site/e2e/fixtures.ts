@@ -30,6 +30,7 @@ import {
   THEMES,
 } from "../../src/index.js";
 import { adrFiles } from "../adr-pages.mjs";
+import { DEMOS } from "../demos.mjs";
 import { featuresPage } from "../features.mjs";
 
 /** Repo root, from this file (`docs-site/e2e/`). */
@@ -153,8 +154,25 @@ export type FeatureCard = {
   /** A demo tile's demo (card RM9.244, `docs-site/demos.mjs`), which it plays in place of its pictures. */
   demo?: string;
 };
-/** The simulated demos' script: each demo's key and the page it opens (`docs-site/demos.mjs`). */
-export { DEMOS } from "../demos.mjs";
+/**
+ * Every page a simulated demo is embedded on, and which demo: the `<SimDemo which="…" />` tags in the
+ * site's page sources (the hand-written pages, and the canonical docs' site copies sync-docs writes),
+ * plus each demo's own page from `docs-site/demos.mjs`, so a page is covered wherever a demo is put.
+ */
+export const DEMO_PAGES: ReadonlyArray<{ route: string; key: string }> = (() => {
+  const dir = join(ROOT, "docs-site");
+  const found = readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .flatMap((f) =>
+      [...readFileSync(join(dir, f), "utf8").matchAll(/<SimDemo which="([a-z]+)" \/>/g)].map((m) => ({
+        route: f === "index.md" ? "/" : `/${f.slice(0, -".md".length)}`,
+        key: m[1]!,
+      })),
+    );
+  const own = (DEMOS as Array<{ key: string; page: string }>).map((d) => ({ route: d.page, key: d.key }));
+  const seen = new Set<string>();
+  return [...own, ...found].filter((p) => !seen.has(`${p.route} ${p.key}`) && seen.add(`${p.route} ${p.key}`));
+})();
 let featureCardsMemo: FeatureCard[] | undefined;
 /**
  * The /features tiles as sync-docs.mjs derives them for the page (`featuresPage()` on this checkout's

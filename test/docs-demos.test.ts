@@ -32,6 +32,10 @@ import { runArch } from "./helpers/cli.js";
 // this file when demos.mjs changes; its exports are typed below.
 // @ts-expect-error plain .mjs module without declarations
 import * as demosModule from "../docs-site/demos.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import * as featuresModule from "../docs-site/features.mjs";
+
+const { FEATURES } = featuresModule as unknown as { FEATURES: unknown[] };
 
 type Picture = { src: string; width: number; height: number; alt: string };
 type Turn = {
@@ -63,21 +67,36 @@ type Demo = {
   start?: Picture;
   between?: string;
   end?: Picture;
+  captions?: { start: string; end: string };
+  outside?: { note: string; how: string; command: string; rest: string };
 };
 type Row = Record<string, unknown> & { key: string };
-type Run = (argv: string[], cwd: string) => Promise<{ status: number | null; stdout: string; stderr: string }>;
+type Run = (
+  argv: string[],
+  cwd: string,
+) => Promise<{ status: number | null; stdout: string; stderr: string; failure?: string }>;
 type Page = { files: Record<string, string>; demos: Record<string, Demo> };
-const { DEMOS, DEMO_PICTURES, MAX_PLAY_MS, demosPage, demoMarkdown, excerpt, finalSource, mcpTools } =
-  demosModule as unknown as {
-    DEMOS: Row[];
-    DEMO_PICTURES: string;
-    MAX_PLAY_MS: number;
-    demosPage: (repo: string, core: object, run: Run, table?: Row[]) => Promise<Page>;
-    demoMarkdown: (d: Demo) => string;
-    excerpt: (value: object) => string;
-    finalSource: (repo: string, key: string, extractArchBlocks: typeof core.extractArchBlocks) => string;
-    mcpTools: (repo: string) => string[];
-  };
+const {
+  DEMOS,
+  DEMO_PICTURES,
+  EDITOR_DRAWS_NOTHING,
+  MAX_PLAY_MS,
+  demosPage,
+  demoMarkdown,
+  excerpt,
+  finalSource,
+  mcpTools,
+} = demosModule as unknown as {
+  EDITOR_DRAWS_NOTHING: string;
+  DEMOS: Row[];
+  DEMO_PICTURES: string;
+  MAX_PLAY_MS: number;
+  demosPage: (repo: string, core: object, run: Run, table?: Row[]) => Promise<Page>;
+  demoMarkdown: (d: Demo) => string;
+  excerpt: (value: object) => string;
+  finalSource: (repo: string, key: string, extractArchBlocks: typeof core.extractArchBlocks) => string;
+  mcpTools: (repo: string) => string[];
+};
 
 const repo = process.cwd();
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -211,6 +230,39 @@ suite("the simulated demos", () => {
     expect(handlers.diagnostics(fixed, uri)).toEqual([]);
     expect(d.lines!.join("\n")).toBe(source.replace(/\n$/, ""));
     expect(page.files["editor.plan.svg"]).toBe(core.compile(source, { noCache: true }).svg);
+    // Typed, the problem listed, the quick fix offered, applied: no step for a drawing.
+    expect(d.steps).toBe(4);
+  });
+
+  it("says the editor draws nothing: in the demo, on /vs-code under it, and on the /features tile", () => {
+    const d = demo("editor");
+    expect(EDITOR_DRAWS_NOTHING).toBe("The editor itself draws nothing.");
+    expect(d.note).toContain(EDITOR_DRAWS_NOTHING);
+    expect(d.outside!.note).toBe(`Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`);
+    // The command the caption names is one the command-line tool has, on the demo's own file.
+    expect(d.outside!.command).toBe(`archlang compile ${d.file}`);
+    expect(core.buildManifest("demo").commands.map((c) => c.name)).toContain("compile");
+    expect(demoMarkdown(d)).toContain(`Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`);
+    // The component draws the caption, outside the editor window, and no stand-in that answers the fix.
+    const vue = read("docs-site/.vitepress/theme/components/SimDemo.vue");
+    const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
+    const editorAt = template.indexOf('<div class="sim__editor">');
+    const outsideAt = template.indexOf('<figure class="sim__view sim__outside">');
+    expect(outsideAt).toBeGreaterThan(editorAt);
+    expect(template.slice(outsideAt)).toMatch(
+      /^<figure class="sim__view sim__outside">\s*<p class="sim__outside-tag">\{\{ d\.outside!\.note \}\}<\/p>/,
+    );
+    expect(template).toContain("<code>{{ d.outside!.command }}</code>");
+    expect(template.slice(outsideAt, template.indexOf("</figure>", outsideAt))).not.toMatch(/later\(|step/);
+    expect(vue).not.toContain("No drawing while");
+    // /vs-code says it right under the demo; the /features tile says it in its sentence.
+    const md = read("docs-site/vs-code.md");
+    const after = md.slice(md.indexOf('<SimDemo which="editor" />') + '<SimDemo which="editor" />'.length).trimStart();
+    expect(after.startsWith(EDITOR_DRAWS_NOTHING)).toBe(true);
+    const tile = (FEATURES as Array<{ key: string; sentence: string; show: { demo?: string } }>).find(
+      (f) => f.show.demo === "editor",
+    )!;
+    expect(tile.sentence.toLowerCase()).toContain(EDITOR_DRAWS_NOTHING.slice(0, -1).toLowerCase());
   });
 
   it("shows the command-line tool's own output, and the drawing is the file it wrote", async () => {
@@ -250,6 +302,20 @@ suite("the simulated demos", () => {
     expect(sketch.slice(0, styleAt) + sketch.slice(styleEnd)).toBe(lines);
     expect(d.steps).toBe(1);
     expect(d.between).toContain("never the picture");
+    // The sketch says, where it is shown, that it is made from the plan; the note that a real result
+    // is a starting point to check, not a copy of the picture (as docs/from-an-image.md says).
+    expect(d.captions).toEqual({
+      start: "A sketch made from the finished plan, standing in for your photo",
+      end: "What ArchLang draws from the text",
+    });
+    expect(d.note).toContain("a starting point to check against the building, not a copy of the picture");
+    expect(doc).toContain("a starting point to confirm, not a\ncopy of the image");
+    const md = demoMarkdown(d);
+    expect(md).toContain(`${d.captions!.start}:`);
+    expect(md).toContain(`${d.captions!.end}:`);
+    const vue = read("docs-site/.vitepress/theme/components/SimDemo.vue");
+    expect(vue).toContain("<figcaption>{{ d.captions!.start }}</figcaption>");
+    expect(vue).toContain("<figcaption>{{ d.captions!.end }}</figcaption>");
   });
 
   it("plays each demo within the time the card allows, and shows the drawings with a size", () => {
@@ -306,16 +372,18 @@ suite("the simulated demos", () => {
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
     // The server's HTML is the last frame: every step is drawn, a later one only hidden in its place.
     expect(vue).toContain("const step = ref(d.value.steps - 1);");
-    expect(vue).toMatch(/\.sim__later,\n\.sim__past \{\n {2}visibility: hidden;/);
+    expect(vue).toMatch(/\.sim__later \{\n {2}visibility: hidden;/);
     expect(vue).toContain('{ rootMargin: "0px 0px -25% 0px" }');
     expect(vue).toContain('window.matchMedia?.("(prefers-reduced-motion: reduce)").matches');
     expect(vue).toContain("seen?.disconnect();");
     expect(vue).not.toMatch(/setInterval|\bloop\b|autoplay/);
     // One button, a real one, that replays (its condition holds a `>`, so it is found by its text).
     expect(template.split("<button").length - 1).toBe(1);
-    expect(template).toContain(
-      '<button v-if="d.steps > 1" type="button" class="sim__replay" :disabled="playing" @click="play">',
-    );
+    // aria-disabled while it plays, never `disabled`, which would drop the focus of the key that pressed it.
+    expect(template).toContain(":aria-disabled=\"playing ? 'true' : 'false'\"");
+    expect(template).toContain('@click="replay"');
+    expect(template).not.toMatch(/:disabled=/);
+    expect(vue).toContain("function replay(): void {\n  if (playing.value) return;\n  play();\n}");
     expect(template).toContain('<span class="sim__tag">Demo</span>');
     for (const img of template.match(/<img\b[^>]*>/g) ?? []) {
       expect(img).toMatch(/:width="/);
@@ -395,9 +463,42 @@ suite("the demos fail the build when the script no longer holds", () => {
       },
     };
     await failsWith(only("cli", {}), /cli: the command-line tool has no command lint/, noLint);
+    // The command the editor's caption names.
+    const noCompile = {
+      ...core,
+      buildManifest: (v: string) => {
+        const m = core.buildManifest(v);
+        return { ...m, commands: m.commands.filter((c) => c.name !== "compile") };
+      },
+    };
+    await failsWith(
+      only("editor", {}),
+      /editor: the command-line tool has no command compile, which the drawing's caption names/,
+      noCompile,
+    );
+  });
+
+  it("a command that did not finish: a time-out, a signal or a process that would not start", timeout, async () => {
+    const stuck: Run = async () => ({ status: null, stdout: "", stderr: "", failure: "spawnSync node ETIMEDOUT" });
+    await expect(demosPage(repo, core, stuck, only("cli", {}))).rejects.toThrow(
+      /cli: `archlang compile tiny-house.arch -o tiny-house.svg` did not finish: spawnSync node ETIMEDOUT/,
+    );
   });
 
   it("a picture page that stops saying ArchLang does not read pictures", timeout, async () => {
     await failsWith(only("image", { says: "ArchLang reads images." }), /image: docs\/from-an-image.md no longer says/);
+  });
+});
+
+suite("the demos insert text as it is", () => {
+  it("a quoted finding with `$&` or `$'` in it is quoted as written", { timeout: 120_000 }, async () => {
+    const odd = "costs $& and $' and $1";
+    const dollars = {
+      ...core,
+      lint: (s: string) => core.lint(s).map((x) => ({ ...x, message: odd })),
+    };
+    const out = await demosPage(repo, dollars, run, only("chat", {}));
+    const quoted = out.demos.chat!.turns!.find((t) => t.text?.startsWith("The check says: "))!.text!;
+    expect(quoted).toBe(`The check says: ${odd} I will add a double bed.`);
   });
 });

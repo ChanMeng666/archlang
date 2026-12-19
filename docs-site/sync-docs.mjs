@@ -1005,8 +1005,10 @@ let demos;
 try {
   const cli = join(repo, "dist", "cli.js");
   const run = async (argv, cwd) => {
-    const r = spawnSync(process.execPath, [cli, ...argv], { cwd, encoding: "utf8" });
-    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+    // A generous limit for a slow CI runner; each command takes well under a second here.
+    const r = spawnSync(process.execPath, [cli, ...argv], { cwd, encoding: "utf8", timeout: 60_000 });
+    const failure = r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : undefined;
+    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...(failure ? { failure } : {}) };
   };
   demos = await demosPage(repo, core, run);
 } catch (e) {

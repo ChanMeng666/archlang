@@ -27,7 +27,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BANNER_MARKER,
-  DEMOS,
+  DEMO_PAGES,
   FEATURE_PICTURES,
   FEATURES,
   featureCards,
@@ -366,23 +366,59 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
  */
 test.describe("the simulated demos", { tag: "@prod" }, () => {
   test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
-  for (const d of DEMOS) {
-    test(`${d.page} shows the ${d.key} demo in its first screen, its last frame at once`, async ({ page }) => {
-      const res = await page.goto(d.page);
+  test("covers every page a demo is on, /agents included", () => {
+    expect(DEMO_PAGES.map((d) => `${d.route} ${d.key}`)).toEqual(
+      expect.arrayContaining(["/mcp chat", "/vs-code editor", "/cli cli", "/from-an-image image", "/agents cli"]),
+    );
+  });
+  for (const d of DEMO_PAGES) {
+    test(`${d.route} shows the ${d.key} demo in its first screen, its last frame at once`, async ({ page }) => {
+      const res = await page.goto(d.route);
       expect(res?.status()).toBe(200);
       await hydrated(page);
-      const sim = page.locator(".vp-doc .sim").first();
+      // A demo's kind is its key (`.sim--chat`, `.sim--editor`, `.sim--cli`, `.sim--image`).
+      const sim = page.locator(`.vp-doc .sim--${d.key}`).first();
       await expect(sim.locator(".sim__tag")).toHaveText("Demo");
       const box = await sim.boundingBox();
-      expect(box?.y ?? Number.POSITIVE_INFINITY, `${d.page}: the demo's top edge`).toBeLessThan(800);
+      expect(box?.y ?? Number.POSITIVE_INFINITY, `${d.route}: the demo's top edge`).toBeLessThan(800);
       await expect(sim.locator(".sim__later")).toHaveCount(0);
       if (d.key !== "image") await expect(sim.getByRole("button", { name: /^Replay/ })).toBeEnabled();
       for (const img of await sim.locator("img").all()) {
         await expect(img).toHaveAttribute("width", /^\d+$/);
         await expect(img).toHaveAttribute("height", /^\d+$/);
       }
+      // The editor draws nothing, and the demo says so where its drawing is.
+      if (d.key === "editor")
+        await expect(sim.locator(".sim__outside")).toContainText(
+          "Not shown in the editor. The editor itself draws nothing.",
+        );
     });
   }
+
+  test("the /features editor tile says the editor draws nothing", async ({ page }) => {
+    await page.goto("/features");
+    await hydrated(page);
+    const tile = page.locator(".vp-doc li.feature#editor");
+    await expect(tile.locator(".feature__text")).toContainText("the editor itself draws nothing");
+    await expect(tile.locator(".sim__outside")).toContainText("Not shown in the editor.");
+  });
+});
+
+/** The demos' Replay button, pressed from the keyboard (it acts on the page, so it is not `@prod`). */
+test.describe("the simulated demos' Replay button", () => {
+  test("keeps the keyboard focus that pressed it", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/vs-code");
+    await hydrated(page);
+    const button = page
+      .locator(".vp-doc .sim")
+      .first()
+      .getByRole("button", { name: /^Replay/ });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+  });
 });
 
 test.describe("the example gallery", { tag: "@prod" }, () => {
