@@ -244,8 +244,15 @@ export function previewEdit(source, request) {
 /** How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`. */
 function readsOf(ast, name, target) {
   const reads = { all: 0, width: 0 };
+  const seen = new Set();
   const walk = (node, inWidth) => {
-    if (node === null || typeof node !== "object") return;
+    if (node === null || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    // The plan keeps its components, and what each can see, in Maps, which have no entries of their own.
+    if (node instanceof Map) {
+      for (const value of node.values()) walk(value, false);
+      return;
+    }
     if (node.t === "ref" && node.name === name) {
       reads.all++;
       if (inWidth) reads.width++;

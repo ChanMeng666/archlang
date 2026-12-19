@@ -125,9 +125,10 @@ never from a message's words). Each leaves the document untouched:
   is `keep-touched`.
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`.
-- A parameter read anywhere besides the door's width, such as a grid axis, the site boundary, an
-  `if`, a label or the same door's `head`: `scope-unproven` too. `impact()` has no row for some of
-  these, so the host counts the reads in the plan's parsed form and wants exactly one.
+- A parameter read anywhere besides the door's width, such as a grid axis, the site boundary, a
+  demolished wall (in a component too) or the same door's `head`: `scope-unproven` too. `impact()`
+  has no row for these, so when nothing else blocked the edit the host counts the reads in the
+  plan's parsed form and wants exactly one.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
   changes other than by its width: `not-a-door-width`.
 - A request with no target, a target that is also protected, or a `protect` that is not a list of
