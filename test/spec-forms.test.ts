@@ -676,6 +676,13 @@ const POSITIVE: Snippet[] = [
     note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
   },
+  {
+    keyword: "roof",
+    note: "…faces by edge on the explicit ring (`edges eave|verge|wall`, one word per point), hips drawn dashed",
+    src: plan(
+      `  roof polygon (5020, 13140) (5020, 17140) (-1797, 17140) (-4140, 14797) (-4140, 12740) (-140, 12740) (-140, 13140) edges verge eave eave eave verge wall wall pitch 7 eaves 2500`,
+    ),
+  },
   // --- void ------------------------------------------------------------------
   {
     keyword: "void",

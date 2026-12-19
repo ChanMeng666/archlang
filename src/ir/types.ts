@@ -35,6 +35,7 @@ import type {
   DoorSwingBuilding,
   DoorSwingDir,
   RetainingSide,
+  RoofEdgeWord,
   WallStatus,
   WindowKind,
 } from "../grammar/tokens.js";
@@ -809,6 +810,17 @@ export interface RRoof extends RBase {
    * downstream readers (clear height, the 3D preview); nothing draws them.
    */
   surfaces?: RRoofSurface[];
+  /**
+   * `roof polygon … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
+   * `ring[i]` to `ring[i + 1]`. A `place` frame carries the ring vertex by vertex, so each word stays
+   * with its edge. Present only when the faces were derived.
+   */
+  edges?: RoofEdgeWord[];
+  /**
+   * `roof polygon … edges …`: every segment two faces share (a hip, or a ridge between two parallel
+   * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
+   */
+  hips?: [Point, Point][];
 }
 
 /**

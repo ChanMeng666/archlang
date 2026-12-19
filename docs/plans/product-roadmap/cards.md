@@ -1877,11 +1877,15 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-64"></a>
 
-### RM9.64 · 源码里的光标高亮预览里对应的图形（backlog UF.2；建议 P2） — `todo` · 2 日 · opus · 依赖无
+### RM9.64 · 源码里的光标高亮预览里对应的图形（backlog UF.2；建议 P2） — `done` · 2 日 · opus · 依赖无
 
 **内容：** 选区变化时，在 playground 的预览里找出 `[data-span]` 区间包含光标的节点并描边。墙没有锚点（reference § Source anchors），墙语句要单独的做法，设计时先答。VS Code 预览是第二步，到时另立。今天只有反方向：点图形，光标跳到源码。
 
 **证明：** playground e2e：光标落在一行 `furniture` 上，那件家具被描边；光标在注释或空行上，没有描边。编译产物字节不变。
+
+**完成：** #1784，train #1789（main db6f0537a）。所有者 2026-12-18 转述 Show HN 读者的三条意见后提前做：点源码看不到图上对应物件；点图后源码高亮太淡、不居中；被点的物件没有选中样式。交付：光标所在语句画的图形描 3 屏幕像素的边；点图形后语句整行加底色与左侧色条并滚到编辑器中间；被标的房间另有淡底色与加粗名称。只读模式下点图形只描边、不移动焦点，之后打开源码时语句已标出并居中。`src/` 没有改动，标记不进下载、分享链接与嵌入页。
+
+与本卡原文的偏差与未定项的处理：(1) 墙语句不标：65 个能编译的示例里没有一个墙图形带 `data-span`，无法确定对应关系，要核心先给墙加锚点，见 [RM9.240](cards.md#rm9-240) 第 (7) 项。(2) 带 `import` 的图不标（导入图形的区间指向库文件）。(3) 源码不能编译或编译在途时不标。(4) 点在图形之外保留当前标记；文本一变（含拖滑块）标记即撤，文本改回已画出的那份时按光标重新标。(5) 从带 CRLF 的分享链接打开的图，区间按行尾换算，换算不了就不标。启动体积：`compilerPath` 343,779 / 344,000（改前 343,652），预算没有调高，基线没有重取。没有核对：390 px 版面在最后两轮修改后的样子、Firefox 与 WebKit、编辑模式下 CRLF 图首次重绘前的那一下点击（换算本身有单元测试）。评审余项并入 [RM9.240](cards.md#rm9-240)。
 
 **不许：** 为了高亮改默认的 `compile` 输出；给默认 SVG 加属性。
 
@@ -2536,13 +2540,15 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 (1) `describe()` 没给 `clear_height` 时（没写 `slab`/`clear`，或 `slab-above-too-thick`），上面有楼层的那层仍读整条内衬：有上层而无净高时按该层写的 `height` 封顶；`slab-above-too-thick` 时以原因略去该房间；CHANGELOG 那句"never more than the storey's clear height"按实改。只有层高不到 2 m 的构造输入受影响。(2) 嵌入路径余量约 900 B：RM9.74、RM9.75 之前先腾字节（RM-D230 的做法）；候选见 RM9.127。
 
 <a id="rm9-140"></a>
-### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `todo`（设计稿 #1616 已合并并已贴回原 issue；RM-D247 取选项 A 加 H1，余实现） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
+### RM9.140 · `roof polygon` 的坡面：逐边类型推斜脊（#1603，gerontec） — `done`（2D 坡面由外部 #1657 交付；#1734 第 1 点的屋脊线与 3D 坡面 RM9.77 未做，#1603 仍开） · 设计 1 日 · opus · 依赖 RM9.72、RM-D240；实现依赖 spec 余量
 
 #1603：转角外廊的单坡屋面绕过一个外角，三片坡面，两条斜脊；今天 `roof polygon` 只画轮廓，3D 只建一块平板并隐藏。先出设计稿（`docs/plans/product-roadmap/design/`），不写代码：复用 RM9.72 的屋面模型（`top`、`pitch`、高度与 `MODEL_RANGE_MM`），比较报告人提的逐边 `wall`/`eave`/`verge` 与其他写法，写明斜脊与天沟怎样由直骨架（等坡时为角平分线）得出、精确判定与有界计步、2D 画法（斜脊虚线，按 RM-D188 是否需显式选用）、3D 在所声明楼层建坡面（RM9.77）、与 RM9.78 斜脊/歇山的分工、`describe()` 是否出事实。量 spec 字节（现余约 16 单位），定语法前问所有者。报告人愿意出 PR：设计稿定了再请他开。外部 PR #1657（gerontec，实现）的评审余项记在这里，不另开卡：mn1 单条檐线的费用是平方级；mn2 `tidy()` 未计步；嵌入路径多约 533 B 先请贡献者削字节（RM-D266）；spec 的 `edges` 文字另由维护者 PR 补。
 
 **#1734 第 1 点加：** 斜脊画出来之后，`roof overhang … ridge x|y` 的屋脊用同一线型、同一图层（`A-ROOF`）画出，不让同一个屋面因写法不同而一个有脊、一个没脊。两侧不等坡时（RM9.207）屋脊位置由高度推出，所以屋脊只在 RM-D188 的选用开启时画；关闭时逐字节不变，设计稿 `roof-polygon-pitches.md` 的"没有 `edges` 的方案逐字节不变"照旧成立。若要默认画，先改设计稿并问所有者。可以随此卡实现，也可以在它合并后另开小 PR；`describe()`/`lint()` 不动。
 
 **2026-12-18 余项：** #1657 在 `f26051f` 只修了 12-16 评审第 1 条；12-18 再评后在 PR 上列出余项（hips 规范顺序与方向、`E_ROOF_PITCH` 修复文字、`E_ROOF_EDGES` 原因补 doubles back 与 no face of its own、`dropFolds` 对非精确交点、按 RM-D303 自带 `edges` spec 文字、嵌入字节）。嵌入超限先请贡献者削减，再按实测问所有者（RM-D311）。我方小项：`tidy`/`dropFolds` 在计步之前分配。
+
+**完成（2026-12-19）：** 外部 PR #1657（gerontec）直接合并为 `39bccb91c`（fork PR 不上列车，合并前 main 冻结，CI 37 项全绿即合并结果）。贡献者在 `e7e9d78`、`3662658` 交了 12-18 的六项：hips 排序并定向，坡面按规范环序（最小点起、单一绕向）裁切再把边号映回；`E_ROOF_PITCH` 指向 `edges`；`E_ROOF_EDGES` 原因补 doubles back 与 no face of its own；`dropFolds` 并入 `tidy()`，与 `simple()` 共用容差的 `folds()`；`edges` 的 spec 行随 PR（RM-D303）。我方在其分支上：两次合并 main（生成文件重生成，`test/roof-edges-byte-identity.test.ts` 加 `30_000` 逐测试超时）；修评审 M1（只沿墙来回折返的轮廓躲过只在檐口角做的折回检查，`tidy()` 未计步，3 万点 `lint` 19.9 s 不报 `E_STEP_LIMIT`）：任何角的折回都拒，`tidy()` 每次调用前按 `ceil(m²/RING_READS_PER_STEP)` 计步，同一输入 2.2 s 报 `E_ROOF_EDGES`。体积按 [RM-D320](rulings.md#rm-d320) 另由 #1796 重取：embed 331,891 / 332,500，compilerPath 346,681 / 347,500；spec.llm.md 29,830 / 30,000。**余项（评审，不阻断）：** (1) 没有只在去掉第 2 项修复时才失败的测试：带小数坐标的斜向近折回躲过精确的折回检查，只靠 `tidy` 的计步兜住，加一个必须停在 `E_STEP_LIMIT` 的用例。(2) `tidyCost` 只是近似：每轮实读约 3m，而 m²/14 只付 m；不删点也付 m²，单檐线接近自交上限（约 2,900 点）时可能多出约 29% 而提前触发 `E_STEP_LIMIT`；改为在 `tidy()` 每轮重扫前计步最准。(3) 头注释说准入检查对整毫米点精确，小数点构成的近折回会被接受并清理，写明或加容差拒绝。(4) `docs/language-reference.md` 与 `CHANGELOG.md` 的拒绝清单缺 doubles back 与 no face of its own。(5) 规范环序测试只比 hips，不比 `surfaces` 与 `z`，且直角矩形坐标精确，可能证明不了规范环序的必要；加逐面比较或一个去掉 `cring` 就失败的用例。(6) “no face of its own” 拒绝没有测试（可能只由浮点误差触发，若不可达写明）。(7) `E_ROOF_EDGES` 修复文字里 “(valleys are a later card)” 是内部用语。
 
 <a id="rm9-141"></a>
 ### RM9.141 · `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） — `todo` · 0.5 日 · opus · 依赖无
@@ -2686,13 +2692,15 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：绘图。观察：表的坐标越过范围时不印也不报。要做：按 `E_OUT_OF_RANGE` 的规矩报告。证明：构造输入得到诊断。
 
 <a id="rm9-176"></a>
-### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `doing`（RM-D308；#1694 关闭，#1761 重做中） · M · opus · 依赖无
+### RM9.176 · Dependabot 的 20 条开发与 CI 依赖告警 — `done`（RM-D308） · M · opus · 依赖无
 
 车道：本地，不是核心改动。观察：20 条开放告警，都在开发与 CI 依赖：vitest 2.1.9 与 tinypool 1.1.1（严重：UI 服务器读文件；tinypool 原型污染）、vite 5.4.21/6.4.5、esbuild 0.21.5/0.25.12、glob 10.5.0、minimatch（含 `.github/publish-tools` 的锁文件）。要做：vitest 升大版本并带上 vite、esbuild，手工升级并守 7 天冷却（`--before`），单独上一趟列车；`publish-tools` 的 minimatch 另升。证明：CI 绿，告警清零或余下写明原因。所有者 RM-D262：这一轮做、单独一趟列车；本轮没做到，下一阶段排在本地核心车道最前，单独一趟列车。
 
 **2026-12-17 一轮（RM-D281–RM-D283）：** #1694（草稿）把 vitest 2.1.9 升到 3.2.7、vite 6.4.6，`publish-tools` 的 minimatch 用 11 覆盖，并改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较以对齐 vitest 3（RM-D281）。CI 红，暂停（RM-D283）：vitest 3 让跑过 5 s 的同步测试失败（42 个，要逐个给超时，不许抬全局 `testTimeout`）；Linux 上从 `/tmp` 导入模块失败（`test/helpers/tmp.ts:49`）。另：垫片的 Error 规则缺测试，符号键、自引用 `cause` 未处理；仍开 8 条告警（#6–#9、#15、#16、#18、#20）。保留 Node 18（RM-D282）；去掉 Node 18 或上 vitest 4 归所有者。重做时按 7 天冷却重取版本，单独一趟列车。
 
 **2026-12-18 重做（#1761）：** 版本按冷却重取（vitest 3.2.7、vite 6.4.6）；逐测试超时；`/tmp` 导入由 `vitest.config.ts` 的 `server.fs.allow` 修复；vitest 3 工作进程 60 s 固定 RPC 超时由测试间让步与长测试内让步解决（RM-D308）。评审后余：夜间 `fuzz-deep` 在 FC_SCALE=10 下的超时、Dependabot 告警逐条说明、publish-tools 的 minimatch 11 冒烟、冷却日期证据。
+
+**完成：** #1761（#1694 的重做），train #1781（合入 b223a5b8d）；此前列车 #1772、#1775、#1779 因 Windows 计时与一次 Playground 3D e2e 等待被关闭。版本 vitest 3.2.7、vite 6.4.6、minimatch 覆盖 11.0.12（publish-tools 冒烟通过）。测试侧让步（RM-D308）：逐测试超时（字面量；超过 120 s 的列在 `SLOW_ALLOWED`）；`yieldToEventLoop` 在测试之间让出（setup 文件经 `test/setup/fast-check.ts` 引入）；24 个长同步测试开头调 `settleWorkerRpc()`（`test/helpers/event-loop.ts`）；根 `test/` 下 21 个性质改为带让步的 `fc.asyncProperty`；`SLOW_ALLOWED` 为 `test/fuzz.test.ts` 加一行，三个测试 300 s（RM-D308 延伸，所有者 2026-12-18）。**余项：** (1) 合并后第一次定时夜间是 `fuzz-deep`（FC_SCALE=10）、`full-matrix` 与 `coverage` 的证据，要读；仍为 30 s 的 fuzz 性质与未定种子的最可能红。(2) 四个测试在 Windows 上用到超时的 54–66%（sheet-annotations reissue 79.8 s/120 s、merge-train 构建 73.1 s/120 s、repair-no-worse 普查 64.6 s/120 s、finish-sheet-degrade 156 s/240 s）：在那里超时须加 `SLOW_ALLOWED` 行（所有者）。(3) 8 条 Dependabot 告警仍开，各自只能由 vitest 4 修复（RM-D282；表在 #1761 正文）。(4) `taste-invisible` 的收集很重（Node 22 上约 39 s），未动。(5) `lint-messages-id-free` 把清扫的 promise 记住，首次失败会让第二个测试一并失败。
 
 <a id="rm9-177"></a>
 - RM9.177 · 公开入口与图元模块的过时注释（AF38 #1653 报出） → done （#1683）
@@ -2890,7 +2898,7 @@ Playground 的楼层选择与分享。`main.ts` 在替换文档时主动重置�
 
 验收 L2 重开能定位 Reading room，切回 L1 后链接跟着变。另测地下层、指定层被删除、换成单层与全楼预览，缺失时退到有效页并如实显示。已有链接正确就不改协议。不自动往地址写源、不新建短链、不用全局记忆把旧楼层带给另一份图。
 
-**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。
+**完成：** #1757，train #1766。**余项：** 缺层提示用句号而非裁定里的冒号（接受）；源码编译失败时换层，说明与复制链接可能不一致；手工跨浏览器检查（WebKit、Firefox、地下层、读屏）未做。`playground/e2e/preview3d.spec.ts:264`（“All” → `data-view="all"`）现等 15 s（#1761）：CI 的软件 GL 上 Riverside 两层合并重建在页面线程约 5.5 s；更快的 3D 重建是产品工作，不在此卡。
 
 <a id="rm9-214"></a>
 ### RM9.214 · 切层时用同一坐标看楼梯和墙（N2、N4） — `todo` · 1.5 日 · opus · 依赖 RM9.213
@@ -3018,19 +3026,31 @@ Playground 视口，收 UF.1、UF.4 的定位问题。`examples/showcase/riversi
 与本卡原文的偏差：(1) 七张图排不成 2×3，做成 2×2（平面图配 3D）加一行三张。(2) 第一屏的药丸与三个入口没有动：药丸是转成轮廓的一次性 SVG，仓库里没有生成器，留给 [RM9.233](cards.md#rm9-233) 一并处理。(3) 社区包本来就在理由之后，没有移动，只是随图片墙收短而提前。(4) 教程多了一张带播放标记的封面图，放在 “Try it” 与图片之间；PS-D7 把视频列在第 10 项，已在该裁定下补记。评审余项见 [RM9.236](cards.md#rm9-236)。
 
 <a id="rm9-231"></a>
-### RM9.231 · 社区包页前置社区包，导航与侧栏按访客的话分组 — `todo` · 1.5 日 · opus · 依赖 RM9.229
+### RM9.231 · 社区包页前置社区包，导航与侧栏按访客的话分组 — `done` · 1.5 日 · opus · 依赖 RM9.229
 
 文档站。依 [RM-D312](rulings.md#rm-d312)、RM-D288、RM-D297。`/extend` 先放社区包的图卡，编程接口移到下半页，锚点不变。导航下拉与侧栏按“试一下、让 AI 画、改一张图、放进网站、查手册”分组，侧栏默认只展开当前一组；PS-D6 的五个顶层槽不变，网址与重定向不变。先记下改版前各入口的链接数，改后同表对照。
 
+**完成：** #1785，train #1789（main db6f0537a）。`/extend` 由 9.1 屏减到 7.3 屏，第一个社区包从第 5.0 屏提到第 0.4 屏（a6116496d 上量得，之后改过首段与卡片一行，未重量）；导航下拉与侧栏可达的页面集合前后相同，对照表在 PR 正文。
+
+与本卡原文的偏差：(1) `docs-site/extend.md` 原先半手写半生成，本地钩子不许手改；改成整页由 `gen:doors` 从 `scripts/templates/extend.md` 写出，第一次提交是逐字节不变的搬迁。连带把 `.claude/hooks/generated-artifacts.json` 的 `partial` 里去掉该页与 `docs-site/public/community.json`（两者现在都是整写），`artifacts` 不变，钩子照旧拒绝手改，因此本 PR 按高风险档合并。(2) 第一组叫 “Get started”，不叫“试一下”的直译，以免与顶层的 “Try it” 混淆。(3) 侧栏覆盖了 VitePress 的 `VPSidebarItem`：页面离开一组时把它重新折起（上游不折）。(4) 卡片一行写 “Free to use (MIT licence)”，由一条测试把社区条目的许可证限定在一份 OSI 清单里。(5) 自读守卫 `test/helpers/self-read-artifacts.ts` 现在沿生成器的相对导入扫描。评审余项并入 [RM9.236](cards.md#rm9-236)。
+
 <a id="rm9-232"></a>
-### RM9.232 · 演练场：首次打开、创建面板与出错时先说人话 — `doing`（#1777） · 2 日 · opus · 依赖无
+### RM9.232 · 演练场：首次打开、创建面板与出错时先说人话 — `done` · 2 日 · opus · 依赖无
 
 Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-d314)。(1) 首次打开换成一个三间房的小示例，并有一行指向可拖数字的提示；分享链接、已存草稿与 `/examples/*` 的行为不变。(2) “Make your own” 面板里“在这里改”提到第一位，其余入口各露一行、展开看步骤；入口内容仍读 `site-shared/doors.json`。(3) 出错时第一行是给人看的一句话和“撤销这次改动”，写给代理的修复说明收进详情；诊断代码、位置与编译输出的字节不变。顶栏仍不超过五个控件，启动 chunk 预算不变（`playground/e2e/startup-chunks.baseline.json`），超了就停。与 [RM9.227](cards.md#rm9-227)、[RM9.220](cards.md#rm9-220) 同区域，串行做。
 
+**完成：** #1777，train #1780（main 725f278a1）。首次打开是三间房的 Laneway House；创建面板把“在这里改”放第一位；出错时第一行是给人看的一句话和“撤销这次改动”。与本卡原文的偏差：第 (1) 项里“指向可拖数字的提示”没有交付，见 [RM9.238](cards.md#rm9-238)。评审余项见 [RM9.240](cards.md#rm9-240)。
+
 <a id="rm9-233"></a>
-### RM9.233 · README 动图：故事占满画面，去掉看不懂的编号 — `todo` · 1.5 日 · opus · 依赖 RM9.230
+### RM9.233 · README 动图：故事占满画面，去掉看不懂的编号 — `done` · 1.5 日 · opus · 依赖 RM9.230
 
 跨库（生成器在所有者个人资料库，产物逐字节同步到本仓，RM-D187、PS-D8）。依 [RM-D312](rulings.md#rm-d312)。现状实测：README 里高 228 px，代码行约 6 px；左侧约三成宽度的标识栏全程静止；43 s 里 12 s 停在 3D 校验的四个内部编号上。要做：标识缩到角上，故事占满画面；把那 12 s 的右栏文字换成访客读得懂的一句，3D 画面保留；字号放大到在 README 宽度下可读。仍由真实编译器在构建时生成，619 KiB 上限、静止末帧与减少动效的行为不变，两处文件保持逐字节一致。
+
+**进度：** 本仓 #1782 已合并（main 622febf71）：`.github/readme/card.svg` 623,158 字节，README 宽度下卡片文字最小约 10 px（改前 5.7 px）。动图由当时的主干 b223a5b8d、archlang-3d 0.12.0 与 archlang-mep 0.2.2 重新生成，3D 帧重渲。3D 只在自己那一幕出现，旁边是同一张图的平面图与 `PREVIEW_LABEL`、`PREVIEW_LIMITS` 两句；静止末帧与减少动效的画面是平面图；水电两幕的底栏写明作者与“不是合规检查”，取自 `site-shared/community.json`。README 的替代文字逐句核对后不需要改。
+
+**待所有者确认：** 个人资料库的指南规定每张卡片有一块身份面板；这张卡片按 [RM-D312](rulings.md#rm-d312)（受托裁定）把画面让给故事，只在末帧底栏留标语与许可证。个人资料库的同内容 PR 在所有者确认这一处破例之前不合并；若不同意，两处动图都重做。第一屏的药丸没有动：个人资料库的药丸生成器画的是那边的品牌，本仓的药丸怎么改要所有者定。评审余项并入 [RM9.236](cards.md#rm9-236)。
+
+**个人资料库一侧：** 不带身份面板的破例由 [RM-D319](rulings.md#rm-d319) 定下（受托，只限这一张卡片），生成器与指南随所有者个人资料库的 #89 合并。
 
 <a id="rm9-234"></a>
 ### RM9.234 · `finish` 的 furnish 阶段在餐厅房间上不收敛（列车 #1771 Windows 分片的反例） — `done` · 0.5 日 · opus · 依赖无
@@ -3039,21 +3059,31 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 
 根因：furnish 按房间顺序逐间判，每间只对照“之前已摆好的那些房间”，可 lint 对家具不单调。r3 空着时，r2 的餐桌让走到 r3 的路线绕开桌子，绕行比从 2.96 升到 3.57（上限 3）。r3 自己摆上餐桌后，走到 r3 的终点（`roomRep`）随之移动，绕行比降到 2.36；两张桌都在时是 2.89。所以对 r2 的拒绝是在一张后来被 r3 改掉的图上做的，第二遍换了基线，判出了不同结果。
 
-修法：房间的判定改成按楼层登记的闭包。凡是留空的房间，若它被判之后又有房间摆上家具，就按房间顺序在最新的图上重判，直到没有这样的房间为止。每一轮重判只要摆上一间，空房就少一间，所以一定会停。停下时，每间留空的房间都是对着最终输出判的，行插入的位置也正是第二遍会插入的位置（最后一条 `furniture` 之后），所以第二遍什么都不改。重判一轮之前，先确认剩余的检查次数够给这一轮的每间都付一整份 `MAX_CHECKS_PER_ROOM`。上界开头的那个 1 留给开头对原图的那次测量（`checks` 不计它），所以各轮合用 `rooms × MAX_CHECKS_PER_ROOM`；付不起就不开这一轮，`furnishCheckBound` 照旧成立，连同开头那次测量在内（ADR 0025 的 Bounded 律不动）。付不起时退回修前的行为：由自检原样退回。备注按房间只保留最后一次判定的，顺序仍是楼层、房间顺序。只判一轮的图，输出与检查次数都不变；被拒的房间排在一间摆上家具的房间之前时，输出可能多出这间房的家具，或带上第二次判定的备注，检查次数也会更多。
+修法：房间的判定改成按楼层登记的闭包。凡是留空的房间，若它被判之后又有房间摆上家具，就按房间顺序在最新的图上重判，直到没有这样的房间为止。每一轮重判只要摆上一间，空房就少一间，所以一定会停。停下时，每间留空的房间都是对着最终输出判的，行插入的位置也正是第二遍会插入的位置（最后一条 `furniture` 之后），所以第二遍什么都不改。重判一轮之前，先确认剩余的检查次数够给这一轮的每间都付一整份 `MAX_CHECKS_PER_ROOM`。上界开头的那个 1 留给开头对原图的那次测量（`checks` 不计它），所以各轮合用 `rooms × MAX_CHECKS_PER_ROOM`；付不起就不开这一轮，`furnishCheckBound` 照旧成立，连同开头那次测量在内（ADR 0025 的 Bounded 律不动）。付不起时不开这一轮：第二遍不会再改的，保留前几轮摆好的家具；否则由自检原样退回。备注按房间只保留最后一次判定的，顺序仍是楼层、房间顺序。只判一轮的图，输出与检查次数都不变；被拒的房间排在一间摆上家具的房间之前时，输出可能多出这间房的家具，或带上第二次判定的备注，检查次数也会更多。
 
 回归：`test/finish-furnish-laws.test.ts` 钉住收缩后的反例。断言 `finish(finish(x)) == finish(x)`、不出现 did not settle、两种 reissue 都要满足；阶段在自身输出上不再改动，检查次数在上界内；另有一个非空验证：单放 r2 的餐桌会引出 W_CIRCUITOUS_PATH，与 r3 的餐桌同放则不会。fuzz 性质本身不改。
 
-**完成：** 分支 `fix/rm9-234-furnish-fixpoint`。**余项：** (1) 守卫是全有或全无：一轮里的每间都要付得起一整份 18 次检查才开这一轮，付不起就整轮不开（例如两间被拒的厨房排在一间摆上家具的房间之前），这时仍会报 did not settle。可选做法：只重判付得起的前缀（逐间各付 18 次），或由所有者修订 ADR 0025 第 6 条的上界（最坏情况是房间数的平方）。(2) 1,500 个生成图与 105 个语料文件的对照都没走到新路径，新路径只由收缩后的反例与 `test/finish-furnish-bounds.test.ts` 的两个桩测量用例覆盖。(3) ADR 0025 第 6 条与 Bounded 律那一行写的是 `1 + 17 × rooms`，代码是 18（13 + 1 + 4），另开文档修正。
+**完成：** #1773，train #1776（main f40d99cd4）。**余项：** (1) 守卫是全有或全无：一轮里的每间都要付得起一整份 18 次检查才开这一轮，付不起就整轮不开（例如两间被拒的厨房排在一间摆上家具的房间之前），这时仍会报 did not settle。可选做法：只重判付得起的前缀（逐间各付 18 次），或由所有者修订 ADR 0025 第 6 条的上界（最坏情况是房间数的平方）。(2) 1,500 个生成图与 105 个语料文件的对照都没走到新路径，新路径只由收缩后的反例与 `test/finish-furnish-bounds.test.ts` 的两个桩测量用例覆盖。(3) ADR 0025 第 6 条与 Bounded 律那一行写的是 `1 + 17 × rooms`，代码是 18（13 + 1 + 4），另开文档修正。(4) CHANGELOG 与本卡写的“付不起这一轮时 `finish` 像以前一样原样退回源”说重了：若留空的房间在最终图上仍被拒，`finish` 返回的是已摆家具的结果（桩测试 (a) 即此情形）。
 
 <a id="rm9-235"></a>
-### RM9.235 · “看图识词”页：约十个词，一词一图一句 — `todo` · 1 日 · opus · 依赖无
+### RM9.235 · “看图识词”页：约十个词，一词一图一句 — `done` · 1 日 · opus · 依赖无
 
 文档站。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-d314)。从 [RM9.229](cards.md#rm9-229) 拆出。新增一页，约十个词（平面图、房间、墙、门、窗、尺寸、源文本、编译、检查、导出），每个词一张由真实编译器在构建时生成的小图和一句没有技术背景也读得懂的话。进 `sync-docs.mjs` 的页面表、侧栏、页面元数据与 Markdown 副本；首页与 `/start` 各留一个入口。不新增语法，不改任何现有页面的网址。
+
+**完成：** #1792，train #1793（main 05930ce53）。页面在 `/words`，十个词都画在同一座两间房的小房子上（`docs/lessons/words/house.arch`），每词一句不超过 18 个词；1280×800 下 3.9 屏，390 px 下 7.0 屏，无横向滚动。被强调的部分是编译器自己画出的元素的原样副本，叠在淡化的平面图上：房间、门、窗按 `compile(…, { annotate: true })` 写上的标签找，墙与尺寸按图层组 `A-WALL`、`A-ANNO-DIMS` 找；找不到就构建失败。“检查”一张引用真实 `lint()` 的原话，“导出”读核心的 `EXPORT_FORMATS`。
+
+与本卡原文的偏差：(1) 图片目录是 `/word-pictures`，不占 `/words` 的地址。(2) 小房子放在 `docs/lessons/words/`，不进示例语料，隐藏了比例尺与指北针。(3) 两条端到端用例加在已有的 `docs-site/e2e/routes.spec.ts` 里，没有新开文件。(4) “编译”一张里的源文本是缩略图，读屏跳过它，可读的文本在“源文本”一张。没有核对：悬停与焦点样式、移动端冷启动耗时、零基础读者实际读不读得懂。余项并入 [RM9.236](cards.md#rm9-236)。
 
 <a id="rm9-236"></a>
 ### RM9.236 · 首页与 README 改版的评审余项 — `todo` · 0.5 日 · sonnet · 依赖无
 
 文档站与仓库根。#1774、#1770 两轮评审留下、都不影响页面的小项。(1) `docs/plans/public-surfaces/README.md` §4 的修订说明把第三步正文写成“重写”，实际是移进了小字；其上编号清单的第 2、3 项仍描述旧页面。(2) `BuiltWith.vue` 的新标签页箭头前用了普通空格，站内其余处用不换行空格。(3) `test/site-markdown.test.ts` 只核对四步的标题，不核对正文。(4) `sync-docs.mjs` 的滑块守卫比较净面积，应比较页面上显示的那串文字。(5) README 里教程的视频编号手写了两处：让 `test/site-films.test.ts` 核对 README 里每个 `youtu.be/<id>` 都在 `site-shared/films.json`，或改由 `gen:doors` 从该文件写出教程一行。(6) `.github/readme/tutorial.webp` 是站点教程封面叠加播放标记的一次性文件，没有生成器：在同目录写明来源帧与做法，或做成生成物。(7) README 的教程图片链接与其下的文字链接指向同一地址，读屏会连读两次。
+
+#1785（[RM9.231](cards.md#rm9-231)）留下的：(8) `test/sync-main.test.ts` 对真实仓库的那条断言本身不证明“沿导入扫描”，只有植入的用例证明。(9) `moduleClosure` 不跟计算出的 `import()` 与单引号写法的导入，今天没有生成器这样写。(10) Windows 本地构建的文档站丢失两处内部组件覆盖的 scoped CSS（主干同样如此），CI 与线上不受影响；先查因。(11) `/extend` 的屏数与词数在最后两轮改字之后没有重量。
+
+#1792（[RM9.235](cards.md#rm9-235)）留下的：(16) 只改 `docs/lessons/words/house.arch` 时本地门禁不选任何 vitest 文件，只有 `docs:build` 拦得住。(17) `docs-site/link-rewrite.mjs` 的 `headingIds` 会把 frontmatter 的一行读成标题，`docs-site/words.md` 靠结尾 `---` 前的一个空行绕开。
+
+#1782（[RM9.233](cards.md#rm9-233)）留下的，改在所有者个人资料库的生成器里：(12) 3D 帧的过期检查只比对图的哈希与 3D 包版本，不比对核心版本。(13) 代码行截断时可能把 `5800x4200` 这样的尺寸从中间切开。(14) 3D 那一幕左栏约 80 个词，停 12 秒，偏多。(15) 把“字号下限”一条移植到技能仓的指南；`GlyphSet.measure` 的回退参数也要同步到该技能仓。
 
 <a id="rm9-237"></a>
 ### RM9.237 · 首页补全“收录与报道”一行，并把步骤段与画廊排紧 — `todo` · 1 日 · opus · 依赖无
@@ -3064,3 +3094,93 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 ### RM9.238 · 演练场首次打开时指向可拖数字的提示 — `todo` · 1 日 · opus · 依赖 RM9.232
 
 Playground 前端。[RM9.232](cards.md#rm9-232) 第 (1) 项没有交付的一半。现状：`gen-static` 拒绝带顶层 `let` 的默认示例，所以首次打开的图（Laneway House）没有滑块；改过文案的提示仍在第三次切换示例时才出现，且多个启动测试要求普通访问时不显示提示条。先出方案再动手，二选一或另提：(a) 允许默认示例带一个滑块，并说明预渲染页如何在不编译的前提下画出它；(b) 在预渲染 HTML 里放一行不依赖脚本的静态提示。两种都要先量启动 chunk：`compilerPath` 在 #1777 后是 343,612 / 344,000，只剩 388 字节，调高预算须所有者决定。
+
+<a id="rm9-239"></a>
+### RM9.239 · mcp 部署后冒烟在渲染版本变化时读到未固定副本 — `todo` · 0.5 日 · sonnet · 依赖无
+
+部署与冒烟脚本。观察：Deploy (Cloudflare) 运行 50295891637，main f40d99cd4：只有 “Deploy mcp (scripted Worker)” 的部署后冒烟红，`/svg/<studio.arch 载荷>` 报 “the pinned copy is not immutable: public, max-age=300, stale-while-revalidate=86400”。docs 与 playground 部署绿；随后在同一棵树上本地跑 `node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk` 4/4 通过。读法（未证实）：#1773 改了 `src/`，渲染版本随之变；冒烟先取未固定的 `/svg/`，再跟它的 content-location 到 `/v/<渲染版本>/…`；若两次请求在传播期间落在新旧两个 Worker 版本上，或未固定的回答是边缘的 stale-while-revalidate 副本，固定段就对不上，`app.ts` 302 回未固定地址（max-age=300）。任何一次渲染版本变化都会复现。做法：在 `scripts/smoke.mjs` 的 mcp 站点，取部署刚发布的渲染版本（或从 Worker 报告的版本取固定路径）再取图，或对固定路径的取用做有界次数、短间隔的重试；不削弱不可变检查。验收：渲染版本变化的部署上冒烟通过；一个测试钉住重试与顺序。
+
+<a id="rm9-240"></a>
+### RM9.240 · 演练场两轮改动的评审余项，与墙语句的高亮 — `todo` · 1.5 日 · opus · 依赖无
+
+Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232)）第二轮评审留下的：(1) 选了画廊里的图之后按 Ctrl+Z 再点“撤销这次改动”，载入的是画廊那张图。(2) 撤销按钮在显示的是已编译文本时出现，动的却是文档。(3) 手机上在 Checks 视图里点撤销后的焦点落点。(4) 画廊选图取景测试的最后一步太松。(5) 两条启动测试每次都被跳过。(6) 没有测试钉住重新取景与换图之间的接线。
+
+#1784（[RM9.64](cards.md#rm9-64)）留下的：(7) 墙语句不标。先在核心给墙图形加 `data-span`（墙由 `walls from rooms` 一条语句生成多段，区间怎么给要先出方案；编译输出会变，走黄金文件与字节同一性的规矩），再让演练场标出。(8) `src/types.ts` 里 `data-span` 的注释写“字节偏移”，实际是 UTF-16 码元。(9) 带 `import` 的图点导入图形时，光标仍按库文件的偏移跳（旧行为）。(10) 首次打开后的第一次点击量到过一次 279 ms 才描边，原因未查明，之后是 27 ms 与 4 ms。(11) 390 px 版面、Firefox 与 WebKit 上的高亮没有核对。(12) `compilerPath` 余量 221 字节：下一个动到这条路径的改动先量体积。
+
+<a id="rm9-241"></a>
+### RM9.241 · 社区包每个一张真实成果图，出处只登记一次 — `done` · 1.5 日 · opus · 依赖无
+
+文档站、README 与生成器。依 [RM-D317](rulings.md#rm-d317)、[RM-D288](rulings.md#rm-d288)。现状：四个社区条目里只有 `archlang-mep` 有图，另外三个只有名字。(1) `site-shared/community.json` 的每个社区条目加图片、替代文字与出处（仓库、提交或 npm 版本、输入示例、命令、对输出动过什么）。(2) `gen:doors` 把图写到 README、`/extend` 的包卡片与给 AI 读的清单；首页的社区一栏每个条目一张图。(3) 每张图下写作者、许可与独立声明；3D 规则不变。(4) 收录条件加一条“附一张成果图，或给出我们能照跑的示例”；没有图的条目在页面上写明。(5) 测试：每个社区条目要么有图、图文件存在且有替代文字与出处，要么明确标为无图；图片不含本机路径。图由协调者在本机按钉住的版本生成后提交，执行者不下载、不运行社区代码。
+
+**完成：** #1797，train #1799（main 8716d9231）。四个社区条目各有一张图：水电沿用原图，剖面与屋架由 `examples/two-storey.arch` 生成，编辑器是它自带示例的截图；出处在 `site-shared/community.json` 每个条目的 `picture.made`。README 改为整份由 `scripts/templates/README.md` 生成（第一步是纯搬移，只多一行生成说明）。图出现在 README、`/extend`、首页的社区一栏、语言参考的社区一节与 `llms.txt`。两轮评审无阻塞项。
+
+与本卡原文的偏差：四个条目都有图，“无图”的写法只有测试走到。没有核对：GitHub 与 npm 页面上图片表格的实际显示。余项见 [RM9.250](cards.md#rm9-250)。
+
+<a id="rm9-242"></a>
+### RM9.242 · 各个包的 npm 页首图 — `done` · 1 日 · sonnet · 依赖无
+
+`packages/*/README.md`。实测：3D 包、网页组件、Markdown 插件、字体包的 README 都是 0 图。每个 README 第一屏放一张图：3D 包用现成的重放画面并带 `PREVIEW_LABEL` 与 `PREVIEW_LIMITS` 两行、放在其平面图旁；网页组件用嵌入效果；Markdown 插件用渲染前后对比；字体包用同一张图换字体前后。图用绝对地址（npm 页不解析相对路径），来源是本站已经提供的文件或由真实编译器生成。先查这些 README 是否由生成器写出。npm 页要到下一次发布才更新，发布归所有者；GitHub 上的包页合并即更新。
+
+**完成：** #1803，train #1804（main fbf317f45）。3D 包、网页组件、Markdown 插件三个 README 的第一屏各有一张图，地址是图鉴页已经在线上提供的文件：3D 包是平面图与 3D 预览并排，原有的两行说明留在图下；网页组件是嵌入效果；Markdown 插件是画出来的图，图下接着画出它的那段围栏源文本。守卫 `test/readme-package-pictures.test.ts` 把每张图的地址和替代文字绑到 `featuresPage()` 的卡片上，3D 的海报另核对 3D 清单。四个 README 都不是生成的。
+
+与本卡原文的偏差：(1) 字体包没有加图，写成测试里带理由的明确例外，转 [RM9.261](cards.md#rm9-261)。(2) 网页组件与 Markdown 插件的替代文字取图鉴卡片冒号之后的半句，因为 README 里图在代码之前。(3) npm 页不是“下一次发布”就更新：`arch-plan` 与 3D 包只在各自版本号变化时重新发布，Markdown 插件是私有包、没有 npm 页。没有核对：GitHub 与 npm 上的实际显示（3D 包两张 380 px 的图在窄栏里可能上下叠）。余项见 [RM9.262](cards.md#rm9-262)。
+
+<a id="rm9-243"></a>
+### RM9.243 · “功能图鉴”页：一个功能一格，一张图加一句话 — `done` · 2 日 · opus · 依赖无
+
+文档站。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-d314)。新增一页，一个功能一格：尺寸、家具、多层、关系定位、读数、主题、检查前后、自动修复前后、图纸页、四种导出格式并排、嵌入网页、Markdown 插件、3D 预览（放在它的平面图旁，带 `PREVIEW_LABEL` 与 `PREVIEW_LIMITS` 两行）。每格一张由真实编译器在构建时生成的图（做法照 `/words`）、一句话、一个去详细页的链接。不放轴测：`--view` 已弃用，铁律规定不在任何地方推介。“从图片导入”出不了编译器生成的图，归 [RM9.244](cards.md#rm9-244)。图片放在 `/feature-pictures/<key>.<ext>`，地址稳定，供 [RM9.242](cards.md#rm9-242) 引用。
+
+**完成：** #1798（main d12f7a430）。页面在 `/features`，十三格，`docs-site/features.mjs` 的 `featuresPage()` 在构建时用真实编译器出图，图片在 `/feature-pictures/`；要找的元素不在图里、或某个 API 没有东西可展示时构建失败。“修复”一格在构建时按家具轮廓核对修复前在房间外、修复后在房间内。端到端用例比对每张图派生后的地址与替代文字。两轮评审，第二轮的阻塞项（用例拿模板原文比页面）已修；合并主干后的提交另做了机械核对。
+
+与本卡原文的偏差：Markdown 一格用核心的 `extractArchBlocks` 加 `compile`，不经插件包（构建顺序在它之后）；“修复”用新的课程小图 `docs/lessons/features/repair.arch`。没有核对：零基础读者实际读不读得懂。余项见 [RM9.262](cards.md#rm9-262)。进 `sync-docs.mjs` 的页面表、侧栏与 Markdown 副本；首页留一个入口。不新增语法，不改现有网址。
+
+<a id="rm9-244"></a>
+### RM9.244 · 三个仿真演示：在聊天里用、在编辑器里写、在命令行里跑 — `todo` · 2 日 · opus · 依赖 RM9.243
+
+文档站。出不了图的功能用代码做的仿真组件演示（沿用入门短片“界面是代码做的仿真”的做法，RM-D316）：在聊天里通过 MCP 让 AI 画图、在 VS Code 里写并看到诊断、在命令行里编译与检查。输出都取自真实编译器与真实工具回答，不手敲；标明“演示”；尊重减少动效的系统设置，静止帧就是结果。放进图鉴页与各自的详细页。“从图片画图”（原列在 RM9.243）也在这里：一格演示或静止帧。
+
+<a id="rm9-245"></a>
+### RM9.245 · 零图页逐页补首屏图 — `todo` · 2 日 · opus · 依赖 RM9.243
+
+文档站。重数（2026-12-19，线上，浏览器渲染后滚动到底，1280×800；36 个 ADR 页不计）：40 个页面里 13 个没有任何图：`/agents`、`/analysis`、`/cli`、`/common-mistakes`、`/edit-one-room`、`/embed`、`/errors`、`/furniture`、`/intent`、`/says-no`、`/adr`、`/privacy`、`/terms`；另有 16 个有图但第一屏没有：`/3d`、`/check-a-floor-plan`、`/examples`、`/floor-plan-tools-for-ai-agents`、`/floor-plan-with-a-coding-agent`、`/from-an-image`、`/gallery`、`/import`、`/javascript`、`/mcp`、`/reference`、`/relational`、`/repair-a-room`、`/spec`、`/vs-mermaid`、`/whats-new`。本卡先前写的“37 个页面里 25 个没有图”只数了静态 HTML，漏了挂载后才出现的实时图，作废。每页第一屏放一张图或一个小演示，能复用图鉴的就复用；先做没有任何图的内容页（家具目录 `/furniture` 约一万两千词、零图，排第一），法律页与 `/adr`、`/errors` 列入允许清单并写理由。“第一屏”按图的上沿在 800 px 以内算，执行时再按页核对。
+
+<a id="rm9-246"></a>
+### RM9.246 · 语言参考逐节“源码｜图”对照 — `todo` · 2 日 · opus · 依赖无
+
+文档站。更正（2026-12-19 重数）：本卡先前写“0 张图”不对。语言参考的 33 个 `arch` 代码块在浏览器里已经是可编辑的实时图（进入视口才挂载；不开脚本时只有代码），15 个 `arch static` 代码块没有图，第一屏没有图。范围改为：(1) 列出没有任何图的元素小节，给它们配一张由真实编译器在构建时从该节代码生成的图；`arch static` 的块逐个判断，能编译的配图，片段与故意出错的例子不配并列出清单。(2) 第一屏放一张总览图。(3) 量一次：实时图挂载前与不开脚本时读者看到什么，是否该用构建时的静态图作回退；页面首屏的字节与请求数改前改后各量一次。规范文本（`spec.md` 的字节）不动，图只进文档站的渲染。
+
+<a id="rm9-247"></a>
+### RM9.247 · 目录与商店页的截图 — `todo` · 1 日 · sonnet · 依赖 RM9.243
+
+ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Registry。逐个打开核对有没有截图位、现在放的是什么，缺的备好素材（尺寸按各家要求，画面取自真实产品）。需要登录提交的一步归所有者（RM-D41 之外的新声明先交所有者）；Marketplace 与 Open VSX 的图随扩展 README，照扩展发布流程走。
+
+实测（2026-12-19，未登录）：Marketplace 与 Open VSX 显示扩展 README 的三张真实图片，没有“在编辑器里写、看到诊断”的画面；Glama 只有徽标；PulseMCP 与 skills.sh 没有图位；npm 的核心包页 14 张图、无破图，3D 包与网页组件页 0 张（归 [RM9.242](cards.md#rm9-242)）。ChatGPT 与 Claude 目录页要登录，未核对。
+
+<a id="rm9-248"></a>
+### RM9.248 · 守卫：每个公开页面的图片数 — `todo` · 0.5 日 · sonnet · 依赖 RM9.245
+
+测试。统计文档站每个页面的图片数；0 图的页面必须写进允许清单并说明理由，清单只减不增（新页面默认要有图）。社区条目的图由 RM9.241 的测试把住，不在这里重复。
+
+<a id="rm9-249"></a>
+### RM9.249 · 演练场端到端用例“worker 与页面逐字节一致”偶发失败 — `todo` · 0.5 日 · sonnet · 依赖无
+
+测试。反例：train #1799 的 CI 第一次跑，`playground/e2e/editing.spec.ts` 的 “the worker draws what the page draws, byte for byte” 连同重试都失败。两边的 SVG 只差根元素的 `class`：一边是 `pg-fade-in`，一边为空。该列车没有改演练场源码，重跑通过。原因：换图后 `playground/src/preview.ts` 给新图加 `pg-fade-in`，动画结束才摘掉，用例在动画中途读了 `outerHTML`。改法：读取前等 `.pg-fade-in` 清零（`panels.spec.ts` 已有同样的等待）；不改比较内容，不改产品代码。验收：把动画拉长后用例仍过；去掉等待能复现失败。
+
+<a id="rm9-250"></a>
+### RM9.250 · 社区包成果图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
+
+生成器、测试与文档站。[RM9.241](cards.md#rm9-241) 两轮评审留下的：(1) `test/helpers/self-read-artifacts.ts` 新加的对象字面量形式读不到时返回空数组，会盖住旧的回退；模板文件缺失的报错没有测试。(2) SVG 署名的测试在文件任意位置匹配即过，应限定到署名行。(3) `@webwriter/floor-plan` 的替代文字写 “project”，图注写 “tool”，统一。(4) 本机路径守卫漏 `/tmp/`、`/mnt/`、`~/` 与 UNC 路径，且可能误伤网址里的 `/home/`。(5) 首页 Markdown 副本的图注没有转义 `_` 与 `*`。(6) `scripts/templates/README.md` 里约 30 KB 的 `#z=` 链接；“Made with / Input / Command / Changes” 的措辞写了三处；首页格子里名称与作者出现两次。(7) `.claude/rules/docs-prose.md` 仍指向 README 而不是模板；`llms.txt` 生成块之外还有一处手写的水电图说明；`/extend` 两折之间的空隙偏松。(8) 在 GitHub 与 npm 页面上看一次图片表格的实际显示。
+
+<a id="rm9-251"></a>
+### RM9.251 · vitest 3 下 `test/gate-select.test.ts` 的 “caps own + guards + nearest” 只有默认 5 s — `todo` · 0.25 日 · sonnet · 依赖无
+
+测试。观察：2026-12-19 在 #1657 的同步树上跑 `check:quick`，可用内存降到 1.9 GB 时，`test/gate-select.test.ts` 的 “caps own + guards + nearest at --max…” 跑了 6,478 ms，超过 vitest 3 的 5 s 默认而红；内存回到 4.3 GB 后同一测试 1,382 ms。同文件更重的兄弟用例已带 `30_000`。要做：给这一条加字面量逐测试超时（30 s，RM-D308 允许），不动断言；顺带用 `.claude/rules/tests.md` 的标准（Windows 上能过 2 s）扫一遍 `test/gate-select.test.ts` 与 `scripts/` 相关测试里其余只靠默认超时的用例。证明：`check:quick` 绿，`no-clock-assertions` 绿。
+<a id="rm9-261"></a>
+### RM9.261 · 字体包 README 的对比图：同一张图，有字体与没字体 — `todo` · 1 日 · opus · 依赖无
+
+`packages/font-cjk/README.md` 与出图脚本。[RM9.242](cards.md#rm9-242) 的余项。SVG 里的中文标注由读者自己的字体显示，放 SVG 不能如实展示这个包；这个包管的是 `-f pdf` 与 `-f png` 导出。做法：同一张带中文房间名的小图，用真实编译器导出两张 PNG（不带字体是空框，带字体是正常标注），并排放在 README 第一屏。先定图从哪里来：构建时派生并由文档站提供（要看 PNG 导出在构建环境里是否可用、是否确定），还是出图后提交成品并登记出处（做法照 RM-D317）。完成后删掉 `test/readme-package-pictures.test.ts` 里的 `NO_PICTURE_YET`，把这个 README 纳入同一守卫。
+
+<a id="rm9-262"></a>
+### RM9.262 · 功能图鉴与包页首图的评审余项 — `todo` · 1 日 · sonnet · 依赖无
+
+文档站与测试。[RM9.243](cards.md#rm9-243)、[RM9.242](cards.md#rm9-242) 评审留下的：(1) “读数”一格的“全部房间”合计与逐间一位小数之和可能差 0.1，先算清再决定显示口径。(2) `features.mjs` 给 arch 与 html 两个代码块设的标签不再被断言，模板也不用，删掉或用上。(3) “修复”失败路径的测试靠替换字面坐标 `(5300, -800)`，课程图改了坐标会静默失效，改成替换不到就失败。(4) `test/docs-features.test.ts` 把 `<pre>` 的个数写死为 3。(5) 网页组件 README 的那几行 HTML 没有像 Markdown 插件那样绑到图鉴卡片的代码上。(6) 守卫只认 `<img>` 与 `![]()`，`<picture>` 会漏过字体包的例外检查。(7) 在 GitHub 与 npm 页面上看一次三个包页的实际显示。(8) `/3d/…` 文件的“已提供”判断在 `featuresPage()` 之外只看文件存在。

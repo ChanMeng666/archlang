@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
+Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -213,7 +213,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
 | `REL_ALIGN_CENTERS` | value | none |
-| `REL_DIRS` | value | none |
+| `REL_DIRS` | value | `docs-site`, `test` |
 | `REL_DIR_AXIS` | value | none |
 | `REPEATED_SETTING_SLOTS` | value | none |
 | `ROUTE_KINDS` | value | none |
@@ -222,6 +222,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | `RelAlign` | type | none |
 | `RelDir` | type | none |
 | `RepeatedSettingSlot` | type | none |
+| `RoofEdges` | type | none |
 | `RoofNode` | type | none |
 | `RoofSlope` | type | none |
 | `RoofWindowNode` | type | none |
@@ -653,7 +654,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
-| `parse` | value | `packages/mcp`, `test` |
+| `parse` | value | `docs-site`, `packages/mcp`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -756,7 +757,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | --- | --- | --- |
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
-| `lint` | value | `dataset`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+| `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
 | `lintWithCoverage` | value | `test` |
 
@@ -872,7 +873,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `EXPORT_FORMATS` | value | `packages/mcp`, `src/cli` |
+| `EXPORT_FORMATS` | value | `docs-site`, `packages/mcp`, `src/cli`, `test` |
 | `ExportFormat` | type | `src/cli` |
 | `MANIFEST_COMMAND_NAMES` | value | `packages/mcp`, `test` |
 | `Manifest` | type | none |
@@ -886,7 +887,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `ArchBlock` | type | none |
-| `extractArchBlocks` | value | `src/cli`, `test` |
+| `extractArchBlocks` | value | `docs-site`, `src/cli`, `test` |
 | `rewriteMarkdown` | value | `src/cli`, `test` |
 
 ## `src/next.ts`
@@ -1008,7 +1009,7 @@ Totals: 717 exports (245 values, 472 types), 458 flagged (78 values).
 | `RepairChange` | type | `dataset` |
 | `RepairNote` | type | `dataset` |
 | `RepairResult` | type | none |
-| `repair` | value | `dataset`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `repair` | value | `dataset`, `docs-site`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 
 ## `src/reroll.ts`
 

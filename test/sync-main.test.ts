@@ -258,13 +258,119 @@ describe("partial artifacts in the real generator table", () => {
     expect(partial).toEqual([
       "plugins/archlang/.claude-plugin/plugin.json",
       "docs-site/public/_headers",
-      "README.md",
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
-      "docs-site/extend.md",
-      "docs-site/public/community.json",
+      // Not README.md (written whole from scripts/templates/README.md since card RM9.241), not
+      // docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
+      // not docs-site/public/community.json (written whole from site-shared/community.json).
     ]);
+  });
+
+  it("places gen:doors' loop reads, its own and scripts/community-list.ts's: block surfaces, not the files it writes whole", () => {
+    const selfRead = selfReadArtifacts(ROOT);
+    for (const f of ["packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
+      expect(selfRead, f).toContain(f);
+    for (const f of ["README.md", "docs-site/extend.md", "docs-site/public/community.json"])
+      expect(selfRead, f).not.toContain(f);
+  });
+
+  it("scans the modules a generator imports, and flags a read of its artifact there", () => {
+    const root = mkTmp("archlang-self-read-");
+    try {
+      const plant = (files: Files) => {
+        for (const [p, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(root, p)), { recursive: true });
+          writeFileSync(join(root, p), text);
+        }
+      };
+      plant({
+        "package.json": JSON.stringify({
+          scripts: {
+            "gen:a": "tsx scripts/gen-a.ts",
+            "gen:b": "tsx scripts/gen-b.ts",
+            "gen:c": "tsx scripts/gen-c.ts",
+          },
+        }),
+        // gen:a writes its page through a helper module that reads the page back first.
+        "scripts/gen-a.ts": 'import { writeA } from "./a-helper.js";\nwriteA();\n',
+        "scripts/a-helper.ts":
+          'import { readFileSync, writeFileSync } from "node:fs";\nimport { more } from "./a-deeper.js";\nexport function writeA(): void {\n  writeFileSync("out/a.md", readFileSync("out/a.md", "utf8") + more());\n}\n',
+        "scripts/a-deeper.ts": 'export const more = (): string => "";\n',
+        // gen:b's helper, two imports down, walks an inline-typed table whose one row names `out/b.md`
+        // by an exported constant, and writes `out/b2.md` through a differently spelled path: it is
+        // flagged for `out/b.md` only by placing that row (the write-back fallback cannot fire).
+        "scripts/gen-b.ts": 'import "./b-mid.js";\n',
+        "scripts/b-mid.ts": 'import { writeB } from "./b-helper.js";\nwriteB();\n',
+        "scripts/b-helper.ts": [
+          'import { readFileSync, writeFileSync } from "node:fs";',
+          'import { join, resolve } from "node:path";',
+          'const ROOT = ".";',
+          'export const B_PAGE = "out/b.md";',
+          "const PAGES: readonly { file: string }[] = [",
+          "  { file: B_PAGE },",
+          "];",
+          "export function writeB(): void {",
+          "  for (const s of PAGES) {",
+          '    const text = readFileSync(resolve(ROOT, s.file), "utf8");',
+          '    writeFileSync(join(ROOT, "out", "b2.md"), text);',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        // gen:c imports nothing; a module it never imports reads its artifact.
+        "scripts/gen-c.ts": 'import { writeFileSync } from "node:fs";\nwriteFileSync("out/c.md", "c");\n',
+        "scripts/not-imported.ts": 'import { readFileSync } from "node:fs";\nreadFileSync("out/c.md", "utf8");\n',
+      });
+      const table = [
+        { script: "gen:a", artifacts: ["out/a.md"] },
+        { script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] },
+        { script: "gen:c", artifacts: ["out/c.md"] },
+      ];
+      expect(selfReadArtifacts(root, table)).toEqual(["out/a.md", "out/b.md"]);
+      // A row the scan cannot place, read through a path the module also writes: the read counts
+      // against every file the generator writes.
+      plant({
+        "scripts/b-helper.ts": readFileSync(join(root, "scripts/b-helper.ts"), "utf8")
+          .replace("{ file: B_PAGE }", '{ file: OUT + "/b.md" }')
+          .replace(
+            '    const text = readFileSync(resolve(ROOT, s.file), "utf8");\n    writeFileSync(join(ROOT, "out", "b2.md"), text);',
+            '    const path = resolve(ROOT, s.file);\n    writeFileSync(path, readFileSync(path, "utf8"));',
+          ),
+      });
+      expect(selfReadArtifacts(root, [{ script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] }])).toEqual([
+        "out/b.md",
+        "out/b2.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("would flag a read of the README gen:doors writes whole, through README_SURFACE (card RM9.241)", () => {
+    const root = mkTmp("archlang-self-read-readme-");
+    try {
+      const source = readFileSync(join(ROOT, "scripts/gen-doors.ts"), "utf8");
+      const table = [{ script: "gen:doors", artifacts: ["README.md", "llms.txt"] }];
+      const plant = (text: string) => {
+        mkdirSync(join(root, "scripts"), { recursive: true });
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ scripts: { "gen:doors": "tsx scripts/gen-doors.ts" } }),
+        );
+        writeFileSync(join(root, "scripts/gen-doors.ts"), text);
+      };
+      // The module as it is reads its block surfaces back, never the README.
+      plant(source);
+      expect(selfReadArtifacts(root, table)).toEqual(["llms.txt"]);
+      // A read of the README through its surface row is placed and flagged.
+      plant(
+        `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 
   /** Read by their own generator only to compare with the new rendering; written whole. */

@@ -247,6 +247,14 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    // The words in pictures (card RM9.235): its page, its cards' words and its component.
+    "docs-site/words.md",
+    "docs-site/words.mjs",
+    `${THEME}/components/WordCards.vue`,
+    // What it can do, in pictures (card RM9.243): its page, its tiles' words and its component.
+    "docs-site/features.md",
+    "docs-site/features.mjs",
+    `${THEME}/components/FeatureCards.vue`,
     // The film and chapter titles /start shows.
     "site-shared/films.json",
   ];
@@ -261,7 +269,9 @@ describe("the copy keeps the guardrails", () => {
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
       // CSS that survives in a component's inline style values.
-      .replace(/inline-block|display: block|title block/g, "");
+      .replace(/inline-block|display: block|title block/g, "")
+      // A file name features.mjs reads a plan from, not copy (the showcase's "first room" plan).
+      .replace("examples/showcase/first-room.arch", "");
 
   for (const f of HOME_COPY) {
     it(f, () => {

@@ -48,13 +48,14 @@ function ignorePatterns(): Pattern[] {
 
 /**
  * One `.ignore` line → a RegExp over repo-relative paths, in the gitignore subset the file uses: a
- * trailing `/` names a directory (it matches every path under it), a line with no other `/` matches
- * at any depth (`CHANGELOG.md` hides every changelog), `**` spans segments, `*` stays in one.
+ * trailing `/` names a directory (it matches every path under it), a leading `/` or one in the middle
+ * anchors the line at the root (`/README.md` hides the root README only), a line with no other `/`
+ * matches at any depth (`CHANGELOG.md` hides every changelog), `**` spans segments, `*` stays in one.
  */
 function patternToRegExp(line: string): RegExp {
   const dirOnly = line.endsWith("/");
   const body = line.replace(/^\//, "").replace(/\/$/, "");
-  const anchored = body.includes("/");
+  const anchored = line.startsWith("/") || body.includes("/");
   let out = "";
   for (let i = 0; i < body.length; i++) {
     const c = body.charAt(i);
@@ -168,6 +169,10 @@ describe(".ignore", () => {
     expect(re("integrations/").test("integrations/copilot/x.md")).toBe(true);
     expect(re("integrations/").test("integrations")).toBe(false);
     expect(re("docs/showcase.md").test("docs-site/docs/showcase.md")).toBe(false);
+    // A leading `/` anchors at the root, as in gitignore: the root README, not a package's.
+    expect(re("/README.md").test("README.md")).toBe(true);
+    expect(re("/README.md").test("packages/mcp/README.md")).toBe(false);
+    expect(re("README.md").test("packages/mcp/README.md")).toBe(true);
     expect(literalBase("examples/**/*.svg")).toBe("examples");
     expect(literalBase("CHANGELOG.md")).toBe("CHANGELOG.md");
   });
