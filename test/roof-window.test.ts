@@ -180,6 +180,55 @@ suite("2. the host, and the one face", () => {
     expect(w!.head - w!.sill).toBeCloseTo(1400 * Math.sin(rad(15)), 9);
   });
 
+  const face = (y: number, w: string) =>
+    plan(
+      "  roof polygon (0,0) (3000,0) (3000,1500) (4000,1500) (4000,0) (8000,0) (8000,4000) (0,4000) " +
+        `edges wall wall wall wall wall verge eave verge pitch 30 eaves 2400\n  roof_window at (3500,${y}) ${w}`,
+    );
+
+  it("an `edges` face hosts one: the slope off its eave", () => {
+    const src = face(2800, "width 1000 length 1000");
+    expect(errors(src)).toEqual([]);
+    const [w] = windowsOf(src);
+    expect(w!.head - w!.sill).toBeCloseTo(1000 * Math.sin(rad(30)), 6);
+    expect((w!.head + w!.sill) / 2).toBeCloseTo(2400 + 1200 * Math.tan(rad(30)), 6);
+  });
+
+  it("a notch exactly as wide as the window, or narrower, is outside the face", () => {
+    expect(codes(face(1600, "width 1000 length 1000"))).toEqual(["E_ROOF_WINDOW_FACE"]);
+    expect(codes(face(1600, "width 2000 length 1000"))).toEqual(["E_ROOF_WINDOW_FACE"]);
+    // Its upper edge on the notch's edge is inside.
+    const y = 1500 + (1000 * Math.cos(rad(30))) / 2;
+    expect(codes(face(y + 0.001, "width 1000 length 1000"))).toEqual([]);
+  });
+
+  it("a `roof` on the next line is a statement, not the window's clause, in both spellings", () => {
+    for (const roof of [
+      "overhang 600 ridge x pitch 26",
+      "polygon (0,0) (8000,0) (8000,5000) (0,5000) ridge x pitch 26",
+    ]) {
+      const src = plan(`${BOX}  roof_window at (2000, 1200) width 780 length 1180\n  roof ${roof}`);
+      expect(errors(src), roof).toEqual([]);
+      expect(windowsOf(src)[0]!.roof, roof).toBe("roof_1");
+    }
+  });
+
+  it("`grid` snaps the centre and the width, not the length up the slope", () => {
+    const [w] = windowsOf(plan(`  grid 100\n${GABLE26}  roof_window at (2040, 1230) width 780 length 1180`));
+    expect([w!.at, w!.width, w!.length]).toEqual([{ x: 2000, y: 1200 }, 800, 1180]);
+  });
+
+  it("many windows on a long face stop at the step budget", () => {
+    const n = 1200;
+    const top = Array.from({ length: n }, (_, i) => `(${i * 10},${i % 2})`).join(" ");
+    const edges = `${"wall ".repeat(n - 1)}verge eave verge`;
+    const src = plan(
+      `  roof polygon ${top} (${(n - 1) * 10},4000) (0,4000) edges ${edges} pitch 30 eaves 2400\n` +
+        "  for i in 0..20000 { roof_window at (6000,2500) width 10 length 10 }",
+    );
+    expect(codes(src)).toContain("E_STEP_LIMIT");
+  }, 60_000);
+
   it("the storey's own roof: a window on another storey than its roof finds none", () => {
     const two = (lower: string, upper: string) =>
       `plan "T" {\n  units mm\n  level 1 {\n${BOX}${lower}\n  }\n  level 2 height 2600 {\n${BOX}  roof overhang 600 ridge x pitch 26\n${upper}\n  }\n}\n`;

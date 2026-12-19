@@ -23,8 +23,11 @@
  * height: the window lies in the exterior plane and the lining is read as before. No lint rule
  * reads it yet, and no `schedule openings` row (later cards).
  *
- * Step meter (`chargeSteps`): one step per window, plus the faces read to find its host at
- * `RING_READS_PER_STEP`, charged before the search.
+ * `at` and `width` snap to the plan's `grid`, as a window's do; `length` is measured up the slope, not in
+ * plan, so it stays as written.
+ *
+ * Step meter (`chargeSteps`): one step per window, plus {@link PASSES} reads of every roof outline and
+ * face of the storey at `RING_READS_PER_STEP`, charged before the search.
  */
 
 import type { Point, RoofWindowNode } from "../ast.js";
@@ -33,12 +36,15 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { RRoof, RRoofSurface, RRoofWindow } from "../ir.js";
-import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
+import { heightRangeDiagnostic, isDrawableHeight, isPlacedHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_LAYER } from "./roof.js";
+
+/** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
+const PASSES = 5;
 
 /** A plane over plan: `z = z0 + gx · (x − o.x) + gy · (y − o.y)`. */
 interface Plane {
@@ -48,27 +54,23 @@ interface Plane {
   gy: number;
 }
 
-/** The plane through a face's ring and heights: the three vertices spanning the largest triangle. */
+/**
+ * The plane through a face's ring and heights: its first vertex, the vertex farthest from that one, and
+ * the vertex farthest from the line through the two. Two passes, so a long `edges` face stays linear.
+ */
 function planeOf(s: RRoofSurface): Plane | undefined {
-  const r = s.ring;
-  let best: [number, number, number] | undefined;
-  let area = 0;
-  for (let j = 1; j < r.length; j++)
-    for (let k = j + 1; k < r.length; k++) {
-      const a = Math.abs((r[j]!.x - r[0]!.x) * (r[k]!.y - r[0]!.y) - (r[j]!.y - r[0]!.y) * (r[k]!.x - r[0]!.x));
-      if (a > area) [area, best] = [a, [0, j, k]];
-    }
-  if (!best) return undefined;
-  const [p, q, t] = best.map((i) => r[i]!) as [Point, Point, Point];
-  const [zp, zq, zt] = best.map((i) => s.z[i]!) as [number, number, number];
-  const ux = q.x - p.x;
-  const uy = q.y - p.y;
-  const vx = t.x - p.x;
-  const vy = t.y - p.y;
+  const p = s.ring[0]!;
+  const farthest = (d: (q: Point) => number): number => s.ring.reduce((b, q, i) => (d(q) > d(s.ring[b]!) ? i : b), 0);
+  const j = farthest((q) => Math.hypot(q.x - p.x, q.y - p.y));
+  const ux = s.ring[j]!.x - p.x;
+  const uy = s.ring[j]!.y - p.y;
+  const k = farthest((q) => Math.abs(ux * (q.y - p.y) - uy * (q.x - p.x)));
+  const vx = s.ring[k]!.x - p.x;
+  const vy = s.ring[k]!.y - p.y;
   const det = ux * vy - uy * vx;
-  const gx = ((zq - zp) * vy - (zt - zp) * uy) / det;
-  const gy = ((zt - zp) * ux - (zq - zp) * vx) / det;
-  return { o: p, z0: zp, gx, gy };
+  if (det === 0) return undefined;
+  const [zp, zq, zt] = [s.z[0]!, s.z[j]!, s.z[k]!];
+  return { o: p, z0: zp, gx: ((zq - zp) * vy - (zt - zp) * uy) / det, gy: ((zt - zp) * ux - (zq - zp) * vx) / det };
 }
 
 const zAt = (pl: Plane, p: Point): number => pl.z0 + pl.gx * (p.x - pl.o.x) + pl.gy * (p.y - pl.o.y);
@@ -76,41 +78,35 @@ const zAt = (pl: Plane, p: Point): number => pl.z0 + pl.gx * (p.x - pl.o.x) + pl
 /** The declared exterior faces of a roof: its `roof` surfaces (a lining's `ceiling` patches are not). */
 const facesOf = (r: RRoof): RRoofSurface[] => (r.surfaces ?? []).filter((s) => s.kind === "roof");
 
-/** Whether two segments cross at a point inside both (a touch at an end is no crossing). */
-function properCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const o = (p: Point, q: Point, s: Point) => (q.x - p.x) * (s.y - p.y) - (q.y - p.y) * (s.x - p.x);
-  const d1 = o(c, d, a);
-  const d2 = o(c, d, b);
-  const d3 = o(a, b, c);
-  const d4 = o(a, b, d);
-  const tol = 1e-9 * (Math.abs(d1) + Math.abs(d2) + Math.abs(d3) + Math.abs(d4));
-  return ((d1 > tol && d2 < -tol) || (d1 < -tol && d2 > tol)) && ((d3 > tol && d4 < -tol) || (d3 < -tol && d4 > tol));
-}
-
 /**
- * Whether the window's footprint `rect` (centre `c`, up-slope `u` and level `v` half-extents `hu`,
- * `hv`) lies inside the face ring `ring`, its boundary counting as inside: every corner inside, no
- * face edge crossing a footprint edge, and no face vertex strictly inside the footprint, which
- * together hold on a face that is not convex too.
+ * Whether the window's footprint (centre `c`, up-slope `u` and level `v` half-extents `hu`, `hv`) lies
+ * inside the face ring `ring`, its boundary counting as inside, given that `c` is in the face: no face
+ * edge enters the open footprint. The footprint is then all on one side of the ring, the centre's, on a
+ * face that is not convex too (a notch as wide as the window has edges across it).
  */
-function insideFace(
-  rect: readonly Point[],
-  ring: readonly Point[],
-  c: Point,
-  u: Point,
-  v: Point,
-  hu: number,
-  hv: number,
-): boolean {
-  if (!rect.every((p) => pointInPolygon(p.x, p.y, ring))) return false;
-  for (let i = 0; i < 4; i++)
-    for (let j = 0; j < ring.length; j++)
-      if (properCross(rect[i]!, rect[(i + 1) % 4]!, ring[j]!, ring[(j + 1) % ring.length]!)) return false;
+function insideFace(ring: readonly Point[], c: Point, u: Point, v: Point, hu: number, hv: number): boolean {
   const eps = 1e-6;
-  return !ring.some((p) => {
-    const a = (p.x - c.x) * u.x + (p.y - c.y) * u.y;
-    const b = (p.x - c.x) * v.x + (p.y - c.y) * v.y;
-    return Math.abs(a) < hu - eps && Math.abs(b) < hv - eps;
+  const local = (p: Point) => [(p.x - c.x) * u.x + (p.y - c.y) * u.y, (p.x - c.x) * v.x + (p.y - c.y) * v.y];
+  return !ring.some((p, i) => {
+    const a = local(p);
+    const b = local(ring[(i + 1) % ring.length]!);
+    // Clip the edge to the open rectangle, one axis at a time (`t` runs from 0 at `a` to 1 at `b`).
+    let lo = 0;
+    let hi = 1;
+    for (const [k, h] of [
+      [0, hu - eps],
+      [1, hv - eps],
+    ] as const) {
+      const d = b[k]! - a[k]!;
+      if (d === 0) {
+        if (Math.abs(a[k]!) >= h) return false;
+        continue;
+      }
+      const [s, t] = [(-h - a[k]!) / d, (h - a[k]!) / d];
+      lo = Math.max(lo, Math.min(s, t));
+      hi = Math.min(hi, Math.max(s, t));
+    }
+    return lo < hi;
   });
 }
 
@@ -167,7 +163,13 @@ export const roofWindow: ElementDef = {
     ctx.eatKeyword("length");
     const length = ctx.parseExpr();
     const node: RoofWindowNode = { kind: "roof_window", id, at, width, length, line: kw.line };
-    if (ctx.isKeyword("roof")) {
+    // On the window's own line only, and never before `=` or `(`: a `roof` on the next line is a statement.
+    if (
+      ctx.peek().line === ctx.peek(-1).line &&
+      ctx.isKeyword("roof") &&
+      ctx.peek(1).type !== "equals" &&
+      ctx.peek(1).type !== "lparen"
+    ) {
       const start = ctx.next().start;
       node.roof = ctx.eatIdent().value;
       node.roofSpan = ctx.spanFrom(start);
@@ -180,8 +182,9 @@ export const roofWindow: ElementDef = {
   resolve(node, ctx: ResolveCtx): RRoofWindow {
     const n = node as RoofWindowNode;
     const id = ctx.id;
-    const at = ctx.evalPt(n.at);
-    const width = evaluateIn(ctx, n.width);
+    const at = ctx.snapPt(ctx.evalPt(n.at));
+    const wv = evaluateIn(ctx, n.width);
+    const width = ctx.snap(wv) || wv;
     const length = evaluateIn(ctx, n.length);
     // A refused window keeps its statement's facts but no footprint: it draws and bounds nothing.
     const refused: RRoofWindow = {
@@ -204,8 +207,8 @@ export const roofWindow: ElementDef = {
       return refused;
     };
     const roofs = (ctx.group?.() ?? []).filter((e): e is RRoof => e.kind === "roof");
-    const faces = roofs.reduce((k, r) => k + facesOf(r).reduce((m, s) => m + s.ring.length, 0), 0);
-    chargeSteps(1 + Math.ceil(faces / RING_READS_PER_STEP));
+    const reads = roofs.reduce((k, r) => facesOf(r).reduce((m, s) => m + s.ring.length, k + r.ring.length), 0);
+    chargeSteps(1 + Math.ceil((PASSES * reads) / RING_READS_PER_STEP));
     if (!(width > 0 && length > 0))
       return fail(
         FACE,
@@ -257,7 +260,7 @@ export const roofWindow: ElementDef = {
       y: atDblDig(at.y + a * hu * u.y + b * hv * v.y),
     });
     const footprint = footprintOrder([corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1)]);
-    if (!insideFace(footprint, face.ring, at, u, v, hu, hv))
+    if (!insideFace(face.ring, at, u, v, hu, hv))
       return fail(
         FACE,
         `does not fit in one face of roof "${host.id}": its footprint crosses a ridge or a hip, or leaves the outline`,
@@ -265,11 +268,11 @@ export const roofWindow: ElementDef = {
     const z = zAt(plane, at);
     const sill = atDblDig(z - (length / 2) * sin);
     const head = atDblDig(z + (length / 2) * sin);
-    for (const [w, h] of [
-      ["sill", sill],
-      ["head", head],
+    for (const [w, h, ok] of [
+      ["sill", sill, isPlacedHeight(sill)],
+      ["head", head, isDrawableHeight(head)],
     ] as const)
-      if (!isDrawableHeight(h)) {
+      if (!ok) {
         ctx.diag({ ...heightRangeDiagnostic(`Roof window "${id}"`, w, h), ...(n.span ? { span: n.span } : {}) });
         return refused;
       }

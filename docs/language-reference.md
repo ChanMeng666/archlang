@@ -2997,7 +2997,8 @@ runs along the plane's level line and `length` up the slope, both as the product
 or else the one roof of its storey whose planes lie over `at`. The window draws one thin
 dashed rectangle on the roof's layer (`A-ROOF`): its footprint, the length foreshortened by
 the slope (`length · cos(pitch)`), so on a 26° slope a 1180 mm window is 1060.58 mm deep on
-the plan. Nothing else is cut or drawn.
+the plan. Nothing else is cut or drawn. Under `grid`, `at` and `width` snap as a window's do;
+`length` does not, since it is measured up the slope.
 
 The roof has to have planes: a `ridge`, `rise` or `edges` roof does, a bare `roof overhang`
 does not. With no such roof over `at`, with two, or with a `roof <id>` that names no roof
