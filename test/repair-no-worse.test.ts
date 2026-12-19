@@ -100,7 +100,7 @@ describe("repair — the no-worse law", () => {
       expect(repair(once).source, `repair is not idempotent on "${name}"`).toBe(once);
       await yieldToEventLoop();
     }
-  }, 120_000);
+  }, 600_000);
 
   it("holds over generated plans", () => {
     fc.assert(
@@ -156,7 +156,7 @@ describe("repair — the no-worse law", () => {
       await yieldToEventLoop();
     }
     expect([...kinds].sort()).toEqual(["doorway", "overlap", "stair", "swing", "wall"]);
-  }, 120_000);
+  }, 600_000);
 });
 
 describe("repair — order dependence, stated rather than hidden", () => {

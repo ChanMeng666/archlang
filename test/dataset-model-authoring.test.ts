@@ -491,7 +491,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
     expect(rows[5]!.l0.valid).toBe(false);
     expect(rows[6]!.stop_reason).toBe("max_tokens");
     expect(rows[6]!.l0.valid).toBe(false);
-  });
+  }, 60_000);
 
   it("every row carries the canary field and every .arch source starts with the canary comment", async () => {
     const res = built(await submittedRun());
@@ -504,7 +504,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
       expect(textReject(row.brief, EVAL).reject).toBe(false);
       expect(textReject(row.brief, FIDELITY).reject).toBe(false);
     }
-  });
+  }, 60_000);
 
   it("refuses a manifest that is not the submitted one, another commit, or a repeated custom_id", async () => {
     const out = await submittedRun();

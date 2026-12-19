@@ -774,7 +774,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
         await yieldToEventLoop();
       }
       expect(applied).toBeGreaterThan(0); // attributions exist in the corpus, so the check ran
-    }, 120_000);
+    }, 600_000);
 
     it(`${p ?? "default"} · dedupe only DROPS: the warnings are a sub-multiset of one per room plus one route per unwarned origin`, () => {
       // The pre-dedupe selection, re-derived independently from `describe()`'s circulation

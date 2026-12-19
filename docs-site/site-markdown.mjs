@@ -152,14 +152,27 @@ export function dropFolds(text, where = "page") {
  *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
  *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
  *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string } }> },
+ *   pagePictures?: { figures: Array<{ id: string, pictures: Array<{ src: string, alt: string, caption?: string }>, messages?: string[], caption?: string }> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
  *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
  *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs), `features` the /features
- *   page's tiles (`featuresPage()` in features.mjs)
+ *   page's tiles (`featuresPage()` in features.mjs), `pagePictures` the content pages' figures
+ *   (`pagePictures()` in page-pictures.mjs)
  */
 export function siteMarkdown(src, deps) {
-  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero, words, features } =
-    deps;
+  const {
+    repo,
+    compile,
+    describe,
+    encodePlanHash,
+    levelSvgName,
+    playground,
+    exampleCount,
+    hero,
+    words,
+    features,
+    pagePictures,
+  } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
@@ -302,6 +315,20 @@ export function siteMarkdown(src, deps) {
           .filter(Boolean)
           .join("\n\n"),
       )
+      .join("\n\n");
+  });
+
+  // A figure a hand-written page places (components/PagePictures.vue, page-pictures.mjs): each
+  // picture as a Markdown image with its caption, the findings it quotes, then the figure's caption.
+  text = text.replace(/^<PagePictures id="([^"]+)" \/>$/gm, (_, id) => {
+    const fig = pagePictures?.figures?.find((f) => f.id === id);
+    if (!fig) throw new Error(`${src}: <PagePictures id="${id}"> needs that figure from sync-docs (deps.pagePictures)`);
+    return [
+      ...fig.pictures.map((p) => `![${p.alt}](${p.src})${p.caption ? `\n${p.caption}` : ""}`),
+      ...(fig.messages ?? []).map((m) => `> ${m}`),
+      fig.caption ?? "",
+    ]
+      .filter(Boolean)
       .join("\n\n");
   });
 
