@@ -224,9 +224,10 @@ suite("2. the host, and the one face", () => {
     const edges = `${"wall ".repeat(n - 1)}verge eave verge`;
     const src = plan(
       `  roof polygon ${top} (${(n - 1) * 10},4000) (0,4000) edges ${edges} pitch 30 eaves 2400\n` +
-        "  for i in 0..20000 { roof_window at (6000,2500) width 10 length 10 }",
+        "  for i in 0..1500 { roof_window at (6000,2500) width 10 length 10 }",
     );
-    expect(codes(src)).toContain("E_STEP_LIMIT");
+    // 1500 windows: under the element limit, and under the step limit too without the window's own charge.
+    expect(codes(src)).toEqual(["E_STEP_LIMIT"]);
   }, 60_000);
 
   it("the storey's own roof: a window on another storey than its roof finds none", () => {
