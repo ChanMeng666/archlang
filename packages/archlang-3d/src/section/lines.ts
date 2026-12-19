@@ -183,7 +183,12 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
 /** Two faces that are both soffit of one stair (`Foot.stair`): one surface, whatever they turn by. */
 const oneSoffit = (f: Face, g: Face): boolean => f.soffit?.stair !== undefined && f.soffit.stair === g.soffit?.stair;
 
-/** Whether two cells are of one solid, or of solids whose feet name one stair. */
+/**
+ * Whether two cells are of one solid, or of solids whose feet name one stair. Only a foot names a stair: a solid
+ * with no foot is of none, and two footed solids whose feet name none (`stair` undefined) are of two different
+ * stairs. So every part of a stair carries a foot that names it, its landings a level one (`mesh/stair.ts`), or a
+ * line would be drawn between a part and its stair's soffit.
+ */
 function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
   if (p.solid === q.solid) return true;
   const [a, b] = [p, q].map((x) => (raw.solids[x.solid] as RawEnvelope["solids"][number]).s.foot?.stair);
@@ -297,6 +302,7 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
   const across = (below: RawBand | undefined, above: RawBand | undefined, z: Um): void => {
     const [lo, hi] = [below?.top ?? below?.pieces ?? [], above?.pieces ?? []];
     const us = [...new Set([...lo, ...hi].flatMap((p) => [p.u0, p.u1]))].sort((x, y) => x - y);
+    const here: Array<{ l: ViewLine; jog: boolean }> = [];
     let [i, j] = [0, 0];
     for (let k = 0; k + 1 < us.length; k++) {
       const [a, b] = [us[k] as number, us[k + 1] as number];
@@ -314,9 +320,19 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
         const l = footedBetween(raw, p, q, from, to);
         // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
         const jog = to - from <= JOG_UM && (below?.top !== undefined || above?.top !== undefined);
-        if (l && !jog) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
+        if (l) here.push({ l: { ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z }, jog });
       }
     }
+    // A jog is dropped only where it stands alone: one that a line of its kind runs on into, at either end, is a
+    // piece of that line, and taking it out would cut a slice out of the line.
+    const runsOn = (m: ViewLine | undefined, l: ViewLine, m1: boolean): boolean =>
+      m !== undefined &&
+      m.kind === l.kind &&
+      m.cls === l.cls &&
+      (m1 ? m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM : l.u1 === m.u0 && Math.abs(l.d1 - m.d0) <= FLUSH_UM);
+    here.forEach(({ l, jog }, n) => {
+      if (!jog || runsOn(here[n - 1]?.l, l, true) || runsOn(here[n + 1]?.l, l, false)) level.push(l);
+    });
   };
   raw.bands.forEach((b, k) => {
     const under = raw.bands[k - 1];

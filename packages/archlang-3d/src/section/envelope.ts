@@ -23,6 +23,7 @@
 import type { Solid } from "../mesh/solids.js";
 import type { NodeKind } from "../mesh/types.js";
 import type { Pt, Um } from "../scene3d/types.js";
+import type { LeftStair } from "./foot.js";
 import { footedBands, footedEnvelope, footedLooks } from "./sloped.js";
 
 /** A plan direction, as the sheet shows it: `up` is -y. Never a compass word (the plan has its own north). */
@@ -50,7 +51,7 @@ const CLASS_OF: Readonly<Record<NodeKind, SolidClass | null>> = {
   outdoor: "site",
   fence: "site",
   floor: null,
-  stair: null,
+  stair: "structure",
   furniture: null,
 };
 export const classOf = (kind: NodeKind): SolidClass | null => CLASS_OF[kind];
@@ -248,6 +249,8 @@ export interface RawBand {
 export interface RawEnvelope {
   solids: ReadonlyArray<{ s: Solid; cls: SolidClass }>;
   bands: RawBand[];
+  /** The stairs the view leaves out, all of each, and why (`leftOutOf`); none where nothing has a foot. */
+  left?: LeftStair[];
 }
 
 /** What a view reads before its first band: every solid's faces and cuts on one set of breakpoints, and the heights. */

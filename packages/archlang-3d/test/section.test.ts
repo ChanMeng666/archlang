@@ -15,6 +15,8 @@ import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
 import { type Solid, split } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import type { Band, Look, View } from "../src/section/envelope.js";
+import { footHeight } from "../src/section/foot.js";
+import { footedEnvelope } from "../src/section/sloped.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { check, FAULTS, unlikeItsShell } from "./section-oracle.js";
@@ -39,13 +41,23 @@ function sceneOf(src: string) {
   return r.scene;
 }
 const kept = new Map<string, CollectedMesh>();
+const scenes = new Map<string, ReturnType<typeof sceneOf>>();
+/** A plan's Scene3D, built once for the whole file. */
+function scene(name: string): ReturnType<typeof sceneOf> {
+  let s = scenes.get(name);
+  if (!s) {
+    const src = PLANS.find(([n]) => n === name)?.[1];
+    if (src === undefined) throw new Error(`no plan ${name}`);
+    s = sceneOf(src);
+    scenes.set(name, s);
+  }
+  return s;
+}
 /** A plan's mesh and solids, built once for the whole file. */
 function plan(name: string): CollectedMesh {
   let c = kept.get(name);
   if (!c) {
-    const src = PLANS.find(([n]) => n === name)?.[1];
-    if (src === undefined) throw new Error(`no plan ${name}`);
-    c = collectMesh(sceneOf(src));
+    c = collectMesh(scene(name));
     kept.set(name, c);
   }
   return c;
@@ -274,12 +286,28 @@ describe("what a view leaves out is said", () => {
   const said = (name: string, rule: string) =>
     sectionView(plan(name), { kind: "elevation", look: "up" }).assumptions.filter((a) => a.rule === rule);
 
-  it("the winder stair of haus_winders", () => {
-    const stairs = plan("haus_winders").mesh.nodes.filter((n) => n.kind === "stair" && !n.part);
-    expect(stairs.length).toBeGreaterThan(0);
-    expect(said("haus_winders", "section-omits-stairs").map((a) => [a.id, a.field, a.value])).toEqual(
-      stairs.map((n) => [n.id, `geometry(L${n.level})`, "omitted"]),
-    );
+  it("the winder stair of haus_winders is drawn, none of it left out, on the waist it assumes where it shows", () => {
+    // Card DS15: each climb is drawn as its own solids (`stairParts`): 10 treads, 4 winders and 2 treads, all
+    // carrying a foot that names their node. None is left out, so no row says so; the elevation from the south
+    // shows none of it (it stands inside), the section through the middle across x does.
+    const c = plan("haus_winders");
+    const stairs = c.mesh.nodes.filter((n) => n.kind === "stair" && !n.part);
+    expect(stairs.length).toBe(3);
+    for (const n of stairs) {
+      const parts = c.solids.filter((s) => s.key === n.key);
+      expect(parts.length, n.key).toBe(16);
+      expect(parts.every((s) => s.kind === "stair" && s.foot?.stair === n.key)).toBe(true);
+      expect(parts.filter((s) => s.foot?.kind === "fan").length).toBe(4);
+    }
+    expect(c.leftOut.filter((l) => l.kind === "stair")).toEqual([]);
+    expect(said("haus_winders", "section-omits-stairs")).toEqual([]);
+    expect(said("haus_winders", "section-stair-waist-default")).toEqual([]);
+    const across = viewsOf(c).find((v) => v.kind === "section" && v.look === "right") as View;
+    expect(
+      sectionView(c, across)
+        .assumptions.filter((a) => a.rule === "section-stair-waist-default")
+        .map((a) => [a.kind, a.field, a.value]),
+    ).toEqual([["stair", "waist_mm", 150]]);
   });
 
   it("a sloped roof, the tops under it, and furniture", () => {
@@ -652,17 +680,39 @@ describe("T2: the solids' order changes nothing", () => {
   });
 });
 
-describe("T3: rays through the mesh's triangles see what the cells say", () => {
+/**
+ * The points T3 passes over beside a stair's sloping side (`Report.nearSlope`), by plan and view: as measured, and
+ * never more. The section across haus_winders' middle cuts its stairs' fans, whose bands split a micrometre or two
+ * thick where their corners pass one another.
+ */
+const NEAR_SLOPE: Readonly<Record<string, number>> = { "haus_winders 5": 4 };
+/**
+ * The points T3 does not ask about between two readings of a winder's fan (`Report.between`, § 9.3: there the
+ * drawing's side is straight, the fan's is not), by plan and view: as measured, and never more. The check aims 8 by 8
+ * points over each fan's body; one is passed over only where the fan is the first thing its sight line meets or the
+ * cells give it to the stair. Only the section across haus_winders' middle cuts its fans (243 of them there); in
+ * every other view a fan stands behind a wall, and those points are asked. A check that began to pass over more of the
+ * stair, or the walls before and behind it, would say so here.
+ */
+const BETWEEN: Readonly<Record<string, number>> = { "haus_winders 5": 243 };
+
+describe("T3: rays through the mesh's triangles, and the check's own stairs, see what the cells say", () => {
   it.each(names)(
     "%s",
     (name) => {
       const c = plan(name);
       viewsOf(c).forEach((v, i) => {
-        const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1);
+        const { uniform, aimed } = check(c, v, sectionView(c, v).bands, 120, i + 1, scene(name));
         expect(uniform.samples, `${v.kind} ${v.look}`).toBeGreaterThan(0);
         expect([...uniform.wrong, ...aimed.wrong]).toEqual([]);
-        // No point of this corpus falls on a cell's edge: a check that began to pass points over would say so.
-        expect(uniform.skipped + aimed.skipped, `${v.kind} ${v.look} skipped`).toBe(0);
+        // No point of this corpus falls on a cell's edge: a check that began to pass points over would say so. Beside
+        // a stair's soffit, where a band a foot moves may be split a micrometre thick, a point may fall within the
+        // rounding of a sloping side; those are counted apart, and few.
+        const near = uniform.nearSlope + aimed.nearSlope;
+        expect(uniform.skipped + aimed.skipped - near, `${v.kind} ${v.look} skipped`).toBe(0);
+        expect(near, `${v.kind} ${v.look} beside a slope`).toBeLessThanOrEqual(NEAR_SLOPE[`${name} ${i}`] ?? 0);
+        const between = uniform.between + aimed.between;
+        expect(between, `${v.kind} ${v.look} between fan readings`).toBeLessThanOrEqual(BETWEEN[`${name} ${i}`] ?? 0);
       });
     },
     60_000,
@@ -675,6 +725,135 @@ describe("T3: rays through the mesh's triangles see what the cells say", () => {
     expect(got.aimed.samples).toBeGreaterThan(0);
     expect([...got.uniform.wrong, ...got.aimed.wrong]).toEqual([]);
   });
+});
+
+describe("§ 9.3 on haus_winders: how far the drawn soffit of a winder is from its fan", () => {
+  // Measured upright, at 9 points along every side of a cut stair cell that moves within its band (a ring's side cut
+  // by the plane stands upright and does not move), against the fan's own height there (`footHeight`). The worst
+  // planes run along the joint of the first winder and the flight below it, x = 3895 mm, the line every fan's side
+  // turns from: measured 34.109 mm on a plane 37 µm past it (on the joint itself the plane is the side). 25 mm off it
+  // the worst is 9.326 mm. Bounds a little above those, from above only (§ 9.3 adds no readings).
+  const worst = (at: number): number => {
+    const c = plan("haus_winders");
+    const raw = footedEnvelope(c.solids, { kind: "section", look: "right", at });
+    let most = 0;
+    for (const b of raw.bands) {
+      if (!b.top) continue;
+      b.pieces.forEach((p, i) => {
+        const q = (b.top as typeof b.pieces)[i] as (typeof b.pieces)[number];
+        const s = raw.solids[p.solid]?.s as Solid;
+        if (p.face !== null || s.kind !== "stair" || s.foot?.kind !== "fan") return;
+        for (const [u0, u1] of [
+          [p.u0, q.u0],
+          [p.u1, q.u1],
+        ] as const) {
+          if (u0 === u1) continue;
+          for (let k = 0; k <= 8; k++) {
+            const [z, u] = [b.z0 + ((b.z1 - b.z0) * k) / 8, u0 + ((u1 - u0) * k) / 8];
+            // Looking right, `u` is y on the plane x = at.
+            const pt: Pt = [at, u];
+            if (!inRing(s.rings[0] as Pt[], pt)) continue;
+            const h = footHeight(s.foot, pt);
+            if (h >= s.z0 && h <= s.z1) most = Math.max(most, Math.abs(z - h) / 1000);
+          }
+        }
+      });
+    }
+    return most;
+  };
+  it("on the joint of the first winder and the flight below, and 25 mm off it", () => {
+    expect(worst(3_895_037)).toBeLessThan(34.5);
+    expect(worst(3_920_037)).toBeLessThan(9.5);
+  });
+});
+
+/** Whether `p` is inside `ring` (even-odd). */
+function inRing(ring: readonly Pt[], [x, y]: Pt): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = [ring[i] as Pt, ring[j] as Pt];
+    if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+describe("a winder stair on thirds of a millimetre, both ways round", () => {
+  // At x = 10000/3 a flight's head is round(at) + round(size) = 6666666 µm while its landing starts at
+  // round(2 × 10000/3) = 6666667: a side found by comparing the two for equality is found nowhere. The fans read
+  // their sides off the ring's order (`stairParts`) and the check off the treads' own levels, so neither compares.
+  const thirds = (stair: string) => `plan "Thirds" { units mm
+  let A = 10000 / 3
+  level 0 "G" height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (14000,0) (14000,9000) (0,9000) close }
+    room id=r at (0,0) size 14000x9000 label "R"
+    ${stair}
+  }
+  level 1 "U" height 3000 {
+    wall id=u exterior thickness 200 { (0,0) (14000,0) (14000,9000) (0,9000) close }
+    room id=b at (0,0) size 14000x9000 label "B"
+  }
+}`;
+  const CASES: ReadonlyArray<readonly [feet: string, stair: string]> = [
+    // Its first flight's foot on its left (x = A), its second's on its top: east, then a quarter turn.
+    [
+      "left, top",
+      `stair id=s dir up width 1000 {
+      flight at (A, A) size A x 1000
+      landing at (2 * A, A) size 1000x1000 winders 3
+      flight at (2 * A, A + 1000) size 1000 x A
+    }`,
+    ],
+    // The same turned round: its first flight's foot on its right, its second's on its bottom.
+    [
+      "right, bottom",
+      `stair id=s dir up width 1000 {
+      flight at (2 * A + 1000, 2 * A) size A x 1000
+      landing at (2 * A, 2 * A) size 1000x1000 winders 3
+      flight at (2 * A, A) size 1000 x A
+    }`,
+    ],
+  ];
+  it.each(CASES.map(([feet]) => feet))(
+    "feet %s: drawn, the check agrees, its soffit climbs without a break",
+    (feet) => {
+      const s = sceneOf(thirds((CASES.find(([f]) => f === feet) as readonly [string, string])[1]));
+      const c = collectMesh(s);
+      const stair = s.levels[0]?.stairs[0];
+      expect(stair?.flights?.map((f) => f.foot)).toEqual(feet.split(", "));
+      const parts = c.solids.filter((x) => x.kind === "stair");
+      // 12 + 12 treads (round(3333.333 / 280)) and 3 winders, none left out.
+      expect(parts).toHaveLength(27);
+      expect(c.leftOut.filter((l) => l.kind === "stair")).toEqual([]);
+      // Along the going every part's soffit starts where the one before ends, and climbs: the first flight's (on
+      // each of its treads), the three fans, the second flight's.
+      const feet0 = parts.map((p) => p.foot as NonNullable<Solid["foot"]>);
+      const runs = feet0.filter((f, i) => i === 0 || f !== feet0[i - 1]);
+      expect(runs.map((f) => f.kind)).toEqual(["plane", "fan", "fan", "fan", "plane"]);
+      runs.forEach((f, i) => {
+        expect(f.z1).toBeGreaterThan(f.z0);
+        if (i > 0) expect(f.z0).toBe((runs[i - 1] as typeof f).z1);
+      });
+      // Each fan turns on from the side the one before turned to.
+      const fans = runs.filter((f) => f.kind === "fan");
+      fans.forEach((f, i) => {
+        if (i > 0 && f.kind === "fan" && fans[i - 1]?.kind === "fan") expect(f.from).toEqual(fans[i - 1]?.to);
+      });
+      const landing = stair?.landings?.[0]?.at as Pt;
+      const views: View[] = [
+        { kind: "elevation", look: "up" },
+        { kind: "elevation", look: "left" },
+        ...[0.2, 0.5, 0.8].flatMap((t): View[] => [
+          { kind: "section", look: "up", at: Math.round(landing[1] + 1_000_000 * t) + 37 },
+          { kind: "section", look: "right", at: Math.round(landing[0] + 1_000_000 * t) + 37 },
+        ]),
+      ];
+      for (const v of views) {
+        const got = check(c, v, sectionView(c, v).bands, 200, 1, s);
+        expect([...got.uniform.wrong, ...got.aimed.wrong], `${v.kind} ${v.look}`).toEqual([]);
+      }
+    },
+    60_000,
+  );
 });
 
 describe("T4: the rays find each planted fault", () => {
@@ -697,6 +876,15 @@ describe("T4: the rays find each planted fault", () => {
   it("the view mirrored", () => {
     expect(found(ELEVATION, FAULTS.mirrored(sectionView(c, ELEVATION).bands))).toBeGreaterThan(0);
   });
+  it("the stair lost, which the check builds for itself from the plan's flights", () => {
+    // The section across the middle cuts the one stair (y 1000..4250 at x 100..1000): its solids gone, the check's own
+    // closed flights, read from the Scene3D and not from those solids, are hit where no cell is.
+    const fewer = { ...c, solids: c.solids.filter((s) => s.kind !== "stair") };
+    expect(c.solids.some((s) => s.kind === "stair")).toBe(true);
+    const lost = check(c, SECTION, sectionView(fewer, SECTION).bands, 400, 1, scene("two-storey"));
+    expect(lost.uniform.wrong.length).toBeGreaterThan(0);
+    expect(check(c, SECTION, sectionView(c, SECTION).bands, 400, 1, scene("two-storey")).uniform.wrong).toEqual([]);
+  });
   it("a crossing missed, which only the aimed rays are sure to find", () => {
     const bands = FAULTS.crossingMissed(sectionView(CROSSED, ELEVATION).bands);
     expect(check(CROSSED, ELEVATION, bands, 0).aimed.wrong.length).toBeGreaterThan(0);
@@ -706,18 +894,20 @@ describe("T4: the rays find each planted fault", () => {
 /**
  * T7: the six views of each plan, bands and lines, as one SHA-256, taken on Windows with Node 26. CI's Node 22
  * shards compare it on Linux in every PR; its `Windows tests` shards, in a train, on `main` and nightly. A
- * row moves with the plan's source, its mesh or the envelope, and only with the reason in the commit.
+ * row moves with the plan's source, its mesh or the envelope, and only with the reason in the commit. Stairs drawn
+ * (card DS15) moved garden-house, haus_winders, hillside-villa and two-storey, each in the one section its stair
+ * shows in, and in no elevation.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "421b6a5f7589ca5de44d2007805a1d019a700579eb54024ae906406c06c5244d"],
   ["gable-cottage", "8d402cd37bada8670d8c434d3dd7c4e21187f4b788940b4bb3c15e50e65cbb36"],
-  ["garden-house", "80a7748639e004edb5663991b23d00e10dcef966b99fe6b49ffc69e2830cd110"],
-  ["haus_winders", "f9d880102d7522633c529ad75892aee5d5b3a6f6e9e66a81a8bc6908dbea7681"],
-  ["hillside-villa", "9f5e5a1007ddd706f51c78fb24da1c442891adecf5ab58d072fb7ea65c0f42e6"],
+  ["garden-house", "fcf7a3860c25eebb4a4c8d0fc5d187d3b2d1469509c82d8e1ec9b7bf711640c3"],
+  ["haus_winders", "0bcf3e08ffd458688687ada2b8587ac3668acc46b5c34a45f58b7d703a4201a4"],
+  ["hillside-villa", "d9219d9e4527ed0968333fd54b0305d52c097c32d1ac0bbb435f2f0f77ec80ca"],
   ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
   ["s5-door-on-arc", "279b89fde4f80dfa0a720ab83c0205f1859ffb848a8cad7ade8488fff9cb8c36"],
   ["mono-canopy", "26b29545c8c4739f1c94abf0d7251847d3b6ec39e80c134be9c0d29fea0ccc2f"],
-  ["two-storey", "1c98d74267a015ccacbf545cb5d9a23d00e800a0c0fc937eed52b83ce734333f"],
+  ["two-storey", "2178e5eb07c7984f165d9566083436a2d2095865247b4cbedd0ed0215626696a"],
   ["veranda", "77a553e0a1d68d277b5b21070cb6de100f2ec0fef56a50920111c8c3c8e75dab"],
 ];
 describe("T7: one digest on every machine", () => {
