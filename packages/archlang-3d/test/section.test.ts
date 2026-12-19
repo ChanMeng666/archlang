@@ -667,17 +667,21 @@ describe("from behind", () => {
 });
 
 describe("T2: the solids' order changes nothing", () => {
-  it.each(["laneway-house", "hillside-villa", "aquarium", "s5-door-on-arc", "haus_winders"])("%s", (name) => {
-    const c = plan(name);
-    // Every ring turned to start elsewhere and run the other way, and the solids back to front, odd ones first.
-    const turned = c.solids.map((s) => ({ ...s, rings: s.rings.map((r) => [...r.slice(1), r[0] as Pt].reverse()) }));
-    const dealt = [...turned.filter((_, i) => i % 2 === 1), ...turned.filter((_, i) => i % 2 === 0)].reverse();
-    for (const v of viewsOf(c)) {
-      const [a, b] = [sectionView(c, v), sectionView({ ...c, solids: dealt }, v)];
-      expect(JSON.stringify(a.bands) === JSON.stringify(b.bands), `${v.kind} ${v.look} bands`).toBe(true);
-      expect(JSON.stringify(a.lines) === JSON.stringify(b.lines), `${v.kind} ${v.look} lines`).toBe(true);
-    }
-  }, 60_000);
+  it.each(["laneway-house", "hillside-villa", "aquarium", "s5-door-on-arc", "haus_winders"])(
+    "%s",
+    (name) => {
+      const c = plan(name);
+      // Every ring turned to start elsewhere and run the other way, and the solids back to front, odd ones first.
+      const turned = c.solids.map((s) => ({ ...s, rings: s.rings.map((r) => [...r.slice(1), r[0] as Pt].reverse()) }));
+      const dealt = [...turned.filter((_, i) => i % 2 === 1), ...turned.filter((_, i) => i % 2 === 0)].reverse();
+      for (const v of viewsOf(c)) {
+        const [a, b] = [sectionView(c, v), sectionView({ ...c, solids: dealt }, v)];
+        expect(JSON.stringify(a.bands) === JSON.stringify(b.bands), `${v.kind} ${v.look} bands`).toBe(true);
+        expect(JSON.stringify(a.lines) === JSON.stringify(b.lines), `${v.kind} ${v.look} lines`).toBe(true);
+      }
+    },
+    60_000,
+  );
 });
 
 /**
@@ -911,13 +915,17 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["veranda", "77a553e0a1d68d277b5b21070cb6de100f2ec0fef56a50920111c8c3c8e75dab"],
 ];
 describe("T7: one digest on every machine", () => {
-  it.each(PINS)("%s", (name, want) => {
-    const c = plan(name);
-    const h = createHash("sha256");
-    for (const v of viewsOf(c)) {
-      const { bands, lines } = sectionView(c, v);
-      h.update(JSON.stringify([bands, lines]));
-    }
-    expect(h.digest("hex")).toBe(want);
-  }, 60_000);
+  it.each(PINS)(
+    "%s",
+    (name, want) => {
+      const c = plan(name);
+      const h = createHash("sha256");
+      for (const v of viewsOf(c)) {
+        const { bands, lines } = sectionView(c, v);
+        h.update(JSON.stringify([bands, lines]));
+      }
+      expect(h.digest("hex")).toBe(want);
+    },
+    60_000,
+  );
 });
