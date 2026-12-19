@@ -46,7 +46,7 @@ types to a single compile, with no fork of ArchLang. Checked against `@chanmeng6
 To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
 [Check a plan, then hand it to a CAD colleague](/floor-plan-tools-for-ai-agents#route-2-the-library-in-your-own-program)
 on the Floor-plan tools for AI agents page. Route 1 in the same section does the task through the
-hosted server and shows where it stops: that server returns no DXF.
+hosted server and shows where it stops: its `compile` tool returns no DXF.
 
 ### Without a fork
 

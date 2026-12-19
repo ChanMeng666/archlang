@@ -110,7 +110,8 @@ Who does what:
   generated
   [capabilities list](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp/capabilities.md#export-formats)
   says. The library exports `toDxf()`, which turns a compiled plan into DXF text in your own
-  program.
+  program. `toDxf(scene)` writes the first storey only: for a multi-storey plan, loop over
+  `pages[].scene`, or use the command-line tool, which writes one file per storey.
 
 ### Route 1: the hosted server, through an agent
 
@@ -118,7 +119,7 @@ Add the hosted server to your agent as the [MCP setup page](/mcp) shows; it need
 sign-in. In a new chat, paste step 2's plan from the lesson page and ask: "How do I check this
 floor plan before I give it to a CAD colleague?" The hosted tools returned the following. The
 `validate`, `suggest` and `link` results carry a `source_hash`, and each matched the SHA-256 of the
-plan the agent was given.
+source passed in that call.
 
 1. `validate` with `strict: true` returns `ok: false` and one warning, `W_ROOM_DISCONNECTED`:
    "Room "Bedroom" has no door or opening — it can't be entered."
@@ -175,7 +176,7 @@ if (findings.length > 0) {
   console.log("no DXF written: fix the plan first");
   process.exit(2);
 }
-const out = file.replace(/\.arch$/, ".dxf");
+const out = file.replace(/\.arch$/i, "") + ".dxf";
 writeFileSync(out, toDxf(scene));
 console.log(`wrote ${out}`);
 ```
@@ -212,12 +213,13 @@ the plan does not compile: nothing checked, no DXF written
 ```
 
 With the suggested 900 mm door pasted into step 2 instead, the script reports the same
-`W_OPENING_AT_JUNCTION` as route 1 and writes no DXF. The script stops on what `compile()` and the
-default `lint()` rules report. It checks no advisory profile and no written brief, so it is not the
-same gate as route 1's `validate`. The rule that a DXF waits until nothing is reported is this
-script's, not ArchLang's. The script confirms that the bedroom has a way in, but it cannot tell
-whether the brief wanted that door off the hall at 800 mm. That check is still yours, as on
-route 1.
+`W_OPENING_AT_JUNCTION` as route 1 and writes no DXF. The script reports what `compile()` and the
+default `lint()` rules find, and any finding stops it. Route 1's `validate` with `strict: true`, as
+run here, applies the same gate. The differences are that `validate` can also take a profile, an
+intent or a room graph, and that the hosted server runs a build of the main branch, not the npm
+release 1.74.1. The rule that a DXF waits until nothing is reported is this script's, not
+ArchLang's. The script confirms that the bedroom has a way in, but it cannot tell whether the brief
+wanted that door off the hall at 800 mm. That check is still yours, as on route 1.
 
 For more of the library, see [Packages built on ArchLang](/extend#for-developers) and the
 [JavaScript library](/javascript).
