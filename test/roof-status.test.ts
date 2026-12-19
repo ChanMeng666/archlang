@@ -85,7 +85,7 @@ suite("roof window `status`, and the host of a remodel", () => {
     expect(describePlan(bare).roof_windows?.[0]).not.toHaveProperty("status");
   });
 
-  it("a demolished roof hosts no window: the one that stays does", () => {
+  it("a window that stays keeps off the demolished roof: the one that stays hosts it", () => {
     const NEW = "  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 status new";
     const src = plan(`${BOX}${OLD} status demolish\n${NEW}\n  roof_window id=rw at (2000,1500) width 680 length 1180`);
     expect(errors(src)).toEqual([]);
@@ -131,5 +131,56 @@ suite("roof window `status`, and the host of a remodel", () => {
     const e = errors(plan(`${BOX}${OLD} status demolish\n${WIN}`));
     expect(e.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_HOST"]);
     expect(e[0]!.message).toContain('stands under roof "roof_1", which is marked `status demolish`');
+  });
+
+  const BARE = "  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600)";
+  const GONE = `${WIN} status demolish`;
+  const PLANELESS = "which declares no planes";
+  const IS_NEW = "which is marked `status new`";
+  const COMING_OUT = "which is marked `status demolish`";
+  it.each([
+    ["demolished window, demolished outline, new gable", `${BARE} status demolish\n${NEW}\n${GONE}`, PLANELESS],
+    [
+      "demolished window, demolished outline by name",
+      `${BARE} status demolish\n${GONE.replace(" status", " roof roof_1 status")}`,
+      PLANELESS,
+    ],
+    ["demolished window, new roof alone", `${NEW}\n${GONE}`, IS_NEW],
+    ["demolished window, new roof by name", `${NEW}\n${GONE.replace(" status", " roof roof_1 status")}`, IS_NEW],
+    [
+      "demolished window, two demolished roofs",
+      `${OLD} status demolish\n${OLD} status demolish\n${GONE}`,
+      "stands under 2 roofs",
+    ],
+    ["window that stays, demolished outline", `${BARE} status demolish\n${WIN}`, COMING_OUT],
+    ["window that stays, demolished gable and standing outline", `${OLD} status demolish\n${BARE}\n${WIN}`, PLANELESS],
+  ])("refused: %s", (_name, body, says) => {
+    const src = plan(`${BOX}${body}`);
+    const e = errors(src);
+    expect(e.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_HOST"]);
+    expect(e[0]!.message).toContain(says);
+  });
+
+  it("`status = 2` on the next line is a statement, not the clause", () => {
+    for (const st of [OLD, `${OLD}\n${WIN}`]) {
+      const src = plan(`${BOX}  let status = 1\n${st}\n  status = 2`);
+      expect(errors(src)).toEqual([]);
+      expect(roofs(src)[0]!.status).toBeUndefined();
+      expect(windows(src).every((w) => w.status === undefined)).toBe(true);
+    }
+  });
+
+  it("a placed import keeps both statuses, turned and mirrored", () => {
+    const world = makeVirtualWorld({ "m.arch": plan(`${BOX}${OLD} status demolish\n${GONE}`) });
+    for (const turn of ["", " rotate 90", " mirror x", " rotate 270 mirror y"]) {
+      const r = resolvePlan(`plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (0, 0)${turn}\n}\n`, {
+        world,
+      });
+      const got = r.ir!.elements.filter((e): e is RRoof | RRoofWindow => e.kind === "roof" || e.kind === "roof_window");
+      expect(got.map((e) => [e.kind, e.status])).toEqual([
+        ["roof", "demolish"],
+        ["roof_window", "demolish"],
+      ]);
+    }
   });
 });

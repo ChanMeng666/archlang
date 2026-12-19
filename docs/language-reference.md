@@ -3026,8 +3026,9 @@ members are there and which are to be made): the roof draws, measures and bounds
 does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
 hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
 too. Found by its point, such a window sits in the roof that comes out, or in the roof that stays
-when none over it comes out; every other window sits in the roof that stays, and is refused with
-[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) when it names a roof that comes out.
+when none over it comes out, and never in a `status new` roof; every other window keeps off the
+roof that comes out. A window with no such roof over it, or that names the wrong one, is refused
+with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
 Without the clause nothing changes.
 
 The other readers of a roof do not read its status yet: the clear heights, the lint rules that

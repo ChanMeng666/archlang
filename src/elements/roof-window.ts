@@ -1,13 +1,15 @@
 /**
- * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
- * plane (card RM9.146, `docs/plans/product-roadmap/design/roof-window.md`, option A).
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>] [status existing|demolish|new]` — a
+ * window in a declared roof plane (card RM9.146, `docs/plans/product-roadmap/design/roof-window.md`, option A).
  *
  * ## Where it sits
  *
  * `at` is the window's centre in plan. Its host is a `roof` of the same storey with declared planes
  * (`ridge`, `rise` or `edges`, `RRoof.surfaces`): the one named by `roof <id>`, or, when none is
  * named, the one roof whose declared exterior face contains `at`. No such roof, two of them, or a
- * named roof without planes is `E_ROOF_WINDOW_HOST`. The face is the exterior plane under `at`;
+ * named roof without planes is `E_ROOF_WINDOW_HOST`. A `status demolish` window sits in the `status
+ * demolish` roof over it, else in a roof that stays, never in a `new` one; any other window keeps off a
+ * `demolish` roof. The face is the exterior plane under `at`;
  * `width` runs along the plane's level line and `length` up the slope, as true length in the plane
  * (a maker's 780 × 1180 is `width 780 length 1180`), so the plan footprint is the rectangle
  * `width × length · cos(pitch)` centred on `at`. A footprint not inside that one face (it crosses
@@ -160,27 +162,30 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       FACE,
       `has a \`width\` of ${fmtMessage(width)} and a \`length\` of ${fmtMessage(length)} mm: both must be greater than 0 to give it a footprint`,
     );
-  const contains = (r: RRoof) => facesOf(r).some((s) => pointInPolygon(at.x, at.y, s.ring));
-  // A `status demolish` roof is coming out: it hosts only a window that comes out too.
+  // A window that comes out (`status demolish`) sits in a roof that is there today, never in a `new`
+  // one; every other window keeps off a roof that comes out.
   const leaving = n.status === "demolish";
-  const COMING_OUT = "which is marked `status demolish`: only a `status demolish` window sits in a roof coming out";
+  const barred = (r: RRoof) => r.status === (leaving ? "new" : "demolish");
+  const WHY = leaving
+    ? "which is marked `status new`: a `status demolish` window comes out of a roof that is there today"
+    : "which is marked `status demolish`: only a `status demolish` window sits in a roof coming out";
+  const NO_PLANES = "which declares no planes: a roof window sits in a `ridge`, `rise` or `edges` plane";
   let host: RRoof | undefined;
   if (n.roof !== undefined) {
     host = roofs.find((r) => r.id === n.roof);
     if (!host) return fail(HOST, `names roof "${n.roof}", which is not a roof of this storey`, n.roofSpan);
-    if (host.status === "demolish" && !leaving) return fail(HOST, `names roof "${n.roof}", ${COMING_OUT}`, n.roofSpan);
-    if (facesOf(host).length === 0)
-      return fail(
-        HOST,
-        `names roof "${n.roof}", which declares no planes: a roof window sits in a \`ridge\`, \`rise\` or \`edges\` plane`,
-        n.roofSpan,
-      );
+    if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
+    if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);
   } else {
-    // A window that comes out belongs to the roof that comes out with it, where one lies over `at`;
-    // every other window, and one taken out of a roof that stays, to the roof that stays.
-    const over = roofs.filter(contains);
-    const out = over.filter((r) => r.status === "demolish");
-    const under = leaving && out.length > 0 ? out : over.filter((r) => r.status !== "demolish");
+    // Every roof over `at`: by its faces, or by its outline when it declares none.
+    const over = roofs.filter((r) => {
+      const faces = facesOf(r);
+      return (faces.length > 0 ? faces : [r]).some((s) => pointInPolygon(at.x, at.y, s.ring));
+    });
+    // A window that comes out belongs to the roof that comes out with it, where one lies over `at`.
+    const out = leaving ? over.filter((r) => r.status === "demolish") : [];
+    const hosts = out.length > 0 ? out : over.filter((r) => !barred(r));
+    const under = hosts.filter((r) => facesOf(r).length > 0);
     if (under.length > 1)
       return fail(
         HOST,
@@ -188,14 +193,12 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       );
     host = under[0];
     if (!host) {
-      const bare = roofs.find((r) => facesOf(r).length === 0 && pointInPolygon(at.x, at.y, r.ring));
+      const near = hosts[0] ?? over[0];
       return fail(
         HOST,
-        bare
-          ? `stands under roof "${bare.id}", which declares no planes: a roof window sits in a \`ridge\`, \`rise\` or \`edges\` plane`
-          : out[0]
-            ? `stands under roof "${out[0].id}", ${COMING_OUT}`
-            : "stands under no roof of this storey with declared planes",
+        near
+          ? `stands under roof "${near.id}", ${hosts[0] ? NO_PLANES : WHY}`
+          : "stands under no roof of this storey with declared planes",
       );
     }
   }

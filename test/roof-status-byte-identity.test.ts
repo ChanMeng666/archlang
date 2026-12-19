@@ -1,7 +1,7 @@
 /**
  * `status existing|demolish|new` on `roof` and `roof_window`: the byte-identity law.
- * Every plan of `examples/`, `test/fixtures/` and `test/fixtures/roof-planes/` that writes no status on
- * a roof or roof window renders, describes and lints exactly as before the clause existed.
+ * The plans listed from `examples/`, `test/fixtures/` and `test/fixtures/roof-planes/`, and one inline plan
+ * with roof windows, write no status on a roof or roof window, and each renders, describes and lints exactly as before the clause existed.
  *
  * The digests are {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()` and
  * `lint()`, plus `compile().diagnostics`), measured against `src/` at `92b416c47` (`main`, which this
@@ -86,6 +86,31 @@ const BASELINE: [string, string][] = [
   ],
 ];
 
+/** Two roofs and roof windows: no file of the corpus writes one. A refused window empties `describe()`, so it is a plan of its own. */
+const windowsPlan = (windows: string) => `plan "Windows" {
+  units mm
+  height 2600
+  wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30
+  roof polygon (6000,-600) (12000,-600) (12000,5600) (6000,5600) rise up pitch 12
+${windows}
+}
+`;
+/** Measured at `c53a24b53`, as the header says. */
+const WINDOWS: [string, string, string][] = [
+  [
+    "hosted by point and by name",
+    "a56a6975c5935d18c081f307b3b2424f95d99b0e488550e72e9258155b171dd8",
+    "  roof_window at (2000,1200) width 780 length 1180\n  roof_window at (10000,1200) width 680 length 980 roof roof_2",
+  ],
+  [
+    "refused: under two roofs, under none",
+    "c56333a5c5fc1e5f523c5afb7c2ac45a1ad6369a2dc583093b516f612f0cdd33",
+    "  roof_window at (7000,1200) width 680 length 980\n  roof_window at (2000,9000) width 680 length 980",
+  ],
+];
+
 suite("roof and roof window `status` — the byte-identity law", () => {
   it.each(BASELINE)(
     "%s: the payload is the one measured before the clause existed",
@@ -96,4 +121,8 @@ suite("roof and roof window `status` — the byte-identity law", () => {
     },
     30_000,
   );
+
+  it.each(WINDOWS)("roof windows %s: as before the clause existed", (_name, digest, windows) => {
+    expect(allStoreysDigestWithDiagnostics(API, windowsPlan(windows))).toBe(digest);
+  });
 });
