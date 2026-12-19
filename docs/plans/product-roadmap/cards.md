@@ -3389,6 +3389,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
 
+进展（云 D，#1898）：界线两条都走不通，主项停下交所有者。给诊断要新的目录码：没有现成码合用，插件才触发，进不了 `.arch` 例子，只能进 `test/error-catalog-examples.test.ts` 的 `NOT_REPRODUCED`，该表已 69 条、上限 69，抬上限归所有者。只跳过形状不符的同名元素而不报，是静默吞掉作者的错；整类都不看，又会破坏现有测试（`retaining-band`、`plugins`、`transform-seam` 依赖形状正确的插件墙和柱照常被读）。实测：把每种内置种类换成 `resolve` 只返回 `{ kind, id, span }` 的插件，在 `examples/`、`examples/showcase/` 里写了该关键字的例子上，`compile`、`lint`、`describe` 对 15 种全抛（wall、walls、room、door、window、opening、furniture、stair、roof、void、outdoor、fence、section、elevator、escalator）；一类是核心解析器读形状（墙的 `points`、房间的 `size`），一类是插件沿用的内置 `bounds`、`measures` 在范围与绘制预算检查里读不到自己的形状。AF27 余项：插件 `reads` 声明的 `ids`、`exprs` 现计步（5,000,001 个 id 由过放变为 `E_STEP_LIMIT`）；无源位置的空行在 main 92f638a 已是 `no-statement`，实测无需再改。
+
 <a id="rm9-288"></a>
 ### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206
 
