@@ -4954,7 +4954,7 @@ are pure serializers of the same `scene`:
 | Format | API | CLI | Dependency |
 |--------|-----|-----|------------|
 | SVG | `compile().svg` | `archlang compile p.arch` | none (default) |
-| DXF | `toDxf(scene)` | `archlang compile p.arch -f dxf` | none (zero-dep) |
+| DXF | `toDxf(scene, { roomAreas: true })` | `archlang compile p.arch -f dxf` | none (zero-dep) |
 | TXT | `renderAscii(scene)` | `archlang compile p.arch -f txt` | none (zero-dep ASCII plan) |
 | JSON | `planToJson(source)` | `archlang compile p.arch -f json` | none (the Plan JSON `--from-json` reads; the plan's model, not a drawing of the scene) |
 | PDF | `toPdf(scene)` | `archlang compile p.arch -f pdf` | optional `pdfkit` (vector, text selectable) |
@@ -4977,6 +4977,14 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
+room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
+drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
+in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
+room has an empty label. Library callers can opt in on the original scene from `compile` or
+`toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
+lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
@@ -5013,8 +5021,8 @@ another angle or a curved one the block is drawn as the plan has it. Every `dim`
 is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
 millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
-`furniture` word stay plain entities. Exploding the file gives the same entities as a flat export, and
-the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
+`furniture` word stay plain entities. Apart from the room loops on `A-AREA`, exploding
+the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
 standard pattern (`ANSI31`, `AR-B816`, …) and carries that pattern's definition lines, so a reader
