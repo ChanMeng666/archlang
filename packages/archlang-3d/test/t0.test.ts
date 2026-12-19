@@ -42,8 +42,9 @@ import {
   t0Shells,
   validateScene3D,
 } from "../src/index.js";
+import { pair } from "../src/mesh/t0-kit.js";
 import { openEdges, signedVolume } from "../src/node.js";
-import { WORLD } from "./corpus.js";
+import { EXAMPLE_FILES, WORLD } from "./corpus.js";
 
 /** [min, max] of a shell's x, y and z, µm. */
 function extents(s: Shell): [[number, number], [number, number], [number, number]] {
@@ -210,6 +211,190 @@ describe("V2 shape primitives", () => {
     // The conifer keeps its sixteen narrowing tiers: whorls of branches, a look of its own (RM8.6).
     expect((t0LocalParts("conifer", 900, 900) ?? []).filter((p) => p.mat === "foliage").length).toBe(16);
   });
+});
+
+describe("RM8.11 sections and lofts", () => {
+  const box: Part = { x0: -320, x1: 320, z0: -160, z1: 160, y0: 50, y1: 250 };
+
+  function sound(p: Part) {
+    const dropped = { holes: 0 };
+    const shell = partShell(p, dropped);
+    expectSound(shell, p, JSON.stringify(p));
+    expect(dropped.holes).toBe(0);
+    return shell;
+  }
+
+  function vertices(shell: Shell, reflect = false) {
+    const points: string[] = [];
+    for (let i = 0; i < shell.positions.length; i += 3) {
+      const [x, y, z] = shell.positions.slice(i, i + 3);
+      points.push([reflect ? -(x as number) : x, y, z].join());
+    }
+    return points.sort();
+  }
+
+  function symmetric(p: Part) {
+    const s = sound(p);
+    expect(vertices(s)).toEqual(vertices(s, true));
+    return s;
+  }
+
+  for (const squareness of [4, 6] as const) {
+    it(`samples the n=${squareness} superellipse on the 1/64 grid and spans each extrusion axis`, () => {
+      const ring = sectionRing(-32, 32, -32, 32, { squareness });
+      const d = squareness === 4 ? 27_000 : 29_000;
+      expect(ring).toHaveLength(16);
+      expect(ring).toContainEqual([d, d]);
+      for (const [u, v] of ring) {
+        expect(Number.isInteger(u / 1000) && Number.isInteger(v / 1000)).toBe(true);
+        expect(ring).toContainEqual([-v || 0, u]);
+        expect(ring).toContainEqual([-u || 0, v]);
+      }
+      for (const axis of [undefined, "x", "z"] as const) {
+        const s = symmetric({ ...box, squareness, axis });
+        expect(s.positions).toHaveLength(2 * 16 * 3);
+      }
+    });
+
+    it(`cuts a through hole with the n=${squareness} section`, () => {
+      const hole = { x0: -160, x1: 160, z0: -80, z1: 80, squareness };
+      const s = symmetric({ ...box, holes: [hole] });
+      const points = vertices(s);
+      for (const [x, z] of sectionRing(-160, 160, -80, 80, hole)) {
+        for (const y of [50_000, 250_000]) expect(points).toContain([x, y, z].join());
+      }
+    });
+  }
+
+  it("tapers directly from the full section to just the specified top", () => {
+    const s = symmetric({ ...box, loft: [{ width: 0.5 }] });
+    expect(s.positions).toHaveLength(8 * 3);
+    expect(extents({ ...s, positions: s.positions.slice(12) })).toEqual([
+      [-160_000, 160_000],
+      [250_000, 250_000],
+      [-80_000, 80_000],
+    ]);
+  });
+
+  it("lofts a superellipse with an independently narrowed and rearward crown", () => {
+    const s = symmetric({
+      ...box,
+      squareness: 4,
+      loft: [
+        { height: 0.75, width: 1 },
+        { width: 0.75, depth: 0.5, dz: -60 },
+      ],
+    });
+    expect(s.positions).toHaveLength(3 * 16 * 3);
+    expect(vertices(s)).toContain("320000,200000,0");
+    expect(vertices(s)).toContain("240000,250000,-60000");
+    expect(vertices(s)).toContain("0,250000,-140000");
+    expect(vertices(s)).toContain("0,250000,20000");
+  });
+
+  it("scales a rounded corner on both axes, including for the original tuple rows", () => {
+    const legacy = symmetric({
+      ...box,
+      radius: 40,
+      loft: [
+        [0.25, 1],
+        [1, 0.5],
+      ],
+    });
+    expect(vertices(legacy)).toContain("160000,250000,60000");
+    const s = symmetric({ ...box, radius: 40, loft: [{ width: 0.5, depth: 0.75 }] });
+    expect(vertices(s)).toContain("140000,250000,120000");
+    expect(vertices(s)).toContain("160000,250000,90000");
+    symmetric({ ...box, radius: 200, loft: [{ width: 0.25, depth: 0.75 }] });
+  });
+
+  it("winds rings beyond the original centre correctly and pairs opposite offsets", () => {
+    const parts = pair({
+      ...box,
+      x0: -700,
+      x1: -60,
+      loft: [
+        { height: 0.5, width: 0.25, depth: 0.5, dx: 200, dz: 80 },
+        { width: 0.125, depth: 0.25, dx: 280, dz: 120 },
+      ],
+    });
+    const [left, right] = parts.map(sound);
+    expect(vertices(left as Shell)).toContain("-60000,250000,160000");
+    expect(vertices(left as Shell, true)).toEqual(vertices(right as Shell));
+  });
+
+  it("rejects an escaping ring before rounding, and still rejects sideways, hollow and profile lofts", () => {
+    for (const offset of [{ dx: 160.0001 }, { dx: -161 }, { dz: 81 }, { dz: -81 }, { width: 1.01 }]) {
+      expect(() => partShell({ ...box, loft: [{ height: 0.5, width: 0.5, ...offset }, [1, 1]] })).toThrow(RangeError);
+    }
+    const p = { ...box, loft: [{ width: 0.5 }] };
+    expect(() => partShell({ ...p, axis: "z" })).toThrow(/lofted/);
+    expect(() => partShell({ ...p, holes: [box] })).toThrow(/lofted/);
+    expect(() =>
+      partShell({
+        ...p,
+        profile: [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+        ],
+      }),
+    ).toThrow(/lofted/);
+  });
+});
+
+describe("phase G triangle ceilings shared by RM8.12–14", () => {
+  // Both examples gained one 108-triangle counter on Nov 29. Fix the 1.25× ceilings once,
+  // from the new totals of 8,100 and 7,776 (Nov 27: 7,992 and 7,668).
+  for (const [name, limit] of [
+    ["laneway-house.arch", 10_125],
+    ["two-storey.arch", 9_720],
+  ] as const) {
+    it(`${name} uses at most ${limit} triangles`, () => {
+      const result = adaptPlan(EXAMPLE_FILES[name] as string, { world: WORLD });
+      if (!result.ok) throw new Error(result.refusal.code);
+      const shells = buildMesh(result.scene).nodes.flatMap((node) => node.shells);
+      expect(shells.reduce((sum, shell) => sum + shell.indices.length / 3, 0)).toBeLessThanOrEqual(limit);
+    });
+  }
+
+  // Width, depth (mm), triangles measured before RM8.11. Fixed specimens even if the
+  // catalogue changes. The first six have no catalogue size and use the card's dimensions.
+  const specimens = {
+    sofa: [2000, 900, 564],
+    armchair: [900, 850, 380],
+    chair: [450, 500, 652],
+    table: [1600, 900, 412],
+    desk: [1400, 700, 352],
+    bench: [1200, 400, 112],
+    bed: [1500, 2000, 640],
+    wardrobe: [1800, 600, 344],
+    loveseat: [1500, 850, 472],
+    sofa_l: [2600, 1600, 820],
+    wc: [400, 700, 588],
+    bathtub: [1700, 700, 536],
+    dishwasher: [600, 600, 184],
+    basin: [600, 450, 392],
+    counter: [600, 600, 108],
+    kitchen_sink: [800, 600, 644],
+    stove: [600, 600, 828],
+    shower: [900, 900, 312],
+  } as const;
+  for (const [name, [w, d, initial]] of Object.entries(specimens)) {
+    it(`${name} at ${w} × ${d} mm uses at most ${2 * initial} triangles`, () => {
+      const parts = t0LocalParts(name, w, d) ?? [];
+      expect(parts.length).toBeGreaterThan(0);
+      let count = 0;
+      const dropped = { holes: 0 };
+      for (const part of parts) {
+        const s = partShell(part, dropped);
+        expectSound(s, part, name);
+        count += s.indices.length / 3;
+      }
+      expect(dropped.holes).toBe(0);
+      expect(count).toBeLessThanOrEqual(2 * initial);
+    });
+  }
 });
 
 describe("V3 generators", () => {

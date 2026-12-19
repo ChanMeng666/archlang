@@ -859,7 +859,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 3. 编辑器高亮器把 section、slab、look 在 id 位置上着了关键字色（`sheet` 已处理过）。内容：照 `sheet` 的做法修。
 4. OpenPlan3D 的 `UNRESERVED_KEYWORDS` 过滤没有测试。内容：补测试。
 5. `levelPlanFor` 的缓存键不含注册表（只因每注册表一份解析备忘才安全）。内容：键里加上注册表，或在注释与测试里钉住这一前提。
-6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。
+6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。（已由 AF28 做：用平面自己的注册表。）
 证明：每件各一条测试；字节恒等律不变。不许：顺手改别的。
 
 <a id="rm3-3"></a>
@@ -1273,19 +1273,23 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af28"></a>
 
-### AF28 · Plan JSON 明报扩展损失 — `todo` · 1 日 · opus · 依赖AF27
+### AF28 · Plan JSON 明报扩展损失 — `done`（#1885） · 1 日 · opus · 依赖AF27
 
 **内容**　用同一张图加减 tree，再用显式命名的自定义图元重复。复核 RM6.1d 第 6 项对注册表的假设，按层记录无法投影的种类、对象与数量，复用 `dropped` 或明确拒绝。读者为 JSON 导出调用者。
 
 **证明与边界**　两个结果可区分，保留其他损失行，重复实例和多层不漏报或重复计数。无扩展输出不变。不能把所有图元当成家具，不能承诺无损往返。
 
+**评审余项（#1885）**　替换已投影内置种类（如 `furniture`）且自带 `resolve` 的插件（`pluginDefOf` 非空）仍按内置种类投影：字段不同时静默写出内置行，缺 `size` 等字段时 `planToJson` 抛异常。应报 `extension` 并不投影，或用编目诊断拒绝；新诊断码会动 `llms-full.txt`，未在本卡做。CLI 不加载插件，`extension` 目前只在 API 出现。
+
 <a id="af29"></a>
 
-### AF29 · 修正 starter 的停止条件与计量提示 — `todo` · 0.5 日 · sonnet · 依赖无
+### AF29 · 修正 starter 的停止条件与计量提示 — `done`（#1890） · 0.5 日 · sonnet · 依赖无
 
 **内容**　由 `src/cli/context-starter.ts` 改生成入口。无卧室窗案例分开报告普通检查、严格检查、未满足意图及人工待核。给净面积读数和外轮廓各写明口径。
 
 **证明与边界**　删窗应看到 `W_BEDROOM_NO_WINDOW` 并继续处理，恢复窗后仍查原需求。普通警告语义与工具退出码不变。禁止扩大上限或顺改规格书。
+
+**评审余项（#1890）**　(1) starter 没说 `brief.json` 从哪来、写什么；没给简报时照抄 `--intent brief.json` 得用法错误（退出 3）。(2) starter 正好 60 行，行数余量为 0，AF31、AF32 再加一行就要先腾位。(3) 净面积超预算时 `net_area_m2` 缺省（`src/analyze/net-area.ts`），starter 没提。
 
 <a id="af30"></a>
 
@@ -3359,6 +3363,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 只在 `tools/editor-host` 与它的测试。一、原本就不满足的 `keep` 在改动后又多一扇门不满足：`impact` 只把它计入 `keeps.unchanged_count`，预览不提示且仍可确认。例：`independent.arch` 加一扇 1400 的 `d_back` 和 `keep equal width d_inner d_front d_back soft`，`front_w` 由 900 改 1000。先写会失败的测试，再拦下。二、文字没变而问题变重（门扇又碰到第二件家具，警告只写第一件）仍算未变；要先让规则报出全部碰到的物件，不能在宿主里猜。三、由房间推出的开口，`impact` 的名字与宿主用的编号不同，可能多拒一次。四、已写明编号的元素不再查重编号；`E_OUT_OF_RANGE` 也被说成检查中途停下。
 
+进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
 
@@ -3394,6 +3400,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.289 · Codex 批次的评审余项（列车 #1851、#1854） — `todo` · 0.5 日 · sonnet · 依赖无
 
 一、RM9.47：DXF 严格读回只看带房间面积环的输出，默认单参数输出不再经过它；读回要两种都看。`wrong-bulge` 反例取第一个带弧的示例，新示例可能让它失效，应指定示例。二、RM9.217：`test/tools-remodel.test.ts` 两个用例在 Windows 上共 105 s（各限 120 s），先分别量再决定是否收窄。三、RM9.56：同一组件的两次裸调用共用一条语句，配对会跨调用（main 早就如此）。四、RM9.36：草地比下层较低屋顶高出一整层时仍算可踩；落脚面计步没有预算测试；坡地楼层可能误报。
+
+**处理（云 R）：** 一、`check:dxf` 的严格读回现在也读默认单参数输出（每个示例页多一份 `(default)`，示例、用例与展示页都两种都读，并为默认输出单设一个反例；本地 ezdxf 1.4.5 全过）；`wrong-bulge` 等三个房间环反例固定取 `aquarium.arch`，它没有圆弧边时直接报错。二、已量：`main` 两次推送（7c788a5、40b7763）的 Windows 分片里，两个用例各约 28 s 与 55 s（限 120 s），不收窄。三、只记为限制，不改 `impact.ts`：`docs/analysis.md` 与 `src/impact.ts` 文件头写明不带 `place` 的两次调用共用语句、配对跨调用，并给出实测例（删 `wing(0)`、`w` 移 200 mm，报成第一张床移 5,200 mm、第二张删除）；要按实例区分需给裸调用实例身份，另开卡由协调者定。四、未做：落在楼梯 lint 规则（`src/lint/rules/stairs.ts`、`src/lint/stair-facts.ts`，本地车道）。
 
 <a id="rm9-290"></a>
 ### RM9.290 · 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） — `todo` · 1 日 · opus · 依赖 RM9.199

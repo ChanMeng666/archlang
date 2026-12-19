@@ -1143,7 +1143,9 @@ Without `--json` the human summary gains one line, e.g.
 `describe(src, { facts: ["clearances"] })` — `archlang describe plan.arch --facts clearances --json`
 — adds `clearances`: per storey, the figures the clearance rules measure, read through the
 rules' own measures under the default ruleset, so a warning (or its absence) can be checked
-from the CLI instead of re-measuring the geometry. Opt-in like `symmetry`; without `--facts`
+from the CLI instead of re-measuring the geometry. The `furniture` rows are the exception: they
+carry the catalogue's number and no measured depth, so they cannot show whether a warning would
+fire (only a missing number says it cannot). Opt-in like `symmetry`; without `--facts`
 the key is absent. Lengths are whole millimetres, rounded as the messages round them.
 
 | Key | Rule | What each row holds |
@@ -1153,7 +1155,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
 | `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `host`) when it is not read |
-| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Whether the space in front is free is the rule's reading, not this field's. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
+| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports only another freestanding piece standing in that depth, never a fixture that needs a wall (a WC, basin, sink, counter, stove or fridge), a rug or other underlay, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
 ```bash
@@ -1543,7 +1545,11 @@ What it cannot tell you:
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
   pair by equal geometry, then by looks and position. Indistinguishable pieces are `removed` and `added`,
-  so write an id on furniture you want followed through a larger edit.
+  so write an id on furniture you want followed through a larger edit. Two calls of one component
+  without `place` (`wing(0)` and `wing(w)`) share the furniture statement inside it, so their pieces
+  pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
+  says the first bed moved 5,200 mm and the second was removed. An id written in the component
+  would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
 - **The lowest storey's elements** are compared, as `describe()`'s top-level facts are;
   diagnostics cover every storey.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
