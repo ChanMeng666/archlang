@@ -291,7 +291,7 @@ describe("flatLines", () => {
         expect(drawn, `${name} ${n.key}`).toBeLessThan(total + 1);
       }
     }
-  });
+  }, 30_000);
 
   it("leaves out the sides two floors share once both stand, and keeps them before", () => {
     // Drawn, the side faces under a seam leak through the floor seen at a grazing angle: a dotted

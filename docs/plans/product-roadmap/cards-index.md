@@ -323,6 +323,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.288 | 3D：楼梯栏杆伸进上层楼板 | `todo` | 依赖 RM9.206 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-288) |
 | RM9.289 | Codex 批次的评审余项（列车 #1851、#1854） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-289) |
 | RM9.290 | 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） | `todo` | 依赖 RM9.199 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-290) |
+| RM9.291 | 3D：部分在楼板下的墙的评审余项（RM9.206） | `todo` | 依赖 RM9.206 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-291) |
 
 ## Closed cards (tombstones)
 

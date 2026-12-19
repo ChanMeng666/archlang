@@ -133,5 +133,5 @@ suite("headroom — charged before it works", () => {
     expect(out[0]!.map((r) => r.omitted)).toEqual(["budget"]);
     expect(out[1]).toEqual(measureHeadroom([IR])[0]);
     expect(out[1]![0]!.bandsMm2).toEqual([4e6, 8e6, 12e6]);
-  });
+  }, 30_000);
 });

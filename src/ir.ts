@@ -56,7 +56,7 @@ import {
 } from "./expr.js";
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY } from "./registry.js";
+import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -2007,6 +2007,7 @@ function resolveBody(
     if (poisoned.size > 0) {
       const goneIds = new Set<string>();
       const readsOf = new Map<Entry, readonly string[]>();
+      const present = new Set([...resolvedElements, ...walls].map((x) => x.id));
       // The wall-deriving statements (`walls from rooms`) of each group, by instance: an opening
       // placed by rooms (`between`, `on <room>.<edge>`) stands in the walls one of them derives.
       const derivers = new Map<string, string[]>();
@@ -2021,23 +2022,35 @@ function resolveBody(
         let ids = readsOf.get(e);
         if (ids === undefined) {
           const inst = el._instance;
-          const own = [...statementReadIds(e.node)];
-          // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
-          if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
-          // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
+          // A plugin's statement (a new kind, or a built-in kind's replacement with its own
+          // `resolve`: `pluginDefOf`) is opaque: only the ids its `reads` declares are read, none
+          // when it declares none (AF27). A wrapper keeping the built-in `resolve` is read here.
+          const plugin = pluginDefOf(registry, e.node.kind);
+          const own = [...statementReadIds(e.node, plugin)];
           const n = e.node as { attach?: { wall?: string }; wall?: string; against?: { wall?: string } };
-          for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
-          const out = own.map((id) => (inst ? `${inst}.${id}` : id));
-          const k = e.node.kind;
-          const byRooms =
-            ((k === "door" || k === "window" || k === "opening") &&
-              (("between" in e.node && e.node.between !== undefined) ||
-                (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
-            (k === "furniture" && e.node.againstEdge !== undefined);
-          if (byRooms) out.push(...(derivers.get(inst ?? "") ?? []));
-          const r = el as { _againstWall?: string; _follows?: string };
-          if (r._againstWall !== undefined) out.push(r._againstWall);
-          if (r._follows !== undefined) out.push(r._follows);
+          if (!plugin) {
+            // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
+            if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
+            // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
+            for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
+          }
+          let out = own.map((id) => (inst ? `${inst}.${id}` : id));
+          // A declared id that names no element or wall of the storey: the declaration is
+          // invalid, so it proves nothing and takes none (AF27, as `depends.unknown` lists it).
+          if (plugin) {
+            if (out.some((id) => !present.has(id))) out = [];
+          } else {
+            const k = e.node.kind;
+            const byRooms =
+              ((k === "door" || k === "window" || k === "opening") &&
+                (("between" in e.node && e.node.between !== undefined) ||
+                  (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
+              (k === "furniture" && e.node.againstEdge !== undefined);
+            if (byRooms) out.push(...(derivers.get(inst ?? "") ?? []));
+            const r = el as { _againstWall?: string; _follows?: string };
+            if (r._againstWall !== undefined) out.push(r._againstWall);
+            if (r._follows !== undefined) out.push(r._follows);
+          }
           readsOf.set(e, out);
           ids = out;
         }

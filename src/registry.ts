@@ -325,6 +325,25 @@ export interface ParamDoc {
 }
 
 /**
+ * What one statement of a plugin's element reads ({@link ElementDef.reads}, AF27), for the
+ * dependency facts (`describe(…, { facts: ["depends"] })`, `impact`) and the resolver's sweep
+ * of what an element dropped for an error value takes with it.
+ */
+export interface ElementReads {
+  /** Every expression the statement evaluates, in source order: the bound names they read
+   *  become its `params`, the rooms of the datums (`a.right`) its `on`, the axes its `axes`. An
+   *  `undefined` entry (an optional clause not written) is skipped, a repeated one read once.
+   *  Anything else that is not a well-formed expression tree as the parser builds it (a node
+   *  missing a field, a node reached twice, as in a cycle), or a `reads` that throws, makes the
+   *  whole declaration invalid (`reason: "reads-invalid"`). The editor also refuses to edit
+   *  through a statement whose expressions carry a span outside it. */
+  exprs: readonly (Expr | undefined)[];
+  /** The element ids it names outside an expression (a host, a reference), as written in its
+   *  frame. One that names no element of the storey makes the declaration invalid. */
+  ids?: readonly string[];
+}
+
+/**
  * One element type. `TNode`/`TResolved` are the concrete node/IR types; the
  * registry stores these widened to the unions, and each module narrows via the
  * `kind` discriminant.
@@ -415,6 +434,17 @@ export interface ElementDef {
   setWords?: Readonly<Record<string, readonly string[]>>;
   /** One-line summary of what the element draws (for hover). */
   doc?: string;
+  /**
+   * What a statement of this kind reads (AF27): its expressions and the ids it names. A plugin's
+   * node is opaque to the core, a built-in kind's replacement with its own `resolve` included, so
+   * a plugin without it depends on nothing anyone can prove: the dependency facts list it as
+   * unknown (`depends.unknown`, `impact`'s `unknown`), never with an empty dependency list, the
+   * LSP refuses a rename that could reach into it, and the error-value sweep takes nothing from
+   * it. Given, it is the whole truth for the statement. `node` is the shared parse node: read it,
+   * never mutate it. The core's own kinds, and a wrapper that keeps a built-in's `resolve`
+   * (`pluginDefOf`), are read by the core, which never calls this for them.
+   */
+  reads?(node: Readonly<AstElement>): ElementReads;
   /**
    * Carry a resolved element from a `place`d instance's local frame into plan
    * coordinates, returning a NEW element (never mutate `el`: a door's `host` aliases its
@@ -531,6 +561,18 @@ export function createRegistry(plugins: readonly ElementDef[] = []): Registry {
 export const BUILTIN_REGISTRY: Registry = createRegistry();
 
 /**
+ * The plugin def `registry` holds for `kind` whose statements the core cannot read itself (AF27):
+ * a new kind, or a built-in kind replaced by a def with its own `resolve`. A def that keeps the
+ * built-in's `resolve` (a wrapper such as `{ ...builtin, render }`) resolves the built-in's node,
+ * so it is read as the built-in is, and this is `undefined`, as for the core's own def and for a
+ * kind with no def. Decided by the identity of `resolve`, never by a list of kinds.
+ */
+export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): ElementDef | undefined => {
+  const d = registry.byKind.get(kind);
+  return d?.resolve === BUILTIN_REGISTRY.byKind.get(kind)?.resolve ? undefined : d;
+};
+
+/**
  * Per-call extension context threaded into scene-building. Bundles the element
  * {@link Registry} with optional per-call overrides (geometry backend; named
  * hatches/themes are consumed by later stages). All optional fields default to
@@ -566,12 +608,10 @@ export function registerElement(def: ElementDef): ElementDef {
   for (const m of ["parse", "idPrefix", "resolve", "bounds", "render"] as const) {
     if (typeof def[m] !== "function") throw new TypeError(`registerElement: def.${m} must be a function`);
   }
-  if (def.transform !== undefined && typeof def.transform !== "function")
-    throw new TypeError("registerElement: def.transform must be a function when given");
-  if (def.measures !== undefined && typeof def.measures !== "function")
-    throw new TypeError("registerElement: def.measures must be a function when given");
-  if (def.drawCost !== undefined && typeof def.drawCost !== "function")
-    throw new TypeError("registerElement: def.drawCost must be a function when given");
+  for (const m of ["transform", "measures", "drawCost", "reads"] as const) {
+    if (def[m] !== undefined && typeof def[m] !== "function")
+      throw new TypeError(`registerElement: def.${m} must be a function when given`);
+  }
   return def;
 }
 

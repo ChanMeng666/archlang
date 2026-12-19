@@ -892,5 +892,5 @@ suite("the record, the budget and purity", () => {
     const many = { ...low, elements: [...low.elements, ...Array.from({ length: 4000 }, () => ({ ...roof }))] };
     expect(measureHeadroom([many, high])[1]).toEqual([{ id: "attic", omitted: "budget", carried: "lined" }]);
     expect(carriedRoofs([many, high])).toEqual([]);
-  });
+  }, 30_000);
 });

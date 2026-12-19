@@ -1062,8 +1062,9 @@ export interface SceneSummary {
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear
-   * width and approach, a stair's run and landings (plan-soundness PS2.72). Read through the
-   * rules' own measures, so a warning, or its absence, can be checked here. Present **only when
+   * width and approach, a stair's run and landings (plan-soundness PS2.72), and the front
+   * clearance the catalogue lists for each piece of furniture. Read through the rules' own
+   * measures, so a warning, or its absence, can be checked here. Present **only when
    * requested** (`facts: ["clearances"]`). See {@link ClearanceFacts}.
    */
   clearances?: ClearanceFacts;

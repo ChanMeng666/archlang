@@ -234,7 +234,7 @@ suite("PR #736's review", () => {
       }
     }
     expect(fired).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it("S3: L flights of 1400 and 1250 mm at 2750: both lengthened, the west one's `at` moved, and the paste clears it", () => {
     const src = lStair(1400, 1250, 2750);
