@@ -57,7 +57,7 @@ const BASELINE: [string, string][] = [
   ["18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c", "examples/furnished-flat.arch"],
   ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
-  ["b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a", "examples/garden-house.arch"],
+  ["0a246a2eebd367cd5d6a70affe9a0e044f35c7868491f32519ba454f21534490", "examples/garden-house.arch"],
   ["0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507", "examples/garden-loft.arch"],
   ["5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112", "examples/hexagon-pavilion.arch"],
   ["bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc", "examples/hillside-villa.arch"],

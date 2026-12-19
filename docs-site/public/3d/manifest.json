@@ -1142,8 +1142,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "663342dd4bd3fad59358352e47ec20eff0e234bc1b477c36b3345083ad227c39",
-        "pixelsSha256": "88f6581164c0002333a96a1329d349c6aec33dbc3143a12593838ccbd7e878de"
+        "sha256": "265714811eb084710663afdf846243f3502fee0e1555ed2222e077e76a766ab3",
+        "pixelsSha256": "01e686621a6c4080f7e551e211f703d38d58e564301aa9c3cfc91f00922364a8"
       },
       "files": [
         {
@@ -1166,9 +1166,9 @@
         },
         {
           "path": "courtyard-home.plan.png",
-          "bytes": 875988,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 876908,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },
@@ -1500,8 +1500,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "16acf34473c1f4f670f6d9cffd8b136cd866576fb4ac69bf6d5603294649e7ef",
-        "pixelsSha256": "13fcf1ff4a0c5bb444adf77aae9f4fef5ace886e225da42a1d724e92e1f36dbf"
+        "sha256": "805e1bbf49fde8781f80d7fd5ab0182a672adeda1f70d3def31513617ed92fed",
+        "pixelsSha256": "bdf52799acea310a85505f0968c760653b68fb27c068a1a16ff8bd773523851a"
       },
       "files": [
         {
@@ -1536,9 +1536,9 @@
         },
         {
           "path": "row-houses.plan.png",
-          "bytes": 930810,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 931684,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },
