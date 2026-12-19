@@ -49,14 +49,16 @@ export const MCP_TOOLS_FILE = "packages/mcp/capabilities.md";
 
 /**
  * What the editor demo says of its drawing, in the demo itself, on /vs-code and on the /features tile:
- * the VS Code extension draws nothing (its README: "The extension edits; the `archlang` CLI renders.").
+ * the VS Code extension does not draw a `.arch` file (its README: "The extension edits; the `archlang`
+ * CLI renders."). It does draw a plan in a Markdown file's preview, so the sentence is about the
+ * `.arch` file only, and the demo's caption names that preview.
  */
-export const EDITOR_DRAWS_NOTHING = "The editor itself draws nothing.";
+export const EDITOR_NO_ARCH_DRAWING = "The editor does not draw .arch files.";
 
 /** The line under each demo that says what it is. */
 const NOTE = {
   chat: "A simulation. The chat's words are written for it; every tool answer and drawing is ArchLang's real output.",
-  editor: `A simulation. The text is a real plan; the message and the fix are ArchLang's real output. ${EDITOR_DRAWS_NOTHING}`,
+  editor: `A simulation. The text is a real plan; the message and the fix are ArchLang's real output. ${EDITOR_NO_ARCH_DRAWING}`,
   cli: "A simulation. The commands ran when this site was built, and what they print is their real output.",
   image:
     "A still. With a real photo, the plan is a starting point to check against the building, not a copy of the picture.",
@@ -413,7 +415,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       const changed = typedLines.findIndex((l, i) => l !== fixedLines[i]);
       if (changed !== where.line - 1) fail(`${key}: the quick fix changes another line than the underlined one`);
       const name = d.plan.split("/").pop();
-      // The editor draws nothing: the drawing beside it is the command line's, and the demo says so,
+      // The editor does not draw .arch files: the drawing beside it is the command line's, and the demo says so,
       // naming a command the command-line tool has.
       const manifest = buildManifest("demo");
       if (!manifest.commands.some((c) => c.name === "compile"))
@@ -428,7 +430,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
         // outside the editor and the same at every step: it does not answer the fix.
         at: { problem: 1, offer: 2, fixed: 3 },
         outside: {
-          note: `Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`,
+          note: `Not shown in the editor. ${EDITOR_NO_ARCH_DRAWING}`,
           how: "ArchLang draws this from the fixed text when you run",
           command: `${manifest.invoke} compile ${name}`,
           rest: ", or in the preview of a Markdown file that holds the plan.",

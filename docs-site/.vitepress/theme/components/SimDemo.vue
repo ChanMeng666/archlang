@@ -185,7 +185,7 @@ const written = computed(() => {
           </li>
         </ol>
       </div>
-      <!-- Outside the editor window, and the same at every step: the extension draws nothing, so the
+      <!-- Outside the editor window, and the same at every step: the extension does not draw a .arch file, so the
            drawing does not answer the fix; its caption says where a drawing really comes from. -->
       <figure class="sim__view sim__outside">
         <p class="sim__outside-tag">{{ d.outside!.note }}</p>

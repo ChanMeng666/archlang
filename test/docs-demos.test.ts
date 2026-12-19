@@ -79,7 +79,7 @@ type Page = { files: Record<string, string>; demos: Record<string, Demo> };
 const {
   DEMOS,
   DEMO_PICTURES,
-  EDITOR_DRAWS_NOTHING,
+  EDITOR_NO_ARCH_DRAWING,
   MAX_PLAY_MS,
   demosPage,
   demoMarkdown,
@@ -87,7 +87,7 @@ const {
   finalSource,
   mcpTools,
 } = demosModule as unknown as {
-  EDITOR_DRAWS_NOTHING: string;
+  EDITOR_NO_ARCH_DRAWING: string;
   DEMOS: Row[];
   DEMO_PICTURES: string;
   MAX_PLAY_MS: number;
@@ -234,15 +234,18 @@ suite("the simulated demos", () => {
     expect(d.steps).toBe(4);
   });
 
-  it("says the editor draws nothing: in the demo, on /vs-code under it, and on the /features tile", () => {
+  it("says the editor does not draw .arch files: in the demo, on /vs-code under it, and on the /features tile", () => {
     const d = demo("editor");
-    expect(EDITOR_DRAWS_NOTHING).toBe("The editor itself draws nothing.");
-    expect(d.note).toContain(EDITOR_DRAWS_NOTHING);
-    expect(d.outside!.note).toBe(`Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`);
+    expect(EDITOR_NO_ARCH_DRAWING).toBe("The editor does not draw .arch files.");
+    // The extension does draw a plan in a Markdown preview (editors/vscode/README.md), and the caption names it.
+    expect(read("editors/vscode/README.md")).toContain("Markdown preview");
+    expect(d.outside!.rest).toContain("preview of a Markdown file");
+    expect(d.note).toContain(EDITOR_NO_ARCH_DRAWING);
+    expect(d.outside!.note).toBe(`Not shown in the editor. ${EDITOR_NO_ARCH_DRAWING}`);
     // The command the caption names is one the command-line tool has, on the demo's own file.
     expect(d.outside!.command).toBe(`archlang compile ${d.file}`);
     expect(core.buildManifest("demo").commands.map((c) => c.name)).toContain("compile");
-    expect(demoMarkdown(d)).toContain(`Not shown in the editor. ${EDITOR_DRAWS_NOTHING}`);
+    expect(demoMarkdown(d)).toContain(`Not shown in the editor. ${EDITOR_NO_ARCH_DRAWING}`);
     // The component draws the caption, outside the editor window, and no stand-in that answers the fix.
     const vue = read("docs-site/.vitepress/theme/components/SimDemo.vue");
     const template = vue.slice(vue.indexOf("<template>"), vue.indexOf("</template>\n\n<style"));
@@ -258,11 +261,11 @@ suite("the simulated demos", () => {
     // /vs-code says it right under the demo; the /features tile says it in its sentence.
     const md = read("docs-site/vs-code.md");
     const after = md.slice(md.indexOf('<SimDemo which="editor" />') + '<SimDemo which="editor" />'.length).trimStart();
-    expect(after.startsWith(EDITOR_DRAWS_NOTHING)).toBe(true);
+    expect(after.startsWith(EDITOR_NO_ARCH_DRAWING)).toBe(true);
     const tile = (FEATURES as Array<{ key: string; sentence: string; show: { demo?: string } }>).find(
       (f) => f.show.demo === "editor",
     )!;
-    expect(tile.sentence.toLowerCase()).toContain(EDITOR_DRAWS_NOTHING.slice(0, -1).toLowerCase());
+    expect(tile.sentence.toLowerCase()).toContain(EDITOR_NO_ARCH_DRAWING.slice(0, -1).toLowerCase());
   });
 
   it("shows the command-line tool's own output, and the drawing is the file it wrote", async () => {

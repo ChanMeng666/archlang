@@ -9,7 +9,7 @@ wrong, and for many mistakes offers a fix you apply in one click.
 
 <SimDemo which="editor" />
 
-The editor itself draws nothing. The drawing in the demo above, outside the editor, is what ArchLang
+The editor does not draw .arch files. The drawing in the demo above, outside the editor, is what ArchLang
 draws from the fixed text: to see one yourself, run `archlang compile` on the file, or put the plan in an `arch`
 fence in a Markdown file and open that file's preview.
 

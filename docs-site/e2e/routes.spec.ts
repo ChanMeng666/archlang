@@ -387,19 +387,19 @@ test.describe("the simulated demos", { tag: "@prod" }, () => {
         await expect(img).toHaveAttribute("width", /^\d+$/);
         await expect(img).toHaveAttribute("height", /^\d+$/);
       }
-      // The editor draws nothing, and the demo says so where its drawing is.
+      // The editor does not draw .arch files, and the demo says so where its drawing is.
       if (d.key === "editor")
         await expect(sim.locator(".sim__outside")).toContainText(
-          "Not shown in the editor. The editor itself draws nothing.",
+          "Not shown in the editor. The editor does not draw .arch files.",
         );
     });
   }
 
-  test("the /features editor tile says the editor draws nothing", async ({ page }) => {
+  test("the /features editor tile says the editor does not draw .arch files", async ({ page }) => {
     await page.goto("/features");
     await hydrated(page);
     const tile = page.locator(".vp-doc li.feature#editor");
-    await expect(tile.locator(".feature__text")).toContainText("the editor itself draws nothing");
+    await expect(tile.locator(".feature__text")).toContainText("the editor does not draw .arch files");
     await expect(tile.locator(".sim__outside")).toContainText("Not shown in the editor.");
   });
 });
@@ -407,17 +407,22 @@ test.describe("the simulated demos", { tag: "@prod" }, () => {
 /** The demos' Replay button, pressed from the keyboard (it acts on the page, so it is not `@prod`). */
 test.describe("the simulated demos' Replay button", () => {
   test("keeps the keyboard focus that pressed it", async ({ page }) => {
+    // Reduced motion: the demo does not play by itself, so this press is the one that starts it
+    // (with motion the demo is already playing when the page is ready, and the press does nothing).
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/vs-code");
     await hydrated(page);
-    const button = page
-      .locator(".vp-doc .sim")
-      .first()
-      .getByRole("button", { name: /^Replay/ });
+    const sim = page.locator(".vp-doc .sim").first();
+    const button = sim.getByRole("button", { name: /^Replay/ });
+    await expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sim.locator(".sim__later")).toHaveCount(0);
     await button.focus();
     await page.keyboard.press("Enter");
-    await expect(button).toBeFocused();
+    // The press played the demo: its later steps are hidden again and the button says it is busy.
     await expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await sim.locator(".sim__later").count()).toBeGreaterThan(0);
+    await expect(button).toBeFocused();
   });
 });
 

@@ -210,7 +210,7 @@ export const FEATURES = [
   {
     key: "editor",
     title: "In a code editor",
-    sentence: "Mistakes are underlined as you type, and many have a one-click fix; the editor itself draws nothing.",
+    sentence: "Mistakes are underlined as you type, many with a one-click fix; the editor does not draw .arch files.",
     link: { href: "/vs-code", text: "Write a plan in VS Code" },
     alt: ["The small house the editor's text describes once its mistake is fixed."],
     show: { demo: "editor" },
