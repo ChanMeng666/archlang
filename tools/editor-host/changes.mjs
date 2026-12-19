@@ -51,7 +51,8 @@ export const PLAN_SKIPS = Object.freeze([
 
 /**
  * Why the list says less than "new, fixed, unchanged", each with the host's explanation. A closed
- * set, read from codes, spans, levels and whether a step ran; never from a message's words.
+ * set, read from codes, spans, levels, whether a step ran, and whether a message's text is the same
+ * in both drafts; never from what a message says.
  */
 export const NOTES = Object.freeze({
   "not-resolved":
@@ -68,6 +69,10 @@ export const NOTES = Object.freeze({
     "this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged",
   "coverage-changed":
     "the two drafts' checks skipped different things, so a finding that came or went may be a rule that stopped or started judging, not the edit; no difference is shown as new or fixed",
+  "finding-changed":
+    "both drafts hold this finding, and its text is not the same in both, so it may be worse (a door that now swings further into a chair, or into a second one); it is not shown as unchanged, and no difference is shown as new or fixed",
+  "fixed-or-skipped":
+    "a finding is gone, but the candidate's check skipped rooms, and what it skips in a room is listed once however many objects stand there, so the object may have moved where nobody judges it; no difference is shown as new or fixed",
 });
 
 /** Why an `unpairable` diagnostic cannot be tied to one object. */
@@ -310,6 +315,66 @@ export const LIMIT_CODES = Object.freeze([
   "W_LABEL_LIMIT",
 ]);
 
+/**
+ * A `finding-changed` note for every code whose findings `impact()` calls unchanged though their text
+ * differs between the drafts: it pairs by code and object, so a shortfall that grew, or a second piece
+ * hit by a door that already hit one, reads as the same finding. What it lists as new or fixed is taken
+ * out first. A text that differs only because the edited number stands in it is refused too: whether it
+ * is worse is the author's to judge. A hard keep's `W_KEEP_VIOLATED` is left to `keepsOf()` when the
+ * edit changes which keeps hold.
+ */
+function changedFindings(report, raw) {
+  const { broke, healed, added, removed } = report.keeps ?? {};
+  const keepsMoved = [broke, healed, added, removed].some((k) => k?.length > 0);
+  const texts = (draft, gone) => {
+    const out = new Map();
+    const left = gone.map((d) => JSON.stringify([d.code, d.level ?? null, d.message]));
+    for (const d of [...raw[draft].compile, ...raw[draft].check.diagnostics]) {
+      if (keepsMoved && d.code === "W_KEEP_VIOLATED") continue;
+      const at = left.indexOf(JSON.stringify([d.code, d.level ?? null, d.message]));
+      if (at >= 0) {
+        left.splice(at, 1);
+        continue;
+      }
+      const key = JSON.stringify([d.code ?? null, d.level ?? null]);
+      out.set(key, [...(out.get(key) ?? []), String(d.message)].sort());
+    }
+    return out;
+  };
+  const before = texts("original", report.diagnostics.healed);
+  const after = texts("candidate", report.diagnostics.broke);
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((k) => JSON.stringify(before.get(k)) !== JSON.stringify(after.get(k)))
+    .sort()
+    .map((k) => {
+      const [code, level] = JSON.parse(k);
+      return { kind: "finding-changed", draft: null, code, level };
+    });
+}
+
+/**
+ * A `fixed-or-skipped` note for every skip the candidate's coverage files for named rooms, when a
+ * check finding is gone. The coverage names a room once however many pieces or doors the rule passed
+ * over in it, so a piece moved into a room already skipped leaves both drafts' coverage the same, and
+ * its finding goes because nothing judged it. The package does not export which family a code belongs
+ * to, so any family's skip counts.
+ */
+function fixedOrSkipped(report, unchecked) {
+  if (!report.diagnostics.healed.some((d) => d.channel === "lint")) return [];
+  return unchecked.candidate.families.flatMap((f) =>
+    f.skipped
+      .filter((s) => s.rooms?.length > 0 || s.reason === "arc-window-unattributed")
+      .map((s) => ({
+        kind: "fixed-or-skipped",
+        draft: "candidate",
+        cause: s.reason,
+        family: f.family,
+        ids: [...(s.rooms ?? [])],
+        level: s.level ?? null,
+      })),
+  );
+}
+
 /** One entry of the list: which draft it stands in, the object it names, and its code. */
 function itemOf(draft, d) {
   return {
@@ -336,8 +401,9 @@ function itemOf(draft, d) {
  *
  * `compared` is false when either draft does not resolve, either check did not run, stopped part
  * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
- * labels differ, the two drafts' coverage differs, or a
- * diagnostic cannot be tied to one copy (the same diagnostic twice at one span, a statement that
+ * labels differ, the two drafts' coverage differs, a finding in both drafts reads differently in each
+ * (`finding-changed`), a finding is gone while the candidate's check skipped rooms
+ * (`fixed-or-skipped`), or a diagnostic cannot be tied to one copy (the same diagnostic twice at one span, a statement that
  * makes several elements, such as a `for` loop's body or `walls from rooms`, or an id that names a
  * different statement in each draft); `new`, `fixed`
  * and `unchanged` are then `null`, never an empty list, and only `raw` stands.
@@ -401,7 +467,12 @@ export function diagnosticList(original, candidate, opts = {}) {
     "rules-differ",
     "coverage-changed",
   ]);
-  const compared = notes.every((n) => !blocking.has(n.kind) && !(n.kind === "unpairable" && n.cause !== "no-element"));
+  let compared = notes.every((n) => !blocking.has(n.kind) && !(n.kind === "unpairable" && n.cause !== "no-element"));
+  if (compared) {
+    const doubts = [...changedFindings(report, raw), ...fixedOrSkipped(report, unchecked)];
+    notes.push(...doubts);
+    compared = doubts.length === 0;
+  }
   let items = { new: null, fixed: null, unchanged: null };
   if (compared) {
     items = {
@@ -462,6 +533,7 @@ export function presentDiagnostics(list) {
       n.ids ? `(${n.ids.join(", ")})` : "",
       n.kind === "check-truncated" ? `(${n.cause}${n.cap ? `/${n.cap}` : ""}${n.family ? ` ${n.family}` : ""})` : "",
       n.kind === "coverage-missing" ? `(${n.cause})` : "",
+      n.kind === "fixed-or-skipped" ? `(${n.cause} ${n.family})` : "",
       n.kind === "rules-differ" ? `original ${n.original}, candidate ${n.candidate}, impact ${n.impact}` : "",
     ]
       .filter(Boolean)

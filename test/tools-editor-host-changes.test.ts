@@ -345,6 +345,60 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     }
   }, 60_000);
 
+  it("a finding that got worse at the same door is not unchanged, and the edit is not confirmed", () => {
+    // The leaf already meets the chair at 900 mm; at 1000 mm it runs further into it.
+    const chair = independent.replace(/\n\}\n$/, "\n  furniture chair at (1400,2200) size 400x300\n}\n");
+    const wider = set(chair, "front_w", "1000");
+    const swing = (s: string) => lint(s).filter((d) => d.code === "W_SWING_OBSTRUCTED");
+    expect([swing(chair).length, swing(wider).length]).toEqual([1, 1]);
+    expect(swing(wider)[0]!.message).not.toBe(swing(chair)[0]!.message);
+    // impact() calls it the same finding.
+    expect(impact(chair, wider).diagnostics).toMatchObject({ broke: [], healed: [] });
+    const store = storeOf(chair);
+    const editor = openEditor(store);
+    const p: Preview = editor.preview(DOOR);
+    expect(p.diagnostics!.compared).toBe(false);
+    expect(p.diagnostics!.unchanged).toBeNull();
+    // The way out past the chair quotes the width of the door, so its text differs as well.
+    expect(p.diagnostics!.notes).toEqual([
+      { kind: "finding-changed", draft: null, code: "W_EXIT_APPROACH_BLOCKED", level: null },
+      { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", level: null },
+    ]);
+    expect(p.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["finding-changed"] }]);
+    expect(editor.confirm()).toMatchObject({ ok: false, written: false });
+    expect(store.writes).toBe(0);
+  }, 60_000);
+
+  it("a WC moved into a room the rule skips: the finding it leaves is not listed as fixed", () => {
+    const baths = (x: number, skipped: boolean): string => `plan "Baths" {
+  units mm
+  let wc_x = ${x}
+  room id=ba at (0,0) size 3000x3000 label "Bath" uses bath
+  ${
+    skipped
+      ? 'room id=el polygon (3000,0) (7000,0) (7000,1500) (5000,1500) (5000,3000) (3000,3000) label "Bath 2" uses bath'
+      : 'room id=el at (3000,0) size 4000x3000 label "Bath 2" uses bath'
+  }
+  walls from rooms exterior 200 partition 100
+  door between ba and el at center width 800
+  furniture wc id=w0 at (3200,2200) size 400x700
+  furniture wc id=w1 at (wc_x,100) size 400x700 rotate 180
+}
+`;
+    const back = (s: string) => lint(s).filter((d) => d.code === "W_FIXTURE_BACK_TO_ROOM").length;
+    // In the L nothing judges its back; in a rectangle both WCs are judged, before the move and after.
+    expect([back(baths(1000, true)), back(baths(5000, true))]).toEqual([1, 0]);
+    expect([back(baths(1000, false)), back(baths(5000, false))]).toEqual([2, 2]);
+    const l: List = diagnosticList(baths(1000, true), baths(5000, true));
+    // The coverage is the same in both, so it alone would not say so.
+    expect(l.unchecked.original).toEqual(l.unchecked.candidate);
+    expect(l.compared).toBe(false);
+    expect(l.fixed).toBeNull();
+    expect(l.notes).toContainEqual(
+      expect.objectContaining({ kind: "fixed-or-skipped", cause: "non-rectangular-room", ids: ["el"] }),
+    );
+  }, 60_000);
+
   it("a compile that hit a limit: the report was cut short, so the check is too", () => {
     // LIMIT_CODES is the catalogue's limits family, exactly.
     expect([...LIMIT_CODES].sort()).toEqual(Object.keys(LIMITS_ENTRIES).sort());
@@ -447,6 +501,8 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
         "check-truncated",
         "coverage-changed",
         "coverage-missing",
+        "finding-changed",
+        "fixed-or-skipped",
         "not-resolved",
         "rules-differ",
         "unpairable",
