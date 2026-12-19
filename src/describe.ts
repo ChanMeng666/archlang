@@ -21,9 +21,9 @@
  * `furniture.ts`. Every name that moved is re-exported from here.
  * Nothing here charges the step meter; the resolve it calls does.
  *
- * It imports no reader of the clear-height facts (`headroom`, `woflv`): the public `describe()`
- * (`describe-full.ts`) hands them in ({@link ClearHeightReaders}), and the playground's compiler
- * chunk, which never asks for either, serves {@link describeWithoutClearHeights} without them.
+ * It imports no reader of the clear-height facts (`headroom`, `woflv`) or of the net floor rings: the
+ * public `describe()` (`describe-full.ts`) hands them in (the facts' as {@link ClearHeightReaders}), and the
+ * playground's compiler chunk, which never asks for any, serves {@link describeWithoutClearHeights} without them.
  */
 
 import type {

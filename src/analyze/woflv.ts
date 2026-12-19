@@ -46,8 +46,8 @@
  * runs; past the budget every later room of that storey is withheld as `coverage` with `withheld_by`
  * `["budget"]`, and every total
  * the overlap test did not finish for is absent. The deduction test cuts each piece by the storey's
- * wall bands and voids, the floor the headroom bands leave out, so a column inside a wall withholds
- * nothing.
+ * wall bands and voids and by the strips past a carried roof's line, the floor the headroom bands leave
+ * out, so a column inside a wall, or where that roof is under the floor, withholds nothing.
  */
 
 import type { Point, UseKind } from "../ast.js";
