@@ -3397,7 +3397,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 一、RM9.47：DXF 严格读回只看带房间面积环的输出，默认单参数输出不再经过它；读回要两种都看。`wrong-bulge` 反例取第一个带弧的示例，新示例可能让它失效，应指定示例。二、RM9.217：`test/tools-remodel.test.ts` 两个用例在 Windows 上共 105 s（各限 120 s），先分别量再决定是否收窄。三、RM9.56：同一组件的两次裸调用共用一条语句，配对会跨调用（main 早就如此）。四、RM9.36：草地比下层较低屋顶高出一整层时仍算可踩；落脚面计步没有预算测试；坡地楼层可能误报。
 
-**处理（云 R）：** 一、`check:dxf` 的严格读回现在也读默认单参数输出（每个示例页多一份 `(default)`，读回由 78 份增至 127 份，本地 ezdxf 1.4.5 全过，17 s）；`wrong-bulge` 等三个房间环反例固定取 `aquarium.arch`，它没有圆弧边时直接报错。二、已量：`main` 两次推送（7c788a5、40b7763）的 Windows 分片里，两个用例各约 28 s 与 55 s（限 120 s），不收窄。三、只记为限制，不改 `impact.ts`：`docs/analysis.md` 与 `src/impact.ts` 文件头写明不带 `place` 的两次调用共用语句、配对跨调用，并给出实测例（删 `wing(0)`、`w` 移 200 mm，报成第一张床移 5,200 mm、第二张删除）；要按实例区分需给裸调用实例身份，另开卡由协调者定。四、未做：落在楼梯 lint 规则（`src/lint/rules/stairs.ts`、`src/lint/stair-facts.ts`，本地车道）。
+**处理（云 R）：** 一、`check:dxf` 的严格读回现在也读默认单参数输出（每个示例页多一份 `(default)`，示例、用例与展示页都两种都读，并为默认输出单设一个反例；本地 ezdxf 1.4.5 全过）；`wrong-bulge` 等三个房间环反例固定取 `aquarium.arch`，它没有圆弧边时直接报错。二、已量：`main` 两次推送（7c788a5、40b7763）的 Windows 分片里，两个用例各约 28 s 与 55 s（限 120 s），不收窄。三、只记为限制，不改 `impact.ts`：`docs/analysis.md` 与 `src/impact.ts` 文件头写明不带 `place` 的两次调用共用语句、配对跨调用，并给出实测例（删 `wing(0)`、`w` 移 200 mm，报成第一张床移 5,200 mm、第二张删除）；要按实例区分需给裸调用实例身份，另开卡由协调者定。四、未做：落在楼梯 lint 规则（`src/lint/rules/stairs.ts`、`src/lint/stair-facts.ts`，本地车道）。
 
 <a id="rm9-290"></a>
 ### RM9.290 · 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） — `todo` · 1 日 · opus · 依赖 RM9.199
