@@ -459,9 +459,9 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     const upstairs = {
       ...core,
       describe: ((s: string) => {
-        const facts = core.describe(s);
+        const facts = describe(s);
         return { ...facts, rooms: [], levels: [{ rooms: [] }, { rooms: facts.rooms }] };
-      }) as unknown as typeof core.describe,
+      }) as unknown as typeof describe,
     };
     expect(run(upstairs, [brief])).not.toThrow();
   });
@@ -549,7 +549,7 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     const walks = OUT.figures.find((f) => f.id === "analysis/circulation")!;
     expect(walks.html).not.toContain("max-width");
     // Its alt text says a walk to each room from the one front door, and an everyday route.
-    const { circulation, rooms } = core.describe(readFileSync("examples/studio.arch", "utf8"));
+    const { circulation, rooms } = describe(readFileSync("examples/studio.arch", "utf8"));
     expect(circulation?.rooms.map((r) => r.roomId).sort()).toEqual(rooms.map((r) => r.id).sort());
     expect(circulation?.rooms.some((r) => "entranceId" in r)).toBe(false);
     expect(circulation?.routes).toHaveLength(1);
