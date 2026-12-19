@@ -24,7 +24,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, lintWithCoverage, resolvePlan } from "../src/index.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
-import { stairArrivals } from "../src/analyze/stair-headroom.js";
+import { stairArrivalsByStorey } from "../src/analyze/stair-headroom.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type StairLawApi, stairUnderRoofDigest, stairUnderRoofLawRows } from "./helpers/stair-under-roof-law.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
@@ -104,9 +104,10 @@ suite("a stair under the roof of a storey below — the byte-identity law", () =
       const { levels } = resolvePlan(ROWS.get(name)!.src, { world: worldOf(name) });
       const storeys = levels.map((l) => l.ir);
       const onto = carrier(storeys);
+      const arriving = stairArrivalsByStorey(storeys);
       storeys.forEach((_, i) => {
         const under = i > 0 && onto(i) !== undefined;
-        const arrive = stairArrivals(storeys, i).length > 0;
+        const arrive = arriving[i]!.length > 0;
         if (under) carried++;
         if (arrive) arriving++;
         expect(under && arrive, `${name} storey ${i}`).toBe(false);

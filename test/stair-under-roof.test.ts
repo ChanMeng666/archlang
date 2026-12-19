@@ -25,7 +25,7 @@ import {
   type StairUnderRoofFact,
 } from "../src/index.js";
 import { carrier } from "../src/analyze/carried-roof.js";
-import { stairArrivals, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
+import { stairArrivalsByStorey, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { buildLintContext } from "../src/lint/context.js";
 import type { LintSkipReason } from "../src/lint/coverage.js";
@@ -41,6 +41,7 @@ import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
   LINED,
+  LINED_CAPPED,
   LOWER_FILE,
   only,
   OWN_ROOF,
@@ -51,6 +52,7 @@ import {
   TWO_ROOFS,
   UPPER_FILE,
   VOID_A_PAST,
+  VOID_BOTH_LINES,
   WITHOUT_VOID_C,
 } from "./tables/stair-under-roof-plans.js";
 
@@ -148,9 +150,10 @@ suite("the issue's plan, by hand", () => {
     expect(Object.values(underRoof(THREE_STAIRS, 2))).toEqual([undefined, undefined, undefined]);
     const { levels } = resolvePlan(THREE_STAIRS);
     const storeys = levels.map((l) => l.ir);
-    expect(stairArrivals(storeys, 0)).toEqual([]);
+    const [ground, attic] = stairArrivalsByStorey(storeys);
+    expect(ground).toEqual([]);
     expect(
-      stairArrivals(storeys, 1).map((a) => [
+      attic!.map((a) => [
         a.v.id,
         a.v.dir,
         a.run.dir,
@@ -187,6 +190,13 @@ suite("a stair and its void", () => {
       flight_at_most_mm: 2553.199,
       past_line: true,
     });
+  });
+
+  it("a stair and its void past different lines are each named with their own", () => {
+    // c (y 500 to 1400) passes y 907.61 only; its void, y 500 to 6500, passes both lines.
+    expect(ofCodes(VOID_BOTH_LINES).map((d) => d.message)).toEqual([
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the lines y 907.61 (x 0 to 9000) and y 6092.39 (x 0 to 9000), and the stair goes past the line y 907.61 and the void over it past the lines y 907.61 and y 6092.39, where there is no headroom at all.',
+    ]);
   });
 
   it("past the line, the headroom warning is not given as well", () => {
@@ -291,10 +301,7 @@ suite("the paths the issue's plan does not take", () => {
 
   it("a stop drawn `dir down` with no stop below arrives on its own, and reads as the climbing run would", () => {
     const { levels } = resolvePlan(SELF_RUN);
-    const [arrival] = stairArrivals(
-      levels.map((l) => l.ir),
-      1,
-    );
+    const [arrival] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
     expect(arrival!.run).toBe(arrival!.v);
     expect(findings(SELF_RUN)).toEqual([`${LOW}@b`]);
     expect(underRoof(SELF_RUN, 3)).toEqual(underRoof(only("b"), 3));
@@ -312,6 +319,14 @@ suite("the paths the issue's plan does not take", () => {
       a: { roof_level: 2, unlined: true, head_at_most_mm: 1880, flight_at_most_mm: 1880 },
     });
     expect(findings(CAPPED)).toEqual([]);
+  });
+
+  it("where the roof is below the limit and the cap lower still, the warning prints the capped headroom, as the fact", () => {
+    // The lining is 430 mm over a's head; the attic's clear height under the loft's slab is 620 − 220 = 400 mm.
+    expect(underRoof(LINED_CAPPED, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });
+    expect(ofCodes(LINED_CAPPED).map((d) => d.message)).toEqual([
+      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 400 mm of headroom at its head, where its top step meets this floor: less than 2000 mm.',
+    ]);
   });
 
   it("past the step budget, describe reads `budget` for every stair that arrives on the storey", () => {
@@ -368,9 +383,9 @@ suite("a storey no stair arrives on", () => {
         return r && r !== "budget"
           ? {
               ...r,
-              stairs: () => {
+              stairs: (arriving) => {
                 asked++;
-                return r.stairs();
+                return r.stairs(arriving);
               },
             }
           : r;
@@ -381,7 +396,7 @@ suite("a storey no stair arrives on", () => {
     expect(asked).toBe(0);
   });
 
-  it("keeps the stair family's coverage `skipped` where every older stair rule skipped it, pinned as it now reads", async () => {
+  it("reads the stair family's coverage `partial` where every older stair rule skipped it (`skipped` before this rule), pinned", async () => {
     // One storey, no storey height, a thousand `dir up` stairs past `MAX_STAIR_WORK` (as test/lint-stairs.test.ts
     // builds it) and a void: the seven older stair rules each file a plan-level skip (five `stair-budget`, two
     // `no-storey-height`), so on `main` before this rule the family read `skipped`. This rule has no storey
@@ -411,6 +426,41 @@ suite("a storey no stair arrives on", () => {
   }, 60_000);
 });
 
+suite("which stairs arrive", () => {
+  /** `n` storeys, each a room and the stop of one stair `s` climbing on, with no storey height or roof. */
+  const tower = (n: number): string => {
+    let s = 'plan "Tower" {\n  units mm\n';
+    for (let i = 1; i <= n; i++)
+      s += `  level ${i} "L${i}" {\n    room id=r${i} at (0,0) size 6000x6000\n    stair id=s at (1000,1000) size 1000x3000 dir up\n  }\n`;
+    return `${s}}\n`;
+  };
+
+  it("is read in one pass over each storey's elements: the passes grow with the storeys, not their square", () => {
+    // A count of the reads of each storey's `elements` while describe's reader runs, never a time. Building each
+    // storey's table again for every storey above it read 54, 209, 819 and 3239 times here.
+    const reads = [10, 20, 40, 80].map((n) => {
+      const { levels } = resolvePlan(tower(n));
+      let count = 0;
+      const storeys = levels.map(
+        (l) =>
+          new Proxy(l.ir, {
+            get: (t, k, r) => {
+              if (k === "elements") count++;
+              return Reflect.get(t, k, r);
+            },
+          }),
+      );
+      const facts = stairUnderRoofFacts(storeys);
+      const passes = count;
+      expect(facts.every((m) => m.size === 0)).toBe(true);
+      expect(stairArrivalsByStorey(storeys).map((a) => a.length)).toEqual([0, ...Array<number>(n - 1).fill(1)]);
+      return passes;
+    });
+    // One read of each storey's elements: n for n storeys.
+    expect(reads).toEqual([10, 20, 40, 80]);
+  });
+});
+
 suite("the printed height", () => {
   it("is never at or above the limit it is compared with, and float noise does not move its last digit", () => {
     expect(heightWords(229.2796703724725, true, 2000)).toBe("229.28");
@@ -430,9 +480,12 @@ suite("the step meter", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
     const storeys = levels.map((l) => l.ir);
     const layers = carrier(storeys)(1)!;
-    const free = withStepMeter(0, () => stairsUnderRoof(storeys, 1, layers));
+    const arriving = stairArrivalsByStorey(storeys)[1]!;
+    const free = withStepMeter(0, () => stairsUnderRoof(storeys[1]!, layers, arriving));
     expect("value" in free && free.value.size).toBe(3);
     expect(free.used).toBeGreaterThan(1);
-    expect(withStepMeter(MAX_EVAL_STEPS - 1, () => stairsUnderRoof(storeys, 1, layers))).toHaveProperty("signal");
+    expect(withStepMeter(MAX_EVAL_STEPS - 1, () => stairsUnderRoof(storeys[1]!, layers, arriving))).toHaveProperty(
+      "signal",
+    );
   });
 });

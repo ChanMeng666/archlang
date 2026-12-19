@@ -157,3 +157,19 @@ export const CAPPED = edited(only("a"), [
   /\n}\n$/,
   '\n  level 4 "Loft" height 2000 slab 220 {\n    room id=loft at (2000,2000) size 3000x3000 label "Loft" uses storage\n  }\n}\n',
 );
+
+/**
+ * {@link CAPPED} under {@link LINED}'s lining, the attic 620 mm high: its clear height under the loft's slab,
+ * 620 − 220 = 400 mm, is lower than the lining over `a`'s head (430 mm), and both are below the limit.
+ */
+export const LINED_CAPPED = edited(
+  CAPPED,
+  ["ridge x pitch 50 eaves 1250\n", "ridge x pitch 50 eaves 1250 ceiling 1100 flat 3000\n"],
+  ['  level 3 "Attic" height 2100 slab 220 {', '  level 3 "Attic" height 620 slab 220 {'],
+);
+
+/** Stair `c` alone, its void drawn from y 500 to y 6500: the stair passes one line, the void both. */
+export const VOID_BOTH_LINES = edited(only("c"), [
+  "    void id=vc at (4700,500) size 3100x900\n",
+  "    void id=vc at (4700,500) size 3100x6000\n",
+]);
