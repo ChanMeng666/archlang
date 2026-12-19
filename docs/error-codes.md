@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**185 errors** · **125 warnings**
+**185 errors** · **127 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -295,9 +295,11 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently overrides its value. |
 | [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A bare word in `set <kind>(…)` was taken as text and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
+| [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under the roof of a storey below with too little headroom at its head. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
 | [`W_STAIR_NO_LANDING`](#w_stair_no_landing) | warning | A flight has no landing at its foot or head, or a landing between two flights is too short. |
 | [`W_STAIR_NO_VOID`](#w_stair_no_void) | warning | The floor of a storey covers the head of a flight that climbs to it from the storey below. |
+| [`W_STAIR_PAST_ROOF`](#w_stair_past_roof) | warning | A stair, or the void over it, runs past the line where the roof of a storey below meets the floor. |
 | [`W_STAIR_RISER_TOO_HIGH`](#w_stair_riser_too_high) | warning | A stair's drawn treads climb its storey on risers that are too high. |
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
@@ -5674,6 +5676,40 @@ level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }
 level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: one footprint
 ```
 
+## W_STAIR_HEADROOM_LOW
+
+*warning* — A stair arrives under the roof of a storey below with too little headroom at its head.
+
+**Cause.** A storey with no roof of its own over the stair stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and where the stair arrives on it, along the edge where its top step meets the floor across the flight's width, the height from that floor up to the roof is less than `stairHeadroomMm` (default 2000 mm, Approved Document K (2013) 1.11 and Diagram 1.3; 2032 mm in `us-residential-advisory`, IRC (2021) R311.7.2). The height is read on the carried roof `describe --facts stairs` prints as `under_roof`, but judged before the cap that fact puts on it: the rule warns only when the roof itself is below the limit at the head, and then prints the capped figure, the headroom there. A storey above whose slab leaves less clear height than the roof does is the clear-height rules' to report, not this one's: under a roof 2553.20 mm over the head, an attic 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Where the roof declares no lining above the floor it is read to the roof's outer surface: the clear height is less by the roof's build-up, so a figure under the limit is under it for certain, and one over it says nothing, so nothing is said. A stair that goes past the line where the roof meets the floor is `W_STAIR_PAST_ROOF` instead. Approved Document K (2013) 1.13 and Diagram 1.4 accept less for a loft conversion of a dwelling where there is no room for the full height; set `stairHeadroomMm` to the figure that applies. `null` turns the rule off. The headroom over the flight on the storey it climbs from is not read here. **Why:** a person climbing the stair walks into the roof at its head.
+
+**Fix.** Move the stair and its void, on every storey it is drawn on, so its head arrives where the roof is higher, raise the roof (its `pitch` or `eaves`), or give the upper `level` its own `roof` over the stair. There is no machine fix.
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  stair id=s at (3000,2550) size 3000x900 dir up
+  roof overhang 500 wall w ridge x pitch 45 eaves 1600
+}
+level 2 "Attic" {
+  stair id=s at (3000,2550) size 3000x900 dir down   # lint: at most 1650 mm at its head
+  void at (3000,2550) size 3000x900
+}
+```
+
+**Fixed.**
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  stair id=s at (3000,2550) size 3000x900 dir up
+  roof overhang 500 wall w ridge x pitch 60 eaves 1600
+}
+level 2 "Attic" {
+  stair id=s at (3000,2550) size 3000x900 dir down   # fixed: a steeper roof
+  void at (3000,2550) size 3000x900
+}
+```
+
 ## W_STAIR_HEAD_VOID
 
 *warning* — A void opens on the landing at the head of a flight.
@@ -5748,6 +5784,40 @@ level 2 "First" {
   room id=l at (0,0) size 3000x5000
   stair id=s at (100,1500) size 900x2600 dir down
   void id=well at (100,1500) size 900x2600   # fixed: the stairwell
+}
+```
+
+## W_STAIR_PAST_ROOF
+
+*warning* — A stair, or the void over it, runs past the line where the roof of a storey below meets the floor.
+
+**Cause.** A storey with no roof of its own over the stair stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and the stair that arrives on it, or the `void` over it on that storey, goes more than 1 mm past the line where that roof comes down to the floor: the line `W_ROOM_PAST_ROOF` and `describe --facts headroom` read, the same carried roof. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line there is no headroom at all, so a stair and its void give one warning, which names every line, the stretch it runs along and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs of the storeys below stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
+
+**Fix.** Move the stair and its void, on every storey it is drawn on, to where the roof is above the floor, or give the upper `level` its own `roof` over the stair: a storey's own roof is read first. There is no machine fix: where a stair goes moves the rooms around it.
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  stair id=s at (3000,200) size 3000x900 dir up
+  roof overhang 500 wall w ridge x pitch 45 eaves 1600
+}
+level 2 "Attic" {
+  stair id=s at (3000,200) size 3000x900 dir down   # lint: the roof meets this floor at y 900
+  void at (3000,200) size 3000x900
+}
+```
+
+**Fixed.**
+
+```arch static
+level 1 "Upper" height 2600 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  stair id=s at (3000,2550) size 3000x900 dir up
+  roof overhang 500 wall w ridge x pitch 60 eaves 1600
+}
+level 2 "Attic" {
+  stair id=s at (3000,2550) size 3000x900 dir down   # fixed: under the ridge of a steeper roof
+  void at (3000,2550) size 3000x900
 }
 ```
 

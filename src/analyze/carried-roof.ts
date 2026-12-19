@@ -316,6 +316,45 @@ export function floorPastRoofs(layers: RoofLayers): PlanBox[] {
   );
 }
 
+/** How far past a line floor may run unreported, mm. */
+const PAST_REACH = 1;
+/** Float noise on a coordinate, mm. */
+const NOISE = 1e-6;
+/** Float noise on an area, mm²: a real strip is at least a thousandth of a millimetre by a metre. */
+export const SLIVER = 0.5;
+
+/** The floor of `line`'s roof from the ring's edge up to `to`, along one of its runs. */
+export function stripUpTo(
+  { box }: CarriedRoof,
+  { axis, up }: FloorLine,
+  [u, v]: readonly [number, number],
+  to: number,
+): PlanBox {
+  const k = axis === "y" ? 1 : 0;
+  const [lo, hi] = up > 0 ? [box[k], to] : [to, box[k + 2]!];
+  return k ? [u, lo, v, hi] : [lo, u, hi, v];
+}
+
+/** `ring` inside `box`. Charged before it is cut. */
+export function ringWithin(ring: readonly Point[], box: PlanBox): Point[] {
+  if (!(box[0] < box[2] && box[1] < box[3])) return [];
+  charge(4 * (ring.length + 4));
+  return clipToBox(ring, ...box);
+}
+
+/**
+ * Whether the floor `ring` runs more than {@link PAST_REACH} mm past `line` of `c`, along one of its runs (a
+ * stretch another roof stands against is no run): the one test `W_ROOM_PAST_ROOF` reads a room with and
+ * `W_STAIR_PAST_ROOF` a stair and its void.
+ */
+export function runsPast(c: CarriedRoof, line: FloorLine, ring: readonly Point[]): boolean {
+  return line.runs.some(
+    (r) =>
+      Math.abs(ringArea2(ringWithin(ring, stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE))))) / 2 >
+      SLIVER,
+  );
+}
+
 /**
  * Every roof carried onto a storey above its own, by the storey it is carried onto, then the nearest
  * roof's storey first: what a reader outside the core (the 3D preview) places an attic under without

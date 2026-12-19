@@ -6,7 +6,7 @@
  * **What is read.** The carried record the clear-height facts read (`src/analyze/carried-roof.ts`), handed
  * over by the building context, so the line here and the 0.00 m line of `describe --facts headroom` and the
  * `headroom` overlay are one line. A room is judged by the roofs that record gives it (`carriedOver`): its own
- * storey's roof, when one is over it, settles it and nothing is reported. More than {@link REACH} past a line
+ * storey's roof, when one is over it, settles it and nothing is reported. More than 1 mm past a line (`runsPast`)
  * is reported, once per room, every such line named; a stretch another roof stands against (a valley) is no
  * line. A room with a curved edge, and one two roofs are carried over, is a coverage skip.
  *
@@ -23,7 +23,14 @@
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { isWetRoom, rectOf } from "../../analyze.js";
 import type { CarriedRoof, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
-import { carriedOver, roofedOver } from "../../analyze/carried-roof.js";
+import {
+  carriedOver,
+  ringWithin as within,
+  roofedOver,
+  runsPast,
+  SLIVER,
+  stripUpTo as beyond,
+} from "../../analyze/carried-roof.js";
 import { charge } from "../../analyze/charged-slabs.js";
 import type { ExprPoint, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
@@ -37,7 +44,7 @@ import {
 } from "../../geometry/polygon.js";
 import type { BBox } from "../../geometry/rect.js";
 import { roomRing } from "../../geometry/room-ring.js";
-import { clipToBox, ringArea2 } from "../../geometry/slab-area.js";
+import { ringArea2 } from "../../geometry/slab-area.js";
 import { wordSpanOf } from "../../id-spans.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
@@ -47,32 +54,14 @@ import type { BuildingContext, LintContext, LintRule, RoofsAbove } from "../cont
 import { landingDepth } from "../stair-facts.js";
 import { roomAreaFloor } from "./per-room.js";
 
-/** How far past the line a room may run unreported, mm. */
-const REACH = 1;
 /** Float noise on a coordinate, mm. */
 const NOISE = 1e-6;
-/** Float noise on an area, mm²: a real strip is at least a thousandth of a millimetre by a metre. */
-const SLIVER = 0.5;
 
 /** A line a room runs past, with the roof it belongs to and the coordinate its edge moves to. */
 interface Past {
   roof: CarriedRoof;
   line: FloorLine;
   to: number;
-}
-
-/** The floor of `line`'s roof from the ring's edge up to `to`, along one of its runs. */
-function beyond({ box }: CarriedRoof, { axis, up }: FloorLine, [u, v]: readonly [number, number], to: number): PlanBox {
-  const k = axis === "y" ? 1 : 0;
-  const [lo, hi] = up > 0 ? [box[k], to] : [to, box[k + 2]!];
-  return k ? [u, lo, v, hi] : [lo, u, hi, v];
-}
-
-/** `ring` inside `box`. Charged before it is cut. */
-function within(ring: readonly Point[], box: PlanBox): Point[] {
-  if (!(box[0] < box[2] && box[1] < box[3])) return [];
-  charge(4 * (ring.length + 4));
-  return clipToBox(ring, ...box);
 }
 
 const areaOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2;
@@ -428,9 +417,7 @@ function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void
       ctx.skip("overlapping-roofs", room);
       continue;
     }
-    const past = lines.filter(({ roof, line }) =>
-      line.runs.some((r) => areaOf(within(ring, beyond(roof, line, r, line.at - line.up * (REACH + NOISE)))) > SLIVER),
-    );
+    const past = lines.filter(({ roof, line }) => runsPast(roof, line, ring));
     if (past.length > 0) report(ctx, room, ring, past, over, roofs, out);
   }
 }
