@@ -323,7 +323,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.284 | 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-284) |
 | RM9.285 | `describe()` 移出嵌入页的首载路径（#1788，gerontec） | `todo` | 依赖 RM9.284 | RM-D83 | 从首次修改到下游复核 | [↗](cards.md#rm9-285) |
 | RM9.286 | 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） | `todo` | 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完） |  | 从首次修改到下游复核 | [↗](cards.md#rm9-286) |
-| RM9.287 | 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 | `todo` | 依赖 AF27 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-287) |
+| RM9.287 | 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 | `parked` | 依赖 AF27 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-287) |
 | RM9.288 | 3D：楼梯栏杆伸进上层楼板 | `todo` | 依赖 RM9.206 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-288) |
 | RM9.289 | Codex 批次的评审余项（列车 #1851、#1854） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-289) |
 | RM9.290 | 阁楼门窗洞顶与下层屋面比较（RM9.199 的第 2 张 PR 不做的一项） | `todo` | 依赖 RM9.199 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-290) |

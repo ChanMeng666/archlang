@@ -2247,7 +2247,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="emb-15"></a>
 
-### EMB.15 · 在同一份 README 里写源码、看图 — `todo` · 1–1.5 日 · opus · 依赖 EMB.1
+### EMB.15 · 在同一份 README 里写源码、看图 — `done`（#1887，余项在卡内） · 1–1.5 日 · opus · 依赖 EMB.1
 
 **现象：** 所有者 2026-12-20 点名要在 GitHub README 里直接看到图。GitHub 只内置渲染 Mermaid 等少数几种代码块，`arch` 代码块会显示成源码，别人的插件改不了这一点，所以只能把图写进 README。今天三条路各差一步：`archlang md` 与 `arch-render` 把结果写进另一份 `README.out.md`，不是读者看到的那份；`actions/compile` 把 `.arch` 文件变成 SVG，图要自己引用；演练场的 Copy Markdown 给出带图的链接，源码一改就要重新复制。
 
@@ -3391,9 +3391,11 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
-### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo` · 1 日 · opus · 依赖 AF27
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `parked`（主项等所有者：新目录码需抬 `NOT_REPRODUCED` 上限 69 或换出一条；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
+
+进展（云 D，#1898）：主项停下，界线两条都走不通。给诊断要新的目录码：没有现成码合用（`E_INSTANCE_NO_TRANSFORM` 是现成的模板，`src/frame.ts` 与 `src/ir.ts` 在沿用的内置动作读不了插件形状时 try 住并拒绝，但它的名字只说 `place` 的实例，平面级借用会贴错标签）；插件才触发的码进不了 `.arch` 例子，只能进 `test/error-catalog-examples.test.ts` 的 `NOT_REPRODUCED`，该表已 69 条、上限 69。所有者可选：抬到 70，或让某条 `FRAGMENT` 例子能复现、换出一个位置（这也可能算放宽，归所有者）。只跳过形状不符的同名元素而不报，是静默吞掉作者的错；整类都不看，会破坏依赖形状正确的插件墙和柱的现有测试（`retaining-band`、`plugins`、`transform-seam`）。实测：把每种内置种类换成 `resolve` 只返回 `{ kind, id, span }` 的插件，在 `examples/`、`examples/showcase/` 里写了该关键字的例子上，`compile`、`lint`、`describe` 对 15 种全抛（wall、walls、room、door、window、opening、furniture、stair、roof、void、outdoor、fence、section、elevator、escalator）；一类是核心解析器读形状（墙的 `points`、房间的 `size`），一类是插件沿用的内置 `bounds`、`measures` 在范围与绘制预算检查里读不到自己的形状。AF27 两条余项在 #1898 做完：插件 `reads` 声明的 `ids`、表达式节点、字符串的 `parts` 与函数字面量的 `params` 都先计步再读（各 5,000,001 条由过放变为 `E_STEP_LIMIT`），`walkExprs` 不再在每层函数字面量复制已绑定的名字；新种类插件解析成内置种类且无源位置的元素，`describe --facts depends` 由空行改列 `unknown`（`no-statement`），靠解析时盖上的 `_plugin`。评审余项：插件自己的 `transform` 若新建对象（不展开 `el`），`place` 后的元素丢了 `_plugin`，无源位置时又出空行（`src/ir.ts` 在 `tryTransformElement` 后可补盖）；插件冻结或封住的结果不盖 `_plugin`（写入会抛），同样可能出空行，没有测试钉住。
 
 <a id="rm9-288"></a>
 ### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206

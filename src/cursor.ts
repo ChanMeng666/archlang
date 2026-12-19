@@ -7,13 +7,17 @@
  * reference search). Pure and zero-dependency — reuses the `span` fields the
  * parser already records and {@link exprSpan}. Consumed by the LSP (T5.3) and
  * `explain` (T5.5). Borrows Typst `typst-syntax`'s `LinkedNode` cursor idea.
+ *
+ * Charges the step meter for one thing only: what a plugin's `ElementDef.reads` declares, one
+ * step per declared id and expression node, read during a resolution's error-value sweep
+ * (`statementReads`, RM9.287). Outside a resolution no meter runs.
  */
 
 import type { AstElement, ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
-import { exprSpan } from "./expr.js";
+import { StepLimitSignal, chargeSteps, exprSpan } from "./expr.js";
 import type { ElementDef } from "./registry.js";
 import { siteBlock } from "./site-block.js";
 
@@ -282,10 +286,16 @@ export function statementReads(s: Statement, plugin?: ElementDef): StatementRead
     if (!plugin.reads) return undefined;
     try {
       const r = plugin.reads(s as AstElement);
-      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
+      // What the plugin declared is its own to build, but every walk over it is the core's: one
+      // step per declared expression and id, charged before either is copied or checked, and one
+      // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
       const ids = r.ids ?? [];
+      chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
+      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
       if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
-    } catch {
+    } catch (e) {
+      // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
+      if (e instanceof StepLimitSignal) throw e;
       // A `reads` that throws, or data that does when walked, declared nothing usable.
     }
     return null;
@@ -301,21 +311,32 @@ export function statementReads(s: Statement, plugin?: ElementDef): StatementRead
  * node an object, its children nodes, a `ref` with a string name, a `call` with a string callee
  * and an argument list, a `fnlit` with a parameter list, and the whole a tree as the parser
  * makes it: a node reached twice (a cycle, or a shared subtree a walk would repeat), or a hole
- * in a child list, fails it. A throw while checking is the caller's to catch. Spans are the
+ * in a child list, fails it. Each node visited, and each child list before it is copied, is
+ * charged to the step meter (RM9.287). A throw while checking is the caller's to catch. Spans are the
  * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
  */
 function wellFormed(exprs: readonly unknown[]): boolean {
   const seen = new Set<unknown>();
   const ok = (e: Expr): boolean => {
     if (seen.has(e) || typeof e?.t !== "string") return false;
+    chargeSteps(1);
     seen.add(e);
+    // The lists read before the children: a string's parts and a function literal's parameters,
+    // each charged by its length before it is walked or copied.
+    if (e.t === "str") {
+      if (!Array.isArray(e.parts)) return false;
+      chargeSteps(e.parts.length);
+    }
+    if (e.t === "fnlit") {
+      if (!Array.isArray(e.params)) return false;
+      chargeSteps(e.params.length);
+      if (!e.params.every((p) => typeof p === "string")) return false;
+    }
     const kids = exprChildren(e);
-    return (
-      typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") === "string" &&
-      (e.t !== "fnlit" || Array.isArray(e.params)) &&
-      Array.isArray(kids) &&
-      [...kids].every(ok)
-    );
+    if (typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" || !Array.isArray(kids))
+      return false;
+    chargeSteps(kids.length);
+    return [...kids].every(ok);
   };
   return exprs.every((e) => ok(e as Expr));
 }

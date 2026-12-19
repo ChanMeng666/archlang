@@ -90,6 +90,14 @@ export interface RBase {
    * `_` prefix keeps it out), so a plan with no `import` is byte-identical everywhere.
    */
   _file?: string;
+  /**
+   * Set (only then) on an element a plugin's def resolved or yielded, whatever kind it resolved
+   * to (`pluginDefOf`: a new kind, or a built-in kind replaced with its own `resolve`): its shape
+   * is the plugin's, so `describe --facts depends` proves nothing about it without its statement
+   * (RM9.287). Internal, like `_file`: a plan with no such plugin carries no new key. Never set on
+   * an object the plugin froze or sealed: writing to it would throw.
+   */
+  _plugin?: true;
 }
 
 /**
