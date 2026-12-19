@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 729 exports (246 values, 483 types), 459 flagged (75 values).
+Totals: 733 exports (247 values, 486 types), 461 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -700,13 +700,16 @@ Totals: 729 exports (246 values, 483 types), 459 flagged (75 values).
 | `AssertionResult` | type | none |
 | `INTENT_JSON_SCHEMA` | value | `test` |
 | `Intent` | type | `dataset`, `src/cli`, `test` |
+| `IntentBasis` | type | none |
 | `IntentCheckResult` | type | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `IntentCode` | type | none |
 | `IntentFacing` | type | none |
 | `IntentMeasure` | type | none |
 | `IntentMeasureReading` | type | none |
+| `IntentScope` | type | `src/cli` |
 | `IntentUnmeasuredReason` | type | none |
 | `IntentViolation` | type | none |
+| `NetVerdict` | type | none |
 | `Predicate` | type | `test` |
 | `RoomDimensionIntent` | type | none |
 | `Subscores` | type | none |
@@ -714,6 +717,7 @@ Totals: 729 exports (246 values, 483 types), 459 flagged (75 values).
 | `compileIntent` | value | `test` |
 | `feedbackForResult` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `intentFromJson` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
+| `intentScope` | value | `packages/mcp`, `src/cli`, `test` |
 | `projectSubscores` | value | none |
 | `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test` |
 

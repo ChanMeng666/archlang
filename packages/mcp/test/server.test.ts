@@ -233,6 +233,26 @@ describe("archlang mcp server", () => {
     expect(out.total).toBe(1);
   });
 
+  it("validate and score end with `scope`: an empty brief checks nothing, so nothing holds (AF31)", async () => {
+    const client = await connect();
+    const scored = payload(await client.callTool({ name: "score", arguments: { source: TINY, brief: {} } }));
+    // `source_hash` is the guard's, appended after the tool's own keys.
+    expect(Object.keys(scored).filter((k) => k !== "source_hash")).toEqual([
+      "ok",
+      "satisfied",
+      "total",
+      "score",
+      "subscores",
+      "violations",
+      "scope",
+    ]);
+    expect([scored.score, (scored.scope as Record<string, unknown>).holds]).toEqual([1, false]);
+    const checked = payload(await client.callTool({ name: "validate", arguments: { source: TINY, intent: {} } }));
+    const block = checked.intent as Record<string, unknown>;
+    expect(Object.keys(block).at(-1)).toBe("scope");
+    expect(block.scope).toMatchObject({ checked: 0, holds: false, coverage: "unknown" });
+  });
+
   it("score returns intentErrors (data) for a malformed brief", async () => {
     const client = await connect();
     const out = payload(await client.callTool({ name: "score", arguments: { source: TINY, brief: { rooms: 2.5 } } }));
