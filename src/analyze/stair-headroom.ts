@@ -30,6 +30,8 @@
  * `lint()` and `describe()` call the same {@link stairsUnderRoof}, so away from the step budget the finding and the
  * fact are one reading. At its edge they can part: `lint()` reads the roofs under the meter its roof rules
  * share (`src/lint/roofs-above.ts`) and the stairs under one of their own, `describe()` both under one.
+ *
+ * @budget charges the step meter
  */
 
 import type { Point } from "../ast.js";
@@ -265,7 +267,7 @@ function factOf(
  */
 export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairUnderRoofFact>[] {
   const onto = carrier(storeys);
-  return storeys.map((ir, i) => {
+  return storeys.map((_, i) => {
     const out = new Map<RStair, StairUnderRoofFact>();
     const arrivals = i === 0 ? [] : stairArrivals(storeys, i);
     if (arrivals.length === 0) return out;
