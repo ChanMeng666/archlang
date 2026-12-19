@@ -27,10 +27,15 @@ describe("Plan JSON export stays off the compiler path", () => {
   );
 });
 
-describe("The clear-height fact readers stay off the compiler path", () => {
+describe("The opt-in fact readers stay off the compiler path", () => {
   // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
-  // overlays read. The compile path serves `describeWithoutClearHeights`, whose file imports none of them.
-  const READERS = ["src/analyze/headroom.ts", "src/analyze/woflv.ts", "src/geometry/slab-area.ts"];
+  // overlays read, and the net floor rings. The compile path serves `describeWithoutClearHeights`, whose file imports none of them.
+  const READERS = [
+    "src/analyze/headroom.ts",
+    "src/analyze/woflv.ts",
+    "src/geometry/slab-area.ts",
+    "src/describe/net-floor.ts",
+  ];
 
   it("the public describe() reaches them (the walk is live)", () => {
     const files = reach("src/describe-full.ts");

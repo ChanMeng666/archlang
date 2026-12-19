@@ -270,6 +270,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * caller's argument, never plan source).
    */
   wastePct?: number;
+  /** With the quantities fact, include the closed net floor rings of each room in mm. */
+  netFloorRings?: boolean;
 }
 
 /** The largest waste percentage {@link DescribeOptions.wastePct} accepts. */
@@ -308,8 +310,9 @@ export interface ClearHeightReaders {
   woflv(storeys: readonly ResolvedPlan[], measured: readonly HeadroomMeasure[][]): WoflvFacts[];
 }
 
-/** {@link DescribeOptions} without the two facts {@link describeWithoutClearHeights} cannot read. */
-export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts"> {
+/** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the two
+ * clear-height facts and the net floor rings. */
+export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
   /** {@link DescribeOptions.facts}, but never `"headroom"` or `"woflv"`. */
   facts?: readonly Exclude<DescribeFact, ClearHeightFact>[];
 }
@@ -1181,18 +1184,23 @@ function summarizeStorey(
  * @internal The body of `describe()` (`src/describe-full.ts`) and of
  * {@link describeWithoutClearHeights}: they differ only in the readers handed in.
  */
-export function describeSource(source: string, opts: DescribeOptions, clearHeights?: ClearHeightReaders): SceneSummary {
+export function describeSource(
+  source: string,
+  opts: DescribeOptions,
+  clearHeights?: ClearHeightReaders,
+  quantities?: typeof quantityFacts,
+): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts, clearHeights).summary;
+  return describeWithAutoIds(source, opts, clearHeights, quantities).summary;
 }
 
 /**
- * `describe()` without the readers of the `headroom` and `woflv` facts: every other option, and every
- * summary that asks for neither, is `describe()`'s. The playground's compiler chunk serves it as its
+ * `describe()` without the readers of the `headroom` and `woflv` facts and of the net floor rings:
+ * every other option, and every summary that asks for none of them, is `describe()`'s. The playground's compiler chunk serves it as its
  * `describe` (`src/compile-path.ts`), so that chunk does not carry the readers. Not part of the
- * package surface. The option type refuses the two facts; asked for one anyway, it throws a
+ * package surface. The option type refuses all three; asked for one anyway, it throws a
  * `RangeError` naming it, as `describe()` does for a bad `wastePct`: a caller's argument, never plan
  * source, and never a summary that leaves the fact out without a word.
  *
@@ -1205,6 +1213,8 @@ export function describeWithoutClearHeights(
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = CLEAR_HEIGHT_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
+  if ((opts as DescribeOptions).netFloorRings)
+    throw new RangeError("describe: this build has no reader of netFloorRings");
   return describeSource(source, opts);
 }
 
@@ -1222,6 +1232,7 @@ export function describeWithAutoIds(
   source: string,
   opts: DescribeOptions = {},
   clearHeights?: ClearHeightReaders,
+  quantities = quantityFacts,
 ): { summary: SceneSummary; autoRoomIds: ReadonlySet<string>; fabric: DiffFabric } {
   const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   const autoRoomIds = new Set<string>();
@@ -1230,7 +1241,7 @@ export function describeWithAutoIds(
   const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, undefined, clearHeights),
+    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, clearHeights),
     autoRoomIds,
     fabric: diffFabricOf(ir),
   };

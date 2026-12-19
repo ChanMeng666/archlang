@@ -61,6 +61,18 @@ suite("describeWithoutClearHeights", () => {
     }
   });
 
+  it("refuses the net floor rings, which describe() answers", () => {
+    const opts = { facts: ["quantities"], netFloorRings: true } as const;
+    for (const src of [GABLE, ...BROKEN]) {
+      // @ts-expect-error the option type does not admit the rings
+      expect(() => describeWithoutClearHeights(src, opts)).toThrow(
+        new RangeError("describe: this build has no reader of netFloorRings"),
+      );
+      expect(() => describe(src, opts)).not.toThrow();
+    }
+    expect(JSON.stringify(describe(GABLE, opts))).toContain("net_floor_rings");
+  });
+
   it("refuses a bad wastePct as describe() does", () => {
     for (const read of [describe, describeWithoutClearHeights])
       expect(() => read(GABLE, { wastePct: 101 })).toThrow(

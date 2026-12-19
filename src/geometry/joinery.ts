@@ -578,7 +578,7 @@ const turn = (a: Vec2, b: Vec2): number => Math.atan2(cross2(a, b), dot2(a, b));
  * sorted by undirected key, so the loop set — and the order it comes out in — is a
  * function of the edges alone.
  */
-function chainLoops(edges: readonly Edge[], key: KeyOf): Chain[] {
+export function chainLoops(edges: readonly Edge[], key: KeyOf): Chain[] {
   const outgoing = new Map<string, number[]>();
   for (let i = 0; i < edges.length; i++) {
     const k = key(edgeStart(edges[i]!));

@@ -207,7 +207,7 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
-| `PlanNode` | type | `playground` |
+| `PlanNode` | type | `packages/archlang-3d`, `playground` |
 | `Point` | type | `packages/archlang-3d` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
@@ -365,6 +365,12 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
 | `describeLevel` | value | `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
+
+## `src/describe/net-floor.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/describe/types.ts`
 

@@ -255,6 +255,10 @@ export interface DrawnAutoDims {
   unplaced: readonly UnplacedThickness[];
 }
 
+/** Exact floor shapes already collected by drawScene. Kept beside the original Scene. */
+const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
+export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);
+
 /** {@link DrawnAutoDims} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
 
@@ -1891,6 +1895,7 @@ export function drawScene(
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
+  if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);

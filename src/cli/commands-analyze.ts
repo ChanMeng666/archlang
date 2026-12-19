@@ -377,6 +377,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const full = describe(source, {
       captionAreaBasis: args.json,
+      netFloorRings: args.json && facts.includes("quantities"),
       world: makeNodeWorld(baseDirOf(io, input)),
       ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
       ...(args.waste !== undefined ? { wastePct: args.waste } : {}),

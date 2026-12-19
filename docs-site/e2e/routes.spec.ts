@@ -27,6 +27,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BANNER_MARKER,
+  DEMO_PAGES,
   FEATURE_PICTURES,
   FEATURES,
   featureCards,
@@ -315,6 +316,15 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
       await expect(tile.locator("h2")).toHaveText(c.title);
       await expect(tile.locator(".feature__text")).toHaveText(c.sentence);
       await expect(tile.locator(".feature__link a")).toHaveAttribute("href", c.link.href);
+      if (c.demo) {
+        // A demo tile (card RM9.244) plays its demo in place of its pictures; the picture, the
+        // drawing the demo ends on, is still served at its URL for the Markdown copy.
+        await expect(tile.locator(".sim .sim__tag"), c.key).toHaveText("Demo");
+        await expect(tile.locator(".feature__pics"), c.key).toHaveCount(0);
+        expect(c.pictures[0]!.src).toBe(`${FEATURE_PICTURES}/${c.key}.svg`);
+        for (const p of c.pictures) expect((await request.get(p.src)).ok(), p.src).toBe(true);
+        continue;
+      }
       const imgs = tile.locator("figure img");
       await expect(imgs, c.key).toHaveCount(c.pictures.length);
       await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${c.key}.svg`);
@@ -346,6 +356,73 @@ test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
     await page.goto("/start");
     await hydrated(page);
     await expect(page.locator(".vp-doc a[href='/features']")).toHaveCount(1);
+  });
+});
+
+/**
+ * The simulated demos (card RM9.244, `docs-site/demos.mjs`): each in the first screen of the page it
+ * opens, labelled a demo, with a real Replay button; with reduced motion the last frame shows at once
+ * and nothing is hidden. Navigates and reads only.
+ */
+test.describe("the simulated demos", { tag: "@prod" }, () => {
+  test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  test("covers every page a demo is on, /agents included", () => {
+    expect(DEMO_PAGES.map((d) => `${d.route} ${d.key}`)).toEqual(
+      expect.arrayContaining(["/mcp chat", "/vs-code editor", "/cli cli", "/from-an-image image", "/agents cli"]),
+    );
+  });
+  for (const d of DEMO_PAGES) {
+    test(`${d.route} shows the ${d.key} demo in its first screen, its last frame at once`, async ({ page }) => {
+      const res = await page.goto(d.route);
+      expect(res?.status()).toBe(200);
+      await hydrated(page);
+      // A demo's kind is its key (`.sim--chat`, `.sim--editor`, `.sim--cli`, `.sim--image`).
+      const sim = page.locator(`.vp-doc .sim--${d.key}`).first();
+      await expect(sim.locator(".sim__tag")).toHaveText("Demo");
+      const box = await sim.boundingBox();
+      expect(box?.y ?? Number.POSITIVE_INFINITY, `${d.route}: the demo's top edge`).toBeLessThan(800);
+      await expect(sim.locator(".sim__later")).toHaveCount(0);
+      if (d.key !== "image") await expect(sim.getByRole("button", { name: /^Replay/ })).toBeEnabled();
+      for (const img of await sim.locator("img").all()) {
+        await expect(img).toHaveAttribute("width", /^\d+$/);
+        await expect(img).toHaveAttribute("height", /^\d+$/);
+      }
+      // The editor does not draw .arch files, and the demo says so where its drawing is.
+      if (d.key === "editor")
+        await expect(sim.locator(".sim__outside")).toContainText(
+          "Not shown in the editor. The editor does not draw .arch files.",
+        );
+    });
+  }
+
+  test("the /features editor tile says the editor does not draw .arch files", async ({ page }) => {
+    await page.goto("/features");
+    await hydrated(page);
+    const tile = page.locator(".vp-doc li.feature#editor");
+    await expect(tile.locator(".feature__text")).toContainText("the editor does not draw .arch files");
+    await expect(tile.locator(".sim__outside")).toContainText("Not shown in the editor.");
+  });
+});
+
+/** The demos' Replay button, pressed from the keyboard (it acts on the page, so it is not `@prod`). */
+test.describe("the simulated demos' Replay button", () => {
+  test("keeps the keyboard focus that pressed it", async ({ page }) => {
+    // Reduced motion: the demo does not play by itself, so this press is the one that starts it
+    // (with motion the demo is already playing when the page is ready, and the press does nothing).
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/vs-code");
+    await hydrated(page);
+    const sim = page.locator(".vp-doc .sim").first();
+    const button = sim.getByRole("button", { name: /^Replay/ });
+    await expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sim.locator(".sim__later")).toHaveCount(0);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    // The press played the demo: its later steps are hidden again and the button says it is busy.
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await sim.locator(".sim__later").count()).toBeGreaterThan(0);
+    await expect(button).toBeFocused();
   });
 });
 

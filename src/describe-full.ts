@@ -1,13 +1,15 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in clear-height facts (`headroom`, `woflv`) handed in. `index.ts` exports this one, and
- * every core module that calls `describe()` imports it from here. `describe.ts` itself must not import the readers, since the compile path
- * reaches it (`src/compile-path.ts`, and `pipeline.ts` for its captions) and esbuild splits shared
- * code by the files each build entry reaches: the playground's compiler chunk then carries neither.
+ * opt-in clear-height facts (`headroom`, `woflv`) and of the net floor rings handed in. `index.ts`
+ * exports this one, and every core module that calls `describe()` imports it from here.
+ * `describe.ts` itself must not import the readers, since the compile path reaches it
+ * (`src/compile-path.ts`, and `pipeline.ts` for its captions) and esbuild splits shared code by the
+ * files each build entry reaches: the playground's compiler chunk then carries none of them.
  */
 import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
 import { woflvFacts } from "./analyze/woflv.js";
 import { type ClearHeightReaders, type DescribeOptions, describeSource } from "./describe.js";
+import { quantityFactsWithRings } from "./describe/net-floor.js";
 import type { SceneSummary } from "./describe/types.js";
 
 const CLEAR_HEIGHTS: ClearHeightReaders = {
@@ -26,5 +28,5 @@ const CLEAR_HEIGHTS: ClearHeightReaders = {
  * s.totals.floor_area_m2; // 12
  */
 export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
-  return describeSource(source, opts, CLEAR_HEIGHTS);
+  return describeSource(source, opts, CLEAR_HEIGHTS, opts.netFloorRings ? quantityFactsWithRings : undefined);
 }

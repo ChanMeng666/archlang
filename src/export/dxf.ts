@@ -8,6 +8,9 @@
  * `compile()` refuses a drawing past the drawing budget (`E_DRAWING_LIMIT`) before building the
  * Scene, and `toScene()` on a resolved IR does not.
  *
+ * The optional A-AREA layer charges the step meter for rooms and their edges before writing
+ * any loops. It reads the original room shapes kept beside the Scene.
+ *
  * The geometry is NOT re-derived here: door arcs, window panes, and
  * dimension ticks are the very `ScenePrim`s the elements produced. Each primitive
  * maps generically to a DXF entity; the only element-aware step is mapping a draw
@@ -92,8 +95,11 @@ import {
   hatchDensityStep,
   printedHatchSegments,
 } from "./dxf-patterns.js";
-// Deterministic number formatting (round to 4dp, no -0).
-import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
+import { areaRooms } from "../scene-build.js";
+import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
+import { chargeSteps, withStepMeter } from "../expr.js";
+import type { RRoom } from "../ir.js";
+import { MODEL_RANGE_MM, fmtLiteral, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { inkWidth } from "../text-metrics.js";
 import { type Box, inkExtent, textBox, textLines } from "../text-layout.js";
@@ -219,6 +225,38 @@ class DxfBuilder {
     this.pair(8, layer);
     if (ltype) this.pair(6, ltype);
     if (lineweight !== undefined) this.pair(370, lineweight);
+  }
+
+  /** Centreline loop in model space. A bulge belongs to the outgoing edge.
+   * Reflecting y reverses the sweep. A whole circle needs two semicircles. */
+  roomArea(room: RRoom): void {
+    this.begin("LWPOLYLINE", "A-AREA");
+    this.pair(100, "AcDbPolyline");
+    this.pair(90, room.circle ? 2 : roomCurveCount(room));
+    this.pair(70, 1);
+    const vertex = (p: Point, bulge = 0) => {
+      this.pair(10, fmtLiteral(p.x));
+      this.pair(20, fmtLiteral(-p.y));
+      if (bulge) this.pair(42, fmtLiteral(bulge));
+    };
+    if (room.circle) {
+      const { c, r } = room.circle;
+      vertex({ x: c.x + r, y: c.y }, -1);
+      vertex({ x: c.x - r, y: c.y }, -1);
+    } else {
+      for (const e of roomEdges(room))
+        if (e.t === "line") vertex(e.a);
+        else vertex(e.arc.a, -Math.tan(e.arc.sweep / 4));
+    }
+    // XDATA string tags hold at most 255 bytes. Concatenate before parsing the
+    // JSON pair. Encode each literal backslash as a JSON unicode escape too,
+    // so a CAD reader cannot interpret a label's literal \U+XXXX as DXF text.
+    this.pair(1001, "ARCHLANG");
+    const data = JSON.stringify([room.id, room.label ?? ""]).replace(
+      /\\\\|[^ -~]/g,
+      (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+    for (let i = 0; i < data.length; i += 250) this.pair(1000, data.slice(i, i + 250));
   }
 
   /** A point as a pair of group codes, `code` and `code + 10`. */
@@ -1065,6 +1103,7 @@ function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?
 
 /** What the TABLES section declares beyond the rows every file holds, each with its handle. */
 interface TableRows {
+  areaApp?: string;
   layers: ReadonlyArray<{ layer: DxfLayer; handle: string }>;
   ltypes: readonly string[];
   /** Every block record, the two the format reserves first. */
@@ -1164,6 +1203,7 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     p(70, 0);
     p(62, color);
     p(6, ltype);
+    if (name === "A-AREA") p(290, 0); // Measure in model space without plotting over the walls.
     p(370, lineweight);
     p(390, ids.plotStyleNormal);
   };
@@ -1189,15 +1229,21 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
   p(3, "arial.ttf");
   p(4, "");
   p(0, "ENDTAB");
-  // No saved view, no saved UCS; the one application the file names is ACAD's own.
+  // No saved view, no saved UCS; the applications the file names are ACAD's own and, when the room
+  // loops carry their room's id and label, ARCHLANG.
   tableHead(p, "VIEW", ids.viewTable, 0);
   p(0, "ENDTAB");
   tableHead(p, "UCS", ids.ucsTable, 0);
   p(0, "ENDTAB");
-  tableHead(p, "APPID", ids.appidTable, 1);
+  tableHead(p, "APPID", ids.appidTable, rows.areaApp ? 2 : 1);
   rowHead(p, "APPID", ids.appidAcad, ids.appidTable, "AcDbRegAppTableRecord");
   p(2, "ACAD");
   p(70, 0);
+  if (rows.areaApp) {
+    rowHead(p, "APPID", rows.areaApp, ids.appidTable, "AcDbRegAppTableRecord");
+    p(2, "ARCHLANG");
+    p(70, 0);
+  }
   p(0, "ENDTAB");
   // `Standard`, the format's default style, then ours when a `DIMENSION` names it.
   tableHead(p, "DIMSTYLE", ids.dimstyleTable, rows.dimStyle ? 2 : 1);
@@ -1568,15 +1614,19 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undef
   return sheet;
 }
 
-/** Render a {@link Scene} as an ASCII DXF document string. */
-export function toDxf(scene: Scene): string {
+/**
+ * Render a {@link Scene} as an ASCII DXF document string.
+ * Set `roomAreas` on a Scene returned by compile or toScene to add one closed
+ * centreline polyline per room on A-AREA. A copied or deserialized Scene lacks
+ * the original room shapes. ARCHLANG XDATA holds the JSON pair [id, label].
+ */
+export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
-  // The headroom lines and the WoFlV table (RM-D241): each written apart, numbered after every other
-  // handle and declared by a LAYER row of its own at the table's end, so turning one on renumbers
-  // nothing already drawn, the other's included.
+  // Buffer overlays so the headroom lines and then the WoFlV table receive
+  // handles after all ordinary entities, including room areas (RM-D241).
   const last = DRAWN_LAST.map(() => new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap));
   // A ridge (`SceneNode.overlay`, on the static `A-ROOF`) is numbered with the headroom lines it is drawn with.
   const lastOf = ({ layerName, overlay }: SceneNode): DxfBuilder | undefined => {
@@ -1602,7 +1652,7 @@ export function toDxf(scene: Scene): string {
   // follow one fixed order: the objects every file holds and the linetypes, the block records,
   // the blocks and the entities in the order the file writes them, and last the rows whose
   // number follows from what was drawn (the dimension style, the layers), so a layer more or
-  // less never renumbers an entity; then the area note, and last the headroom lines and their
+  // less never renumbers an entity; then the area note, room areas, the headroom lines and their
   // layer, then the WoFlV table and its layer. `$HANDSEED` is known only after the last.
   const h = new Handles();
   const ids = fixedHandles(h);
@@ -1626,14 +1676,33 @@ export function toDxf(scene: Scene): string {
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
-  // Each opt-in layer's entities and then its layer row, after all of that.
+  // Reserve the measurement handles before any optional overlay (RM-D241).
   let drawnLast = "";
+  const areas = options.roomAreas && areaRooms(scene);
+  let areaApp: string | undefined;
+  if (areas) {
+    const measured = withStepMeter(0, () => {
+      chargeSteps(areas.length);
+      const loops = new DxfBuilder(new Set(), undefined, scene.sizes.hatchGap);
+      for (const room of areas) {
+        chargeSteps(roomCurveCount(room) + 1);
+        loops.roomArea(room);
+      }
+      return loops.toString();
+    });
+    if ("value" in measured) {
+      drawnLast += placeEntities(measured.value, ids.modelRecord, h);
+      layers.push({ layer: { name: "A-AREA", color: 8, pen: "thin" }, handle: h.next() });
+      areaApp = h.next();
+    }
+  }
+  // Each opt-in layer's entities and then its layer row, after all of that.
   DRAWN_LAST.forEach((layer, k) => {
     const o = last[k]!;
     if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
     if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
   });
-  const tables = tablesSection(ids, { layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
+  const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
   const objects = objectsSection(ids);
   return (
     headerSection(h.seed, dimSizes, sheet) +
