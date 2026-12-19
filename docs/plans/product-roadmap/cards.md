@@ -859,7 +859,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 3. 编辑器高亮器把 section、slab、look 在 id 位置上着了关键字色（`sheet` 已处理过）。内容：照 `sheet` 的做法修。
 4. OpenPlan3D 的 `UNRESERVED_KEYWORDS` 过滤没有测试。内容：补测试。
 5. `levelPlanFor` 的缓存键不含注册表（只因每注册表一份解析备忘才安全）。内容：键里加上注册表，或在注释与测试里钉住这一前提。
-6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。
+6. `droppedFromStorey` 用 `BUILTIN_REGISTRY` 做 `nameOf`，没用平面自己的注册表或 `KIND_FACETS`。内容：改用后者。（已由 AF28 做：用平面自己的注册表。）
 证明：每件各一条测试；字节恒等律不变。不许：顺手改别的。
 
 <a id="rm3-3"></a>
@@ -1273,19 +1273,23 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af28"></a>
 
-### AF28 · Plan JSON 明报扩展损失 — `todo` · 1 日 · opus · 依赖AF27
+### AF28 · Plan JSON 明报扩展损失 — `done`（#1885） · 1 日 · opus · 依赖AF27
 
 **内容**　用同一张图加减 tree，再用显式命名的自定义图元重复。复核 RM6.1d 第 6 项对注册表的假设，按层记录无法投影的种类、对象与数量，复用 `dropped` 或明确拒绝。读者为 JSON 导出调用者。
 
 **证明与边界**　两个结果可区分，保留其他损失行，重复实例和多层不漏报或重复计数。无扩展输出不变。不能把所有图元当成家具，不能承诺无损往返。
 
+**评审余项（#1885）**　替换已投影内置种类（如 `furniture`）且自带 `resolve` 的插件（`pluginDefOf` 非空）仍按内置种类投影：字段不同时静默写出内置行，缺 `size` 等字段时 `planToJson` 抛异常。应报 `extension` 并不投影，或用编目诊断拒绝；新诊断码会动 `llms-full.txt`，未在本卡做。CLI 不加载插件，`extension` 目前只在 API 出现。
+
 <a id="af29"></a>
 
-### AF29 · 修正 starter 的停止条件与计量提示 — `todo` · 0.5 日 · sonnet · 依赖无
+### AF29 · 修正 starter 的停止条件与计量提示 — `done`（#1890） · 0.5 日 · sonnet · 依赖无
 
 **内容**　由 `src/cli/context-starter.ts` 改生成入口。无卧室窗案例分开报告普通检查、严格检查、未满足意图及人工待核。给净面积读数和外轮廓各写明口径。
 
 **证明与边界**　删窗应看到 `W_BEDROOM_NO_WINDOW` 并继续处理，恢复窗后仍查原需求。普通警告语义与工具退出码不变。禁止扩大上限或顺改规格书。
+
+**评审余项（#1890）**　(1) starter 没说 `brief.json` 从哪来、写什么；没给简报时照抄 `--intent brief.json` 得用法错误（退出 3）。(2) starter 正好 60 行，行数余量为 0，AF31、AF32 再加一行就要先腾位。(3) 净面积超预算时 `net_area_m2` 缺省（`src/analyze/net-area.ts`），starter 没提。
 
 <a id="af30"></a>
 
