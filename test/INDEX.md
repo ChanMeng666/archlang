@@ -110,7 +110,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-human-fix.test.ts` — CLI — human-mode diagnostics carry the catalog fix. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/cli-intent.test.ts` — arch validate --intent; arch score; arch validate --intent: brief-bound measures (PS4.4); arch validate --intent: every storey. Imports `test/helpers/cli.ts`.
 - `test/cli-io-seam.test.ts` — the CLI writes through CliIo.
-- `test/cli-levels.test.ts` — v1.21 CLI — compile writes one file per storey; v1.21 CLI — describe --level is a display filter; v1.21 CLI — the level-free path is unchanged. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-levels.test.ts` — v1.21 CLI — compile writes one file per storey; v1.21 CLI — describe --level is a display filter; v1.21 CLI — the level-free path is unchanged. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/dxf.ts`.
 - `test/cli-link.test.ts` — `archlang link` — a URL that opens a plan in the hosted playground, for handing to a person. Imports `src/cli/link.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/tmp.ts`.
 - `test/cli-manifest.test.ts` — manifest — no drift vs the CLI dispatch; package.json bins; manifest — content; manifest — examples; manifest — fixture categories match the glyph renderer. Imports `src/elements/fixtures-glyphs.ts`, `src/index.ts`, `src/manifest.ts`.
 - `test/cli-narrow.test.ts` — DESCRIBE_KEYS — no drift vs the real describe() result; describe --facts; describe --select; describe --room; lint/validate --code, --severity — display filters… Imports `src/cli/commands-analyze.ts`, `src/index.ts`, `test/helpers/cli.ts`.
@@ -662,6 +662,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/tools-extend-without-fork.test.ts` — The no-fork recipes (`tools/extend-without-fork/`, cards AF38 and RM9.191, docs-site `extend.md`): a room statistics program, a per-call drawing element and a layout engine's facts reader, all importing only the packa... Imports `src/index.ts`.
 - `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example. Imports `src/index.ts`.
 - `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's... Imports `src/geometry/arc.ts`, `src/index.ts`.
+- `test/tools-remodel.test.ts` — The remodel reconciliation recipe (`tools/remodel/`, card RM9.217): the two commands its README gives a reader still pass on the plans in the repository, and the redirected report is JSON whose figures are the README's. Imports `test/helpers/cli.ts`.
 - `test/transform-seam.test.ts` — ElementDef.transform — the seam. Imports `src/elements/defs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/unified-diff.test.ts` — unifiedDiff. Imports `src/index.ts`.
 - `test/union.test.ts` — rectUnionOutline; wall rendering — clean joins; wall materials; hatch as data (T3.5); wall joinery — no geometry engine is consulted; wall joinery — a registere… Imports `src/geometry/union.ts`, `src/index.ts`.

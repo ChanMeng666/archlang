@@ -1,13 +1,15 @@
 /**
  * The DXF through an independent reader: `npm run check:dxf`, the driver of `e2e/dxf_check.py`.
  *
- * Every example, every storey, and a plan that holds each door and window kind, are written twice:
- * as the file `toDxf` writes, and with no blocks, which is what a Scene with no `parts` writes. ezdxf
- * reads both and has to explode the first into the second. What the plan holds comes from
+ * Every example, every storey, and a plan that holds each door and window kind, are written three
+ * times: as the file `toDxf` writes, with no blocks, which is what a Scene with no `parts` writes, and
+ * with the room loops the CLI and the playground add. ezdxf has to explode the first into the second, and
+ * each loop in the third has to enclose its room's area. What the plan holds comes from
  * `describe()`, never from the file or the Scene, so the check cannot agree with itself.
  *
  * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
- * fix planted in the file and in the flat file, each have to be refused with its own message.
+ * fix planted in the file and in the flat file, and a room loop lost, opened or given a wrong bulge, each
+ * have to be refused with its own message.
  *
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
  * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer
@@ -71,6 +73,8 @@ interface Row {
   name: string;
   dxf: string;
   flat: string;
+  areas: string;
+  rooms: Facts["rooms"];
   inserts: number;
   dimensions: number;
 }
@@ -336,7 +340,7 @@ function main(): number {
     ): void => {
       const slug = `${pages.length}-${name.replace(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
       const file = dxf ?? join(dir, `page-${pages.length}.dxf`);
-      if (!dxf) writeFileSync(file, toDxf(scene));
+      if (!dxf) writeFileSync(file, toDxf(scene, { roomAreas: true }));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
       const page = {
@@ -350,13 +354,15 @@ function main(): number {
       };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
-    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
+    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture" | "rooms">): void => {
       const dxf = join(dir, `${rows.length}.dxf`);
       const flat = join(dir, `${rows.length}.flat.dxf`);
       writeFileSync(dxf, toDxf(scene));
       writeFileSync(flat, toDxf({ ...scene }));
       const dimensions = scene.parts?.filter((p) => p.t === "dimension").length ?? 0;
-      rows.push({ name, dxf, flat, inserts: blockCount(facts), dimensions });
+      const areas = join(dir, `${rows.length}.areas.dxf`);
+      writeFileSync(areas, toDxf(scene, { roomAreas: true }));
+      rows.push({ name, dxf, flat, areas, rooms: facts.rooms, inserts: blockCount(facts), dimensions });
     };
     const world = makeNodeWorld("examples");
     const plans = readdirSync("examples")
@@ -379,11 +385,11 @@ function main(): number {
       if (c.pages)
         for (const p of c.pages) {
           add(`${name} L${p.level}`, p.scene, facts.levels![c.pages.indexOf(p)]!);
-          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
+          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.areas);
         }
       else {
         add(name, c.scene!, facts);
-        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
+        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.areas);
       }
     }
     // The showcase is read back too; the block check above has every case its plans could add.
@@ -458,6 +464,23 @@ function main(): number {
       ],
     ];
     for (const [label, row, expected] of blockPlants) if (!plant(label, runCheck, row, expected)) return 1;
+
+    // Prove the reader can distinguish lost, open and geometrically wrong
+    // room loops. Pick a real arc so changing its bulge changes the area.
+    const curved = rows.find((r) => {
+      const text = readFileSync(r.areas, "utf8").split("\n");
+      return recordsOf(text, "ENTITIES", "LWPOLYLINE").some((at) => groupIn(text, at, "42"));
+    });
+    if (!curved) throw new Error("no circular room edge to plant on");
+    const areaText = readFileSync(curved.areas, "utf8").split("\n");
+    const loop = recordsOf(areaText, "ENTITIES", "LWPOLYLINE").find((at) => groupIn(areaText, at, "42"))!;
+    for (const [label, text, expected] of [
+      ["lost-loop", [...areaText.slice(0, loop), ...areaText.slice(nextEntity(areaText, loop))], "missing room loops"],
+      ["open-loop", setGroup(areaText, loop, "70", "0"), "open room"],
+      ["wrong-bulge", setGroup(areaText, loop, "42", "0"), "wrong centreline area"],
+    ] as const) {
+      if (!plant(label, runCheck, { ...curved, areas: plantFile(label, text) }, expected)) return 1;
+    }
 
     const manifest = join(dir, "manifest.json");
     writeFileSync(manifest, JSON.stringify(rows));
