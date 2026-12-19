@@ -40,7 +40,7 @@ interface Body {
   tris: number[][];
   u: [number, number];
   z: [number, number];
-  /** Nothing of it is asked about from here up: its node's top under a slope, which the view leaves out. */
+  /** Nothing of it is asked about from here up: what of its node a view leaves out under a slope. */
   stop: number;
 }
 
@@ -50,7 +50,7 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
   return mesh.nodes.flatMap((n) => {
     const cls = CLASS[n.kind];
     if (!cls || n.extras.status === "demolish" || (n.kind === "roof" && n.extras.form !== "flat")) return [];
-    const stop = leftOut.find((l) => l.key === n.key && l.why === "above-lowest-top")?.from ?? Infinity;
+    const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
     return n.shells.map((s): Body => {
       const at = (i: number): [number, number, number] => {
         const [x, up, y] = s.positions.slice(3 * i, 3 * i + 3) as [number, number, number];
@@ -338,18 +338,35 @@ const areaOf = (s: Solid): bigint =>
 
 /**
  * T1: every shell of the mesh is a kept solid (upright sides, both caps the solid's own area and box) or is
- * counted as left out; where a top slopes, the part left out is from the lowest point of any sloping top of
- * the node to the highest, and no solid of it stands above. What is not so, by name.
+ * counted as left out. Under a sloped roof (one a storey, in the plans asked about) what is left out starts at
+ * the lowest point of any sloping top of the outer walls, failing those of any wall, failing that of any post,
+ * or at the node's own lowest where that is lower; it ends at the node's highest, and no solid of the node
+ * stands above its start. What is not so, by name.
  */
 export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string[] {
   const out: string[] = [];
   const of = new Map<string, Solid[]>();
   for (const s of solids) of.set(s.key, [...(of.get(s.key) ?? []), s]);
+  const least = (xs: readonly number[]): number => xs.reduce((a, b) => Math.min(a, b), Infinity);
+  const most = (xs: readonly number[]): number => xs.reduce((a, b) => Math.max(a, b), -Infinity);
+  const stopOf = (level: number): number => {
+    const on = mesh.nodes.filter((n) => n.level === level && n.extras.status !== "demolish");
+    const walls = on.filter((n) => n.kind === "wall");
+    const lows = [walls.filter((n) => n.extras.category === "exterior"), walls, on.filter((n) => n.kind === "column")];
+    return (
+      lows.map((ns) => least(ns.flatMap((n) => n.shells.flatMap(slopingHeights)))).find(Number.isFinite) ?? Infinity
+    );
+  };
   for (const n of mesh.nodes) {
     const left = leftOut.filter((l) => l.key === n.key);
-    if (left.some((l) => l.why === "above-lowest-top")) {
-      const tops = n.shells.flatMap(slopingHeights);
-      const [from, to] = [tops.reduce((a, b) => Math.min(a, b)), tops.reduce((a, b) => Math.max(a, b))];
+    if (left.some((l) => l.why === "under-slope")) {
+      const stop = stopOf(n.level);
+      const heights = (s: Shell): number[] => s.positions.filter((_, i) => i % 3 === 1);
+      // An opening's parts are level: each above the stop is left out from there, or from its own foot.
+      const own = n.shells.flatMap(slopingHeights);
+      const high = n.shells.map(heights).filter((zs) => most(zs) > stop);
+      const from = own.length > 0 ? Math.min(stop, least(own)) : least(high.map((zs) => Math.max(stop, least(zs))));
+      const to = own.length > 0 ? most(own) : most(high.flat());
       if (left.length !== 1 || left[0]?.from !== from || left[0]?.to !== to) out.push(`${n.key}: not ${from} to ${to}`);
       if ((of.get(n.key) ?? []).some((s) => s.z1 > from)) out.push(`${n.key}: a solid above ${from}`);
       continue;
