@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from "vitest";
 import { compile, feedbackForResult, type Intent, validateIntent } from "../src/index.js";
-import { ADJACENCY_DOOR_MIN_RUN_MM } from "../src/intent.js";
 
 const BRIEF: Intent = {
   adjacency: { requiredEdges: { "living-room": ["bedroom"] }, source: "living next to bedroom" },
@@ -67,23 +66,27 @@ const doorStatements = (prompt: string): string[] =>
 describe("an unmet adjacency names who, what holds and the next step", () => {
   it("living → hall → bedroom: no shared wall, the way through the hall, no door to paste", () => {
     const { a, prompt } = check(THROUGH_HALL);
-    expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", corner: false, via: ["hall"] });
-    expect(prompt).toContain('"living-room" (living) and "bedroom" (bedroom) share no wall');
+    expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", touch: "none", via: ["hall"] });
+    expect(prompt).toContain('"living-room" (living) and "bedroom" (bedroom) share no wall (they do not touch');
     expect(prompt).toContain("through hall");
-    expect(prompt).not.toContain("on their shared wall");
     expect(doorStatements(prompt!)).toEqual([]);
   });
 
   it("a corner alone is not a shared wall", () => {
     const { a, prompt } = check(CORNER);
-    expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", corner: true, via: ["hall"] });
+    expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", touch: "corner", via: ["hall"] });
     expect(prompt).toContain("meet only at a corner");
     expect(doorStatements(prompt!)).toEqual([]);
   });
 
   it("a shared wall with no door: one statement that replays clean and meets the edge", () => {
     const { a, prompt } = check(SHARED);
-    expect(a.contact).toEqual({ kind: "shared-wall", a: "living", b: "bedroom", length_mm: 4000 });
+    expect(a.contact).toEqual({
+      kind: "shared-wall",
+      a: "living",
+      b: "bedroom",
+      door: "door between living and bedroom at center width 800",
+    });
     const [stmt, ...more] = doorStatements(prompt!);
     expect([stmt, more]).toEqual(["door between living and bedroom at center width 800", []]);
     const replayed = plan(...SHARED_LINES, stmt!);
@@ -99,7 +102,7 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect([r.violations, a.pass, a.contact, prompt]).toEqual([[], true, undefined, undefined]);
   });
 
-  it("a shared wall too short for the door gets no statement, and says how long it must be", () => {
+  it("a shared wall too short for the door: the trial refuses it, so no statement", () => {
     // The bedroom slides down so it shares 1000 mm of the living room's right side.
     const src = plan(
       "room id=living at (0,0) size 4000x4000 uses living",
@@ -113,9 +116,40 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       "door between living and store at center width 800",
     );
     const { a, prompt } = check(src);
-    expect(a.contact).toEqual({ kind: "shared-wall", a: "living", b: "bedroom", length_mm: 1000 });
-    expect(prompt).toContain(`lengthen that shared wall to ${ADJACENCY_DOOR_MIN_RUN_MM} mm`);
+    expect(a.contact).toMatchObject({ kind: "shared-wall", a: "living", b: "bedroom" });
+    expect((a.contact as { door?: string }).door).toBeUndefined();
+    expect(typeof (a.contact as { refused?: string }).refused).toBe("string");
+    expect(prompt).toContain("is refused there");
     expect(doorStatements(prompt!)).toEqual([]);
+  });
+
+  it("rooms a wall's thickness apart read as adjacent, but `door between` needs a shared edge: no statement", () => {
+    // 100 mm between the rooms, one hand-drawn wall in the gap: describe() calls them adjacent,
+    // the resolver's `door between` (exact edges) would be E_WALL_BETWEEN_NOT_ADJACENT.
+    const src = plan(
+      "room id=living at (0,0) size 4000x4000 uses living",
+      "room id=bedroom at (4100,0) size 3000x4000 uses bedroom",
+      "wall id=w exterior thickness 200 { (-100,-100) (7200,-100) (7200,4100) (-100,4100) close }",
+      "wall id=p partition thickness 100 { (4050,-100) (4050,4100) }",
+      "door at (2000,4100) width 900",
+    );
+    const { a, prompt } = check(src);
+    expect(a.contact).toEqual({
+      kind: "shared-wall",
+      a: "living",
+      b: "bedroom",
+      refused: "E_WALL_BETWEEN_NOT_ADJACENT",
+    });
+    expect(doorStatements(prompt!)).toEqual([]);
+  });
+
+  it("a round room is never told it meets at a corner or not", () => {
+    const src = plan(
+      "room id=living at (0,0) size 4000x4000 uses living",
+      "room id=bedroom circle at (9000,2000) radius 1500 uses bedroom",
+    );
+    const { a } = check(src);
+    expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", touch: "unmeasured", via: [] });
   });
 
   it("stays advisory: the edge never gates", () => {
@@ -138,7 +172,13 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       "}",
     ].join("\n");
     const { a, prompt } = check(src);
-    expect(a.contact).toEqual({ kind: "shared-wall", a: "living", b: "bedroom", level: 1, length_mm: 4000 });
+    expect(a.contact).toEqual({
+      kind: "shared-wall",
+      a: "living",
+      b: "bedroom",
+      level: 1,
+      door: "door between living and bedroom at center width 800",
+    });
     expect(prompt).toContain("wall on level 1 with no door");
   });
 });
