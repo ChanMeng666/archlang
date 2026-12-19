@@ -33,8 +33,9 @@ import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
 import { resolveParsed, resolvePlan } from "./analyze.js";
 import { levelBlocks, resolveAllUnmemoised } from "./ir.js";
-import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
-import { NULL_WORLD } from "./world.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
+import { lex } from "./lexer.js";
+import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
@@ -686,34 +687,57 @@ function adjacencyContact(
   return first ?? { kind: "unknown", reason: "no-room" };
 }
 
+/** What every door trial of one `validateIntent` call shares, built once on the first trial: the
+ *  registry, and where a statement goes (before the plan's own closing brace, a token of the
+ *  lexer, so a brace in a comment after the plan is never taken for it; before each level block's). */
+interface TrialPlan {
+  registry: Registry;
+  world: World;
+  planClose: number;
+  levelClose: Map<number, number>;
+}
+
+function trialPlanOf(source: string, opts: DescribeOptions): TrialPlan {
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const closes = lex(source).tokens.filter((t) => t.type === "rcurly");
+  // Unmemoised: with plugins the registry is new, so a memoised parse would add an entry per call.
+  const plan = parseUnmemoised(source, registry).plan;
+  const levelClose = new Map<number, number>();
+  for (const l of plan ? levelBlocks(plan) : []) {
+    const end = l.span?.end;
+    if (end !== undefined && source[end - 1] === "}") levelClose.set(l.level, end - 1);
+  }
+  const single = plan !== null && plan !== undefined && levelBlocks(plan).length === 0;
+  return {
+    registry,
+    world: opts.world ?? NULL_WORLD,
+    planClose: single && closes.length > 0 ? closes[closes.length - 1]!.start : -1,
+    levelClose,
+  };
+}
+
 /**
  * The trial behind {@link AdjacencyContact}'s `door`: `source` with `statement` added as the last
  * statement of the plan, or of the `level` block, parsed and resolved UNMEMOISED (a trial never
- * evicts a real source from the memo). The first error code the trial has beyond the plan's own
- * errors, or none. A source the statement cannot be placed in is refused as `E_PARSE`.
+ * enters the memo). The first error code the trial has beyond the plan's own errors, or none. A
+ * source the statement cannot be placed in is refused as `E_PARSE`.
  */
 function trialDoor(
   source: string,
   statement: string,
   level: number | undefined,
-  opts: DescribeOptions,
+  tp: TrialPlan,
   baseline: readonly Diagnostic[],
 ): { refused?: string } {
-  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const plan = parse(source, registry).plan;
-  let at = -1;
-  if (plan && level === undefined && levelBlocks(plan).length === 0) at = source.lastIndexOf("}");
-  else if (plan && level !== undefined) {
-    const end = levelBlocks(plan).find((l) => l.level === level)?.span?.end;
-    if (end !== undefined && source[end - 1] === "}") at = end - 1;
-  }
+  const { registry } = tp;
+  const at = level === undefined ? tp.planClose : (tp.levelClose.get(level) ?? -1);
   if (at < 0) return { refused: "E_PARSE" };
   const trial = `${source.slice(0, at)}\n  ${statement}\n${source.slice(at)}`;
   const { diagnostics } = resolveParsed(
     trial,
     parseUnmemoised(trial, registry),
     registry,
-    opts.world ?? NULL_WORLD,
+    tp.world,
     resolveAllUnmemoised,
     parseUnmemoised,
   );
@@ -1570,8 +1594,12 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
   // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.
   let trials = 0;
-  const tryDoor = (statement: string, level: number | undefined) =>
-    trials++ < MAX_ADJACENCY_DOOR_TRIALS ? trialDoor(source, statement, level, opts, summary.diagnostics) : undefined;
+  let tp: TrialPlan | undefined;
+  const tryDoor = (statement: string, level: number | undefined) => {
+    if (trials++ >= MAX_ADJACENCY_DOOR_TRIALS) return undefined;
+    tp ??= trialPlanOf(source, opts);
+    return trialDoor(source, statement, level, tp, summary.diagnostics);
+  };
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const assertions = checkPredicates(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),

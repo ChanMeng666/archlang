@@ -97,6 +97,16 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect(check(replayed).r.violations).toEqual([]);
   });
 
+  it("a brace in a comment after the plan is not the plan's close: the door is still offered", () => {
+    const { a } = check(`${SHARED}# rev {B}\n`);
+    expect(a.contact).toEqual({
+      kind: "shared-wall",
+      a: "living",
+      b: "bedroom",
+      door: "door between living and bedroom at center width 800",
+    });
+  });
+
   it("already joined: no violation and no prompt, so no second door", () => {
     const { r, a, prompt } = check(JOINED);
     expect([r.violations, a.pass, a.contact, prompt]).toEqual([[], true, undefined, undefined]);
@@ -116,9 +126,7 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       "door between living and store at center width 800",
     );
     const { a, prompt } = check(src);
-    expect(a.contact).toMatchObject({ kind: "shared-wall", a: "living", b: "bedroom" });
-    expect((a.contact as { door?: string }).door).toBeUndefined();
-    expect(typeof (a.contact as { refused?: string }).refused).toBe("string");
+    expect(a.contact).toEqual({ kind: "shared-wall", a: "living", b: "bedroom", refused: "E_OPENING_NIB" });
     expect(prompt).toContain("is refused there");
     expect(doorStatements(prompt!)).toEqual([]);
   });
@@ -180,5 +188,10 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       door: "door between living and bedroom at center width 800",
     });
     expect(prompt).toContain("wall on level 1 with no door");
+    // Replayed inside level 1, the offered door meets the edge.
+    const door = (a.contact as { door: string }).door;
+    const replayed = src.replace("partition 100 }\n}", `partition 100\n    ${door} }\n}`);
+    expect(replayed).not.toBe(src);
+    expect(check(replayed).r.violations).toEqual([]);
   });
 });
