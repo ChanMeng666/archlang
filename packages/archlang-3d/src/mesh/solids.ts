@@ -26,13 +26,15 @@ import type { MeshNode, NodeKind, Shell } from "./types.js";
  * line to `from` and `z1` along the one to `to`; between them a line's height goes with its share of the two
  * unit directions (`section/foot.ts`). Feet that name one `stair` are one soffit: no line is drawn between them.
  *
- * Its conditions (`footFault`, `section/foot.ts`, says which one a solid breaks; a view leaves that solid out):
- * every number finite; the ring convex, with no holes; a plane's `from` not its `to`; a fan's `from` and `to`
- * not its apex, the two less than 180° apart, its apex a corner of its ring and the ring inside the wedge
- * between them. Not checked there: a fan spans one riser, the height it is read four times over (§ 9.3);
- * `stair` names one stair in the whole building, every storey's (it is made from the stair's node key); and
- * footed solids of different stairs do not overlap, since two moving edges crossing are not looked for
- * (`section/sloped.ts`).
+ * Its conditions (`footFault`, `section/foot.ts`, says which one a solid breaks): every number finite; the
+ * ring convex, going round once, with no holes; a plane's `from` not its `to`; a fan's `from` and `to` not its
+ * apex, the two less than 180° apart, its apex a corner of its ring and the ring inside the wedge between them.
+ * And of footed solids together: no two whose moving phases share a band overlap in plan, except along shared
+ * sides, whatever stair they belong to, since two moving edges crossing are not looked for (`section/sloped.ts`).
+ * A view checks both before anything else (`leftOutOf`) and leaves out every solid of a stair that breaks one,
+ * so a stair is drawn whole or not at all. Not checked: a fan spans one riser, the height it is read four times
+ * over (§ 9.3); `stair` names one stair in the whole building, every storey's (it is made from the stair's node
+ * key). Two footed solids whose `stair` is undefined are of two different stairs.
  */
 export type Foot =
   | { kind: "plane"; from: Pt; to: Pt; z0: Um; z1: Um; stair?: string }

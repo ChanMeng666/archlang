@@ -17,7 +17,9 @@
  * cells is read at both ends: a corner where it is, the plane where an edge crosses it, two faces where they
  * cross. A cell is then a trapezoid (`RawBand.top`).
  *
- * The work is counted before any of it is done (`footedLooks`): the footed solids' phases; the bands of prisms as
+ * The work is counted before any of it is done (`footedLooks`): which stairs the view leaves out (`leftOutOf`: each
+ * footed solid's conditions, each pair that moves at once, and the test of each such pair whose boxes overlap);
+ * the footed solids' phases; the bands of prisms as
  * `viewLooks` counts them; the walk through the bands, which keeps each band's own solids as it goes and never
  * looks through the view for them; for a band that moves, its setup, its phases read and their corners placed,
  * its still faces read once a sweep and its still part worked out over each sweep,
@@ -46,7 +48,7 @@ import {
   toView,
   type View,
 } from "./envelope.js";
-import { cornersAt, footFault, type Phase, phasesOf, phaseWork } from "./foot.js";
+import { cornersAt, footFault, type LeftOut, leftOutOf, type Phase, phasesOf, phaseWork } from "./foot.js";
 
 /** Where the plane cuts a solid between two of its crossings: grid indices, and the crossings' own places. */
 interface Span {
@@ -618,7 +620,7 @@ function setupWork(solids: readonly Solid[], view: View): number {
 }
 
 function planOf(solids: readonly Solid[], view: View, tally?: Meter): Plan {
-  // A footed solid that breaks a condition of its foot is left out (`footFault` says why).
+  // A footed solid that breaks a condition of its foot is left out, and its stair with it (`leftOutOf`).
   const all = ranked(solids.filter((s) => footFault(s) === undefined));
   const to = toView(view);
   const section = view.kind === "section";
@@ -1082,11 +1084,16 @@ export function footedLooks(solids: readonly Solid[], view: View, limit: number,
     meter.work += n;
     return true;
   };
-  const setup = setupWork(solids, view);
+  // Which stairs the view leaves out, and why: asked of every footed solid before anything else (`leftOutOf`).
+  const left = leftOutOf(solids, charge);
+  if (!left) return counted.n;
+  const { out } = left;
+  const kept = out.size === 0 ? solids : solids.filter((s) => !out.has(s));
+  const setup = setupWork(kept, view);
   if (!charge(setup)) return counted.n;
   // `phasesOf` tallies its own steps; the charge above is what they may come to.
   meter.work -= setup;
-  const plan = planOf(solids, view, meter);
+  const plan = planOf(kept, view, meter);
   const bands = Math.max(0, plan.zs.length - 1);
   const { statics, sizes } = staticsOf(plan);
   let first = walkWork(plan);
@@ -1124,7 +1131,8 @@ export function footedLooks(solids: readonly Solid[], view: View, limit: number,
 
 /** The envelope of a view in which some solids have a sloping foot. */
 export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
-  const plan = planOf(solids, view);
+  const { out, left } = leftOutOf(solids) as LeftOut;
+  const plan = planOf(out.size === 0 ? solids : solids.filter((s) => !out.has(s)), view);
   const bands: RawBand[] = [];
   const meter = { work: 0 };
   const bandAt = walk(plan, meter);
@@ -1151,7 +1159,7 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
     if (same) last.z1 = z1;
     else bands.push({ z0, z1, pieces });
   }
-  return { solids: plan.all, bands };
+  return { solids: plan.all, bands, left };
 }
 
 /** The bands as data, a cell that moves with its top (`Cell.top`). */

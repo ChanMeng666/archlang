@@ -6,6 +6,7 @@ import type { CollectedMesh } from "../mesh/build.js";
 import type { LeftOut, Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
+import type { LeftStair } from "./foot.js";
 import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
 
 export interface SectionView {
@@ -43,8 +44,11 @@ function underSlope(leftOut: readonly LeftOut[]): Map<string, Range> {
 export const standsOn = (solids: readonly Solid[], level: number): boolean =>
   solids.some((s) => s.level === level && ["wall", "column", "door", "window", "opening"].includes(s.kind));
 
-/** What every view of this mesh leaves out or assumes, beyond the mesh's own ledger. */
-function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assumption[] {
+/**
+ * What a view of this mesh leaves out or assumes, beyond the mesh's own ledger: what every view does, and the
+ * stairs this one leaves out (`left`, `leftOutOf`).
+ */
+function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh, left: readonly LeftStair[]): Assumption[] {
   const out: Assumption[] = [];
   const row = (kind: string, id: string | undefined, field: string, value: unknown, rule: string): void => {
     out.push({ kind, ...(id === undefined ? {} : { id }), field, value, provenance: "default", rule });
@@ -62,7 +66,7 @@ function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assump
     said.add(k);
     row(kind, id, field, "omitted", rule);
   };
-  const omitted = out.length > 1 || leftOut.length > 0;
+  const omitted = out.length > 1 || leftOut.length > 0 || left.length > 0;
   if (omitted)
     row("view", undefined, "left_out", "hides nothing: what stands behind it shows", "section-left-out-hides-nothing");
   if (mesh.nodes.some((n) => n.part === "glass")) row("view", undefined, "glass", "opaque", "section-glass-opaque");
@@ -92,11 +96,22 @@ function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assump
     else if (l.kind === "roof") once("roof", l.id, `planes${at}`, "section-omits-sloped-roof");
     else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-not-collected");
   }
+  // A stair not drawn at all, rather than half drawn (card DS15): one row a stair, with why.
+  for (const l of left) {
+    const at = `(L${l.level})`;
+    if (l.kind === "stair") row("stair", l.id, `geometry${at}`, { omitted: l.why }, "section-omits-stairs");
+    else row(l.kind, l.id, `shape${at}`, { omitted: l.why }, "section-omits-not-collected");
+  }
   return out;
 }
 
 /** What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). */
 export function sectionView(of: CollectedMesh, view: View): SectionView {
   const raw = rawEnvelope(of.solids, view);
-  return { view, bands: bandsOf(raw), lines: linesOf(raw), assumptions: [...of.mesh.assumptions, ...viewLedger(of)] };
+  return {
+    view,
+    bands: bandsOf(raw),
+    lines: linesOf(raw),
+    assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [])],
+  };
 }

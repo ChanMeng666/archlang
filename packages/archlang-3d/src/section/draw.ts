@@ -24,6 +24,7 @@ import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/typ
 import type { Storey } from "../scene3d/build.js";
 import { um } from "../units.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
+import { FAULT_ZH } from "./foot.js";
 import type { LineKind, ViewLine } from "./lines.js";
 import { sectionView, standsOn } from "./view.js";
 
@@ -390,9 +391,23 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
-  // Off the plan: a stair with nowhere to climb from is built nowhere, and is missing from the sheet all the same.
-  const stairs = new Set(storeys.flatMap((l) => l.stairs.map((s) => s.id))).size;
+  // A stair is drawn where its solids are in the view, and not where the view leaves it out, all of it, saying why
+  // (`section-omits-stairs`, card DS15). Off the plan: a stair with nowhere to climb from is built nowhere, and is
+  // missing from the sheet all the same.
+  const left = of("section-omits-stairs").filter(
+    (a) => typeof (a.value as { omitted?: unknown })?.omitted === "string",
+  );
+  const leftKeys = new Set(left.map((a) => `L${/\(L(-?\d+)\)$/.exec(a.field)?.[1] ?? ""}/stair:${a.id ?? ""}`));
+  const drawn = new Set(c.solids.filter((s) => s.kind === "stair" && !leftKeys.has(s.key)).map((s) => s.id));
+  const stairs = new Set(storeys.flatMap((l) => l.stairs.map((s) => s.id)).filter((id) => !drawn.has(id))).size;
   if (stairs > 0) out.push({ zh: `未画楼梯（${stairs} 部）。`, en: `Not drawn: stairs (${stairs}).` });
+  for (const a of left) {
+    const why = (a.value as { omitted: string }).omitted;
+    out.push({
+      zh: `楼梯 ${a.id ?? ""} 未画：${FAULT_ZH[why] ?? why}。`,
+      en: `Stair ${a.id ?? ""} is not drawn: ${why}.`,
+    });
+  }
   if (of("v0-omits-vertical-transport").length > 0)
     out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
   if (of("section-omits-demolished").length > 0)

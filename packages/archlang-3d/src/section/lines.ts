@@ -183,7 +183,12 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
 /** Two faces that are both soffit of one stair (`Foot.stair`): one surface, whatever they turn by. */
 const oneSoffit = (f: Face, g: Face): boolean => f.soffit?.stair !== undefined && f.soffit.stair === g.soffit?.stair;
 
-/** Whether two cells are of one solid, or of solids whose feet name one stair. */
+/**
+ * Whether two cells are of one solid, or of solids whose feet name one stair. Only a foot names a stair: a solid
+ * with no foot is of none, and two footed solids whose feet name none (`stair` undefined) are of two different
+ * stairs. So every part of a stair carries a foot that names it, its landings a level one (`mesh/stair.ts`), or a
+ * line would be drawn between a part and its stair's soffit.
+ */
 function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
   if (p.solid === q.solid) return true;
   const [a, b] = [p, q].map((x) => (raw.solids[x.solid] as RawEnvelope["solids"][number]).s.foot?.stair);

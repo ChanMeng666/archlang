@@ -459,15 +459,16 @@ describe("the count", () => {
     // The work done before the refusal is what was charged, and the charge stopped at the limit.
     expect(meter.work).toBeGreaterThan(0);
     expect(meter.work).toBeLessThanOrEqual(200_000);
-    // Under a lower limit the bands of prisms alone pass it: the feet's phases are read (7,800 steps, charged first as
-    // the 15,000 they may come to) and no band is worked out.
+    // Under a lower limit, before any band: all 300 move at once, so the check for overlaps (`Foot`) reads their
+    // feet (3,000 steps) and asks each of their 44,850 pairs (their boxes only share sides, so it asks no more),
+    // and the phases' charge then passes the limit. No band is worked out.
     const few: Required<Meter> = { work: 0, bands: [] };
     expect(footedLooks(many, v, 50_000, few)).toBeGreaterThan(50_000);
     expect(few.bands).toEqual([]);
-    expect(few.work).toBe(7_800);
-    // Under one lower still, the phases alone pass it: nothing is done at all.
+    expect(few.work).toBe(47_850);
+    // Under one lower still, reading their feet passes it: nothing is done at all.
     const none = { work: 0 };
-    expect(footedLooks(many, v, 5_000, none)).toBeGreaterThan(5_000);
+    expect(footedLooks(many, v, 2_000, none)).toBeGreaterThan(2_000);
     expect(none.work).toBe(0);
   });
 });
@@ -801,6 +802,102 @@ describe("a foot's conditions", () => {
         JSON.stringify(linesOf(rawEnvelope([BACK], v))),
       );
     }
+  });
+
+  it("a stair with one part that breaks one is not drawn at all, and the view says which and why", () => {
+    // Two treads of stair "s", one with a foot whose from is its to: neither is drawn, beside BACK, in any view. The
+    // stair is named by its first node key (here both are walls, so a's) and the first reason.
+    const a = solid("a", box(0, 0, 1500, 1000), 0, 1000, plane([0, 0], [3000, 0], -500, 1500, "s"));
+    const b = solid("b", box(1500, 0, 3000, 1000), 0, 2000, plane([0, 0], [0, 0], -500, 1500, "s"));
+    for (const v of viewsAt(1800, 500)) {
+      const raw = rawEnvelope([a, b, BACK], v);
+      expect(JSON.stringify(bandsOf(raw))).toBe(JSON.stringify(bandsOf(rawEnvelope([BACK], v))));
+      expect(raw.left).toEqual([
+        { stair: "s", key: "L0/wall:a", level: 0, kind: "wall", id: "a", why: "a plane foot whose from is its to" },
+      ]);
+    }
+  });
+});
+
+describe("footed solids that overlap (`Foot`)", () => {
+  // Of one stair: a box rising 0 to 1500 along x, and one inside it falling 1500 to 0. Their soffits cross in a band
+  // both move in, where no split is looked for: the order there would be wrong, so neither is drawn.
+  const rising = solid("r", box(0, 0, 3000, 1000), 0, 3000, plane([0, 0], [3000, 0], 0, 1500, "s"));
+  const falling = solid("f", box(1000, 0, 2000, 1000), 0, 3000, plane([1000, 0], [2000, 0], 1500, 0, "s"));
+  const OVERLAP = "a sloping part that overlaps another";
+
+  it("are left out, both, whatever stair, in any order, and the view says why", () => {
+    for (const scene of [
+      [rising, falling, BACK],
+      [BACK, falling, rising],
+    ])
+      for (const v of viewsAt(1500, 500)) {
+        const raw = rawEnvelope(scene, v);
+        expect(JSON.stringify(bandsOf(raw))).toBe(JSON.stringify(bandsOf(rawEnvelope([BACK], v))));
+        expect(raw.left?.map((l) => [l.stair, l.why])).toEqual([["s", OVERLAP]]);
+      }
+    // Of two stairs, or of none: both are left out, each its own, in the order of their first node keys.
+    const other = { ...falling, foot: { ...(falling.foot as Foot), stair: "t" } };
+    expect(rawEnvelope([rising, other], elevation("up")).left?.map((l) => [l.stair, l.id, l.why])).toEqual([
+      ["t", "f", OVERLAP],
+      ["s", "r", OVERLAP],
+    ]);
+    const none = [rising, falling].map((s) => ({ ...s, foot: { ...(s.foot as Foot), stair: undefined } }));
+    expect(rawEnvelope(none, elevation("up")).left?.map((l) => [l.stair, l.id, l.why])).toEqual([
+      [undefined, "f", OVERLAP],
+      [undefined, "r", OVERLAP],
+    ]);
+  });
+
+  it("but not where they only share a side, or move at different heights", () => {
+    // FLIGHT's two halves share the side x = 1500; the falling box raised above where the rising one moves.
+    const halves = [
+      solid("a", box(0, 0, 1500, 1000), 0, 2000, plane([0, 0], [3000, 0], -500, 1500, "s")),
+      solid("b", box(1500, 0, 3000, 1000), 0, 2000, plane([0, 0], [3000, 0], -500, 1500, "s")),
+    ];
+    expect(rawEnvelope(halves, elevation("up")).left).toEqual([]);
+    const high = solid("f", box(1000, 0, 2000, 1000), 0, 6000, plane([1000, 0], [2000, 0], 4500, 3000, "s"));
+    expect(rawEnvelope([rising, high], elevation("up")).left).toEqual([]);
+  });
+
+  it("§ 9.4's fold is none: the lower soffit runs one going on under the landing, as a solid of its own below it", () => {
+    // A flight of 4 treads of 250 mm rising 200 mm each (soffit one 150 mm waist under the steps' inner corners), a
+    // landing 1000 deep on top of the fifth riser (1000), as thick as the waist, and under it the fold: the flight's
+    // soffit going on one going, 1000 to 1250 along x, up to the landing's underside (850) and no higher. The fold
+    // shares only its side x = 1000 with the last tread, and only its top with the landing, which does not move.
+    const soffit = plane([0, 0], [1000, 0], -150, 650, "s");
+    const treads = [0, 1, 2, 3].map((t) =>
+      solid(`t${t}`, box(t * 250, 0, t * 250 + 250, 1000), 0, 200 * (t + 1), soffit),
+    );
+    const landing = solid("l", box(1000, 0, 2000, 1000), 850, 1000, plane([1000, 0], [2000, 0], 850, 850, "s"));
+    const fold = solid("d", box(1000, 0, 1250, 1000), 0, 850, soffit);
+    expect(footHeight(soffit, [1250 * MM, 0])).toBe(850 * MM);
+    const stair = [...treads, landing, fold];
+    for (const v of viewsAt(1125, 500)) expect(rawEnvelope(stair, v).left).toEqual([]);
+    // Were the landing to slope too, a fold run on further, up through it, would overlap it where both move: left out.
+    const tall = solid("d", box(1000, 0, 1500, 1000), 0, 1000, soffit);
+    const movingLanding = { ...landing, foot: plane([1000, 0], [2000, 0], 850, 900, "s") };
+    expect(rawEnvelope([...treads, movingLanding, tall], elevation("up")).left?.map((l) => l.why)).toEqual([OVERLAP]);
+  });
+
+  it("is checked before anything else, and charged step by step before it is taken", () => {
+    // 200 footed boxes over one another in plan, all moving at once: the check reads their feet (2 x 5 steps each)
+    // and asks every pair, 1 step, and as their boxes overlap, (4 + 4)² more: 2,000 + 19,900 x 65 in all.
+    const many = Array.from({ length: 200 }, (_, i) =>
+      solid(`m${i}`, box(0, 0, 3000, 1000), 0, 4000, plane([0, 0], [3000, 0], i, 2000 + i)),
+    );
+    const up = elevation("up");
+    const all = { work: 0 };
+    expect(footedLooks(many, up, Number.POSITIVE_INFINITY, all)).toBe(2_000 + 19_900 * 65);
+    expect(all.work).toBe(2_000 + 19_900 * 65);
+    // Under a limit it stops before the step that would pass it.
+    const some = { work: 0 };
+    expect(footedLooks(many, up, 100_000, some)).toBeGreaterThan(100_000);
+    expect(some.work).toBeLessThanOrEqual(100_000);
+    const none = { work: 0 };
+    expect(footedLooks(many, up, 1_500, none)).toBeGreaterThan(1_500);
+    expect(none.work).toBe(0);
+    expect(rawEnvelope(many, up).left).toHaveLength(200);
   });
 });
 

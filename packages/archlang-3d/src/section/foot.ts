@@ -14,6 +14,7 @@
  * Whole micrometres at every reading; the four operations and `Math.sqrt` between, both exact in every engine.
  */
 import type { Foot, Solid } from "../mesh/solids.js";
+import type { NodeKind } from "../mesh/types.js";
 import type { Pt, Um } from "../scene3d/types.js";
 import type { View } from "./envelope.js";
 
@@ -306,6 +307,150 @@ export function footFault(s: Solid): string | undefined {
     return sign * cross(p as Pt, v) >= 0 && sign * cross(v, q as Pt) >= 0;
   };
   return ring.every(inside) ? undefined : "a ring that leaves its fan's wedge";
+}
+
+/** `footFault`'s reasons, and the one `leftOutOf` adds, in Chinese for the sheet. */
+export const FAULT_ZH: Readonly<Record<string, string>> = {
+  "a number that is not finite": "有一个数不是有限值",
+  "a ring with holes": "平面轮廓里有洞",
+  "a ring of fewer than three corners": "平面轮廓不足三个角",
+  "a ring that is not convex": "平面轮廓不是凸的",
+  "a plane foot whose from is its to": "斜面的起点与终点重合",
+  "a fan foot whose from or to is its apex": "扇面的起边或止边落在内角上",
+  "a fan of 180° or more, or of none": "扇面的角为零或不小于 180°",
+  "a fan whose apex is not a corner of its ring": "扇面的内角不是平面轮廓的角",
+  "a ring that leaves its fan's wedge": "平面轮廓超出扇面",
+  "a sloping part that overlaps another": "斜底的实体与另一个斜底的实体重叠",
+};
+const OVERLAP = "a sloping part that overlaps another";
+
+/** A stair a view leaves out, all of it: the stair its feet name (`Foot.stair`), the node of its first solid, and why. */
+export interface LeftStair {
+  stair: string | undefined;
+  key: string;
+  level: number;
+  kind: NodeKind;
+  id: string;
+  why: string;
+}
+
+/** Where a footed solid moves: between the lowest and highest its foot is at its corners, within its own heights. */
+function movingRange(s: Solid): [number, number] {
+  const foot = s.foot as Foot;
+  let [lo, hi] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const p of s.rings[0] as Pt[]) {
+    if (foot.kind === "fan" && same(p, foot.apex)) continue;
+    const z = footHeight(foot, p);
+    [lo, hi] = [Math.min(lo, z), Math.max(hi, z)];
+  }
+  return [Math.max(lo, s.z0), Math.min(hi, s.z1)];
+}
+
+/** Whether two convex rings share more than a side or a corner: no side of either parts them (whole µm, exact). */
+function overlaps(a: readonly Pt[], b: readonly Pt[]): boolean {
+  const o = a[0] as Pt;
+  for (const ring of [a, b])
+    for (let i = 0; i < ring.length; i++) {
+      const [p, q] = [ring[i] as Pt, ring[(i + 1) % ring.length] as Pt];
+      const n: Pt = [p[1] - q[1], q[0] - p[0]];
+      if (n[0] === 0 && n[1] === 0) continue;
+      const span = (r: readonly Pt[]): [number, number] => {
+        let [lo, hi] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+        for (const c of r) {
+          const v = n[0] * (c[0] - o[0]) + n[1] * (c[1] - o[1]);
+          [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
+        }
+        return [lo, hi];
+      };
+      const [x, y] = [span(a), span(b)];
+      if (Math.min(x[1], y[1]) <= Math.max(x[0], y[0])) return false;
+    }
+  return true;
+}
+
+/** What `leftOutOf` says: the solids it leaves out, and the stairs they are of. */
+export interface LeftOut {
+  out: Set<Solid>;
+  left: LeftStair[];
+}
+
+/**
+ * The footed solids a view leaves out, and the stairs they are of, each with why (card DS15). A stair is never half
+ * drawn: where one of its footed solids breaks a condition of its foot (`footFault`), or moves at heights where
+ * another footed solid moves and shares more than a side with it in plan, all of its solids are left out; of two
+ * that overlap, both stairs. A footed solid that names no stair is a stair of its own. A view whose bands would
+ * have two moving faces cross is so never drawn (`sloped.ts` does not look for that crossing). The order of
+ * `solids` changes nothing.
+ *
+ * Every step is charged before it is taken (`charge`; `false`: stop, and the answer is `undefined`): each footed
+ * solid's conditions and where it moves, each pair that moves at once, and, for a pair whose boxes overlap, the
+ * test square to each side of both rings (`(Ra + Rb)²`).
+ */
+export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boolean = () => true): LeftOut | undefined {
+  let reads = 0;
+  for (const s of solids) if (s.foot) reads += 2 * s.rings.reduce((k, r) => k + r.length, 1);
+  if (!charge(reads)) return undefined;
+  const groupOf = (s: Solid): Solid | string => s.foot?.stair ?? s;
+  const why = new Map<Solid | string, string>();
+  const note = (s: Solid, reason: string): void => {
+    const g = groupOf(s);
+    const had = why.get(g);
+    // One reason a stair, the same whatever order: a fault of its own before an overlap, and the first in words.
+    if (had === undefined || (reason !== OVERLAP && (had === OVERLAP || reason < had))) why.set(g, reason);
+  };
+  const box = (r: readonly Pt[]): [number, number, number, number] => {
+    let [x0, y0, x1, y1] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, -Infinity, -Infinity];
+    for (const [x, y] of r) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    return [x0, y0, x1, y1];
+  };
+  const movers: Array<{ s: Solid; lo: number; hi: number; box: [number, number, number, number] }> = [];
+  for (const s of solids) {
+    if (!s.foot) continue;
+    const fault = footFault(s);
+    if (fault) {
+      note(s, fault);
+      continue;
+    }
+    const [lo, hi] = movingRange(s);
+    if (lo < hi) movers.push({ s, lo, hi, box: box(s.rings[0] as Pt[]) });
+  }
+  movers.sort((a, b) => a.lo - b.lo);
+  for (let i = 0; i < movers.length; i++) {
+    const m = movers[i] as (typeof movers)[number];
+    // Those after it that start below where it ends: each moves at once with it, since none ends below its start.
+    for (let j = i + 1; j < movers.length; j++) {
+      const n = movers[j] as (typeof movers)[number];
+      if (n.lo >= m.hi) break;
+      if (!charge(1)) return undefined;
+      const [a, b] = [m.box, n.box];
+      if (Math.min(a[2], b[2]) <= Math.max(a[0], b[0]) || Math.min(a[3], b[3]) <= Math.max(a[1], b[1])) continue;
+      const [ra, rb] = [m.s.rings[0] as Pt[], n.s.rings[0] as Pt[]];
+      if (!charge((ra.length + rb.length) ** 2)) return undefined;
+      if (!overlaps(ra, rb)) continue;
+      note(m.s, OVERLAP);
+      note(n.s, OVERLAP);
+    }
+  }
+  const out = new Set(solids.filter((s) => s.foot && why.has(groupOf(s))));
+  const first = new Map<Solid | string, Solid>();
+  for (const s of out) {
+    const g = groupOf(s);
+    const had = first.get(g);
+    if (!had || s.key < had.key || (s.key === had.key && s.z1 < had.z1)) first.set(g, s);
+  }
+  const left = [...first].map(
+    ([g, s]): LeftStair => ({
+      stair: typeof g === "string" ? g : undefined,
+      key: s.key,
+      level: s.level,
+      kind: s.kind,
+      id: s.id,
+      why: why.get(g) as string,
+    }),
+  );
+  const order = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
+  left.sort((a, b) => order(a.key, b.key) || order(a.stair ?? "", b.stair ?? ""));
+  return { out, left };
 }
 
 /** A phase's corners at height `z` within it, whole micrometres. */
