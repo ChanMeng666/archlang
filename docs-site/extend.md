@@ -72,10 +72,10 @@ The [JavaScript library](/javascript) lets your own program read a plan's facts 
 types to a single compile, with no fork of ArchLang. Checked against `@chanmeng666/archlang`
 %ARCHLANG_VERSION%; import only from the package root, `@chanmeng666/archlang`.
 
-To check a plan and write a DXF for a CAD colleague from your own program, follow
-[route 2 of that task](/floor-plan-tools-for-ai-agents#route-2-the-library-in-your-own-program).
-Route 1 on the same page does the task through the hosted server and shows where it stops: that
-server returns no DXF.
+To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
+[Check a plan, then hand it to a CAD colleague](/floor-plan-tools-for-ai-agents#route-2-the-library-in-your-own-program)
+on the Floor-plan tools for AI agents page. Route 1 in the same section does the task through the
+hosted server and shows where it stops: that server returns no DXF.
 
 ### Without a fork
 
