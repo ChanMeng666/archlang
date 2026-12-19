@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { describe, lint } from "../src/index.js";
+import { compile, describe, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
   REASONS,
@@ -27,6 +27,7 @@ import {
   main,
   openEditor,
   previewEdit,
+  readsOf,
   revertEdit,
   viewPreview,
   // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
@@ -297,8 +298,21 @@ suite("what the host will not write", () => {
       const store = storeOf(src);
       const editor = openEditor(store);
       const p: Preview = editor.preview(ASK);
-      // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
-      expect(reasons(p), name).toEqual(["scope-unproven"]);
+      // RM9.215: three are refused first by another check, and the read count runs only when nothing
+      // else refused, so each of those is held below on its own; the rest only the read count refuses.
+      const first: Record<string, string> = {
+        "conditional keep": "keep-added-or-removed",
+        head: "not-a-door-width",
+        moves: "door-moved",
+      };
+      if (name in first) {
+        expect(reasons(p), name).toEqual([first[name]]);
+        const reads = readsOf(compile(src).ast, ASK.name, ASK.target);
+        expect(reads.all !== 1 || reads.width !== 1, name).toBe(true);
+      } else {
+        // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
+        expect(reasons(p), name).toEqual(["scope-unproven"]);
+      }
       expect(editor.confirm().written, name).toBe(false);
       expect(store.writes, name).toBe(0);
     }

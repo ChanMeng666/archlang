@@ -344,8 +344,11 @@ export function previewEdit(source, request, opts = {}) {
   return preview;
 }
 
-/** How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`. */
-function readsOf(ast, name, target) {
+/**
+ * How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`.
+ * Exported for the tests, which hold the count on plans another check refuses first.
+ */
+export function readsOf(ast, name, target) {
   const reads = { all: 0, width: 0 };
   const seen = new Set();
   const walk = (node, inWidth) => {
