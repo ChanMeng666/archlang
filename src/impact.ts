@@ -82,8 +82,8 @@
  * furniture whose back is off the edge), cannot be "held" by this definition: the breakage it
  * causes appears under `broke` instead.
  *
- * **Bounds.** Post-compile and outside the evaluator, so nothing is charged to the step meter
- * (`src/expr.ts`; there is no meter outside a resolution). Every loop is bounded by a count:
+ * **Bounds.** Both resolutions have ended, so the anonymous furniture comparison runs under
+ * a fresh step meter and pays for both sides before allocating its indexes. Every loop is bounded:
  * with E elements and walls per side (at most `MAX_ELEMENTS` = 5,000 elements per
  * resolution, plus the walls they derive), L bound names with R names read in all, D
  * diagnostics and K the largest dependency row: pairing and classifying is O(E) map lookups;
@@ -115,7 +115,7 @@ import {
   type RoomChange,
   type WallChange,
 } from "./diff.js";
-import { closest, type Expr } from "./expr.js";
+import { chargeSteps, closest, type Expr, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -836,7 +836,17 @@ interface FurnitureMatch {
  * What is left is reported as removed and added: automatic numbers alone never choose a partner.
  * Every pass is one walk over the pieces, so O(E) map lookups in all.
  */
-function alignFurniture(A: Side, B: Side): FurnitureMatch {
+function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
+  const result = withStepMeter(0, () => {
+    // Reserve every linear pass (including copies and re-keying) before the first allocation.
+    // Each side holds at most MAX_ELEMENTS authored bodies, well within MAX_EVAL_STEPS.
+    chargeSteps(1 + 128 * (A.bodies.size + B.bodies.size));
+    return pairFurniture(A, B);
+  });
+  return "value" in result ? result.value : undefined;
+}
+
+function pairFurniture(A: Side, B: Side): FurnitureMatch {
   const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
     const xs = m.get(k);
     if (xs) xs.push(v);
@@ -970,7 +980,8 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
   const site = (f: RFurniture): string => `${f._file ?? ""}\u0000${f.span?.start ?? f.id}`;
   const goes = new Map<string, Map<string, number>>();
   const pieces: RFurniture[] = [...groups.values()].flatMap((g) => g.a);
-  for (const a of new Set([...pieces, ...partner.keys()])) {
+  const sources = new Set([...pieces, ...partner.keys()]);
+  for (const a of sources) {
     const to = goes.get(site(a)) ?? new Map<string, number>();
     goes.set(site(a), to);
     const b = partner.get(a);
@@ -979,12 +990,15 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch {
     key.set(b, `at\u0000${site(b)}`);
   }
   for (const g of groups.values()) for (const b of g.b) key.set(b, `at\u0000${site(b)}`);
-  for (const a of new Set([...pieces, ...partner.keys()])) {
+  // A loop can split into many statements. Count each destination once per source
+  // statement, even if thousands of its pieces share the result.
+  const destination = new Map<string, string>();
+  for (const [from, to] of goes) {
     let best: string | undefined;
-    const to = goes.get(site(a))!;
     for (const [s, n] of to) if (best === undefined || n > to.get(best)!) best = s;
-    key.set(a, best === undefined ? `gone\u0000${site(a)}` : `at\u0000${best}`);
+    destination.set(from, best === undefined ? `gone\u0000${from}` : `at\u0000${best}`);
   }
+  for (const a of sources) key.set(a, destination.get(site(a))!);
   const removed = new Map<string, string>();
   const moves = new Map<string, string>();
   const remove = (f: RFurniture): void => {
