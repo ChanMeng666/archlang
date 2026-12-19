@@ -25,6 +25,7 @@ import type {
 } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluateIn, evaluatorOf, markNativeEvaluator } from "../src/evaluator.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
 import { droppedForErrorValue, resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -643,6 +644,22 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     expect(dropped(poisoned(TREE), [declared]).dropped).toEqual(["a"]);
     expect(dropped(poisoned(TREE), [declaredIds]).dropped).toEqual(["a", "tree_1"]);
   });
+
+  it("the error-value sweep charges what a plugin's `reads` declares to the step meter (RM9.287)", () => {
+    // One more id than the whole plan's budget: the sweep reads every declared id, so the plan
+    // must stop at E_STEP_LIMIT rather than walk a list no budget paid for.
+    const poisoned = BASE.replace("size 4000x3000", "size wdth x 3000").replace(
+      TREE,
+      `room id=b at (5000,0) size 3000x3000\n  ${TREE}`,
+    );
+    const many = new Array<string>(MAX_EVAL_STEPS + 1).fill("a");
+    const flood = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: many }) });
+    const few = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a"] }) });
+    const codes = (plugins: ElementDef[]) =>
+      compile(poisoned, { plugins, noCache: true }).diagnostics.map((d) => d.code);
+    expect(codes([few])).toEqual(["E_UNKNOWN_REF"]);
+    expect(codes([flood])).toContain("E_STEP_LIMIT");
+  }, 60_000);
 
   it("LSP rename: a declared plugin's use is edited; an undeclared one's refuses the rename", () => {
     const src = PARAM;
