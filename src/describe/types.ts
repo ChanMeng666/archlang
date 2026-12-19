@@ -1064,7 +1064,8 @@ export interface SceneSummary {
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear
    * width and approach, a stair's run and landings (plan-soundness PS2.72), and the front
    * clearance the catalogue lists for each piece of furniture. Read through the rules' own
-   * measures, so a warning, or its absence, can be checked here. Present **only when
+   * measures, so a warning, or its absence, can be checked here, except for the furniture rows,
+   * which carry the catalogue's number and no measured depth. Present **only when
    * requested** (`facts: ["clearances"]`). See {@link ClearanceFacts}.
    */
   clearances?: ClearanceFacts;

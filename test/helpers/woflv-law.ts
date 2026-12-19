@@ -6,7 +6,9 @@
  * `test/describe-woflv.test.ts` that those do not already hold.
  *
  * The fact is opt-in, so the payload is every surface WITHOUT it: the whole-surface payload (every storey's
- * SVG, `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact.
+ * SVG, `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact,
+ * minus the `clearances.furniture` rows added after the digests were measured (RM9.193; the headroom
+ * law's `withoutCatalogueFronts`).
  */
 
 import { readFileSync } from "node:fs";
