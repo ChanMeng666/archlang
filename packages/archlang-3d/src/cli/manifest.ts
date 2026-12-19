@@ -46,7 +46,7 @@ const SVG_OUT: Flag = {
   alias: "-o",
   arg: "<file|->",
   description:
-    "output file, or '-' for stdout (default: the input path with .section-<mark>.svg or .elevation-<side>.svg)",
+    "output file, or '-' for stdout (default: the input path with .section-<mark>.svg, -2 after a mark that differs from an earlier one only in case, or .elevation-<side>.svg, the compass side where the plan has one)",
 };
 const SVG_OUTPUT =
   "an .svg file, or stdout with -o -; what the sheet leaves out is written on it, on stderr and in --json's notes and assumptions";

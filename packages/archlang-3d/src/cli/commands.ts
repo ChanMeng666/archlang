@@ -322,8 +322,7 @@ function drawn(cmd: "section" | "elevation", p: Parsed, ask: ViewAsk): number {
     say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
     return 2;
   }
-  const named = r.view.kind === "section" ? `section-${r.view.mark}` : `elevation-${r.view.side}`;
-  const out = asked ?? `${input.replace(/\.arch$/i, "")}.${named}.svg`;
+  const out = asked ?? `${input.replace(/\.arch$/i, "")}.${r.name}.svg`;
   try {
     if (out === "-") process.stdout.write(r.svg);
     else writeArtifact(out, r.svg);
@@ -351,7 +350,8 @@ function drawn(cmd: "section" | "elevation", p: Parsed, ask: ViewAsk): number {
       diagnostics,
     });
   else if (out !== "-") say(`archlang3d: wrote ${out} (${r.sheet.scale}, ${bytes} bytes)`);
-  for (const n of r.notes) say(`archlang3d: ${n.en} ${n.zh}`);
+  // A storey's name is the plan's own text: no control character of it reaches the terminal.
+  for (const n of r.notes) say(`archlang3d: ${n.en} ${n.zh}`.replace(/\p{Cc}/gu, " "));
   for (const d of diagnostics) say(`archlang3d: ${d.code}: ${d.message}`);
   return 0;
 }

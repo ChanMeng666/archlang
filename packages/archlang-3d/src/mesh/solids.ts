@@ -56,7 +56,7 @@ export interface RoofStop {
   roof: string;
   /** The one height (µm, on the scene's z). */
   at: Um;
-  /** Nothing of its storey's walls, posts or openings is left below it: the storey is inside the roof. */
+  /** Nothing that follows a roof on its storey is left: those walls and posts are inside it. A wall with its own height is not asked. */
   inside: boolean;
 }
 
@@ -68,10 +68,10 @@ interface Made {
   follows?: { low: Um; outside: Um | undefined };
 }
 
-/** A piece of a solid's plan and the roof over it (`-1`: none). */
+/** A piece of a solid's plan and the roofs it stands under: one, none, or several where it could not be cut. */
 interface Piece {
   poly: Polygon;
-  roof: number;
+  roofs: number[];
 }
 
 interface Cover {
@@ -84,6 +84,10 @@ const OPENINGS: ReadonlySet<NodeKind> = new Set<NodeKind>(["door", "window", "op
 /** The core's word for a wall on the building's outside. */
 const OUTER = "exterior";
 const least = (xs: readonly number[]): number => xs.reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+
+/** The lowest of the heights `at` gives for `roofs`; `undefined` under none. */
+const lowest = (at: readonly number[], roofs: readonly number[]): number | undefined =>
+  roofs.length > 0 ? least(roofs.map((r) => at[r] as number)) : undefined;
 
 /** Collects the prisms of one build. Looked up by shell, never iterated. */
 export class SolidSink {
@@ -140,27 +144,30 @@ export class SolidSink {
       const field = roofField([r]);
       return field ? [{ id: r.id, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
     });
+    const regions = covers.map((c) => c.region);
     const follower = (n: MeshNode): Made[] => this.known(n).filter((m) => m.follows);
     const standing = nodes.filter((n) => n.extras.status !== "demolish" && follower(n).length > 0);
     /** A post belongs whole to the roof its centre is under, as the mesh builds it; a wall is cut where roofs end. */
     const piecesOf = (n: MeshNode, poly: Polygon): Piece[] => {
-      if (n.kind !== "column") return split(poly, covers);
+      if (n.kind !== "column") return split(poly, regions);
       const xs = poly.outer.map((p) => p[0]);
       const ys = poly.outer.map((p) => p[1]);
       const mid: Pt = [(least(xs) - least(xs.map((x) => -x))) / 2, (least(ys) - least(ys.map((y) => -y))) / 2];
-      return [{ poly, roof: covers.findIndex((c) => c.field.over(mid)) }];
+      const roof = covers.findIndex((c) => c.field.over(mid));
+      return [{ poly, roofs: roof < 0 ? [] : [roof] }];
     };
     /** Each follower's lowest top under each roof over it (µm on the scene's z, never below its floor). */
     const lows = new Map<string, number[]>();
     for (const n of standing) {
       const at = covers.map(() => Number.POSITIVE_INFINITY);
       for (const m of follower(n))
-        for (const { poly, roof } of piecesOf(n, m.poly)) {
-          // A post's outer half may stand past the roof's edge, still in its plane: the mesh's own lowest top.
-          const under = n.kind === "column" ? undefined : covers[roof]?.field.underside([poly]);
-          const low = n.kind === "column" ? m.follows?.low : under && lv.elevation + Math.max(0, under.low);
-          if (roof >= 0 && low !== undefined) at[roof] = Math.min(at[roof] as number, low);
-        }
+        for (const { poly, roofs } of piecesOf(n, m.poly))
+          for (const roof of roofs) {
+            // A post's outer half may stand past the roof's edge, still in its plane: the mesh's own lowest top.
+            const under = n.kind === "column" ? undefined : covers[roof]?.field.underside([poly]);
+            const low = n.kind === "column" ? m.follows?.low : under && lv.elevation + Math.max(0, under.low);
+            if (low !== undefined) at[roof] = Math.min(at[roof] as number, low);
+          }
       lows.set(n.key, at);
     }
     const stops = covers.map((_, k): number => {
@@ -185,7 +192,7 @@ export class SolidSink {
     for (const n of nodes) {
       if (lows.has(n.key)) {
         const at = limits(n);
-        this.keep(n, (m) => piecesOf(n, m.poly).map(({ poly, roof }) => ({ poly, at: at[roof] })));
+        this.keep(n, (m) => piecesOf(n, m.poly).map(({ poly, roofs }) => ({ poly, at: lowest(at, roofs) })));
         continue;
       }
       const o = OPENINGS.has(n.kind) ? openings.get(n.id) : undefined;
@@ -195,12 +202,11 @@ export class SolidSink {
         continue;
       }
       // What fills an opening stops where the wall round it does, its casing past the cut too.
-      const at = least(split({ outer: o.cut }, covers).flatMap(({ roof }) => (roof < 0 ? [] : [host[roof] as number])));
+      const over = split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
+      const at = lowest(host, over);
       this.keep(n, (m) => [{ poly: m.poly, at }]);
     }
-    const left = this.solids
-      .slice(before)
-      .some((s) => s.kind === "wall" || s.kind === "column" || OPENINGS.has(s.kind));
+    const left = this.solids.slice(before).some((s) => lows.has(s.key));
     covers.forEach((c, k) => {
       const at = stops[k] as number;
       if (at < Number.POSITIVE_INFINITY)
@@ -253,22 +259,34 @@ export class SolidSink {
 
 /**
  * `poly` in the pieces that lie under each roof, the first of two that overlap taking what both cover, and
- * what lies under none. A piece that cannot be cut goes whole to the roof: lower, never higher, than it is.
+ * what lies under none. A piece `cut` cannot cut stays whole under every roof over any of it, and so stops at
+ * the lowest of them: lower, never higher, than it is.
  */
-function split(poly: Polygon, covers: readonly Cover[]): Piece[] {
+export function split(poly: Polygon, regions: ReadonlyArray<readonly Polygon[]>, cut = cutUnder): Piece[] {
   const out: Piece[] = [];
+  const touches = (p: Polygon, region: readonly Polygon[]): number =>
+    areaUnder(
+      p,
+      region.map((r) => r.outer),
+    );
   let rest = [poly];
-  covers.forEach(({ region }, roof) => {
+  regions.forEach((region, roof) => {
     rest = rest.flatMap((p) => {
-      const under = areaUnder(
-        p,
-        region.map((r) => r.outer),
-      );
+      const under = touches(p, region);
       if (under <= OVERLAP_MIN_UM2) return [p];
-      const parts = planArea([p]) - under <= OVERLAP_MIN_UM2 ? null : cutUnder(p, region);
-      out.push(...(parts ? parts.under : [p]).map((q) => ({ poly: q, roof })));
-      return parts ? parts.clear : [];
+      if (planArea([p]) - under <= OVERLAP_MIN_UM2) {
+        out.push({ poly: p, roofs: [roof] });
+        return [];
+      }
+      const parts = cut(p, [...region]);
+      if (!parts) {
+        const over = regions.flatMap((r, k) => (k >= roof && touches(p, r) > OVERLAP_MIN_UM2 ? [k] : []));
+        out.push({ poly: p, roofs: over });
+        return [];
+      }
+      out.push(...parts.under.map((q) => ({ poly: q, roofs: [roof] })));
+      return parts.clear;
     });
   });
-  return [...out, ...rest.map((p) => ({ poly: p, roof: -1 }))];
+  return [...out, ...rest.map((p) => ({ poly: p, roofs: [] }))];
 }

@@ -3,7 +3,7 @@
  * assumes (ADR 0030 decision 5). No style, no annotation and no drawing: `draw.ts` reads this.
  */
 import type { CollectedMesh } from "../mesh/build.js";
-import type { LeftOut } from "../mesh/solids.js";
+import type { LeftOut, Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
@@ -39,6 +39,10 @@ function underSlope(leftOut: readonly LeftOut[]): Map<string, Range> {
   return out;
 }
 
+/** Whether a wall, a post, a door or a window of storey `level` is among `solids`. */
+export const standsOn = (solids: readonly Solid[], level: number): boolean =>
+  solids.some((s) => s.level === level && ["wall", "column", "door", "window", "opening"].includes(s.kind));
+
 /** What every view of this mesh leaves out or assumes, beyond the mesh's own ledger. */
 function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assumption[] {
   const out: Assumption[] = [];
@@ -65,7 +69,14 @@ function viewLedger({ mesh, solids, leftOut, roofStops }: CollectedMesh): Assump
   for (const r of roofStops) {
     const at = `(L${r.level})`;
     row("roof", r.roof, `walls_stop_mm${at}`, r.at / MM, "section-one-height-under-roof");
-    if (r.inside) once("roof", r.roof, `storey${at}`, "section-storey-inside-roof");
+    if (r.inside)
+      row(
+        "roof",
+        r.roof,
+        `storey${at}`,
+        { omitted: standsOn(solids, r.level) ? "all but the walls with a height of their own" : "all of it" },
+        "section-storey-inside-roof",
+      );
   }
   const cut = underSlope(leftOut);
   for (const l of leftOut) {

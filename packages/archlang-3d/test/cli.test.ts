@@ -209,6 +209,26 @@ describe("archlang3d section and elevation (card DS13)", () => {
     });
   });
 
+  it("a storey's name reaches stderr without its control characters", async () => {
+    const storey = (n: number, name: string, roof: string): string => `level ${n} "${name}" height 2600 {
+      wall id=w${n} exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room id=r${n} at (0,0) size 6000x4000 label "R"
+      ${roof}
+    }`;
+    const loft = storey(1, "Lo\u001b[31mft", "roof overhang 500 wall w1 ridge x pitch 45 eaves 100");
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-draw-"));
+    try {
+      const plan = join(dir, "loft.arch");
+      writeFileSync(plan, `plan "L" {\n  units mm\n  ${storey(0, "Low", "")}\n  ${loft}\n}\n`);
+      const r = await cli(["elevation", plan, "--side", "south"]);
+      expect(r.code, r.err).toBe(0);
+      expect(r.err).toContain("[31mft");
+      expect(r.err).not.toContain("\u001b");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("every refusal's code is in the manifest", () => {
     const codes = buildManifest().d3.diagnosticCodes;
     for (const c of [

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type MeshNode, prism } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
-import type { Solid } from "../src/mesh/solids.js";
+import { type Solid, split } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import type { Band, Look, View } from "../src/section/envelope.js";
 import { sectionView } from "../src/section/view.js";
@@ -110,6 +110,13 @@ describe("the solids kept beside the mesh", () => {
         const above = bands.filter((b) => b.z1 > 2_450_000).flatMap((b) => b.cells.map((x) => x.key));
         expect(new Set(above), look).toEqual(new Set(["L1/wall:ch"]));
       }
+    // From the west, right is down the sheet: the house from y = -150 to 6150, the chimney from 3340 to 4060.
+    const { bands } = sectionView(plan("gable-cottage"), { kind: "elevation", look: "right" });
+    const at = (z: number) => bands.find((b) => b.z0 < z && z < b.z1)?.cells ?? [];
+    const low = at(2_449_000);
+    expect([low[0]?.u0, low[low.length - 1]?.u1]).toEqual([-150_000, 6_150_000]);
+    for (const z of [2_451_000, 4_000_000, 5_599_000])
+      expect(at(z).map((c) => [c.key, c.u0, c.u1])).toEqual([["L1/wall:ch", 3_340_000, 4_060_000]]);
     expect(topsOf(collectMesh(sceneOf(ridge)), "L1/wall:under")).toEqual([2_450_000]);
   });
 
@@ -135,6 +142,88 @@ describe("the solids kept beside the mesh", () => {
       expect([cut[0]?.z0, cut[cut.length - 1]?.z1], name).toEqual([at.z0, stop]);
       expect(Math.max(...c.solids.filter((s) => s.kind === "wall").map((s) => s.z1)), name).toBeGreaterThan(stop);
     }
+  });
+
+  // Pitch 45°, so a roof climbs a mm a mm: its underside over a wall's outer face, 200 in from the eave line, is
+  // the eaves plus 200 less the slab's 150.
+  const TWO = `plan "Two gables" { units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+  wall id=mid partition thickness 100 { (0,3000) (12000,3000) }
+  room id=a at (0,0) size 12000x3000 label "A"
+  room id=b at (0,3000) size 12000x3000 label "B"
+  opening id=high at (3000,3000) wall mid width 900 head 2100
+  opening id=low at (9000,3000) wall mid width 900 head 2100
+  roof polygon (-300,-300) (6000,-300) (6000,6300) (-300,6300) ridge x pitch 45 eaves 2400
+  roof polygon (6000,-300) (12300,-300) (12300,6300) (6000,6300) ridge x pitch 45 eaves 1900
+}`;
+  const RUN = `plan "Wall running out" { units mm
+  height 2600
+  wall id=shell exterior thickness 200 { (0,0) (5700,0) (5700,6000) (0,6000) close }
+  wall id=run partition thickness 100 { (1000,3000) (10000,3000) }
+  room id=a at (0,0) size 5700x6000 label "A"
+  opening id=in at (3000,3000) wall run width 900 head 2500
+  opening id=out at (8000,3000) wall run width 900 head 2500
+  roof polygon (-300,-300) (6000,-300) (6000,6300) (-300,6300) ridge x pitch 45 eaves 2400
+}`;
+  /** Every top of `key` and the stretch of x it is over, left to right, one entry a stretch. */
+  const along = (c: CollectedMesh, key: string): Array<[top: number, x0: number, x1: number]> => {
+    const all = c.solids
+      .filter((s) => s.key === key)
+      .map((s): [number, number, number] => {
+        const xs = s.rings.flat().map((p) => p[0]);
+        return [s.z1, Math.min(...xs), Math.max(...xs)];
+      });
+    return all.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
+  };
+
+  it("two roofs on one storey each stop what is under them: one wall is cut where they meet", () => {
+    const c = collectMesh(sceneOf(TWO));
+    // 2400 + 200 - 150 and 1900 + 200 - 150; the roofs meet at x = 6000.
+    expect(c.roofStops.map((r) => r.at)).toEqual([2_450_000, 1_950_000]);
+    expect(along(c, "L1/wall:shell")).toEqual([
+      [2_450_000, -100_000, 6_000_000],
+      [1_950_000, 6_000_000, 12_100_000],
+    ]);
+    // The inner wall stands under both ridges; its opening at 3000 keeps its lintel, the one at 9000 loses it.
+    expect(along(c, "L1/wall:mid")).toEqual([
+      [2_450_000, 100_000, 2_550_000],
+      [2_450_000, 2_550_000, 3_450_000],
+      [2_450_000, 3_450_000, 6_000_000],
+      [1_950_000, 6_000_000, 8_550_000],
+      [1_950_000, 9_450_000, 11_900_000],
+    ]);
+    const topOf = (id: string): number => Math.max(...c.solids.filter((s) => s.id === id).map((s) => s.z1));
+    expect([topOf("high"), topOf("low")]).toEqual([2_150_000, 1_950_000]); // its casing's 50 over the head; cut
+    expect(slopeRows(c).map(([key]) => key)).toEqual([
+      "L1/wall:shell",
+      "L1/wall:mid",
+      "L1/opening:low:lining",
+      "L1/opening:low:casing",
+    ]);
+  });
+
+  it("a wall that runs out from under its roof keeps its own height past the edge, its openings too", () => {
+    const c = collectMesh(sceneOf(RUN));
+    expect(c.roofStops.map((r) => r.at)).toEqual([2_450_000]);
+    expect(along(c, "L1/wall:run")).toEqual([
+      [2_450_000, 950_000, 2_550_000],
+      [2_450_000, 3_450_000, 5_600_000],
+      [2_450_000, 5_800_000, 6_000_000],
+      [2_600_000, 6_000_000, 7_550_000],
+      [2_600_000, 7_550_000, 8_450_000],
+      [2_600_000, 8_450_000, 10_050_000],
+    ]);
+    const topOf = (id: string): number => Math.max(...c.solids.filter((s) => s.id === id).map((s) => s.z1));
+    expect([topOf("in"), topOf("out")]).toEqual([2_450_000, 2_550_000]);
+  });
+
+  it("a wall that cannot be cut stands under every roof over any of it, the lowest of which stops it", () => {
+    const under = (a: number, b: number) => [{ outer: boxed(a, 0, b, 1_000_000) }];
+    const wall = { outer: boxed(1_000_000, 0, 9_000_000, 100_000) };
+    const roofs = [under(0, 4_000_000), under(4_000_000, 8_000_000)];
+    expect(split(wall, roofs).map((p) => p.roofs)).toEqual([[0], [1], []]);
+    expect(split(wall, roofs, () => null)).toEqual([{ poly: wall, roofs: [0, 1] }]);
   });
 
   /** A storey under a gable roof whose eaves are `eaves` over its floor, a window high in each gable. */
@@ -176,7 +265,8 @@ describe("the solids kept beside the mesh", () => {
     expect(c.roofStops.map((r) => [r.level, r.at, r.inside])).toEqual([[1, 2_600_000, true]]);
     expect(c.solids.filter((s) => s.level === 1 && s.kind !== "slab" && s.kind !== "floor")).toEqual([]);
     const rows = sectionView(c, { kind: "elevation", look: "left" }).assumptions;
-    expect(rows.filter((a) => a.rule === "section-storey-inside-roof")).toHaveLength(1);
+    const inside = rows.filter((a) => a.rule === "section-storey-inside-roof");
+    expect(inside.map((a) => a.value)).toEqual([{ omitted: "all of it" }]);
   });
 });
 

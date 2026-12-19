@@ -32,6 +32,8 @@ export interface Annotated {
   /** The storeys' heights, floor to floor, lowest first. */
   storeys: ReadonlyArray<{ z0: Um; z1: Um }>;
   axes: ReadonlyArray<{ u: Um; label: string }>;
+  /** Whether the axis lines run up through the drawing, or only from their bubbles to the ground line. */
+  axesThrough: boolean;
   title: Words;
   /** The plan's own name. */
   plan: string;
@@ -99,7 +101,7 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
     0,
     ...figures.map((y) => TIP + TEXT.dim + 1 - y),
     ...(along ? [] : beside.map((y) => TEXT.dim - y)),
-    a.axes.length > 0 ? GAP : 0,
+    a.axes.length > 0 && a.axesThrough ? GAP : 0,
   );
   // Axes nearer than a bubble stand in rows of their own.
   const rows: number[] = [];
@@ -152,7 +154,7 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
 
   const marks: Mark[] = [];
   if (bubbles.length > 0) {
-    const head = y0 - GAP;
+    const head = a.axesThrough ? y0 - GAP : gz;
     marks.push({
       t: "lines",
       pen: "thin",

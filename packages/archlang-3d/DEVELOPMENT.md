@@ -63,7 +63,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
   shell not kept (a stair's, furniture's, a sloped roof's) is counted in `leftOut`. Under a sloped roof
   everything that follows it stops at one height a roof (`roofStops`), resolved once the storey's nodes
-  are all in.
+  are all in; a wall under several roofs is split at their edges (`split`), and one that cannot be cut
+  stops at the lowest of them.
 - `src/section/`: one axis-aligned section or elevation (card DS13;
   `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;
