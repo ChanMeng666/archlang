@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
 import { mkTmp } from "./helpers/tmp.js";
@@ -437,23 +437,24 @@ suite("the program", () => {
 
   // A case about the process itself: the command-line entry and the package import resolving.
   // There is no build in the test jobs, so tsx runs the source, with the package name mapped to
-  // `src/index.ts` by a tsconfig in a scratch directory (the mapping vitest's alias makes here).
+  // `src/index.ts` by a loader hook (the mapping vitest's alias makes here). Not by a tsconfig's
+  // `paths`: those do not resolve when the scratch directory is on another drive than the checkout,
+  // as on CI's Windows runners, and a local `dist/` hides it.
   it("runs as a process against the source, with no build", () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
+    const entry = JSON.stringify(new URL("../src/index.ts", import.meta.url).href);
+    const hook = `export const resolve = (s, c, next) => next(s === "@chanmeng666/archlang" ? ${entry} : s, c);`;
     const tmp = mkTmp("editor-host-edit-");
     try {
-      const tsconfig = join(tmp, "tsconfig.json");
-      writeFileSync(
-        tsconfig,
-        JSON.stringify({
-          compilerOptions: { allowJs: true, baseUrl: root, paths: { "@chanmeng666/archlang": ["src/index.ts"] } },
-        }),
-      );
+      const map = join(tmp, "map.mjs");
+      const data = JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`);
+      writeFileSync(map, `import { register } from "node:module";\nregister(${data});\n`);
       const r = spawnSync(
         process.execPath,
         [
           "--import",
           "tsx",
+          "--import",
+          pathToFileURL(map).href,
           "edit.mjs",
           "--set",
           "front_w=1000",
@@ -466,7 +467,6 @@ suite("the program", () => {
         {
           cwd: fileURLToPath(dir),
           encoding: "utf8",
-          env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
           timeout: 100_000,
         },
       );
