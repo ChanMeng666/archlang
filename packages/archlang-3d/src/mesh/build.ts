@@ -112,7 +112,7 @@ import {
 } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
-import { stairDetail } from "./stair.js";
+import { stairDetail, stairParts } from "./stair.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -940,6 +940,9 @@ function levelNodes(
           ]
         : []),
     );
+    // A section draws the stair as its own closed solids on the drawn floor, which has no 5 mm finish (card DS15).
+    const name = `L${lv.level}/stair:${s.id}`;
+    sink?.stair(name, lv.level, s.id, stairParts(s, e, rise, name));
     node("stair", s.id, order, [...solid.treads, ...Array.from({ length: solid.dropped }, () => null)], {
       dir: s.dir,
       width_mm: s.width / MM,

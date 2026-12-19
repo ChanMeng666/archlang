@@ -463,13 +463,60 @@ describe("what the sheet says", () => {
     expect(english(d)).toContain("Not drawn: stairs (1).");
   });
 
+  it("two stairs on one spot are not drawn, each said why; the stair beside them is drawn, and nothing throws", () => {
+    // Stairs a and b overlap in plan (x 1500..2000) and climb over the same heights: their sloping undersides overlap,
+    // which `Foot` does not allow, so neither is drawn. Stair c, 3 m off, is drawn, and the section shows it.
+    const stairs = (body: string) => `plan "P" { units mm
+  section A (-1000,2500)->(9000,2500) look north
+  level 0 "Ground" height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=r at (0,0) size 8000x6000 label "R"
+    ${body}
+  }
+  level 1 "Upper" height 3000 {
+    wall id=u exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=b at (0,0) size 8000x6000 label "B"
+  }
+}`;
+    const c = "stair id=c at (5000,1000) size 1000x3000 dir up";
+    const both = stairs(
+      `stair id=a at (1000,1000) size 1000x3000 dir up\n    stair id=b at (1500,1000) size 1000x3000 dir up\n    ${c}`,
+    );
+    const why = "a sloping part that overlaps another";
+    const omits = (d: DrawnView) =>
+      d.assumptions.filter((a) => a.rule === "section-omits-stairs").map((a) => [a.id, a.field, a.value]);
+    const drawn = "Stairs are drawn solid on an assumed waist; handrails and balusters are not drawn.";
+    const cut = draw(both, { kind: "section" });
+    expect(english(cut).slice(0, 4)).toEqual([
+      "Not drawn: stairs (2).",
+      `Stair a is not drawn: ${why}.`,
+      `Stair b is not drawn: ${why}.`,
+      drawn,
+    ]);
+    expect(cut.notes[1]?.zh).toBe("楼梯 a 未画：斜底的实体与另一个斜底的实体重叠。");
+    expect(omits(cut)).toEqual([
+      ["a", "geometry(L0)", { omitted: why }],
+      ["b", "geometry(L0)", { omitted: why }],
+    ]);
+    // A view where no stair shows still says which are not drawn, and says nothing of how one is drawn.
+    const side = draw(both, elevation("south"));
+    expect(english(side).slice(0, 3)).toEqual(english(cut).slice(0, 3));
+    expect(english(side)).not.toContain(drawn);
+    // Stair c alone: drawn, and nothing is said not drawn.
+    const alone = draw(stairs(c), { kind: "section" });
+    expect(english(alone).filter((n) => /stair/i.test(n))).toEqual([drawn]);
+    expect(omits(alone)).toEqual([]);
+  });
+
   it("what is left out is told on the sheet and in the ledger", () => {
     const rules = (d: DrawnView) => new Set(d.assumptions.map((a) => a.rule));
     const two = draw(sourceOf("two-storey"), elevation("south"));
-    expect(two.notes.map((n) => n.en)).toContain("Not drawn: stairs (1).");
-    expect(rules(two)).toContain("section-omits-stairs");
     expect(rules(two)).toContain("section-omits-furniture");
     expect(rules(two)).toContain("ground-z-default-0");
+    // Its one stair is built, and stands inside the walls: the elevation neither draws it nor counts it as not drawn.
+    expect(two.notes.map((n) => n.en).filter((n) => /stair/i.test(n))).toEqual([]);
+    expect(rules(two)).not.toContain("section-omits-stairs");
+    expect(rules(two)).not.toContain("section-stair-waist-default");
     const gable = draw(sourceOf("gable-cottage"), elevation("west"));
     expect(gable.notes[0]?.en).toBe(
       "Not drawn: pitched roofs (1). Where walls and posts end at one, they and the doors and windows in them are drawn only up to +2.450.",
@@ -620,15 +667,17 @@ describe("the most a view may take", () => {
 /**
  * Each plan's south and west elevations and a section across its middle, as one SHA-256, taken on Windows with
  * Node 26; CI's Linux shards compare it. A row moves with the plan's source, its mesh, the envelope or the
- * sheet, and only with the reason in the commit.
+ * sheet, and only with the reason in the commit. Stairs drawn (card DS15) moved garden-house, haus_winders,
+ * hillside-villa and two-storey: the stair in the section where it shows, and on every sheet the notes (no "Not
+ * drawn: stairs (1).", the drawn one where a stair shows), which moves the drawing on the sheet by half a line.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "d9af5ee44d362c18ace3c57747c6bcc4b66e1049fbbefe1b0ae448e59b209949"],
   ["gable-cottage", "5e5a30681765aad9ff851cc67d3d1982f47641800fa3f8b2224118bc99e2cb25"],
-  ["garden-house", "a126d393dcb2c6181f503f293edf558761621324efdd5089a789364f3417d066"],
-  ["haus_winders", "199b762643a76a07faa2043e655a40980353dae2a85e83293ab5b7244d1165f9"],
-  ["hillside-villa", "40d32ac2b75b757d571a3d85dc4a60b7444f0ea1b4830a0ce79e874614636b56"],
-  ["two-storey", "0ea39d56f6ac8750ecd365fde561cb22ccf54f6b3662e5ba1b6bbe56bb29b8c0"],
+  ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
+  ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],
+  ["hillside-villa", "27e69e008405d222d7c029d42f5a175822e5647ef1e7d8b03acb43611dad8634"],
+  ["two-storey", "219a308e5336b45345d28e92920e922f1d5f7f96a69a2448027de4ac1ab88f46"],
   ["veranda", "c054d0bdb2ef14b6b0d1f7aab4016fac14249ddda3e37baa661c9bcf6585ba9f"],
 ];
 describe("one digest on every machine", () => {

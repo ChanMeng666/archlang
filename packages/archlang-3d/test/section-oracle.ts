@@ -5,7 +5,8 @@
  * compass rose, below). `section.test.ts` runs it over the corpus, and plants faults it must find.
  */
 import type { CollectedMesh } from "../src/mesh/build.js";
-import type { Shell } from "../src/index.js";
+import type { Mesh3D, Shell } from "../src/index.js";
+import type { Scene3D } from "../src/scene3d/types.js";
 import type { Foot, Solid } from "../src/mesh/solids.js";
 import type { Band, Cell, Look, SolidClass, View } from "../src/section/envelope.js";
 
@@ -30,6 +31,7 @@ const CLASS: Record<string, SolidClass> = {
   opening: "secondary",
   outdoor: "site",
   fence: "site",
+  stair: "structure",
 };
 const ORDER: readonly SolidClass[] = ["structure", "secondary", "site"];
 
@@ -48,12 +50,17 @@ interface Body {
   sloping?: number[][];
   /** A fan's body: exact at its readings alone (`solidBodies`). */
   fan?: boolean;
+  /** A fan's body: the heights between two of its readings where its foot is, at which it is not exact. */
+  inexact?: Array<[number, number]>;
 }
 
 function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, view: View): Body[] {
   const right = RIGHT_OF[view.look];
   const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
   return mesh.nodes.flatMap((n) => {
+    // The mesh's stairs are open treads, stringers and rails, none of which a section draws: the check builds its
+    // own closed stairs (`stairBodies`).
+    if (n.kind === "stair") return [];
     const cls = CLASS[n.kind];
     if (!cls || n.extras.status === "demolish" || (n.kind === "roof" && n.extras.form !== "flat")) return [];
     const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
@@ -112,6 +119,13 @@ export interface Report {
   samples: number;
   /** Points not asked about: a cell's edge is nearer than its rounding. */
   skipped: number;
+  /**
+   * Of those, the points within the rounding of a sloping side, in a band a foot moves (card DS15): a band split a
+   * micrometre or two thick puts every point in it that near one.
+   */
+  nearSlope: number;
+  /** Points not asked about: within a fan's body's span, between two of its readings, where it is not exact. */
+  between: number;
   wrong: string[];
 }
 
@@ -193,8 +207,14 @@ function askLeaning(bodies: readonly Body[], band: Band, view: View, u: number, 
     const off = (u - a - ((b - a) * (z - band.z0)) / h) * h;
     return Math.abs(off) < EDGE_UM * Math.hypot(h, b - a);
   };
-  if (band.cells.some((c) => near(c.u0, (c.top ?? c).u0) || near(c.u1, (c.top ?? c).u1))) {
+  const sides = band.cells.flatMap((c) => [
+    [c.u0, (c.top ?? c).u0],
+    [c.u1, (c.top ?? c).u1],
+  ]) as Array<[number, number]>;
+  const by = sides.filter(([a, b]) => near(a, b));
+  if (by.length > 0) {
     into.skipped++;
+    if (by.every(([a, b]) => a !== b)) into.nearSlope++;
     return;
   }
   into.samples++;
@@ -292,15 +312,213 @@ export interface Checked {
   meets?: number;
 }
 
-/** Ask `bands` about `count` points over the whole view, and about points beside every crossing seen. */
+/**
+ * Ask `bands` about `count` points over the whole view, and about points beside every crossing seen. With `scene`,
+ * the stairs the mesh climbs are bodies too, the check's own (`stairBodies`); without it there are none.
+ */
 export function check(
   of: Pick<CollectedMesh, "mesh" | "leftOut">,
   view: View,
   bands: readonly Band[],
   count: number,
   seed = 1,
+  scene?: Scene3D,
 ): Checked {
-  return run(bodiesOf(of, view), view, bands, count, seed);
+  const stairs = scene ? stairBodies(scene, of.mesh, view) : [];
+  return run([...bodiesOf(of, view), ...stairs], view, bands, count, seed);
+}
+
+/** A stair's waist, from a step's inner corner straight down to its soffit (µm): the design's (§ 9.4), retyped. */
+const WAIST_UM = 150_000;
+
+/**
+ * The stairs the mesh climbs, as the check's own closed bodies (card DS15), from the Scene3D's flights and landings
+ * alone: never the mesh's treads, nor `src/`'s stair solids. For each stair node, its storey's floor `e` (the drawn
+ * one, under no finish) and its `rise_mm`; its risers all equal, riser `k` topping out at `e + round(rise k / R)`, R
+ * the flights' treads and head risers and each winder landing's treads but one. Each flight is ONE body: its steps
+ * over its soffit, a waist under every step's inner corner, down to `e` where the soffit is lower, across the flight
+ * band (the stair's width, centred), with its side cut into one strip a tread. A level landing is a slab a waist
+ * thick under its top; under it the soffit runs on one going, up to the slab and no higher. A winder is its ring up
+ * to its riser over a fan about the corner the winders share, from the side shared with what comes before (a waist
+ * under the riser before) to the next (a waist under its own).
+ */
+export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
+  const right = RIGHT_OF[view.look];
+  const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
+  const at = (x: number, y: number, z: number): number[] => [toward(right, x, y), z, toward(view.look, x, y) - plane];
+  const out: Body[] = [];
+  for (const n of mesh.nodes) {
+    if (n.kind !== "stair" || n.part) continue;
+    const lv = scene.levels.find((l) => l.level === n.level);
+    const above = n.extras.from_storey_above === true;
+    const from = above ? scene.levels[scene.levels.findIndex((l) => l.level === n.level) + 1] : lv;
+    const stair = from?.stairs.find((s) => s.id === n.id && s.dir === (above ? "down" : "up"));
+    if (!lv || !stair?.flights) continue;
+    const [e, rise] = [lv.elevation, Math.round((n.extras.rise_mm as number) * 1000)];
+    const flights = stair.flights;
+    const landings = stair.landings ?? [];
+    let R = 0;
+    flights.forEach((f, i) => {
+      R += f.treads + 1;
+      const w = landings[i]?.winders;
+      if (i < flights.length - 1 && w?.length) R += w.length - 1;
+    });
+    const top = (k: number): number => e + Math.round((rise * k) / R);
+    const solids: Solid[] = [];
+    let k0 = 0;
+    flights.forEach((f, i) => {
+      const along = f.foot === "top" || f.foot === "bottom";
+      const run = along ? f.size.h : f.size.w;
+      const [lo, extent] = along ? [f.at[0], f.size.w] : [f.at[1], f.size.h];
+      const width = Math.min(stair.width, extent);
+      const c0 = lo + Math.round((extent - width) / 2);
+      const c1 = c0 + width;
+      /** A point `d` along the run from the foot and `c` across. */
+      const P = (d: number, c: number): [number, number] => {
+        const r =
+          f.foot === "bottom"
+            ? f.at[1] + f.size.h - d
+            : f.foot === "top"
+              ? f.at[1] + d
+              : f.foot === "right"
+                ? f.at[0] + f.size.w - d
+                : f.at[0] + d;
+        return along ? [c, r] : [r, c];
+      };
+      const ts = f.treads;
+      const line = (t: number): number => Math.round((run * t) / ts);
+      const [s0, s1] = [top(k0) - WAIST_UM, top(k0 + ts) - WAIST_UM];
+      const soffit = (d: number): number => s0 + ((s1 - s0) * d) / run;
+      const bottom = (d: number): number => Math.max(e, soffit(d));
+      // The side: strips a tread, each convex (a level top over the floor or the soffit), and the outline round it.
+      const strips: Array<Array<[number, number]>> = [];
+      const outline: Array<[number, number]> = [];
+      for (let t = 0; t < ts; t++) {
+        const [a, b, h] = [line(t), line(t + 1), top(k0 + t + 1)];
+        const foot: Array<[number, number]> = [[a, bottom(a)]];
+        // Where the soffit rises past the floor within the tread.
+        if (soffit(a) < e && soffit(b) > e) foot.push([a + ((e - soffit(a)) * (b - a)) / (soffit(b) - soffit(a)), e]);
+        foot.push([b, bottom(b)]);
+        strips.push([...foot, [b, h], [a, h]]);
+      }
+      outline.push([0, bottom(0)]);
+      for (let t = 0; t < ts; t++) outline.push([line(t), top(k0 + t + 1)], [line(t + 1), top(k0 + t + 1)]);
+      for (let t = ts - 1; t >= 0; t--)
+        for (const p of (strips[t] as Array<[number, number]>).slice(0, -2).reverse()) {
+          const last = outline[outline.length - 1] as [number, number];
+          if (last[0] !== p[0] || last[1] !== p[1]) outline.push(p);
+        }
+      if (outline.length > 1) {
+        const [a, b] = [outline[0] as [number, number], outline[outline.length - 1] as [number, number]];
+        if (a[0] === b[0] && a[1] === b[1]) outline.pop();
+      }
+      const tris: number[][] = [];
+      const pt = (d: number, z: number, c: number): number[] => {
+        const [x, y] = P(d, c);
+        return at(x, y, z);
+      };
+      for (const strip of strips)
+        for (const c of [c0, c1])
+          for (let k = 1; k + 1 < strip.length; k++) {
+            const [p, q, r] = [strip[0], strip[k], strip[k + 1]] as [
+              [number, number],
+              [number, number],
+              [number, number],
+            ];
+            tris.push([...pt(p[0], p[1], c), ...pt(q[0], q[1], c), ...pt(r[0], r[1], c)]);
+          }
+      outline.forEach((p, k) => {
+        const q = outline[(k + 1) % outline.length] as [number, number];
+        const [a, b, cc, dd] = [pt(p[0], p[1], c0), pt(q[0], q[1], c0), pt(q[0], q[1], c1), pt(p[0], p[1], c1)];
+        tris.push([...a, ...b, ...cc], [...a, ...cc, ...dd]);
+      });
+      const us = tris.flatMap((t) => [t[0], t[3], t[6]] as number[]);
+      const zs = tris.flatMap((t) => [t[1], t[4], t[7]] as number[]);
+      out.push({
+        key: n.key,
+        cls: "structure",
+        tris,
+        u: [Math.min(...us), Math.max(...us)],
+        z: [Math.min(...zs), Math.max(...zs)],
+        stop: Infinity,
+      });
+      k0 += ts + 1;
+      const landing = landings[i];
+      if (!landing || i >= flights.length - 1) return;
+      const soffitFoot: Foot = { kind: "plane", from: P(0, c0), to: P(run, c0), z0: s0, z1: s1 };
+      const box = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ];
+      const base = { key: n.key, level: n.level, kind: "stair" as const, id: n.id };
+      if (landing.winders?.length) {
+        const rings = landing.winders as Array<Array<[number, number]>>;
+        const apex = (rings[0] as Array<[number, number]>).find((p) =>
+          rings.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])),
+        ) as [number, number];
+        // Which side a winder climbs from, read off the treads' own levels, not off the ring's order (the mesh's rule):
+        // a tread's side shared with a lower tread (the one before) is where it starts; the first tread's is the side
+        // it does not share with the second (with one tread alone, the side nearer the flight below).
+        const same = (p: [number, number], q: [number, number]): boolean => {
+          const [a0, a1, b0, b1] = [p[0] - apex[0], p[1] - apex[1], q[0] - apex[0], q[1] - apex[1]];
+          return Math.abs(a0 * b1 - a1 * b0) <= 1e-9 * Math.hypot(a0, a1) * Math.hypot(b0, b1) && a0 * b0 + a1 * b1 > 0;
+        };
+        const sideOf = (ring: Array<[number, number]>) => {
+          const a = ring.findIndex((p) => p[0] === apex[0] && p[1] === apex[1]);
+          return [ring[(a + 1) % ring.length], ring[(a + ring.length - 1) % ring.length]] as Array<[number, number]>;
+        };
+        const shares = (p: [number, number], ring: Array<[number, number]> | undefined): boolean =>
+          ring !== undefined && sideOf(ring).some((q) => same(p, q));
+        const flightGap = (p: [number, number]): number => {
+          const [x0, y0, x1, y1] = [f.at[0], f.at[1], f.at[0] + f.size.w, f.at[1] + f.size.h];
+          return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
+        };
+        rings.forEach((ring, k) => {
+          const nb = sideOf(ring);
+          const first = (
+            k > 0
+              ? nb.find((p) => shares(p, rings[k - 1]))
+              : rings.length > 1
+                ? nb.find((p) => !shares(p, rings[1]))
+                : [...nb].sort((p, q) => flightGap(p) - flightGap(q))[0]
+          ) as [number, number];
+          const next = (nb[0] === first ? nb[1] : nb[0]) as [number, number];
+          solids.push({
+            ...base,
+            rings: [ring],
+            z0: e,
+            z1: top(k0 + k),
+            foot: {
+              kind: "fan",
+              apex,
+              from: first,
+              to: next,
+              z0: top(k0 + k - 1) - WAIST_UM,
+              z1: top(k0 + k) - WAIST_UM,
+            },
+          });
+        });
+        k0 += rings.length - 1;
+        return;
+      }
+      const h = top(k0);
+      const under = Math.max(e, h - WAIST_UM);
+      solids.push({
+        ...base,
+        rings: [box(landing.at[0], landing.at[1], landing.at[0] + landing.size.w, landing.at[1] + landing.size.h)],
+        z0: under,
+        z1: h,
+      });
+      const going = Math.min(Math.round(run / ts), along ? landing.size.h : landing.size.w);
+      const [p, q] = [P(run, c0), P(run + going, c1)];
+      const ring = box(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]));
+      if (under > e) solids.push({ ...base, rings: [ring], z0: e, z1: under, foot: soffitFoot });
+    });
+    out.push(...solidBodies(solids, view));
+  }
+  return out;
 }
 
 /**
@@ -328,7 +546,7 @@ function run(
   seed: number,
   heights?: readonly number[],
 ): Checked {
-  const report = (): Report => ({ samples: 0, skipped: 0, wrong: [] });
+  const report = (): Report => ({ samples: 0, skipped: 0, nearSlope: 0, between: 0, wrong: [] });
   const out: Checked = { uniform: report(), aimed: report(), crossings: 0 };
   const least = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.min(m, f(b)), Infinity);
   const most = (f: (b: Body) => number): number => bodies.reduce((m, b) => Math.max(m, f(b)), -Infinity);
@@ -337,7 +555,45 @@ function run(
   const rnd = random(seed);
   // Off every whole micrometre, so no sight line runs along an edge.
   const off = (v: number): number => Math.floor(v) + 0.5;
-  const go = (u: number, z: number, into: Report): void => ask(bodies, bands, view, off(u), off(z) + 0.25, into);
+  const fans = bodies.filter((b) => b.inexact);
+  /** The key of the cell the bands give `(u, z)`, a cell that moves read where it is at `z`. */
+  const drawnKey = (u: number, z: number): string | undefined => {
+    const band = bands.find((x) => z > x.z0 && z < x.z1);
+    if (!band) return undefined;
+    const f = (z - band.z0) / (band.z1 - band.z0);
+    const lerp = (a: number, b: number): number => a + (b - a) * f;
+    return band.cells.find((c) => lerp(c.u0, (c.top ?? c).u0) < u && u < lerp(c.u1, (c.top ?? c).u1))?.key;
+  };
+  /** Whether the sight line through `(u, z)` meets `fan` before anything else: inside it at the plane, or seeing it. */
+  const meetsFirst = (fan: Body, u: number, z: number): boolean => {
+    if (u < fan.u[0] || u > fan.u[1] || z < fan.z[0] || z > fan.z[1]) return false;
+    const ahead = (b: Body): number[] => hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+    if (view.kind === "section") {
+      const inside = bodies.filter((b) => ahead(b).length % 2 === 1);
+      if (inside.length > 0) return inside.includes(fan);
+    }
+    const nearest = (b: Body): number => Math.min(Infinity, ...ahead(b));
+    const own = nearest(fan);
+    return Number.isFinite(own) && bodies.every((b) => b === fan || nearest(b) >= own);
+  };
+  const go = (u: number, z: number, into: Report): void => {
+    const [x, y] = [off(u), off(z) + 0.25];
+    // A fan's body is exact at its readings alone (§ 9.3): between two of them, a point whose sight line meets that
+    // body first (cut, or the nearest thing it sees), or that the cells give to its stair, is not asked about: there the
+    // drawing's straight side and the body's curved one may differ. A point that neither the body nor the cells give
+    // to the fan (a wall in front of it or behind it, the floor it is cut through) is asked, as is every point the
+    // fan's span and heights miss.
+    const passed = (b: Body): boolean =>
+      (b.inexact ?? []).some(([a, c]) => y > a && y < c) &&
+      x >= b.u[0] &&
+      x <= b.u[1] &&
+      (drawnKey(x, y) === b.key || meetsFirst(b, x, y));
+    if (fans.some(passed)) {
+      into.between++;
+      return;
+    }
+    ask(bodies, bands, view, x, y, into);
+  };
   // At a reading itself, a hair above it: a fan's edges there move several micrometres a micrometre of height,
   // and between readings the drawing is straight (§ 9.3) where the check's own body is not.
   const reading = (u: number, h: number, into: Report): void => ask(bodies, bands, view, off(u), h + 1 / 1024, into);
@@ -347,6 +603,19 @@ function run(
       reading(u, heights[Math.floor(rnd() * heights.length)] as number, out.uniform);
     }
   else for (let i = 0; i < count; i++) go(u0 + (u1 - u0) * rnd(), z0 + (z1 - z0) * rnd(), out.uniform);
+  // At each reading of a fan's body where its foot is, a hair above it, across its span (of `heights`, where given).
+  for (const b of fans)
+    for (const h of new Set((b.inexact ?? []).flat()))
+      if (!heights || heights.includes(h))
+        for (let i = 0; i < 8; i++) reading(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, h, out.aimed);
+  // Across each fan's body, 8 by 8 over its span and its heights, between its readings and past them: a point whose
+  // sight line meets the fan first between two readings is passed over and counted (`between`), every other is asked.
+  // So the count says how much of the stair the check does not look at, and a test can bound it.
+  if (!heights)
+    for (const b of fans)
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++)
+          go(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, b.z[0] + ((b.z[1] - b.z[0]) * (j + 0.5)) / 8, out.aimed);
   for (const c of crossings(bodies)) {
     if (view.kind === "section" && c.d < 0) continue;
     const nearest = Math.min(
@@ -508,8 +777,9 @@ function footAtPoint(foot: Foot, p: readonly [number, number]): number {
 
 /**
  * The heights at which a footed solid's horizontal section changes its corners: its bottom and top, where the
- * foot passes a corner of its ring, the foot's own ends, and a fan's quarter risers. A fan's drawing is exact at
- * these (§ 9.3).
+ * foot passes a corner of its ring, the foot's own ends, and a fan's quarter risers, each to the whole micrometre as
+ * the drawing reads it. A fan's drawing is exact at these (§ 9.3), and only at these: a hair off one, where a fan's
+ * nearly level side moves millimetres a micrometre of height, it is not.
  */
 export function readingsOf(s: Solid): number[] {
   const foot = s.foot;
@@ -517,9 +787,26 @@ export function readingsOf(s: Solid): number[] {
   const ring = s.rings[0] as Array<[number, number]>;
   const hs = [s.z0, s.z1, foot.z0, foot.z1];
   for (const p of ring)
-    if (foot.kind === "plane" || p[0] !== foot.apex[0] || p[1] !== foot.apex[1]) hs.push(footAtPoint(foot, p));
-  if (foot.kind === "fan") for (const i of [1, 2, 3]) hs.push(foot.z0 + ((foot.z1 - foot.z0) * i) / 4);
+    if (foot.kind === "plane" || p[0] !== foot.apex[0] || p[1] !== foot.apex[1])
+      hs.push(Math.round(footAtPoint(foot, p)));
+  if (foot.kind === "fan") for (const i of [1, 2, 3]) hs.push(Math.round(foot.z0 + ((foot.z1 - foot.z0) * i) / 4));
   return [...new Set(hs.filter((h) => h >= s.z0 && h <= s.z1))].sort((a, b) => a - b);
+}
+
+/** A fan-footed solid's spans between two readings that meet its foot's range: there its body is not exact. */
+function inexactOf(s: Solid, hs: readonly number[]): Array<[number, number]> {
+  const foot = s.foot as Foot;
+  const ring = s.rings[0] as Array<[number, number]>;
+  const at = ring
+    .filter((p) => foot.kind !== "fan" || p[0] !== foot.apex[0] || p[1] !== foot.apex[1])
+    .map((p) => footAtPoint(foot, p));
+  const [lo, hi] = [Math.min(foot.z0, foot.z1, ...at), Math.max(foot.z0, foot.z1, ...at)];
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i + 1 < hs.length; i++) {
+    const [a, b] = [hs[i] as number, hs[i + 1] as number];
+    if (b > lo && a < hi) out.push([a, b]);
+  }
+  return out;
 }
 
 /**
@@ -617,7 +904,7 @@ function solidBodies(solids: readonly Solid[], view: View): Body[] {
       z: span(zs),
       stop: Infinity,
       ...(foot ? { tracks } : {}),
-      ...(foot?.kind === "fan" ? { fan: true } : {}),
+      ...(foot?.kind === "fan" ? { fan: true, inexact: inexactOf(s, hs) } : {}),
       ...(foot?.kind === "plane" ? { sloping } : {}),
     };
   });
@@ -835,6 +1122,13 @@ export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string
       const to = own.length > 0 ? most(own) : most(high.flat());
       if (left.length !== 1 || left[0]?.from !== from || left[0]?.to !== to) out.push(`${n.key}: not ${from} to ${to}`);
       if ((of.get(n.key) ?? []).some((s) => s.z1 > from)) out.push(`${n.key}: a solid above ${from}`);
+      continue;
+    }
+    // A stair is drawn as its own closed solids (card DS15), not as its shells: what of it a view draws is the ray
+    // check's (`stairBodies`). Here only that the climb has them, every part of its node with none left out.
+    if (n.kind === "stair") {
+      const stair = `L${n.level}/stair:${n.id}`;
+      if (left.length > 0 || (of.get(stair) ?? []).length === 0) out.push(`${n.key}: a stair not drawn as solids`);
       continue;
     }
     const mine = of.get(n.key) ?? [];

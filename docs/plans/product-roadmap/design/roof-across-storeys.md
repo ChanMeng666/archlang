@@ -157,18 +157,18 @@ Only the warning changes. `describe()` still says `no-closed-exterior-ring` and 
 
 | | #1733 ex. 1 | #1733 ex. 2 (main roof) | #1370 house with an attic | #1370 issue plan with an attic |
 |---|---:|---:|---:|---:|
-| `D` / `eaves` | 2570 / 1250 | 2570 / 1250 | 2550 / 1250 | 2750 / 900 |
+| `D` / `eaves` | 2570 / 1250 | 2570 / 1250 | 2570 / 1250 | 2750 / 900 |
 | Outer faces | −200, 7200 | 4190, 12150 | −210, 7750 | −200, 7200 |
-| **0 m lines** | 1551.70, 5448.30 | 5941.70, 10398.30 | 1515.16, 6024.84 | 2255.03, 4744.97 |
-| Ridge above the attic floor | 1468.15 | 1679.15 | 1699.15 | 938.15 |
-| 1 m lines (facts only, `unlined`) | 2878.74, 4121.26 | 7268.74, 9071.26 | 2842.20, 4697.80 | none |
-| Room between the lines, net m² | 33.24 | 43.66 as written | 38.68 | 21.40 |
-| 1–2 m / under 1 m, m² | 10.69 / 22.56 | 19.97 / 23.68 | 15.92 / 22.76 | 0 / 21.40 |
+| **0 m lines** | 1551.70, 5448.30 | 5941.70, 10398.30 | 1541.70, 5998.30 | 2255.03, 4744.97 |
+| Ridge above the attic floor | 1468.15 | 1679.15 | 1679.15 | 938.15 |
+| 1 m lines (facts only, `unlined`) | 2878.74, 4121.26 | 7268.74, 9071.26 | 2868.74, 4671.26 | none |
+| Room between the lines, net m² | 33.24 | 43.66 as written | 38.23 | 21.40 |
+| 1–2 m / under 1 m, m² | 10.69 / 22.56 | 19.97 / 23.68 | 15.47 / 22.77 | 0 / 21.40 |
 | **Today**: facts | `no-lining` | `no-lining` | `no-lining` | `no-lining` |
 | **Today**: ring warnings | 0 (its gables are 1500 high) | 2 | 2 | 2 |
 | **Prototype** | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 |
 
-The net area of ex. 1 leaves out its chimney. The #1370 house is built from the reporter's section: 37°, walls 0.42 m, 7.12 m between them, eaves 1250, and the roof about 1.3 m below the attic floor at the outer wall, which gives `D` ≈ 2550. Its length, 9000, is ours. The heights come from photographs.
+The net area of ex. 1 leaves out its chimney. The #1370 house is built from the reporter's section: 37°, walls 0.42 m, 7.12 m between them, eaves 1250, and his floors at +2.75 m and +5.32 m, which give `D` = 2570, the roof 1.32 m below the attic floor at the outer wall. Its length, 9000, is ours. The heights come from photographs. This column first had `D` 2550; it is worked again at 2570, with the room cut at 1542 and 5998. The prototype measured it at 2550, every figure as worked then; at 2570, `main` gives every figure above, ring 0. The test plan of that house (`test/tables/roof-storeys-plans.ts`) is still written at 2550.
 
 A room written at the lower storey's size in ex. 1 is warned once, and the fix gives `at (0,1552) size 9000x3896`, the reporter's own numbers.
 
@@ -198,7 +198,7 @@ On 18 December the reporter asked not to work out 1552 and 5448 for the gable wa
 ## Where it meets open work
 
 - **Opening heads (RM9.76, PR #1838).** That rule compares an opening's head with the roofs of its own storey, so an attic's gable window is not judged. Once both are merged, a small card can hand it the carried record. Until then it stays silent there, which is safe.
-- **The ridge (PR #1823, merged since this baseline).** It draws a roof's ridge on the roof's own storey. This design does not repeat it on the attic page; PR 1 adds the 0 m lines to what a ridge and its labels avoid.
+- **The ridge (PR #1823, merged since this baseline).** It draws a roof's ridge on the roof's own storey. This design does not repeat it on the attic page; PR 1 adds the 0 m lines to what a ridge and its labels avoid. RM9.300 later drew it on each storey the roof is carried onto too, over the rooms read under it.
 - **3D (RM9.77).** The core exports the carried record (roof, its storey, the storeys it covers, `D`). 3D reads that and works out no planes of its own.
 - **Contradicting roofs on one ring (RM9.208).** Both carry and give `overlapping-ceilings`.
 

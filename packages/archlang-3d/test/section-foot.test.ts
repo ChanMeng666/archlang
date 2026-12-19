@@ -13,9 +13,19 @@ import type { Foot, Solid } from "../src/mesh/solids.js";
 import type { Pt } from "../src/scene3d/types.js";
 import { aboveGround } from "../src/section/draw.js";
 import { footFault, footHeight } from "../src/section/foot.js";
-import { bandsOf, type Look, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
+import {
+  type Band,
+  bandsOf,
+  classOf,
+  type Face,
+  type Look,
+  type RawEnvelope,
+  rawEnvelope,
+  type View,
+  viewLooks,
+} from "../src/section/envelope.js";
 import { footedLines, linesOf, type ViewLine } from "../src/section/lines.js";
-import { footedBands, footedEnvelope, footedLooks } from "../src/section/sloped.js";
+import { footedBands, footedEnvelope, footedLooks, type Meter } from "../src/section/sloped.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { checkSolids, FAULTS, readingsOf, SOLID_FAULTS } from "./section-oracle.js";
 
@@ -406,6 +416,32 @@ describe("the count", () => {
       }
   });
 
+  it("reads a band's own solids, never the view's, and charges every band's work before it is done", () => {
+    // A flight of 12 treads, each its own footed solid one riser of its soffit apart, so 12 bands or more move; over
+    // it, 2000 blocks one above another (x 0 to 1000, 10 high each, from 5000 up): 2000 bands of their own. Looking
+    // through every still for each band that moves would take some 3 x 12 x 2000 steps.
+    const treads = Array.from({ length: 12 }, (_, t) =>
+      solid(`t${t}`, box(t * 250, 0, t * 250 + 250, 1000), 0, 175 * (t + 1), plane([0, 0], [3000, 0], -150, 1950, "s")),
+    );
+    const blocks = Array.from({ length: 2000 }, (_, i) =>
+      solid(`b${i}`, box(0, 2000, 1000, 2500), 5000 + 10 * i, 5010 + 10 * i),
+    );
+    const scene = [...treads, ...blocks];
+    for (const v of [elevation("up"), elevation("left"), section("up", 500), section("right", 1600)]) {
+      const meter: Required<Meter> = { work: 0, bands: [] };
+      const counted = footedLooks(scene, v, Number.POSITIVE_INFINITY, meter);
+      expect(meter.bands.length, `${v.kind} ${v.look}`).toBeGreaterThanOrEqual(12);
+      // Per band: `events` takes no more steps than the pairs charged for it, and the work so far is charged.
+      for (const b of meter.bands) {
+        expect(b.events).toBeLessThanOrEqual(b.pairs);
+        expect(b.work).toBeLessThanOrEqual(b.counted);
+      }
+      expect(meter.work).toBeLessThanOrEqual(counted);
+      // And the work does not grow as the view's stills times its bands that move.
+      expect(meter.work).toBeLessThan(blocks.length * meter.bands.length);
+    }
+  });
+
   it("refuses 300 footed blocks after a bounded amount of work, counted in steps, not time", () => {
     // Side by side across y, each 3000 along x, each its own slope: every pair of feet splits the bands again.
     const many = Array.from({ length: 300 }, (_, i) =>
@@ -423,16 +459,24 @@ describe("the count", () => {
     // The work done before the refusal is what was charged, and the charge stopped at the limit.
     expect(meter.work).toBeGreaterThan(0);
     expect(meter.work).toBeLessThanOrEqual(200_000);
-    // Under a lower limit the bands of prisms alone pass it: nothing is worked out at all.
+    // Under a lower limit, before any band: all 300 move at once, so the check for overlaps (`Foot`) reads their
+    // feet (3,000 steps) and asks each of their 44,850 pairs (their boxes only share sides, so it asks no more),
+    // and the phases' charge then passes the limit. No band is worked out.
+    const few: Required<Meter> = { work: 0, bands: [] };
+    expect(footedLooks(many, v, 50_000, few)).toBeGreaterThan(50_000);
+    expect(few.bands).toEqual([]);
+    expect(few.work).toBe(47_850);
+    // Under one lower still, reading their feet passes it: nothing is done at all.
     const none = { work: 0 };
-    expect(footedLooks(many, v, 50_000, none)).toBeGreaterThan(50_000);
+    expect(footedLooks(many, v, 2_000, none)).toBeGreaterThan(2_000);
     expect(none.work).toBe(0);
   });
 });
 
 describe("the footed path given prisms alone is the prisms' own", () => {
   // The general code for a footed view, run on solids with no foot, gives the bands, lines and count the prism
-  // code gives: every example, the stress plans and haus_winders, eight views each.
+  // code gives, the count with its walk through the bands added (each solid taken in once and let go once, which
+  // the prism code does not count): every example, the stress plans and haus_winders, eight views each.
   const plans: Array<readonly [string, string]> = [
     ...EXAMPLES_LIST.map(([n, s]) => [n, s] as const),
     ...Object.entries(STRESS_PLANS),
@@ -446,7 +490,8 @@ describe("the footed path given prisms alone is the prisms' own", () => {
       // Every plan adapts, so every one is compared.
       expect(r.ok).toBe(true);
       if (!r.ok) return;
-      const { solids } = collectMesh(r.scene);
+      // A stair's solids have feet (card DS15): the prisms are the rest.
+      const solids = collectMesh(r.scene).solids.filter((s) => s.foot === undefined);
       const pts = solids.filter((s) => s.kind !== "outdoor" && s.kind !== "fence").flatMap((s) => s.rings.flat());
       const mid = (k: 0 | 1): number => {
         const v = pts.map((p) => p[k]);
@@ -456,7 +501,8 @@ describe("the footed path given prisms alone is the prisms' own", () => {
         const [old, general] = [rawEnvelope(solids, v), footedEnvelope(solids, v)];
         const was = JSON.stringify([bandsOf(old), linesOf(old)]);
         expect(JSON.stringify([footedBands(general), footedLines(general)]) === was, `${v.kind} ${v.look}`).toBe(true);
-        expect(footedLooks(solids, v, Number.POSITIVE_INFINITY)).toBe(viewLooks(solids, v));
+        const shown = solids.filter((s) => classOf(s.kind) !== null).length;
+        expect(footedLooks(solids, v, Number.POSITIVE_INFINITY)).toBe(viewLooks(solids, v) + 2 * shown);
       }
     },
     60_000,
@@ -676,12 +722,21 @@ describe("what moves passes what stands still where it is seen", () => {
         3000,
       ),
     ];
-    const heights = bandsOf(rawEnvelope(scene, up)).map((b) => b.z0 / MM);
+    const bands = bandsOf(rawEnvelope(scene, up));
+    const heights = bands.map((b) => b.z0 / MM);
     expect(heights).toContain(666.667);
     const got = wrongIn(scene, up);
     expect(got.wrong).toEqual([]);
     // Points were aimed beside the lines where F's sloping soffit meets G's and H's faces.
     expect(got.meets).toBeGreaterThan(0);
+    // Without the split: the band below 666.667 (G and H, meeting at their crossing, F behind both) runs on to 750,
+    // as one solved under the crossing would. F, which shows above the crossing, is then missing, and it is found.
+    const at = bands.findIndex((b) => b.z1 === 666_667);
+    const below = bands[at] as Band;
+    const upper = bands[at + 1] as Band;
+    const without = [...bands.slice(0, at), { ...below, z1: upper.z1 }, ...bands.slice(at + 2)];
+    expect(below.cells.map((c) => c.key)).toEqual(["L0/wall:g", "L0/wall:h"]);
+    expect(wrongIn(scene, up, without).wrong.length).toBeGreaterThan(0);
   });
 });
 
@@ -709,6 +764,33 @@ describe("a foot's conditions", () => {
       [0, 1000],
     ]);
     expect(footFault({ ...FLIGHT, rings: [notch] })).toBe("a ring that is not convex");
+    // A star turns the same way at every corner, but goes round twice: its edges run right and left along x four
+    // times (59, -154, 190, -154, 59), where a ring that goes round once does so twice.
+    const star = ringOf([
+      [0, 100],
+      [59, -81],
+      [-95, 31],
+      [95, 31],
+      [-59, -81],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [star] })).toBe("a ring that is not convex");
+    // The same five corners taken in order round the ring are convex.
+    const pentagon = ringOf([
+      [0, 100],
+      [95, 31],
+      [59, -81],
+      [-59, -81],
+      [-95, 31],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [pentagon] })).toBeUndefined();
+    // A corner that turns back on itself (a spike along one line) is not convex either.
+    const spike = ringOf([
+      [0, 0],
+      [3000, 0],
+      [1500, 0],
+      [1500, 1000],
+    ]);
+    expect(footFault({ ...FLIGHT, rings: [spike] })).toBe("a ring that is not convex");
   });
 
   it("a solid that breaks one is not drawn", () => {
@@ -721,6 +803,102 @@ describe("a foot's conditions", () => {
         JSON.stringify(linesOf(rawEnvelope([BACK], v))),
       );
     }
+  });
+
+  it("a stair with one part that breaks one is not drawn at all, and the view says which and why", () => {
+    // Two treads of stair "s", one with a foot whose from is its to: neither is drawn, beside BACK, in any view. The
+    // stair is named by its first node key (here both are walls, so a's) and the first reason.
+    const a = solid("a", box(0, 0, 1500, 1000), 0, 1000, plane([0, 0], [3000, 0], -500, 1500, "s"));
+    const b = solid("b", box(1500, 0, 3000, 1000), 0, 2000, plane([0, 0], [0, 0], -500, 1500, "s"));
+    for (const v of viewsAt(1800, 500)) {
+      const raw = rawEnvelope([a, b, BACK], v);
+      expect(JSON.stringify(bandsOf(raw))).toBe(JSON.stringify(bandsOf(rawEnvelope([BACK], v))));
+      expect(raw.left).toEqual([
+        { stair: "s", key: "L0/wall:a", level: 0, kind: "wall", id: "a", why: "a plane foot whose from is its to" },
+      ]);
+    }
+  });
+});
+
+describe("footed solids that overlap (`Foot`)", () => {
+  // Of one stair: a box rising 0 to 1500 along x, and one inside it falling 1500 to 0. Their soffits cross in a band
+  // both move in, where no split is looked for: the order there would be wrong, so neither is drawn.
+  const rising = solid("r", box(0, 0, 3000, 1000), 0, 3000, plane([0, 0], [3000, 0], 0, 1500, "s"));
+  const falling = solid("f", box(1000, 0, 2000, 1000), 0, 3000, plane([1000, 0], [2000, 0], 1500, 0, "s"));
+  const OVERLAP = "a sloping part that overlaps another";
+
+  it("are left out, both, whatever stair, in any order, and the view says why", () => {
+    for (const scene of [
+      [rising, falling, BACK],
+      [BACK, falling, rising],
+    ])
+      for (const v of viewsAt(1500, 500)) {
+        const raw = rawEnvelope(scene, v);
+        expect(JSON.stringify(bandsOf(raw))).toBe(JSON.stringify(bandsOf(rawEnvelope([BACK], v))));
+        expect(raw.left?.map((l) => [l.stair, l.why])).toEqual([["s", OVERLAP]]);
+      }
+    // Of two stairs, or of none: both are left out, each its own, in the order of their first node keys.
+    const other = { ...falling, foot: { ...(falling.foot as Foot), stair: "t" } };
+    expect(rawEnvelope([rising, other], elevation("up")).left?.map((l) => [l.stair, l.id, l.why])).toEqual([
+      ["t", "f", OVERLAP],
+      ["s", "r", OVERLAP],
+    ]);
+    const none = [rising, falling].map((s) => ({ ...s, foot: { ...(s.foot as Foot), stair: undefined } }));
+    expect(rawEnvelope(none, elevation("up")).left?.map((l) => [l.stair, l.id, l.why])).toEqual([
+      [undefined, "f", OVERLAP],
+      [undefined, "r", OVERLAP],
+    ]);
+  });
+
+  it("but not where they only share a side, or move at different heights", () => {
+    // FLIGHT's two halves share the side x = 1500; the falling box raised above where the rising one moves.
+    const halves = [
+      solid("a", box(0, 0, 1500, 1000), 0, 2000, plane([0, 0], [3000, 0], -500, 1500, "s")),
+      solid("b", box(1500, 0, 3000, 1000), 0, 2000, plane([0, 0], [3000, 0], -500, 1500, "s")),
+    ];
+    expect(rawEnvelope(halves, elevation("up")).left).toEqual([]);
+    const high = solid("f", box(1000, 0, 2000, 1000), 0, 6000, plane([1000, 0], [2000, 0], 4500, 3000, "s"));
+    expect(rawEnvelope([rising, high], elevation("up")).left).toEqual([]);
+  });
+
+  it("§ 9.4's fold is none: the lower soffit runs one going on under the landing, as a solid of its own below it", () => {
+    // A flight of 4 treads of 250 mm rising 200 mm each (soffit one 150 mm waist under the steps' inner corners), a
+    // landing 1000 deep on top of the fifth riser (1000), as thick as the waist, and under it the fold: the flight's
+    // soffit going on one going, 1000 to 1250 along x, up to the landing's underside (850) and no higher. The fold
+    // shares only its side x = 1000 with the last tread, and only its top with the landing, which does not move.
+    const soffit = plane([0, 0], [1000, 0], -150, 650, "s");
+    const treads = [0, 1, 2, 3].map((t) =>
+      solid(`t${t}`, box(t * 250, 0, t * 250 + 250, 1000), 0, 200 * (t + 1), soffit),
+    );
+    const landing = solid("l", box(1000, 0, 2000, 1000), 850, 1000, plane([1000, 0], [2000, 0], 850, 850, "s"));
+    const fold = solid("d", box(1000, 0, 1250, 1000), 0, 850, soffit);
+    expect(footHeight(soffit, [1250 * MM, 0])).toBe(850 * MM);
+    const stair = [...treads, landing, fold];
+    for (const v of viewsAt(1125, 500)) expect(rawEnvelope(stair, v).left).toEqual([]);
+    // Were the landing to slope too, a fold run on further, up through it, would overlap it where both move: left out.
+    const tall = solid("d", box(1000, 0, 1500, 1000), 0, 1000, soffit);
+    const movingLanding = { ...landing, foot: plane([1000, 0], [2000, 0], 850, 900, "s") };
+    expect(rawEnvelope([...treads, movingLanding, tall], elevation("up")).left?.map((l) => l.why)).toEqual([OVERLAP]);
+  });
+
+  it("is checked before anything else, and charged step by step before it is taken", () => {
+    // 200 footed boxes over one another in plan, all moving at once: the check reads their feet (2 x 5 steps each)
+    // and asks every pair, 1 step, and as their boxes overlap, (4 + 4)² more: 2,000 + 19,900 x 65 in all.
+    const many = Array.from({ length: 200 }, (_, i) =>
+      solid(`m${i}`, box(0, 0, 3000, 1000), 0, 4000, plane([0, 0], [3000, 0], i, 2000 + i)),
+    );
+    const up = elevation("up");
+    const all = { work: 0 };
+    expect(footedLooks(many, up, Number.POSITIVE_INFINITY, all)).toBe(2_000 + 19_900 * 65);
+    expect(all.work).toBe(2_000 + 19_900 * 65);
+    // Under a limit it stops before the step that would pass it.
+    const some = { work: 0 };
+    expect(footedLooks(many, up, 100_000, some)).toBeGreaterThan(100_000);
+    expect(some.work).toBeLessThanOrEqual(100_000);
+    const none = { work: 0 };
+    expect(footedLooks(many, up, 1_500, none)).toBeGreaterThan(1_500);
+    expect(none.work).toBe(0);
+    expect(rawEnvelope(many, up).left).toHaveLength(200);
   });
 });
 
@@ -755,18 +933,27 @@ describe("a fan between its readings (§ 9.3)", () => {
     expect(worst).toBeLessThanOrEqual(4);
   });
 
-  it("halfway between readings it is straight, and as far off the fan as this measures", () => {
-    // § 9.3 says at most 5.8 mm beyond 100 mm from the inner corner and 17.7 mm near it. Measured here it is more
-    // where a cut runs close along one of the fan's two sides: 30.9 mm 10 mm off the second side, 273 mm from the
-    // corner, where the fan's height changes fastest across the cut. Held here so it cannot grow unnoticed.
-    let worst = 0;
+  it("halfway between readings it is straight, and as far off the fan as this measures, by region", () => {
+    // Readings evenly spaced in height bunch where a cut's height along it levels off, so the chord between two is
+    // furthest off where a cut runs close along one of the fan's two sides (x = 2000, y = 1000). Measured here:
+    // within 100 mm of a side 30.9 mm (10 mm off the first side, 273 mm from the corner); 100 mm or more from both
+    // sides (and so from the corner) 8.3 mm (170 mm off it, 380 mm from the corner); 500 mm or more, 5.0 mm. One
+    // upper bound a region, a little above it, so it cannot grow unnoticed; none below, since a drawing that comes
+    // nearer the fan is no fault.
+    const worst = { near: 0, mid: 0, far: 0 };
     for (const { p, l } of cuts())
       for (const s of [0.25, 0.5, 0.75]) {
         const [u, z] = [l.u0 + (l.u1 - l.u0) * s, l.z0 + (l.z1 - l.z0) * s];
-        worst = Math.max(worst, Math.abs(footHeight(fan, p(u)) - z));
+        const [x, y] = p(u);
+        const off = Math.abs(footHeight(fan, [x, y]) - z) / MM;
+        const side = Math.min(Math.abs(x - 2000 * MM), Math.abs(y - 1000 * MM)) / MM;
+        if (side < 100) worst.near = Math.max(worst.near, off);
+        else worst.mid = Math.max(worst.mid, off);
+        if (side >= 500) worst.far = Math.max(worst.far, off);
       }
-    expect(worst / MM).toBeGreaterThan(5.8);
-    expect(worst / MM).toBeLessThan(31);
+    expect(worst.near).toBeLessThan(31);
+    expect(worst.mid).toBeLessThan(9);
+    expect(worst.far).toBeLessThan(5.5);
   });
 });
 
@@ -882,5 +1069,28 @@ describe("where a band that moves meets another, a boundary rounded apart draws 
     const lines = linesOf(rawEnvelope([lining, tread], { kind: "section", look: "down", at: 920037 }));
     expect(lines.filter((l) => Math.hypot(l.u1 - l.u0, l.z1 - l.z0) <= 10)).toEqual([]);
     expect(lines.map(drawn)).toContainEqual(["o", -4680, 0, -4680, 1812.94]);
+  });
+  it("a stretch that short in a longer line of its kind is a piece of that line, not a jog", () => {
+    // A band that moves (it has a top) whose one solid shows three faces in one plane, 0 to 1000, 1000 to 1005 and
+    // 1005 to 2000 µm: along its foot and its top the outline runs over all three. The 5 µm in the middle stands
+    // between two pieces of its own line, so it is kept and the three are one; taken out, it cut a 5 µm gap.
+    const a: Solid = { key: "L0/wall:a", level: 0, kind: "wall", id: "a", rings: [box(0, 0, 2, 1)], z0: 0, z1: 1000 };
+    const face = (u0: number, u1: number): Face => ({ a: [u0, 500], b: [u1, 500], i0: 0, i1: 0, u0, u1, solid: 0 });
+    const pieces = [face(0, 1000), face(1000, 1005), face(1005, 2000)].map((f) => ({
+      u0: f.u0,
+      u1: f.u1,
+      solid: 0,
+      face: f,
+    }));
+    const raw: RawEnvelope = {
+      solids: [{ s: a, cls: "structure" }],
+      bands: [{ z0: 0, z1: 1000, pieces, top: pieces }],
+    };
+    expect(footedLines(raw).map((l) => [l.kind, l.u0, l.z0, l.u1, l.z1])).toEqual([
+      ["outline", 0, 0, 2000, 0],
+      ["outline", 0, 0, 0, 1000],
+      ["outline", 2000, 0, 2000, 1000],
+      ["outline", 0, 1000, 2000, 1000],
+    ]);
   });
 });
