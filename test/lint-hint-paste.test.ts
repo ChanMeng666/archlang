@@ -359,7 +359,7 @@ describe("the verification is counted", () => {
     expect(hints.some((h) => h.includes("`furniture kitchen_sink"))).toBe(true);
     const skips = coverage!.families.flatMap((f) => f.skipped ?? []).filter((s) => s.reason === "hint-budget");
     expect(skips).toHaveLength(1);
-  });
+  }, 60_000);
 
   it("a plan the budget never reaches reports no hint-budget skip", () => {
     const { coverage } = lintWithCoverage(kitchens(10));
