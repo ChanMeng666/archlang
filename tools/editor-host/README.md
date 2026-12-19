@@ -76,15 +76,66 @@ agree.
 Switching the host's own language (`--locale`) changes only its state words: the source, the codes,
 the spans and the state are the same in every language.
 
+## Changing one door's width
+
+`edit.mjs` adds one narrow edit to the same host: set one number, see what it reaches, then cancel,
+confirm or take it back. It uses the public `applyLetOverride()` to make the candidate and
+`impact()` to compare it with the original, and `host.mjs`'s `runRevision()` to draw each side.
+
+```sh
+node edit.mjs --set front_w=1000 --target d_front --protect d_inner example/doors/independent.arch
+```
+
+The command previews each file and never writes; `example/doors/session.txt` is what it prints for
+the five files there. Writing is `openEditor(store)`'s, over a store the host owns
+(`{ read(), write(text) }`): `preview(request)`, `view("original" | "candidate")`, `cancel()`,
+`confirm()` and `revert()`. Only `confirm()` and `revert()` write, once each.
+
+**What it can write.** One top-level `let` whose value is one numeric literal, which exactly one
+element, the target, reads; with every protected element checked by `impact()`'s lock and
+unchanged, nothing else changed or held still, and no diagnostic the edit adds. The source then
+differs from the original only in that number: the host checks that the one replacement
+`applyLetOverride()` made has no blank or comment in it and that the override takes it back to
+the original byte for byte. In `example/doors/independent.arch`, the first of two 900 mm doors
+becomes 1000 mm and the second stays 900 mm, in LF or CRLF; a Chinese comment and the same number
+in other text stand ahead of the parameter, and the host never searches the text for the number.
+
+**What it will not write**, and why (`REASONS` in `edit.mjs`, read from codes and ids, never from
+a message's words). Each leaves the document untouched:
+
+| File or case | Reason |
+|---|---|
+| `shared.arch`: both doors read `front_w` | `also-changes d_inner`, and `protected-changed d_inner` when it is protected |
+| `reassigned.arch`, a name that is not a top-level `let`, or a value that is not a number | `not-a-parameter`, with `applyLetOverride()`'s `E_SET_OVERRIDE` |
+| `comment-in-value.arch` (a comment between `=` and the number), or an expression (`2 * 450`) | `not-only-the-number`: the override would replace the comment or the expression too |
+| A width the wall cannot take (`4000`) | `candidate-cannot-draw` and `new-diagnostics`, with `E_OPENING_NIB` |
+| A parameter the target does not read | `target-unchanged` |
+| An original that does not draw | `original-cannot-draw` |
+| `two-storey.arch` | `multi-storey` |
+| The document changed after the preview, even with the same widths, or after the confirm | `stale`: the later text stays |
+
+**View-only plans.** A plan the host can draw but not write in is still shown: one that has
+`level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
+reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
+whole language.
+
+**Getting the original back.** Every preview keeps the original verbatim (`preview.original`, and
+the `original` side of `view()`). After a confirm, `revert()` writes it back byte for byte, but only
+while the document still holds what the confirm wrote; if it has changed since, `revert()` writes
+nothing and returns the original to copy out.
+
 ## What this does not do
 
-- It does not edit the source. Changing one value in place (a door's width) is a separate example.
+- It does not edit anything but one top-level number, as above.
 - It does not check that a brief's requirements are met; that is another report.
-- Imports come from `@chanmeng666/archlang` only, and from it only `compile` and `lint`.
+- Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`, and
+  `edit.mjs` takes `applyLetOverride`, `compile` and `impact` (and `host.mjs`). No editor, no
+  reformatting of the plan, no Plan JSON.
 
 `test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
 reference, the traps above, records with a failure cleared (each caught by an independent run of
 `compile()` and `lint()`), messages that are never read, storey levels, the name table and the
-language switch. Under vitest the package name resolves to `src/index.ts`; the one case that runs
-`host.mjs` as a process needs a build (`dist/`) and is skipped without one. Nothing here is part
+language switch; `test/tools-editor-host-edit.test.ts` holds the edit above. Under vitest the package name resolves to `src/index.ts`; the cases that run
+`host.mjs` or `edit.mjs` as a process need a build (`dist/`) and are skipped without one. Nothing here is part
 of the npm package, and the core never reads it.

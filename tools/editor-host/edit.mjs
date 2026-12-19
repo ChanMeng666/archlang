@@ -1,0 +1,311 @@
+// Change one number in a plan the editor shows, and only that number: preview it, look at it,
+// cancel or confirm it, and take it back, from the public `applyLetOverride()` and `impact()`.
+//
+//   node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] plan.arch [plan2.arch …]
+//
+// Each file is a separate document, previewed with the same request; the command prints one line
+// per file and never writes. Confirm and revert are `openEditor()`'s, over a store the host owns.
+// Imports only the package root, `@chanmeng666/archlang`, this host's `host.mjs`, and Node's own
+// modules.
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { applyLetOverride, compile, impact } from "@chanmeng666/archlang";
+import { runRevision } from "./host.mjs";
+
+/**
+ * Why a preview cannot be confirmed, or a confirm or revert wrote nothing. A closed set, read from
+ * codes, ids and structure the public calls return; never from a message's words.
+ *
+ * - `original-cannot-draw`: the document as it stands does not compile.
+ * - `multi-storey`: the plan has `level` blocks; `impact()` compares the lowest storey only, so the
+ *   reach of the edit cannot be shown. The plan is view-only here.
+ * - `request`: the request itself is malformed (no target, or the target is also protected).
+ * - `not-a-parameter`: `applyLetOverride()` refused: the name is not exactly one top-level `let`,
+ *   or the value is not a numeric literal. Its diagnostics are kept.
+ * - `not-only-the-number`: the text the override replaced is not one numeric literal (an
+ *   expression, or a comment between `=` and the value), so the source would change beyond it.
+ * - `candidate-cannot-draw`: the edited plan does not compile. Its diagnostics are kept.
+ * - `new-diagnostics`: `impact()` reports a diagnostic the edit broke.
+ * - `target-unchanged`: the target is not among what changed through this parameter.
+ * - `also-changes`: something other than the target changes; the ids are listed.
+ * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
+ * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
+ * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
+ *   on what changed, or its contact search was cut short.
+ * - `stale`: the document changed after the preview (confirm), or after the confirm (revert).
+ * - `nothing-to-confirm`, `nothing-to-revert`: no pending preview, no confirmed edit.
+ */
+export const REASONS = Object.freeze([
+  "original-cannot-draw",
+  "multi-storey",
+  "request",
+  "not-a-parameter",
+  "not-only-the-number",
+  "candidate-cannot-draw",
+  "new-diagnostics",
+  "target-unchanged",
+  "also-changes",
+  "protected-changed",
+  "protected-unchecked",
+  "scope-unproven",
+  "stale",
+  "nothing-to-confirm",
+  "nothing-to-revert",
+]);
+
+/** A request as the host keeps it: the parameter, the new value, the door it is for, and the
+ *  elements that must not change. */
+function requestOf({ name, value, target, protect = [] }) {
+  return { name: String(name ?? ""), value: String(value ?? ""), target: String(target ?? ""), protect: [...protect] };
+}
+
+/**
+ * Where in `original` the one replacement that turns it into `candidate` stands, given the text it
+ * removed and the text it put in (as `applyLetOverride()` reports them). The search reads only the
+ * two strings the call returned and the window where they differ; it does not look for the number
+ * anywhere else. Returns the start offsets that fit (one, unless the strings repeat around it).
+ */
+function placements(original, candidate, before, after) {
+  let p = 0;
+  const shorter = Math.min(original.length, candidate.length);
+  while (p < shorter && original.charCodeAt(p) === candidate.charCodeAt(p)) p++;
+  let s = 0;
+  while (
+    s < shorter - p &&
+    original.charCodeAt(original.length - 1 - s) === candidate.charCodeAt(candidate.length - 1 - s)
+  )
+    s++;
+  const found = [];
+  const lo = Math.max(0, original.length - s - before.length);
+  const hi = Math.min(p, original.length - before.length);
+  for (let start = lo; start <= hi; start++) {
+    if (
+      original.startsWith(before, start) &&
+      candidate.startsWith(after, start) &&
+      original.slice(0, start) === candidate.slice(0, start) &&
+      original.slice(start + before.length) === candidate.slice(start + after.length)
+    )
+      found.push(start);
+  }
+  return found;
+}
+
+/**
+ * Preview one change: the parameter `request.name` set to `request.value`, meant for the element
+ * `request.target`, with `request.protect` held still. Pure: reads `source`, writes nothing.
+ *
+ * The preview keeps the original verbatim, the candidate, where the change stands, the impact
+ * report as returned, a drawing record of each side (`runRevision()` from `host.mjs`), and every
+ * reason it cannot be confirmed. `confirmable` is true only when that list is empty.
+ */
+export function previewEdit(source, request) {
+  const req = requestOf(request);
+  const blocked = [];
+  const block = (reason, extra = {}) => blocked.push({ reason, ...extra });
+  const original = { ...runRevision(1, source), pages: compile(source).pages?.length ?? 1 };
+  const preview = {
+    request: req,
+    original: source,
+    candidate: null,
+    change: null,
+    impact: null,
+    drawings: { original, candidate: null },
+    blocked,
+    confirmable: false,
+  };
+  if (!original.verdict.canDisplay) block("original-cannot-draw");
+  if (original.pages > 1) block("multi-storey", { levels: original.pages });
+  if (req.target === "" || req.protect.includes(req.target)) block("request");
+
+  const override = applyLetOverride(source, req.name, req.value);
+  if (!override.ok) {
+    block("not-a-parameter", { diagnostics: structuredClone(override.diagnostics) });
+    return preview;
+  }
+  preview.candidate = override.source;
+  const at = placements(source, override.source, override.before, override.after);
+  preview.change = {
+    name: override.name,
+    before: override.before,
+    after: override.after,
+    span: at.length === 1 ? { start: at[0], end: at[0] + override.before.length } : null,
+  };
+  // The replaced text is the number and nothing else: one place, no blank or comment inside it,
+  // and the override takes it back as a numeric literal, giving the original byte for byte.
+  const back = applyLetOverride(override.source, req.name, override.before);
+  if (at.length !== 1 || /[\s#]/.test(override.before) || !back.ok || back.source !== source)
+    block("not-only-the-number");
+
+  const candidate = runRevision(2, override.source);
+  preview.drawings.candidate = candidate;
+  if (!candidate.verdict.canDisplay)
+    block("candidate-cannot-draw", {
+      diagnostics: candidate.compile.diagnostics.filter((d) => d.severity === "error"),
+    });
+
+  const report = impact(source, override.source, { lock: req.protect });
+  preview.impact = report;
+  if (report.diagnostics.broke.length > 0)
+    block("new-diagnostics", { diagnostics: structuredClone(report.diagnostics.broke) });
+  if (!report.ok) {
+    if (original.verdict.canDisplay && candidate.verdict.canDisplay) block("scope-unproven", { ok: false });
+  } else {
+    const mine = report.changed.find((c) => c.id === req.target);
+    const reads = mine?.root === "let" && mine.why.some((w) => w.via === "param" && w.name === req.name);
+    if (!reads) block("target-unchanged");
+    const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
+    if (others.length > 0) block("also-changes", { ids: others });
+    const lock = report.lock;
+    if (lock.violations.length > 0) block("protected-changed", { ids: lock.violations.map((v) => v.id) });
+    if (lock.refused.length > 0 || !lock.checked) block("protected-unchecked", { ids: lock.refused.map((r) => r.id) });
+    if (report.held.length > 0 || report.contacts_truncated)
+      block("scope-unproven", { ids: report.held.map((h) => h.id ?? h.name) });
+  }
+  preview.confirmable = blocked.length === 0;
+  return preview;
+}
+
+/**
+ * One side of a preview, as the editor shows it: `original` is what the document holds, and
+ * `candidate` what it would hold. Switching sides reads the preview and writes nothing.
+ */
+export function viewPreview(preview, side) {
+  const record = side === "candidate" ? preview.drawings.candidate : preview.drawings.original;
+  const source = side === "candidate" ? preview.candidate : preview.original;
+  return {
+    side: side === "candidate" ? "candidate" : "original",
+    source,
+    state: record ? record.verdict.state : null,
+    svg: record?.drawing.svg ?? null,
+    written: side !== "candidate",
+  };
+}
+
+/**
+ * Confirm `preview` into `store` (`{ read(): string, write(text): void }`). The document is read
+ * again first: anything but the previewed original, byte for byte, is `stale`, and the later text
+ * stays. The preview is then rebuilt from that text, so a preview edited or forged after the fact
+ * confirms nothing. Writes once, or not at all.
+ */
+export function confirmEdit(store, preview) {
+  const now = store.read();
+  const refuse = (reason, extra = {}) => ({ ok: false, written: false, reason, ...extra });
+  if (now !== preview.original) return refuse("stale");
+  const again = previewEdit(now, preview.request);
+  if (!again.confirmable) return refuse(again.blocked[0].reason, { blocked: again.blocked });
+  if (again.candidate !== preview.candidate) return refuse("stale");
+  store.write(again.candidate);
+  return { ok: true, written: true, original: now, candidate: again.candidate, change: again.change };
+}
+
+/**
+ * Put back what a confirm replaced. Only when the document still holds exactly what was written;
+ * otherwise `stale`, nothing is written, and `commit.original` is still there to copy out.
+ */
+export function revertEdit(store, commit) {
+  if (store.read() !== commit.candidate) return { ok: false, written: false, reason: "stale" };
+  store.write(commit.original);
+  return { ok: true, written: true };
+}
+
+/**
+ * The editor's session over one document: preview, look at either side, cancel or confirm, and
+ * revert the last confirm. Only `confirm()` and `revert()` write, each at most once per call.
+ */
+export function openEditor(store) {
+  let pending = null;
+  let last = null;
+  return {
+    preview(request) {
+      pending = previewEdit(store.read(), request);
+      return pending;
+    },
+    view(side) {
+      return pending ? viewPreview(pending, side) : null;
+    },
+    cancel() {
+      pending = null;
+    },
+    confirm() {
+      if (!pending) return { ok: false, written: false, reason: "nothing-to-confirm" };
+      const done = confirmEdit(store, pending);
+      pending = null;
+      if (done.written) last = done;
+      return done;
+    },
+    revert() {
+      if (!last) return { ok: false, written: false, reason: "nothing-to-revert" };
+      const done = revertEdit(store, last);
+      // Refused: the document moved on. The original is handed back to copy out, not written.
+      if (!done.written) return { ...done, original: last.original };
+      last = null;
+      return done;
+    },
+  };
+}
+
+/** One line for a preview: the change, what it reaches, and whether it can be confirmed. */
+export function presentPreview(preview) {
+  const { request: req, change, impact: report, blocked } = preview;
+  const parts = [`${req.name}=${req.value} for ${req.target}`];
+  // A replaced text that is more than a number is quoted, so its blanks and comment show.
+  const text = (t) => (/[\s#]/.test(t) ? JSON.stringify(t) : t);
+  if (change)
+    parts.push(
+      `${text(change.before)} → ${text(change.after)} at ${change.span ? `${change.span.start}-${change.span.end}` : "?"}`,
+    );
+  if (report?.ok && report.changed.length > 0)
+    parts.push(`changes ${report.changed.map((c) => `${c.id ?? c.name} (${c.detail})`).join(", ")}`);
+  if (report?.lock?.checked && report.lock.locked.length > 0) {
+    const moved = new Set([...report.lock.violations, ...report.lock.refused].map((v) => v.id));
+    const still = report.lock.locked.filter((id) => !moved.has(id));
+    if (still.length > 0) parts.push(`keeps ${still.join(", ")}`);
+  }
+  if (blocked.length === 0) parts.push("can confirm");
+  else
+    parts.push(
+      `${blocked.some((b) => b.reason === "multi-storey" || b.reason === "original-cannot-draw") ? "view only" : "blocked"}: ${blocked
+        .map((b) => {
+          const what = b.ids ?? b.diagnostics?.map((d) => d.code);
+          return what && what.length > 0 ? `${b.reason} ${what.join(", ")}` : b.reason;
+        })
+        .join("; ")}`,
+    );
+  return parts.join(" · ");
+}
+
+/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code. */
+export function main(args, out, err) {
+  let set;
+  let target;
+  let protect = [];
+  const files = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--set") set = args[++i];
+    else if (args[i] === "--target") target = args[++i];
+    else if (args[i] === "--protect") protect = (args[++i] ?? "").split(",").filter(Boolean);
+    else files.push(args[i]);
+  }
+  const eq = set?.indexOf("=") ?? -1;
+  if (eq < 1 || !target || files.length === 0) {
+    err("usage: node edit.mjs --set NAME=VALUE --target ID [--protect ID,ID…] <plan.arch> [plan2.arch …]\n");
+    return 2;
+  }
+  const request = { name: set.slice(0, eq), value: set.slice(eq + 1), target, protect };
+  let all = true;
+  for (const file of files) {
+    const preview = previewEdit(readFileSync(file, "utf8"), request);
+    all &&= preview.confirmable;
+    out(`${basename(file)} · ${presentPreview(preview)}\n`);
+  }
+  return all ? 0 : 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(
+    process.argv.slice(2),
+    (t) => process.stdout.write(t),
+    (t) => process.stderr.write(t),
+  );
+}
