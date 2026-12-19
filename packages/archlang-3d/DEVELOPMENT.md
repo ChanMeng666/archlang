@@ -61,13 +61,22 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
 - `src/mesh/solids.ts` (card DS13): the vertical prisms the mesh is built of, kept beside each shell by
   `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
-  shell not kept (a stair's, furniture's, a sloped roof's) is counted in `leftOut`.
-- `src/section/`: one axis-aligned section or elevation as data, not exported yet (card DS13's second
-  part draws it; `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
+  shell not kept (a stair's, furniture's, a sloped roof's) is counted in `leftOut`. Under a sloped roof
+  everything that follows it stops at one height a roof (`roofStops`), resolved once the storey's nodes
+  are all in.
+- `src/section/`: one axis-aligned section or elevation (card DS13;
+  `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (stairs,
-  sloped roofs and the tops under them, furniture) in its ledger. `test/section-oracle.ts` checks the
+  sloped roofs and the tops under them, furniture) in its ledger; `draw.ts`: `drawView`, from source to
+  SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
+  out), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles and shares no code with them.
+- `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
+  pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number
+  formatter, one escape; `sheet.ts`: a scale and a paper off the core's tables; `annotate.ts`: ground
+  line, level marks, storey heights, axes, title, the fixed words, notes. `test/drawing-oracle.ts` reads
+  the SVG back for `drawing.test.ts`.
 - `src/materials.ts`: the material slots and the ONE palette the GLB writer and the viewer both
   read (a T0 piece stays one node; one primitive or mesh per slot), the building's kind colours
   (`KIND_PALETTE`) and the floor finishes (`FINISH_PALETTE`; a room's from its authored `floor`

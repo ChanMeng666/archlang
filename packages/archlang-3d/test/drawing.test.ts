@@ -1,0 +1,388 @@
+/**
+ * The sheet of a section or an elevation (card DS13): what is on it, where, and what it says is not. Every
+ * expected place and figure is worked out here from the plan's own numbers and read off the SVG's text
+ * (`drawing-oracle.ts`), never off the data the sheet was drawn from.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { drawView, type DrawnView, MAX_VIEW_LOOKS, SIDES, type ViewAsk } from "../src/index.js";
+import { num, xml } from "../src/drawing/svg.js";
+import { viewLooks } from "../src/section/envelope.js";
+import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
+import { crowded, framedAt, leftEnd, levelMarks, readSheet } from "./drawing-oracle.js";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
+const PLANS: ReadonlyArray<readonly [name: string, source: string]> = [
+  ...EXAMPLES_LIST.map(([n, s]) => [n.replace(/\.arch$/, ""), s] as const),
+  ...["gable-cottage", "mono-canopy", "veranda"].map(
+    (n) => [n, readFileSync(join(FIXTURES, `${n}.arch`), "utf8")] as const,
+  ),
+  ["haus_winders", readFileSync(join(REPO, "test", "stair-facts-fixtures", "haus_winders.arch"), "utf8")],
+];
+const sourceOf = (name: string): string => PLANS.find(([n]) => n === name)?.[1] as string;
+
+function draw(source: string, ask: ViewAsk): DrawnView {
+  const r = drawView(source, ask, { world: WORLD });
+  if (!r.ok) throw new Error(`${r.refusal.code}: ${r.refusal.message}`);
+  return r;
+}
+const elevation = (side: (typeof SIDES)[number]): ViewAsk => ({ kind: "elevation", side });
+const refusal = (source: string, ask: ViewAsk) => {
+  const r = drawView(source, ask, { world: WORLD });
+  return r.ok ? undefined : r.refusal;
+};
+
+/** `source` with section marks its refusal wrote: one across the middle, and one up it. */
+function marked(source: string): string {
+  if (/^ *section /m.test(source)) return source;
+  const line = /section A \S+->\S+ look \w+/.exec(refusal(source, { kind: "section" })?.message ?? "")?.[0];
+  if (!line) throw new Error("no mark is suggested");
+  return source.replace(/^plan [^{]*\{/m, (head) => `${head}\n  ${line}\n`);
+}
+
+// A 10 × 6 m room, walls 200 thick about their centrelines, one opening a side and each off its middle.
+const HAND = `plan "Hand" { units mm grid 50
+  section A (-1000,3000)->(11000,3000) look north
+  section B (-1000,3000)->(11000,3000) look south
+  section C (5000,-1000)->(5000,7000) look east
+  section D (5000,-1000)->(5000,7000) look west
+  wall id=shell exterior thickness 200 { (0,0) (10000,0) (10000,6000) (0,6000) close }
+  room id=r at (0,0) size 10000x6000 label "R"
+  opening id=top at (2000,0) wall shell width 1000
+  opening id=bottom at (3500,6000) wall shell width 1000
+  opening id=left at (0,1500) wall shell width 1000
+  opening id=right at (10000,2500) wall shell width 1000
+}`;
+
+describe("left is left, on the sheet", () => {
+  // The building runs from -100 to 10100 and from -100 to 6100. Seen from the south its left end is x = -100,
+  // from the north x = 10100, from the west y = -100, from the east y = 6100.
+  it.each([
+    ["south", 10200, 3500 + 100],
+    ["north", 10200, 10100 - 2000],
+    ["west", 6200, 1500 + 100],
+    ["east", 6200, 6100 - 2500],
+  ] as const)("the %s elevation", (side, wide, want) => {
+    const s = readSheet(draw(HAND, elevation(side)).svg);
+    expect(framedAt(s, 300, wide - 300)).toBeCloseTo(want, 0);
+  });
+  // A section shows the wall it looks at, between the two it cuts.
+  it.each([
+    ["A", 10200, 2000 + 100],
+    ["B", 10200, 10100 - 3500],
+    ["C", 6200, 2500 + 100],
+    ["D", 6200, 6100 - 1500],
+  ] as const)("section %s", (at, wide, want) => {
+    const s = readSheet(draw(HAND, { kind: "section", at }).svg);
+    expect(framedAt(s, 300, wide - 300)).toBeCloseTo(want, 0);
+    const left = leftEnd(s);
+    const ends = s.boxes.flatMap((b) => [(b.x - left) * s.denom, (b.x + b.w - left) * s.denom]);
+    expect(Math.min(...ends)).toBeCloseTo(0, 0);
+    expect(Math.max(...ends)).toBeCloseTo(wide, 0);
+  });
+
+  it("the axes stand where they are, 1 to 5 from the south and A to D up the sheet", () => {
+    const of = (side: "south" | "north" | "west"): string[] =>
+      readSheet(draw(sourceOf("hillside-villa"), elevation(side)).svg)
+        .texts.filter((t) => t.size === 3.5 && /^[A-Z0-9]$/.test(t.text))
+        .sort((a, b) => a.x - b.x)
+        .map((t) => t.text);
+    expect(of("south")).toEqual(["1", "2", "3", "4", "5"]);
+    expect(of("north")).toEqual(["5", "4", "3", "2", "1"]);
+    expect(of("west")).toEqual(["D", "C", "B", "A"]);
+  });
+});
+
+describe("sides", () => {
+  const turned = (north: string): string =>
+    HAND.replace("grid 50", `grid 50 north ${north}`).replace(/ {2}section.*\n/g, "");
+  const shown = (north: string, side: (typeof SIDES)[number]) => draw(turned(north), elevation(side)).view;
+
+  it("a compass side is the sheet's own under a north of whole quarters", () => {
+    expect(shown("up", "south")).toEqual({ kind: "elevation", side: "south", look: "up" });
+    expect(shown("right", "north")).toEqual({ kind: "elevation", side: "north", look: "left" });
+    expect(shown("down", "north")).toEqual({ kind: "elevation", side: "north", look: "up" });
+    expect(shown("left", "north")).toEqual({ kind: "elevation", side: "north", look: "right" });
+    expect(shown("270", "north")).toEqual(shown("left", "north"));
+    // Asked for by the sheet, it is still named for the compass where the plan has one that is true.
+    expect(shown("right", "right")).toEqual(shown("right", "north"));
+  });
+
+  it("no side is called north where north is askew; the sheet's sides are still there", () => {
+    const r = refusal(turned("30"), elevation("north"));
+    expect(r?.code).toBe("E3D_SIDE_NOT_SQUARE");
+    expect(r?.message).toContain("top, right, bottom, left");
+    expect(shown("30", "bottom")).toEqual({ kind: "elevation", side: "bottom", look: "up" });
+    const { texts } = readSheet(draw(turned("30"), elevation("bottom")).svg);
+    expect(texts.some((t) => t.text.includes("Elevation of the plan's bottom side"))).toBe(true);
+    expect(texts.some((t) => /North|South|East|West/.test(t.text))).toBe(false);
+  });
+});
+
+describe("which section", () => {
+  const bare = HAND.replace(/ {2}section.*\n/g, "");
+  it("one mark needs no name, several do, and an unknown one is refused with those there are", () => {
+    const one = HAND.replace(/ {2}section [BCD].*\n/g, "");
+    expect(draw(one, { kind: "section" }).svg).toBe(draw(one, { kind: "section", at: "A" }).svg);
+    for (const ask of [{ kind: "section" }, { kind: "section", at: "Z" }] as const) {
+      expect(refusal(HAND, ask)?.code).toBe("E3D_SECTION_CHOICE");
+      expect(refusal(HAND, ask)?.message).toContain("A, B, C, D");
+    }
+  });
+  it.each(["up", "right", "down", "left", "30", "200", "315"])(
+    "no mark: the line the refusal gives works, north %s",
+    (n) => {
+      const src = bare.replace("grid 50", `grid 50 north ${n}`);
+      expect(refusal(src, { kind: "section" })?.code).toBe("E3D_NO_SECTION");
+      expect(draw(marked(src), { kind: "section" }).view).toEqual({ kind: "section", mark: "A", look: "up" });
+    },
+  );
+  it("a line shorter than the building cuts all of it, and says so", () => {
+    const short = bare.replace("grid 50", "grid 50\n  section S (1000,3000)->(5000,3000) look north");
+    const [a, b] = [draw(short, { kind: "section" }), draw(HAND, { kind: "section", at: "A" })];
+    const drawn = (d: DrawnView) => readSheet(d.svg).boxes.length;
+    expect(drawn(a)).toBe(drawn(b));
+    const rows = (d: DrawnView) => d.assumptions.filter((r) => r.rule === "section-runs-past-its-mark");
+    expect(rows(a)).toHaveLength(1);
+    expect(rows(b)).toEqual([]);
+    expect(a.notes.some((n) => n.en.includes("shorter than the building"))).toBe(true);
+  });
+  it("a line with nothing on or beyond it is refused", () => {
+    const off = bare.replace("grid 50", "grid 50\n  section S (-1000,-3000)->(11000,-3000) look north");
+    expect(refusal(off, { kind: "section" })?.code).toBe("E3D_VIEW_EMPTY");
+  });
+});
+
+// A storey below the ground and two of their own heights above; the ground 450 below the middle one's floor.
+const STEPPED = `plan "Stepped" { units mm
+  datum level 0
+  site { ground -450 }
+  section A (-1000,2000)->(7000,2000) look north
+${[
+  [-1, "Basement", 2510],
+  [0, "Ground", 2660],
+  [1, "Upper", 3100],
+]
+  .map(
+    ([n, name, h]) => `  level ${n} "${name}" height ${h} {
+    wall id=w${Number(n) + 1} exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r${Number(n) + 1} at (0,0) size 6000x4000 label "R"
+  }`,
+  )
+  .join("\n")}
+}`;
+
+describe("heights", () => {
+  const dims = (svg: string): string[] =>
+    readSheet(svg)
+      .texts.filter((t) => /^\d{4}$/.test(t.text))
+      .map((t) => t.text);
+
+  it("two storeys of 2700 and 3000: the figures, and where they stand", () => {
+    // The top is the roof slab's: 2700 + 3000 + 150.
+    const { svg } = draw(sourceOf("two-storey"), elevation("south"));
+    expect(levelMarks(readSheet(svg))).toEqual([
+      ["±0.000 Ground floor", 0],
+      ["+2.700 First floor", 2700],
+      ["+5.850 顶 Top", 5850],
+    ]);
+    expect(dims(svg)).toEqual(["2700", "3000"]);
+  });
+
+  it("a ground 450 under ±0 and a storey under it: a section shows all, an elevation what is not buried", () => {
+    const above = [
+      ["-0.450 室外地面 Ground", 0],
+      ["±0.000 Ground", 450],
+      ["+2.660 Upper", 3110],
+      ["+5.910 顶 Top", 6360],
+    ];
+    const cut = draw(STEPPED, { kind: "section" });
+    expect(levelMarks(readSheet(cut.svg))).toEqual([["-2.510 Basement", -2060], ...above]);
+    expect(dims(cut.svg)).toEqual(["2510", "2660", "3100"]);
+    const front = readSheet(draw(STEPPED, elevation("south")).svg);
+    // The basement's ceiling stands 450 out of the ground, so it has its mark; nothing is drawn below the line.
+    expect(levelMarks(front)).toEqual([["-2.510 Basement", -2060], ...above]);
+    const ground = front.lines.find((l) => l.layer === "ground")?.y0 as number;
+    const low = front.lines.filter((l) => l.layer === "projection").flatMap((l) => [l.y0, l.y1]);
+    expect(Math.max(...low)).toBeLessThanOrEqual(ground);
+  });
+
+  it("the ground line stops at what stands in it, in a section, and runs through in an elevation", () => {
+    const ground = (ask: ViewAsk) => readSheet(draw(STEPPED, ask).svg).lines.filter((l) => l.layer === "ground");
+    expect(ground(elevation("south"))).toHaveLength(1);
+    const s = readSheet(draw(STEPPED, { kind: "section" }).svg);
+    const [a, b] = ground({ kind: "section" });
+    expect(((a?.x1 as number) - leftEnd(s)) * s.denom).toBeCloseTo(0, 0);
+    expect(((b?.x0 as number) - leftEnd(s)) * s.denom).toBeCloseTo(6200, 0);
+  });
+});
+
+describe("what the sheet says", () => {
+  const LAYERS = ["projection", "cut", "ground", "annotation"];
+
+  it("every plan, all four sides and a section: the layers, the fixed words, no text on another", () => {
+    for (const [name, source] of PLANS) {
+      const src = marked(source);
+      const square = refusal(src, elevation("north"))?.code !== "E3D_SIDE_NOT_SQUARE";
+      const id = /^ *section (\S+)/m.exec(src)?.[1] as string;
+      const sides = SIDES.slice(square ? 0 : 4, square ? 4 : 8);
+      for (const ask of [...sides.map(elevation), { kind: "section", at: id } as const]) {
+        const at = `${name} ${JSON.stringify(ask)}`;
+        const { svg, notes } = draw(src, ask);
+        const s = readSheet(svg);
+        expect(s.layers, at).toEqual(LAYERS);
+        // A room with nothing in its far wall has no line behind the cut.
+        for (const layer of [ask.kind === "section" ? "cut" : "projection", "ground", "annotation"])
+          expect(
+            s.lines.some((l) => l.layer === layer),
+            `${at} ${layer}`,
+          ).toBe(true);
+        const said = s.texts.map((t) => t.text);
+        expect(said, at).toContain("示意，非施工图");
+        expect(said, at).toContain("Schematic, not for construction");
+        // The notes run on from row to row: every word of each is there.
+        const all = said.join("").replace(/\s/g, "");
+        for (const n of notes) expect(all, at).toContain(`${n.zh}${n.en}`.replace(/\s/g, ""));
+        expect(crowded(s), at).toEqual([]);
+      }
+    }
+  }, 120_000);
+
+  it("the structure the plane cuts is filled, a door or a window it cuts is not", () => {
+    // Along x = 100 through the left opening's wall, 1000 wide: the wall fills its full length but the gap's.
+    const src = HAND.replace("section C (5000,-1000)->(5000,7000)", "section C (0,-1000)->(0,7000)");
+    const s = readSheet(draw(src, { kind: "section", at: "C" }).svg);
+    const left = leftEnd(s);
+    const covers = (u: number, y: number): boolean =>
+      s.boxes.some((b) => (b.x - left) * s.denom < u && u < (b.x + b.w - left) * s.denom && b.y < y && y < b.y + b.h);
+    const ground = s.lines.find((l) => l.layer === "ground")?.y0 as number;
+    const up = ground - 1000 / s.denom;
+    expect([700, 1600, 3000].map((u) => covers(u, up))).toEqual([true, false, true]);
+    const glazed = draw(marked(sourceOf("haus_winders")), { kind: "section" }).svg;
+    expect(glazed).toContain('class="cut-secondary"');
+  });
+
+  it("no furniture, and what is left out is told on the sheet and in the ledger", () => {
+    const rules = (d: DrawnView) => new Set(d.assumptions.map((a) => a.rule));
+    const two = draw(sourceOf("two-storey"), elevation("south"));
+    expect(two.notes.map((n) => n.en)).toContain("Not drawn: stairs (1).");
+    expect(rules(two)).toContain("section-omits-stairs");
+    expect(rules(two)).toContain("section-omits-furniture");
+    expect(rules(two)).toContain("ground-z-default-0");
+    const gable = draw(sourceOf("gable-cottage"), elevation("west"));
+    expect(gable.notes[0]?.en).toBe(
+      "Not drawn: pitched roofs (1). The walls, posts, doors and windows under them are drawn only up to +2.450.",
+    );
+    expect(levelMarks(readSheet(gable.svg)).map(([f]) => f)).toContain("+5.600 所画最高处 Highest drawn");
+  });
+
+  it("an attic inside its roof is named as not drawn", () => {
+    const src = `plan "Attic" { units mm
+      level 0 "Low" height 2600 {
+        wall id=g exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        room id=a at (0,0) size 8000x6000 label "A"
+      }
+      level 1 "Loft" height 2600 {
+        wall id=w exterior thickness 300 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        room id=b at (0,0) size 8000x6000 label "B"
+        window id=high at (0,3000) wall w width 1000 sill 1200 head 2000
+        roof overhang 500 wall w ridge x pitch 45 eaves 100
+      }
+    }`;
+    const d = draw(src, elevation("west"));
+    expect(d.notes.map((n) => n.en)).toContain('The storey "Loft" is inside the pitched roof and is not drawn.');
+    expect(d.notes.map((n) => n.zh)).toContain("“Loft”层在坡屋面之内，未画。");
+  });
+
+  it("a plan's own words are text, whatever is in them", () => {
+    const nasty = `<script>&"it's"</script>`;
+    const src = HAND.replace('"Hand"', JSON.stringify(nasty));
+    const { svg } = draw(src, elevation("south"));
+    expect(svg).not.toContain("<script");
+    const s = readSheet(svg);
+    expect(s.texts.map((t) => t.text)).toContain(nasty);
+    expect(s.title.startsWith(`${nasty}: `)).toBe(true);
+    expect(xml("a\u0000\n\ud800b")).toBe("a\ufffd \ufffdb");
+  });
+});
+
+describe("numbers and bytes", () => {
+  it("every number is a thousandth of a millimetre at the finest, with no exponent and no -0", () => {
+    expect([1 / 3, -0, -0.0001, 1e-9, 12.5, 1200].map(num)).toEqual(["0.333", "0", "0", "0", "12.5", "1200"]);
+    const { svg } = draw(sourceOf("aquarium"), elevation("south"));
+    expect(svg).not.toMatch(/NaN|Infinity|undefined|\d\.\d{4}|\de[+-]?\d|-0[^.\d]/);
+  });
+  it("the same plan twice is the same bytes", () => {
+    const of = () => draw(sourceOf("garden-house"), elevation("east")).svg;
+    expect(of()).toBe(of());
+  });
+});
+
+/** `n` walls side by side, each 5 mm taller than the last: as many bands as walls. */
+const combed = (n: number): string => `plan "Comb" { units mm
+  wall id=s exterior thickness 200 { (-2000,-2000) (${n * 300 + 2000},-2000) (${n * 300 + 2000},${8000 + n * 7}) (-2000,${8000 + n * 7}) close }
+  room id=r at (-2000,-2000) size ${n * 300 + 4000}x${10000 + n * 7} label "R"
+${Array.from({ length: n }, (_, i) => `  wall id=w${i} partition thickness 100 height ${1000 + i * 5} { (${i * 300},${i * 7}) (${i * 300},${3000 + i * 7}) }`).join("\n")}
+}`;
+
+describe("the most a view may take", () => {
+  it("counts each face and cut once a stretch and band, and each breakpoint once a band", () => {
+    const box = (id: string, x: number, z1: number) => ({
+      key: id,
+      level: 0,
+      kind: "wall" as const,
+      id,
+      rings: [
+        [
+          [x, 0],
+          [x + 100, 0],
+          [x + 100, 50],
+          [x, 50],
+        ] as Array<[number, number]>,
+      ],
+      z0: 0,
+      z1,
+    });
+    // Heights 0, 10, 20: two bands. Breakpoints 0, 100, 200, 300: four a band. Each box has two faces over its
+    // one stretch, `a` in one band and `b` in two.
+    const solids = [box("a", 0, 10), box("b", 200, 20)];
+    expect(viewLooks(solids, { kind: "elevation", look: "up" })).toBe(2 * 4 + 2 * 1 + 2 * 2);
+  });
+
+  it("a plan past it is refused by name, with nothing drawn; one half way is drawn", () => {
+    const r = drawView(combed(200), elevation("west"));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
+    expect(r.refusal.message).toContain(String(MAX_VIEW_LOOKS));
+    expect(r).not.toHaveProperty("svg");
+    expect(drawView(combed(100), elevation("west")).ok).toBe(true);
+  }, 30_000);
+});
+
+/**
+ * Each plan's south and west elevations and a section across its middle, as one SHA-256, taken on Windows with
+ * Node 26; CI's Linux shards compare it. A row moves with the plan's source, its mesh, the envelope or the
+ * sheet, and only with the reason in the commit.
+ */
+const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
+  ["aquarium", "6d01dd6fe60e21829d1e3590bee068955e43dbd10c456aaeccb7bf2aa0d9c169"],
+  ["gable-cottage", "66524caef1a08f7ef46521e05cf64d1ea30671f1e57ad1dc47c1cca32e6b7bed"],
+  ["garden-house", "a3185e4653661e8f6437e31a9e647d7573dc42cdf832e5a39d1a59b30b560fb4"],
+  ["haus_winders", "199b762643a76a07faa2043e655a40980353dae2a85e83293ab5b7244d1165f9"],
+  ["hillside-villa", "5ac23a5fce02e04ce6b0257ad64886be5d2b5921f95343a8e4381faea4ceb0f2"],
+  ["two-storey", "0ea39d56f6ac8750ecd365fde561cb22ccf54f6b3662e5ba1b6bbe56bb29b8c0"],
+  ["veranda", "0e4e90a9743fceaddafc0549e9e302901cdeff08e39d1611e074324083744d3a"],
+];
+describe("one digest on every machine", () => {
+  it.each(PINS)("%s", (name, want) => {
+    const src = marked(sourceOf(name));
+    const h = createHash("sha256");
+    for (const ask of [elevation("south"), elevation("west"), { kind: "section" } as const])
+      h.update(draw(src, ask).svg);
+    expect(h.digest("hex")).toBe(want);
+  });
+});

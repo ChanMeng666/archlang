@@ -77,8 +77,32 @@ closed unless you pass `--doors plan`. This is a preview of the plan, not a desi
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
-prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused or
-a check failed, `3` bad usage.
+prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
+section or elevation cannot be drawn, or a check failed, `3` bad usage.
+
+## Sections and elevations
+
+```sh
+npx archlang3d section plan.arch --at A -o section.svg
+npx archlang3d elevation plan.arch --side south -o south.svg
+```
+
+Each writes one SVG sheet: what the plan's heights show from one side, or cut along a section line,
+with the ground line, level marks, storey heights, the plan's axes and a scale. Every sheet says
+示意，非施工图 / Schematic, not for construction, and no flag takes that away.
+
+`section` needs a section line in the plan, such as `section A (-1000,2000)->(7000,2000) look north`;
+on a plan with none it prints one you can paste. `--at` may be left out when there is one line. The cut
+runs through the whole building, even when the line is shorter.
+
+`--side` takes `north`, `south`, `east` or `west` when the plan's north is a whole quarter turn, and the
+plan sheet's own `top`, `bottom`, `left` or `right` on every plan.
+
+Not drawn yet: stairs and pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
+one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle.
+Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
+the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
+are this project's own; no drafting standard is claimed.
 
 ## Library
 
@@ -112,7 +136,7 @@ unused Node reader removed, so the entry imports no Node module and no other pac
 
 | Entry | For | Holds |
 |---|---|---|
-| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, the replay's timeline |
+| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section or an elevation), the replay's timeline |
 | `@chanmeng666/archlang-3d/browser` | browsers, with three.js | `mountReplay(canvas, payload)`, `replayPayload` |
 | `@chanmeng666/archlang-3d/glb` | Node and browsers (0.9.0 and later) | `writeGlb` (the GLB's bytes) and its node names |
 | `@chanmeng666/archlang-3d/node` | Node | `makeNodeWorld`, `replayHtml`, `renderReplay`, `writeGlb`, the checks |

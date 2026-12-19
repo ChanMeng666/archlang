@@ -37,6 +37,8 @@ const REQUIRED_VALUES = [
   // `describe` is also what the replay's metrics strip reads (`replay/facts.ts`).
   "describe",
   "levelBlocks",
+  // The page of a section or an elevation (card DS13): the core's own paper table.
+  "paperMm",
 ];
 
 const walk = (d: string): string[] =>
@@ -49,6 +51,9 @@ describe("the downstream contract (ADR 0031)", () => {
   it("finds every core value the package needs on the root", () => {
     const missing = REQUIRED_VALUES.filter((n) => typeof (core as Record<string, unknown>)[n] !== "function");
     expect(missing).toEqual([]);
+    // The scale ladder and the sheet's pens, read as data (card DS13).
+    expect(core.AUTO_SCALE_DENOMINATORS.length).toBeGreaterThan(0);
+    expect(core.SHEET_MM).toMatchObject({ heavy: expect.any(Number), thin: expect.any(Number) });
   });
 
   it("reads no underscore-prefixed field", () => {

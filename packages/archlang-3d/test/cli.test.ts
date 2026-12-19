@@ -2,9 +2,13 @@
  * `archlang3d` (card A4), light half: the manifest (plan §7.4) is the CLI. Every listed command
  * dispatches, every listed flag parses and no other does, `view`'s hand parser names every flag the
  * manifest lists for it, examples start with `archlang3d <verb>`, and usage errors exit 3. Commands
- * that build, validate or launch a browser are exercised in `e2e/glb.e2e.ts` (`npm run check:3d`).
+ * that build, validate or launch a browser are exercised in `e2e/glb.e2e.ts` (`npm run check:3d`);
+ * `section` and `elevation` need neither and are run here.
  */
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { parseFlags } from "../src/cli/commands.js";
 import { buildManifest, COMMANDS } from "../src/cli/manifest.js";
@@ -50,6 +54,8 @@ describe("archlang3d manifest", () => {
       "build",
       "check",
       "view",
+      "section",
+      "elevation",
       "manifest",
       "schema",
       "doctor",
@@ -128,5 +134,90 @@ describe("archlang3d manifest", () => {
     expect(r.code).toBe(0);
     const file = readFileSync(new URL("../src/scene3d/scene3d.schema.json", import.meta.url), "utf8");
     expect(JSON.parse(r.out)).toEqual(JSON.parse(file));
+  });
+});
+
+describe("archlang3d section and elevation (card DS13)", () => {
+  const PLAN = `plan "Room" {
+  units mm
+  MARKS
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "R"
+}
+`;
+  const MARK = "section A (-1000,2000)->(7000,2000) look north";
+  async function inDir(marks: string, run: (plan: string, dir: string) => Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-draw-"));
+    try {
+      const plan = join(dir, "plan.arch");
+      writeFileSync(plan, PLAN.replace("MARKS", marks));
+      await run(plan, dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("write one SVG beside the plan, and report it under --json", async () => {
+    await inDir(MARK, async (plan, dir) => {
+      for (const [argv, file, view] of [
+        [["section", plan], "plan.section-A.svg", { kind: "section", mark: "A", look: "up" }],
+        [
+          ["elevation", plan, "--side", "south"],
+          "plan.elevation-south.svg",
+          { kind: "elevation", side: "south", look: "up" },
+        ],
+      ] as const) {
+        const r = await cli([...argv, "--json"]);
+        expect(r.code, r.err).toBe(0);
+        const svg = readFileSync(join(dir, file), "utf8");
+        const report = JSON.parse(r.out);
+        expect(report.ok).toBe(true);
+        expect(report.view).toEqual(view);
+        expect(report.outputs).toEqual([
+          {
+            path: expect.stringContaining(file),
+            format: "svg",
+            bytes: Buffer.byteLength(svg),
+            sha256: createHash("sha256").update(svg).digest("hex"),
+          },
+        ]);
+        expect(report.assumptions.length).toBeGreaterThan(0);
+        // What the sheet says is missing or assumed is on stderr too.
+        expect(report.notes.length).toBeGreaterThan(0);
+        for (const n of report.notes) expect(r.err).toContain(n.en);
+        const piped = await cli([...argv, "-o", "-"]);
+        expect(piped.code).toBe(0);
+        expect(piped.out).toBe(svg);
+      }
+    });
+  });
+
+  it("no mark is exit 2, with a line to paste; a wrong side or two outputs on stdout is exit 3", async () => {
+    await inDir("", async (plan) => {
+      const r = await cli(["section", plan, "--json"]);
+      expect(r.code).toBe(2);
+      expect(JSON.parse(r.out).refusal.code).toBe("E3D_NO_SECTION");
+      expect(r.err).toContain("section A (-1100,2000)->(7100,2000) look north");
+      for (const argv of [
+        ["elevation", plan],
+        ["elevation", plan, "--side", "front"],
+        ["elevation", plan, "--side", "south", "-o", "-", "--json"],
+        ["section", "-"],
+      ])
+        expect((await cli(argv)).code, argv.join(" ")).toBe(3);
+      expect((await cli(["section", `${plan}.missing`])).code).toBe(1);
+    });
+  });
+
+  it("every refusal's code is in the manifest", () => {
+    const codes = buildManifest().d3.diagnosticCodes;
+    for (const c of [
+      "E3D_NO_SECTION",
+      "E3D_SECTION_CHOICE",
+      "E3D_SIDE_NOT_SQUARE",
+      "E3D_VIEW_TOO_LARGE",
+      "E3D_VIEW_EMPTY",
+    ])
+      expect(codes).toContain(c);
   });
 });

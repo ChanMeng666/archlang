@@ -76,7 +76,8 @@ export interface Band {
 
 /**
  * Two breakpoints this near (µm) are one: the roundings of one point on two edges. So are the ends of a run
- * of them, each this near the next: no two that near may land on different sides of a gap.
+ * of them, each this near the next: no two that near may land on different sides of a gap. A run of n is read
+ * at its first, so a mark moves by at most 2(n - 1).
  */
 export const SNAP_UM = 2;
 /** A face is in front of another only by more than this (µm): less is the rounding of their ends. */
@@ -239,8 +240,17 @@ export interface RawEnvelope {
   bands: RawBand[];
 }
 
-/** The envelope of `solids` in `view`, its pieces still naming their faces. */
-export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
+/** What a view reads before its first band: every solid's faces and cuts on one set of breakpoints, and the heights. */
+interface Prepared {
+  all: ReadonlyArray<{ s: Solid; cls: SolidClass }>;
+  faces: Face[][];
+  cuts: Span[][];
+  grid: number[];
+  ends: number[];
+  zs: number[];
+}
+
+function prepare(solids: readonly Solid[], view: View): Prepared {
   const all = ranked(solids);
   const at = toView(view);
   const section = view.kind === "section";
@@ -291,13 +301,36 @@ export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
   }
   for (const f of faces.flat()) [f.i0, f.i1] = [indexOf(grid, f.u0), indexOf(grid, f.u1)];
   for (const c of cuts.flat()) [c.i0, c.i1] = [indexOf(grid, c.i0), indexOf(grid, c.i1)];
+  const zs = [...new Set(all.flatMap(({ s }) => [s.z0, s.z1]))].sort((x, y) => x - y);
+  return { all, faces, cuts, grid, ends, zs };
+}
+
+/**
+ * How many looks the envelope of `solids` takes: each face and cut once over every breakpoint stretch it spans
+ * in every height of its solid, and each breakpoint once a band. No cell is made without one, so it bounds the
+ * cells too; and it is counted before the first band is worked out.
+ */
+export function viewLooks(solids: readonly Solid[], view: View): number {
+  const { all, faces, cuts, grid, zs } = prepare(solids, view);
+  let looks = Math.max(0, zs.length - 1) * grid.length;
+  all.forEach(({ s }, i) => {
+    let across = 0;
+    for (const f of faces[i] as Face[]) across += f.i1 - f.i0;
+    for (const c of cuts[i] as Span[]) across += c.i1 - c.i0;
+    looks += across * (indexOf(zs, s.z1) - indexOf(zs, s.z0));
+  });
+  return looks;
+}
+
+/** The envelope of `solids` in `view`, its pieces still naming their faces. */
+export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
+  const { all, faces, cuts, grid, ends, zs } = prepare(solids, view);
   const snap = (u: number): number => {
     const i = indexOf(grid, u);
     const [lo, hi] = [grid[i] as number, grid[i + 1]];
     return u - (ends[i] as number) <= SNAP_UM ? lo : hi !== undefined && hi - u <= SNAP_UM ? hi : u;
   };
 
-  const zs = [...new Set(all.flatMap(({ s }) => [s.z0, s.z1]))].sort((x, y) => x - y);
   const bands: RawBand[] = [];
   const used = new Uint8Array(grid.length);
   for (let k = 0; k + 1 < zs.length; k++) {
