@@ -3,21 +3,37 @@
  * the generators share, kept apart from `t0.ts` so the batch modules (`t0-living.ts`,
  * `t0-utility.ts`) and `t0.ts` itself read them without an import cycle. Local frame and units:
  * `t0.ts`.
+ *
+ * The idea of a cushion built from superellipses and progressively inset sections comes from
+ * sand3d, programs/tufted_chair.py (Apache-2.0). The tables and mesh construction here are ours.
  */
 import type { MaterialSlot } from "../materials.js";
 
-/** A section's shape inside its box: a box, the inscribed ellipse, rounded corners, or a polygon. */
+/** A section's shape inside its box. A plain box needs no fields. */
 export interface SectionShape {
   /** The ellipse inscribed in the box (a 16-gon). */
   round?: boolean;
+  /** Inscribed superellipse exponent. 4 is softer, 6 squarer. Takes precedence over round and radius. */
+  squareness?: 4 | 6;
   /** Rounded corners of this radius (mm; clamped to half the shorter side): quarter arcs. */
   radius?: number;
   /**
    * An explicit polygon, each point a FRACTION of the box ([0, 1] on each axis, from its low
    * corner; a point outside throws): a chaise's curve, a leaning cushion. It should touch all four
-   * sides of the box. It overrides `round` and `radius`.
+   * sides of the box. It overrides the other shapes.
    */
   profile?: ReadonlyArray<readonly [number, number]>;
+}
+
+/** A ring about the centre of the part. Offsets are millimetres in its local frame. */
+interface LoftRing {
+  /** Fraction of the rise. The last ring is always at the top. */
+  height?: number;
+  /** Fractions of the original width and depth. Depth defaults to the width fraction. */
+  width: number;
+  depth?: number;
+  dx?: number;
+  dz?: number;
 }
 
 /**
@@ -39,14 +55,12 @@ export interface Part extends SectionShape {
   /** Holes through a vertical part's plan section (a worktop around its sink); a sideways part with holes throws. */
   holes?: Array<SectionShape & { x0: number; x1: number; z0: number; z1: number }>;
   /**
-   * A lofted part (product-roadmap RM8.6, backlog VA.1): its section (`round`, `radius` or a box)
-   * placed as one ring at the bottom and one at each height of this table, each `[height as a
-   * fraction of y0..y1, scale as a fraction of the box's half-extents]` about the box's centre,
-   * neighbouring rings joined by quads and the bottom and top rings capped: one closed shell whose
-   * silhouette slopes from ring to ring instead of stepping. Vertical parts only, no holes, no
-   * `profile`; its widest ring should scale 1, so the shell spans its box.
+   * Vertical, no holes or profile. Join successive sections by quads and cap both ends.
+   * A named first ring starts from the full box at the bottom: [{ width: 0.7 }] is a straight
+   * taper. The original [height, scale] rows still repeat the first scale at the bottom, so a
+   * dome can widen above its foot. A ring including its offsets must fit the box.
    */
-  loft?: DomeTable;
+  loft?: ReadonlyArray<readonly [height: number, scale: number] | LoftRing>;
 }
 
 /**
@@ -129,7 +143,11 @@ export function span(n: number, half: number, gap: number): Array<[number, numbe
 }
 
 /** The part and its mirror across the width (x → −x), exact. */
-export const pair = (p: Part): Part[] => [p, { ...p, x0: -p.x1, x1: -p.x0 }];
+export function pair(p: Part): Part[] {
+  const other = { ...p, x0: -p.x1, x1: -p.x0 };
+  if (p.loft) other.loft = p.loft.map((r) => ("dx" in r && r.dx ? { ...r, dx: -r.dx } : r));
+  return [p, other];
+}
 
 /**
  * The sofa's body (V3) with arms `arm` wide and `seats` cushions (by default one per 0.62 depths of
