@@ -796,10 +796,14 @@ suite("#1734: the ridge is drawn with them", () => {
       ...ON,
       noCache: true,
     }).scene!;
-    const boxes = labelsOf(s).map((l) => textBox(l.prim, inkWidth(l.prim.value, l.prim.size)).box);
-    expect(boxes.length).toBe(2);
-    expect(boxes[0]!.maxX).toBeLessThan(linesOf(s)[0]!.a.x);
-    expect(boxes[1]!.minX).toBeGreaterThan(linesOf(s)[1]!.a.x);
+    const twos = labelsOf(s).filter((l) => l.prim.value === "2.00 m");
+    const [left, right] = twos.map((l) => textBox(l.prim, inkWidth(l.prim.value, l.prim.size)).box);
+    const at = linesOf(s)
+      .filter((l) => l.node.lineType === "hidden")
+      .map((l) => l.a.x);
+    expect([twos.length, at.length]).toEqual([2, 2]);
+    expect(left!.maxX).toBeLessThan(at[0]!);
+    expect(right!.minX).toBeGreaterThan(at[1]!);
   });
 
   it("counts one unit in the drawing budget, with no headroom line or label", () => {
