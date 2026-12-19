@@ -3369,7 +3369,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 只在 `tools/editor-host` 与它的测试。一、原本就不满足的 `keep` 在改动后又多一扇门不满足：`impact` 只把它计入 `keeps.unchanged_count`，预览不提示且仍可确认。例：`independent.arch` 加一扇 1400 的 `d_back` 和 `keep equal width d_inner d_front d_back soft`，`front_w` 由 900 改 1000。先写会失败的测试，再拦下。二、文字没变而问题变重（门扇又碰到第二件家具，警告只写第一件）仍算未变；要先让规则报出全部碰到的物件，不能在宿主里猜。三、由房间推出的开口，`impact` 的名字与宿主用的编号不同，可能多拒一次。四、已写明编号的元素不再查重编号；`E_OUT_OF_RANGE` 也被说成检查中途停下。
 
-进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。**裁定（[RM-D332](rulings.md#rm-d332)）：批准写全**，只碰一件时消息不变，宿主随后把问题变重算作变化。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
 
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
@@ -3393,7 +3393,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
-### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `parked`（主项等所有者：新目录码需抬 `NOT_REPRODUCED` 上限 69 或换出一条；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `todo`（主项按 [RM-D331](rulings.md#rm-d331)：上限抬到 70；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
 
@@ -3478,7 +3478,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
 <a id="rm9-300"></a>
-### RM9.300 · 屋面报告人实测后的小项（#1733、#1734，SunboX） — `todo` · 1 日 · opus · 依赖 RM9.199
+### RM9.300 · 屋面报告人实测后的小项（#1733、#1734，SunboX） — `done`（#1908，余项 RM9.305） · 1 日 · opus · 依赖 RM9.199
 
 一、阁楼那一页有 0 m 线，却没有屋脊：开着 `--overlay headroom` 时，屋脊应画在屋面盖到的每一层（#1734）。二、阁楼自己写了一条不带坡面的 `roof polygon` 时，`describe --facts headroom` 仍只说 `no-lining`，看不出是这条外轮廓挡住了下层屋面：给一个单独的原因，点名那条语句（#1733）。三、[跨层设计稿](design/roof-across-storeys.md)的表里，“#1370 house”一列的 `D` 应是 2570，不是 2550，重核该列其余的数。关着这些选项时逐字节不变。
 
@@ -3498,3 +3498,24 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.303 · 本轮列车与测试的余项 — `todo` · 0.5 日 · sonnet · 依赖无
 
 一、`test/local-gate-hook.test.ts` 的 `beforeAll` 在 Windows 上建临时仓库与工作树，一次超过默认的 10 秒（列车 #1897 的 Windows 1/5，重跑即绿）：给这个钩子写明时限（不超过 120 秒，见 `.claude/rules/tests.md`），或把建库移进用到它的用例。二、`scripts/check-dxf.ts` 的成对检查只数名字：一页的两种输出同时丢失时等式仍成立，改成按页配对。三、云端线程在列车组车前后同步或合并自己的 PR，列车两次作废重组（#1894 因 #1890 自行合并，#1901 因 #1896 再次同步）：本地会话给不了云端线程消息。可选做法：线程同步前先查开着的 `train/*` PR 的成员表；或列车组好后在成员 PR 上留一行说明。改 `cloud.md` 与列车脚本前先读 TR16 起各卡。四、RM9.283 的 CHANGELOG 写“更糟”，代码是残差一变就拒，改字。
+
+<a id="rm9-304"></a>
+### RM9.304 · 楼梯进剖面的评审余项（DS15，#1907） — `todo` · 1 日 · opus · 依赖 DS15
+
+只在 `packages/archlang-3d`。一、射线检验在扇步处仍信图纸：`test/section-oracle.ts` 放过一个点的条件之一是“图纸把它画在这部楼梯的格子里”；更要紧的是板底在两次读数之间画高了它看不出来（那里的点无论图对不对都被放过），现在只靠 `section-foot.test.ts` 的合成扇面与 `haus_winders` 的两个面兜着。改成只放过离真实扇面（`footHeight`）不超过 35 mm 的点，不看图纸。二、三分之一毫米那个测试只断言“没有错点”，没有样本数下限，也没有放过数的上限；两例是同一个转向，补另一手。三、§ 9.3 的两个面的测试在一个点都没量到时也会过：断言量到的点数大于 0。四、检验器找扇步内角的办法在一、两个扇步时仍靠踏步环的顺序。五、用时：接入楼梯后 `section.test.ts` 在列车的 Node 20 机器上共 47 秒，`haus_winders` 的 T2 6.5 秒、T3 5.2 秒（Node 22 上 2.8、2.5 秒）；T2、T7 与扇步台账那条已写 60 秒时限（列车 #1912 因 T2 超默认 5 秒而红）。先量每个视图的计数与用时，再看能不能少算。六、移动的带里，剖到的墙写成四角多边形，偶有 0.005 mm 的细条：像素相同，SVG 多了碎片。七、不合条件而没画的楼梯在每张图上都点名，立面里本来看不见的也是。
+
+**留给所有者：** 扇步板底在剖切面紧贴扇步与梯段的交线时差 34.1 mm（1:50 上 0.68 mm），离交线超过 20 mm 的所测面最多 9.3 mm（[§ 9.3](../drawing-set/design/section.md)，已由测试钉住上界）。画法照设计没有改（受托）；在交线处多读一个高度可以压下去，代价是数量：`showcase/ferry-terminal` 现在的余量是 1.60 倍（上限 200 万不变）。
+
+<a id="rm9-305"></a>
+### RM9.305 · 阁楼页屋脊的评审余项（RM9.300，#1908） — `todo` · 0.5–1 日 · opus · 依赖 RM9.300
+
+一、屋脊线穿过文字：`A-ROOF` 的线对文字没有任何避让，屋面本层自 #1823 起就如此；对称的双坡阁楼里房间名正落在屋脊线上，看起来像删除线，楼梯的走向箭头也会被压住。在两种页上都绕开已占的文字框（`taken` 已经收集），并考虑阁楼页的屋脊止于墙内皮而不是墙中线。二、阁楼房间的一条边正好在屋脊线上、且只有较小一侧的房间读在屋面下时，屋脊不画（已复现：`at (0,1552) size 9000x1948`）。三、`describe --facts stairs` 的说明有两处还没提 `under_roof`：`src/manifest.ts` 约 338 行那一句（进 `llms-full*.txt`：动之前核对会不会带动 `plugins/`、`skills/`）和 `docs/analysis.md` 约 2176 行。四、`test/tables/roof-storeys-plans.ts` 的 `SECTION_ATTIC` 仍按 `D` 2550 写，设计稿已改成 2570；改它会动已钉的摘要，要所有者同意。五、翼部的屋面被带到一个没有房间的楼层时那里不画屋脊；翼部屋脊伸进主屋面的那一段等 RM9.78。
+
+<a id="rm9-306"></a>
+### RM9.306 · `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） — `parked`（等所有者：收不收这个语言形式，动不动 `spec.llm.md`） · 评审 0.5 日 · opus · 依赖无
+
+外部 PR，给 `roof`、`roof_window` 加 `status existing|demolish|new`，供下游按现状与新建分别出屋架。是新的语言形式，并改 `spec.llm.md`：净增 12 个字符，改后离 30,000 的上限只剩 1 个，还改写了屋面那一行。没有合并，没有留言。
+
+一次新上下文评审（Opus，读的是 cb948b147，之后作者又推了提交，未读）：移动过的函数体与原文逐行相同，不写 `status` 的方案不变。必须改：(1) `scripts/gen-gbnf.ts` 的 `roof-stmt` 没加这个子句，受语法约束的写作永远写不出它，`test/gbnf-drift.test.ts` 的对照表也没加行；(2) 写了 `status demolish` 的屋面窗按位置被放进新屋面，窗台与窗头按新坡面算，`describe` 报它在新屋面里，没有诊断，点名旧屋面则报 `E_ROOF_WINDOW_HOST`：随旧屋面拆掉的天窗写不出来，要么允许拆除的窗待在拆除的屋面里，要么拒绝；(3) spec 把“1 m/2 m 净高线”缩成“1/2 m”，读成半米。其余（措辞丢了意思的三处、错误目录没提拆除、一条空转的测试、`fmt` 往返少三种写法）在评审稿里。
+
+接受这个形式之后的后续，不归那张 PR：净高、`W_ROOM_PAST_ROOF`、洞口高出屋面的规则与 3D 预览都不认 `status`，把一拆一建读成两片屋面（两片都写 `ceiling` 时阁楼读成 `overlapping-ceilings`）；墙的 `status` 当初是逐个读者处理的，屋面照做。

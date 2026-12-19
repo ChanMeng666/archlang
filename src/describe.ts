@@ -937,6 +937,7 @@ function summarizeStorey(
         width: r.width,
         length: r.length,
         ...(heights ? { sill: r2(r.sill), head: r2(r.head) } : {}),
+        ...(r.status !== undefined ? { status: r.status } : {}),
       },
     ];
   });

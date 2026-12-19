@@ -81,6 +81,7 @@ import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { canonicalHips, deriveEdgeFaces } from "./roof-edges.js";
+import { parseWallStatus } from "./wall.js";
 
 /**
  * The CAD layer a roof projection lands on.
@@ -550,7 +551,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
 /** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
  *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
  *  would be the clause (AF4, `expected`). */
-function isClause(ctx: ParseCtx, word: string): boolean {
+export function isClause(ctx: ParseCtx, word: string): boolean {
   if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
   const after = ctx.peek(1).type;
   return after !== "equals" && after !== "lparen";
@@ -591,6 +592,87 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   }
   node.slope = slope;
   return node;
+}
+
+/** The roof's `status existing|demolish|new`: its last clause, on its line. */
+function statusOf(ctx: ParseCtx, node: RoofNode): RoofNode {
+  if (!isClause(ctx, "status")) return node;
+  node.status = parseWallStatus(ctx);
+  return node;
+}
+
+/** The roof statement's outline and planes (both spellings); `resolve` adds the `status`. */
+function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
+  const id = ctx.id;
+
+  if (n.polygon) {
+    const ring = n.polygon.map((p) => ctx.snapPt(ctx.evalPt(p)));
+    const effective = effectiveVertices(ring);
+    if (effective.length < 3) {
+      ctx.diag({
+        severity: "error",
+        message:
+          `Roof "${id}" is a degenerate outline — ${effective.length} effective vertices after removing ` +
+          `duplicate and collinear points (3 are needed)`,
+        code: "E_ROOF_POLY_DEGENERATE",
+        span: n.span,
+      });
+    } else if (polygonSelfIntersects(effective)) {
+      ctx.diag({
+        severity: "error",
+        message: `Roof "${id}" has a self-intersecting outline — its edges cross, so it encloses no single area`,
+        code: "E_ROOF_SELF_INTERSECT",
+        span: n.span,
+      });
+    } else if (n.edges) return { kind: "roof", id, ring, span: n.span, ...facesOf(n, id, ctx, ring) };
+    else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
+    return { kind: "roof", id, ring, span: n.span };
+  }
+
+  // `overhang` is a number the AUTHOR writes, so it snaps to the grid like every other
+  // authored length. The RING it produces is resolver-derived and is deliberately NOT
+  // snapped — the same rule that keeps `flush` from fighting `grid`.
+  const overhang = ctx.snap(evaluateIn(ctx, n.overhang!));
+  if (overhang <= 0) {
+    ctx.diag({
+      severity: "error",
+      message: `Roof "${id}" must have a positive \`overhang\` (got ${fmtMessage(overhang)} mm)`,
+      code: "E_ROOF_OVERHANG",
+      span: n.span,
+    });
+    return { kind: "roof", id, ring: [], span: n.span };
+  }
+
+  const wall = selectRing(n, id, ctx);
+  if (!wall) return { kind: "roof", id, ring: [], span: n.span };
+
+  if (wallHasArc(wall)) {
+    ctx.diag({
+      severity: "error",
+      message:
+        `Roof "${id}" cannot follow wall "${wall.id}": it has a curved (\`arc\`) edge, and an offset curve ` +
+        `is a different construction that this release refuses rather than facets. State the outline with ` +
+        `\`roof polygon …\`.`,
+      code: "E_ROOF_CURVED",
+      span: n.span,
+    });
+    return { kind: "roof", id, ring: [], span: n.span };
+  }
+
+  const ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang);
+  if (polygonSelfIntersects(ring)) {
+    ctx.diag({
+      severity: "error",
+      message:
+        `Roof "${id}" self-intersects at ${fmtMessage(overhang)} mm of overhang — the projection is wide enough to swallow ` +
+        `a notch in ${wallPhraseOf(wall)}. Reduce the overhang, or state the outline with \`roof polygon …\`.`,
+      code: "E_ROOF_SELF_INTERSECT",
+      span: n.span,
+    });
+    return { kind: "roof", id, ring: [], span: n.span };
+  }
+  const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
+  return n.slope ? withPlanes(r, planesOf(n, id, ctx, ring, wall, overhang)) : r;
 }
 
 export const roof: ElementDef = {
@@ -662,7 +744,7 @@ export const roof: ElementDef = {
         ctx.fail("A `roof polygon` needs at least 3 points — `roof polygon (x,y) (x,y) (x,y) …`", ctx.peek());
       }
       const node: RoofNode = { kind: "roof", id: "", polygon, line: kw.line };
-      return edgesOf(ctx, node) ?? slopeOf(ctx, node);
+      return statusOf(ctx, edgesOf(ctx, node) ?? slopeOf(ctx, node));
     }
     ctx.eatKeyword("overhang");
     const overhang = ctx.parseExpr();
@@ -675,83 +757,16 @@ export const roof: ElementDef = {
     const t = ctx.peek();
     if (t.line === ctx.peek(-1).line && t.type === "ident" && t.value === "edges")
       ctx.fail("`edges` follows a `roof polygon`'s points: an `overhang` outline has no edges of its own to name", t);
-    return slopeOf(ctx, node);
+    return statusOf(ctx, slopeOf(ctx, node));
   },
 
   idPrefix: () => "roof",
 
   resolve(node, ctx: ResolveCtx): RRoof {
     const n = node as RoofNode;
-    const id = ctx.id;
-
-    if (n.polygon) {
-      const ring = n.polygon.map((p) => ctx.snapPt(ctx.evalPt(p)));
-      const effective = effectiveVertices(ring);
-      if (effective.length < 3) {
-        ctx.diag({
-          severity: "error",
-          message:
-            `Roof "${id}" is a degenerate outline — ${effective.length} effective vertices after removing ` +
-            `duplicate and collinear points (3 are needed)`,
-          code: "E_ROOF_POLY_DEGENERATE",
-          span: n.span,
-        });
-      } else if (polygonSelfIntersects(effective)) {
-        ctx.diag({
-          severity: "error",
-          message: `Roof "${id}" has a self-intersecting outline — its edges cross, so it encloses no single area`,
-          code: "E_ROOF_SELF_INTERSECT",
-          span: n.span,
-        });
-      } else if (n.edges) return { kind: "roof", id, ring, span: n.span, ...facesOf(n, id, ctx, ring) };
-      else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
-      return { kind: "roof", id, ring, span: n.span };
-    }
-
-    // `overhang` is a number the AUTHOR writes, so it snaps to the grid like every other
-    // authored length. The RING it produces is resolver-derived and is deliberately NOT
-    // snapped — the same rule that keeps `flush` from fighting `grid`.
-    const overhang = ctx.snap(evaluateIn(ctx, n.overhang!));
-    if (overhang <= 0) {
-      ctx.diag({
-        severity: "error",
-        message: `Roof "${id}" must have a positive \`overhang\` (got ${fmtMessage(overhang)} mm)`,
-        code: "E_ROOF_OVERHANG",
-        span: n.span,
-      });
-      return { kind: "roof", id, ring: [], span: n.span };
-    }
-
-    const wall = selectRing(n, id, ctx);
-    if (!wall) return { kind: "roof", id, ring: [], span: n.span };
-
-    if (wallHasArc(wall)) {
-      ctx.diag({
-        severity: "error",
-        message:
-          `Roof "${id}" cannot follow wall "${wall.id}": it has a curved (\`arc\`) edge, and an offset curve ` +
-          `is a different construction that this release refuses rather than facets. State the outline with ` +
-          `\`roof polygon …\`.`,
-        code: "E_ROOF_CURVED",
-        span: n.span,
-      });
-      return { kind: "roof", id, ring: [], span: n.span };
-    }
-
-    const ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang);
-    if (polygonSelfIntersects(ring)) {
-      ctx.diag({
-        severity: "error",
-        message:
-          `Roof "${id}" self-intersects at ${fmtMessage(overhang)} mm of overhang — the projection is wide enough to swallow ` +
-          `a notch in ${wallPhraseOf(wall)}. Reduce the overhang, or state the outline with \`roof polygon …\`.`,
-        code: "E_ROOF_SELF_INTERSECT",
-        span: n.span,
-      });
-      return { kind: "roof", id, ring: [], span: n.span };
-    }
-    const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
-    return n.slope ? withPlanes(r, planesOf(n, id, ctx, ring, wall, overhang)) : r;
+    const r = resolveRoof(n, ctx);
+    // `status` rides on every outcome, a refused outline's too: data, it draws nothing.
+    return n.status !== undefined ? { ...r, status: n.status } : r;
   },
 
   bounds(resolved): Point[] {
