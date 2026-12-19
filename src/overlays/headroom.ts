@@ -6,7 +6,7 @@
  * `describe(src, { facts: ["headroom"] })` reports: the one measurement {@link measureHeadroom} with
  * the same storey caps ({@link headroomCaps}), so a roof edit moves the line and the number together.
  *
- * The ridge of a `ridge x|y` roof is drawn with them (#1734): the line its two planes share, in the roof's own
+ * The ridge of a `ridge x|y` roof is drawn with them: the line its two planes share, in the roof's own
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it.
  *
