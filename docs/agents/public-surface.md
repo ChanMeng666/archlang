@@ -366,12 +366,6 @@ Totals: 718 exports (245 values, 473 types), 458 flagged (77 values).
 | `describeLevel` | value | `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
 
-## `src/describe/net-floor.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
-
 ## `src/describe/types.ts`
 
 | Export | Kind | In-repo consumers |
