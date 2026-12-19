@@ -61,18 +61,22 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
 - `src/mesh/solids.ts` (card DS13): the vertical prisms the mesh is built of, kept beside each shell by
   `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
-  shell not kept (a stair's, furniture's, a sloped roof's) is counted in `leftOut`. Under a sloped roof
-  everything that follows it stops at one height a roof (`roofStops`), resolved once the storey's nodes
-  are all in; a wall under several roofs is split at their edges (`split`), and one that cannot be cut
-  stops at the lowest of them.
+  shell not kept (furniture's, a sloped roof's) is counted in `leftOut`. A stair is kept as the closed
+  solids a section draws it as (`stairParts`, card DS15), each over a `Foot`, not as its shells. Under a
+  sloped roof everything that follows it stops at one height a roof (`roofStops`), resolved once the
+  storey's nodes are all in; a wall under several roofs is split at their edges (`split`), and one that
+  cannot be cut stops at the lowest of them.
 - `src/section/`: one axis-aligned section or elevation (card DS13;
   `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;
-  `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (stairs,
-  sloped roofs and the tops under them, furniture) in its ledger; `draw.ts`: `drawView`, from source to
+  `foot.ts` and `sloped.ts`: the same where a solid's foot slopes (card DS15, § 9);
+  `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
+  stair whose parts break `Foot`'s conditions, sloped roofs and the tops under them, furniture) and
+  the stair waist it assumes in its ledger; `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
   out), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
-  cells with rays through the mesh's triangles and shares no code with them.
+  cells with rays through the mesh's triangles, and through closed stairs of its own built from the
+  Scene3D's flights, and shares no code with them.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number
   formatter, one escape; `sheet.ts`: a scale and a paper off the core's tables; `annotate.ts`: ground
