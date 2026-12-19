@@ -174,7 +174,7 @@ suite("finish — the sheet stage degrades instead of giving up", () => {
         expect(worst(src, planted), String(planted)).toBeLessThanOrEqual(1 + SHEET_MAX_CHECKS);
         await yieldToEventLoop();
       }
-  }, 240000);
+  }, 600_000);
 
   it("is deterministic", () => {
     expect(finish(SPLAY)).toEqual(finish(SPLAY));

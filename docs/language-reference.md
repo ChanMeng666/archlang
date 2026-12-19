@@ -2866,7 +2866,7 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay, and `describe()` and `lint()` read the
 same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
@@ -5176,9 +5176,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
   planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
-  eaves line's longer dashes. Each is labelled with its height beside it ("1.00 m", with the plan's
+  eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
+  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
+  clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
-  symbols and the other headroom lines; a line too short for its label, or with no such place, is
+  symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
   in `describe`, but `no-lining`) is named by

@@ -1,0 +1,6 @@
+independent.arch · front_w=1000 for d_front · 900 → 1000 at 168-171 · changes d_front (width 900 mm → 1000 mm) · keeps d_inner · can confirm
+shared.arch · front_w=1000 for d_front · 900 → 1000 at 158-161 · changes d_front (width 900 mm → 1000 mm), d_inner (width 900 mm → 1000 mm) · blocked: also-changes d_inner; protected-changed d_inner
+comment-in-value.arch · front_w=1000 for d_front · "# 前门宽度\n    900" → 1000 at 137-151 · changes d_front (width 900 mm → 1000 mm) · keeps d_inner · blocked: not-only-the-number
+reassigned.arch · front_w=1000 for d_front · blocked: not-a-parameter E_SET_OVERRIDE
+two-storey.arch · front_w=1000 for d_front · 900 → 1000 at 218-221 · changes d_front (width 900 mm → 1000 mm) · view only: multi-storey; protected-unchecked d_inner
+kept-equal.arch · front_w=1000 for d_front · 900 → 1000 at 130-133 · changes d_front (width 900 mm → 1000 mm) · keeps d_inner · blocked: new-findings W_KEEP_VIOLATED; keep-broken keep equal width d_front d_inner

@@ -12,6 +12,100 @@ If you find a bug, please [open an issue](https://github.com/chanmeng666/archlan
 - Expected vs. actual behavior (screenshots or logs help)
 - Your environment (OS, and relevant runtime/version)
 
+For a plan on which ArchLang says something other than its docs, the walkthrough below shows each
+step.
+
+### Your first contribution: one counterexample
+
+A counterexample is a short plan on which ArchLang does something other than what its docs, a
+diagnostic or the language reference says it does. You need the CLI, not the compiler's source.
+This walkthrough rehearses a counterexample that was reported and fixed already, so you can run
+every step without filing anything.
+
+**1. Check that nobody has it.** Search for the diagnostic code or the file name, here
+`W_SCALE_WITHOUT_PAPER`, in three places:
+
+- [issues](https://github.com/ChanMeng666/archlang/issues?q=is%3Aissue+W_SCALE_WITHOUT_PAPER), open
+  and closed;
+- [pull requests](https://github.com/ChanMeng666/archlang/pulls?q=is%3Apr+W_SCALE_WITHOUT_PAPER),
+  open and closed (the merged [#1754](https://github.com/ChanMeng666/archlang/pull/1754) is among
+  them);
+- the roadmap cards, with `git grep -n W_SCALE_WITHOUT_PAPER -- docs/plans/product-roadmap/cards.md`
+  in a clone. Each card is a heading with an anchor, and the heading ends in the card's status:
+  `todo`, `doing`, `done`, `parked` or `dropped`. The cards are written in Chinese; codes, paths and
+  card ids are not. This hit is in card RM9.211 (`cards.md#rm9-211`), status `done`.
+
+If an open pull request covers it, comment there instead of opening an issue, and do not copy its
+list of tasks. A `done` card or a merged pull request means it was fixed: run step 2 on the latest
+release, and open an issue only if it still fails, linking that card or pull request. A `todo` card
+that no open pull request names is free; a `doing` card is taken.
+
+**2. Reproduce it from an empty folder**, with the released CLI rather than a clone. On Windows, use
+Git Bash, or save the file from the link in a browser.
+
+```bash
+mkdir counterexample && cd counterexample
+curl -fsSLo studio.arch https://raw.githubusercontent.com/ChanMeng666/archlang/ec9f723d27446aa7449c54355dcdd063d4bdedfd/examples/studio.arch
+npx -y @chanmeng666/archlang --version
+npx -y @chanmeng666/archlang lint studio.arch
+```
+
+That commit is `main` just before the fix. Line 3 of the file says "Default lint reports no
+warning". The version printed was `1.74.1` when this was written, and the report's first line was:
+
+```text
+1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1
+```
+
+**3. Find the minimal diff**: the smallest edit after which the output matches the claim. Here it
+is one line, and `lint` on the edited copy prints `✓ ok` with no warning:
+
+```diff
+   scale 1:50
++  paper A3
+   north up
+```
+
+The diff also says where the fault is. The plan really has a scale and no sheet, so the comment was
+wrong, not `lint`; the fix ([#1754](https://github.com/ChanMeng666/archlang/pull/1754)) corrected
+the comment.
+
+**4. Write it up** in a [bug report](https://github.com/chanmeng666/archlang/issues/new/choose):
+
+```text
+Expected: no warning (line 3 of examples/studio.arch: "Default lint reports no warning")
+Actual:   1 warning in 1 code: W_SCALE_WITHOUT_PAPER ×1
+Command:  npx -y @chanmeng666/archlang lint studio.arch
+Version:  1.74.1
+Input:    examples/studio.arch at ec9f723
+Minimal diff: `paper A3` after `scale 1:50` gives no warning
+Licence:  the project's own example (MIT)
+```
+
+For a plan you wrote, the licence line says it is your own synthetic plan, shared under the
+project's MIT licence, so a maintainer can turn it into a test. Run from a clone, also give
+`git rev-parse --short HEAD`: a checkout can print the released version number and still run
+unreleased code. When this was written, the clone's `fix` text for this warning already differed
+from 1.74.1's.
+
+**When the plan is not yours to publish** (a real address, a client's plan, anything you cannot
+share under MIT), send only the codes. The report's first line holds counts and codes and never
+quotes the plan; the messages under it do, room labels included. Take it with
+`npx -y @chanmeng666/archlang lint plan.arch 2>&1 | head -n 1` (rename the file first if its name
+is private), or copy that line by hand, and file Expected, Actual, Command and Version with no input
+and no diff. Do not send the plan by email
+either. File only what you ran yourself: someone else's plan is theirs to report.
+
+**Taking a sample down.** Edit the input out of your issue or comment, then delete the old revision
+from its edit history (the "edited" menu on the post), because earlier revisions stay readable. Only
+the maintainer can delete a whole issue: ask through the email in
+[SUPPORT.md](SUPPORT.md#removing-a-shared-plan), without repeating the plan. A file in a pull request
+stays in its commits after you delete it, so never commit an input you may need to take down. A
+playground link with `#z=` carries the whole plan in the URL.
+
+**5. If you open a pull request**, read its checks as [Quality gates](#quality-gates) explains: a
+first contribution's CI waits for a maintainer's approval, and that wait is not a failure.
+
 ### Suggesting Features
 
 Have an idea? [Open a feature request](https://github.com/chanmeng666/archlang/issues/new/choose) describing the problem you want to solve and your proposed solution.
@@ -74,6 +168,12 @@ A pull request from a fork gets the ordinary CI run, and a maintainer lands it. 
 contribution GitHub holds the fork's CI runs as awaiting approval until a maintainer approves them;
 that wait is not a verdict on your change. Leave the pull request open: closing it before approval
 records the held runs as failed.
+
+To tell the two apart: while the runs are held, the pull request says its workflows are awaiting
+approval and no check has a log yet. A failed test is a check with a name and a red cross, whose
+Details open a job log where the failing step names the test. Read that log, fix the cause and push
+to the same branch, which starts a new run (held again until approved, on a first
+contribution).
 
 **Full reference: [docs/testing.md](docs/testing.md)** — the test tiers, the golden/snapshot update
 policy, **what to do when each class of guard goes red**, and the house patterns for adding tests.

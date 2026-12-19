@@ -18,15 +18,20 @@ import {
   templatedPage,
 } from "../scripts/community-list.js";
 import {
+  applyLetOverride,
   compile,
   describe,
   EXPORT_FORMATS,
   extractArchBlocks,
+  FIXTURE_FAMILY_MATERIALS,
+  impact,
+  intentFromJson,
   lint,
   parse,
   REL_DIRS,
   repair,
   THEMES,
+  validateIntent,
 } from "../src/index.js";
 import { mkTmp } from "./helpers/tmp.js";
 // Imported statically, not by a computed specifier like the two below, so that the local gate's
@@ -36,6 +41,9 @@ import * as wordsModule from "../docs-site/words.mjs";
 // The same, for features.mjs.
 // @ts-expect-error plain .mjs module without declarations
 import * as featuresModule from "../docs-site/features.mjs";
+// The same, for page-pictures.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as pagePicturesModule from "../docs-site/page-pictures.mjs";
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
@@ -182,6 +190,17 @@ const FEATURES = featuresPage(process.cwd(), {
   REL_DIRS,
 });
 
+/** The content pages' figures sync-docs places, from the same derivation (docs-site/page-pictures.mjs). */
+type Figure = { id: string; pictures: Array<{ src: string; alt: string; caption?: string }>; caption?: string };
+const { pagePictures } = pagePicturesModule as unknown as {
+  pagePictures: (repo: string, core: object, features: object) => { figures: Figure[] };
+};
+const PAGE_PICTURES = pagePictures(
+  process.cwd(),
+  { compile, describe, lint, impact, applyLetOverride, validateIntent, intentFromJson, FIXTURE_FAMILY_MATERIALS },
+  FEATURES,
+);
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -194,6 +213,7 @@ const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO
     hero,
     words: WORDS,
     features: FEATURES,
+    pagePictures: PAGE_PICTURES,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -219,6 +239,14 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const version = JSON.parse(readFileSync("package.json", "utf8")).version as string;
     expect(md).toContain(`https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@${version}/+esm`);
     expect(md).not.toContain("%ARCHLANG_VERSION%");
+  });
+
+  it("the /embed copy carries the figure the page places, as a picture with its alt text", () => {
+    const md = render("docs-site/embed.md");
+    const fig = PAGE_PICTURES.figures.find((f) => f.id === "embed/element");
+    expect(fig?.pictures.length).toBeGreaterThan(0);
+    for (const p of fig?.pictures ?? []) expect(md).toContain(`![${p.alt}](${p.src})`);
+    expect(md).not.toContain("<PagePictures");
   });
 
   it("the home copy carries the hero, every section and the facts band, in the page's order", () => {

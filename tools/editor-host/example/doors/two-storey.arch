@@ -1,0 +1,16 @@
+# Two storeys, one door on each, both reading front_w. impact() compares the lowest storey only,
+# so the host cannot show the edit's reach: this plan is view-only here.
+plan "Two storeys" {
+  units mm
+  let front_w = 900
+  level 1 "Ground" {
+    wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+    room id=hall at (0,0) size 3000x3000 label "Hall" uses hall
+    door id=d_front on shell at 1500 width front_w swing into hall
+  }
+  level 2 "Upper" {
+    wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+    room id=up at (0,0) size 3000x3000 label "Landing" uses hall
+    door id=d_inner on shell at 1500 width front_w swing into up
+  }
+}
