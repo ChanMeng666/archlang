@@ -14,7 +14,7 @@ import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
 import type { CarriedRoof, PlanBox, RoofLayers } from "../analyze/carried-roof.js";
-import type { StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
+import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -139,11 +139,14 @@ export interface RoofsAbove {
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
   /**
-   * The stairs that arrive on this storey under one of these roofs, by the stop drawn here, each with the
-   * clear height over it (`src/analyze/stair-headroom.ts`). Read once, at the first call, under a step meter of
-   * its own; `"budget"` past it.
+   * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
+   * those under one of these roofs, by the stop drawn here, each with the clear height over it
+   * (`src/analyze/stair-headroom.ts`). Read once, at the first call (later calls return that reading), under a
+   * step meter of its own; `"budget"` past it.
    */
-  stairs: () => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | "budget";
+  stairs: (
+    arrivals: readonly StairArrival[],
+  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | "budget";
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */

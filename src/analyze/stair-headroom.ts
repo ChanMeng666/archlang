@@ -8,7 +8,9 @@
  * that has one (the shaft's stop below, as `BuildingContext.shaftNeighbours` reads it) is a stair that climbs
  * (`dir up`): the run is that stop, whatever this one draws. A stop drawn `dir down` with no such stop below
  * arrives on its own. The climb ends on the run's last flight, at its head (`flightEnd`). Which stairs arrive
- * is read uncharged, as the shaft's stops are (`src/lint/storeys.ts`): a storey none arrives on costs nothing.
+ * is read uncharged, off a table of each storey's first runs built in one pass over its verticals, as the
+ * shaft's stops are (`src/lint/storeys.ts`): `lint()` reads them off those stops, `describe()` off
+ * {@link stairArrivalsByStorey}, and a storey none arrives on costs nothing more.
  *
  * **What is measured**, in mm above this storey's floor: at the HEAD, along the head edge of that flight across
  * the flight's width, where the top step meets this floor; over the FLIGHT, over every piece of the run's
@@ -68,14 +70,18 @@ export interface StairArrival {
 export interface StairUnderRoof {
   roof: CarriedRoof;
   /** The least height at the head, mm above this storey's floor; 0 where it is past a line. Capped at the
-   *  storey's clear height, as the clear-height facts cap it. */
+   *  storey's clear height, as the clear-height facts cap it: the headroom there. */
   head: number;
-  /** {@link head} before that cap: the roof's own height there, which the stair rule judges. */
+  /** {@link head} before that cap: the roof's own height there, which the stair rule judges (a low ceiling
+   *  alone is the clear-height rules' to report). */
   headUnderRoof: number;
   /** The least height over the run's footprint, mm above this storey's floor; 0 where it is past a line. */
   flight: number;
   /** The lines the run or its void goes more than 1 mm past (`runsPast`), each once. */
   past: FloorLine[];
+  /** Of {@link past}, those the run's own footprint goes past, and those its void does. */
+  byStair: FloorLine[];
+  byVoid: FloorLine[];
   /** Which of them goes past one: the run's own footprint, its void, or both. */
   pastBy?: "stair" | "void" | "both";
 }
@@ -83,32 +89,46 @@ export interface StairUnderRoof {
 /** Why a stair under a carried roof is not measured. */
 export type StairUnderRoofOmitted = "overlapping-ceilings" | "partly-uncovered";
 
-/** The first run of each id on a storey, as the shaft reads its stops. */
-function firstRuns(ir: ResolvedPlan): Map<string, RVertical> {
-  const m = new Map<string, RVertical>();
-  for (const v of verticalsOf(ir)) if (!m.has(v.id)) m.set(v.id, v);
-  return m;
-}
-
-/**
- * Whether stair `v` arrives, given `below`, the first run of its id on the nearest storey below that has one:
- * the one test {@link stairArrivals} and the stair rule's (which reads `below` off `shaftNeighbours`) share.
- */
-export function arrivesOn(v: RStair, below: RVertical | undefined): RStair | undefined {
+/** Whether stair `v` arrives, given `below`, the first run of its id on the nearest storey below that has one. */
+function arrivesOn(v: RStair, below: RVertical | undefined): RStair | undefined {
   if (below?.kind === "stair" && below.dir === "up") return below;
   return v.dir === "down" ? v : undefined;
 }
 
-/** The stairs that arrive on storey `i` of `storeys` (lowest first), in source order. Uncharged (see above). */
-export function stairArrivals(storeys: readonly ResolvedPlan[], i: number): StairArrival[] {
-  const own = verticalsOf(storeys[i]!).filter((v): v is RStair => v.kind === "stair");
-  if (own.length === 0) return [];
-  const below = storeys.slice(0, i).map(firstRuns);
-  return own.flatMap((v): StairArrival[] => {
-    let stop: RVertical | undefined;
-    for (let j = below.length - 1; j >= 0 && !stop; j--) stop = below[j]!.get(v.id);
-    const run = arrivesOn(v, stop);
-    return run ? [{ v, run }] : [];
+/**
+ * The stairs among a storey's `verticals` (in source order) that arrive, given `below`, the first run of an id
+ * on the nearest storey below that has one.
+ */
+export function arrivalsOn(
+  verticals: readonly RVertical[],
+  below: (id: string) => RVertical | undefined,
+): StairArrival[] {
+  const out: StairArrival[] = [];
+  for (const v of verticals) {
+    if (v.kind !== "stair") continue;
+    const run = arrivesOn(v, below(v.id));
+    if (run) out.push({ v, run });
+  }
+  return out;
+}
+
+/**
+ * The stairs that arrive on each of `storeys` (lowest first), each storey's in source order. One pass, upward,
+ * over each storey's verticals once: the first run of each id is kept as the nearest storey below that has it,
+ * as `src/lint/storeys.ts` builds the shaft's stops. Uncharged, as that table is.
+ */
+export function stairArrivalsByStorey(storeys: readonly ResolvedPlan[]): StairArrival[][] {
+  const below = new Map<string, RVertical>();
+  return storeys.map((ir) => {
+    const own = verticalsOf(ir);
+    const arrivals = arrivalsOn(own, (id) => below.get(id));
+    const first = new Set<string>();
+    for (const v of own) {
+      if (first.has(v.id)) continue;
+      first.add(v.id);
+      below.set(v.id, v);
+    }
+    return arrivals;
   });
 }
 
@@ -205,6 +225,8 @@ export function readStairUnderRoof(
     headUnderRoof,
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,
+    byStair,
+    byVoid,
     ...(past.length > 0
       ? {
           pastBy:
@@ -215,20 +237,17 @@ export function readStairUnderRoof(
 }
 
 /**
- * Every arriving stair of storey `i` of `storeys` (lowest first) read under the roofs carried onto it (`layers`,
- * from `carrier`): from the stop drawn there to its reading, in source order. `arrivals` are
- * {@link stairArrivals}, when the caller has them. Charged to the caller's meter, and nothing when no stair
- * arrives.
+ * The `arrivals` of storey `ir` (its stairs that arrive, as {@link arrivalsOn} reads them) read under the roofs
+ * carried onto it (`layers`, from `carrier`): from the stop drawn there to its reading, in source order. Charged
+ * to the caller's meter, and nothing when no stair arrives.
  */
 export function stairsUnderRoof(
-  storeys: readonly ResolvedPlan[],
-  i: number,
+  ir: ResolvedPlan,
   layers: RoofLayers,
-  arrivals: readonly StairArrival[] = stairArrivals(storeys, i),
+  arrivals: readonly StairArrival[],
 ): Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> {
   const out = new Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }>();
   if (arrivals.length === 0) return out;
-  const ir = storeys[i]!;
   charge(ir.elements.length);
   const voids = ir.elements.filter((e): e is RVoid => e.kind === "void");
   for (const a of arrivals) {
@@ -267,15 +286,16 @@ function factOf(
  */
 export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairUnderRoofFact>[] {
   const onto = carrier(storeys);
-  return storeys.map((_, i) => {
+  const arriving = stairArrivalsByStorey(storeys);
+  return storeys.map((ir, i) => {
     const out = new Map<RStair, StairUnderRoofFact>();
-    const arrivals = i === 0 ? [] : stairArrivals(storeys, i);
+    const arrivals = i === 0 ? [] : arriving[i]!;
     if (arrivals.length === 0) return out;
     const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
     const run = withStepMeter(used, () => {
       const layers = onto(i);
       if (!layers) return;
-      for (const [v, r] of stairsUnderRoof(storeys, i, layers, arrivals)) out.set(v, factOf(r, levelOf));
+      for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
     });
     if ("signal" in run) for (const { v } of arrivals) if (!out.has(v)) out.set(v, { omitted: "budget" });
     return out;

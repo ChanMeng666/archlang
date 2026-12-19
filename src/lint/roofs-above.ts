@@ -7,7 +7,7 @@
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import { carrier, floorPastRoofs, type RoofLayers } from "../analyze/carried-roof.js";
-import { stairsUnderRoof } from "../analyze/stair-headroom.js";
+import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { RoofReader, RoofsAbove } from "./context.js";
 
@@ -27,14 +27,15 @@ function once<T>(read: () => T): () => T | "budget" {
 export const roofsAbove: RoofReader = (levels) => {
   const onto = carrier(levels.map((l) => l.ir));
   const read = new Map<number, RoofsAbove | "budget" | undefined>();
-  const stairsOn = (i: number, layers: RoofLayers) =>
-    once(() =>
-      stairsUnderRoof(
-        levels.map((l) => l.ir),
-        i,
-        layers,
-      ),
-    );
+  // The stairs reader is handed the storey's arrivals by its one caller, the stair rule, which reads them off
+  // the shaft's stops the building context holds: read once, at the first call.
+  const stairsOn = (i: number, layers: RoofLayers) => {
+    let read: (() => ReturnType<RoofsAbove["stairs"]>) | undefined;
+    return (arrivals: readonly StairArrival[]) => {
+      read ??= once(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
+      return read();
+    };
+  };
   return (i) => {
     if (!read.has(i)) {
       const run = withStepMeter(0, (): RoofsAbove | undefined => {
