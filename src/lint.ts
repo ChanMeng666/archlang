@@ -17,8 +17,10 @@
  */
 
 import { resolvePlan, roomUses } from "./analyze.js";
+import { createRegistry, type Runtime } from "./registry.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
-import type { ResolvedPlan, RRoom } from "./ir.js";
+import type { PlanNode } from "./ast.js";
+import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
@@ -28,11 +30,11 @@ import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
 import { validateRuleset } from "./lint/ruleset-values.js";
-import { lintStoreys } from "./lint/storeys.js";
+import { roofsAbove } from "./lint/roofs-above.js";
+import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
 import { pure } from "./pure.js";
 
-export { buildingContexts } from "./lint/storeys.js";
 export {
   ADVISORY_CODE_PROFILES,
   DEFAULT_RULESET,
@@ -42,6 +44,10 @@ export {
   type LintRuleset,
 } from "./lint/ruleset.js";
 export type { BuildingContext, DiagnosticSite, LintContext, LintLayer, LintRule, LintStage } from "./lint/context.js";
+
+/** The per-storey contexts `lint()`'s rules read, with the reader of the roofs of the storeys below. */
+export const buildingContexts = (levels: readonly ResolvedLevel[], tolMm: number): Map<number, BuildingContext> =>
+  contextsOf(levels, tolMm, roofsAbove);
 
 /**
  * Each lint code's {@link LintLayer}, read off the rule that declares it in its `codes` (ADR
@@ -141,9 +147,11 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = validateRuleset(rules);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels } = resolvePlan(source, opts);
+  const { ir, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
-  const out = lintResolved(ir, levels, rules, work);
+  // A compile with plugins draws with their registry; so does a drafting rule (AF27).
+  const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
+  const out = lintResolved(ir, levels, rules, work, plan, runtime);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
@@ -166,13 +174,14 @@ function lintStorey(
   notes: SkipNote[],
   work: LintWork,
   level?: number,
+  runtime?: Runtime,
 ): Diagnostic[] {
   return withNetAreaBudget(() => {
     if (rules.roomAreaMeasure === "net") {
       const bands = storeyNetAreaBands(ir.walls);
       for (const e of ir.elements) if (e.kind === "room") memoRoomNetAreaMm2(e as RRoom, bands);
     }
-    return lintOne(ir, rules, building, notes, work, level);
+    return lintOne(ir, rules, building, notes, work, level, runtime);
   });
 }
 
@@ -182,14 +191,16 @@ function lintResolved(
   levels: ReturnType<typeof resolvePlan>["levels"],
   rules: LintRuleset,
   work: LintWork,
+  plan?: PlanNode,
+  runtime?: Runtime,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const notes: SkipNote[] = [];
   const unclassified: LintUnclassifiedRoom[] = [];
-  const storeys = lintStoreys(ir, levels, rules.tolMm);
+  const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
     const out = storeys.flatMap((st) => {
       unclassified.push(...unclassifiedRooms(st.ir, st.level));
-      return lintStorey(st.ir, rules, st.building, notes, work, st.level).map((d) =>
+      return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime).map((d) =>
         carry(d, { ...d, level: st.level }),
       );
     });
@@ -201,7 +212,9 @@ function lintResolved(
   }
   unclassified.push(...unclassifiedRooms(ir));
   return {
-    diagnostics: reconcileSharedFixes(lintStorey(ir, rules, storeys[0]!.building, notes, work), [{ ir }]),
+    diagnostics: reconcileSharedFixes(lintStorey(ir, rules, storeys[0]!.building, notes, work, undefined, runtime), [
+      { ir },
+    ]),
     coverage: foldCoverage(LINT_RULES, notes, unclassified, 1),
     layers: LINT_CODE_LAYERS,
   };
@@ -329,6 +342,7 @@ function lintOne(
   notes: SkipNote[],
   work: LintWork,
   level?: number,
+  runtime?: Runtime,
 ): Diagnostic[] {
   // The coverage seam: a rule's `ctx.skip(...)` is filed under the family of the rule
   // running, which the fold — not the rule — supplies.
@@ -348,6 +362,7 @@ function lintOne(
         ...(cap ? { cap } : {}),
       }),
     work,
+    runtime,
   );
   const out: Diagnostic[] = [];
   for (const rule of LINT_RULES) {

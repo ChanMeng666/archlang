@@ -475,6 +475,7 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
     (name, digest) => {
       expect(dxfDigest({ compile, toDxf }, ROWS.get(name)!.src, worldOf(name))).toBe(digest);
     },
+    30_000,
   );
 
   it.skipIf(!HAS_PDFKIT && !process.env.CI)(

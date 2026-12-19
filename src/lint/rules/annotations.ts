@@ -354,11 +354,13 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   const known = drawnByRun.get(ctx);
   if (known !== undefined) return known;
   const { ir } = ctx;
-  const registry = BUILTIN_RUNTIME.registry;
+  // The compile's runtime, so a plugin's element is measured and drawn by its own def (AF27).
+  const runtime = ctx.runtime ?? BUILTIN_RUNTIME;
+  const registry = runtime.registry;
   let out: DrawnStorey | null = null;
   if (drawBudgetDiagnostic([{ ir }], registry, undefined) === undefined) {
     // The compile's own Scene when it drew this storey annotated (the playground's render).
-    const scene = meteredScene(ir, { annotate: true }, BUILTIN_RUNTIME, ctx.building.drawn ?? [0, 0, 0, 0]);
+    const scene = meteredScene(ir, { annotate: true }, runtime, ctx.building.drawn ?? [0, 0, 0, 0]);
     // Every Scene `toScene` draws carries its layout, and the memo's copy carries it over; the
     // fallback (the layout before the labels) is for a Scene from elsewhere, which none is.
     if (scene) {

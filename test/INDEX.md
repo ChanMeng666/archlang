@@ -147,6 +147,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
 - `test/deploy-workflow-trust.test.ts` — Cloudflare deploys accept only an exact green main commit selected by trusted event metadata.
 - `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed. Imports `src/analyze.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
+- `test/describe-clearances-catalogue-front.test.ts` — `describe --facts clearances`: each piece of furniture carries the front clearance the catalogue lists for its category (`furniture[].catalogue_front_mm`), read through the `frontClearanceMm` that `W_FURN_CLEARANCE` r... Imports `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/describe-clearances.test.ts` — Plan-soundness PS2.72: `describe --facts clearances`, what each clearance rule measured. Imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/describe-depends.test.ts` — `describe --facts depends` (plan-soundness card PS4.1, `src/analyze/depends.ts`). Imports `src/algebra/d4.ts`, `src/index.ts`, `src/manifest.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/d4-oracle.ts`, `test/setup/fast-check.ts`.
 - `test/describe-facts.test.ts` — The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
@@ -414,6 +415,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lint-provenance.test.ts` — rule provenance — every ruleset key has a row, grades match the source tags; lint --rules exports the effective ruleset; off the compile path; a diagnostic's rule (RM1.6b). Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/ruleset.ts`, `test/helpers/cli.ts`, `test/helpers/world.ts`.
 - `test/lint-report.test.ts` — lintReport is `arch lint --json`, byte for byte. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/world.ts`.
 - `test/lint-room-contents.test.ts` — W_HABITABLE_NO_WINDOW; W_ROOM_MISSING_DEFINING; finish with the room-contents rule: the review's probes; PS2.17: a kitchen's worktop, written by finish. Imports `src/ast.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/lint/defining.ts`, `test/helpers/world.ts`.
+- `test/lint-room-past-roof.test.ts` — `W_ROOM_PAST_ROOF`: a room's floor past the line where the roof of a storey below meets it, its fix row by row of the design's table (`docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The warning and its... Imports `src/analysis-steps.ts`, `src/analyze.ts`, `src/expr.ts`, `src/index.ts`, `src/lint-path.ts`, `src/lint/context.ts`, `src/lint/coverage.ts`, `src/lint/roofs-above.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/rules/room-past-roof.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/world.ts`, `test/tables/roof-storeys-plans.ts`, `test/tables/room-past-roof-plans.ts`.
 - `test/lint-rule-order.test.ts` — a lint rule is registered in every place a rule is listed. Imports `src/error-catalog.ts`, `src/lint/coverage.ts`, `src/lint/rules/index.ts`, `test/helpers/d4-oracle.ts`, `test/tables/stage-decisions.ts`.
 - `test/lint-ruleset-values.test.ts` — A lint ruleset value that is not a finite number within the modelling range (or `null` where the field allows it) is refused with `E_RULESET_VALUE` before any rule runs (engineering-health EH2.12). Imports `src/diagnostics.ts`, `src/index.ts`, `src/lint/ruleset-values.ts`, `src/lint/ruleset.ts`, `src/num-format.ts`.
 - `test/lint-seat-drawn-twice.test.ts` — Showcase card SR7.8: `W_SEAT_DRAWN_TWICE`, a separate chair or stool on a seat that another piece's symbol already draws (a `dining_table`'s chairs, a `bar_counter`'s stools). Imports `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/elements/glyphs-kitchen.ts`, `src/elements/glyphs-living.ts`, `src/elements/glyphs-misc.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/theme.ts`.
@@ -506,7 +508,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
-- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/index.ts`.
+- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/world.ts`.
 - `test/png.test.ts` — PNG backend (T6.3). Imports `src/index.ts`.
 - `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26). Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `test/helpers/interiors-meet.ts`.
 - `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring. Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/interiors-meet.ts`, `test/setup/fast-check.ts`.
@@ -738,7 +740,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/charge-order.ts` — imports `src/analyze.ts`, `src/expr.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`.
 - `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
-- `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
+- `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/diag.ts` — imports `src/index.ts`, `src/types.ts`.
 - `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/dxf-projection.ts` — imports `src/sheet-text.ts`, `test/helpers/dxf.ts`.
@@ -801,6 +803,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/roof-edges-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-lining-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-planes-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/room-past-roof-plans.ts` — imports `test/tables/roof-storeys-plans.ts`.
 - `test/tables/setting-repeated-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/setting-repeats.ts` — imports `src/grammar/tokens.ts`.
 - `test/tables/shared-grid-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.

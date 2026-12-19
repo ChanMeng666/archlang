@@ -79,7 +79,7 @@ was added.
 | `POST /mcp` | Streamable-HTTP MCP, stateless (no sign-in, no session), the npm server's tools plus `read_me` |
 | `GET /svg/<payload>` | the `#z=` payload compiled to `image/svg+xml`, `max-age=300` + `ETag`; `Content-Location` names the pinned copy |
 | `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler, the only `immutable` path; an older version 302s to `/svg/` |
-| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`) |
+| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`). Lint alone, as each report's `x-archlang-check-scope` header says: not what only compiling raises, the keeps or a brief, which the MCP `validate` (`strict: true`, with an `intent`) and `describe` (each keep's `holds`) check |
 | `GET /` | the `read_me` text |
 
 - **The routes as a machine-readable contract.** `npm run gen:mcp-http-contract` writes

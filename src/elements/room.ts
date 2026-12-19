@@ -93,6 +93,14 @@ import { parseHexColor } from "./glyph-lib.js";
 
 const REL_DIRS: ReadonlySet<string> = new Set<RelDir>(REL_DIR_LIST);
 
+/** A point of a room's shape, its written span kept beside it: what a lint fix rewrites to move an edge. */
+function shapePoint(ctx: ParseCtx): ExprPoint {
+  const { start } = ctx.peek();
+  const p = ctx.parsePoint();
+  recordWordSpan(p, ctx.spanFrom(start));
+  return p;
+}
+
 /**
  * The material whose tint a room's floor is washed in when its author wrote one of these floor
  * words (card RM8.7, ruling RM-D28, ADR 0023's 2026-11-12 amendment): a theme with `materialTints`
@@ -635,7 +643,7 @@ export const room: ElementDef = {
       const arcs: Array<WallArcNode | undefined> = [];
       while (ctx.isType("lparen") || ctx.isKeyword("arc")) {
         if (ctx.isType("lparen")) {
-          polygon.push(ctx.parsePoint());
+          polygon.push(shapePoint(ctx));
           continue;
         }
         const { to, arc } = readArcClause(ctx, polygon.length === 0);
@@ -665,7 +673,7 @@ export const room: ElementDef = {
     }
     if (ctx.isKeyword("at")) {
       ctx.eatKeyword("at");
-      at = ctx.parsePoint();
+      at = shapePoint(ctx);
     } else {
       // Relational clause: DIR REF [align EDGE] [gap EXPR].
       const dirTok = ctx.next();

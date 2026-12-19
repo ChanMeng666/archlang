@@ -69,6 +69,18 @@
  * a side does not resolve nothing is compared: the code stays a diagnostic and no `keeps`
  * section is built.
  *
+ * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
+ * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
+ * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
+ * entry comes from, the after side's for an id on both. Furniture with no written id is one
+ * entry per piece as {@link alignFurniture} paired it: a removed piece is listed under its old
+ * id from the before side, never confused with the piece that took its number. Its own statement gives it no edge,
+ * and an element the after side lists is not given the before side's row (or contacts)
+ * either: only the names its instance's `place … at (x, y)` reads do, so outside a `place` it
+ * is never `held` and a change of it ends `edited` or `unexplained` with an empty chain. The
+ * list says so, where silence would read as "follows nothing"; the summary gives it its own
+ * section, `Unknown dependencies (n)`, after Held.
+ *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except
  * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
@@ -101,7 +113,14 @@
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
-import type { DependsEntry, DerivedWallDepends } from "./analyze/depends.js";
+import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
+
+/** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on.
+ *  One entry per element: for one unknown on both sides, the after side's wins. Unnamed
+ *  furniture is paired first, so a removed piece keeps its own entry under its old id. */
+export interface ImpactUnknown extends DependsUnknown {
+  side: "before" | "after";
+}
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
@@ -299,8 +318,11 @@ export interface ImpactReport {
   /** The lowest storey's floor areas before and after, the storey `changed[]` reads (RM9.46,
    *  appended); present only when both sides resolve. */
   totals?: ImpactTotals;
-  /** The report as human lines (sections Lets / Changed / Held / Broke / Healed, then the
-   *  keeps' when present). */
+  /** The elements whose dependencies nothing proves (AF27, appended; see the module header),
+   *  sorted by id; present only when both sides resolve and there is one. */
+  unknown?: ImpactUnknown[];
+  /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies when
+   *  `unknown` is present, Broke / Healed, then the keeps' and the lock's when present). */
   summary: string[];
 }
 
@@ -332,6 +354,10 @@ interface Side {
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
+  /** The lowest storey's `depends.unknown` (AF27); {@link alignFurniture} re-keys its ids. */
+  unknown: DependsUnknown[];
+  /** The kinds a plugin resolves on this side (AF27): their fingerprints keep every own field. */
+  pluginKinds: Set<string>;
   /** Element (and wall) fingerprints by id: the resolved fields, without spans or internals. */
   fp: Map<string, string>;
   kind: Map<string, string>;
@@ -372,20 +398,49 @@ interface PlaceReads {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Drop what is not semantic: spans, source lines and every internal `_` field. */
-function stripped(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(stripped);
+/** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
+ *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
+const CORE_STAMPS: ReadonlySet<string> = new Set([
+  "_zone",
+  "_file",
+  "_instance",
+  "_component",
+  "_placement",
+  "_idAuthored",
+  "_unplaced",
+  "_errorValue",
+]);
+const isSpan = (v: unknown): boolean =>
+  v !== null &&
+  typeof v === "object" &&
+  Object.keys(v).length === 2 &&
+  typeof (v as { start?: unknown }).start === "number" &&
+  typeof (v as { end?: unknown }).end === "number";
+
+/**
+ * Drop what is not semantic: spans, source lines and every internal `_` field. A plugin's
+ * resolved element (`plugin`, AF27) is its author's shape, so only the core's own bookkeeping
+ * goes: a `span`/`…Span` key whose value is a span, and the {@link CORE_STAMPS}. Every other
+ * field is a value (a `clearSpan` of 400, a `_w`), and a `Map` or `Set` is kept by its entries.
+ */
+function stripped(v: unknown, plugin = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => stripped(x, plugin));
+  if (plugin && v instanceof Map)
+    return { "\u0000map": [...v].map(([k, x]) => [stripped(k, true), stripped(x, true)]) };
+  if (plugin && v instanceof Set) return { "\u0000set": [...v].map((x) => stripped(x, true)) };
   if (v !== null && typeof v === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      if (k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_")) continue;
-      out[k] = stripped(val);
+      const drop = plugin
+        ? ((k === "span" || k.endsWith("Span")) && isSpan(val)) || CORE_STAMPS.has(k)
+        : k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_");
+      if (!drop) out[k] = stripped(val, plugin);
     }
     return out;
   }
   return v;
 }
-const keyOf = (v: unknown): string => JSON.stringify(stripped(v)) ?? "";
+const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
 
 /** Names an expression reads (a `ref` without a dot, a called name), its own `fnlit`
  *  parameters excluded. Linear in the expression. */
@@ -540,6 +595,8 @@ function readSide(source: string, opts: ImpactOptions): Side {
     diagnostics: sideDiagnostics(source, opts),
     rows: new Map(),
     derivedRows: new Map(),
+    unknown: [],
+    pluginKinds: new Set(),
     fp: new Map(),
     kind: new Map(),
     name: new Map(),
@@ -562,9 +619,10 @@ function readSide(source: string, opts: ImpactOptions): Side {
   // The lowest storey's depends rows, exactly as `describe(…, { facts: ["depends"] }).depends`
   // carries them, built from this resolve directly: no second resolve, no summary, and none of
   // the keep facts `describe` would add (impact reads only the element and derived-wall rows).
-  const index = plan ? indexStatements(plan) : undefined;
+  const index = plan ? indexStatements(plan, opts.plugins) : undefined;
   const deps = index ? dependsFacts(ir, index) : undefined;
   for (const r of deps?.elements ?? []) side.rows.set(r.id, r);
+  side.unknown = deps?.unknown ?? [];
   for (const r of deps?.derived_walls ?? []) side.derivedRows.set(r.name, r);
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const e of ir.elements as ResolvedElement[]) {
@@ -577,8 +635,12 @@ function readSide(source: string, opts: ImpactOptions): Side {
     if (n.derived) side.derived.add(e.id);
     if (e._instance !== undefined) side.instance.set(e.id, e._instance);
     // An opening's host segment is `diffPlans`' business (re-hosted); its own place is `at`.
+    // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
+    const plugin = index?.plugin(e.kind) === true;
+    if (plugin) side.pluginKinds.add(e.kind);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
-    side.fp.set(e.id, keyOf(e.kind === "door" || e.kind === "window" || e.kind === "opening" ? rest : e));
+    const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
+    side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
     const p = e as { at?: { x: number; y: number }; size?: { w: number; h: number } };
@@ -750,16 +812,32 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     buildChanges(A, B, diff, report, areas, match?.displayIds);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
-  // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
+  // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
+  // and `unknown` (AF27, appended): the after side's entry for an id on both.
+  const unknown = new Map<string, ImpactUnknown>();
+  if (ok)
+    for (const [side, us] of [
+      ["before", A.unknown],
+      ["after", B.unknown],
+    ] as const)
+      for (const u of us) unknown.set(u.id, { ...u, side });
+  // A re-keyed id (a removed or colliding unnamed piece) prints as it was spelled.
+  const shown = [...unknown.values()]
+    .map((u) => ({ ...u, id: match?.displayIds.get(u.id) ?? u.id }))
+    .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
+  const tail = {
+    ...totals,
+    ...(shown.length > 0 ? { unknown: shown } : {}),
+  };
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
     ? {
         ...head,
         lock: checkLocks(opts.lock, ok ? A.lock : null, ok ? B.lock : null, report.changed),
-        ...totals,
+        ...tail,
         summary: [],
       }
-    : { ...head, ...totals, summary: [] };
+    : { ...head, ...tail, summary: [] };
   out.summary = summaryOf(out);
   return out;
 }
@@ -922,9 +1000,10 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
   };
   const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
   const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
-  // The usual fingerprint without the positional id, and with the handedness.
+  // The usual fingerprint without the positional id, and with the handedness; a plugin's
+  // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
   const unnamed = (side: Side, f: RFurniture): void => {
-    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
+    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
   };
   for (const side of [A, B]) {
     for (const f of side.bodies.values()) {
@@ -1120,6 +1199,8 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
   ] as const) {
     for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
       rekey(m as Map<string, unknown>, renames);
+    // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
+    s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
   }
   return { key, displayIds };
 }
@@ -1239,6 +1320,7 @@ function buildChanges(
     if (key.startsWith("axis\u0000")) return `axis ${key.slice(5)}`;
     return nameOfId(key);
   };
+  const unknownAfter = new Set(B.unknown.map((u) => u.id));
   const placeOf = (path: string): PlaceReads | undefined => B.places.get(path) ?? A.places.get(path);
   /** A node's dependency edges in a fixed order: on, host, axes, params, joins. */
   const edges = (key: string): Array<{ via: ImpactStep["via"]; key: string }> => {
@@ -1248,7 +1330,9 @@ function buildChanges(
       return out;
     }
     if (key.startsWith("axis\u0000")) return out;
-    const row = B.rows.get(key) ?? A.rows.get(key);
+    // The before side's row only for an element the after side does not list as unknown (AF27):
+    // an unknown element has no proven edge, so nothing it once read can hold it.
+    const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
     const drow = B.derivedRows.get(key) ?? A.derivedRows.get(key);
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
@@ -1372,7 +1456,7 @@ function buildChanges(
   // it lay on (before) whose line moved (PS4.5).
   const contactSteps = (id: string): ImpactStep[] => {
     const out: ImpactStep[] = [];
-    for (const c of A.rows.get(id)?.contacts ?? []) {
+    for (const c of unknownAfter.has(id) ? [] : (A.rows.get(id)?.contacts ?? [])) {
       const ra = A.rooms.get(c.room);
       const rb = B.rooms.get(c.room);
       const la = ra && roomEdgeLine(ra, c.edge);
@@ -1733,6 +1817,11 @@ function summaryOf(r: ImpactReport): string[] {
   for (const h of r.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);
   if (r.contacts_truncated)
     out.push("  (contacts truncated on the before side: too many room edges; held may be incomplete)");
+  if (r.unknown) {
+    head("Unknown dependencies", r.unknown.length);
+    for (const u of r.unknown)
+      out.push(`  ${u.id} (${u.kind}, ${u.side}): ${u.reason}, so what it depends on is unknown`);
+  }
   const diag = (title: string, ds: ImpactDiagnostic[]): void => {
     head(title, ds.length);
     for (const d of ds)

@@ -126,6 +126,14 @@ are skipped, and the `coverage` block of `lint --json` names each skip with its 
   `W_SHAFT_FOOTPRINT_MISMATCH`) do not judge it (`single-storey`).
 - **No `height`.** A flight is not judged against a storey height the plan never states, so
   `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` stay quiet (`no-storey-height`).
+- **What only compiling raises, the keeps and a brief.** Lint, and so the hosted `POST /check`,
+  leaves out the errors and warnings only compiling raises (overlapping rooms, `W_ROOM_OVERLAP`; the
+  drawing budget, `E_DRAWING_LIMIT`; a broken hard keep, `W_KEEP_VIOLATED`) and reads no brief, so a
+  clean report does not say that a plan holds its `keep` conditions. `validate --strict` and the MCP
+  `validate` tool report overlapping rooms and a broken hard keep; the drawing budget needs
+  `compile` or the MCP tool, since the CLI's `validate` does not draw. `describe` gives `holds` for a
+  keep of any grade, a soft one included. Each `/check` report says what it leaves out in its
+  `x-archlang-check-scope` header.
 
 ## Adding a case
 

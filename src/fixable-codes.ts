@@ -228,6 +228,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_FOOTPRINT_TRANSPOSED: "footprint-transposed" },
   },
   {
+    producer: "src/lint/rules/room-past-roof.ts",
+    stage: "lint",
+    applicability: [MA],
+    codes: { W_ROOM_PAST_ROOF: "room-past-roof" },
+  },
+  {
     producer: "src/lint/rules/furniture-relations.ts",
     stage: "lint",
     applicability: [MI],

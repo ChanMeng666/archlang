@@ -1,4 +1,4 @@
-// Pictures on the content pages that showed none (card RM9.245): each page gets something true to
+// Pictures on the content pages that showed none, or none in the first screen (card RM9.245): each page gets something true to
 // look at in its first screen, and a long page one picture per idea where a picture says it faster
 // than the paragraph beside it. The method is the /words and /features pages' (words.mjs,
 // features.mjs): the one hand-written part is the table below (`PAGE_PICTURES`: where each figure
@@ -15,7 +15,7 @@
 // tile has no such picture.
 //
 // Where the pictures go:
-// - a canonical doc (`PAGES` in sync-docs.mjs, `docs/*.md`): the figure's HTML goes into the SITE
+// - a canonical doc (`PAGES` in sync-docs.mjs: `docs/*.md`, `spec.llm.md`): the figure's HTML goes into the SITE
 //   copy only, before the line `at` names (`insertFigures`). The canonical file, its raw `/<route>.md`
 //   copy and everything generated from it (llms*.txt) keep their bytes, and GitHub shows the file as
 //   before;
@@ -46,6 +46,8 @@ const PICTURE_WIDTH = 800;
  */
 const TALLEST = 480;
 const TEXT_WIDTH = 688;
+/** The narrowest that height limit may make a picture, in CSS pixels; a thinner one fails the build. */
+const NARROWEST = 200;
 
 /** The overview's marks: how opaque a coloured fill is, and how wide a coloured line (plan mm). */
 const LEGEND_FILL = 0.18;
@@ -121,7 +123,10 @@ export const FIGURE_CLASS = "page-pictures";
  *   `layer`, which the plain drawing lacks) on top in purple;
  * - `{ intent, plan, after }`: the plan, and `validateIntent()`'s result for the first `json` fence
  *   after the line `after` of page `intent`: every expectation with its verdict. The plan must pass
- *   every gating one.
+ *   every gating one;
+ * - `{ strip, sameScale }`: plans drawn as they are, side by side: each is a plan of the repository
+ *   (`plan`) or the first `arch` fence between the page's line `after` and the next heading, with `change` (`[[as written, as
+ *   compiled]]`, each written once) applied; `sameScale` puts them in one frame.
  */
 export const PAGE_PICTURES = [
   {
@@ -559,6 +564,192 @@ export const PAGE_PICTURES = [
     caption: "One plan in each named theme, with no line of it changed.",
     show: { feature: "themes", pictures: "all" },
   },
+  // The pages whose first picture stood below the first screen (card RM9.245, second part): one
+  // figure each near the top. It shows the page's own example, or plans the page goes on to show.
+  {
+    page: "docs-site/3d.md",
+    key: "plan-and-3d",
+    component: true,
+    first: true,
+    caption: "One plan, drawn flat and raised into the 3D preview.",
+    show: { feature: "3d-preview", pictures: "all" },
+  },
+  {
+    page: "docs-site/check-a-floor-plan.md",
+    key: "no-door",
+    component: true,
+    first: true,
+    fit: 360,
+    alt: [
+      "The floor plan of a small flat: a living room with a bedroom to its right and a bath below. The bedroom has no door and is marked in red.",
+    ],
+    caption: "The example below. Nobody can get into the red room, and ArchLang says so.",
+    show: { finding: "## A plan with one warning" },
+  },
+  {
+    page: "docs-site/examples.md",
+    key: "three",
+    component: true,
+    first: true,
+    alt: [
+      "The floor plan of one furnished bedroom.",
+      "The floor plan of a one-bedroom flat with a long balcony.",
+      "The floor plan of a house wrapped round a courtyard.",
+    ],
+    captions: ["One room", "A flat", "A house"],
+    caption: "Three of the plans on this page, from small to large.",
+    show: {
+      strip: [
+        { plan: "examples/showcase/first-room.arch" },
+        { plan: "examples/showcase/city-apartment.arch" },
+        { plan: "examples/showcase/courtyard-home.arch" },
+      ],
+    },
+  },
+  {
+    page: "docs-site/floor-plan-tools-for-ai-agents.md",
+    key: "office",
+    component: true,
+    first: true,
+    fit: 360,
+    alt: ["The floor plan of a garden office: an office, a meeting room and a WC."],
+    caption: "What ArchLang draws from text: the worked example further down this page.",
+    show: { strip: [{ after: "## A worked ArchLang example" }] },
+  },
+  {
+    page: "docs-site/floor-plan-with-a-coding-agent.md",
+    key: "flat",
+    component: true,
+    first: true,
+    fit: 360,
+    alt: ["The floor plan of a flat: a living room with a kitchen, a bedroom, a hall and a shower room."],
+    caption: "The drawing the example further down this page ends with.",
+    show: { strip: [{ after: "## What the agent gets back" }] },
+  },
+  {
+    page: "docs-site/gallery.md",
+    key: "three",
+    component: true,
+    first: true,
+    alt: [
+      "The floor plan of a studio flat, furnished.",
+      "The floor plan of a three-bedroom bungalow, furnished.",
+      "The floor plan of a U-shaped house round a courtyard, furnished.",
+    ],
+    captions: ["Studio flat", "Three-bedroom bungalow", "U-shaped courtyard house"],
+    caption: "Three of the eleven plans on this page. The notes below say how they were made.",
+    show: {
+      strip: [
+        { plan: "docs/gallery/studio.arch" },
+        { plan: "docs/gallery/bungalow.arch" },
+        { plan: "docs/gallery/courtyard.arch" },
+      ],
+    },
+  },
+  {
+    page: "docs/import.md",
+    key: "two-rooms",
+    at: "Two ways into ArchLang from outside it",
+    first: true,
+    fit: 360,
+    alt: ["The floor plan of a living room and a bedroom, side by side, with a sofa, a coffee table and a bed."],
+    caption: "OpenPlan3D's own example plan, imported and drawn by ArchLang: the first worked example below.",
+    show: { strip: [{ after: "OpenPlan3D's own two-room example" }] },
+  },
+  {
+    page: "docs-site/javascript.md",
+    key: "widths",
+    component: true,
+    first: true,
+    alt: [
+      "A studio 4 metres wide: one room with a door and a window.",
+      "The same studio 5 metres wide.",
+      "The same studio 6 metres wide.",
+    ],
+    captions: ["width: 4000", "width: 5000", "width: 6000"],
+    caption: "One function, three widths: the plans the script below writes, drawn to the same scale.",
+    show: {
+      strip: [
+        {
+          after: "The 5000 mm plan it generates is the source below.",
+          change: [["size 5000x4000 ", "size 4000x4000 "]],
+        },
+        { after: "The 5000 mm plan it generates is the source below." },
+        {
+          after: "The 5000 mm plan it generates is the source below.",
+          change: [["size 5000x4000 ", "size 6000x4000 "]],
+        },
+      ],
+      sameScale: true,
+    },
+  },
+  {
+    page: "docs-site/relational.md",
+    key: "next-to",
+    component: true,
+    first: true,
+    fit: 360,
+    caption: "One line says the purple bath sits right of the bedroom. ArchLang works out where it goes.",
+    show: { feature: "relations", pictures: "all" },
+  },
+  {
+    page: "docs/repair-a-room.md",
+    key: "door-back",
+    at: "The starting point is [`examples/studio.arch`]",
+    first: true,
+    alt: [
+      "The floor plan of a small flat whose bedroom has no door, the bedroom marked in red.",
+      "The same flat with the bedroom's door back, in purple.",
+    ],
+    captions: ["Step 2: no way into the bedroom", "Step 3: the door is back"],
+    caption: "The message is about step 2. In step 3 the door is back, and the message is gone.",
+    show: {
+      pair: "docs/lessons/repair-a-room/step-3.arch",
+      wrong: ["  door    id=d_bed    at (6400,3000) width 800  wall partition hinge right swing out\n", ""],
+      code: "W_ROOM_DISCONNECTED",
+    },
+  },
+  {
+    page: "spec.llm.md",
+    key: "rooms",
+    at: "## The 7 rules that matter",
+    first: true,
+    fit: 320,
+    alt: ["The floor plan of a living room open to a hall, with a bedroom beside the hall and a bed in it."],
+    caption:
+      "The first plan on this page, drawn: a living room on the left, open to a hall, and a bedroom on the right.",
+    show: { strip: [{ after: "## Start here: rooms first" }] },
+  },
+  {
+    page: "docs-site/vs-mermaid.md",
+    key: "kitchen-dining",
+    component: true,
+    first: true,
+    fit: 360,
+    alt: ["The floor plan of a kitchen open to a dining room, with a table, a cooker and a sink."],
+    caption: "What ArchLang draws: the kitchen and dining room from the example below.",
+    show: { strip: [{ after: "## The same plan, in each" }] },
+  },
+  {
+    page: "docs/whats-new.md",
+    key: "three",
+    at: "| Feature | Since | Section |",
+    first: true,
+    alt: [
+      "A hall with a staircase that turns a corner.",
+      "A living room and a bath, their furniture filled in soft colours.",
+      "An L-shaped living room wrapped round a bedroom, with a store and a bath to its right.",
+    ],
+    captions: ["Stairs that turn", "Furniture in soft colours", "L-shaped rooms"],
+    caption: "Three of the features below.",
+    show: {
+      strip: [
+        { after: "## Turning stairs" },
+        { after: "## The rendered theme" },
+        { after: "Such a polygon also has sides now." },
+      ],
+    },
+  },
 ];
 
 /** Text as written inside HTML: `&`, `<`, `>` and quotes escaped. */
@@ -582,10 +773,15 @@ const pieceWords = (family, n) => {
 const listWords = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The source of the first fenced block of `lang` after the line that starts with `after` in `page`. */
-export function fenceAfter(page, after, lang) {
+export function fenceAfter(page, after, lang, within = false) {
   const at = page.split("\n").findIndex((l) => l.startsWith(after));
   if (at < 0) return null;
-  const lines = page.split("\n").slice(at + 1);
+  let lines = page.split("\n").slice(at + 1);
+  if (within) {
+    const inFence = fencedLines(lines);
+    const next = lines.findIndex((l, i) => !inFence[i] && /^#{1,6} /.test(l));
+    if (next >= 0) lines = lines.slice(0, next);
+  }
   const open = lines.findIndex((l) => l === `\`\`\`${lang}` || l.startsWith(`\`\`\`${lang} `));
   if (open < 0) return null;
   const close = lines.findIndex((l, i) => i > open && l.startsWith("```"));
@@ -688,7 +884,7 @@ export function insertFigures(markdown, figures, where) {
  * side by side, each with its caption and no taller than `fit` (or `TALLEST`) pixels; then the key to
  * its colours (each swatch drawn as the picture draws its part), a finding quoted, a list, a caption
  * for the whole.
- * @param {{ id: string, first?: boolean, fit?: number, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
+ * @param {{ id: string, first?: boolean, fit?: number, strip?: boolean, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, legend?: Array<{ word: string, shape?: string, color: string, swatch?: "fill" | "box" | "line", opacity?: number }>, messages?: string[], facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, checks?: Array<{ pass: boolean, gate: boolean, detail: string }>, verdict?: string, why?: string, caption?: string }} fig
  */
 export function figureHtml(fig) {
   const load = fig.first ? 'decoding="async"' : 'loading="lazy" decoding="async"';
@@ -704,7 +900,8 @@ export function figureHtml(fig) {
       );
     })
     .join("");
-  const parts = [`<div class="${FIGURE_CLASS}__pics">${pics}</div>`];
+  const strip = fig.strip ? ` ${FIGURE_CLASS}__pics--strip` : "";
+  const parts = [`<div class="${FIGURE_CLASS}__pics${strip}">${pics}</div>`];
   if (fig.legend) {
     const swatch = (k) => {
       const c = html(k.color);
@@ -910,6 +1107,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     };
     if (f.first) fig.first = true;
     if (f.fit) fig.fit = f.fit;
+    if (show.strip?.length > 2) fig.strip = true;
     if (f.caption) fig.caption = f.caption;
     const pictures = [];
     /** Write `svg` as this figure's next picture. */
@@ -928,7 +1126,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         ...(captions[n] ? { caption: captions[n] } : {}),
       });
     };
-    const page = f.page.startsWith("docs/") || f.page.startsWith("docs-site/") ? read(f.page) : "";
+    const page = read(f.page);
 
     if (show.layer && show.plan && !show.overlay) {
       const source = read(show.plan);
@@ -969,7 +1167,8 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         }
         for (const i of r.pictures === "all" ? card.pictures.keys() : r.pictures) {
           const p = card.pictures[i];
-          if (!p?.src?.startsWith("/feature-pictures/")) fail(`${id}: /features tile ${r.feature} has no picture ${i}`);
+          if (!/^\/(feature-pictures|3d)\//.test(p?.src ?? ""))
+            fail(`${id}: /features tile ${r.feature} has no picture ${i}`);
           else
             pictures.push({
               src: p.src,
@@ -1108,6 +1307,32 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
       if (picked.length === 0) fail(`${id}: the ${show.overlay} overlay draws nothing in ${show.layer}`);
       add(faded(svg, picked), show.plan);
+    } else if (show.strip) {
+      // Plans drawn as they are, side by side. In one frame (`sameScale`) a longer wall looks longer.
+      const drawn = [];
+      for (const s of show.strip) {
+        const what = s.plan ?? `${f.page} (${s.after})`;
+        let source = s.plan ? read(s.plan) : fenceAfter(page, s.after, "arch", true);
+        if (!source) {
+          fail(`${id}: ${f.page} has no arch fence between ${s.after} and the next heading`);
+          continue;
+        }
+        for (const [was, now] of s.change ?? []) {
+          if (source.split(was).length !== 2) fail(`${id}: \`${was.trim()}\` is not written once`);
+          else source = source.split(was).join(now);
+        }
+        drawn.push({ what, svg: drawing(source, what) });
+      }
+      const boxes = drawn.map((d) => viewBoxOf(d.svg));
+      let frame = "";
+      if (show.sameScale && boxes.length > 0 && boxes.every(Boolean)) {
+        const x = Math.min(...boxes.map((b) => b[0]));
+        const y = Math.min(...boxes.map((b) => b[1]));
+        const right = Math.max(...boxes.map((b) => b[0] + b[2]));
+        const bottom = Math.max(...boxes.map((b) => b[1] + b[3]));
+        frame = [x, y, right - x, bottom - y].join(" ");
+      }
+      for (const d of drawn) add(frame ? reframe(d.svg, frame) : d.svg, d.what);
     } else if (show.intent) {
       const json = fenceAfter(read(show.intent), show.after, "json");
       let intent = null;
@@ -1353,6 +1578,10 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     }
 
     fig.pictures = pictures;
+    for (const p of pictures) {
+      const most = Math.floor(((f.fit ?? TALLEST) * p.width) / p.height);
+      if (!(most >= NARROWEST)) fail(`${id}: ${p.src} would be shown ${most} pixels wide; crop it or raise \`fit\``);
+    }
     if (pictures.length === 0) fail(`${id}: no picture`);
     for (const [i, p] of pictures.entries()) if (!p.alt) fail(`${id}: picture ${i + 1} has no alt text`);
     if (!f.component && !fig.at) fail(`${id}: no place on its page (at)`);

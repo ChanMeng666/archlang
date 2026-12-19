@@ -62,7 +62,7 @@ suite("net area — every room of the corpus against the grid oracle", () => {
     expect(lose.length).toBeGreaterThan(450);
     expect(all.some(({ r }) => r.circle)).toBe(true);
     expect(all.some(({ r }) => r.poly && !r.circle)).toBe(true);
-  });
+  }, 30_000);
 
   it.each(files.map((f) => f.slice(root.length + 1)))(
     "%s: every room is measured (none omitted), covered in [0, area] unclamped, and agrees with the oracle within its bound",

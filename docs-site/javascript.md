@@ -1,8 +1,14 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # A parametric floor plan library for JavaScript
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and compile it to SVG, DXF or
 PDF.
+
+<PagePictures id="javascript/widths" />
 
 The compiler is the npm package
 [`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang): an ES module with

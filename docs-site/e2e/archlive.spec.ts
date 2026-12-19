@@ -53,7 +53,9 @@ test.describe("the widget hydrates into a live compiler", { tag: "@prod" }, () =
     expect(ssr, "the no-JS fallback must be in the SSR HTML").toContain("archlive-fallback");
 
     // 2. The same page, hydrated: the fallback is gone and a real editor + drawing is there.
+    // A widget mounts only when it is near the window (`hydrateOnVisible` in the theme), so go to it.
     await page.goto(FENCE_PAGE);
+    await page.locator(".archlive, .archlive-fallback").first().scrollIntoViewIfNeeded();
     await expect(page.locator(".archlive").first()).toBeVisible();
     await expect(page.locator(".archlive-fallback")).toHaveCount(0);
     const editors = page.locator(".archlive-editor textarea");

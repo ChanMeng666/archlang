@@ -1,4 +1,5 @@
 <script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
 import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>
 
@@ -9,6 +10,8 @@ Every complete plan in the repository's
 **live and editable** — edit the source on the left and the SVG on the right recompiles
 instantly (client-side, deterministic, no server). Hit **Open in Playground** to keep
 going with the full editor.
+
+<PagePictures id="examples/three" />
 
 They are ordered as a tour rather than an inventory: a plan you can read in one screen
 first, then houses, then the large public buildings, then the drawings that exist to

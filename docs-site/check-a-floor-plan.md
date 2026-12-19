@@ -1,3 +1,7 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Check a floor plan's reachability and room areas
 
 To check a floor plan for reachability and room areas, write it in ArchLang and run two commands:
@@ -5,6 +9,8 @@ To check a floor plan for reachability and room areas, write it in ArchLang and 
 can be reached from an entrance, and `npx -y @chanmeng666/archlang lint plan.arch --json` lists
 advisory warnings, such as a room with no door, each with a fix. Both read the plan's text, not a
 picture of it, so a person, a script or an AI agent gets the same answer every time.
+
+<PagePictures id="check-a-floor-plan/no-door" />
 
 ArchLang is an open-source (MIT) language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666).

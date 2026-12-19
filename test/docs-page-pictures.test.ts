@@ -5,7 +5,7 @@
  * its page (or, on a hand-written page, where the page writes `<PagePictures id>`). This runs that
  * derivation on `src/` and holds what the card asks:
  *
- * - each of the seven pages has a figure before its first section (in the first screen), loaded at
+ * - each page the card names has a figure before its first section (in the first screen), loaded at
  *   once, and every other picture loads lazily; every picture has alt text and a size;
  * - a figure goes into the site copy only: the canonical docs are not edited, so GitHub and the raw
  *   `/<route>.md` copies keep their bytes;
@@ -15,7 +15,7 @@
  * - the build fails, rather than show nothing or a stale claim, when what a figure looks for is gone
  *   (a broken core, a missing line, a missing tile, planted in memory).
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import {
   applyLetOverride,
@@ -111,7 +111,7 @@ const FEATURES = featuresPage(repo, {
 const OUT = pagePictures(repo, core, FEATURES);
 const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
-/** The seven pages the card names, by their source. */
+/** The pages the card names, by their source: seven with no picture, then thirteen with none in the first screen. */
 const PAGES = [
   "docs/furniture.md",
   "docs-site/embed.md",
@@ -120,10 +120,23 @@ const PAGES = [
   "docs/says-no.md",
   "docs/intent.md",
   "docs/common-mistakes.md",
+  "docs-site/3d.md",
+  "docs-site/check-a-floor-plan.md",
+  "docs-site/examples.md",
+  "docs-site/floor-plan-tools-for-ai-agents.md",
+  "docs-site/floor-plan-with-a-coding-agent.md",
+  "docs-site/gallery.md",
+  "docs/import.md",
+  "docs-site/javascript.md",
+  "docs-site/relational.md",
+  "docs/repair-a-room.md",
+  "spec.llm.md",
+  "docs-site/vs-mermaid.md",
+  "docs/whats-new.md",
 ];
 
 suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
-  it("puts a figure before the first section of each of the seven pages, loaded at once", () => {
+  it("puts a figure before the first section of each page the card names, loaded at once", () => {
     for (const page of PAGES) {
       const first = OUT.figures.filter((f) => f.page === page && f.first);
       expect(first.length, page).toBe(1);
@@ -162,6 +175,7 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
       for (const p of f.pictures) {
         if (p.src.startsWith("/feature-pictures/"))
           expect(FEATURES.files[p.src.slice("/feature-pictures/".length)], p.src).toBeDefined();
+        else if (p.src.startsWith("/3d/")) expect(existsSync(`docs-site/public${p.src}`), p.src).toBe(true);
         else {
           expect(p.src.startsWith(`${PICTURE_ROUTE}/${f.page.replace(/^.*\//, "").replace(/\.md$/, "")}/`), p.src).toBe(
             true,
@@ -180,13 +194,41 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
       const source = read(page);
       // The canonical file is not edited: the figure exists only in what sync-docs writes from it.
       expect(source, page).not.toContain('class="page-pictures"');
-      if (page.startsWith("docs/")) {
+      if (!page.startsWith("docs-site/")) {
         const out = insertFigures(source, list as Array<{ id: string; at: string; html: string }>, page);
         for (const f of list) expect(out.split(f.html).length - 1, f.id).toBe(1);
         // Only the figures (each followed by a blank line) were added.
         expect(out.length).toBe(source.length + list.reduce((n, f) => n + f.html.length + 2, 0));
       } else for (const f of list) expect(source.split(`<PagePictures id="${f.id}" />`).length - 1, f.id).toBe(1);
     }
+  });
+
+  it("draws a strip's plans as their page writes them, to one scale where the caption says so", {
+    timeout: 30_000,
+  }, () => {
+    const widths = OUT.figures.find((f) => f.id === "javascript/widths")!;
+    const svgs = widths.pictures.map((p) => OUT.files[p.src.slice(PICTURE_ROUTE.length + 1)]!);
+    expect(svgs.length).toBe(3);
+    // One frame, so the 6 m studio is drawn wider than the 4 m one.
+    expect(new Set(svgs.map((s) => /viewBox="([^"]*)"/.exec(s)![1])).size).toBe(1);
+    expect(new Set(svgs).size).toBe(3);
+    expect(widths.html).toContain("page-pictures__pics--strip");
+    // The widths in the captions are the ones the page's script writes.
+    const loop = /for \(const width of \[([^\]]*)\]\)/.exec(read("docs-site/javascript.md"))![1]!.split(", ");
+    expect(widths.pictures.map((p) => p.caption)).toEqual(loop.map((w) => `width: ${w}`));
+    const spec = PAGE_PICTURES.find((f) => f.page === "spec.llm.md")!;
+    const build = (show: Record<string, unknown>) => () => pagePictures(repo, core, FEATURES, [{ ...spec, show }]);
+    expect(build({ strip: [{ after: "## No such heading" }] })).toThrow(/has no arch fence between ## No such heading/);
+    expect(build({ strip: [{ after: "## Start here: rooms first", change: [["no such text", "x"]] }] })).toThrow(
+      /`no such text` is not written once/,
+    );
+    // A block under a later heading is not this section's, and a plan that stops compiling is named.
+    expect(build({ strip: [{ after: "## The 7 rules that matter" }] })).toThrow(/and the next heading/);
+    expect(build({ strip: [{ after: "## Start here: rooms first", change: [['plan "', 'plam "']] }] })).toThrow(
+      /does not compile/,
+    );
+    // A height limit that would leave a sliver of a picture fails the build.
+    expect(() => pagePictures(repo, core, FEATURES, [{ ...spec, fit: 60 }])).toThrow(/pixels wide; crop it/);
   });
 
   it("refuses a figure whose line is missing, or not one line, outside fenced code", () => {
@@ -459,11 +501,12 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
   });
 
   it("shows no picture taller than 480 pixels, even at the docs text column's widest (688 pixels)", () => {
-    for (const f of figures)
+    for (const f of OUT.figures)
       for (const p of f.pictures) {
         const img = f.html.slice(f.html.indexOf(`src="${p.src}"`));
         const cap = /^[^>]*style="max-width:(\d+)px"/.exec(img);
         const shown = Math.min(688, cap ? Number(cap[1]) : 688);
+        expect(shown, p.src).toBeGreaterThanOrEqual(200);
         expect((shown * p.height) / p.width, p.src).toBeLessThanOrEqual(f.fit ?? 480);
       }
     // The circulation walks keep the text's width: their point is the small clear-width numbers.
