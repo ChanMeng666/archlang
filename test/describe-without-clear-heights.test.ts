@@ -1,10 +1,11 @@
 /**
  * `describeWithoutClearHeights` (`src/describe.ts`), the `describe` the playground's compiler chunk
- * serves: `describe()` without the readers of its opt-in `headroom` and `woflv` facts and net floor rings.
+ * serves: `describe()` without the readers of its opt-in `headroom` and `woflv` facts, of the `stairs` fact
+ * (whose stair under the roof of a storey below reads the same roofs) and of net floor rings.
  *
  * Held here: over every example, single and multi storey, and over broken plans, its summary is the
  * public `describe()`'s byte for byte, with no `facts` and with every fact it can read; and asked for
- * one of the two facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
+ * one of the three facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
  * names it, whatever the source, where the public `describe()` answers. That its import graph holds neither
  * reader is `test/compile-path-intent.test.ts`.
  */
@@ -15,9 +16,11 @@ import { DESCRIBE_FACTS, type DescribeFact, describe } from "../src/index.js";
 import { defectCorpus, examples } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 
-type ClearHeight = "headroom" | "woflv";
-const CLEAR_HEIGHTS: readonly ClearHeight[] = ["headroom", "woflv"];
-const REST = DESCRIBE_FACTS.filter((f): f is Exclude<DescribeFact, ClearHeight> => f !== "headroom" && f !== "woflv");
+type ClearHeight = "headroom" | "woflv" | "stairs";
+const CLEAR_HEIGHTS: readonly ClearHeight[] = ["headroom", "woflv", "stairs"];
+const REST = DESCRIBE_FACTS.filter(
+  (f): f is Exclude<DescribeFact, ClearHeight> => f !== "headroom" && f !== "woflv" && f !== "stairs",
+);
 const BROKEN = ["", "plan", 'plan "X" { room at (0,0) size', 'plan "X" { door at (0,0) width 900 wall nowhere }'];
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
 
@@ -52,7 +55,7 @@ suite("describeWithoutClearHeights", () => {
     for (const fact of CLEAR_HEIGHTS) {
       for (const src of [GABLE, ...BROKEN]) {
         // @ts-expect-error the option type does not admit the fact
-        expect(() => describeWithoutClearHeights(src, { facts: ["stairs", fact] })).toThrow(
+        expect(() => describeWithoutClearHeights(src, { facts: ["quantities", fact] })).toThrow(
           new RangeError(`describe: this build has no reader of the "${fact}" fact`),
         );
         expect(() => describe(src, { facts: [fact] })).not.toThrow();

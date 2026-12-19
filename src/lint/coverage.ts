@@ -177,7 +177,11 @@ export type LintSkipReason =
   /** Reading the roofs carried onto the storey, or the rooms against their lines, passed the step budget:
    *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`), and the ends of the exterior
    *  walls are reported as if no roof met them (`exterior-ring-open`). */
-  | "roof-line-budget";
+  | "roof-line-budget"
+  /** A stair arrives where two roofs of the storeys below stand over it, or where some of it has no single
+   *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
+   *  height over it is not measured (`stair-under-roof`). */
+  | "stair-roof-unclear";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -247,6 +251,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "a room with a curved edge under the roof of a storey below is not measured against the line where that roof meets the floor",
   "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
+  "stair-roof-unclear":
+    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
 };
 
 /**

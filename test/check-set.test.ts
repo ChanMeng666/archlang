@@ -208,11 +208,14 @@ describe("the cross-jurisdiction column uses only V and S-full numbers, under a 
     return out as Partial<LintRuleset>;
   }
 
-  it("leaves out every profile with no V or S-full number (us-residential-advisory today)", () => {
+  it("leaves out every profile with no V or S-full number (residential-basic today)", () => {
     const weakOnly = LINT_PROFILE_NAMES.filter(
       (p) => !Object.values(RULE_PROVENANCE.profiles[p] ?? {}).some((r) => STRONG.includes(r.verification)),
     );
-    expect(weakOnly).toContain("us-residential-advisory");
+    expect(weakOnly).toContain("residential-basic");
+    // `us-residential-advisory` has one V number, its stair headroom, and no cross-jurisdiction row yet.
+    expect(weakOnly).not.toContain("us-residential-advisory");
+    expect(CROSS_ROWS.map((c) => c.profile)).not.toContain("us-residential-advisory");
     for (const c of CROSS_ROWS) expect(weakOnly, c.id).not.toContain(c.profile);
   });
 

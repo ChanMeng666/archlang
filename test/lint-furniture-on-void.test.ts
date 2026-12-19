@@ -245,7 +245,8 @@ suite("W_FURNITURE_ON_VOID", () => {
     // AL5's `thickness-unplaced`, RM9.10's `exterior-door-onto-roof`, RM9.6's `table-no-seat`, `stair-no-void`,
     // `seat-facing-wall` and `corridor-drawn-inside`, SR7.8's `seat-drawn-twice`, RM9.6's `hob-no-landing`,
     // RM9.41's `scale-without-paper`, RM9.42's `wall-outside-shell` and `opening-longer-than-wall`, RM9.95's
-    // `opening-past-wall-end`, RM9.76's `opening-head-slope` and RM9.199's `room-past-roof`); the full order is pinned
+    // `opening-past-wall-end`, RM9.76's `opening-head-slope`, RM9.199's `room-past-roof` and RM9.298's
+    // `stair-under-roof`); the full order is pinned
     // by test/lint-rule-order.test.ts.
     const at = LINT_RULES.findIndex((r) => r.name === "furniture-on-void");
     expect(LINT_RULES.slice(at + 1).map((r) => r.name)).toEqual([
@@ -265,6 +266,7 @@ suite("W_FURNITURE_ON_VOID", () => {
       "opening-past-wall-end",
       "opening-head-slope",
       "room-past-roof",
+      "stair-under-roof",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
   });
