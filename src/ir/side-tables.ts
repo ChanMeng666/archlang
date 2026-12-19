@@ -16,6 +16,18 @@ import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, RWall } from "./types.js";
 
+/**
+ * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
+ * core never writes to the plugin's object, nor copies it (a plugin may key its own tables by it).
+ * Read through {@link isPluginElement}.
+ */
+export const frozenPluginElements = new WeakSet<ResolvedElement>();
+
+/** Is `el` an element a plugin's def resolved, yielded or carried (`_plugin`, or frozen and listed)? */
+export function isPluginElement(el: ResolvedElement): boolean {
+  return el._plugin === true || frozenPluginElements.has(el);
+}
+
 /** Each resolved storey's frozen datum tables (ADR 0028 §1), by instance prefix. */
 export const datumTablesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, DatumTable>>();
 

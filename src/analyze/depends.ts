@@ -67,6 +67,7 @@ import type { Expr } from "../expr.js";
 import type { RFurniture, ResolvedElement, ResolvedPlan, RRoof, RRoom, RWall, RWallsFromRooms } from "../ir.js";
 import { type ElementDef, pluginDefOf } from "../registry.js";
 import { axisRead, splitDatum } from "../room-datums.js";
+import { isPluginElement } from "../ir/side-tables.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
 
@@ -373,7 +374,7 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
       // A spanless element a plugin resolved or yielded is the plugin's, even under a built-in
       // kind's name: nothing the core reads proves what it depends on (RM9.287).
       const reason = !stmt
-        ? index.readable(e.kind) && e._plugin !== true
+        ? index.readable(e.kind) && !isPluginElement(e)
           ? undefined
           : "no-statement"
         : r === undefined

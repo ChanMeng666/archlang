@@ -27,6 +27,7 @@ import { resolvePlan } from "../src/analyze.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { isPluginElement } from "../src/ir/side-tables.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 
 /** Each checked kind's resolved type in `src/ir/types.ts`. */
@@ -151,7 +152,7 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
       const plugins = [shapeless(kind)];
       const out = compile(src, { plugins, world, noCache: true });
       const refused = out.diagnostics.filter((d) => d.code === "E_PLUGIN_SHAPE");
-      expect(refused.length, "one per statement of the kind").toBeGreaterThan(0);
+      expect(refused.length, "at least one statement of the kind").toBeGreaterThan(0);
       const keyword = kind === "walls" ? "walls from rooms" : BUILTIN_REGISTRY.byKind.get(kind)!.keyword;
       for (const d of refused) {
         expect(d.severity).toBe("error");
@@ -169,6 +170,46 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
       expect(() => impact(src, src, { plugins, world })).not.toThrow();
     }, 60_000);
   }
+
+  it("a refused wall or room is the only report: what stood on it follows silently", () => {
+    // `examples/one-room.arch`: a door and a window on the shell wall, furniture in the room.
+    const src = read("examples/one-room.arch");
+    for (const [kind, head] of [
+      ["wall", "wall id=shell"],
+      ["room", "room id=r_main"],
+    ] as const) {
+      const out = compile(src, { plugins: [shapeless(kind)], noCache: true });
+      expect(
+        out.diagnostics.map((d) => [d.code, src.slice(d.span!.start, d.span!.start + head.length)]),
+        kind,
+      ).toEqual([["E_PLUGIN_SHAPE", head]]);
+    }
+  }, 60_000);
+
+  it("inside a nested `place`, refused once per instance and never thrown on", () => {
+    const nested = `plan "P" {
+  units mm
+  component inner() {
+    room id=r at (0,0) size 3000x3000
+    wall id=w exterior thickness 200 { (0,0) (3000,0) }
+  }
+  component outer() {
+    place inner() as i at (0,0)
+  }
+  place outer() as o at (0,0)
+}`;
+    for (const kind of ["room", "wall"]) {
+      const plugins = [shapeless(kind)];
+      const codes = compile(nested, { plugins, noCache: true }).diagnostics.map((d) => d.code);
+      expect(
+        codes.filter((c) => c === "E_PLUGIN_SHAPE"),
+        kind,
+      ).toEqual(["E_PLUGIN_SHAPE"]);
+      expect(() => lint(nested, { plugins })).not.toThrow();
+      expect(() => describePlan(nested, { plugins, facts: ["depends"] })).not.toThrow();
+      expect(() => impact(nested, nested, { plugins })).not.toThrow();
+    }
+  }, 60_000);
 
   /** A `furniture` replaced by a round one (`furniture at (x,y) r <n>`), resolving `extra` beside its point. */
   const roundPiece = (extra: (r: number) => object): ElementDef =>
@@ -291,19 +332,28 @@ suite("RM9.287 review residues: the `_plugin` mark", () => {
   tree (1000,1000)
 }`;
 
-  it("a frozen result is marked on a copy: unknown, not an empty row", () => {
+  it("a frozen result is the plugin's own object, listed beside the IR: unknown, not an empty row", () => {
+    const mine = new WeakSet<object>();
     const frozen = tree({
-      resolve: (node: any, ctx: ResolveCtx) =>
-        Object.freeze({
+      resolve: (node: any, ctx: ResolveCtx) => {
+        const r = Object.freeze({
           kind: "column",
           id: ctx.id,
           at: ctx.snapPt(ctx.evalPt(node.at)),
           size: { w: 300, h: 300 },
-        }) as any,
+        });
+        mine.add(r);
+        return r as any;
+      },
     });
     const facts = describePlan(BASE, { plugins: [frozen], facts: ["depends"] }).depends!;
     expect(facts.elements.map((e) => e.id)).not.toContain("tree_1");
     expect(facts.unknown).toEqual([{ id: "tree_1", kind: "column", reason: "no-statement" }]);
+    // Never copied: the element in the plan is the object the plugin returned, unwritten.
+    const el = resolvePlan(BASE, { plugins: [frozen] }).ir!.elements.find((e) => e.kind === "column")!;
+    expect(mine.has(el)).toBe(true);
+    expect(isPluginElement(el)).toBe(true);
+    expect(Object.hasOwn(el, "_plugin")).toBe(false);
   });
 
   it("what a plugin's own `transform` builds anew keeps the mark", () => {
