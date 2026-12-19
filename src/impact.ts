@@ -69,10 +69,13 @@
  * section is built.
  *
  * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
- * the lowest storey whose dependencies nothing proves (a plugin's own kind with no
- * `ElementDef.reads`, `depends.unknown`), the after side's entry for an id on both. Such an
- * element has no dependency edge, so it is never `held`, and when it changed its chain ends
- * `edited` or `unexplained`: the list says why, where silence would read as "follows nothing".
+ * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
+ * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
+ * entry comes from, the after side's for an id on both. Its own statement gives it no edge:
+ * only the names its instance's `place … at (x, y)` reads do, so outside a `place` it is never
+ * `held` and a change of it ends `edited` or `unexplained` with an empty chain. The list says
+ * so, where silence would read as "follows nothing"; the summary gives it its own section,
+ * `Unknown dependencies (n)`, after Held.
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`); only the
@@ -105,6 +108,11 @@ import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
 import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
+
+/** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on. */
+export interface ImpactUnknown extends DependsUnknown {
+  side: "before" | "after";
+}
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
@@ -304,9 +312,9 @@ export interface ImpactReport {
   totals?: ImpactTotals;
   /** The elements whose dependencies nothing proves (AF27, appended; see the module header),
    *  sorted by id; present only when both sides resolve and there is one. */
-  unknown?: DependsUnknown[];
-  /** The report as human lines (sections Lets / Changed / Held / Broke / Healed, then the
-   *  keeps' when present). */
+  unknown?: ImpactUnknown[];
+  /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies when
+   *  `unknown` is present, Broke / Healed, then the keeps' and the lock's when present). */
   summary: string[];
 }
 
@@ -759,7 +767,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   }
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
-  const unknown = new Map(ok ? [...A.unknown, ...B.unknown].map((u) => [u.id, u]) : []);
+  const unknown = new Map<string, ImpactUnknown>();
+  if (ok)
+    for (const [side, us] of [
+      ["before", A.unknown],
+      ["after", B.unknown],
+    ] as const)
+      for (const u of us) unknown.set(u.id, { ...u, side });
   const tail = {
     ...totals,
     ...(unknown.size > 0 ? { unknown: [...unknown.values()].sort((x, y) => cmp(x.id, y.id)) } : {}),
@@ -1413,9 +1427,7 @@ function summaryOf(r: ImpactReport): string[] {
   if (r.unknown) {
     head("Unknown dependencies", r.unknown.length);
     for (const u of r.unknown)
-      out.push(
-        `  ${u.id} (${u.kind}): ${u.reason === "no-statement" ? "its statement is not found" : "its plugin declares no reads"}; never held, its why unproven`,
-      );
+      out.push(`  ${u.id} (${u.kind}, ${u.side}): ${u.reason}, so what it depends on is unknown`);
   }
   const diag = (title: string, ds: ImpactDiagnostic[]): void => {
     head(title, ds.length);

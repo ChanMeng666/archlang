@@ -447,6 +447,7 @@ export type {
   ImpactReport,
   ImpactStep,
   ImpactTotals,
+  ImpactUnknown,
   KeepImpact,
   LetOverride,
 } from "./impact.js";

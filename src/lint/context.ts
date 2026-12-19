@@ -16,6 +16,7 @@ import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays 
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWindow, ResolvedPlan } from "../ir.js";
+import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
@@ -124,6 +125,9 @@ export const NO_BUILDING: BuildingContext = {
 
 export interface LintContext {
   ir: ResolvedPlan;
+  /** The compile's runtime, its plugins' registry included (AF27): the drafting rules draw the
+   *  storey with it, so a plugin's element is drawn by its own def. The built-in one when absent. */
+  runtime?: Runtime;
   rules: LintRuleset;
   /** The ordered rule list (`LINT_RULES`), carried so `lint/defining.ts` can re-lint a placement
    *  without importing it (a runtime import cycle). Required: no caller verifies against none. */
@@ -320,6 +324,7 @@ export function buildLintContext(
   building: BuildingContext = NO_BUILDING,
   onSkip: SkipSink = DROP_SKIP,
   work: LintWork = newLintWork(),
+  runtime?: Runtime,
 ): LintContext {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -381,6 +386,7 @@ export function buildLintContext(
   };
   return {
     ir,
+    ...(runtime ? { runtime } : {}),
     rules,
     lintRules,
     rooms,

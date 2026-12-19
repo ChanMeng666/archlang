@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 717 exports (245 values, 472 types), 456 flagged (77 values).
+Totals: 718 exports (245 values, 473 types), 456 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -623,6 +623,7 @@ Totals: 717 exports (245 values, 472 types), 456 flagged (77 values).
 | `ImpactReport` | type | `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
+| `ImpactUnknown` | type | `test` |
 | `KeepImpact` | type | `test` |
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |

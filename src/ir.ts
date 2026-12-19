@@ -56,7 +56,7 @@ import {
 } from "./expr.js";
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY } from "./registry.js";
+import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -2020,23 +2020,30 @@ function resolveBody(
         let ids = readsOf.get(e);
         if (ids === undefined) {
           const inst = el._instance;
-          const own = [...statementReadIds(e.node, registry.byKind.get(e.node.kind))];
-          // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
-          if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
-          // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
+          // A plugin's statement (a new kind or a replaced built-in) is opaque: only the ids its
+          // `reads` declares are read, none when it declares none (AF27).
+          const plugin = pluginDefOf(registry, e.node.kind);
+          const own = [...statementReadIds(e.node, plugin)];
           const n = e.node as { attach?: { wall?: string }; wall?: string; against?: { wall?: string } };
-          for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
+          if (!plugin) {
+            // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
+            if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
+            // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
+            for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
+          }
           const out = own.map((id) => (inst ? `${inst}.${id}` : id));
-          const k = e.node.kind;
-          const byRooms =
-            ((k === "door" || k === "window" || k === "opening") &&
-              (("between" in e.node && e.node.between !== undefined) ||
-                (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
-            (k === "furniture" && e.node.againstEdge !== undefined);
-          if (byRooms) out.push(...(derivers.get(inst ?? "") ?? []));
-          const r = el as { _againstWall?: string; _follows?: string };
-          if (r._againstWall !== undefined) out.push(r._againstWall);
-          if (r._follows !== undefined) out.push(r._follows);
+          if (!plugin) {
+            const k = e.node.kind;
+            const byRooms =
+              ((k === "door" || k === "window" || k === "opening") &&
+                (("between" in e.node && e.node.between !== undefined) ||
+                  (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
+              (k === "furniture" && e.node.againstEdge !== undefined);
+            if (byRooms) out.push(...(derivers.get(inst ?? "") ?? []));
+            const r = el as { _againstWall?: string; _follows?: string };
+            if (r._againstWall !== undefined) out.push(r._againstWall);
+            if (r._follows !== undefined) out.push(r._follows);
+          }
           readsOf.set(e, out);
           ids = out;
         }

@@ -5405,19 +5405,36 @@ untransformed). The inherited action assumes the built-in's resolved shape, so a
 replacement whose `resolve` returns a different shape must provide its own
 `transform`.
 
-**`reads` — what the element depends on.** The core cannot read a plugin's own
-node, so `describe(src, { plugins, facts: ["depends"] })` and `impact()` learn what
-a statement of a new kind depends on from `reads(node)`, which returns
-`{ exprs, ids? }`: every expression the statement evaluates, in source order, and
-the element ids it names outside an expression. Its expressions are read as a
-built-in's are: the names they read become the element's `params`, a datum's room
-(`a.cx`) its `on`, an axis its `axes`. Given, `reads` is the whole truth for the
-statement, on a replaced built-in kind too. Without it nothing proves what the
-element depends on, so it has no row in `depends.elements` (no empty lists that
-would read as "depends on nothing"). It is listed in `depends.unknown` and in
-`impact()`'s `unknown`, with its byte span and `reason: "reads-undeclared"`. Such an
-element is never `held`, and when it changes its `why` chain is empty. A lock on it
-is still checked: a change to any resolved field is a violation.
+**`reads` — what the element depends on.** The core cannot read a plugin's
+node, whether the plugin adds a new kind or replaces a built-in. So
+`describe(src, { plugins, facts: ["depends"] })`, `impact()`, the editor's rename
+and the resolver's sweep of what an error value takes learn what such a statement
+reads from `reads(node)`. It returns `{ exprs, ids? }`: every expression the
+statement evaluates, in source order, and the element ids it names outside an
+expression, as written. An `undefined` entry in `exprs` (an optional clause not
+written) is skipped. The expressions are read as a built-in's are: the names they
+read become the element's `params`, a datum's room (`a.cx`) its `on`, an axis its
+`axes`; the `ids` go to `on`. Given, `reads` is the whole truth for the statement.
+
+Without a usable `reads`, nothing proves what the element depends on. It gets no
+row in `depends.elements` (no empty lists that would read as "depends on
+nothing"), the sweep takes nothing from it, and a rename of a name written inside
+its statement is refused. It is listed in `depends.unknown`, and in `impact()`'s
+`unknown` with the `side` it was read on, under one of three reasons:
+
+- `reads-undeclared`: the plugin declares no `reads`.
+- `reads-invalid`: the declaration is malformed. An entry of `exprs` is not an
+  expression, an id is not a string or names no element of the storey, or `reads`
+  threw.
+- `no-statement`: the resolved element carries no span that finds its statement
+  (its `resolve` dropped `span`), so the entry has no `span` either.
+
+The other two carry the statement's byte `span`. The `impact()` summary lists
+these elements under `Unknown dependencies (n)`. Their own statement gives them
+no dependency, so outside a `place` they are never `held`, and a change of one
+ends with an empty `why`. Inside a `place`, the names the instance's `at (x, y)`
+reads still reach them. A lock on such an element is still checked: a change to
+any resolved field is a violation.
 
 ### Community packages
 

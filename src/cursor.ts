@@ -9,11 +9,12 @@
  * `explain` (T5.5). Borrows Typst `typst-syntax`'s `LinkedNode` cursor idea.
  */
 
-import type { ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
+import type { AstElement, ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprSpan } from "./expr.js";
+import type { ElementDef } from "./registry.js";
 import { siteBlock } from "./site-block.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
@@ -248,30 +249,63 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   },
 };
 
-/** The expression-bearing fields of a statement, in the grammar's own left-to-right
- *  order — see the {@link STATEMENT_EXPRS} table's doc comment for the one named
- *  exception (a `dim radius|diameter` call-out's placeholder `from`/`to`). A plugin's own
- *  kind has no row here, and this reads none of its node (AF27): it is opaque to the core, so
- *  the walkers built on this see no expression in it, and never throw on it. What one reads is
- *  its `ElementDef.reads`, which {@link statementReads} tells apart. */
-export function statementExprs(s: Statement): Expr[] {
-  return statementReads(s) ?? [];
+/**
+ * The plugin `ElementDef` registered for a statement kind: one passed through `plugins`, a new
+ * kind or a replaced built-in (`pluginDefOf`, `src/registry.ts`); `undefined` for the core's own.
+ */
+export type PluginOf = (kind: string) => ElementDef | undefined;
+
+/** What one statement reads (AF27): its expressions, and the element ids a plugin declares it
+ *  names outside them (always empty for the core's own kinds, which name theirs in the AST). */
+export interface StatementReads {
+  exprs: Expr[];
+  ids: string[];
+  /** The plugin's declared reads are malformed (an entry that is not an expression, an id that
+   *  is not a string): nothing it declared is used. */
+  invalid?: true;
 }
 
 /**
- * Every expression a statement READS, for `describe --facts depends`: {@link statementExprs},
- * or `undefined` for a kind the table has no row for (a plugin's own kind, AF27), whose reads
- * are unknown here, never an empty list. The furniture clauses PS3.7 added (`against
- * <room>.<edge> offset <mm>`, `clear front|sides <mm>`) were once read here only, outside
- * {@link STATEMENT_EXPRS}, so the LSP's rename and references missed a `let` used in them. They
- * joined the table when the shipped examples first wrote `against <room>.<edge> offset`
- * (PS2.11a), which `test/cursor-exhaustive.test.ts` reads.
+ * Every expression a statement READS, in the grammar's own left-to-right order (see the
+ * {@link STATEMENT_EXPRS} table's doc comment for the one named exception, a `dim
+ * radius|diameter` call-out's placeholder `from`/`to`), for `describe --facts depends`, the
+ * resolver's error-value sweep and the LSP. `plugin` is the statement kind's plugin def
+ * ({@link PluginOf}): its declared `reads` is the whole truth (`undefined` entries dropped: an
+ * optional clause not written), and without one the plugin's node is opaque, a replaced
+ * built-in's included, so this is `undefined`: unknown, never an empty list. So is a kind with
+ * no row and no plugin. The furniture clauses PS3.7 added (`against <room>.<edge> offset <mm>`,
+ * `clear front|sides <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the
+ * LSP's rename and references missed a `let` used in them. They joined the table when the
+ * shipped examples first wrote `against <room>.<edge> offset` (PS2.11a), which
+ * `test/cursor-exhaustive.test.ts` reads.
  */
-export function statementReads(s: Statement): Expr[] | undefined {
+export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | undefined {
+  if (plugin) {
+    if (!plugin.reads) return undefined;
+    let r: ReturnType<NonNullable<ElementDef["reads"]>> | undefined;
+    try {
+      r = plugin.reads(s as AstElement);
+    } catch {
+      // A `reads` that throws declared nothing usable: invalid, never a throw out of here.
+    }
+    const exprs = Array.isArray(r?.exprs) ? r.exprs.filter((e) => e !== undefined) : [0];
+    const ids: unknown = r?.ids ?? [];
+    return exprs.every((e) => typeof (e as Expr | null)?.t === "string") &&
+      Array.isArray(ids) &&
+      ids.every((i) => typeof i === "string")
+      ? { exprs: exprs as Expr[], ids: [...ids] }
+      : { exprs: [], ids: [], invalid: true };
+  }
   if (!hasStatementRow(s.kind)) return undefined;
-  const out: Expr[] = [];
-  (STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void)(s, out);
-  return out;
+  const exprs: Expr[] = [];
+  (STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void)(s, exprs);
+  return { exprs, ids: [] };
+}
+
+/** {@link statementReads}' expressions; none for a statement whose reads are unknown, which the
+ *  walkers built on this (the cursor, {@link eachExpr}, so the LSP) step over without throwing. */
+export function statementExprs(s: Statement, plugin?: ElementDef): Expr[] {
+  return statementReads(s, plugin)?.exprs ?? [];
 }
 
 /** Whether the core reads a statement of this kind itself: false for a plugin's own kind. */
@@ -375,8 +409,9 @@ export interface CursorHit {
   path: Statement[];
 }
 
-/** Locate the innermost AST node covering `offset`. */
-export function nodeAt(plan: PlanNode, offset: number): CursorHit {
+/** Locate the innermost AST node covering `offset`; `pluginOf` reads a plugin statement's
+ *  declared expressions (AF27). */
+export function nodeAt(plan: PlanNode, offset: number, pluginOf?: PluginOf): CursorHit {
   const path: Statement[] = [];
   let stmt: Statement | undefined;
   let expr: Expr | undefined;
@@ -386,7 +421,7 @@ export function nodeAt(plan: PlanNode, offset: number): CursorHit {
       if (!inSpan(s.span, offset)) continue;
       stmt = s;
       path.push(s);
-      for (const e of statementExprs(s)) {
+      for (const e of statementExprs(s, pluginOf?.(s.kind))) {
         const hit = deepestExpr(e, offset);
         if (hit) expr = hit;
       }
@@ -420,7 +455,7 @@ export function eachStatement(plan: PlanNode, visit: (s: Statement) => void): vo
 /** Visit every expression (and sub-expression) in the plan, INCLUDING the plan-level
  *  settings (`height`, `axes { … }`, `site { … boundary … }`) that carry one — none
  *  of these are a statement, so `statementExprs` cannot see them. */
-export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
+export function eachExpr(plan: PlanNode, visit: (e: Expr) => void, pluginOf?: PluginOf): void {
   const goExpr = (e: Expr): void => {
     visit(e);
     for (const c of exprChildren(e)) goExpr(c);
@@ -439,6 +474,6 @@ export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
     }
   }
   eachStatement(plan, (s) => {
-    for (const e of statementExprs(s)) goExpr(e);
+    for (const e of statementExprs(s, pluginOf?.(s.kind))) goExpr(e);
   });
 }

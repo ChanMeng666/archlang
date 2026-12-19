@@ -331,9 +331,12 @@ export interface ParamDoc {
  */
 export interface ElementReads {
   /** Every expression the statement evaluates, in source order: the bound names they read
-   *  become its `params`, the rooms of the datums (`a.right`) its `on`, the axes its `axes`. */
-  exprs: readonly Expr[];
-  /** The element ids it names outside an expression (a host, a reference), as written. */
+   *  become its `params`, the rooms of the datums (`a.right`) its `on`, the axes its `axes`. An
+   *  `undefined` entry (an optional clause not written) is skipped; any other entry that is not
+   *  an expression makes the whole declaration invalid (`reason: "reads-invalid"`). */
+  exprs: readonly (Expr | undefined)[];
+  /** The element ids it names outside an expression (a host, a reference), as written in its
+   *  frame. One that names no element of the storey makes the declaration invalid. */
   ids?: readonly string[];
 }
 
@@ -430,12 +433,14 @@ export interface ElementDef {
   doc?: string;
   /**
    * What a statement of this kind reads (AF27): its expressions and the ids it names. A plugin's
-   * own kind is opaque to the core, so without it what the element depends on is unknown, and
-   * the dependency facts list it as unknown (`depends.unknown`, `impact`'s `unknown`), never with
-   * an empty dependency list. Given, it is the whole truth for the statement, a replaced built-in
-   * kind's included; absent on a built-in kind, the core reads the statement itself.
+   * node is opaque to the core, a replaced built-in kind's included, so a plugin without it
+   * depends on nothing anyone can prove: the dependency facts list it as unknown
+   * (`depends.unknown`, `impact`'s `unknown`), never with an empty dependency list, the LSP
+   * refuses a rename that could reach into it, and the error-value sweep takes nothing from it.
+   * Given, it is the whole truth for the statement. The core's own kinds read their statements
+   * themselves and declare none.
    */
-  reads?(node: AstElement): ElementReads;
+  reads?(node: Readonly<AstElement>): ElementReads;
   /**
    * Carry a resolved element from a `place`d instance's local frame into plan
    * coordinates, returning a NEW element (never mutate `el`: a door's `host` aliases its
@@ -550,6 +555,13 @@ export function createRegistry(plugins: readonly ElementDef[] = []): Registry {
 
 /** The default registry (built-ins only). Used whenever no `plugins` are supplied. */
 export const BUILTIN_REGISTRY: Registry = createRegistry();
+
+/** The plugin def `registry` holds for `kind`: a new kind or a replaced built-in, never the
+ *  core's own (`undefined` then, and for a kind with no element def). */
+export const pluginDefOf = (registry: Registry, kind: string): ElementDef | undefined => {
+  const d = registry.byKind.get(kind);
+  return d === BUILTIN_REGISTRY.byKind.get(kind) ? undefined : d;
+};
 
 /**
  * Per-call extension context threaded into scene-building. Bundles the element

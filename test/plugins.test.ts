@@ -1,10 +1,32 @@
 /** T4.1 — cache key reflects plugin identity. */
 
 import { describe, expect, it } from "vitest";
-import { compile, clearCache, describe as describePlan, diffPlans, impact, registerElement } from "../src/index.js";
-import type { DependsUnknown, ElementDef, ElementReads, ParseCtx, ResolveCtx, RenderCtx } from "../src/index.js";
+import {
+  compile,
+  clearCache,
+  createRegistry,
+  describe as describePlan,
+  diffPlans,
+  impact,
+  lint,
+  registerElement,
+  rename,
+} from "../src/index.js";
+import type {
+  DependsUnknown,
+  ElementDef,
+  ElementReads,
+  ImpactUnknown,
+  ParseCtx,
+  ResolveCtx,
+  RenderCtx,
+} from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluateIn, evaluatorOf, markNativeEvaluator } from "../src/evaluator.js";
+import { link } from "../src/import.js";
+import { droppedForErrorValue, resolveAll } from "../src/ir.js";
+import { parse } from "../src/parser.js";
+import { NULL_WORLD } from "../src/world.js";
 
 /**
  * A genuine third-party element added with ZERO core edits: `tree (x,y) r <n>`
@@ -477,5 +499,163 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
         JSON.stringify(impact(control, control.replace("4000x3000", "4500x3000"))),
       );
     }
+  });
+  /** A `column` replaced by a round one (`column at (x,y) r <n>`): no `size` in its node. */
+  const roundColumn = (reads: boolean): ElementDef =>
+    registerElement({
+      ...makeTreePlugin(),
+      kind: "column",
+      keyword: "column",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("column");
+        ctx.eatKeyword("at");
+        const at = ctx.parsePoint();
+        ctx.eatKeyword("r");
+        return { kind: "column", id: "", at, r: ctx.parseExpr(), line: kw.line } as any;
+      },
+      idPrefix: () => "column",
+      resolve(node: any, ctx: ResolveCtx) {
+        return {
+          kind: "column",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+          span: node.span,
+        } as any;
+      },
+      ...(reads ? { reads: treeReads } : {}),
+    });
+
+  it("a replaced built-in kind is opaque too: unknown without `reads`, read through it with", {
+    timeout: 60_000,
+  }, () => {
+    const COL = "column at (1000,1000) r 200";
+    const src = BASE.replace(TREE, COL);
+    const typo = src.replace("size 4000x3000", "size wdth x 3000");
+    const start = src.indexOf(COL);
+    for (const plugins of [[roundColumn(false)], [roundColumn(true)]]) {
+      for (const s of [src, typo]) {
+        expect(() => compile(s, { plugins, noCache: true })).not.toThrow();
+        expect(() => describePlan(s, { plugins, facts: ["depends"] })).not.toThrow();
+        expect(() => lint(s, { plugins })).not.toThrow();
+        expect(() => impact(src, s, { plugins, lock: ["column_1"] })).not.toThrow();
+      }
+      // With an error nothing resolves, so nothing is compared or listed: the error is the report.
+      const failed = impact(src, typo, { plugins });
+      expect([failed.ok, failed.unknown, failed.diagnostics.broke.map((d) => d.code)]).toEqual([
+        false,
+        undefined,
+        ["E_UNKNOWN_REF"],
+      ]);
+    }
+    const legacy = depends(src, [roundColumn(false)]);
+    expect(legacy.elements.map((e) => e.id)).toEqual(["a"]);
+    expect(legacy.unknown).toEqual([
+      { id: "column_1", kind: "column", reason: "reads-undeclared", span: [start, start + COL.length] },
+    ]);
+    const after: ImpactUnknown[] = [
+      { id: "column_1", kind: "column", reason: "reads-undeclared", span: [start, start + COL.length], side: "after" },
+    ];
+    expect(impact(src, src.replace("r 200", "r 300"), { plugins: [roundColumn(false)] }).unknown).toEqual(after);
+    const declared = depends(src, [roundColumn(true)]);
+    expect(declared.unknown).toBeUndefined();
+    expect(declared.elements).toContainEqual({ id: "column_1", kind: "column", on: [], params: [], axes: [] });
+  });
+
+  it("a plugin whose `resolve` drops `span` is unknown as `no-statement`, with no span", () => {
+    const spanless = registerElement({
+      ...makeTreePlugin(),
+      resolve(node: any, ctx: ResolveCtx) {
+        return {
+          kind: "tree",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+        } as any;
+      },
+      reads: treeReads,
+    });
+    expect(depends(BASE, [spanless]).unknown).toEqual([{ id: "tree_1", kind: "tree", reason: "no-statement" }]);
+    expect(impact(BASE, RADIUS, { plugins: [spanless] }).unknown).toEqual([
+      { id: "tree_1", kind: "tree", reason: "no-statement", side: "after" },
+    ]);
+  });
+
+  it("a malformed `reads` is `reads-invalid`, never a bogus id in `on`, never a throw", () => {
+    const start = BASE.indexOf(TREE);
+    const invalid: DependsUnknown[] = [
+      { id: "tree_1", kind: "tree", reason: "reads-invalid", span: [start, start + TREE.length] },
+    ];
+    const withReads = (reads: (n: any) => unknown): ElementDef[] => [
+      registerElement({ ...makeTreePlugin(), reads: reads as ElementDef["reads"] }),
+    ];
+    for (const reads of [
+      () => ({ exprs: [5] }),
+      () => ({ exprs: "r" }),
+      () => null,
+      (n: any) => ({ exprs: [n.r], ids: ["ghost"] }),
+      (n: any) => ({ exprs: [n.r], ids: [7] }),
+      () => {
+        throw new Error("a plugin's own bug");
+      },
+    ]) {
+      expect(depends(BASE, withReads(reads)).unknown).toEqual(invalid);
+      expect(impact(BASE, RADIUS, { plugins: withReads(reads) }).unknown?.map((u) => u.reason)).toEqual([
+        "reads-invalid",
+      ]);
+    }
+    // An `undefined` entry (an optional clause not written) is skipped; a real id is kept.
+    const optional = depends(
+      BASE,
+      withReads((n: any) => ({ exprs: [n.at.x, undefined, n.r, n.height], ids: ["a"] })),
+    );
+    expect(optional.unknown).toBeUndefined();
+    expect(optional.elements.find((e) => e.id === "tree_1")?.on).toEqual(["a"]);
+  });
+
+  it("the error-value sweep: an evaluation that read the error value drops the tree; nothing proves a sweep", () => {
+    const poisoned = (tree: string) =>
+      BASE.replace("size 4000x3000", "size wdth x 3000").replace(
+        TREE,
+        `room id=b at (5000,0) size 3000x3000\n  ${tree}`,
+      );
+    const dropped = (src: string, plugins: ElementDef[]) => {
+      const registry = createRegistry(plugins);
+      const r = resolveAll(link(parse(src, registry).plan!, NULL_WORLD, registry).plan, registry, NULL_WORLD);
+      return {
+        dropped: [...droppedForErrorValue(r.ir)].sort(),
+        codes: compile(src, { plugins, noCache: true }).diagnostics.map((d) => d.code),
+      };
+    };
+    const declaredIds = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a"] }) });
+    for (const tree of [legacy, declared, declaredIds]) {
+      // Positioned from the poisoned room: its own evaluation read the error value, so it went too,
+      // and the only diagnostic is the typo's (AF3: nothing left names what went).
+      expect(dropped(poisoned("tree (a.cx, 1000) r 400"), [tree])).toEqual({
+        dropped: ["a", "tree_1"],
+        codes: ["E_UNKNOWN_REF"],
+      });
+    }
+    // At fixed coordinates: only a declared id takes it with the room; undeclared, nothing proves it.
+    expect(dropped(poisoned(TREE), [legacy]).dropped).toEqual(["a"]);
+    expect(dropped(poisoned(TREE), [declared]).dropped).toEqual(["a"]);
+    expect(dropped(poisoned(TREE), [declaredIds]).dropped).toEqual(["a", "tree_1"]);
+  });
+
+  it("LSP rename: a declared plugin's use is edited; an undeclared one's refuses the rename", () => {
+    const src = PARAM;
+    const at = src.indexOf("let T") + 4;
+    const sites = (plugins: ElementDef[]) => rename(src, at, "U", createRegistry(plugins))?.map((e) => e.span.start);
+    // Declared: the binding and its use inside the tree statement.
+    expect(sites([declared])).toEqual([at, src.indexOf("r T") + 2]);
+    // Undeclared: the use inside the tree cannot be seen, so no partial edit.
+    expect(rename(src, at, "U", createRegistry([legacy]))).toBeNull();
+    // A name the opaque statement never writes still renames.
+    const elsewhere = BASE.replace("  room id=a", "  let W = 4000\n  room id=a").replace(
+      "size 4000x3000",
+      "size W x 3000",
+    );
+    const w = elsewhere.indexOf("let W") + 4;
+    expect(rename(elsewhere, w, "V", createRegistry([legacy]))?.length).toBe(2);
   });
 });
