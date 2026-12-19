@@ -232,7 +232,8 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     ).toThrow(/reply body from reason this generator cannot read/);
     // The request's JSON-RPC id, typed `unknown` by the code, is any JSON; typed otherwise, unreadable.
     const refusal = JSON.parse(now).paths["/mcp"].post.responses["200"];
-    const shape = Object.values(refusal.content as Doc)[0].schema.oneOf.find((x: Doc) => x.type === "object");
+    const own = Object.values(refusal.content as Doc)[0].schema.anyOf.find((x: Doc) => !x["x-archlang-passthrough"]);
+    const shape = own.oneOf.find((x: Doc) => x.type === "object");
     expect(shape.properties.id).toEqual({});
     expect(() => derived(edit("(m as { id?: unknown })?.id", "(m as { id?: number })?.id"))).toThrow(
       /reply body this generator cannot read/,
@@ -249,6 +250,25 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     // A condition it cannot state stops it.
     expect(() => derived(edit("      if (token)\n", "      if (token && token.length > 8)\n"))).toThrow(
       /fall-through condition this generator cannot state/,
+    );
+  }, 30_000);
+
+  it("a fall-through past two guards is sent only while both variables are unset", () => {
+    const two = JSON.parse(
+      derived(
+        edit(
+          "      if (token)\n",
+          "      const other = env.OTHER_TOKEN;\n      if (other) return new Response(other);\n      if (token)\n",
+        ),
+      ),
+    ).paths["/.well-known/openai-apps-challenge"].get.responses["404"];
+    expect(two["x-archlang-when-unset"]).toEqual(["OTHER_TOKEN", "OPENAI_APPS_CHALLENGE"]);
+    expect(two.description).toContain("OTHER_TOKEN and OPENAI_APPS_CHALLENGE are all unset or empty");
+  }, 30_000);
+
+  it("a list callback's undefined item with no filter after the map stops it", () => {
+    expect(() => derived(edit("    .filter((r) => r !== undefined);", ";"))).toThrow(
+      /left undefined with no filter after the map/,
     );
   }, 30_000);
 
@@ -305,6 +325,46 @@ interface Case {
 }
 
 const JSON_TYPE = "application/json";
+
+/**
+ * Whether `v` fits schema `s`, for the keywords this contract uses: a minimal structural check (no
+ * JSON Schema validator is a dependency here). A `$ref` is not followed; its sibling keywords are.
+ */
+function fits(s: Doc, v: unknown): boolean {
+  if (s.anyOf && !(s.anyOf as Doc[]).some((x) => fits(x, v))) return false;
+  if (s.oneOf && (s.oneOf as Doc[]).filter((x) => fits(x, v)).length !== 1) return false;
+  if ("const" in s && JSON.stringify(s.const) !== JSON.stringify(v)) return false;
+  if (s.type !== undefined) {
+    const kind = v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+    if (!([] as string[]).concat(s.type).some((t) => t === kind || (t === "integer" && Number.isInteger(v))))
+      return false;
+  }
+  if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    for (const k of (s.required ?? []) as string[]) if (!(k in o)) return false;
+    for (const [k, sub] of Object.entries((s.properties ?? {}) as Doc)) if (k in o && !fits(sub, o[k])) return false;
+  }
+  if (Array.isArray(v)) {
+    if (s.maxItems !== undefined && v.length > s.maxItems) return false;
+    if (s.items && !v.every((x) => fits(s.items, x))) return false;
+  }
+  if (typeof v === "string" && s.contentMediaType === "application/json" && s.contentSchema) {
+    try {
+      if (!fits(s.contentSchema, JSON.parse(v))) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The body of `res` fits the schema the operation states for its status. */
+async function fitsStated(op: Doc, res: Response): Promise<void> {
+  const stated = op.responses[String(res.status)] as Doc;
+  const schema = (Object.values(stated.content as Doc)[0] as Doc).schema as Doc;
+  const body = (await res.json()) as unknown;
+  expect(fits(schema, body), `${res.status} body ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
+}
 
 /** The Accept header an operation's transport requires, as the contract lists it. */
 const acceptOf = (op: Doc): Record<string, string> =>
@@ -391,7 +451,11 @@ function cases(c: Doc): Case[] {
           if (header === "accept") headers.accept = (op["x-archlang-accept"] as string[]).slice(0, -1).join(", ");
           else if (header === "content-type") headers["content-type"] = "text/plain";
           else throw new Error(`no request here fails the ${header} header`);
-          out.push({ key: k(Number(s)), req: send(JSON.stringify(msg(1)), headers) });
+          out.push({
+            key: k(Number(s)),
+            req: send(JSON.stringify(msg(1)), headers),
+            check: (res) => fitsStated(op, res),
+          });
         }
         // An over-cap tool argument: a JSON-RPC result marked isError around the stated refusal,
         // and in a batch, the other call refused with the stated JSON-RPC error.
@@ -403,9 +467,11 @@ function cases(c: Doc): Case[] {
           params: { name: "lint", arguments: { source: "#".repeat(cap + 1) } },
         });
         const stated = op.responses["200"] as Doc;
-        const shapes = (stated.content[Object.keys(stated.content)[0]!].schema.oneOf as Doc[]).filter(
-          (x) => x.type === "object",
-        );
+        // The Worker's own refusal shapes, beside the transport's open answer.
+        const own = (stated.content[Object.keys(stated.content)[0]!].schema.anyOf as Doc[]).find(
+          (x) => !x["x-archlang-passthrough"],
+        )!;
+        const shapes = (own.oneOf as Doc[]).filter((x) => x.type === "object");
         const errorCode = shapes.find((x) => x.properties.error)!.properties.error.properties.code.const as number;
         const readRefusal = (reply: Doc) => {
           expect(reply.result.isError).toBe(true);
@@ -416,16 +482,40 @@ function cases(c: Doc): Case[] {
         out.push({
           key: k(200),
           req: send(JSON.stringify(call(1))),
-          check: async (res) => readRefusal((await res.json()) as Doc),
+          check: async (res) => {
+            await fitsStated(op, res.clone());
+            readRefusal((await res.json()) as Doc);
+          },
         });
         out.push({
           key: k(200),
           req: send(JSON.stringify([call(1), msg(2)])),
           check: async (res) => {
+            await fitsStated(op, res.clone());
             const [first, second] = (await res.json()) as Doc[];
             readRefusal(first!);
             expect(second!.error.code).toBe(errorCode);
           },
+        });
+        // The transport's normal answer (a ping) fits the stated 200: its open, passthrough alternative.
+        out.push({
+          key: k(200),
+          req: good(),
+          check: async (res) => {
+            await fitsStated(op, res.clone());
+            expect(fits((Object.values(stated.content as Doc)[0] as Doc).schema, "not JSON-RPC")).toBe(false);
+          },
+        });
+        // A refusal of the transport's own that the contract does not enumerate: an unsupported
+        // protocol version. Only that its status is one the contract states, with a body that fits.
+        out.push({
+          key: k(400),
+          req: send(JSON.stringify(msg(1)), {
+            "content-type": JSON_TYPE,
+            ...acceptOf(op),
+            "mcp-protocol-version": "1999-01-01",
+          }),
+          check: (res) => fitsStated(op, res),
         });
       } else {
         good = () => new Request(url(ok), { method: M });

@@ -16,9 +16,13 @@
  * checks, the caps the `src/limits.ts` constants the route's code reads (described by their own
  * doc comments), the rate limits the Workers bindings the route charges, with the numbers
  * `wrangler.jsonc` declares for them, and the codes, messages and diagnostic keys are what the
- * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, the
- * transport's own header checks (its `Accept` requirement, its 406 and 415) are read from the SDK
- * module the Worker imports. A reply, a `return` or a body this walk cannot read stops the
+ * core's own functions return. Where `/mcp` hands a request to the MCP SDK's transport, what the
+ * transport sends is read from the SDK module the Worker imports: the passthrough statuses stated
+ * are the transport's Accept and Content-Type checks (its `Accept` requirement, its 406 and 415,
+ * with their JSON-RPC bodies); the transport may also refuse with other JSON-RPC errors (an
+ * unsupported protocol version among them), which are not enumerated, so a status the Worker states
+ * that the transport also sends (400) and its answer to the messages (200) each get an open
+ * passthrough alternative in the schema (`anyOf`, since the Worker's own bodies fit it too). A reply, a `return` or a body this walk cannot read stops the
  * generator with its line, rather than leaving it out; the one value stated as any JSON is one the
  * code itself types `unknown` (`UNTYPED`).
  *
@@ -273,8 +277,11 @@ interface Reply {
   codes?: string[];
   /** The Worker variables (`env.X`) whose being unset or empty sends this reply: a fall-through. */
   unset?: string[];
-  /** For a `passthrough`: the class of the transport object and the method called on it. */
-  via?: { cls: string; method: string };
+  /**
+   * For a `passthrough`: the class of the transport object, the method called on it, and the keys
+   * of the options object the call passes (`{ parsedBody }`).
+   */
+  via?: { cls: string; method: string; optionKeys: string[] };
 }
 
 class Source {
@@ -627,11 +634,35 @@ class Reader {
         if (ts.isArrowFunction(cb) && !ts.isBlock(cb.body)) return { type: "array", items: this.schema(cb.body, bind) };
         if (ts.isArrowFunction(cb) && ts.isBlock(cb.body)) {
           const items: Schema[] = [];
+          // `.map(…).filter((r) => r !== undefined)`: what drops the callback's `undefined` items.
+          const after = e.parent;
+          const filtered =
+            ts.isPropertyAccessExpression(after) &&
+            after.name.text === "filter" &&
+            ts.isCallExpression(after.parent) &&
+            (() => {
+              const f = after.parent.arguments[0] && strip(after.parent.arguments[0]);
+              if (!f || !ts.isArrowFunction(f) || ts.isBlock(f.body) || f.parameters.length !== 1) return false;
+              const p = f.parameters[0]!.name;
+              const b = strip(f.body);
+              return (
+                ts.isIdentifier(p) &&
+                ts.isBinaryExpression(b) &&
+                b.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken &&
+                ts.isIdentifier(strip(b.left)) &&
+                (strip(b.left) as ts.Identifier).text === p.text &&
+                ts.isIdentifier(strip(b.right)) &&
+                (strip(b.right) as ts.Identifier).text === "undefined"
+              );
+            })();
           walk(cb.body, (n) => {
             if (!ts.isReturnStatement(n)) return;
             if (!n.expression) this.src.fail(n, "a list item this generator cannot read");
             const x = strip(n.expression);
-            if (ts.isIdentifier(x) && x.text === "undefined") return; // dropped by the `filter` after it
+            if (ts.isIdentifier(x) && x.text === "undefined") {
+              if (!filtered) this.src.fail(n, "a list item left undefined with no filter after the map that drops it");
+              return; // dropped by the `filter` after it
+            }
             items.push(this.schema(x, bind));
           });
           if (items.length === 0) this.src.fail(cb, "a list callback that returns nothing");
@@ -951,7 +982,16 @@ class Reader {
         const ctor = made && strip(made);
         const cls = ctor && ts.isNewExpression(ctor) ? calleeName(ctor) : undefined;
         if (!cls) this.src.fail(e, "a reply from an object this generator cannot trace to its class");
-        return [{ status: "passthrough", needs: [], headers: {}, via: { cls, method: callee.name.text } }];
+        const opts = e.arguments[1] && strip(e.arguments[1]);
+        const optionKeys =
+          opts && ts.isObjectLiteralExpression(opts)
+            ? opts.properties.map((p) =>
+                p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+                  ? p.name.text
+                  : this.src.fail(p, "an option this generator cannot read"),
+              )
+            : [];
+        return [{ status: "passthrough", needs: [], headers: {}, via: { cls, method: callee.name.text, optionKeys } }];
       }
       if (name === "jsonResponse") {
         const [body, status, extra] = e.arguments;
@@ -1600,13 +1640,46 @@ interface TransportCheck {
   includes: string[];
 }
 
+/** What the MCP SDK's transport can send for one HTTP method, read from its module. */
+interface Transport {
+  /** Its checks of the `Accept` and `Content-Type` request headers. */
+  checks: TransportCheck[];
+  /** The other statuses its handler can refuse with (`createJsonErrorResponse`), each once, ascending. */
+  others: number[];
+  /** The 2xx statuses of the JSON replies it builds (`new Response(JSON.stringify(…), { status })`): its answers. */
+  answers: number[];
+  /** The content type and body schema of its JSON-RPC error reply, for a code and message (open when absent). */
+  errorType: string;
+  errorBody: (code?: number, message?: string) => Schema;
+}
+
+/** A numeric literal, negative ones included. */
+function numberLiteral(e: ts.Expression | undefined): number | undefined {
+  const x = e && strip(e);
+  if (x && ts.isNumericLiteral(x)) return Number(x.text);
+  if (x && ts.isPrefixUnaryExpression(x) && x.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(x.operand))
+    return -Number(x.operand.text);
+  return undefined;
+}
+
 /**
- * The request-header checks the MCP SDK's transport makes for `httpMethod`, read from its module:
- * `cls`'s `entry` method dispatches the method (`case "POST": return this.handlePostRequest(…)`),
- * and that handler's leading `if`s that test a header it read (`req.headers.get("accept")`) each
- * return `this.createJsonErrorResponse(status, code, message)`. A shape this cannot read stops it.
+ * What the MCP SDK's transport sends for `httpMethod`, read from its module: `cls`'s `entry` method
+ * dispatches the method (`case "POST": return this.handlePostRequest(…)`); that handler's leading
+ * `if`s that test a header it read (`req.headers.get("accept")`) each return
+ * `this.createJsonErrorResponse(status, code, message)` (the checks); every other
+ * `createJsonErrorResponse` the handler and the methods it calls on `this` reach is another refusal,
+ * where a branch the Worker's options rule out (`if (options?.parsedBody !== undefined) … else …`, the
+ * Worker passing `parsedBody`) is not reached. The error body is read from `createJsonErrorResponse`
+ * itself. A shape this cannot read stops it.
  */
-function transportChecks(file: string, text: string, cls: string, entry: string, httpMethod: string): TransportCheck[] {
+function transportChecks(
+  file: string,
+  text: string,
+  cls: string,
+  entry: string,
+  httpMethod: string,
+  optionKeys: readonly string[],
+): Transport {
   const src: Source = new Source(file, text);
   const klass = src.sf.statements.find(
     (s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === cls,
@@ -1633,6 +1706,7 @@ function transportChecks(file: string, text: string, cls: string, entry: string,
   const stmts = tryStmt ? tryStmt.tryBlock.statements : handler.body!.statements;
   const headerOf = new Map<string, string>();
   const out: TransportCheck[] = [];
+  const checkCalls = new Set<ts.Node>();
   for (const st of stmts) {
     if (ts.isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
@@ -1662,27 +1736,152 @@ function transportChecks(file: string, text: string, cls: string, entry: string,
       if (ts.isReturnStatement(n) && n.expression && isCallOf(strip(n.expression), "createJsonErrorResponse"))
         reply = strip(n.expression) as ts.CallExpression;
     });
-    const num = (e: ts.Expression | undefined): number | undefined => {
-      const x = e && strip(e);
-      if (x && ts.isNumericLiteral(x)) return Number(x.text);
-      if (
-        x &&
-        ts.isPrefixUnaryExpression(x) &&
-        x.operator === ts.SyntaxKind.MinusToken &&
-        ts.isNumericLiteral(x.operand)
-      )
-        return -Number(x.operand.text);
-      return undefined;
-    };
     const [s, c, m] = reply?.arguments ?? [];
-    const status = num(s);
-    const code = num(c);
-    if (status === undefined || code === undefined || !m || !ts.isStringLiteral(m))
+    const status = numberLiteral(s);
+    const code = numberLiteral(c);
+    if (!reply || status === undefined || code === undefined || !m || !ts.isStringLiteral(m))
       src.fail(st, `a ${header} check whose reply this generator cannot read`);
     out.push({ header, status, code, message: m.text, includes });
+    checkCalls.add(reply);
   }
   if (out.length === 0) src.fail(handler, `${cls}.${handlerName} checks no request header`);
-  return out;
+
+  // Every other refusal the handler reaches, through the methods it calls on `this`.
+  const optionsParam = handler.parameters[1]?.name;
+  const ruledOut = (cond: ts.Expression): boolean => {
+    const c = strip(cond);
+    if (!ts.isBinaryExpression(c) || c.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return false;
+    const [l, r] = [strip(c.left), strip(c.right)];
+    return (
+      ts.isIdentifier(r) &&
+      r.text === "undefined" &&
+      ts.isPropertyAccessExpression(l) &&
+      ts.isIdentifier(l.expression) &&
+      optionsParam !== undefined &&
+      ts.isIdentifier(optionsParam) &&
+      l.expression.text === optionsParam.text &&
+      optionKeys.includes(l.name.text)
+    );
+  };
+  const others = new Set<number>();
+  const seen = new Set<ts.MethodDeclaration>();
+  const visitMethod = (md: ts.MethodDeclaration): void => {
+    if (seen.has(md)) return;
+    seen.add(md);
+    const go = (n: ts.Node): void => {
+      if (n !== md && ts.isFunctionLike(n)) return;
+      // The Worker always passes this option: only the branch that reads it is reached.
+      if (md === handler && ts.isIfStatement(n) && ruledOut(n.expression)) {
+        go(n.expression);
+        go(n.thenStatement);
+        return;
+      }
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
+        const on = n.expression.expression;
+        if (on.kind === ts.SyntaxKind.ThisKeyword) {
+          const name = n.expression.name.text;
+          if (name === "createJsonErrorResponse") {
+            if (!checkCalls.has(n)) {
+              const st = numberLiteral(n.arguments[0]);
+              if (st === undefined) src.fail(n, "a refusal whose status this generator cannot read");
+              others.add(st);
+            }
+          } else {
+            const callee = klass.members.find(
+              (x): x is ts.MethodDeclaration => ts.isMethodDeclaration(x) && x.name.getText(src.sf) === name,
+            );
+            if (callee?.body) visitMethod(callee);
+          }
+        }
+      }
+      n.forEachChild(go);
+    };
+    go(md);
+  };
+  visitMethod(handler);
+
+  // The 2xx statuses of the JSON replies the class builds: its answers to the messages.
+  const answers = new Set<number>();
+  walk(
+    klass,
+    (n) => {
+      if (!ts.isNewExpression(n) || calleeName(n) !== "Response") return;
+      const [b, init] = n.arguments ?? [];
+      const body = b && strip(b);
+      if (!body || !isCallOf(body, "stringify") || !init || !ts.isObjectLiteralExpression(strip(init))) return;
+      for (const p of (strip(init) as ts.ObjectLiteralExpression).properties)
+        if (ts.isPropertyAssignment(p) && p.name.getText(src.sf) === "status") {
+          const st = numberLiteral(p.initializer);
+          if (st !== undefined && st >= 200 && st < 300) answers.add(st);
+        }
+    },
+    true,
+  );
+
+  // The error reply: `new Response(JSON.stringify({ … }), { status, headers: { "Content-Type": … } })`.
+  const errFn = method("createJsonErrorResponse");
+  const [, codeParam, messageParam] = errFn.parameters.map((p) => (ts.isIdentifier(p.name) ? p.name.text : ""));
+  let errorType: string | undefined;
+  let errorLit: ts.ObjectLiteralExpression | undefined;
+  walk(errFn.body!, (n) => {
+    if (!ts.isReturnStatement(n) || !n.expression) return;
+    const x = strip(n.expression);
+    if (!ts.isNewExpression(x) || calleeName(x) !== "Response") return;
+    const [b, init] = x.arguments ?? [];
+    const body = b && strip(b);
+    const arg = body && isCallOf(body, "stringify") ? body.arguments[0] && strip(body.arguments[0]) : undefined;
+    if (arg && ts.isObjectLiteralExpression(arg)) errorLit = arg;
+    const i = init && strip(init);
+    if (i && ts.isObjectLiteralExpression(i))
+      walk(i, (h) => {
+        if (
+          ts.isPropertyAssignment(h) &&
+          h.name.getText(src.sf).replace(/['"]/g, "").toLowerCase() === "content-type"
+        ) {
+          const v = strip(h.initializer);
+          if (ts.isStringLiteral(v)) errorType = v.text;
+        }
+      });
+  });
+  if (!errorLit || !errorType) src.fail(errFn, "an error reply this generator cannot read");
+  const lit = errorLit;
+  const errorBody = (code?: number, message?: string): Schema => {
+    const value = (e: ts.Expression, at: ts.Node): Schema => {
+      const x = strip(e);
+      if (ts.isStringLiteral(x)) return { const: x.text };
+      if (x.kind === ts.SyntaxKind.NullKeyword) return { const: null };
+      if (ts.isIdentifier(x) && x.text === codeParam) return code === undefined ? { type: "number" } : { const: code };
+      if (ts.isIdentifier(x) && x.text === messageParam)
+        return message === undefined ? { type: "string" } : { const: message };
+      if (ts.isIdentifier(x)) {
+        // `const error = { code, message }`, declared in the function.
+        let init: ts.Expression | undefined;
+        walk(errFn.body!, (d) => {
+          if (ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) && d.name.text === x.text) init = d.initializer;
+        });
+        if (init) return value(init, at);
+      }
+      if (ts.isObjectLiteralExpression(x)) {
+        const properties: Record<string, Json> = {};
+        for (const p of x.properties) {
+          if (ts.isShorthandPropertyAssignment(p)) properties[p.name.text] = value(p.name, p);
+          else if (ts.isPropertyAssignment(p))
+            properties[p.name.getText(src.sf).replace(/['"]/g, "")] = value(p.initializer, p);
+          else src.fail(p, "an error reply field this generator cannot read");
+        }
+        return { type: "object", properties, required: Object.keys(properties) };
+      }
+      src.fail(at, "an error reply field this generator cannot read");
+    };
+    return value(lit, lit);
+  };
+  return {
+    checks: out,
+    others: [...others].sort((a, b) => a - b),
+    answers: [...answers].sort((a, b) => a - b),
+    errorType,
+    errorBody,
+  };
 }
 
 const OPERATION_METHODS = ["get", "head", "post", "options"] as const;
@@ -1734,7 +1933,12 @@ function response(status: number, rs: Reply[], bodies: boolean, params: readonly
       rs
         .map((x) =>
           x.unset
-            ? `${x.description ?? REASON[status] ?? String(status)}: sent while the Worker variable ${x.unset.join(" or ")} is unset or empty`
+            ? // Control falls through only when every guard is false: each variable unset or empty.
+              `${x.description ?? REASON[status] ?? String(status)}: sent while ${
+                x.unset.length === 1
+                  ? `the Worker variable ${x.unset[0]} is`
+                  : `the Worker variables ${x.unset.join(" and ")} are all`
+              } unset or empty`
             : x.description,
         )
         .filter((t): t is string => t !== undefined),
@@ -1857,18 +2061,28 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
           if (x.status === "passthrough") continue;
           statuses.set(x.status, [...(statuses.get(x.status) ?? []), x]);
         }
-        // The transport's own header checks: its replies, sent on, and the media types it requires.
-        const checks: TransportCheck[] = [];
-        for (const x of rs) {
-          if (x.status !== "passthrough") continue;
-          if (!x.via) src.fail(rt.branch, "a passthrough with no transport");
-          const spec = src.imports.get(x.via.cls);
+        // The transport's own replies: its header checks, its other refusals and its answers.
+        // The transport the passthrough replies come from: one call, however many replies send it on.
+        const vias = [
+          ...new Map(
+            rs
+              .flatMap((x) => (x.status === "passthrough" ? [x] : []))
+              .map((x) => {
+                if (!x.via) src.fail(rt.branch, "a passthrough with no transport");
+                return [JSON.stringify(x.via), x.via] as const;
+              }),
+          ).values(),
+        ];
+        if (vias.length > 1) src.fail(rt.branch, "more than one transport call in one operation");
+        const transports: Transport[] = vias.map((via) => {
+          const spec = src.imports.get(via.cls);
           const text = spec !== undefined ? inputs.sdk[spec] : undefined;
           if (spec === undefined || text === undefined)
-            src.fail(rt.branch, `the module of ${x.via.cls} is not among the SDK sources read`);
-          for (const ch of transportChecks(spec, text, x.via.cls, x.via.method, M))
-            if (!checks.some((y) => y.status === ch.status && y.header === ch.header)) checks.push(ch);
-        }
+            src.fail(rt.branch, `the module of ${via.cls} is not among the SDK sources read`);
+          return transportChecks(spec, text, via.cls, via.method, M, via.optionKeys);
+        });
+        const transport = transports[0];
+        const checks = transport?.checks ?? [];
         const responses: Record<string, Json> = {};
         for (const s of [...statuses.keys()].sort((a, b) => a - b))
           responses[String(s)] = response(s, statuses.get(s)!, M !== "HEAD", t.params);
@@ -1877,9 +2091,40 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
             src.fail(rt.branch, `the transport's ${ch.status} would share a status with this Worker's own`);
           responses[String(ch.status)] = {
             description: `${ch.message} (JSON-RPC error ${ch.code}): the MCP transport's own reply to the ${ch.header} header, sent on`,
+            content: { [transport!.errorType]: { schema: transport!.errorBody(ch.code, ch.message) } },
             "x-archlang-passthrough": true,
             "x-archlang-request-header": ch.header,
           };
+        }
+        // A status this Worker states that the transport also sends: its body may be the transport's.
+        // `anyOf`, not `oneOf`: the transport's alternative is open, so the Worker's own bodies match it too.
+        const openTo = (status: number, alt: Schema, says: string) => {
+          const res = responses[String(status)] as Record<string, Json> | undefined;
+          const content = res?.content as Record<string, { schema: Schema }> | undefined;
+          if (!res || !content) return;
+          for (const media of Object.keys(content))
+            content[media] = { schema: { anyOf: [alt, content[media]!.schema] } as Schema };
+          res.description = `${says} Or this Worker's own: ${res.description as string}`;
+        };
+        if (transport) {
+          for (const s of transport.answers)
+            openTo(
+              s,
+              {
+                "x-archlang-passthrough": true,
+                description:
+                  "The MCP transport's answer to the messages: a JSON-RPC response, or an array of them for a batch.",
+                type: ["object", "array"],
+              },
+              "The MCP transport's answer to the messages, sent on.",
+            );
+          for (const s of transport.others)
+            if (!checks.some((ch) => ch.status === s))
+              openTo(
+                s,
+                { "x-archlang-passthrough": true, ...transport.errorBody() },
+                "A JSON-RPC error of the MCP transport's own, sent on.",
+              );
         }
         // (Status keys are integer-like, so the object lists them in ascending order as JSON.)
         const op: Record<string, Json> = { operationId: operationId(M, t.path) };
@@ -1934,9 +2179,15 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
           for (const x of needs.rate)
             rates[x.binding as string] = Object.fromEntries(Object.entries(x).filter(([k]) => k !== "binding")) as Json;
         }
-        if (passthrough)
+        if (passthrough && transport) {
+          const names = (h: string) => h.replace(/(^|-)([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
+          const checked = [...new Set(checks.map((ch) => names(ch.header)))].join(" and ");
+          const unlisted = transport.others.filter((st) => !checks.some((ch) => ch.status === st));
           op["x-archlang-passthrough"] =
-            "Every reply not stated here, the answer to the messages among them, is the MCP Streamable HTTP transport's own, sent on unchanged; the statuses marked x-archlang-passthrough are the transport's refusals of a request header.";
+            `The statuses marked x-archlang-passthrough are the MCP Streamable HTTP transport's ${checked} checks, sent on unchanged. ` +
+            `The transport may also refuse with other JSON-RPC errors (status ${unlisted.join(" or ")}), such as an unsupported protocol version, not enumerated here; ` +
+            "its answer to the messages is sent on unchanged too.";
+        }
         const accept = checks.filter((ch) => ch.header === "accept" && ch.includes.length > 0);
         if (accept.length > 1) src.fail(rt.branch, "more than one Accept check in the transport");
         if (accept[0]) {
