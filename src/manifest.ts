@@ -809,7 +809,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang describe house.arch --facts stairs --json --select stairs",
-        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights",
+        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`",
       },
       {
         cmd: "archlang describe attic.arch --facts headroom --json --select headroom",

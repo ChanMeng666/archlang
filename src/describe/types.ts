@@ -1083,6 +1083,8 @@ export interface SceneSummary {
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
+   * On a storey of several, a stair that arrives under the roof of a storey below also carries
+   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

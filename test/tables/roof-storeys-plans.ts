@@ -1,6 +1,7 @@
 /**
  * The plans of the roof carried across storeys (card RM9.199), shared by `test/roof-storeys.test.ts` and
- * `test/roof-storeys-byte-identity.test.ts` (through `test/helpers/roof-storeys-law.ts`).
+ * `test/roof-storeys-byte-identity.test.ts` (through `test/helpers/roof-storeys-law.ts`); the attic of three stairs
+ * by `test/headroom-ridge-byte-identity.test.ts` too.
  */
 
 /** A 37° gable over the lower storey's 9 m × 7 m ring, its lining's collar below the attic's floor. */
@@ -93,6 +94,34 @@ export const TWO_OWN_ROOFS = `plan "Two" {
     wall id=shell exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }
     room id=attic at (-150,-150) size 5300x4800
     roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800 slope 3/4 flat 2300
+  }
+}
+`;
+
+/** #1878's plan: a 50° gable over the 9 m × 7 m ring and three stairs up to the attic. */
+export const STAIRS_ATTIC = `plan "Three stairs to the attic" {
+  units mm
+  north up
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    door id=d on main at 30500 width 900
+    window id=w1 on main at 12500 width 1200 sill 800 head 2000
+    stair id=a at (2950,3050) size 3100x900 dir up
+    stair id=b at (1200,5000) size 3100x900 dir up
+    stair id=c at (4700,500) size 3100x900 dir up
+    roof overhang 400 wall main ridge x pitch 50 eaves 1250
+  }
+  level 3 "Attic" height 2400 slab 220 {
+    wall id=gw exterior thickness 400 { (0,908) (0,6092) }
+    wall id=ge exterior thickness 400 { (9000,908) (9000,6092) }
+    room id=attic at (0,908) size 9000x5184 label "Attic" uses storage
+    stair id=a at (2950,3050) size 3100x900 dir down
+    void id=va at (2950,3050) size 3100x900
+    stair id=b at (1200,5000) size 3100x900 dir down
+    void id=vb at (1200,5000) size 3100x900
+    stair id=c at (4700,500) size 3100x900 dir down
+    void id=vc at (4700,500) size 3100x900
   }
 }
 `;
