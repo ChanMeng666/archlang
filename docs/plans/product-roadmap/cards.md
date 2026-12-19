@@ -1309,7 +1309,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 **证明与边界**　空集合不宣称完成，11.97 m² 净面积面对 12 m² 下限仍未达标。没有原清单时覆盖率未知。保留原分数定义及字段兼容性，不擅改 `areaM2` 或添加新语法。
 
-**余项（#1903）**　`holds` 在净面积读数为 `outside` 或 `undetermined` 时为 false（协调者受托取最稳妥的一项：同一数值换口径不算满足）。净面积用 `describe()` 舍入到 0.01 m² 的值（未舍入值不对外），离界值 0.005 m² 内判 `undetermined`；`net` 列出该概念在各层的全部房间，不是判定实际分配的那几间；人读输出（`✓ ok … intent satisfied`、`score 0/0 (100%)`）不显示 `scope`；`--stage` 下不给 `scope`；无从传入原清单，覆盖率一律 `unknown`；`packages/mcp` 的改动随下次发布的 lockstep 版本号发出。
+**余项（#1903）**　`holds` 要求面积带按净面积也成立：房间面积带需有 `count.min` 间读作 `within`（`undetermined`、未测量不算），总面积带的净总面积读作 `within`（协调者受托取最稳妥的一项：同一数值换口径不算满足）；毛内面积与房间尺寸带不按净读，只在 `reads` 写明口径。MCP `score` 的工具描述仍未提 `scope`（改描述会动工具字节，留给 AF32）。净面积用 `describe()` 舍入到 0.01 m² 的值（未舍入值不对外），离界值 0.005 m² 内判 `undetermined`；`net` 列出该概念在各层的全部房间，不是判定实际分配的那几间；人读输出（`✓ ok … intent satisfied`、`score 0/0 (100%)`）不显示 `scope`；`--stage` 下不给 `scope`；无从传入原清单，覆盖率一律 `unknown`；`packages/mcp` 的改动随下次发布的 lockstep 版本号发出。
 
 <a id="af32"></a>
 

@@ -3,7 +3,7 @@
  * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).

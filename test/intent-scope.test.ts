@@ -90,6 +90,7 @@ describe("scope, apart from the score (AF31)", () => {
         path: "/roomsInclude/0/areaM2",
         reads: "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
         net: [{ room: "bed", net_m2: 11.97, verdict: "outside" }],
+        needs: 1,
       },
     ]);
     // The same number on another basis is not "met": nothing unmet, yet it does not hold.
@@ -113,6 +114,42 @@ describe("scope, apart from the score (AF31)", () => {
       "within",
       "outside",
     ]);
+  });
+
+  it("an undetermined net figure proves nothing: `holds` stays false", () => {
+    const { scope } = scopeOf(BED, { roomsInclude: [{ concept: "bedroom", areaM2: { min: 11.97, source: "x" } }] });
+    expect([scope.unmet, scope.bases[0]!.net![0]!.verdict, scope.holds]).toEqual([[], "undetermined", false]);
+  });
+
+  it("a band met on both bases holds", () => {
+    const { scope } = scopeOf(BED, { roomsInclude: [{ concept: "bedroom", areaM2: { min: 11, source: "11 m²" } }] });
+    expect([scope.bases[0]!.net![0]!.verdict, scope.holds]).toEqual(["within", true]);
+  });
+
+  it("a band that needs one room holds when one of two reads within net", () => {
+    const two = BED.replace(
+      "  walls from rooms",
+      "  room id=small right-of bed size 3000x3520 uses bedroom\n  window on small.top width 1200\n  walls from rooms",
+    ).replace(
+      "door on bed.bottom at center width 800",
+      "door on bed.bottom at center width 800\n  door between bed and small at center width 800",
+    );
+    const { result, scope } = scopeOf(two, {
+      roomsInclude: [{ concept: "bedroom", count: { min: 1 }, areaM2: { min: 11, source: "one of at least 11 m²" } }],
+    });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(scope.bases[0]!.net!.map((n) => [n.room, n.verdict])).toEqual([
+      ["bed", "within"],
+      ["small", "outside"],
+    ]);
+    expect([scope.bases[0]!.needs, scope.holds]).toEqual([1, true]);
+  });
+
+  it("a total band read net: 11.97 m² against at least 12 m² does not hold", () => {
+    const { result, scope } = scopeOf(BED, { totalAreaM2: { min: 12, source: "at least 12 m² net" } });
+    expect([result.ok, scope.unmet]).toEqual([true, []]);
+    expect(scope.bases[0]!.net_total).toEqual({ net_m2: 11.97, verdict: "outside" });
+    expect(scope.holds).toBe(false);
   });
 
   it("a plan that does not compile never holds, even where a max-only band passes on nothing", () => {

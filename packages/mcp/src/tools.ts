@@ -383,12 +383,13 @@ const intentScopeFn = (coreNamespace as unknown as { intentScope?: IntentScopeFn
 function checkIntent(
   source: string,
   intentRaw: unknown,
-): { intentErrors: string[] } | { result: IntentCheckResult; feedback: string[]; scope?: unknown } {
+): { intentErrors: string[] } | { result: IntentCheckResult; feedback: string[]; scope: () => unknown } {
   const { intent, errors } = intentFromJson(intentRaw);
   if (intent === null) return { intentErrors: errors };
   const result = validateIntent(source, intent);
-  const scope = intentScopeFn?.(source, intent as never, result);
-  return { result, feedback: feedbackForResult(result), ...(scope !== undefined ? { scope } : {}) };
+  // Read only by a caller that reports it: `score` refuses a plan that does not resolve first.
+  const scope = (): unknown => intentScopeFn?.(source, intent as never, result);
+  return { result, feedback: feedbackForResult(result), scope };
 }
 
 /** Resolve a tool's `source` | `plan_json` input to `.arch` source (or JSON error diagnostics). */
@@ -1027,7 +1028,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           intentErrors = checked.intentErrors;
           intentOk = false;
         } else {
-          const { result, feedback, scope } = checked;
+          const { result, feedback } = checked;
+          const scope = checked.scope();
           nextInput.intent = result;
           intentOk = result.ok;
           intentBlock = {
@@ -1081,7 +1083,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // assertion. Say why, as data.
       const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) return failed("source", { diagnostics: toJson(source, errors) });
-      const { result, scope } = checked;
+      const { result } = checked;
+      const scope = checked.scope();
       const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
       return json({
         ok: result.ok,

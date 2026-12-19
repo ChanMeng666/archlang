@@ -2217,6 +2217,11 @@ export interface IntentBasis {
    *  faces, as `describe()` prints it) and whether THAT figure is in the band. The verdict above it
    *  stays the centreline one; this says what the band would say read net. */
   net?: { room: string; net_m2?: number; verdict: NetVerdict }[];
+  /** A room-area band only: how many rooms the band needs within it (its `count.min`, default 1). */
+  needs?: number;
+  /** A total-area band only: the plan's net floor (`totals.net_floor_area_m2`, summed over the
+   *  storeys) and whether that figure is in the band. */
+  net_total?: { net_m2?: number; verdict: NetVerdict };
 }
 
 /** What a brief's check covered, kept apart from how it scored (AF31). The score's definition and
@@ -2227,8 +2232,11 @@ export interface IntentScope {
   /** Of them, how many hold. */
   satisfied: number;
   /** Something was checked, the plan compiles, every checked assertion holds (advisory ones
-   *  included), and no room-area band reads `outside` or `undetermined` on its net basis: a number
-   *  that only passes on another basis is not "met". Never true on an empty intent. */
+   *  included), and every room-area and total-area band also holds on its NET basis: as many rooms
+   *  as it needs read `within` net (an `undetermined` or `unmeasured` figure proves nothing), and the
+   *  plan's net total reads `within`. A centreline pass alone is not "met". The other bands
+   *  (gross internal area, room sizes) are not read net; their `reads` says what they read.
+   *  Never true on an empty intent. */
   holds: boolean;
   /** Each assertion that does not hold, by intent path, with its own code; `gate: false` ones
    *  leave `ok` true. */
@@ -2255,12 +2263,17 @@ const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
 /** Half the 0.01 m² a net figure is printed to: a bound this near a printed figure is undecided. */
 const NET_PRINT_HALF_STEP = 0.005;
 
-/** A printed net figure against a band, never crediting one within its rounding of a bound. */
+/**
+ * A printed net figure against a band, never crediting one within its rounding of the minimum.
+ * The maximum is judged on the printed figure: net never exceeds the centreline area, so a band's
+ * ceiling the centreline figure met is met net too, and a figure near it is not held against it.
+ */
 function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
   if (net === undefined) return "unmeasured";
-  const near = (b: number | undefined): boolean => b !== undefined && Math.abs(net - b) <= NET_PRINT_HALF_STEP;
-  if (near(min) || near(max)) return "undetermined";
-  return (min === undefined || net > min) && (max === undefined || net < max) ? "within" : "outside";
+  if (min !== undefined && Math.abs(net - min) <= NET_PRINT_HALF_STEP) return "undetermined";
+  return (min === undefined || net > min) && (max === undefined || net <= max + NET_PRINT_HALF_STEP)
+    ? "within"
+    : "outside";
 }
 
 /**
@@ -2286,8 +2299,11 @@ export function intentScope(
     .filter((a) => !a.pass)
     .map((a) => ({ path: pathOf(a), code: codeOf(a), gate: a.predicate.gate }));
   const unmeasured = unmet.filter((u) => u.code === "E_INTENT_UNMEASURED").map((u) => u.path);
-  const needsRooms = result.assertions.some((a) => a.predicate.kind === "room-area");
-  const rooms = needsRooms ? allRooms(describe(source, opts)) : [];
+  const needsFacts = result.assertions.some(
+    (a) => a.predicate.kind === "room-area" || a.predicate.kind === "total-area",
+  );
+  const summary = needsFacts ? describe(source, opts) : undefined;
+  const rooms = summary ? allRooms(summary) : [];
   const bases: IntentBasis[] = [];
   for (const a of result.assertions) {
     const p = a.predicate;
@@ -2300,11 +2316,25 @@ export function intentScope(
         ...(r.net_area_m2 !== undefined ? { net_m2: r.net_area_m2 } : {}),
         verdict: netVerdict(r.net_area_m2, p.minM2, p.maxM2 === INF ? undefined : p.maxM2),
       }));
+      base.needs = p.min;
+    }
+    if (p.kind === "total-area" && summary) {
+      const storeys = storeysOf(summary);
+      const nets = storeys.map((st) => st.totals.net_floor_area_m2);
+      const net = nets.every((n) => n !== undefined) ? r2(nets.reduce((t, n) => t! + n!, 0)!) : undefined;
+      base.net_total = {
+        ...(net !== undefined ? { net_m2: net } : {}),
+        verdict: netVerdict(net, p.minM2 > 0 ? p.minM2 : undefined, p.maxM2 === INF ? undefined : p.maxM2),
+      };
     }
     bases.push(base);
   }
   const compiles = !result.diagnostics.some((d) => d.severity === "error");
-  const netShort = bases.some((b) => b.net?.some((n) => n.verdict === "outside" || n.verdict === "undetermined"));
+  const netShort = bases.some(
+    (b) =>
+      (b.net !== undefined && b.net.filter((n) => n.verdict === "within").length < (b.needs ?? 1)) ||
+      (b.net_total !== undefined && b.net_total.verdict !== "within"),
+  );
   const holds = result.total > 0 && compiles && unmet.length === 0 && !netShort;
   return { checked: result.total, satisfied: result.satisfied, holds, unmet, unmeasured, coverage: "unknown", bases };
 }
