@@ -196,6 +196,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   style: ["styles", "`style` block", "`style` blocks"],
   accTitle: ["accessible titles", "`accTitle`", "`accTitle`s"],
   accDescr: ["accessible descriptions", "`accDescr`", "`accDescr`s"],
+  extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 
 /** At most this many ids in a note; `--json` carries them all. */
@@ -211,7 +212,7 @@ const isCarried = (clause: PlanJsonDroppedClause): clause is CarriedClause =>
   clause === "floor" || clause === "outdoor" || clause === "fence";
 
 /** One stderr line per clause, the storeys of an export summed; none for `keep`, which has its own. */
-function droppedNotes(rows: PlanJsonDropped[]): string[] {
+export function droppedNotes(rows: PlanJsonDropped[]): string[] {
   const clauses = [...new Set(rows.map((r) => r.clause))];
   return clauses.flatMap((clause) => {
     if (clause === "keep") return [];
@@ -231,10 +232,13 @@ function droppedNotes(rows: PlanJsonDropped[]): string[] {
       return [
         `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
+    // A plugin row's `text` is its keyword, the same on every storey: said once, beside the count.
     const told =
       clause === "circle"
         ? `writes ${counted} as ${count === 1 ? "a 48-sided polygon" : "48-sided polygons"}${named}`
-        : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
+        : clause === "extension"
+          ? `leaves out ${counted} (${[...new Set(texts)].join(", ")})${named}`
+          : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
     return [
       `note: Plan JSON carries no ${lacks}; this export ${told} (the .arch source still holds ${count === 1 ? "it" : "them"})`,
     ];
