@@ -5405,6 +5405,20 @@ untransformed). The inherited action assumes the built-in's resolved shape, so a
 replacement whose `resolve` returns a different shape must provide its own
 `transform`.
 
+**`reads` — what the element depends on.** The core cannot read a plugin's own
+node, so `describe(src, { plugins, facts: ["depends"] })` and `impact()` learn what
+a statement of a new kind depends on from `reads(node)`, which returns
+`{ exprs, ids? }`: every expression the statement evaluates, in source order, and
+the element ids it names outside an expression. Its expressions are read as a
+built-in's are: the names they read become the element's `params`, a datum's room
+(`a.cx`) its `on`, an axis its `axes`. Given, `reads` is the whole truth for the
+statement, on a replaced built-in kind too. Without it nothing proves what the
+element depends on, so it has no row in `depends.elements` (no empty lists that
+would read as "depends on nothing"). It is listed in `depends.unknown` and in
+`impact()`'s `unknown`, with its byte span and `reason: "reads-undeclared"`. Such an
+element is never `held`, and when it changes its `why` chain is empty. A lock on it
+is still checked: a change to any resolved field is a violation.
+
 ### Community packages
 
 The [package list](../docs-site/extend.md#community-packages) names the packages and tools built on

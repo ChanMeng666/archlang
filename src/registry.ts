@@ -325,6 +325,19 @@ export interface ParamDoc {
 }
 
 /**
+ * What one statement of a plugin's element reads ({@link ElementDef.reads}, AF27), for the
+ * dependency facts (`describe(…, { facts: ["depends"] })`, `impact`) and the resolver's sweep
+ * of what an element dropped for an error value takes with it.
+ */
+export interface ElementReads {
+  /** Every expression the statement evaluates, in source order: the bound names they read
+   *  become its `params`, the rooms of the datums (`a.right`) its `on`, the axes its `axes`. */
+  exprs: readonly Expr[];
+  /** The element ids it names outside an expression (a host, a reference), as written. */
+  ids?: readonly string[];
+}
+
+/**
  * One element type. `TNode`/`TResolved` are the concrete node/IR types; the
  * registry stores these widened to the unions, and each module narrows via the
  * `kind` discriminant.
@@ -415,6 +428,14 @@ export interface ElementDef {
   setWords?: Readonly<Record<string, readonly string[]>>;
   /** One-line summary of what the element draws (for hover). */
   doc?: string;
+  /**
+   * What a statement of this kind reads (AF27): its expressions and the ids it names. A plugin's
+   * own kind is opaque to the core, so without it what the element depends on is unknown, and
+   * the dependency facts list it as unknown (`depends.unknown`, `impact`'s `unknown`), never with
+   * an empty dependency list. Given, it is the whole truth for the statement, a replaced built-in
+   * kind's included; absent on a built-in kind, the core reads the statement itself.
+   */
+  reads?(node: AstElement): ElementReads;
   /**
    * Carry a resolved element from a `place`d instance's local frame into plan
    * coordinates, returning a NEW element (never mutate `el`: a door's `host` aliases its
@@ -566,12 +587,10 @@ export function registerElement(def: ElementDef): ElementDef {
   for (const m of ["parse", "idPrefix", "resolve", "bounds", "render"] as const) {
     if (typeof def[m] !== "function") throw new TypeError(`registerElement: def.${m} must be a function`);
   }
-  if (def.transform !== undefined && typeof def.transform !== "function")
-    throw new TypeError("registerElement: def.transform must be a function when given");
-  if (def.measures !== undefined && typeof def.measures !== "function")
-    throw new TypeError("registerElement: def.measures must be a function when given");
-  if (def.drawCost !== undefined && typeof def.drawCost !== "function")
-    throw new TypeError("registerElement: def.drawCost must be a function when given");
+  for (const m of ["transform", "measures", "drawCost", "reads"] as const) {
+    if (def[m] !== undefined && typeof def[m] !== "function")
+      throw new TypeError(`registerElement: def.${m} must be a function when given`);
+  }
   return def;
 }
 

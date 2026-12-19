@@ -286,6 +286,7 @@ export type {
   KeepFact,
   KeepRedundancy,
   DependsEntry,
+  DependsUnknown,
   ContactFact,
   RoomEdge,
   DerivedWallDepends,
@@ -783,6 +784,7 @@ export type {
   ThemePlugin,
   HatchPlugin,
   HatchMetaInput,
+  ElementReads,
 } from "./registry.js";
 export type { SheetText, SheetTextEntry } from "./sheet-text.js";
 // World seam: the compiler's window onto its environment (import reads,

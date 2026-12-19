@@ -1,8 +1,8 @@
 /** T4.1 — cache key reflects plugin identity. */
 
 import { describe, expect, it } from "vitest";
-import { compile, clearCache, registerElement } from "../src/index.js";
-import type { ElementDef, ParseCtx, ResolveCtx, RenderCtx } from "../src/index.js";
+import { compile, clearCache, describe as describePlan, diffPlans, impact, registerElement } from "../src/index.js";
+import type { DependsUnknown, ElementDef, ElementReads, ParseCtx, ResolveCtx, RenderCtx } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluateIn, evaluatorOf, markNativeEvaluator } from "../src/evaluator.js";
 
@@ -304,5 +304,178 @@ describe("T4.1 — cache key reflects plugin identity", () => {
     const a = compile(plain);
     const b = compile(plain);
     expect(a).toBe(b);
+  });
+});
+
+/**
+ * AF27: what a plugin's element depends on. The core cannot read a plugin's own node, so the
+ * element says what its statement reads (`ElementDef.reads`), or the dependency facts list it as
+ * unknown with its span. Nothing that reads dependencies throws on it, and an empty list never
+ * stands in for "depends on nothing" unless the plugin declared exactly that.
+ */
+describe("AF27 — a plugin element's dependencies and edit preview", () => {
+  const BASE = `plan "P" {
+  units mm
+  grid 50
+  room id=a at (0,0) size 4000x3000 label "R"
+  tree (1000,1000) r 400
+}`;
+  const TREE = "tree (1000,1000) r 400";
+  /** The three edits of the card: the radius, a parameter inserted and read, only the room. */
+  const RADIUS = BASE.replace("r 400", "r 600");
+  const PARAM = BASE.replace("  room id=a", "  let T = 600\n  room id=a").replace("r 400", "r T");
+  const ROOM = BASE.replace("4000x3000", "4500x3000");
+  const legacy = makeTreePlugin();
+  /** What the tree's statement reads: its point and its radius. */
+  const treeReads = (n: any): ElementReads => ({ exprs: [n.at.x, n.at.y, n.r] });
+  /** The same tree, declaring what it reads. */
+  const declared = registerElement({ ...makeTreePlugin(), reads: treeReads });
+  /** A tree with a written id (`tree id=t1 (x,y) r n`), so a lock can name it. */
+  const named = (reads: boolean): ElementDef =>
+    registerElement({
+      ...makeTreePlugin(),
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("tree");
+        const id = ctx.parseIdOpt();
+        const at = ctx.parsePoint();
+        ctx.eatKeyword("r");
+        return { kind: "tree", id, at, r: ctx.parseExpr(), line: kw.line } as any;
+      },
+      ...(reads ? { reads: treeReads } : {}),
+    });
+  const depends = (src: string, plugins: ElementDef[]) => describePlan(src, { plugins, facts: ["depends"] }).depends!;
+  const ids = (xs: ReadonlyArray<{ id?: string; name: string }>) => xs.map((x) => x.id ?? x.name);
+
+  it("nothing that reads dependencies throws on a plugin element, declared or not", { timeout: 60_000 }, () => {
+    // A typo poisons room `a`: the resolver then sweeps what reads it, through every statement.
+    const poisoned = BASE.replace("size 4000x3000", "size wdth x 3000");
+    for (const tree of [legacy, declared, named(false), named(true)]) {
+      const plugins = [tree];
+      for (const src of [BASE, RADIUS, PARAM, ROOM, poisoned]) {
+        expect(() => compile(src, { plugins, noCache: true })).not.toThrow();
+        expect(() => describePlan(src, { plugins })).not.toThrow();
+        expect(() => describePlan(src, { plugins, facts: ["depends"] })).not.toThrow();
+        expect(() => diffPlans(BASE, src, { plugins })).not.toThrow();
+        expect(() => impact(BASE, src, { plugins, lock: ["a", "tree_1", "t1", "nope"] })).not.toThrow();
+      }
+      expect(compile(poisoned, { plugins, noCache: true }).errors.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("a plugin that declares no reads: no row with empty lists, but an unknown entry with its span", () => {
+    const d = depends(BASE, [legacy]);
+    expect(d.elements.map((e) => e.id)).toEqual(["a"]);
+    const start = BASE.indexOf(TREE);
+    const unknown: DependsUnknown[] = [
+      { id: "tree_1", kind: "tree", reason: "reads-undeclared", span: [start, start + TREE.length] },
+    ];
+    expect(d.unknown).toEqual(unknown);
+    // Declared, the same tree has a row: here its lists are empty because it reads only literals.
+    const proven = depends(BASE, [declared]);
+    expect(proven.unknown).toBeUndefined();
+    expect(proven.elements).toContainEqual({ id: "tree_1", kind: "tree", on: [], params: [], axes: [] });
+  });
+
+  it("declared reads become params, datum rooms and axes, as a built-in's expressions do", () => {
+    const src = PARAM.replace("tree (1000,1000)", "tree (a.cx, axis.1)").replace(
+      "  grid 50\n",
+      "  grid 50\n  axes { x at 0, 1000 y at 0, 1000 }\n",
+    );
+    expect(describePlan(src).ok, "without the plugin `tree` is not a statement").toBe(false);
+    const d = depends(src, [declared]);
+    expect(d.unknown).toBeUndefined();
+    expect(d.elements.find((e) => e.id === "tree_1")).toEqual({
+      id: "tree_1",
+      kind: "tree",
+      on: ["a"],
+      params: ["T"],
+      axes: ["1"],
+    });
+    // `ids` it names outside an expression go to `on`, as written.
+    const withIds = registerElement({ ...makeTreePlugin(), reads: (n: any) => ({ exprs: [n.r], ids: ["a"] }) });
+    expect(depends(BASE, [withIds]).elements.find((e) => e.id === "tree_1")?.on).toEqual(["a"]);
+  });
+
+  it("legacy: each edit's preview names the tree as unknown, and never as held", () => {
+    for (const [after, changed] of [
+      [RADIUS, ["tree_1"]],
+      [PARAM, ["tree_1"]],
+      [ROOM, ["a"]],
+    ] as const) {
+      const r = impact(BASE, after, { plugins: [legacy] });
+      expect(r.ok).toBe(true);
+      expect(ids(r.changed)).toEqual(changed);
+      expect(r.held).toEqual([]);
+      expect(r.unknown?.map((u) => [u.id, u.reason])).toEqual([["tree_1", "reads-undeclared"]]);
+      expect(r.summary).toContain("Unknown dependencies (1):");
+    }
+    // Nothing recorded reaches the tree, so its own edited statement is all the chain says.
+    const t = impact(BASE, PARAM, { plugins: [legacy] }).changed[0]!;
+    expect([t.why, t.root]).toEqual([[], "edited"]);
+  });
+
+  it("declared: the radius is its own edit, the parameter is the chain, the room is not its business", () => {
+    const radius = impact(BASE, RADIUS, { plugins: [declared] });
+    expect(radius.unknown).toBeUndefined();
+    expect(radius.changed.map((c) => [c.id, c.change, c.root, c.why.length])).toEqual([
+      ["tree_1", "changed", "edited", 0],
+    ]);
+    const before = PARAM.replace("T = 600", "T = 400");
+    const param = impact(before, PARAM, { plugins: [declared] });
+    expect(param.changed.map((c) => [c.id, c.root, c.why])).toEqual([
+      ["tree_1", "let", [{ via: "param", name: "T", change: "400 → 600" }]],
+    ]);
+    // A tree at fixed coordinates does not follow the room: proven, so it is neither changed nor held.
+    const room = impact(BASE, ROOM, { plugins: [declared] });
+    expect([ids(room.changed), room.held, room.unknown]).toEqual([["a"], [], undefined]);
+    // One that reads the room does: moved with its width, held when only its height changes.
+    const onRoom = BASE.replace("tree (1000,1000)", "tree (a.cx, 1000)");
+    const wider = impact(onRoom, onRoom.replace("4000x3000", "5000x3000"), { plugins: [declared] });
+    expect(wider.changed.find((c) => c.id === "tree_1")).toMatchObject({
+      change: "moved",
+      why: [{ via: "on", name: "a", change: "resized" }],
+    });
+    const taller = impact(onRoom, onRoom.replace("4000x3000", "4000x3500"), { plugins: [declared] });
+    expect(taller.held).toEqual([
+      { name: "tree_1", id: "tree_1", kind: "tree", because: [{ via: "on", name: "a", change: "resized" }] },
+    ]);
+  });
+
+  it("a lock on a plugin element cannot pass by mistake", () => {
+    const BASE_T1 = BASE.replace("tree (", "tree id=t1 (");
+    for (const reads of [false, true]) {
+      const plugins = [named(reads)];
+      const moved = impact(BASE_T1, BASE_T1.replace("r 400", "r 600"), { plugins, lock: ["t1"] }).lock!;
+      expect(moved.ok).toBe(false);
+      expect(moved.violations.map((v) => [v.code, v.id, v.change])).toEqual([
+        ["E_LOCKED_ELEMENT_CHANGED", "t1", "changed"],
+      ]);
+      const start = BASE_T1.indexOf("tree id=t1");
+      expect(moved.violations[0]!.before?.span[0]).toBe(start);
+      // The room alone changed: the locked tree did not.
+      expect(impact(BASE_T1, BASE_T1.replace("4000x3000", "4500x3000"), { plugins, lock: ["t1"] }).lock?.ok).toBe(true);
+      // An assigned id, and a name nothing carries, are refused rather than passed.
+      const refused = impact(BASE, RADIUS, { plugins, lock: ["tree_1", "nope"] }).lock!;
+      expect(refused.ok).toBe(false);
+      expect(refused.refused.map((f) => [f.code, f.id, f.before?.span[0]])).toEqual([
+        ["E_LOCK_UNNAMED", "tree_1", BASE.indexOf(TREE)],
+        ["E_LOCK_UNNAMED", "nope", undefined],
+      ]);
+    }
+  });
+
+  it("the no-plugin control and native diagnostics are what they were without a plugin", () => {
+    const control = BASE.replace(`  ${TREE}\n`, "");
+    for (const tree of [legacy, declared]) {
+      const plugins = [tree];
+      expect(JSON.stringify(depends(control, plugins))).toBe(JSON.stringify(depends(control, [])));
+      expect(depends(control, plugins).unknown).toBeUndefined();
+      expect(compile(control, { plugins, noCache: true }).diagnostics).toEqual(
+        compile(control, { noCache: true }).diagnostics,
+      );
+      expect(JSON.stringify(impact(control, control.replace("4000x3000", "4500x3000"), { plugins }))).toBe(
+        JSON.stringify(impact(control, control.replace("4000x3000", "4500x3000"))),
+      );
+    }
   });
 });

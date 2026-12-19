@@ -2020,7 +2020,7 @@ function resolveBody(
         let ids = readsOf.get(e);
         if (ids === undefined) {
           const inst = el._instance;
-          const own = [...statementReadIds(e.node)];
+          const own = [...statementReadIds(e.node, registry.byKind.get(e.node.kind))];
           // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
           if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
           // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).

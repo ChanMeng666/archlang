@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
+Totals: 717 exports (245 values, 472 types), 456 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -67,6 +67,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | --- | --- | --- |
 | `DependsEntry` | type | `test` |
 | `DependsFacts` | type | `test` |
+| `DependsUnknown` | type | `test` |
 | `DerivedWallDepends` | type | none |
 
 ## `src/analyze/gross-area.ts`
@@ -984,6 +985,7 @@ Totals: 715 exports (245 values, 470 types), 456 flagged (77 values).
 | --- | --- | --- |
 | `BUILTIN_REGISTRY` | value | `test` |
 | `ElementDef` | type | `test` |
+| `ElementReads` | type | `test` |
 | `HatchMetaInput` | type | none |
 | `HatchPlugin` | type | none |
 | `ParseCtx` | type | `test` |

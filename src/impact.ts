@@ -68,6 +68,12 @@
  * a side does not resolve nothing is compared: the code stays a diagnostic and no `keeps`
  * section is built.
  *
+ * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
+ * the lowest storey whose dependencies nothing proves (a plugin's own kind with no
+ * `ElementDef.reads`, `depends.unknown`), the after side's entry for an id on both. Such an
+ * element has no dependency edge, so it is never `held`, and when it changed its chain ends
+ * `edited` or `unexplained`: the list says why, where silence would read as "follows nothing".
+ *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`); only the
  * lowest storey's elements are compared (as `describe()`'s top-level facts and `diffPlans`
@@ -98,7 +104,7 @@
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
-import type { DependsEntry, DerivedWallDepends } from "./analyze/depends.js";
+import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
@@ -296,6 +302,9 @@ export interface ImpactReport {
   /** The lowest storey's floor areas before and after, the storey `changed[]` reads (RM9.46,
    *  appended); present only when both sides resolve. */
   totals?: ImpactTotals;
+  /** The elements whose dependencies nothing proves (AF27, appended; see the module header),
+   *  sorted by id; present only when both sides resolve and there is one. */
+  unknown?: DependsUnknown[];
   /** The report as human lines (sections Lets / Changed / Held / Broke / Healed, then the
    *  keeps' when present). */
   summary: string[];
@@ -328,6 +337,8 @@ interface Side {
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
+  /** The lowest storey's `depends.unknown` (AF27). */
+  unknown: DependsUnknown[];
   /** Element (and wall) fingerprints by id: the resolved fields, without spans or internals. */
   fp: Map<string, string>;
   kind: Map<string, string>;
@@ -535,6 +546,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     diagnostics: sideDiagnostics(source, opts),
     rows: new Map(),
     derivedRows: new Map(),
+    unknown: [],
     fp: new Map(),
     kind: new Map(),
     name: new Map(),
@@ -557,9 +569,10 @@ function readSide(source: string, opts: ImpactOptions): Side {
   // The lowest storey's depends rows, exactly as `describe(…, { facts: ["depends"] }).depends`
   // carries them, built from this resolve directly: no second resolve, no summary, and none of
   // the keep facts `describe` would add (impact reads only the element and derived-wall rows).
-  const index = plan ? indexStatements(plan) : undefined;
+  const index = plan ? indexStatements(plan, opts.plugins) : undefined;
   const deps = index ? dependsFacts(ir, index) : undefined;
   for (const r of deps?.elements ?? []) side.rows.set(r.id, r);
+  side.unknown = deps?.unknown ?? [];
   for (const r of deps?.derived_walls ?? []) side.derivedRows.set(r.name, r);
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const e of ir.elements as ResolvedElement[]) {
@@ -744,16 +757,22 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     buildChanges(A, B, diff, report, areas);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
-  // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended).
+  // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
+  // and `unknown` (AF27, appended): the after side's entry for an id on both.
+  const unknown = new Map(ok ? [...A.unknown, ...B.unknown].map((u) => [u.id, u]) : []);
+  const tail = {
+    ...totals,
+    ...(unknown.size > 0 ? { unknown: [...unknown.values()].sort((x, y) => cmp(x.id, y.id)) } : {}),
+  };
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
     ? {
         ...head,
         lock: checkLocks(opts.lock, ok ? A.lock : null, ok ? B.lock : null, report.changed),
-        ...totals,
+        ...tail,
         summary: [],
       }
-    : { ...head, ...totals, summary: [] };
+    : { ...head, ...tail, summary: [] };
   out.summary = summaryOf(out);
   return out;
 }
@@ -1391,6 +1410,13 @@ function summaryOf(r: ImpactReport): string[] {
   for (const h of r.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);
   if (r.contacts_truncated)
     out.push("  (contacts truncated on the before side: too many room edges; held may be incomplete)");
+  if (r.unknown) {
+    head("Unknown dependencies", r.unknown.length);
+    for (const u of r.unknown)
+      out.push(
+        `  ${u.id} (${u.kind}): ${u.reason === "no-statement" ? "its statement is not found" : "its plugin declares no reads"}; never held, its why unproven`,
+      );
+  }
   const diag = (title: string, ds: ImpactDiagnostic[]): void => {
     head(title, ds.length);
     for (const d of ds)

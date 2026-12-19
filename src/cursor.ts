@@ -250,24 +250,32 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
 
 /** The expression-bearing fields of a statement, in the grammar's own left-to-right
  *  order — see the {@link STATEMENT_EXPRS} table's doc comment for the one named
- *  exception (a `dim radius|diameter` call-out's placeholder `from`/`to`). */
+ *  exception (a `dim radius|diameter` call-out's placeholder `from`/`to`). A plugin's own
+ *  kind has no row here, and this reads none of its node (AF27): it is opaque to the core, so
+ *  the walkers built on this see no expression in it, and never throw on it. What one reads is
+ *  its `ElementDef.reads`, which {@link statementReads} tells apart. */
 export function statementExprs(s: Statement): Expr[] {
-  const out: Expr[] = [];
-  const handler = STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void;
-  handler(s, out);
-  return out;
+  return statementReads(s) ?? [];
 }
 
 /**
- * Every expression a statement READS, for `describe --facts depends`: {@link statementExprs}.
- * The furniture clauses PS3.7 added (`against <room>.<edge> offset <mm>`, `clear front|sides
- * <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the LSP's rename and
- * references missed a `let` used in them. They joined the table when the shipped examples first
- * wrote `against <room>.<edge> offset` (PS2.11a), which `test/cursor-exhaustive.test.ts` reads.
+ * Every expression a statement READS, for `describe --facts depends`: {@link statementExprs},
+ * or `undefined` for a kind the table has no row for (a plugin's own kind, AF27), whose reads
+ * are unknown here, never an empty list. The furniture clauses PS3.7 added (`against
+ * <room>.<edge> offset <mm>`, `clear front|sides <mm>`) were once read here only, outside
+ * {@link STATEMENT_EXPRS}, so the LSP's rename and references missed a `let` used in them. They
+ * joined the table when the shipped examples first wrote `against <room>.<edge> offset`
+ * (PS2.11a), which `test/cursor-exhaustive.test.ts` reads.
  */
-export function statementReads(s: Statement): Expr[] {
-  return statementExprs(s);
+export function statementReads(s: Statement): Expr[] | undefined {
+  if (!hasStatementRow(s.kind)) return undefined;
+  const out: Expr[] = [];
+  (STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void)(s, out);
+  return out;
 }
+
+/** Whether the core reads a statement of this kind itself: false for a plugin's own kind. */
+export const hasStatementRow = (kind: string): boolean => Object.hasOwn(STATEMENT_EXPRS, kind);
 
 /** The nested statement blocks of a control-flow statement (empty otherwise). */
 export function statementBodies(s: Statement): Statement[][] {
