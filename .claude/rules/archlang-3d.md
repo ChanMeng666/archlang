@@ -16,7 +16,7 @@ A downstream reader of a resolved plan (ADRs 0030, 0031); code map: `DEVELOPMENT
   `PREVIEW_LIMITS` line (the package README carries both: `test/package-meta.test.ts`). Never "3D
   CAD", "BIM", "render", "walkthrough", "photoreal" or "model" as a product claim: "3D preview",
   "drafting-order replay". Never on ArchCanvas surfaces. Side views are "View from north" etc.,
-  never "elevation".
+  never "elevation": that word is for the drawing of `archlang3d elevation` alone (drawing-set D14).
 - Published at 0.x: a version bump merges, then the next core `v*` tag publishes it if not on npm
   (never a dispatch from `main`: `.claude/commands/release-check.md`).
 - `exports` and `bin` name `dist/`; the repository reads `src/`. A new file a built module reads at
