@@ -1578,8 +1578,9 @@ export function toDxf(scene: Scene): string {
   // handle and declared by a LAYER row of its own at the table's end, so turning one on renumbers
   // nothing already drawn, the other's included.
   const last = DRAWN_LAST.map(() => new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap));
-  const lastOf = (name: string | undefined): DxfBuilder | undefined => {
-    const k = DRAWN_LAST.findIndex((l) => l.name === name);
+  // A ridge (`SceneNode.overlay`, on the static `A-ROOF`) is numbered with the headroom lines it is drawn with.
+  const lastOf = ({ layerName, overlay }: SceneNode): DxfBuilder | undefined => {
+    const k = overlay ? 0 : DRAWN_LAST.findIndex((l) => l.name === layerName);
     return k < 0 ? undefined : last[k];
   };
   b.pair(0, "SECTION");
@@ -1594,7 +1595,7 @@ export function toDxf(scene: Scene): string {
     const node = scene.nodes[i]!;
     const write = refiled.get(node);
     if (write) write(b);
-    else emit(lastOf(node.layerName) ?? b, node);
+    else emit(lastOf(node) ?? b, node);
   }
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles

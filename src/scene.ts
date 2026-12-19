@@ -337,6 +337,9 @@ export interface SceneNode {
   lineWeight?: LineWeight;
   lineType?: LineType;
   layerName?: string;
+  /** Drawn by an opt-in overlay on a layer the plan itself also draws on (a gable's ridge on `A-ROOF`):
+   *  the DXF and the PDF write it after everything else, so it renumbers and moves nothing (RM-D241). */
+  overlay?: true;
   span?: Span;
   /** Resolved element id (e.g. "room_1", user-provided via `id=`). Annotate mode only. */
   elementId?: string;
