@@ -109,6 +109,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_PARTITION_TOO_SHORT: "Line the two rooms' edges up so they meet at a corner, or make the shared edge at least as long as the wall is thick.",
   E_PLACE_POLY: "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`).",
   E_PLACE_REF: "Reference an existing room, and fix the placement error of the room it names.",
+  E_PLUGIN_SHAPE: "Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.",
   E_PNG_DEPENDENCY: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
   E_RANGE_LIMIT: "Use a smaller range, or restructure to avoid materializing it.",
   E_RATE_LIMITED: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
