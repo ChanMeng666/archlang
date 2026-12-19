@@ -719,7 +719,7 @@ function trialPlanOf(source: string, opts: DescribeOptions): TrialPlan {
 
 /** `a` with {@link AssertionResult.contact} set NON-ENUMERABLE: read by {@link feedbackForResult}
  *  and any caller holding the result, never serialized, so every result's JSON is byte for byte
- *  what it was (the #365 law, `test/intent-all-storeys.test.ts`). */
+ *  what it was (the single-storey law in `test/intent-all-storeys.test.ts`). */
 function withContact(a: AssertionResult, contact: AdjacencyContact): AssertionResult {
   const out = { ...a };
   Object.defineProperty(out, "contact", { value: contact, enumerable: false });
