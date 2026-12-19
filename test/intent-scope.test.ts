@@ -88,10 +88,12 @@ describe("scope, apart from the score (AF31)", () => {
     expect(scope.bases).toEqual([
       {
         path: "/roomsInclude/0/areaM2",
-        reads: "area_m2: the room's floor to its wall centrelines, not net_area_m2",
+        reads: "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
         net: [{ room: "bed", net_m2: 11.97, verdict: "outside" }],
       },
     ]);
+    // The same number on another basis is not "met": nothing unmet, yet it does not hold.
+    expect([scope.unmet, scope.holds]).toEqual([[], false]);
   });
 
   it("a net figure printed equal to a bound is undetermined, never credited", () => {
@@ -99,6 +101,41 @@ describe("scope, apart from the score (AF31)", () => {
     const src = BED.replace("size 3600x3520", "size 4100x3100");
     const intent: Intent = { roomsInclude: [{ concept: "bedroom", areaM2: { min: 12, source: "12 m²" } }] };
     expect(scopeOf(src, intent).scope.bases[0]!.net).toEqual([{ room: "bed", net_m2: 12, verdict: "undetermined" }]);
+  });
+
+  it("a bound within the print's rounding is undetermined too, either side", () => {
+    const at = (min: number) =>
+      scopeOf(BED, { roomsInclude: [{ concept: "bedroom", areaM2: { min, source: "x" } }] }).scope.bases[0]!.net![0]!
+        .verdict;
+    expect([at(11.966), at(11.974), at(11.96), at(11.98)]).toEqual([
+      "undetermined",
+      "undetermined",
+      "within",
+      "outside",
+    ]);
+  });
+
+  it("a plan that does not compile never holds, even where a max-only band passes on nothing", () => {
+    const broken = BED.replace("size 3600x3520", "size 3600x");
+    const { result, scope } = scopeOf(broken, { totalAreaM2: { max: 100, source: "under 100 m²" } });
+    expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
+    expect([scope.checked, scope.holds]).toEqual([1, false]);
+  });
+
+  it("an unmet band keeps its own code beside an infeasible brief, and a room never measured is listed", () => {
+    const intent: Intent = {
+      roomsInclude: [{ concept: "bedroom", areaM2: { min: 20, source: "20 m²" } }],
+      totalAreaM2: { max: 10, source: "at most 10 m²" },
+      roomDimensions: [{ room: "nursery", widthMm: { min: 2000, source: "2 m wide" } }],
+    };
+    const { result, scope } = scopeOf(BED, intent);
+    expect(result.violations[0]!.code).toBe("E_INTENT_INFEASIBLE");
+    expect(scope.unmet.map((u) => [u.path, u.code])).toEqual([
+      ["/roomsInclude/0/areaM2", "E_INTENT_ROOM_AREA"],
+      ["/totalAreaM2", "E_INTENT_TOTAL_AREA"],
+      ["/roomDimensions/0/widthMm", "E_INTENT_UNMEASURED"],
+    ]);
+    expect(scope.unmeasured).toEqual(["/roomDimensions/0/widthMm"]);
   });
 
   it("a size band says it reads centrelines, not the clear span", () => {

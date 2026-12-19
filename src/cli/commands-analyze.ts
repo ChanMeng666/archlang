@@ -1274,7 +1274,8 @@ export function cmdScore(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const it = loadIntent(io, args.brief!, "--brief", args);
     if (isCheckError(it)) return it.exit;
-    const result = validateIntent(source, it, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const world = makeNodeWorld(baseDirOf(io, input));
+    const result = validateIntent(source, it, { world });
     // score = fraction of assertions satisfied (an empty intent scores a perfect 1),
     // rounded to 4 decimals so the meter is deterministic across runs.
     const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
@@ -1288,7 +1289,7 @@ export function cmdScore(args: Args, io: CliIo): number {
         violations: result.violations.map(violationJson),
         ...measuresJson(result),
         // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
-        scope: intentScope(source, it, result, { world: makeNodeWorld(baseDirOf(io, input)) }),
+        scope: intentScope(source, it, result, { world }),
       });
     } else if (!args.quiet) {
       const pct = Math.round(score * 100);

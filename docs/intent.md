@@ -341,29 +341,32 @@ actionable prompt per violation (advisory data in the sense of
 
 **`scope` — what was checked, apart from the score.** The intent block ends with `scope`
 (and so does `score --brief --json`): `checked` is the denominator (`total`), `holds` is true
-only when something was checked and every checked assertion holds, advisory ones included,
+only when something was checked, the plan compiles, every checked assertion holds (advisory
+ones included) and no room band reads short on its net basis,
 `unmet` lists each miss by path with its `gate`, and `unmeasured` the paths the plan has no
 value for. `coverage` is always `"unknown"`: the check sees only the assertions written from a
 brief, never the brief, so a requirement no assertion states is not checked. An empty intent
 still scores `1` and exits `0`, but its `holds` is `false`. `bases` says what each area or size
-band reads: a room's `areaM2` reads `area_m2`, the floor to the wall centrelines, and beside it
-each room's net area (inside the wall faces) and whether that figure is in the band, never
-crediting a net figure printed equal to a bound:
+band reads: a room's `areaM2` reads the floor to the wall centrelines (the exact figure
+`area_m2` prints rounded), and beside it each room of the concept with its net area (inside the
+wall faces) and whether that figure is in the band, never crediting a net figure printed within
+its rounding (0.005 m²) of a bound:
 
 ```jsonc
 // a bedroom 12.67 m² on centrelines, 11.97 m² net, against "areaM2": { "min": 12 }
 "scope": {
-  "checked": 2, "satisfied": 2, "holds": true, "unmet": [], "unmeasured": [], "coverage": "unknown",
+  "checked": 2, "satisfied": 2, "holds": false, "unmet": [], "unmeasured": [], "coverage": "unknown",
   "bases": [{
     "path": "/roomsInclude/0/areaM2",
-    "reads": "area_m2: the room's floor to its wall centrelines, not net_area_m2",
+    "reads": "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
     "net": [{ "room": "bed", "net_m2": 11.97, "verdict": "outside" }]
   }]
 }
 ```
 
-The verdict is the centreline one, as `areaM2` always measured; a brief that meant 12 m² net is
-not met, and `net` says so. `scope` is left out under `--stage`.
+The verdict is the centreline one, as `areaM2` always measured, so nothing is `unmet`; but the
+same number read net falls short, so `holds` is `false`: a brief that meant 12 m² net is not met.
+`scope` is left out under `--stage`, and the human-readable output does not show it.
 
 **Advisory misses don't gate.** An intent whose gating expectations all pass but whose
 adjacency is unmet still exits `0` — the miss is reported and drags the `adjacency`

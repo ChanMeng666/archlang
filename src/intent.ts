@@ -2203,7 +2203,8 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
 // ---------------------------------------------------------------------------
 
 /** How a net reading compares with a room-area band (AF31). `undetermined`: the printed net figure
- *  (0.01 m²) equals a bound, so the rounding could hide either side. */
+ *  (0.01 m²) is within its own rounding (0.005 m²) of a bound, so the rounding could hide either
+ *  side. */
 export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
 
 /** One checked number and what it reads (AF31): the band is judged on this basis only. */
@@ -2212,9 +2213,9 @@ export interface IntentBasis {
   path: string;
   /** What the number measures, in words. */
   reads: string;
-  /** A room-area band only: each room of the concept, its net area (inside the wall faces, as
-   *  `describe()` prints it) and whether THAT figure is in the band. The verdict above it stays
-   *  the centreline one; this says what the band would say read net. */
+  /** A room-area band only: each room of the concept on any storey, its net area (inside the wall
+   *  faces, as `describe()` prints it) and whether THAT figure is in the band. The verdict above it
+   *  stays the centreline one; this says what the band would say read net. */
   net?: { room: string; net_m2?: number; verdict: NetVerdict }[];
 }
 
@@ -2225,10 +2226,12 @@ export interface IntentScope {
   checked: number;
   /** Of them, how many hold. */
   satisfied: number;
-  /** Something was checked and every checked assertion holds, advisory ones included. Never
-   *  true on an empty intent: nothing checked is not "met". */
+  /** Something was checked, the plan compiles, every checked assertion holds (advisory ones
+   *  included), and no room-area band reads `outside` or `undetermined` on its net basis: a number
+   *  that only passes on another basis is not "met". Never true on an empty intent. */
   holds: boolean;
-  /** Each assertion that does not hold, by intent path; `gate: false` ones leave `ok` true. */
+  /** Each assertion that does not hold, by intent path, with its own code; `gate: false` ones
+   *  leave `ok` true. */
   unmet: { path: string; code: IntentCode; gate: boolean }[];
   /** Intent paths the plan has no value for (`E_INTENT_UNMEASURED`): asked, never measured. */
   unmeasured: string[];
@@ -2242,23 +2245,29 @@ export interface IntentScope {
 
 /** The words for what each measured predicate kind reads. */
 const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
-  "room-area": "area_m2: the room's floor to its wall centrelines, not net_area_m2",
-  "total-area": "totals.floor_area_m2: every room to its wall centrelines, not net",
+  "room-area": "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
+  "total-area": "every room's floor to its wall centrelines (the exact total `totals.floor_area_m2` prints), not net",
   "gross-area": "totals.gross_internal_area_m2: the floor inside the exterior walls' inner faces",
   "room-dimension": "the room's size on wall centrelines, not its clear span",
   "room-size": "the room's size on wall centrelines, not its clear span",
 };
 
-/** A net figure against a band, never crediting a rounded figure that sits on a bound. */
+/** Half the 0.01 m² a net figure is printed to: a bound this near a printed figure is undecided. */
+const NET_PRINT_HALF_STEP = 0.005;
+
+/** A printed net figure against a band, never crediting one within its rounding of a bound. */
 function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
   if (net === undefined) return "unmeasured";
-  if ((min !== undefined && net === min) || (max !== undefined && net === max)) return "undetermined";
+  const near = (b: number | undefined): boolean => b !== undefined && Math.abs(net - b) <= NET_PRINT_HALF_STEP;
+  if (near(min) || near(max)) return "undetermined";
   return (min === undefined || net > min) && (max === undefined || net < max) ? "within" : "outside";
 }
 
 /**
  * {@link IntentScope} for `result`, the {@link validateIntent} result of `intent` over `source`
- * (the same `opts`). Pure; reads the plan's facts through the memoised `describe()`.
+ * (the same `opts`). Pure. A room-area band reads the plan's rooms through `describe()` again
+ * (no memo: a second summary), only when the intent has one. `result` must be this intent's
+ * result as `validateIntent` returned it: assertions pair with the intent's paths by position.
  */
 export function intentScope(
   source: string,
@@ -2268,18 +2277,15 @@ export function intentScope(
 ): IntentScope {
   const { paths } = compileWithPaths(intent);
   const pathOf = (a: AssertionResult): string => paths[result.assertions.indexOf(a)] ?? "";
+  // A violation's own code: never the leading `E_INTENT_INFEASIBLE`, which shares its predicate
+  // with the band it is judged against.
+  const codeOf = (a: AssertionResult): IntentCode =>
+    result.violations.find((x) => x.predicate === a.predicate && x.code !== "E_INTENT_INFEASIBLE")?.code ??
+    "E_INTENT_UNMEASURED";
   const unmet = result.assertions
     .filter((a) => !a.pass)
-    .map((a) => {
-      const v = result.violations.find((x) => x.predicate === a.predicate);
-      return { path: pathOf(a), code: v?.code ?? ("E_INTENT_UNMEASURED" as IntentCode), gate: a.predicate.gate };
-    });
-  const unmeasured = result.violations
-    .filter((v) => v.code === "E_INTENT_UNMEASURED")
-    .map((v) => {
-      const a = result.assertions.find((x) => x.predicate === v.predicate);
-      return a ? pathOf(a) : "";
-    });
+    .map((a) => ({ path: pathOf(a), code: codeOf(a), gate: a.predicate.gate }));
+  const unmeasured = unmet.filter((u) => u.code === "E_INTENT_UNMEASURED").map((u) => u.path);
   const needsRooms = result.assertions.some((a) => a.predicate.kind === "room-area");
   const rooms = needsRooms ? allRooms(describe(source, opts)) : [];
   const bases: IntentBasis[] = [];
@@ -2297,6 +2303,8 @@ export function intentScope(
     }
     bases.push(base);
   }
-  const holds = result.total > 0 && unmet.length === 0;
+  const compiles = !result.diagnostics.some((d) => d.severity === "error");
+  const netShort = bases.some((b) => b.net?.some((n) => n.verdict === "outside" || n.verdict === "undetermined"));
+  const holds = result.total > 0 && compiles && unmet.length === 0 && !netShort;
   return { checked: result.total, satisfied: result.satisfied, holds, unmet, unmeasured, coverage: "unknown", bases };
 }

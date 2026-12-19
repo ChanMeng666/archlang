@@ -61,6 +61,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
+    intentScope: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -100,6 +101,14 @@ describe("the shim on a core older than its release", () => {
       expect(ds.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
       for (const d of ds) expect(d).not.toHaveProperty("overprint");
     }
+  });
+
+  it("validate and score still check a brief, with no `scope` (AF31)", async () => {
+    const client = await connect();
+    const scored = await call(client, "score", { source: TWO_ROOMS, brief: {} });
+    expect([scored.ok, scored.score, "scope" in scored]).toEqual([true, 1, false]);
+    const checked = await call(client, "validate", { source: TWO_ROOMS, intent: {} });
+    expect("scope" in (checked.intent as Record<string, unknown>)).toBe(false);
   });
 
   it("png says it needs a newer core, as data, and names no version", async () => {
