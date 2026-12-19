@@ -100,7 +100,7 @@ const BASELINE: [string, string][] = [
   ["4d80a5c0024005a8da623d3e28cc9163b352e65d34e82ebb6f28102041598b9d", "inline:slope-as-names"],
   ["627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c", "inline:slope-reassigned-after-roof"],
   ["8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34", "inline:slope-called-after-roof"],
-  ["719e619cb7600829cb6f96f0ed7f4c85b04fc49e23d1dd3efcf301b6d188839e", "inline:slope-after-flat"], // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9
+  ["33d0f7d355c589870322e597e3b5d76f3267ae9d36875726210475c1fc973189", "inline:slope-after-flat"], // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c
   ["3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a", "inline:malformed-after-ceiling"],
   ["d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0", "inline:placed-gable-turned"],
   ["ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac", "inline:collar-edge-snap"],
@@ -110,7 +110,8 @@ const BASELINE: [string, string][] = [
 const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }> = {
   "inline:malformed-after-ceiling": {
     // RM9.146 (was 44ee875f): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 44ee875f.
-    now: "cbd5f0d8dbfbaed8aebe34c65d8c40586140ec77aa608a79a3618c7fde1509fa",
+    // roof status (was cbd5f0d8): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives cbd5f0d8.
+    now: "f671c7673a4b44955d80cf86c9e7819f025fd3155331e42d8dd2b8da2a2e4493",
     was: "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a",
     back: () => WITHOUT_SLOPE,
   },
@@ -133,11 +134,13 @@ function writesSlope(src: string): boolean {
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
 
-/** {@link API} with `slope` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146), a later word. */
+/** {@link API} with `slope` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146) and the roof `status` clause, later words. */
 const WITHOUT_SLOPE: LiningApi = (() => {
   const strip = <T>(v: T): T =>
     JSON.parse(JSON.stringify(v), (k, x) =>
-      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "slope" && w !== "roof_window") : x,
+      k === "expected" && Array.isArray(x)
+        ? x.filter((w) => w !== "slope" && w !== "roof_window" && w !== "status")
+        : x,
     ) as T;
   return {
     compile: (src, opts) => {

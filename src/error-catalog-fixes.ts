@@ -127,7 +127,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ROOF_SELF_INTERSECT: "Reorder the vertices, or reduce the overhang — or state the outline explicitly with `roof polygon …`.",
   E_ROOF_WALL: "Check the id, give the wall a `close` so its points form a ring, or name a wall that stays.",
   E_ROOF_WINDOW_FACE: "Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips and the outline; give it a positive `width` and `length`.",
-  E_ROOF_WINDOW_HOST: "Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`.",
+  E_ROOF_WINDOW_HOST: "Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`. A window that comes out with its roof is `status demolish`, as the roof is.",
   E_ROOMS_NOT_TILING: "Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points).",
   E_ROOMS_OVERLAP: "Move or resize the rooms so they meet edge to edge; the shared edge becomes the partition. Name each room once.",
   E_ROOM_ALIGN: "Use one of the six edges; the diagnostic suggests the nearest one and carries a fix that rewrites just that word.",

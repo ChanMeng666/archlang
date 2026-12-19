@@ -2570,9 +2570,9 @@ roof_window at (3000,1000) width 780 length 1180   # fixed: inside the north fac
 
 *error* — A `roof_window` has no roof with declared planes to sit in.
 
-**Cause.** A roof window sits in a declared exterior plane of a `roof` on its own storey (`ridge`, `rise` or `edges` declare them). With no `roof <id>`, its host is the one roof whose declared face contains its centre `at`. No such roof, two of them, a named roof that is not on this storey, or a roof with only an outline (no planes) has no plane to put the window in, so the window is refused rather than placed in a plane nobody declared.
+**Cause.** A roof window sits in a declared exterior plane of a `roof` on its own storey (`ridge`, `rise` or `edges` declare them). With no `roof <id>`, its host is the one roof whose declared face contains its centre `at`. No such roof, two of them, a named roof that is not on this storey, or a roof with only an outline (no planes) has no plane to put the window in, so the window is refused rather than placed in a plane nobody declared. In a remodel, a `status demolish` roof hosts only a `status demolish` window, and such a window never sits in a `status new` roof.
 
-**Fix.** Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`.
+**Fix.** Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`. A window that comes out with its roof is `status demolish`, as the roof is.
 
 ```arch static
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000)

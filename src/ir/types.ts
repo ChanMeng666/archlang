@@ -843,6 +843,8 @@ export interface RRoof extends RBase {
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
+  /** `status existing|demolish|new`, present only when written. Data: draws nothing. */
+  status?: WallStatus;
 }
 
 /**
@@ -953,6 +955,8 @@ export interface RRoofWindow extends RBase {
   /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
   sill: number;
   head: number;
+  /** `status existing|demolish|new`, present only when written. Data only. */
+  status?: WallStatus;
 }
 
 /**

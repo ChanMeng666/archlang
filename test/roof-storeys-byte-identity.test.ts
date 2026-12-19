@@ -205,8 +205,8 @@ const BASELINE: [string, string][] = [
   ["inline:slope-as-names", "d7b3d475cc4449e680a2a4ac9943cb4730cd1e6da1ca1b44002fe6b985142d82"],
   ["inline:slope-reassigned-after-roof", "8ad06fdabb16d1baed81561d579c39c587e371c5607bf7a4427d4466d55a4f9a"],
   ["inline:slope-called-after-roof", "b6fa7ba4895953097cf59afe2b48756f208a8413dea8b05afcef2546c12c640e"],
-  ["inline:slope-after-flat", "8361f0c7d91ebe5d668a4c7015f8b2332706c8bac219be092ac40a6569b5dc0e"],
-  ["inline:malformed-after-ceiling", "6600d7feb8ee2c922a68095dd846bfd83aec34f1c9b471c4d3c8c62a9664862d"],
+  ["inline:slope-after-flat", "360232154bc5bf752d7ea5d8f75dadc345b12fac78c26362dd47549cfe2d8472"], // roof status (was 8361f0c7): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 8361f0c7
+  ["inline:malformed-after-ceiling", "e7179989e5fa480cb902079ba30a5cc0d52eff632375dd0dc4fca753a6bd3489"], // roof status (was 6600d7fe): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 6600d7fe
   ["inline:placed-gable-turned", "6c5015c500c4b801c1426bc1b796618329941c0e9e7573effe8512a98ac0146a"],
   ["inline:collar-edge-snap", "279d0bef3c0fff1ef0a561e5cff29f528c69fcecab6683fe40114ae8ff9e5186"],
   ["inline:attic-before", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
@@ -236,8 +236,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:slope-as-names", "5b0eff456a420d9bbcb1635582ed22edbb2ca7d82b6fdb78ae8828cc6369d240"],
   ["inline:slope-reassigned-after-roof", "2aedd364b81842d3f7b81fe1d98873632adf911cbf0a110c9f37080d8848dd3a"],
   ["inline:slope-called-after-roof", "595a3e1587ba0466e0dc460e089ae785c10d6453b775759f3d0889c52f21aa7a"],
-  ["inline:slope-after-flat", "e66b2017db235271e0fa76ed43b2423b9e839af33e028407a541dfd6aa94fb63"],
-  ["inline:malformed-after-ceiling", "f397ed2807dde54733e77634c912f512cbfdb564e90fe13a8e103b2447a68b8b"],
+  ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"], // roof status (was e66b2017): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives e66b2017
+  ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"], // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
   ["inline:placed-gable-turned", "fa0e3783a0f48589b3fd803d17f1f0aefd8f156758a6582e384d8fee4014b8bb"],
   ["inline:collar-edge-snap", "a4495eec946d1cf30076b963d8c073f0bd50ebd8ef1aa97a12f3e9669a4813d0"],
   ["inline:attic-before", "32551e38569b159f20bac492d82326774f828c7a3775676af360787043a5e228"],

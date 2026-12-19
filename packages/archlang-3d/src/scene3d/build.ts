@@ -10,6 +10,7 @@
 import { version } from "../../package.json";
 import * as core from "@chanmeng666/archlang";
 import {
+  type CarriedRoof as CoreCarriedRoof,
   doorLeaves,
   doorSwing,
   type EdgeLoop,
@@ -99,6 +100,11 @@ export interface BuildOptions {
    * wall whose height is not its storey's. `adaptPlan` fills it from the core's parsed plan.
    */
   heightAuthored?: (w: RWall, storeyHeight: number) => boolean;
+  /**
+   * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
+   * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
+   */
+  carried?: readonly CoreCarriedRoof[];
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -642,6 +648,26 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
   const levels = storeys.map((s, i) =>
     levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
   );
+  // Each roof the core carries onto a storey above its own, named by its storey and its place among that
+  // storey's roofs (`levelOf` keeps the core's order); one whose planes all dropped out here is no pitched
+  // roof, and is left out (card RM9.77). So is one under a roof with no planes, an outline, of the storey it is
+  // carried onto or of one between: the core reads that storey as standing up through the roof below
+  // (`settledOver` in the core's `src/analyze/carried-roof.ts`, room by room; here storey by storey, since the
+  // core's export does not say which rooms an outline settles), and it keeps the walls and the slab it had.
+  for (const c of opts.carried ?? []) {
+    const [from, onto] = [storeys[c.from], levels[c.onto]];
+    const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
+    if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
+    if (levels.slice(c.from + 1, c.onto + 1).some((l) => l.roofs.some((r) => !r.planes))) continue;
+    const record = {
+      level: from.level,
+      roof,
+      drop: um(c.drop),
+      box: [um(c.box[0]), um(c.box[1]), um(c.box[2]), um(c.box[3])] as [number, number, number, number],
+    };
+    if (onto.carried) onto.carried.push(record);
+    else onto.carried = [record];
+  }
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
     version: 1,

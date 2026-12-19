@@ -176,6 +176,40 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     }
   });
 
+  // Card RM9.77: no shipped example has a roof carried onto the storey above; issue #1731's attic does.
+  it("accepts a roof carried onto the storey above, and rejects each field broken", () => {
+    const r = adaptPlan(readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch"), "utf8"), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(sc.levels[1].carried).toHaveLength(1);
+    expect(validateScene3D(sc)).toEqual([]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    const plants: Array<[string, (c: any, s: any) => void, boolean]> = [
+      ["a millimetre float drop", (c) => Object.assign(c, { drop: 2570.5 }), true],
+      ["no drop", (c) => Object.assign(c, { drop: 0 }), true],
+      ["a box of three", (c) => c.box.pop(), true],
+      ["a negative roof index", (c) => Object.assign(c, { roof: -1 }), true],
+      ["an unknown key", (c) => Object.assign(c, { planes: [] }), true],
+      ["an empty list", (_, s) => Object.assign(s.levels[1], { carried: [] }), true],
+      ["a roof the storey below does not have", (c) => Object.assign(c, { roof: 1 }), false],
+      ["a storey that is not below", (c) => Object.assign(c, { level: 3 }), false],
+      [
+        "a flat roof",
+        (_, s) => Object.assign(s.levels[0].roofs[0], { form: "flat", planes: undefined, fields: undefined }),
+        false,
+      ],
+    ];
+    for (const [name, plant, schemaSees] of plants) {
+      const bad = JSON.parse(JSON.stringify(sc));
+      plant(bad.levels[1].carried[0], bad);
+      const sane = JSON.parse(JSON.stringify(bad));
+      expect(validateScene3D(sane).length, name).toBeGreaterThan(0);
+      if (schemaSees) expect(schemaValid(sane), name).toBe(false);
+    }
+  }, 60_000);
+
   for (const [name, mutate, schemaSees] of PLANTS) {
     it(`rejects ${name}`, () => {
       const sc = structuredClone(scenes.find(([n]) => n === "laneway-house.arch")?.[1]);

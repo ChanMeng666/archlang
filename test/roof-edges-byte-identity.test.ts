@@ -89,7 +89,8 @@ const BASELINE: [string, string][] = [
 const MOVED: Record<string, { now: string; was: string }> = {
   "inline:malformed-polygon-roof": {
     // RM9.146 (was b78391e5): its `expected` gains `roof_window`, a new statement keyword; taking it back out gives b78391e5.
-    now: "cf09742d99ae1395012106196fdd248c7e17b30932315c174f1ebb169f2b4e43",
+    // roof status (was cf09742d): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives cf09742d.
+    now: "0dab8a13f7dbd3f8c2a68ebf2426651210cb06fd51ecfecd496252f08af95d65",
     was: "0ba7ac9520c0538791f1ada59975a6ffa60a0f56600db556dec8e47617a0967d",
   },
 };
@@ -106,11 +107,13 @@ function writesEdges(src: string): boolean {
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
 
-/** {@link API} with `edges` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146), a later word. */
+/** {@link API} with `edges` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146) and the roof `status` clause, later words. */
 const WITHOUT_NEW_WORD: CompilerApi = (() => {
   const strip = <T>(v: T): T =>
     JSON.parse(JSON.stringify(v), (k, x) =>
-      k === "expected" && Array.isArray(x) ? x.filter((w) => w !== "edges" && w !== "roof_window") : x,
+      k === "expected" && Array.isArray(x)
+        ? x.filter((w) => w !== "edges" && w !== "roof_window" && w !== "status")
+        : x,
     ) as T;
   return {
     compile: (src, opts) => {
