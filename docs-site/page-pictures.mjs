@@ -1373,9 +1373,12 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
             // The reason given for a missed adjacency: one room is both of the two.
             if (why.kind === "adjacent")
               for (const a of missed) {
-                const rooms = describe(source).rooms ?? [];
-                const [as, bs] = [a.predicate.a, a.predicate.b].map((c) => roomsMatchingConcept(c, rooms));
-                const both = as.filter((r) => bs.includes(r));
+                // Every storey, as the judge reads them: `rooms` alone is the lowest one.
+                const facts = describe(source);
+                const both = (facts.levels?.length ? facts.levels : [facts]).flatMap(({ rooms = [] }) => {
+                  const [as, bs] = [a.predicate.a, a.predicate.b].map((c) => roomsMatchingConcept(c, rooms));
+                  return as.filter((r) => bs.includes(r));
+                });
                 if (both.length !== 1)
                   fail(`${id}: no one room of ${show.plan} is both ${a.predicate.a} and ${a.predicate.b}`);
               }

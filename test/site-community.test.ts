@@ -269,7 +269,7 @@ describe("community pictures", () => {
     const found: string[] = [];
     const all = bytes.toLowerCase();
     for (const needle of ["file://", "claude-scratch", "created by:"]) if (all.includes(needle)) found.push(needle);
-    const lower = all.replace(/https?:\/\/(?!localhost|127\.|0\.0\.0\.0|\[)[^\s"'<>(),;?\\]+/g, " ");
+    const lower = all.replace(/https?:\/\/(?!localhost|127\.|0\.0\.0\.0|\[)[^\s"'<>()[\]{}`,;?\\]+/g, " ");
     for (const needle of ["/users/", "/home/", "/tmp/", "/mnt/"]) if (lower.includes(needle)) found.push(needle);
     for (const m of lower.matchAll(/(?<![\w./~-])~\/(?:[\w.-]{3}|[\w.-]{1,2}\/[\w.-])/g)) found.push(m[0]);
     for (const m of lower.matchAll(/(?<!\\)\\\\[\w.$-]{2,64}\\[\w.$-]{2}/g)) found.push(m[0]);
@@ -303,6 +303,9 @@ describe("community pictures", () => {
       "open http://localhost:5173/@fs/home/someone/repo/a.svg",
       "open http://127.0.0.1:8080/Users/someone/a.html",
       "open https://example.org/a,/home/someone/b.svg",
+      "[https://example.org/a]/home/someone/b.svg",
+      "{https://example.org/a}/home/someone/b.svg",
+      "`https://example.org/a`/home/someone/b.svg",
       "cp /var/home/someone/a.svg out.svg",
       "cp /home/王/a.svg out.svg",
       "node ~/a/b.js",
@@ -547,6 +550,8 @@ describe("the root README", () => {
       "<!-- doors:start -->\nx\n<!-- doors:end -->",
     );
     expect(doorsFilled).not.toBe(template);
+    // A README with no row in the table has no template to be written from.
+    expect(() => readmeFill(doors, linkableExamples(), [])(surface.file, template)).toThrow(/no template row/);
     expect(() => doorsTemplateText(doorsFilled, surface.template)).toThrow(/keep the doors block empty/);
     const listFilled = template.replace(`${START}\n${END}`, `${START}\nx\n${END}`);
     expect(listFilled).not.toBe(template);

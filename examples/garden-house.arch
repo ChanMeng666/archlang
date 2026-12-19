@@ -159,7 +159,7 @@ plan "Garden House" {
     # graph, so `describe --json` reports it under `fences[]` and never under `walls[]`. A
     # gate is deferred by name rather than faked by letting a door host onto it.
     fence id=f_pool panel { (14800,13500) (19600,13500) (19600,17300) (14800,17300) close }
-    # The street frontage, in the other style. It stops either side of the path and the
+    # The street frontage, in the other style. It stops to the side of the path and the
     # drive, which is how a picket fence meets an entrance.
     fence id=f_street picket { (400,400) (7100,400) }
 

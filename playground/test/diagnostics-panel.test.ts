@@ -6,8 +6,9 @@
  * diagnostics themselves are compile()'s, unchanged: only this markup is the person's.
  */
 import { compile } from "archlang";
+import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { diagnosticRows, diagnosticsHtml, UNDO_LABEL } from "../src/diagnostics-panel.js";
+import { diagnosticRows, diagnosticsHtml, renderDiagnostics, UNDO_LABEL } from "../src/diagnostics-panel.js";
 
 /** No circle of radius 100 passes through two points 4000 mm apart: one E_ARC_RADIUS, one machine fix. */
 const ARC = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) arc (4000,0) radius 100 }\n}`;
@@ -60,5 +61,45 @@ describe("the diagnostics drawer, for a person", () => {
     expect(html).not.toContain("diag-undo");
     expect(shown(rowAt(html, 0))).not.toContain("<code>");
     expect(rowAt(html, 0)).toContain(`<code>${rows[0]!.code}</code>`);
+  });
+});
+
+describe("a re-render under an open row (card RM9.268)", () => {
+  const panel = () => new JSDOM('<div id="errors"></div>').window.document.getElementById("errors")!;
+  const openRows = (el: HTMLElement) =>
+    [...el.querySelectorAll(".diagrow")].flatMap((r, i) => (r.querySelector(".diag-more[open]") ? [i] : []));
+  /** Two findings with one message, told apart only by which one comes first. */
+  const twice = (): ReturnType<typeof rowsOf> => {
+    const [row] = rowsOf(ARC);
+    return [row!, { ...row!, span: { start: 0, end: 4 } }];
+  };
+
+  it("keeps a row open when a late compile of the same plan draws the list again", () => {
+    const el = panel();
+    renderDiagnostics(el, rowsOf(ARC), ARC);
+    expect(openRows(el)).toEqual([]);
+    el.querySelector(".diag-more")!.setAttribute("open", "");
+    renderDiagnostics(el, rowsOf(ARC), ARC, { undo: true });
+    expect(openRows(el)).toEqual([0]);
+    expect(el.querySelector(".diagrow")!.classList.contains("open")).toBe(true);
+    // Still open when the finding has moved down the text.
+    const moved = `# a note\n${ARC}`;
+    renderDiagnostics(el, rowsOf(moved), moved);
+    expect(openRows(el)).toEqual([0]);
+  });
+
+  it("opens only the row that was open, and forgets it once its finding is gone", () => {
+    const el = panel();
+    renderDiagnostics(el, twice(), ARC);
+    el.querySelectorAll(".diag-more")[1]!.setAttribute("open", "");
+    renderDiagnostics(el, twice(), ARC);
+    expect(openRows(el)).toEqual([1]);
+    renderDiagnostics(el, rowsOf(OVERLAP), OVERLAP);
+    expect(openRows(el)).toEqual([]);
+    el.querySelector(".diag-more")!.setAttribute("open", "");
+    renderDiagnostics(el, [], OVERLAP);
+    expect(el.innerHTML).toBe("");
+    renderDiagnostics(el, rowsOf(OVERLAP), OVERLAP);
+    expect(openRows(el)).toEqual([]);
   });
 });

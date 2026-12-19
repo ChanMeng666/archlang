@@ -25,6 +25,8 @@ export interface DiagnosticsOptions {
    * row offers "Undo my last change" (it puts that source back). Without one, no such button.
    */
   undo?: boolean;
+  /** The rows (their {@link rowKeys}) whose Details the reader has open: they are drawn open. */
+  open?: ReadonlySet<string>;
 }
 
 /** The label of the one button that puts back the last source without errors. */
@@ -37,10 +39,26 @@ export function diagnosticRows(diagnostics: Diagnostic[]): Diagnostic[] {
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
 }
 
+/**
+ * A name for each row that outlives a re-render: its code and message, and which one of its like it
+ * is. Not its place in the text, which moves as the reader types above it.
+ */
+export function rowKeys(rows: Diagnostic[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((d) => {
+    const what = JSON.stringify([d.severity, d.code ?? "", d.message]);
+    const nth = seen.get(what) ?? 0;
+    seen.set(what, nth + 1);
+    return `${what}#${nth}`;
+  });
+}
+
 /** The panel's markup for `rows` (from {@link diagnosticRows}): `data-i` on a row indexes into them. */
 export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: DiagnosticsOptions = {}): string {
+  const keys = opts.open?.size ? rowKeys(rows) : [];
   return rows
     .map((d, i) => {
+      const open = opts.open?.has(keys[i] ?? "") ?? false;
       const offset = d.span ? d.span.start : null;
       const loc = offset != null ? offsetToLineCol(source, offset) : null;
       const locText = loc ? `${loc.line}:${loc.col}` : "";
@@ -62,7 +80,7 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
           : "";
       const actions = undoBtn || applyBtn ? `<div class="diag-actions">${undoBtn}${applyBtn}</div>` : "";
       const details =
-        `<details class="diag-more"><summary>Details</summary>` +
+        `<details class="diag-more"${open ? " open" : ""}><summary>Details</summary>` +
         `<div class="diag-meta"><code>${escapeHtml(d.code ?? d.severity)}</code>` +
         (locText ? `<span class="diag-loc">${locText}</span>` : "") +
         `</div>` +
@@ -75,7 +93,7 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
           : "") +
         `</details>`;
       return (
-        `<div class="diagrow diag-${d.severity}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
+        `<div class="diagrow diag-${d.severity}${open ? " open" : ""}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
         `<div class="diag-head"><span class="diag-msg">${escapeHtml(d.message)}</span></div>` +
         `${actions}${details}</div>`
       );
@@ -83,10 +101,16 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
     .join("");
 }
 
+/** The rows each panel shows now, to read back which of them are open. */
+const shownRows = new WeakMap<HTMLElement, Diagnostic[]>();
+
 /**
  * Render the panel and return the rows in display order — `data-i` on each row indexes
  * into the returned array, so the caller can resolve a click back to its diagnostic
  * (and its `fixes`) without re-deriving the sort.
+ *
+ * A row the reader opened stays open while its finding is still there: a compile that ends late (the
+ * first render, a lint profile, a storey) must not close it under the reader's finger (card RM9.268).
  */
 export function renderDiagnostics(
   el: HTMLElement,
@@ -95,12 +119,19 @@ export function renderDiagnostics(
   opts: DiagnosticsOptions = {},
 ): Diagnostic[] {
   const rows = diagnosticRows(diagnostics);
+  const before = rowKeys(shownRows.get(el) ?? []);
+  const open = new Set<string>();
+  for (const more of el.querySelectorAll(".diag-more[open]")) {
+    const key = before[Number(more.closest<HTMLElement>(".diagrow")?.dataset.i)];
+    if (key !== undefined) open.add(key);
+  }
+  shownRows.set(el, rows);
   if (rows.length === 0) {
     el.classList.remove("show");
     el.innerHTML = "";
     return rows;
   }
   el.classList.add("show");
-  el.innerHTML = diagnosticsHtml(rows, source, opts);
+  el.innerHTML = diagnosticsHtml(rows, source, { ...opts, open });
   return rows;
 }

@@ -3176,11 +3176,14 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 测量（第一轮时量的，同一台机器、同一脚本，1280×800）：第一屏多 1 个请求、约 8 KB；字体加载时的布局偏移从 0.19 降到 0.02。不开脚本时 34 个实时图只显示代码；开脚本时没有一个在第一屏附近，读者几乎看不到挂载前的样子。是否加构建时的静态回退见 [RM9.267](cards.md#rm9-267)。没有核对：线上的显示；Chromium 之外的浏览器；#1807 已上线的 8 组图加限宽后在浏览器里的样子。余项见 [RM9.266](cards.md#rm9-266)。
 
 <a id="rm9-247"></a>
-### RM9.247 · 目录与商店页的截图 — `todo` · 1 日 · sonnet · 依赖 RM9.243
+### RM9.247 · 目录与商店页的截图 — `done`（#1873；Claude 目录的改动在审核中） · 1 日 · sonnet · 依赖 RM9.243
 
-ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Registry。逐个打开核对有没有截图位、现在放的是什么，缺的备好素材（尺寸按各家要求，画面取自真实产品）。需要登录提交的一步归所有者（RM-D41 之外的新声明先交所有者）；Marketplace 与 Open VSX 的图随扩展 README，照扩展发布流程走。
+ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Registry 的图。
 
-实测（2026-12-19，未登录）：Marketplace 与 Open VSX 显示扩展 README 的三张真实图片，没有“在编辑器里写、看到诊断”的画面；Glama 只有徽标；PulseMCP 与 skills.sh 没有图位；npm 的核心包页 14 张图、无破图，3D 包与网页组件页 0 张（归 [RM9.242](cards.md#rm9-242)）。ChatGPT 与 Claude 目录页要登录，未核对。
+- **Claude 目录：** 已有条目加了三张图（`docs-site/public/claude-directory/`）、各一条提示词，并勾上 Has an MCP App；2026-12-19（UTC）送审，通过前线上条目不变。表单只收自己域名的 https 网址，提示词上限 300 字符，所以那三个文件不能挪。图是托管查看器页面加真实编译结果，不是 Claude 应用内截图。再提交一次会替换掉在审的这次。条目现状记在 growth 的 `ops/listings-record.md`。
+- **ChatGPT 目录：** 所有者同意先不做图。
+- **VS Code Marketplace、Open VSX：** 扩展 README 的三张真实图片显示正常，缺一张“在编辑器里看到诊断”的画面，随下次扩展发布再做。
+- MCP Registry、PulseMCP、skills.sh 没有图位。
 
 <a id="rm9-248"></a>
 ### RM9.248 · 守卫：每个公开页面的图片数 — `done`（#1867） · 0.5 日 · sonnet · 依赖 RM9.245
@@ -3220,14 +3223,18 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 文档站与测试。[RM9.243](cards.md#rm9-243)、[RM9.242](cards.md#rm9-242) 评审留下的：(1) “读数”一格的“全部房间”合计与逐间一位小数之和可能差 0.1，先算清再决定显示口径。(2) `features.mjs` 给 arch 与 html 两个代码块设的标签不再被断言，模板也不用，删掉或用上。(3) “修复”失败路径的测试靠替换字面坐标 `(5300, -800)`，课程图改了坐标会静默失效，改成替换不到就失败。(4) `test/docs-features.test.ts` 把 `<pre>` 的个数写死为 3。(5) 网页组件 README 的那几行 HTML 没有像 Markdown 插件那样绑到图鉴卡片的代码上。(6) 守卫只认 `<img>` 与 `![]()`，`<picture>` 会漏过字体包的例外检查。(7) 在 GitHub 与 npm 页面上看一次三个包页的实际显示。(8) `/3d/…` 文件的“已提供”判断在 `featuresPage()` 之外只看文件存在。
 
 <a id="rm9-263"></a>
-### RM9.263 · 页面配图的评审余项（RM9.245 第一批） — `todo` · 1 日 · sonnet · 依赖无
+### RM9.263 · 页面配图的评审余项（RM9.245 第一批） — `done`（#1872；取舍见下） · 1 日 · sonnet · 依赖无
 
-文档站与测试。#1807 两轮评审与一次机械核对留下的：(1) “意图”一格核对理由用 `includes`，应改用 `roomsMatchingConcept`。(2) `show.unmarked` 按诊断代码豁免而不是按位置，设了 `unmarked` 却没有图注也不报错。(3) `docs-site/e2e/no-sideways.spec.ts` 里 `overflowX === "visible"` 的分支永远走不到。(4) 目录表格的滚动靠 `:has()`，不支持的浏览器没有回退。(5) “逐字节相同”的说法在去掉 `data-span` 之后才成立，把话写准。(6) `paints()` 是手抄的 `emphasisCss`，两处会走样，改为同一来源。(7) 红色轮廓压住了比例尺。(8) 动线图的替代文字里 “for each room”“an everyday route” 是写死的，plan 一改就可能不实。(9) `rotate` 一条可以被读成也管 `against wall`。(10) `test/docs-sync-list.test.ts` 没有 `page-pictures-data.js` 与 `public/page-pictures/` 两项。(11) 七个页面上线后在 Chromium 里 1280 宽各看过第一组图，标记都看得见；390 宽与其他浏览器没有看过。
+[RM9.245](cards.md#rm9-245) 第一批的评审余项。#1872 已做：“一间房同时是两者”由编译器自己的 `roomsMatchingConcept` 判断；没标出来的诊断只豁免一处，而且图要有图注；标记是否真的画得出来，在 `words.mjs` 的样式旁边判断；同步清单的测试。390 px 宽时在 Chromium 与 WebKit 里看过全部图，标记看得见，页面不横向滚动。
+
+不做：红色轮廓压住比例尺（那个洞口本来就有 20 m 宽，画的是实情）；不支持 `:has()` 的旧浏览器的回退。
 
 <a id="rm9-264"></a>
-### RM9.264 · 仿真演示的评审余项（RM9.244） — `todo` · 1 日 · opus · 依赖无
+### RM9.264 · 仿真演示的评审余项（RM9.244） — `done`（#1872、#VC；取舍见下） · 1 日 · opus · 依赖无
 
-文档站与测试。#1816 两轮评审留下的：(1) 网页字体换入时演示框会重排（开着字体时演示内部有布局偏移；`/vs-code` 没有改前基线）。(2) 白话守卫没有覆盖新加的可见字符串（`outside.note/how/rest`、`captions`）。(3) 临时目录的清理与 `{file}`、`{stem}` 替换没有测试。(4) 首屏的演示在自动播放前把服务端渲染的内容藏了起来，读屏用户先读到空的；不开脚本时重放按钮是摆设。(5) `/features` 的演示格标题重复；最后一帧看不到那个打错的词；图鉴那一句正好卡在 18 词上限。(6) `/vs-code` 的页面描述写 “offers a quick fix”，正文写 “for many mistakes”，统一；警告一句比扩展 README 说得窄。(7) 替代文字里有没被构建核对的事实；图注可以点名 `house.svg`。(8) `DEMO_PAGES` 的注释说得过头；`.gitignore` 两段注释之间少一个空行；测试里的 `{ timeout: 120_000 }` 是行内写法。(9) `docs:build` 有四条 `vite:resolve` 的 “fs/url externalized” 警告，先看 main 上有没有。(10) `/mcp` 第一屏的聊天演示在 1280 宽时高约 1,540 px，近两屏；命令行演示里的 JSON 在中途截断，没有说明后面还有。(11) 390 宽与 Chromium 之外的浏览器没有看过。
+[RM9.244](cards.md#rm9-244) 的评审余项。已做：白话守卫读图注与编辑器旁的说明；临时目录的清理有测试；`/vs-code` 的描述与正文一致；播放时还没出现的步骤只是看不见，读屏软件一直能读到完整结果；不开脚本时不显示重放按钮。390 px 宽时看过 `/vs-code`、`/mcp`、`/features` 的第一屏。
+
+不做：演示框随网页字体换入的重排；`/features` 重复的标题；`/mcp` 演示的高度（图和回答都要看得清）。构建时 “fs/url externalized” 的警告来自核心的 Node 分支，浏览器走不到。
 
 <a id="rm9-265"></a>
 ### RM9.265 · 演练场换图的淡入在“减少动效”下不摘类 — `done`（#1864，列车 #1868） · 0.5 日 · sonnet · 依赖无
@@ -3235,9 +3242,11 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 演练场。[RM9.249](cards.md#rm9-249) 评审所见：`playground/src/preview.ts` 给新图加 `pg-fade-in`，靠 `animationend` 摘掉；系统设了减少动效时动画不跑，类一直留着，也没有听 `animationcancel`。先用反例确认（减少动效下换一次图，读根元素的 `class`），再改成不依赖动画事件（减少动效时不加，或加一个超时兜底）。同一个类也是那条端到端用例等待的对象，改后那条用例与 `panels.spec.ts` 的等待都要仍然成立。
 
 <a id="rm9-266"></a>
-### RM9.266 · 语言参考配图的评审余项（RM9.246） — `todo` · 1 日 · sonnet · 依赖无
+### RM9.266 · 语言参考配图的评审余项（RM9.246） — `done`（#1872；取舍见下） · 1 日 · sonnet · 依赖无
 
-文档站与测试。#1846 两轮评审留下的：(1) 限宽后的图靠左，没有居中（`doc-pages.css` 的图是 `width:100%`、`margin:0`）。(2) `figureHtml` 的限宽没有下限，极高或宽为 0 的图会得到很小或 0 的 `max-width`，构建不报错。(3) 比例框取“画出 1:50 的那个无名组的第一个矩形”，图纸结构一变可能悄悄裁成更大的框，只有测试里的面积上限把得住，构建把不住。(4) 用 `end` 定位的两行出错时，提示叫人改并不存在的 `at`。(5) “不高于 480 px”的测试只覆盖 `/reference`，其余页面的 8 组没有。(6) 围栏一节的正文说栅栏“在小路和车道两侧断开”，`examples/garden-house.arch` 里只有一段；改正文或改示例（正文早于这次改动）。(7) 五个主题的小图挤在一行里太小。(8) 图例只核对样式规则存在；`sectionOf` 在页面末尾没有后续标题时会漏掉最后一个代码块。(9) 柱子那张只画了展厅的中段，看不到墙；换一个柱子在整间房里也看得清的例子。(10) 只在本地构建的 Chromium 里看过；上线后在浏览器里看一次，含 390 px 宽，并看 #1807 那 8 组加了限宽的图。
+[RM9.246](cards.md#rm9-246) 的评审余项。#1872 已做：限高的图居中；窄于 200 px 就构建失败；用 `end` 定位的行出错时，提示写明位置从哪里来；页面末尾的代码块不再漏掉；“不高于 480 px”的测试覆盖所有页面；五个主题改为两列；栅栏的正文与示例一致。线上 1280 与 390 px 宽都看过。
+
+不做：给柱子另找一间房（图注写明是展厅中段）；比例框的取法加构建期检查（测试里的面积上限已经把住）。
 
 <a id="rm9-267"></a>
 ### RM9.267 · 语言参考的实时图：不开脚本时的静态回退（先定做不做） — `dropped`（所有者 2026-12-19 同意不做：35 个实时代码块的图原始共 164.5 KB、gzip 约 42 KB，只帮到不开脚本的读者，不值得为它加机制） · 1 日 · opus · 依赖无
@@ -3245,19 +3254,23 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 文档站。[RM9.246](cards.md#rm9-246) 的测量：`/reference` 的 34 个实时图在不开脚本时只显示代码；开脚本的读者几乎看不到挂载前的样子，所以回退只帮到不开脚本的读者（爬虫与代理）。估计代价是约 34 张懒加载的图，gzip 后合计 50–150 KB（估计，未实测）。先定值不值：给代理读的已有 Markdown 副本与 `llms.txt`。要做的话，图在构建时由同一段代码画出，挂载后被实时图替换，不得引入布局偏移，首屏请求数不增加。
 
 <a id="rm9-268"></a>
-### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `todo` · 0.5 日 · sonnet · 无依赖
+### RM9.268 · 演示页：检查列表重渲染会收起已展开的 Details — `done`（#VC） · 0.5 日 · sonnet · 无依赖
 
-`playground/src/diagnostics-panel.ts` 的 `renderDiagnostics` 每次重渲染都重写 `innerHTML`，晚到的一次编译会把读者刚展开的一条收起来（读代码推断，尚未复现）。症状：`playground/e2e/layout.spec.ts:174` 在 #1867 的 CI 上首次与重试都红，而那张 PR 不碰演示页。做法：先用延迟的第二次渲染复现；同一条诊断仍在时保留展开状态；该断言不放松，也不靠加重试过关。
+`playground/src/diagnostics-panel.ts`。检查列表每次重渲染都重写整段标记，晚到的一次编译会把读者刚展开的一条收起来。现在按严重程度、代码、文字和同类里的次序认出同一条诊断，它还在就保持展开；诊断消失后不再记得。`playground/test/diagnostics-panel.test.ts` 用两次渲染复现。`playground/e2e/layout.spec.ts` 的断言没有放松。
 
 <a id="rm9-269"></a>
-### RM9.269 · 可视化一轮的剩余小项 — `todo` · 1 日 · sonnet · 无依赖
+### RM9.269 · 可视化一轮的剩余小项 — `done`（#VC；取舍见下） · 1 日 · sonnet · 无依赖
 
-文档站与测试。原卡已收，没做的小项并在这里。来自 [RM9.250](#rm9-250)：(1) 模板文件缺失的报错没有测试；(6) `#z=` 长链接与写了三处的措辞；(7) `/extend` 两折之间的空隙；(8) 在 GitHub 与 npm 页面上看一次图片表格。来自 [RM9.262](#rm9-262)：(6) 守卫不认 `<picture>`；(7) 在 GitHub 与 npm 页面上看三个包页；(8) `/3d/…` 文件的“已提供”判断。另：`test/site-community.test.ts` 去网址的正则不在方括号、花括号、反引号处停，网址后紧跟的本机路径会漏。`docs-site/e2e/routes.spec.ts` 在默认 30 s 内逐个打开所有功能格的链接页，超时过一次：给它单独的时限或拆开，断言不动。RM9.263、RM9.264、RM9.266 收卡时没做的项也并入本卡。
+可视化一轮的剩余小项。已做：README 在表里没有模板时的报错有测试；`/extend` 两折之间的空隙收紧；去网址的正则在括号与反引号处停，紧跟在后的本机路径能查出来；`/features` 每个链接页各自一条端到端用例，不再共用一个时限。GitHub 上的社区图片表格与包页在浏览器里看过，显示正常。
+
+没有核对：npm 包页（npm 拒绝自动浏览器，返回 403）。
+
+不做：README 里的 `#z=` 长链接（链接就是图纸本身，缩短要存到服务器）；README 守卫单列 `<picture>`（里面的 `<img>` 已经会数到，现在也没有用）；`/3d/` 文件只核对存在（`gen:3d-assets` 与它的漂移检查管内容）。
 
 <a id="rm9-270"></a>
-### RM9.270 · `garden-house` 的栅栏注释与图不符 — `todo` · 0.5 日 · sonnet · 无依赖
+### RM9.270 · `garden-house` 的栅栏注释与图不符 — `done`（#VC） · 0.5 日 · sonnet · 无依赖
 
-一、`examples/garden-house.arch` 里 `f_street` 上方的注释说栅栏停在小路与车道“either side”，实际只有一段；`/examples.md` 会带出这份源码。改示例会动语料测试，所以单独做：改注释，或按注释补第二段，二选一。二、`docs-site/page-pictures.mjs` 判断“一间房同时是两者”时只看最低一层；目前的示例是单层，没有影响。
+`examples/garden-house.arch` 的注释改为与图一致：栅栏停在小路与车道的一侧。注释长度不变，后面的字节位置不动。`docs-site/page-pictures.mjs` 判断“一间房同时是两者”时读每一层。
 
 <a id="rm9-271"></a>
 ### RM9.271 · `impact` 未命名家具配对的评审余项（RM9.56） — `todo` · 1 日 · opus · 依赖 RM9.56
