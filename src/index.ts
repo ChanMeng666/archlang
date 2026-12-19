@@ -398,6 +398,7 @@ export {
   validateIntent,
   intentFromJson,
   feedbackForResult,
+  intentScope,
   compileIntent,
   checkPredicates,
   projectSubscores,
@@ -417,6 +418,9 @@ export type {
   IntentMeasureReading,
   IntentUnmeasuredReason,
   AdjacencyContact,
+  IntentScope,
+  IntentBasis,
+  NetVerdict,
 } from "./intent.js";
 export type { GrossAreaReason } from "./analyze/gross-area.js";
 export type { ClearHeightOmitted } from "./datum.js";
