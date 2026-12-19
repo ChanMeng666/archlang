@@ -236,7 +236,7 @@ describe("turned and mirrored plans build the same roof (no `place`: the core ke
       wall id=shell exterior thickness 400 { ${p(60, 5200)} ${p(7800, 5200)} ${p(7800, 12940)} ${p(60, 12940)} close }
       room id=hall polygon ${p(60, 5200)} ${p(7800, 5200)} ${p(7800, 12940)} ${p(60, 12940)} label "Hall" uses living
       door id=front on shell at 3000 width 1000
-      roof wall shell overhang 500 ridge ${f(1, 0)[0] !== 0 ? "x" : "y"} pitch 30
+      roof overhang 500 wall shell ridge ${f(1, 0)[0] !== 0 ? "x" : "y"} pitch 30
       roof polygon ${p(5020, 13640)} ${p(5020, 17640)} ${p(-2297, 17640)} ${p(-4640, 15297)} ${p(-4640, 12740)} ${p(-640, 12740)} ${p(-640, 13640)} edges verge eave eave eave verge wall wall pitch 7 eaves 2500
       ${post("a", 4900, 17580)} ${post("b", -4580, 15270)} }`;
   };
