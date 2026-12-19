@@ -489,7 +489,7 @@ function landingBlock(
       return box !== undefined && pointInRoomBox(p, box);
     });
     if (!inRoom) {
-      const g = groundDepth(l, clear, ground, meter);
+      const g = groundDepth(l, clear, ground, meter, !ctx.building.multiStorey || !!ctx.building.lowestStorey);
       // Past the budget the storey is declined as a whole (`storeyStairs`), so what is returned is not read.
       if (g === "none") return { depth: 0, what: { noFloor: true } };
       if (g !== null && g + VERTEX_EPS < clear) return { depth: g, what: { noFloor: true, ground: true } };
@@ -542,8 +542,8 @@ export const groundWork = (band: number, lines: number, rings: number): number =
  * How deep walkable outdoor ground covers landing `l`'s band past its step, up to `depth`: the
  * band is the middle half of the flight's width, the one the walls are read across. A point is on
  * walkable ground when the TOPMOST surface holding it (the last, in element order, which is draw
- * order) is walkable ({@link groundWalkable}: every kind but `water`), as `unwalkableGroundAt`
- * (`analyze.ts`) reads what a door opens onto. Measured on the surfaces' shapes (`outdoorRing`),
+ * order) supports a landing. Planting never does and lawn needs the lowest storey.
+ * Doors still read the general ground policy. Measured on the surfaces' shapes (`outdoorRing`),
  * never their boxes, and exactly: the cover of a line across the band can only change at a depth
  * where an edge reaching into the band ends, crosses the band's side, or crosses another such edge,
  * so one line between each two such depths decides its slab. Only an edge whose depths meet the
@@ -559,6 +559,7 @@ function groundDepth(
   depth: number,
   ground: readonly ROutdoor[],
   meter: GroundMeter,
+  groundLevel: boolean,
 ): number | "none" | null {
   const near = groundNear(l, depth, ground);
   if (near.length === 0) return "none";
@@ -582,7 +583,11 @@ function groundDepth(
       if (Math.min(a.u, b.u) >= depth || Math.max(a.u, b.u) <= 0) return;
       lines.push({ a, b, band: Math.min(a.v, b.v) < hi && Math.max(a.v, b.v) > lo });
     });
-    if (lines.length > 0) rings.push({ walk: groundWalkable(o.surface), lines });
+    if (lines.length > 0) {
+      // Keep the unwalkable rings in draw order: a bed can cover paving.
+      const walk = groundWalkable(o.surface) && o.surface !== "planting" && (o.surface !== "lawn" || groundLevel);
+      rings.push({ walk, lines });
+    }
   });
   const bandEdges = rings.flatMap((ring, k) => ring.lines.filter((e) => e.band).map((e) => ({ ring: k, ...e })));
   const lineCount = rings.reduce((n, ring) => n + ring.lines.length, 0);

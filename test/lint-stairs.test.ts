@@ -227,8 +227,7 @@ suite("W_STAIR_NO_LANDING", () => {
   });
 
   // RM9.31 (the 2026-11 HABS probe): an exterior stair steps off onto the ground or a balcony, which
-  // are `outdoor` surfaces, not rooms. Walkable ground is floor, as the access graph reads it
-  // (`groundWalkable`: every kind but `water`; the topmost surface decides), but only as deep as it
+  // are `outdoor` surfaces, not rooms. Suitable ground is floor (the topmost surface decides), but only as deep as it
   // covers the middle half of the flight's width, read on its shape: it has no walls to stop it.
   // The flight below is 1000 wide, centred on x 4000, so the band is x 3750–4250 from y 2400.
   const outside = (ground: string, extra = "") =>
@@ -325,6 +324,29 @@ suite("W_STAIR_NO_LANDING", () => {
     ).toEqual([
       'Furniture "planter" stands on the landing at the foot of the stair in the middle of the plan: a landing as long as the flight is wide, 1000 mm, stays clear of furniture.',
     ]);
+  });
+
+  it("rejects planting underfoot and an upper lawn at the head, even over paving", () => {
+    const src = `plan "P" {
+  units mm
+  level 1 "Ground" {
+    room id=hall at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor planting at (0,3800) size 1000x1500
+    stair id=s at (0,1000) size 1000x2800 dir up
+  }
+  level 2 "Upper" {
+    room id=hall at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor lawn at (0,0) size 1000x1000
+    stair id=s at (0,1000) size 1000x2800 dir down
+  }
+}`;
+    const missing = (source: string) => of(source, "W_STAIR_NO_LANDING").map((d) => d.message);
+    expect(missing(src)).toEqual([expect.stringContaining("at its foot"), expect.stringContaining("at its head")]);
+    const paved = src.replace("planting", "paving").replace("lawn", "deck");
+    expect(missing(paved)).toEqual([]);
+    expect(
+      missing(src.replace("outdoor planting", "outdoor paving at (0,3800) size 1000x1500\n    outdoor planting")),
+    ).toEqual(missing(src));
   });
 
   it("an exterior stair from paving up to a balcony has its landings on both", () => {
