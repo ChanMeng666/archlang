@@ -14,7 +14,7 @@ import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
 import { type Annotated, layOut, NOT_FOR_CONSTRUCTION, type Words } from "../drawing/annotate.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
-import { type Box, type Layer, type Mark, type Seg, writeSvg } from "../drawing/svg.js";
+import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { type CollectedMesh, collectMesh } from "../mesh/build.js";
 import { planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
@@ -227,9 +227,12 @@ export function levelFigure(v: Um): string {
 
 /** The stretches along which the plane cuts something standing in the ground: there the earth is dug out. */
 function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
+  // A cell a sloping foot leans (`Cell.top`) spans the most it spans at either end.
+  const of = (c: Band["cells"][number]): [Um, Um] =>
+    c.top ? [Math.min(c.u0, c.top.u0), Math.max(c.u1, c.top.u1)] : [c.u0, c.u1];
   const spans = bands
     .filter((b) => b.z0 < ground)
-    .flatMap((b) => b.cells.flatMap((c): Array<[Um, Um]> => (c.cut && c.cls === "structure" ? [[c.u0, c.u1]] : [])))
+    .flatMap((b) => b.cells.flatMap((c): Array<[Um, Um]> => (c.cut && c.cls === "structure" ? [of(c)] : [])))
     .sort((a, b) => a[0] - b[0]);
   const out: Array<[Um, Um]> = [];
   for (const [a, b] of spans) {
@@ -241,8 +244,9 @@ function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
 }
 
 /** `lines` less what lies in the earth: below the ground, outside the stretches dug out. */
-function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
+export function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
   return lines.flatMap((l): ViewLine[] => {
+    if (l.u0 !== l.u1 && l.z0 !== l.z1) return sloping(l, ground, dug);
     if (l.u0 === l.u1) {
       if (l.z0 >= ground || dug.some(([a, b]) => a <= l.u0 && l.u0 <= b)) return [l];
       return l.z1 > ground ? [{ ...l, z0: ground }] : [];
@@ -253,6 +257,31 @@ function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<
       return u0 < u1 ? [{ ...l, u0, u1 }] : [];
     });
   });
+}
+
+/**
+ * A sloping line (a sloping foot's, card DS15) less what lies in the earth: what is above the ground, and below it
+ * the parts over the stretches dug out. Its first end is the lower.
+ */
+function sloping(l: ViewLine, ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
+  if (l.z0 >= ground) return [l];
+  const uAt = (z: number): number => l.u0 + ((l.u1 - l.u0) * (z - l.z0)) / (l.z1 - l.z0);
+  const zAt = (u: number): Um => Math.round(l.z0 + ((l.z1 - l.z0) * (u - l.u0)) / (l.u1 - l.u0));
+  const dAt = (z: number): Um => Math.round(l.d0 + ((l.d1 - l.d0) * (z - l.z0)) / (l.z1 - l.z0));
+  const piece = (ua: number, ub: number): ViewLine => {
+    const [za, zb] = [ua === l.u0 ? l.z0 : zAt(ua), ub === l.u1 ? l.z1 : zAt(ub)];
+    return { ...l, u0: ua, z0: za, u1: ub, z1: zb, d0: dAt(za), d1: dAt(zb), near: Math.min(dAt(za), dAt(zb)) };
+  };
+  // Below the ground: from its lower end to where it comes out (all of it if it never does).
+  const out: ViewLine[] = [];
+  const exit = l.z1 > ground ? Math.round(uAt(ground)) : l.u1;
+  const [lo, hi] = [Math.min(l.u0, exit), Math.max(l.u0, exit)];
+  for (const [a, b] of dug) {
+    const [u0, u1] = [Math.max(a, lo), Math.min(b, hi)];
+    if (u0 < u1) out.push(l.u0 < exit ? piece(u0, u1) : piece(u1, u0));
+  }
+  if (l.z1 > ground) out.push(piece(exit, l.u1));
+  return out;
 }
 
 /** The rows of an opening that is lower than the plan has it, or gone: the mesh's, then the view's. */
@@ -397,7 +426,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const chosen = choose(source, ask, opts, scene, built.solids);
   if ("ok" in chosen) return chosen;
   const { view, said, name, title, ends } = chosen;
-  const looks = viewLooks(built.solids, view);
+  const looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS);
   if (looks > MAX_VIEW_LOOKS)
     return refuse(
       "E3D_VIEW_TOO_LARGE",
@@ -543,8 +572,17 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   });
   const poche: Box[] = bands.flatMap((b) =>
     b.cells.flatMap((c): Box[] =>
-      c.cut && c.cls === "structure" ? [[x(c.u0), y(b.z1), x(c.u1) - x(c.u0), y(b.z0) - y(b.z1)]] : [],
+      c.cut && c.cls === "structure" && !c.top ? [[x(c.u0), y(b.z1), x(c.u1) - x(c.u0), y(b.z0) - y(b.z1)]] : [],
     ),
+  );
+  // A cut a sloping foot leans: the trapezoid from its foot to its top.
+  const leaning: Quad[] = bands.flatMap((b) =>
+    b.cells.flatMap((c): Quad[] => {
+      const t = c.top;
+      return c.cut && c.cls === "structure" && t
+        ? [[x(c.u0), y(b.z0), x(c.u1), y(b.z0), x(t.u1), y(b.z1), x(t.u0), y(b.z1)]]
+        : [];
+    }),
   );
   const layers: Layer[] = [
     {
@@ -557,7 +595,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     {
       name: "cut",
       marks: [
-        { t: "fill", boxes: poche, fill: POCHE, name: "poche" },
+        { t: "fill", boxes: poche, ...(leaning.length > 0 ? { quads: leaning } : {}), fill: POCHE, name: "poche" },
         // Not filled, and in the thin pen: a frame is thinner on the sheet than two heavy lines.
         drawn(PEN_OF.edge, "cut-secondary", (l) => l.kind === "cut" && l.cls !== "structure"),
         drawn(PEN_OF.cut, "cut", (l) => l.kind === "cut" && l.cls === "structure"),
