@@ -434,6 +434,36 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     );
   }, 60_000);
 
+  it("the same move on an upper storey, which impact() does not list as a change, is not a fix either", () => {
+    const storeys = (x: number): string => `plan "Baths above" {
+  units mm
+  let wc_x = ${x}
+  level 1 {
+    room id=g at (0,0) size 7000x3000 label "Hall" uses hall
+    walls from rooms exterior 200 partition 100
+    door on g.bottom at center width 900
+  }
+  level 2 {
+    room id=ba at (0,0) size 3000x3000 label "Bath" uses bath
+    room id=el polygon (3000,0) (7000,0) (7000,1500) (5000,1500) (5000,3000) (3000,3000) label "Bath 2" uses bath
+    walls from rooms exterior 200 partition 100
+    door between ba and el at center width 800
+    furniture wc id=w0 at (3200,2200) size 400x700
+    furniture wc id=w1 at (wc_x,100) size 400x700 rotate 180
+  }
+}
+`;
+    const report = impact(storeys(1000), storeys(5000));
+    expect(report.changed).toEqual([]);
+    expect(report.diagnostics.healed.map((d) => d.code)).toContain("W_FIXTURE_BACK_TO_ROOM");
+    const l: List = diagnosticList(storeys(1000), storeys(5000));
+    expect(l.compared).toBe(false);
+    expect(l.fixed).toBeNull();
+    expect(l.notes).toContainEqual(
+      expect.objectContaining({ kind: "fixed-or-skipped", cause: "non-rectangular-room", ids: ["el"], level: 2 }),
+    );
+  }, 60_000);
+
   it("a compile that hit a limit: the report was cut short, so the check is too", () => {
     // LIMIT_CODES is the catalogue's limits family, exactly.
     expect([...LIMIT_CODES].sort()).toEqual(Object.keys(LIMITS_ENTRIES).sort());

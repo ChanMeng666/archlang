@@ -99,8 +99,8 @@ node `compile(…, { annotate: true })` tags with the door's id as its primary s
 wall it is a rectangle whose two short edges are the jambs, measured along the wall, not its
 bounding box. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
 from start`) a resize all the same; the jambs tell it apart. Every protected element is checked by
-`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` that held breaks, and
-none that still holds names the door, appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
+`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` that held breaks,
+none that still holds names the door, and none appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
 anything new. The source then differs from the original only in that number.
 
 **How it finds the number.** `applyLetOverride()` returns the new text and the old and new value,
@@ -218,8 +218,9 @@ list is never a pass.
   `non-rectangular-room`, `no-kitchen-fixtures`, …). The coverage names such a room once however many
   objects stand in it, so a WC moved into an L-shaped bathroom that already holds one leaves the
   coverage as it was, and `W_FIXTURE_BACK_TO_ROOM` goes because nothing judged it there. The package
-  does not export which rule family a code belongs to, so a skip in any family counts. An edit that
-  only changes door widths carries nothing into another room, so what it cures is listed as fixed.
+  does not export which rule family a code belongs to, so a skip in any family counts. The one
+  exception is an edit the preview has shown to change one door's width in place and nothing else:
+  it carries nothing into another room, so what it cures is listed as fixed.
 - `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its innermost
   statement makes several elements, read over the same elements `impact()` names diagnostics by
   (`resolvePlan()`'s, walls included): `example/changes/row.arch`, two bedrooms from one `for`,

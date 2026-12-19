@@ -62,7 +62,8 @@ import { runRevision } from "./host.mjs";
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
  *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
  *   no coverage; the rule labels differ; the drafts' coverage differs; a finding in both drafts reads
- *   differently in each; a finding is gone while the candidate's check skipped rooms; or a diagnostic
+ *   differently in each; a finding is gone while the candidate's check skipped rooms, unless one
+ *   door's width in place is all that changed; or a diagnostic
  *   cannot be tied to one copy: `same-span`, one diagnostic twice at one span; `shared-statement`, one statement
  *   that makes several elements, walls included; or `renumbered`, an id that names a different
  *   statement in each draft). `notes` names the kinds. An empty list is never a pass.
@@ -330,7 +331,9 @@ export function previewEdit(source, request, opts = {}) {
     if (report.held.length > 0 || report.contacts_truncated)
       block("scope-unproven", { ids: report.held.map((h) => h.id ?? h.name) });
   }
-  const list = diagnosticList(source, override.source, { impact: report, checks: opts.checks });
+  // Nothing blocked so far: one storey, and one door that widened in place is all that changed.
+  const widthOnly = blocked.length === 0;
+  const list = diagnosticList(source, override.source, { impact: report, checks: opts.checks, widthOnly });
   preview.diagnostics = list;
   if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
   if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");

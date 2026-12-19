@@ -366,12 +366,13 @@ function changedFindings(report, raw, statements) {
  * check finding is gone. The coverage names a room once however many pieces or doors the rule passed
  * over in it, so a piece moved into a room already skipped leaves both drafts' coverage the same, and
  * its finding goes because nothing judged it. The package does not export which family a code belongs
- * to, so any family's skip counts. An edit that only changes door widths carries nothing into another
- * room, so what it cures is listed as fixed.
+ * to, so any family's skip counts. `widthOnly` is the caller's word that the edit changes one door's width in
+ * place and nothing else (`previewEdit()` proves it first): that carries nothing into another room, so
+ * what it cures is listed as fixed. `report.changed` cannot say so: it covers the lowest storey only, and
+ * calls a door that moved as it widened a resize.
  */
-function fixedOrSkipped(report, unchecked) {
-  if (!report.diagnostics.healed.some((d) => d.channel === "lint")) return [];
-  if (report.changed.every((c) => c.kind === "door" && c.change === "resized")) return [];
+function fixedOrSkipped(report, unchecked, widthOnly) {
+  if (widthOnly || !report.diagnostics.healed.some((d) => d.channel === "lint")) return [];
   return unchecked.candidate.families.flatMap((f) =>
     f.skipped
       .filter((s) => s.rooms?.length > 0)
@@ -413,8 +414,8 @@ function itemOf(draft, d) {
  * `compared` is false when either draft does not resolve, either check did not run, stopped part
  * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
  * labels differ, the two drafts' coverage differs, a finding in both drafts reads differently in each
- * (`finding-changed`), a finding is gone while the candidate's check skipped rooms and more than door
- * widths changed
+ * (`finding-changed`), a finding is gone while the candidate's check skipped rooms, unless
+ * `opts.widthOnly`
  * (`fixed-or-skipped`), or a diagnostic cannot be tied to one copy (the same diagnostic twice at one span, a statement that
  * makes several elements, such as a `for` loop's body or `walls from rooms`, or an id that names a
  * different statement in each draft); `new`, `fixed`
@@ -422,7 +423,8 @@ function itemOf(draft, d) {
  *
  * `opts.impact` is an `impact(original, candidate)` report already made; `opts.checks` gives each
  * draft's check (`{ original, candidate }`, each `{ rules, run }` or `null` for none; absent: the
- * package's `lintWithCoverage()` under `IMPACT_RULES`).
+ * package's `lintWithCoverage()` under `IMPACT_RULES`); `opts.widthOnly` says the caller has shown that
+ * one door's width changed in place and nothing else did.
  */
 export function diagnosticList(original, candidate, opts = {}) {
   const report = opts.impact ?? impact(original, candidate);
@@ -481,7 +483,10 @@ export function diagnosticList(original, candidate, opts = {}) {
   ]);
   let compared = notes.every((n) => !blocking.has(n.kind) && !(n.kind === "unpairable" && n.cause !== "no-element"));
   if (compared) {
-    const doubts = [...changedFindings(report, raw, statements), ...fixedOrSkipped(report, unchecked)];
+    const doubts = [
+      ...changedFindings(report, raw, statements),
+      ...fixedOrSkipped(report, unchecked, opts.widthOnly === true),
+    ];
     notes.push(...doubts);
     compared = doubts.length === 0;
   }
