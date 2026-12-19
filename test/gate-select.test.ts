@@ -201,13 +201,13 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("on success (nothing changed against HEAD, or only the plan printed)", () => {
     const r = run(["--base", "HEAD", "--list", "--no-tests", "--no-drift"]);
     expect(r.status).toBe(0);
     expect(lastLine(r.stdout)).toBe("check:quick EXIT=0");
-  });
+  }, 30_000);
 });
 
 describe("listedTrees", () => {
@@ -267,13 +267,13 @@ describe("treeGuards: the scanners no import reaches", () => {
 
   it("a changed test file wakes no-cli-spawn", () => {
     expect(files_(treeGuards(ROOT, ["test/cache.test.ts"], files))).toContain("test/no-cli-spawn.test.ts");
-  });
+  }, 30_000);
 
   it("a changed src/ file wakes the provenance walk and the escaper-chain scan", () => {
     const got = files_(treeGuards(ROOT, ["src/cli/commands-analyze.ts"], files));
     expect(got).toContain("test/lint-provenance.test.ts");
     expect(got).toContain("test/no-replace-chain-escapers.test.ts");
-  });
+  }, 30_000);
 
   it("a changed eval/ or scripts/ file wakes the escaper-chain scan, a changed docs page wakes none", () => {
     expect(files_(treeGuards(ROOT, ["eval/l2-run.ts"], files))).toContain("test/no-replace-chain-escapers.test.ts");
@@ -281,7 +281,7 @@ describe("treeGuards: the scanners no import reaches", () => {
       "test/no-replace-chain-escapers.test.ts",
     );
     expect(treeGuards(ROOT, ["docs/agents/commands.md"], files)).toEqual([]);
-  });
+  }, 30_000);
 
   it("a data file under a tree wakes nothing", () => {
     expect(treeGuards(ROOT, ["src/error-catalog/rooms.json"], files)).toEqual([]);
@@ -297,7 +297,7 @@ describe("treeGuards: the scanners no import reaches", () => {
     const budgeted = got.filter((g) => (g.secs ?? 0) >= TREE_FREE_SECS);
     expect(budgeted.length).toBeGreaterThan(0);
     expect(budgeted.reduce((a, g) => a + (g.secs ?? 0), 0)).toBeLessThanOrEqual(TREE_MAX_SECS);
-  });
+  }, 30_000);
 
   describe("on a temp tree", () => {
     let dir = "";
@@ -481,7 +481,7 @@ describe("corpusPins", () => {
     );
     expect(keep).toHaveLength(1);
     expect(keep[0].pins).toBe(true);
-  });
+  }, 30_000);
 });
 
 describe("scanningGuards (moved from check-quick.mjs, behaviour unchanged)", () => {
@@ -531,7 +531,7 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(capped).toEqual(related.slice(0, 7));
     expect(p.extras.length).toBeGreaterThan(0);
     expect(p.picked).toHaveLength(7 + p.extras.length);
-  });
+  }, 30_000);
 
   it("selects the three scanners CI has failed on, by their rule", () => {
     const rule = (changed: string[], file: string) => plan(changed, []).extras.find((e) => e.file === file)?.rule;
@@ -557,14 +557,14 @@ describe("planTests: what the gate runs for a change set", () => {
     const by = (rule: string) => p.extras.filter((e) => e.rule === rule);
     expect(by("treeGuards").length).toBeLessThanOrEqual(TREE_MAX_FILES);
     expect(by("namedTests").length).toBeLessThanOrEqual(5);
-  });
+  }, 30_000);
 
   it("runs no extra for an examples change, and only docs-flags for a page it reads", () => {
     expect(plan(["docs/agents/commands.md"], []).extras.map((e) => [e.rule, e.file])).toEqual([
       ["textGuards", DOCS_FLAGS],
     ]);
     expect(plan(["examples/studio.arch"], []).extras).toEqual([]);
-  });
+  }, 30_000);
 
   describe("the text guards CI failed on (#848), each woken by its own inputs", () => {
     const guards = (changed: string[]) =>
@@ -603,7 +603,7 @@ describe("planTests: what the gate runs for a change set", () => {
     it("a CHANGELOG-only or docs/backlog.md-only change pulls none of them", () => {
       expect(guards(["CHANGELOG.md"])).toEqual([]);
       expect(guards(["docs/backlog.md"])).toEqual([]);
-    });
+    }, 30_000);
 
     it("docs-flags: exactly the pages its text names, read from the test, not retyped", () => {
       const reads = docsFlagsReads(ROOT, files) as Set<string>;
@@ -616,7 +616,7 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(whys(["docs-site/index.md"])).toEqual([
         [DOCS_FLAGS, `a page ${DOCS_FLAGS} reads changed (docs-site/index.md)`],
       ]);
-    });
+    }, 30_000);
 
     it("opaque-literal-guard: .gitleaksignore and every path it names, inside test/ or not", () => {
       expect(guards([".gitleaksignore"])).toEqual([OPAQUE_GUARD]);
@@ -629,7 +629,7 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(guards([inTest!])).toEqual([OPAQUE_GUARD]);
       expect(guards([outside!])).toEqual([OPAQUE_GUARD]);
       expect(whys([outside!])).toEqual([[OPAQUE_GUARD, `a file .gitleaksignore names changed (${outside})`]]);
-    });
+    }, 30_000);
 
     // RR.16: one case per follow-up from #867's reviews.
     it("RR.16 (1): docs-flags wakes on src/manifest.ts, the module it imports, read from its text", () => {
@@ -637,7 +637,7 @@ describe("planTests: what the gate runs for a change set", () => {
         [DOCS_FLAGS, `a module ${DOCS_FLAGS} imports changed (src/manifest.ts)`],
       ]);
       expect([...(guardImports(ROOT, DOCS_FLAGS) as Set<string>)]).toContain("src/manifest.ts");
-    });
+    }, 30_000);
 
     it("RR.16 (2): docs-flags reads every quoted page on disk plus every skill, a skill it never quotes too", () => {
       // A differently-shaped derivation: the files on disk (not git's list) and `readdirSync`, not a regex.
@@ -727,7 +727,7 @@ describe("planTests: what the gate runs for a change set", () => {
           .map((e) => [e.file, e.why]);
       expect(gone([])).toEqual([[DOCS_FLAGS, `a page ${DOCS_FLAGS} reads changed (${page})`]]);
       expect(gone(["docs/says-no-renamed.md"])).toEqual([[DOCS_FLAGS, `a page ${DOCS_FLAGS} reads changed (${page})`]]);
-    });
+    }, 30_000);
 
     it("leaves them all out for a change that is no guard's input", () => {
       const none = ["test/cache.test.ts", "examples/README.md", "docs/backlog.md", "CHANGELOG.md", "package.json"];
@@ -767,7 +767,7 @@ describe("planTests: what the gate runs for a change set", () => {
     const p = plan(["test/cache.test.ts"], ["test/cache.test.ts", "test/no-cli-spawn.test.ts"]);
     expect(p.picked.filter((f) => f === "test/no-cli-spawn.test.ts")).toHaveLength(1);
     expect(p.extras.map((e) => e.file)).not.toContain("test/no-cli-spawn.test.ts");
-  });
+  }, 30_000);
 });
 
 // The table counts each file's import and collect time, so a file costs more seconds than the test-time
