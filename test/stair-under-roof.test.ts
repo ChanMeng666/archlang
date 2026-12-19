@@ -153,12 +153,7 @@ suite("the issue's plan, by hand", () => {
     const [ground, attic] = stairArrivalsByStorey(storeys);
     expect(ground).toEqual([]);
     expect(
-      attic!.map((a) => [
-        a.v.id,
-        a.v.dir,
-        a.run.dir,
-        a.run === levels[0]!.ir.elements.find((e) => e.id === a.v.id),
-      ]),
+      attic!.map((a) => [a.v.id, a.v.dir, a.run.dir, a.run === levels[0]!.ir.elements.find((e) => e.id === a.v.id)]),
     ).toEqual([
       ["a", "down", "up", true],
       ["b", "down", "up", true],

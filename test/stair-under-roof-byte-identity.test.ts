@@ -104,10 +104,10 @@ suite("a stair under the roof of a storey below — the byte-identity law", () =
       const { levels } = resolvePlan(ROWS.get(name)!.src, { world: worldOf(name) });
       const storeys = levels.map((l) => l.ir);
       const onto = carrier(storeys);
-      const arriving = stairArrivalsByStorey(storeys);
+      const arrivals = stairArrivalsByStorey(storeys);
       storeys.forEach((_, i) => {
         const under = i > 0 && onto(i) !== undefined;
-        const arrive = arriving[i]!.length > 0;
+        const arrive = arrivals[i]!.length > 0;
         if (under) carried++;
         if (arrive) arriving++;
         expect(under && arrive, `${name} storey ${i}`).toBe(false);
