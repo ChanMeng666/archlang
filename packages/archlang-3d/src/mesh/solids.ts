@@ -14,7 +14,7 @@
  * An inner wall under the ridge kept to its own lowest top would stand up over the eaves with no roof
  * drawn to hide it, and a window would hang over a wall that stops below it.
  */
-import type { Level, Polygon, Pt, Um } from "../scene3d/types.js";
+import type { Level, Polygon, Pt, Roof, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
 import { areaUnder, OVERLAP_MIN_UM2, type RoofField, roofField } from "./roof.js";
 import { cutUnder, planArea } from "./slab.js";
@@ -126,9 +126,9 @@ export class SolidSink {
   private held: MeshNode[] = [];
   private sloped = false;
 
-  /** What follows is `lv`'s, up to {@link endStorey}. */
-  storey(lv: Level): void {
-    this.sloped = lv.roofs.some((r) => r.planes);
+  /** What follows is `lv`'s, up to {@link endStorey}, under `roofs` (its own, and those carried onto it, `roofsOver`). */
+  storey(lv: Level, roofs: readonly Roof[] = lv.roofs): void {
+    this.sloped = roofs.some((r) => r.planes);
   }
 
   /** `shell` is the prism over `poly` from `z0` to `z1`. */
@@ -171,13 +171,13 @@ export class SolidSink {
     else this.keep(n, () => []);
   }
 
-  /** Every node of the storey is in: what its sloped roofs stop is stopped. */
-  endStorey(lv: Level): void {
+  /** Every node of the storey is in: what the sloped roofs over it stop is stopped. */
+  endStorey(lv: Level, roofs: readonly Roof[] = lv.roofs): void {
     const nodes = this.held;
     this.held = [];
     if (!this.sloped) return;
     this.sloped = false;
-    const covers: Cover[] = lv.roofs.flatMap((r) => {
+    const covers: Cover[] = roofs.flatMap((r) => {
       const field = roofField([r]);
       return field ? [{ id: r.id, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
     });

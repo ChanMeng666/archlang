@@ -1,0 +1,19 @@
+plan "Gable roof over two storeys" {
+  units mm
+  north up
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    door id=d on main at 2000 width 900
+    window id=w1 on main at 12500 width 1200 sill 800 head 2000
+    wall id=ch2 partition thickness 120 material brick { (4200,4300) (4800,4300) (4800,4800) (4200,4800) close }
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240
+  }
+  level 3 "Attic" height 1500 slab 220 {
+    wall id=gw exterior thickness 400 { (0,1552) (0,5448) }
+    wall id=ge exterior thickness 400 { (9000,1552) (9000,5448) }
+    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage
+    window id=wa on gw at 1948 width 600 sill 300 head 900
+    wall id=ch3 partition thickness 120 material brick height 2100 { (4200,4300) (4800,4300) (4800,4800) (4200,4800) close }
+  }
+}
