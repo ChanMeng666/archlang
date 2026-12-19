@@ -1,0 +1,1674 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArchLang hosted HTTP routes",
+    "version": "1",
+    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
+  },
+  "servers": [
+    {
+      "url": "https://mcp.archlang.uk"
+    }
+  ],
+  "x-archlang-unknown-path": {
+    "status": 404,
+    "contentType": "text/plain; charset=utf-8",
+    "schema": {
+      "type": "string"
+    }
+  },
+  "x-archlang-limits": {
+    "BODY_CAP_BYTES": {
+      "value": 262144,
+      "description": "The most bytes a request body may carry, read before it is parsed. JSON-escaping a source can grow it (a quote becomes two bytes, a control character six), so this sits well above SOURCE_CAP_BYTES; a body past it is refused with the same diagnostic."
+    },
+    "MAX_BATCH_MESSAGES": {
+      "value": 8,
+      "description": "The most JSON-RPC messages one `/mcp` request may contain. This bounds aggregate tool/resource work, response expansion and telemetry before the server is constructed; each accepted message is also charged separately to MCP_PER_PERIOD."
+    },
+    "MCP_PAYLOAD_CAP_CHARS": {
+      "value": 88406,
+      "description": "The longest `/svg/<payload>` accepted (`MCP_PAYLOAD_CAP_CHARS`, derived in the core from SOURCE_CAP_BYTES): a cap-sized source that does not compress stays under it."
+    },
+    "SOURCE_CAP_BYTES": {
+      "value": 65536,
+      "description": "The most UTF-8 bytes any one tool argument (`source`, `plan_json`, `intent`, …) may carry, and a `/svg/<payload>` may inflate to: the share-link source cap, defined once in the core's `@chanmeng666/archlang/share` (the playground's short-link Worker holds a stored plan to it too)."
+    }
+  },
+  "x-archlang-rate-limits": {
+    "RATE_MCP": {
+      "limit": 600,
+      "periodSeconds": 60,
+      "description": "Accepted `/mcp` JSON-RPC messages per address per period.",
+      "key": "the caller's address (cf-connecting-ip)"
+    },
+    "RATE_CHECK": {
+      "limit": 600,
+      "periodSeconds": 60,
+      "description": "`POST /check` requests per address per period: one lint each, the same work as a `/mcp` `lint` call, so the same ceiling. The public check set's runner sends two per case.",
+      "key": "the caller's address (cf-connecting-ip)"
+    },
+    "RATE_SVG": {
+      "limit": 3000,
+      "periodSeconds": 60,
+      "description": "`/svg/` cache MISSES per address per period (a hit compiles nothing and is not counted).",
+      "key": "the caller's address (cf-connecting-ip)"
+    }
+  },
+  "paths": {
+    "/mcp": {
+      "summary": "stateless Streamable-HTTP MCP: no sign-in, no sessions, JSON replies",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "POST, OPTIONS",
+        "contentType": "application/json; charset=utf-8",
+        "description": "Method not allowed: this server is stateless; POST JSON-RPC to /mcp.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "id": {
+              "const": null
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "const": -32000
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "id",
+            "error"
+          ]
+        }
+      },
+      "post": {
+        "operationId": "postMcp",
+        "requestBody": {
+          "required": true,
+          "description": "One JSON-RPC 2.0 message, or a batch of them, as the Model Context Protocol's Streamable HTTP transport takes them.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "maxItems": 8
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "x-archlang-limits": [
+          "BODY_CAP_BYTES",
+          "MAX_BATCH_MESSAGES",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_MCP",
+        "x-archlang-passthrough": "Any other reply is the MCP Streamable HTTP transport's own (a request it refuses gets the transport's status), sent on unchanged.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {}
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Parse error: invalid JSON Or: Batch has … messages; this host accepts at most … per request",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "const": null
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": -32700
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "error"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "const": null
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": -32600
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "error"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: request body is more than 262144 bytes; this host accepts at most 262144",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "const": null
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": -32600
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "ok": {
+                              "const": false
+                            },
+                            "diagnostics": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Diagnostic",
+                                "properties": {
+                                  "code": {
+                                    "const": "E_INPUT_TOO_LARGE"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "required": [
+                            "ok",
+                            "diagnostics"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "jsonrpc",
+                    "id",
+                    "error"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /mcp requests from this address: this host answers at most 600 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "const": null
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": -32000
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "ok": {
+                              "const": false
+                            },
+                            "diagnostics": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Diagnostic",
+                                "properties": {
+                                  "code": {
+                                    "const": "E_RATE_LIMITED"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "required": [
+                            "ok",
+                            "diagnostics"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "jsonrpc",
+                    "id",
+                    "error"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "optionsMcp",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/check": {
+      "summary": "a plan linted: the `arch lint --json` document (card CR10)",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "POST, OPTIONS",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use POST",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "post": {
+        "operationId": "postCheck",
+        "description": "`POST /check`: the plan linted, answered with the document `arch lint --json` prints for it (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.",
+        "requestBody": {
+          "required": true,
+          "description": "JSON with the fields below; any other content type is the source itself, with the other fields in the query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "x-archlang-max-bytes": 65536
+                  },
+                  "profile": {
+                    "type": "string",
+                    "enum": [
+                      "residential-basic",
+                      "accessibility-advisory",
+                      "cn-residential-advisory",
+                      "uk-residential-advisory",
+                      "us-residential-advisory"
+                    ],
+                    "x-archlang-max-bytes": 65536
+                  },
+                  "strict": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "source"
+                ]
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "residential-basic",
+                "accessibility-advisory",
+                "cn-residential-advisory",
+                "uk-residential-advisory",
+                "us-residential-advisory"
+              ],
+              "x-archlang-max-bytes": 65536
+            }
+          },
+          {
+            "name": "strict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true",
+                "0",
+                "false"
+              ]
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "BODY_CAP_BYTES",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_CHECK",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LintReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not JSON: send { source, profile?, strict? } Or: the body must be an object: { source, profile?, strict? } Or: source must be a string Or: unknown lint profile … (available: …) Or: strict must be true or false",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: request body is more than 262144 bytes; this host accepts at most 262144 Or: E_INPUT_TOO_LARGE: The source is larger than this host accepts.",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /check requests from this address: this host answers at most 600 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "optionsCheck",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/v/{pinned}/svg/{payload}": {
+      "summary": "the same drawing pinned to one compiler: the only immutable path",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "pinned",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 88406
+          },
+          "description": "May end in `.svg`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getVPinnedSvgPayload",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/svg+xml; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /svg/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a render version: /v/<render version>/svg/<payload>",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headVPinnedSvgPayload",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /svg/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "404": {
+            "description": "not a render version: /v/<render version>/svg/<payload>"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/svg/{payload}": {
+      "summary": "a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "maxLength": 88406
+          },
+          "description": "May end in `.svg`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getSvgPayload",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/svg+xml; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /svg/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headSvgPayload",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /svg/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/": {
+      "summary": "the `read_me` text",
+      "x-archlang-other-methods": {
+        "status": 404,
+        "contentType": "text/plain; charset=utf-8",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "get": {
+        "operationId": "getRoot",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                }
+              },
+              "x-robots-tag": {
+                "schema": {
+                  "type": "string",
+                  "const": "noindex"
+                }
+              }
+            },
+            "content": {
+              "text/markdown; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headRoot",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                }
+              },
+              "x-robots-tag": {
+                "schema": {
+                  "type": "string",
+                  "const": "noindex"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/.well-known/openai-apps-challenge": {
+      "summary": "OpenAI's domain-verification token as text; 404 while unset",
+      "x-archlang-other-methods": {
+        "status": 404,
+        "contentType": "text/plain; charset=utf-8",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "get": {
+        "operationId": "getWellKnownOpenaiAppsChallenge",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headWellKnownOpenaiAppsChallenge",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Diagnostic": {
+        "type": "object",
+        "description": "A diagnostic as the core's diagnosticToJson writes it, its fix worded for the hosted server; a diagnostic of a plan can carry more keys. The codes: https://archlang.uk/errors",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "LintReport": {
+        "type": "object",
+        "description": "The document `archlang lint --json` prints for the same source and options.",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "strict": {
+            "type": "boolean"
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "ok",
+          "strict",
+          "diagnostics"
+        ],
+        "additionalProperties": true
+      }
+    }
+  }
+}

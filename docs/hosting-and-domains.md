@@ -82,6 +82,22 @@ was added.
 | `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`) |
 | `GET /` | the `read_me` text |
 
+- **The routes as a machine-readable contract.** `npm run gen:mcp-http-contract` writes
+  [`packages/mcp-worker/http-contract.openapi.json`](../packages/mcp-worker/http-contract.openapi.json)
+  (OpenAPI 3.1), served by the docs site at `https://archlang.uk/mcp-http.openapi.json`: each route
+  with its methods, parameters, caps, rate binding, statuses and the shape of each refusal, for a
+  client that sends HTTP without an MCP client (card AF49). It is read from the code, `route()` and
+  the handlers it calls in `src/app.ts`, the caps in `src/limits.ts` and the bindings in
+  `wrangler.jsonc`, with no route table; `packages/mcp-worker/test/http-contract.test.ts` fails when
+  they move and the file does not, and sends the Worker a request built from the file for every
+  status it states. OpenAPI rather than a smaller JSON of our own: a client author's tools read it
+  (client generators, request builders, mock servers), so they need neither our format nor an SDK,
+  and what it has no field for (a byte cap, a rate binding, the reply to an unlisted method or path)
+  sits in `x-archlang-*` extensions. It is larger: about 51 KB as written (5 KB gzipped), where a
+  sketch of our own listing only routes, methods, statuses, caps and rates was 6 KB (1 KB gzipped)
+  before any parameter or refusal shape. But the file is a static asset of the docs Worker, outside
+  the metered MCP Worker's bundle, which gains no route for it, so size did not decide it. The zone
+  WAF rule below is not in it.
 - **Reached only at `https://mcp.archlang.uk`** (custom domain attached in the dashboard).
   `workers_dev: false` disables the alternate `*.workers.dev` hostname; the deploy job smoke-checks
   the custom domain. Do not hand-make the DNS record. A zone WAF rule on `archlang.uk`, `mcp abuse

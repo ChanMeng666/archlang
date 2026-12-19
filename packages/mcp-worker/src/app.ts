@@ -7,6 +7,10 @@
  *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
  *   POST /check                 a plan linted: the `arch lint --json` document (card CR10)
  *   GET  /                      the `read_me` text
+ *   GET  /.well-known/openai-apps-challenge   OpenAI's domain-verification token as text; 404 while unset
+ *
+ * `npm run gen:mcp-http-contract` reads these routes from `route()` below, and this table for their
+ * summaries, into the OpenAPI contract `packages/mcp-worker/http-contract.openapi.json` (card AF49).
  *
  * Bounded before any compile work, by counts, never by a clock: a body over
  * {@link BODY_CAP_BYTES}, a JSON-RPC batch over {@link MAX_BATCH_MESSAGES}, or any tool argument

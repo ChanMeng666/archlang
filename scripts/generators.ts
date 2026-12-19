@@ -82,6 +82,9 @@ export const GENERATORS: readonly {
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
+  // The hosted Worker's HTTP contract (OpenAPI), read from route() and its handlers in its app.ts, its
+  // limits.ts and wrangler.jsonc's rate bindings (card AF49); the docs site serves it (ROOT_COPIES).
+  { script: "gen:mcp-http-contract", artifacts: ["packages/mcp-worker/http-contract.openapi.json"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
   // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the
