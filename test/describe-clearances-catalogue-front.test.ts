@@ -44,7 +44,7 @@ suite("catalogue front clearance on the clearances fact", () => {
     expect(row(src, "w").catalogue_front_mm).toBe(frontClearanceMm("wc"));
     const warn = lint(src).filter((d) => d.code === "W_FURN_CLEARANCE");
     expect(warn.length).toBeGreaterThan(0);
-    expect(warn[0]!.message).toContain(String(frontClearanceMm("wc")));
+    expect(warn[0]!.message).toContain(`needs ${frontClearanceMm("wc")} mm of clear space`);
   });
 
   it("reads the same in a concave room, turned, and mirrored inside a component", () => {
@@ -52,14 +52,42 @@ suite("catalogue front clearance on the clearances fact", () => {
       `room id=r polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000)
 furniture id=a basin at (500,500) size 600x450
 furniture id=b basin at (4000,500) size 450x600 rotate 90
+furniture id=n basin at (4500,4500) size 600x450
 component unit() {
   furniture id=s basin at (0,0) size 600x450
 }
 place unit() as m at (1500,4500) mirror x`,
     );
     const rows = facts(src);
-    expect(rows.map((r) => r.id)).toEqual(["a", "b", "m.s"]);
-    for (const r of rows) expect(r.catalogue_front_mm).toBe(frontClearanceMm("basin"));
+    // The catalogue's number, written out: the field does not depend on how the piece stands.
+    const basin = { category: "basin", catalogue_front_mm: 450 };
+    expect(rows).toEqual([
+      { id: "a", ...basin, room: "r" },
+      { id: "b", ...basin, room: "r" },
+      // It stands in the notch, outside the room's floor.
+      { id: "n", ...basin },
+      { id: "m.s", ...basin, room: "r" },
+    ]);
+  });
+
+  it("stays the catalogue's where the author declares a deeper `clear front`, which the rule then leaves", () => {
+    const src = plan(
+      `room id=r at (0,0) size 4000x4000\nfurniture id=w wc against r.top size 400x700 clear front 900\nfurniture id=b bin at (1800,900) size 400x400`,
+    );
+    expect(row(src, "w").catalogue_front_mm).toBe(frontClearanceMm("wc"));
+    const codes = lint(src).map((d) => d.code);
+    expect(codes).toContain("W_FURN_CLEAR_FRONT");
+    expect(codes).not.toContain("W_FURN_CLEARANCE");
+  });
+
+  it("lists each storey's own furniture", () => {
+    const s = describe(
+      plan(
+        `level 1 {\n room id=a at (0,0) size 4000x4000\n furniture id=p basin at (500,500) size 600x450\n}\nlevel 2 {\n room id=b at (0,0) size 4000x4000\n furniture id=q wc at (500,500) size 400x700\n}`,
+      ),
+      { facts: ["clearances"] },
+    );
+    expect(s.levels!.map((l) => l.clearances!.furniture!.map((f) => f.id))).toEqual([["p"], ["q"]]);
   });
 
   it("a category with no clearance gets a row without the key", () => {

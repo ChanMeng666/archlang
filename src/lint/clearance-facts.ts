@@ -179,7 +179,8 @@ export interface StairFact {
 
 /** A piece of furniture and the front clearance the catalogue lists for its category, read through
  *  the `frontClearanceMm` that `W_FURN_CLEARANCE` reads. It is what the catalogue lists: not a
- *  building standard, and not a finding that the piece fits (the rule measures that). */
+ *  building standard, and not a finding that the piece fits. A declared `clear front` at least as
+ *  deep takes its place (`W_FURN_CLEAR_FRONT` judges that piece); it is in `describe().furniture[].clear`. */
 export interface FurnitureFact {
   id: string;
   category: string;
@@ -246,7 +247,7 @@ function wcFacts(ctx: LintContext): WcFact[] {
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
     const front = frontClearanceMm(f.category);
-    return { id: f.id, category: f.category, ...roomKey(f, ctx), ...(front > 0 ? { catalogue_front_mm: front } : {}) };
+    return { id: f.id, category: f.category, ...roomKey(f, ctx), ...(front > 0 ? { catalogue_front_mm: len(front) } : {}) };
   });
 }
 
