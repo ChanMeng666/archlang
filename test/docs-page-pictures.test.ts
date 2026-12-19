@@ -477,8 +477,8 @@ suite("pictures in the language reference (docs-site/page-pictures.mjs)", () => 
     // The sheet: auto-fit's scale, which the caption names, is the one describe() reports.
     const paper = entries.find((e) => e.key === "paper")!;
     const body = sectionOf(page, paper.section as string)!.fences.filter((b) => b.info === "arch static")[1]!.body;
-    const [[was, now]] = paper.show.change as Array<[string, string]>;
-    const sheet = describe(body.split(was!).join(now!)).sheet as { scale_denominator?: number; scale_auto?: boolean };
+    const [was, now] = (paper.show.change as Array<[string, string]>)[0]!;
+    const sheet = describe(body.split(was).join(now)).sheet as { scale_denominator?: number; scale_auto?: boolean };
     expect([sheet.scale_denominator, sheet.scale_auto]).toEqual([50, true]);
     expect(figures.find((f) => f.id === "language-reference/paper")!.caption).toContain("1:50");
   });
