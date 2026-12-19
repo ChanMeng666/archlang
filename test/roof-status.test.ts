@@ -64,7 +64,9 @@ suite("roof `status`", () => {
   ])("fmt keeps the clause last: %s", (body) => {
     const src = plan(`${BOX}  ${body}`);
     expect(errors(src)).toEqual([]);
-    expect(format(src)).toBe(src);
+    const out = format(src);
+    expect(out).toContain(`\n  ${body.replace(/,/g, ", ")}\n`);
+    expect(format(out)).toBe(out);
   });
 
   it("refuses another word", () => {
@@ -127,6 +129,12 @@ suite("roof window `status`, and the host of a remodel", () => {
     expect(windows(src)[0]!.roof).toBe("roof_1");
   });
 
+  it("a demolished window under an existing and a new roof comes out of the existing one", () => {
+    const src = plan(`${BOX}${NEW}\n${OLD} status existing\n${WIN} status demolish`);
+    expect(errors(src)).toEqual([]);
+    expect(windows(src)[0]!.roof).toBe("roof_2");
+  });
+
   it("under a demolished roof alone, a window that stays is refused, and the message says why", () => {
     const e = errors(plan(`${BOX}${OLD} status demolish\n${WIN}`));
     expect(e.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_HOST"]);
@@ -181,6 +189,7 @@ suite("roof window `status`, and the host of a remodel", () => {
         ["roof", "demolish"],
         ["roof_window", "demolish"],
       ]);
+      expect(got.flatMap((e) => (e.kind === "roof_window" ? [e.footprint.length] : []))).toEqual([4]);
     }
   });
 });

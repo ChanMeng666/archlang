@@ -1,6 +1,6 @@
 /**
  * `status existing|demolish|new` on `roof` and `roof_window`: the byte-identity law.
- * The plans listed from `examples/`, `test/fixtures/` and `test/fixtures/roof-planes/`, and one inline plan
+ * The plans listed from `examples/`, `test/fixtures/` and `test/fixtures/roof-planes/`, and two inline plans
  * with roof windows, write no status on a roof or roof window, and each renders, describes and lints exactly as before the clause existed.
  *
  * The digests are {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()` and
