@@ -13,6 +13,9 @@ import { parseViewBox, stageFrame } from "./stage-size.js";
 import { showSvgInStage, sizeFromViewBox } from "./viewer.js";
 import type { RoomSummary, SceneSummary } from "archlang";
 
+/** Whether the visitor asked the system for less motion (read at each use: it can change). */
+const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 export interface Preview {
   /** Inject a compiled SVG; `refit` re-centres, else preserves the current view. `fade` (default:
    *  `refit`) fades the drawing in: another plan, or another storey. */
@@ -115,11 +118,14 @@ export function createPreview(opts: PreviewOpts): Preview {
   return {
     show(svg, refit, fade = refit) {
       showSvgInStage(stage, pz, svg, refit);
-      // Another plan (or storey) fades in where it lands; a recompile of this one never does.
-      if (fade) {
-        const el = stage.querySelector("svg");
-        el?.classList.add("pg-fade-in");
-        el?.addEventListener("animationend", () => el.classList.remove("pg-fade-in"), { once: true });
+      // Another plan (or storey) fades in where it lands; a recompile of this one never does. Under
+      // reduced motion there is no animation (panels.css), so no end to take the class off: never add it.
+      const el = fade && !reducedMotion() ? stage.querySelector("svg") : null;
+      if (el) {
+        el.classList.add("pg-fade-in");
+        // A cancelled one (the stage hidden mid-fade) ends it as well.
+        for (const type of ["animationend", "animationcancel"] as const)
+          el.addEventListener(type, () => el.classList.remove("pg-fade-in"), { once: true });
       }
       // A new plan (re-fitted) closes the card; a recompile of this one re-reads it.
       if (refit) card.close();
