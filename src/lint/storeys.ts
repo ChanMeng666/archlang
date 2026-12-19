@@ -5,10 +5,13 @@
  * `describe --facts clearances` facet (PS2.72), builds the same contexts.
  */
 
-import type { Point } from "../ast.js";
+import type { PlanNode, Point } from "../ast.js";
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { carrier, floorPastRoofs } from "../analyze/carried-roof.js";
 import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import {
   arrivalRuns,
@@ -18,7 +21,7 @@ import {
   verticalReach,
   verticalsOf,
 } from "../vertical.js";
-import { type BuildingContext, NO_BUILDING, type ShaftNeighbours } from "./context.js";
+import { type BuildingContext, NO_BUILDING, type RoofsAbove, type ShaftNeighbours } from "./context.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a
@@ -33,9 +36,15 @@ export interface LintStorey {
  * The storeys of a resolved plan as `lint()` reads them: one per `level` in level order, each
  * with its {@link buildingContexts} entry, or the plan itself with the inert context. The dwelling
  * reading (PS2.18) is read once over every storey's rooms and recorded only when the plan is not a
- * dwelling, so a dwelling's contexts are exactly the ones they were.
+ * dwelling, so a dwelling's contexts are exactly the ones they were. `plan`, the linked source tree, gives
+ * each storey its {@link BuildingContext.statements}.
  */
-export function lintStoreys(ir: ResolvedPlan, levels: readonly ResolvedLevel[], tolMm: number): LintStorey[] {
+export function lintStoreys(
+  ir: ResolvedPlan,
+  levels: readonly ResolvedLevel[],
+  tolMm: number,
+  plan?: PlanNode,
+): LintStorey[] {
   const storeyIrs = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
   const nonResidential =
     dwellingReading(storeyIrs.flatMap((p) => p.elements.filter((e): e is RRoom => e.kind === "room"))) ===
@@ -43,6 +52,9 @@ export function lintStoreys(ir: ResolvedPlan, levels: readonly ResolvedLevel[], 
   if (levels.length > 0) {
     const byLevel = buildingContexts(levels, tolMm);
     if (nonResidential) for (const b of byLevel.values()) b.dwelling = "non-residential";
+    if (plan)
+      for (const [level, b] of byLevel)
+        b.statements = plan.body.flatMap((s) => (s.kind !== "level" ? [s] : s.level === level ? s.body : []));
     return levels.map((l) => ({ ir: l.ir, level: l.level, building: byLevel.get(l.level) }));
   }
   return [{ ir, building: nonResidential ? { ...NO_BUILDING, dwelling: "non-residential" } : undefined }];
@@ -107,6 +119,7 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
     ),
   );
+  const onto = carrier(levels.map((l) => l.ir));
   levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
@@ -119,6 +132,7 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(i > 0 ? { roofs: roofsOnto(onto, i, levels) } : {}),
       ...(i > 0 && l.level > 0
         ? {
             lawnInAir: (p: Point, spend: (n: number) => boolean) =>
@@ -134,4 +148,24 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
     });
   });
   return out;
+}
+
+/** {@link BuildingContext.roofs} of storey `i`: the carried record, read once under a step meter of its own. */
+function roofsOnto(
+  onto: ReturnType<typeof carrier>,
+  i: number,
+  levels: readonly ResolvedLevel[],
+): NonNullable<BuildingContext["roofs"]> {
+  let read: { of: RoofsAbove | "budget" | undefined } | undefined;
+  return () => {
+    if (!read) {
+      const run = withStepMeter(0, (): RoofsAbove | undefined => {
+        const layers = onto(i);
+        return layers && { layers, past: floorPastRoofs(layers), levelOf: (c) => levels[c.from]!.level };
+      });
+      noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+      read = { of: "signal" in run ? "budget" : run.value };
+    }
+    return read.of;
+  };
 }

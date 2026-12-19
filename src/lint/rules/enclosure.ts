@@ -32,7 +32,9 @@
  * the missing wall is the design. A walled face with no door, cased opening or window into it
  * and no room bordering its empty floor is a sealed pocket (a duct, a spandrel behind a curved
  * wall), not floor anyone forgot: it is not reported. Floor under an `outdoor` surface, a `void`
- * or a stair, lift or escalator is assigned, though it is no room. `W_ROOM_OUTSIDE_SHELL` judges
+ * or a stair, lift or escalator is assigned, though it is no room; so is the floor past the line where the
+ * roof of a storey below meets this one, which has no headroom (`floorPastRoofs`,
+ * `src/analyze/carried-roof.ts`). `W_ROOM_OUTSIDE_SHELL` judges
  * only a room most of whose floor (an exact area) lies inside walled faces: anything else (no
  * closed face at all, a column ring or a closed WC box beside the room, a shell left open at its
  * door) gives it no shell to be outside of, and the rule refuses rather than guesses (ADR 0005).
@@ -801,7 +803,8 @@ function roomsBeyond(ctx: LintContext, wf: WallFaces, fi: number): RRoom[] {
   return ctx.rooms.filter((r) => found.has(r.id));
 }
 
-/** Everything that assigns floor though it is no room: outdoor surfaces, voids and vertical runs. */
+/** Everything that assigns floor though it is no room: outdoor surfaces, voids, vertical runs, and the floor
+ *  past the line of a roof carried up from a storey below. */
 function nonRoomCover(ctx: LintContext): FaceRoom[] {
   const out: FaceRoom[] = [];
   for (const e of ctx.ir.elements) {
@@ -818,6 +821,11 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   for (const v of ctx.verticals) {
     for (const r of piecesOf(v)) out.push({ id: v.id, at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h } });
   }
+  // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
+  const roofs = ctx.building.roofs?.();
+  if (roofs && roofs !== "budget")
+    for (const [x0, y0, x1, y1] of roofs.past)
+      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 } });
   return out;
 }
 
@@ -839,6 +847,11 @@ export const floorUnassigned: LintRule = {
     if (ctx.rooms.length === 0) return [];
     const wf = facesOf(ctx);
     if (!wf || wf.faces.length === 0) return [];
+    // What the roofs below leave without headroom is not known, so no floor is called unassigned.
+    if (ctx.building.roofs?.() === "budget") {
+      ctx.skip("roof-line-budget");
+      return [];
+    }
     // Reported in SOURCE order of the element each warning sits on (a bordering room, else a
     // wall round the face), never the outline's order, which follows coordinates and so moves
     // under a turn or a mirror of the plan. Ties keep the measured areas' order.

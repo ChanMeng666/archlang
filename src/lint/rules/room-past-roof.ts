@@ -1,0 +1,420 @@
+/**
+ * `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this
+ * storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The
+ * warning and its fix"). Past that line the roof is under the floor: there is no headroom at all.
+ *
+ * **What is read.** The carried record the clear-height facts read (`src/analyze/carried-roof.ts`), handed
+ * over by the building context, so the line here and the 0.00 m line of `describe --facts headroom` and the
+ * `headroom` overlay are one line. A room is judged by the roofs that record gives it (`carriedOver`): its own
+ * storey's roof, when one is over it, settles it and nothing is reported. More than {@link REACH} past a line
+ * is reported, once per room, every such line named; a stretch another roof stands against (a valley) is no
+ * line. A room with a curved edge, and one two roofs are carried over, is a coverage skip.
+ *
+ * **The fix** moves the room's edge to the line, rounded into the room: the next whole millimetre, or the
+ * next multiple of the plan's `grid`. It is offered only where that one edit is all it takes and raises no
+ * other finding ({@link fixOf} lists what refuses it); when in doubt there is none, and the message and the
+ * hint still give every coordinate.
+ *
+ * Work is charged to a step meter of the storey's own before it runs. Past it the rooms not yet read are not
+ * judged (a coverage skip); the warnings already found stand.
+ */
+
+import { noteAnalysisSteps } from "../../analysis-steps.js";
+import { isWetRoom, rectOf } from "../../analyze.js";
+import type { CarriedRoof, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
+import { carriedOver } from "../../analyze/carried-roof.js";
+import { charge } from "../../analyze/charged-slabs.js";
+import type { ExprPoint, Point, RoomNode, Statement } from "../../ast.js";
+import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
+import { chargeSteps, type Expr, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import {
+  effectiveVertices,
+  pointInPolygon,
+  polygonArea,
+  polygonSelfIntersects,
+  RING_READS_PER_STEP,
+} from "../../geometry/polygon.js";
+import type { BBox } from "../../geometry/rect.js";
+import { roomRing } from "../../geometry/room-ring.js";
+import { clipToBox, ringArea2 } from "../../geometry/slab-area.js";
+import { wordSpanOf } from "../../id-spans.js";
+import type { RRoom } from "../../ir.js";
+import { capFirst } from "../../naming.js";
+import { fmt2, fmt3 } from "../../num-format.js";
+import { piecesOf } from "../../vertical.js";
+import type { LintContext, LintRule, RoofsAbove } from "../context.js";
+import { landingDepth } from "../stair-facts.js";
+import { roomAreaFloor } from "./per-room.js";
+
+/** How far past the line a room may run unreported, mm. */
+const REACH = 1;
+/** Float noise on a coordinate, mm. */
+const NOISE = 1e-6;
+/** Float noise on an area, mm²: a real strip is at least a thousandth of a millimetre by a metre. */
+const SLIVER = 0.5;
+
+/** A line a room runs past, with the roof it belongs to and the coordinate its edge moves to. */
+interface Past {
+  roof: CarriedRoof;
+  line: FloorLine;
+  to: number;
+}
+
+/** The floor of `line`'s roof from the ring's edge up to `to`, along one of its runs. */
+function beyond({ box }: CarriedRoof, { axis, up }: FloorLine, [u, v]: readonly [number, number], to: number): PlanBox {
+  const k = axis === "y" ? 1 : 0;
+  const [lo, hi] = up > 0 ? [box[k], to] : [to, box[k + 2]!];
+  return k ? [u, lo, v, hi] : [lo, u, hi, v];
+}
+
+/** `ring` inside `box`. Charged before it is cut. */
+function within(ring: readonly Point[], box: PlanBox): Point[] {
+  if (!(box[0] < box[2] && box[1] < box[3])) return [];
+  charge(4 * (ring.length + 4));
+  return clipToBox(ring, ...box);
+}
+
+const areaOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2;
+
+const boxOf = (ps: readonly Point[]): PlanBox => {
+  const xs = ps.map((p) => p.x);
+  const ys = ps.map((p) => p.y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+const touch = (a: PlanBox, b: PlanBox): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+
+/** Where an edge on `line` goes: the first multiple of `step` with headroom. */
+function roundedIn({ at, up }: FloorLine, step: number): number {
+  return (up > 0 ? Math.ceil((at - NOISE) / step) : Math.floor((at + NOISE) / step)) * step;
+}
+
+/** `ring` with every vertex past a line moved onto its rounded coordinate. */
+function cutBack(ring: readonly Point[], past: readonly Past[]): Point[] {
+  return ring.map(({ x, y }) => {
+    const q = { x, y };
+    for (const { line, to } of past) if (line.up * (q[line.axis] - to) < 0) q[line.axis] = to;
+    return q;
+  });
+}
+
+/** The number an author wrote, or undefined for anything computed. */
+function written(e: Expr): number | undefined {
+  if (e.t === "num") return e.value;
+  if (e.t !== "unary" || e.op === "!" || e.e.t !== "num") return undefined;
+  return e.op === "-" ? -e.e.value : e.e.value;
+}
+
+/** The statement `room` was written as, when it stands in the storey's own body or a `zone` of it. */
+function statementOf(body: readonly Statement[], span: Span): RoomNode | undefined {
+  chargeSteps(1 + body.length);
+  for (const s of body) {
+    if (s.kind === "room" && s.span?.start === span.start && s.span.end === span.end) return s;
+    const inner = s.kind === "zone" ? statementOf(s.body, span) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+/**
+ * Whether anything the storey writes but `own` reads where the room `id` is: a name that is the room's, alone
+ * or as a part of a dotted one (`<room>.<edge>`), in a placement, a datum or a `keep`, or `walls from rooms`,
+ * which follows every room. A quoted text names nothing, nor does a room's `uses`.
+ */
+function isRead(body: readonly Statement[], own: RoomNode, id: string): boolean {
+  const todo: unknown[] = [...body];
+  while (todo.length > 0) {
+    const v = todo.pop();
+    if (typeof v === "string") {
+      chargeSteps(1 + Math.ceil(v.length / RING_READS_PER_STEP));
+      if (v.split(".").includes(id)) return true;
+      continue;
+    }
+    chargeSteps(1);
+    if (typeof v !== "object" || v === null || v === own) continue;
+    if ((v as Partial<Statement>).kind === "walls") return true;
+    const text = (v as Partial<Expr>).t === "str";
+    const inner = text ? (v as Extract<Expr, { t: "str" }>).parts.filter((p) => typeof p !== "string") : v;
+    const parts = Object.entries(inner);
+    chargeSteps(parts.length);
+    for (const [key, x] of parts) if (key !== "uses") todo.push(x);
+  }
+  return false;
+}
+
+/** Whether a door, window, opening, stair, void or piece of furniture stands in one of `boxes` or on its edge, a
+ *  stair with its landing's depth around it. */
+function isHeld(ctx: LintContext, boxes: readonly PlanBox[]): boolean {
+  const hit = (b: PlanBox): boolean => boxes.some((q) => touch(q, b));
+  const ofRect = ({ x, y, w, h }: BBox): PlanBox => [x, y, x + w, y + h];
+  const openings = [...ctx.connectors, ...ctx.windows];
+  chargeSteps(boxes.length * (openings.length + ctx.verticals.length + ctx.voids.length + ctx.furniture.length));
+  return (
+    openings.some(({ at, width, host }) => {
+      // Its width along the wall, and across it as far as it still counts as an opening of the room's edge.
+      const across = (host?.thickness ?? 0) / 2 + ctx.rules.tolMm;
+      const len = host && !host.arc ? Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y) : 0;
+      const [dx, dy] = len > 0 ? [(host!.b.x - host!.a.x) / len, (host!.b.y - host!.a.y) / len] : [1, 1];
+      const [a, c] = len > 0 ? [width / 2, across] : [width / 2 + across, 0];
+      const [x, y] = [Math.abs(dx) * a + Math.abs(dy) * c, Math.abs(dy) * a + Math.abs(dx) * c];
+      return hit([at.x - x, at.y - y, at.x + x, at.y + y]);
+    }) ||
+    ctx.verticals.some((v) => {
+      const pieces = piecesOf(v);
+      chargeSteps(boxes.length * pieces.length);
+      return pieces.some((r) => {
+        // A landing is measured on the room's floor, so a stair also keeps its landing's depth of it.
+        const d = v.kind === "stair" ? landingDepth(Math.min(r.w, r.h), ctx) : 0;
+        return hit(ofRect({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d }));
+      });
+    }) ||
+    ctx.voids.some((v) => hit(ofRect(rectOf(v)))) ||
+    ctx.furniture.some((f) => hit(ofRect(rectOf(f))))
+  );
+}
+
+/** Whether the floor left inside an edge that moved to a line is under `min` deep there. `ring` has square corners. */
+function isShallow(ring: readonly Point[], past: readonly Past[], min: number): boolean {
+  charge(past.length * ring.length * ring.length);
+  return past.some(({ line: { axis, up }, to }) => {
+    const o = axis === "y" ? "x" : "y";
+    const edges = ring
+      .map((a, i) => [a, ring[(i + 1) % ring.length]!] as const)
+      .filter(([a, b]) => a[axis] === b[axis]);
+    const moved = edges.filter(([a]) => a[axis] === to);
+    return edges.some(([a, b]) => {
+      const deep = up * (a[axis] - to);
+      return (
+        deep > 0 &&
+        deep < min &&
+        moved.some(
+          ([p, q]) =>
+            Math.min(Math.max(a[o], b[o]), Math.max(p[o], q[o])) > Math.max(Math.min(a[o], b[o]), Math.min(p[o], q[o])),
+        )
+      );
+    });
+  });
+}
+
+/**
+ * The edit that ends `room` on its lines, or undefined where one edit is not enough or might cost something else.
+ * Refused: a room imported, placed by a component, in a loop or a strip, against another room, or with a
+ * coordinate that is not a written number; an edge neither along x nor along y; a room two roofs stand over, or
+ * one whose removed floor is not all in this roof's strip past the line (it runs on past the roof, or into a
+ * valley, or a nearer roof settles the strip); a result that is no single ring, is under the clear path
+ * (`minPathClearWidthMm`) deep or under its use's least area, loses its pinned label, or, on a coarse `grid`,
+ * leaves floor `W_FLOOR_UNASSIGNED` would report; a bath or WC, which needs a wall on its new edge; anything
+ * standing on the removed floor ({@link isHeld}); and a room something else takes its position from
+ * ({@link isRead}).
+ */
+function fixOf(
+  ctx: LintContext,
+  room: RRoom,
+  ring: readonly Point[],
+  past: readonly Past[],
+  over: readonly CarriedRoof[],
+  roofs: RoofsAbove,
+): FixSuggestion | undefined {
+  const { statements } = ctx.building;
+  const { rules } = ctx;
+  if (!statements || !room.span || room._file !== undefined || room._instance !== undefined) return undefined;
+  const [roof] = over;
+  if (over.length !== 1 || !roof || isWetRoom(room)) return undefined;
+  if (!roof.strips.every((b) => !(b[0] < b[2] && b[1] < b[3]) || roofs.past.includes(b))) return undefined;
+  if (ring.some((p, i) => p.x !== ring[(i + 1) % ring.length]!.x && p.y !== ring[(i + 1) % ring.length]!.y))
+    return undefined;
+
+  // The ring that would be left, and what goes.
+  charge(4 * ring.length);
+  const next = effectiveVertices(cutBack(ring, past));
+  if (next.length < 4 || polygonSelfIntersects(next)) return undefined;
+  const all = boxOf(ring);
+  const gone: PlanBox[] = [];
+  let [taken, band] = [0, 0];
+  for (const { line, to } of past) {
+    const k = line.axis === "y" ? 1 : 0;
+    const cut: PlanBox = [...all];
+    cut[line.up > 0 ? k + 2 : k] = to;
+    const off = within(ring, cut);
+    const inStrip = line.runs.reduce((t, r) => t + areaOf(within(ring, beyond(roof, line, r, to))), 0);
+    if (Math.abs(areaOf(off) - inStrip) > SLIVER) return undefined;
+    gone.push(boxOf(off));
+    taken += inStrip;
+    cut[line.up > 0 ? k : k + 2] = line.at;
+    const rounded = areaOf(within(ring, cut));
+    if (rounded > SLIVER && Math.abs(to - line.at) >= rules.minStandableMm) return undefined;
+    band += rounded;
+  }
+  const left = polygonArea(next);
+  if (Math.abs(areaOf(ring) - taken - left) > SLIVER) return undefined;
+  if (band >= rules.minUnassignedM2 * 1e6 && band >= (1 - rules.minFaceCoverRatio) * areaOf(ring)) return undefined;
+  if (isShallow(next, past, rules.minPathClearWidthMm)) return undefined;
+  if (left < (roomAreaFloor(room, rules)?.m2 ?? 0) * 1e6) return undefined;
+  if (room.labelAt && !pointInPolygon(room.labelAt.x, room.labelAt.y, next)) return undefined;
+  if (isHeld(ctx, gone)) return undefined;
+
+  const node = statementOf(statements, room.span);
+  if (!node || isRead(statements, node, room.id.split(".").at(-1)!)) return undefined;
+  const edits = editsOf(ctx, room, node, past);
+  if (!edits) return undefined;
+  return {
+    title: `end the room at ${targets(past)}, under the roof`,
+    applicability: "machine-applicable",
+    fixId: "room-past-roof",
+    edits,
+  };
+}
+
+/** The room's statement rewritten, or undefined when a coordinate of it is computed or prints inexactly. */
+function editsOf(ctx: LintContext, room: RRoom, node: RoomNode, past: readonly Past[]): FixEdit[] | undefined {
+  const { grid } = ctx.ir;
+  const snap = (v: number): number => (grid > 0 ? Math.round(v / grid) * grid : v);
+  // As written and as drawn: a number that is read otherwise is not one to rewrite.
+  const same = (e: Expr, drawn: number): boolean => {
+    const v = written(e);
+    return v !== undefined && snap(v) === drawn;
+  };
+  const print = (...ns: number[]): string[] | undefined => {
+    const out = ns.map((n) => fmt3(n));
+    return out.every((s, i) => Number(s) === ns[i]) ? out : undefined;
+  };
+  const edits: FixEdit[] = [];
+  const move = (p: ExprPoint, from: Point, to: Point): boolean => {
+    const span = wordSpanOf(p);
+    if (!same(p.x, from.x) || !same(p.y, from.y) || !span) return false;
+    if (from.x === to.x && from.y === to.y) return true;
+    const [x, y] = print(to.x, to.y) ?? [];
+    if (x === undefined) return false;
+    edits.push({ span, newText: `(${x},${y})` });
+    return true;
+  };
+  if (node.polygon) {
+    if (!room.poly || room.poly.length !== node.polygon.length) return undefined;
+    const to = cutBack(room.poly, past);
+    return node.polygon.every((p, i) => move(p, room.poly![i]!, to[i]!)) ? edits : undefined;
+  }
+  const { at, size, sizeSpan } = node;
+  const { w, h } = room.size;
+  if (!at || !size || !sizeSpan || !same(size.w, w) || !same(size.h, h)) return undefined;
+  const [a, b] = cutBack([room.at, { x: room.at.x + w, y: room.at.y + h }], past) as [Point, Point];
+  const text = print(b.x - a.x, b.y - a.y);
+  if (!text || !move(at, room.at, a)) return undefined;
+  return [...edits, { span: sizeSpan, newText: text.join("x") }];
+}
+
+const listOf = (xs: readonly string[]): string =>
+  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+
+/** Where the room's edges would go: `y 1552 and y 5448`. */
+const targets = (past: readonly Past[]): string => listOf(past.map(({ line, to }) => `${line.axis} ${fmt3(to)}`));
+
+/** A line as a message gives it: `y 1551.7 (x 0 to 9000)`. */
+function lineWords({ axis, at, runs }: FloorLine): string {
+  const along = listOf(runs.map(([u, v]) => `${fmt2(u)} to ${fmt2(v)}`));
+  return `${axis} ${fmt2(at)} (${axis === "y" ? "x" : "y"} ${along})`;
+}
+
+function report(
+  ctx: LintContext,
+  room: RRoom,
+  ring: readonly Point[],
+  past: readonly Past[],
+  over: readonly CarriedRoof[],
+  roofs: RoofsAbove,
+): Diagnostic {
+  const levels = [...new Set(past.map((p) => roofs.levelOf(p.roof)))].sort((a, b) => a - b);
+  const unlined = past.some((p) => p.roof.unlined);
+  const several = past.length > 1;
+  charge(4 * ring.length);
+  const some = polygonArea(cutBack(ring, past)) > SLIVER;
+  const fix = fixOf(ctx, room, ring, past, over, roofs);
+  const { grid } = ctx.ir;
+  const whole = past.every(({ roof: { box }, line: { axis, runs } }) =>
+    axis === "y" ? runs[0]![0] === box[0] && runs[0]![1] === box[2] : runs[0]![0] === box[1] && runs[0]![1] === box[3],
+  );
+  return {
+    severity: "warning",
+    code: "W_ROOM_PAST_ROOF",
+    ...ctx.at(room),
+    message:
+      `${capFirst(ctx.nameOf(room))} runs on past the roof: the ${unlined ? "roof" : "roof's lining"} of level ${listOf(levels.map(String))} ` +
+      `meets this floor on ${several ? "the lines" : "the line"} ${listOf(past.map((p) => lineWords(p.line)))}, ` +
+      `and the room's floor past ${several ? "them" : "it"} has no headroom at all.`,
+    hints: [
+      some
+        ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : ", along the stretch given; beside it another roof stands against this one"}.`
+        : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
+      "If this storey stands up through the roof below, give this `level` its own `roof`: a storey's own roof is read first.",
+      ...(unlined
+        ? [
+            "That roof declares no ceiling lining above this floor, so the line is its outer surface's; a finished lining meets the floor further in.",
+          ]
+        : []),
+    ],
+    ...(fix ? { fixes: [fix] } : {}),
+  };
+}
+
+/** The rooms of the storey against the roofs carried over them, warnings onto `out` as they are found. */
+function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void {
+  const step = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
+  for (const room of ctx.rooms) {
+    charge(3 * (room.poly?.length ?? 4));
+    const ring = roomRing(room);
+    const over = carriedOver(roofs.layers, ring);
+    const lines = over.flatMap((roof) =>
+      roof.lines.filter((l) => l.runs.length > 0).map((line): Past => ({ roof, line, to: roundedIn(line, step) })),
+    );
+    if (lines.length === 0) continue;
+    if (room.circle || room.edges?.some((e) => e.t === "arc")) {
+      ctx.skip("curved-room-under-roof", room);
+      continue;
+    }
+    chargeSteps(over.length * over.length);
+    const shared = over.some((a, i) =>
+      over.slice(i + 1).some(({ box: b }) => {
+        const both: PlanBox = [
+          Math.max(a.box[0], b[0]),
+          Math.max(a.box[1], b[1]),
+          Math.min(a.box[2], b[2]),
+          Math.min(a.box[3], b[3]),
+        ];
+        return areaOf(within(ring, both)) > SLIVER;
+      }),
+    );
+    if (shared) {
+      ctx.skip("overlapping-roofs", room);
+      continue;
+    }
+    const past = lines.filter(({ roof, line }) =>
+      line.runs.some((r) => areaOf(within(ring, beyond(roof, line, r, line.at - line.up * (REACH + NOISE)))) > SLIVER),
+    );
+    if (past.length > 0) out.push(report(ctx, room, ring, past, over, roofs));
+  }
+}
+
+export const roomPastRoof: LintRule = {
+  name: "room-past-roof",
+  family: "enclosure",
+  layer: "validity",
+  stage: "walls",
+  codes: ["W_ROOM_PAST_ROOF"],
+  check: (ctx: LintContext): Diagnostic[] => roomPastRoofMetered(ctx, 0),
+};
+
+/** {@link roomPastRoof}'s check, the storey's meter starting at `used` steps.
+ *
+ *  @internal Exported for the budget test, which starts it near the limit. */
+export function roomPastRoofMetered(ctx: LintContext, used: number): Diagnostic[] {
+  const roofs = ctx.building.roofs?.();
+  if (!roofs) return [];
+  if (roofs === "budget") {
+    ctx.skip("roof-line-budget");
+    return [];
+  }
+  const out: Diagnostic[] = [];
+  const run = withStepMeter(used, () => readRooms(ctx, roofs, out));
+  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
+  if ("signal" in run) ctx.skip("roof-line-budget");
+  return out;
+}

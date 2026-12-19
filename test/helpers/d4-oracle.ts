@@ -523,6 +523,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "opening-longer-than-wall": "invariant",
   "opening-past-wall-end": "invariant",
   "opening-head-slope": "invariant",
+  "room-past-roof": "invariant",
 };
 
 /**

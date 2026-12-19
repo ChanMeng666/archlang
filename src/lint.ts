@@ -18,6 +18,7 @@
 
 import { resolvePlan, roomUses } from "./analyze.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
+import type { PlanNode } from "./ast.js";
 import type { ResolvedPlan, RRoom } from "./ir.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
@@ -141,9 +142,9 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = validateRuleset(rules);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels } = resolvePlan(source, opts);
+  const { ir, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
-  const out = lintResolved(ir, levels, rules, work);
+  const out = lintResolved(ir, levels, rules, work, plan);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
@@ -182,10 +183,11 @@ function lintResolved(
   levels: ReturnType<typeof resolvePlan>["levels"],
   rules: LintRuleset,
   work: LintWork,
+  plan?: PlanNode,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const notes: SkipNote[] = [];
   const unclassified: LintUnclassifiedRoom[] = [];
-  const storeys = lintStoreys(ir, levels, rules.tolMm);
+  const storeys = lintStoreys(ir, levels, rules.tolMm, plan);
   if (levels.length > 0) {
     const out = storeys.flatMap((st) => {
       unclassified.push(...unclassifiedRooms(st.ir, st.level));

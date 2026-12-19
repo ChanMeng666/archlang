@@ -2,7 +2,8 @@
  * The roof of a storey as the ceiling surface of the storeys above it (card RM9.199; the design is
  * `docs/plans/product-roadmap/design/roof-across-storeys.md`): one record per roof and storey it is
  * carried onto, read by the clear-height measurement (`src/analyze/headroom.ts`) and, through
- * {@link carriedRoofs}, by a reader outside the core.
+ * {@link carriedRoofs}, by a reader outside the core; `lint()` reads it from its building context
+ * (`src/lint/storeys.ts`) for `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED`.
  *
  * Which roofs: a `roof overhang` with declared planes. It names the closed wall ring it covers
  * (`RRoof._follows`), and it is carried over exactly that ring's centreline box. A `roof polygon` names no
@@ -272,6 +273,24 @@ export function carriedOver(layers: RoofLayers, ring: readonly Point[]): Carried
     if (over.length > 0) return over.flatMap((r) => r.carried ?? []);
   }
   return [];
+}
+
+/**
+ * The floor past the carried roofs' lines that has no headroom for certain, of every storey below: the
+ * strips a room standing on one would read ({@link carriedOver}), so none a nearer roof settles, none two
+ * roofs are carried over, and none another roof stands against (a junction is no strip).
+ */
+export function floorPastRoofs(layers: RoofLayers): PlanBox[] {
+  return layers.flatMap((l) =>
+    l.flatMap(({ carried }) =>
+      (carried?.strips ?? []).filter((b) => {
+        // A strip has no depth where the roof meets the floor on the wall's centreline.
+        if (!(b[0] < b[2] && b[1] < b[3])) return false;
+        const over = carriedOver(layers, corners(b));
+        return over.length === 1 && over[0] === carried;
+      }),
+    ),
+  );
 }
 
 /**

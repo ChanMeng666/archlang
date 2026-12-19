@@ -1,0 +1,235 @@
+/**
+ * The plans of `W_ROOM_PAST_ROOF` (`test/lint-room-past-roof.test.ts`): an attic over the 37° gable of
+ * `./roof-storeys-plans.ts`, whose roof meets the attic's floor at y 1551.70 and 5448.30 (the sums are in
+ * `test/roof-storeys.test.ts`).
+ */
+
+import { GABLE_ATTIC } from "./roof-storeys-plans.js";
+
+/** `src` with each `[from, to]` replaced once; a `from` that is not there throws. */
+export const edited = (src: string, ...pairs: readonly (readonly [string, string])[]): string =>
+  pairs.reduce((s, [from, to]) => {
+    if (!s.includes(from)) throw new Error(`not in the plan: ${from}`);
+    return s.replace(from, to);
+  }, src);
+
+const ATTIC_LINES = [
+  "    wall id=gw exterior thickness 400 { (0,1552) (0,5448) }\n",
+  "    wall id=ge exterior thickness 400 { (9000,1552) (9000,5448) }\n",
+  '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n',
+  "    window id=wa on gw at 1948 width 600 sill 300 head 900\n",
+  "    wall id=ch3 partition thickness 120 material brick height 2100 { (4200,4300) (4800,4300) (4800,4800) (4200,4800) close }\n",
+].join("");
+const RING = "    wall id=aw exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\n";
+
+/** The attic storey written as `body`. */
+export const attic = (body: string): string => edited(GABLE_ATTIC, [ATTIC_LINES, body]);
+/** The lower storey's closed ring repeated on the attic, with one room written as `shape` and `more` beside it. */
+export const ringed = (shape: string, more = "", tail = 'label "Attic" uses storage'): string =>
+  attic(`${RING}    room id=attic ${shape} ${tail}\n${more}`);
+
+const FULL = "at (0,0) size 9000x7000";
+const CUT = "at (0,1552) size 9000x3896";
+const PLACED = (at: string) =>
+  edited(ringed(CUT), [
+    "  level 2 ",
+    `  component bay() { room id=b at (0,0) size 3000x7000 label "Bay" uses storage }\n  level 2 `,
+  ]).replace(/ {4}room id=attic .*\n/, `${at}\n`);
+
+/** One row of the design's fix table: the plan, and the room's line once fixed (`null`: no fix is offered). */
+export interface FixRow {
+  name: string;
+  src: string;
+  /** The fixed shape as written in the source. */
+  fixed: string | null;
+}
+
+export const FIX_TABLE: readonly FixRow[] = [
+  { name: "`at … size …` in numbers, the lower ring repeated", src: ringed(FULL), fixed: CUT },
+  {
+    name: "`at … size …` under `grid 50`",
+    src: edited(ringed(FULL), ["  units mm", "  units mm\n  grid 50"]),
+    fixed: "at (0,1600) size 9000x3800",
+  },
+  {
+    name: "1552 written under `grid 50`, which snaps it back to 1550",
+    src: edited(ringed(CUT), ["  units mm", "  units mm\n  grid 50"]),
+    fixed: "at (0,1600) size 9000x3800",
+  },
+  { name: "past one line only", src: ringed("at (0,1552) size 9000x5448"), fixed: CUT },
+  {
+    name: "an L",
+    src: ringed("polygon (0,0) (9000,0) (9000,7000) (4500,7000) (4500,4000) (0,4000)"),
+    fixed: "polygon (0,1552) (9000,1552) (9000,5448) (4500,5448) (4500,4000) (0,4000)",
+  },
+  {
+    name: "a U whose arms stay joined",
+    src: ringed("polygon (0,0) (9000,0) (9000,5000) (6000,5000) (6000,2500) (3000,2500) (3000,5000) (0,5000)"),
+    fixed: "polygon (0,1552) (9000,1552) (9000,5000) (6000,5000) (6000,2500) (3000,2500) (3000,5000) (0,5000)",
+  },
+  {
+    name: "an L whose step is past the line: two of its points fall on one",
+    src: ringed("polygon (0,0) (4000,0) (4000,1000) (9000,1000) (9000,5448) (0,5448)"),
+    fixed: "polygon (0,1552) (4000,1552) (4000,1552) (9000,1552) (9000,5448) (0,5448)",
+  },
+  {
+    name: "in a `zone`",
+    src: ringed(FULL).replace(/ {4}room id=attic.*/, (l) => `    zone up {\n${l}\n    }`),
+    fixed: CUT,
+  },
+  { name: "the room left 748 mm deep", src: ringed("at (0,0) size 9000x2300"), fixed: "at (0,1552) size 9000x748" },
+  { name: "the room left 648 mm deep", src: ringed("at (0,0) size 9000x2200"), fixed: null },
+  {
+    name: "an arm of it left 448 mm deep",
+    src: ringed("polygon (0,0) (9000,0) (9000,5000) (3000,5000) (3000,2000) (0,2000)"),
+    fixed: null,
+  },
+  { name: "a slanted edge", src: ringed("polygon (1000,0) (9000,0) (9000,7000) (0,7000)"), fixed: null },
+  { name: "a slant of equal areas", src: ringed("polygon (1000,0) (9000,0) (8000,7000) (0,7000)"), fixed: null },
+  {
+    name: "the line would split it",
+    src: ringed("polygon (0,0) (9000,0) (9000,5000) (6000,5000) (6000,1000) (3000,1000) (3000,5000) (0,5000)"),
+    fixed: null,
+  },
+  { name: "wholly past the line", src: ringed("at (0,0) size 9000x1000"), fixed: null },
+  { name: "past the roof's ring at the gable", src: ringed("at (0,0) size 12000x7000"), fixed: null },
+  { name: "past the roof's ring at the eaves", src: ringed("at (0,-200) size 9000x7200"), fixed: null },
+  {
+    name: "a door in the side wall of the strip",
+    src: ringed(FULL, "    door id=d on aw at 10000 width 900 head 1400\n"),
+    fixed: null,
+  },
+  {
+    name: "a door on the room's old edge",
+    src: ringed(FULL, "    door id=d on aw at 4000 width 900 head 1400\n"),
+    fixed: null,
+  },
+  {
+    name: "a window whose jamb reaches the new edge",
+    src: ringed(FULL, "    window id=w on aw at 10852 width 600 sill 300 head 500\n"),
+    fixed: null,
+  },
+  {
+    name: "a window clear of the strip",
+    src: ringed(FULL, "    window id=w on aw at 12500 width 600 sill 300 head 900\n"),
+    fixed: CUT,
+  },
+  {
+    name: "a cased opening in the strip",
+    src: ringed(FULL, "    opening id=o on aw at 10000 width 900\n"),
+    fixed: null,
+  },
+  {
+    name: "a stair in the strip",
+    src: ringed(FULL, "    stair id=s at (6000,1000) size 1000x3000 dir up\n"),
+    fixed: null,
+  },
+  {
+    name: "a stair whose landing is in the strip",
+    src: ringed(FULL, "    stair id=s at (6000,2000) size 1000x3000 dir up\n"),
+    fixed: null,
+  },
+  {
+    name: "a stair clear of it, its landings too",
+    src: ringed(FULL, "    stair id=s at (4000,3000) size 2600x900 dir up\n"),
+    fixed: CUT,
+  },
+  {
+    name: "a void in the strip",
+    src: ringed(FULL, "    void id=v at (6000,500) size 1000x3000\n"),
+    fixed: null,
+  },
+  {
+    name: "furniture in the strip",
+    src: ringed(FULL, "    furniture wardrobe at (1000,300) size 1200x600\n"),
+    fixed: null,
+  },
+  {
+    name: "furniture clear of it, by its own coordinates",
+    src: ringed(FULL, "    furniture wardrobe at (1000,3000) size 1200x600\n"),
+    fixed: CUT,
+  },
+  {
+    name: "furniture placed `in` the room",
+    src: ringed(FULL, "    furniture wardrobe in attic centered size 1200x600\n"),
+    fixed: null,
+  },
+  {
+    name: "a room placed against it",
+    src: attic(
+      `${RING}    room id=attic at (0,0) size 5000x7000 label "Attic" uses storage\n    room id=b right-of attic size 4000x3000 label "B" uses storage\n`,
+    ),
+    fixed: null,
+  },
+  {
+    name: "an opening `from <room>.<edge>`",
+    src: ringed(
+      FULL,
+      "    wall id=n exterior thickness 400 { (0,3500) (9000,3500) }\n    window id=w on n at 3500 from attic.left width 600 sill 300 head 900\n",
+    ),
+    fixed: null,
+  },
+  {
+    name: "a window `corner <room>.<edge>`",
+    src: ringed(
+      FULL,
+      "    window id=w on attic.right at corner attic.top width 600 sill 300 head 900\n    window id=w2 on attic.top at corner attic.right width 600 sill 300 head 900\n",
+    ),
+    fixed: null,
+  },
+  {
+    name: "a window `on <room>.<edge>`",
+    src: ringed(FULL, "    window id=w on attic.right at center width 600 sill 300 head 900\n"),
+    fixed: null,
+  },
+  {
+    name: "`walls from rooms`",
+    src: attic(
+      `    room id=attic ${FULL} label "Attic" uses storage\n    walls from rooms exterior 400 partition 120\n`,
+    ),
+    fixed: null,
+  },
+  {
+    name: "a `keep` on it",
+    src: ringed(
+      "at (0,0) size 5000x7000",
+      '    room id=b at (5000,1552) size 4000x3896 label "B" uses storage\n    keep align attic.right b.left\n',
+    ),
+    fixed: null,
+  },
+  {
+    name: "the room placed against another",
+    src: attic(
+      `${RING}    room id=a at (0,1552) size 4000x3896 label "A" uses storage\n    room id=attic right-of a size 5000x5448 label "Attic" uses storage\n`,
+    ),
+    fixed: null,
+  },
+  { name: "a computed size", src: ringed("at (0,0) size 9000x(2 * 3500)"), fixed: null },
+  { name: "a computed place", src: ringed("at (0,1000 - 1000) size 9000x7000"), fixed: null },
+  {
+    name: "in a `for`",
+    src: attic(`${RING}    for i in 0..1 { room id=attic at (0,0) size 9000x7000 label "Attic" uses storage }\n`),
+    fixed: null,
+  },
+  { name: "drawn by a `place`", src: PLACED("    place bay() as p at (3000,0)"), fixed: null },
+  {
+    name: "a bath: its new edge needs a wall",
+    src: ringed(FULL, "", 'label "Bath" uses bath'),
+    fixed: null,
+  },
+  {
+    name: "left under its least area",
+    src: ringed("at (0,0) size 2000x2900", "", 'label "Attic" uses bedroom'),
+    fixed: null,
+  },
+  {
+    name: "its label pinned in the strip",
+    src: ringed(FULL, "", 'label "Attic" at (4500,800) uses storage'),
+    fixed: null,
+  },
+  {
+    name: "a grid so coarse that it leaves floor to stand on",
+    src: edited(ringed(FULL), ["  units mm", "  units mm\n  grid 600"]),
+    fixed: null,
+  },
+];
