@@ -87,7 +87,7 @@ node edit.mjs --set front_w=1000 --target d_front --protect d_inner example/door
 ```
 
 The command previews each file and never writes; `example/doors/session.txt` is what it prints for
-the five files there. Writing is `openEditor(store)`'s, over a store the host owns
+the six files there. Writing is `openEditor(store)`'s, over a store the host owns
 (`{ read(), write(text) }`): `preview(request)`, `view("original" | "candidate")`, `cancel()`,
 `confirm()` and `revert()`. Only `confirm()` and `revert()` write, once each.
 
@@ -125,6 +125,9 @@ never from a message's words). Each leaves the document untouched:
   is `keep-touched`.
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`.
+- A parameter read anywhere besides the door's width, such as a grid axis, the site boundary, an
+  `if`, a label or the same door's `head`: `scope-unproven` too. `impact()` has no row for some of
+  these, so the host counts the reads in the plan's parsed form and wants exactly one.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
   changes other than by its width: `not-a-door-width`.
 - A request with no target, a target that is also protected, or a `protect` that is not a list of
