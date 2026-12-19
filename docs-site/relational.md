@@ -1,4 +1,10 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Relational placement
+
+<PagePictures id="relational/next-to" />
 
 By default a room is positioned with absolute coordinates:
 

@@ -208,7 +208,7 @@ function turnLegs(v: RStair, ctx: LintContext): Array<[Landing, Landing]> {
 
 /** The landing length this building asks of a flight `width` wide: the width, and in a building
  *  other than a dwelling at least {@link NON_DWELLING_LANDING_MM} (D6, `judgesAsDwelling`). */
-const landingDepth = (width: number, ctx: LintContext): number =>
+export const landingDepth = (width: number, ctx: LintContext): number =>
   judgesAsDwelling(ctx) ? width : Math.max(width, NON_DWELLING_LANDING_MM);
 
 // ── The shared measure, once per storey ─────────────────────────────────────

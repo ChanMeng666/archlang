@@ -167,7 +167,16 @@ export type LintSkipReason =
   | "curved-opening-host"
   /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
    *  not yet compared are not judged (`opening-head-slope`). */
-  | "slope-budget";
+  | "slope-budget"
+  /** A round room, or one with a curved edge, under a roof carried up from a storey below that meets the
+   *  floor there: how far the room runs past that line is not measured (`room-past-roof`). */
+  | "curved-room-under-roof"
+  /** Two roofs of one storey below are carried over the same floor of a room, so which of them is its
+   *  ceiling is not known (`room-past-roof`). */
+  | "overlapping-roofs"
+  /** Reading the roofs carried onto the storey, or the rooms against their lines, passed the step budget:
+   *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`). */
+  | "roof-line-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -233,6 +242,10 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "two roofs, or a roof and an undeclared wing, meet over an opening, so which plane is over it is not known",
   "curved-opening-host": "an opening stands on a curved wall, whose head is not compared with the roof planes",
   "slope-budget": "too many openings and roof planes on the storey to compare",
+  "curved-room-under-roof":
+    "a room with a curved edge under the roof of a storey below is not measured against the line where that roof meets the floor",
+  "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
+  "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
 };
 
 /**
