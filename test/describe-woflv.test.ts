@@ -145,7 +145,7 @@ suite("a measured room (RM9.210): the reporter's own hand calculation, not this 
     "level %i: the 2.00 m line is 0.876 m from the kneewall, across the whole room; no 1.00 m line",
     (n) => {
       const innerFace = 7540 - 420 / 2;
-      const lines = storey(n).headroom!.rooms.flatMap((r) => r.lines);
+      const lines = storey(n).headroom!.rooms.flatMap((r) => r.lines ?? []);
       expect(lines.map((l) => l.threshold_mm)).toEqual([2000]);
       const [line] = lines;
       for (const end of [line!.from, line!.to]) expect((innerFace - end.y) / 1000).toBeCloseTo(0.876, 3);
