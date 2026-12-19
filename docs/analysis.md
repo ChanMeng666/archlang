@@ -1192,7 +1192,7 @@ The definitions:
   wall's face; an edge with no wall stays where it is; a wall standing free on the floor adds its
   outline. A doorway does not break it.
 - **`net_floor_rings`** gives that same floor boundary in `quantities.rooms[]` with
-  `arch describe --facts quantities --json`. In the library, request
+  `archlang describe plan.arch --facts quantities --json`. In the library, request
   `describe(source, { facts: ["quantities"], netFloorRings: true })`. Each ring is a closed
   list of directed edges in mm. A line has `t: "line"` and endpoints `a` and `b`. An arc has
   `t: "arc"` and an `arc` with those endpoints, `center`, radius `r`, and `start` and `sweep`
