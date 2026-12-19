@@ -10,7 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
+ * Taken: RM9.299, d5157ce83 on 919a525a2. Only examples/furnished-flat.arch moves. The bidet gains an integrated tap shelf and paired valves.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * Earlier: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
  * examples/garden-house.arch — RM9.133: balcony rail written out on its three free sides, none along the door (was f829e4a8).
  * Earlier: RM-D228 examples/parametric.arch gains `paper A4 landscape` (RM9.124 item 4, PR B), measured on 5216c4cb8 plus that line. One row moved, proved by parts: describe() gains only `sheet`, lint() and validate --json lose only W_SCALE_WITHOUT_PAPER (later offsets +21), impact counts one unchanged diagnostic fewer, the SVG changes only by the operative 1:100 on A4 landscape; steps unchanged. The generator records row history here:
  * examples/parametric.arch — RM-D228 PR B: the plan declares `paper A4 landscape` (was dd9030f6).
@@ -121,7 +123,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "e3b0956b53d47f99ca90d0c7f7d8a4c2aa251281b4d212a3ef7df940240809ee",
+    "f31eb8ef11bfbf8582ce370477f5b3bab4717d2bb304da2b8713c14267a2bfa7",
     997,
   ],
   [

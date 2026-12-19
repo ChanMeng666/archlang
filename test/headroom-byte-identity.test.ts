@@ -38,7 +38,7 @@ const BASELINE: [string, string][] = [
   ["924c0e21b82b90c24f62ffb9705731dfe13fd3dce3b05392a266e5d4ff0d3bfb", "examples/corner-cafe.arch"],
   ["5b8a15c3477023b4aea7e05277543e07618909607bc93d15375b1c79a82875c0", "examples/courtyard-family.arch"],
   ["e6a8bce6da3e0df06945baefacf2254102ce6cd17d5101e116f17d165d01afae", "examples/courtyard-house.arch"],
-  ["0e77c20c1f74eb02fcc4cf8ebdcab559fd69fdb9fc3c95535bde812f9229b5e2", "examples/furnished-flat.arch"],
+  ["ee80154d0f294b4d558275e28430f14b6daa23012416e969cface841c4a85df2", "examples/furnished-flat.arch"],
   ["22949af166f83c1bb014792294aa7bef1e930e9a3dfcb704f61901c3f9972650", "examples/gallery-l.arch"],
   ["95168debf7171dc7649925ffef9889799ba13e1ae3a3c5b2adbe45145f42b93c", "examples/garden-house.arch"],
   ["e31bd732518ef31610fae4feda1a04c81cac6786384b8efb351d09033f173c10", "examples/garden-loft.arch"],

@@ -127,8 +127,8 @@
         "width": 1600,
         "height": 2263,
         "sheet": true,
-        "sha256": "da4c16a267008cd3426bb2f8833159c703f7c583aa5e30748318a9e578fcbcd1",
-        "pixelsSha256": "396b083844f8464d4c83c3a70ba77a623b7f99fac71fa20c3fa735cb87bc1ff1"
+        "sha256": "1edc8e152fbe33392f3aa32bf163b9f2d875215253cfc7ffdb055eacfc60d6d3",
+        "pixelsSha256": "5716df84a28257e300fd84d2ce7488e983d8f2cc167a984c02437a24c66e1b1b"
       },
       "files": [
         {
@@ -157,9 +157,9 @@
         },
         {
           "path": "furnished-flat.plan.png",
-          "bytes": 247825,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 247338,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },
@@ -1067,8 +1067,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "502211ad0c66b058eb728bd732f085ccb44fe3cd88ac174505fabf84b1ee0d73",
-        "pixelsSha256": "c020e9a0887ddc2cd35a42cc0a6120e488acf8c8cdf0a2a03b13156939c55be0"
+        "sha256": "41d2351de555c5e0a51483402693fdcdf7fdaa19e60063308b4ea955456bc1d1",
+        "pixelsSha256": "8a74214494b185caad8407e67d2d3cf372a260c35539b904dc5c617995e95b32"
       },
       "files": [
         {
@@ -1097,9 +1097,9 @@
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 884741,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 884341,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },

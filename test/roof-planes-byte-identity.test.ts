@@ -54,7 +54,7 @@ const BASELINE: [string, string][] = [
   ["d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5", "examples/corner-cafe.arch"],
   ["0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698", "examples/courtyard-family.arch"],
   ["889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4", "examples/courtyard-house.arch"],
-  ["18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c", "examples/furnished-flat.arch"],
+  ["33f6c4ed7a94aa800a98655bd51a7d279a445d33d9e7e6b29ef8f117d74765a9", "examples/furnished-flat.arch"],
   ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
   ["b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a", "examples/garden-house.arch"],
