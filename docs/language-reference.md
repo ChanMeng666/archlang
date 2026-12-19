@@ -4060,7 +4060,7 @@ no ground, because it ignores keys it does not know.
 | `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes` | the statement |
 | `theme`, `style` | paint |
 | `accTitle`, `accDescr` | the accessible title and description |
-| `extension` | an element of a plugin's own kind (`planToJson(src, { plugins })`): one row per kind and storey, `text` its keyword, `ids` its elements; the document has no row for it. A plugin that replaces a built-in kind is exported as that kind |
+| `extension` | an element of a plugin's own kind (`planToJson(src, { plugins })`): one row per kind and storey, `text` its keyword, `ids` its elements; the document has no row for it. A plugin that replaces a built-in kind is treated as that kind: reported under its row when the kind is not projected, otherwise projected from the built-in's resolved shape, which only a replacement that keeps the built-in's `resolve` is sure to have |
 
 **Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`. Not
 inside a `component` (it would be checked once per instance, in its own frame): `E_KEEP_PLACEMENT`.

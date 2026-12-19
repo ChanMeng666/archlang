@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { planToJson } from "../src/index.js";
+import { droppedNotes } from "../src/cli/serialize.js";
 import { BUILTIN_REGISTRY, type ElementDef, type ParseCtx, registerElement, type ResolveCtx } from "../src/registry.js";
 
 /**
@@ -136,7 +137,7 @@ describe("a plugin kind is reported, not lost", () => {
     ]);
   });
 
-  it("a multi-storey plan cannot hold a tree at plan level, so no storey counts another's", () => {
+  it("a tree at plan level on a multi-storey plan is refused (E_LEVEL_MIX)", () => {
     const src = [
       'plan "p" {',
       "  units mm",
@@ -147,5 +148,18 @@ describe("a plugin kind is reported, not lost", () => {
     ].join("\n");
     const r = planToJson(src, { plugins: [TREE] });
     expect([r.json === undefined, r.diagnostics.map((d) => d.code)]).toEqual([true, ["E_LEVEL_MIX"]]);
+  });
+});
+
+describe("the CLI note for `extension` (API-only today: the CLI loads no plugins)", () => {
+  it("says each keyword once, with the count and ids summed over the storeys", () => {
+    const notes = droppedNotes([
+      { clause: "extension", count: 1, ids: ["tree_1"], text: "tree", level: 0 },
+      { clause: "extension", count: 2, ids: ["t1", "tree_2"], text: "tree", level: 1 },
+      { clause: "extension", count: 1, ids: ["s1"], text: "bush", level: 1 },
+    ]);
+    expect(notes).toEqual([
+      "note: Plan JSON carries no plugin elements; this export leaves out 4 plugin elements (`tree`, `bush`): tree_1, t1, tree_2, s1 (the .arch source still holds them)",
+    ]);
   });
 });

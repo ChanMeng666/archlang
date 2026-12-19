@@ -212,7 +212,7 @@ const isCarried = (clause: PlanJsonDroppedClause): clause is CarriedClause =>
   clause === "floor" || clause === "outdoor" || clause === "fence";
 
 /** One stderr line per clause, the storeys of an export summed; none for `keep`, which has its own. */
-function droppedNotes(rows: PlanJsonDropped[]): string[] {
+export function droppedNotes(rows: PlanJsonDropped[]): string[] {
   const clauses = [...new Set(rows.map((r) => r.clause))];
   return clauses.flatMap((clause) => {
     if (clause === "keep") return [];
