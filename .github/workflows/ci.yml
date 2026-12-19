@@ -1400,9 +1400,9 @@ jobs:
         include:
           # Balanced by summed test seconds (the list reporter's per-test times, CI run
           # 47541110514): no-sideways 241, page-chrome 223, homepage-links 158, routes 133,
-          # archlive 60, gallery 51, three-d 39, arch-plan 11.
+          # archlive 60, gallery 51, three-d 39, arch-plan 11. page-pictures came later, unmeasured.
           - shard: 1
-            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/page-chrome.spec.ts
+            specs: e2e/arch-plan.spec.ts e2e/archlive.spec.ts e2e/page-chrome.spec.ts e2e/page-pictures.spec.ts
           - shard: 2
             specs: e2e/gallery.spec.ts e2e/no-sideways.spec.ts
           - shard: 3
