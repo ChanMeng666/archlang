@@ -2257,6 +2257,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 改 `compile()` 输出或语法；默认覆盖用户的文件；声称 GitHub 原生支持 `arch` 代码块。上架 GitHub Marketplace、发布 npm 包和发版另问所有者：固定到版本号的写法要等下一次发布才对外可用。
 
+**评审余项（#1887 两轮红队，未在该 PR 做）：** (1) 同一目录下主名相同的两份文档（`README.md` 与 `README.markdown`、`x.md` 与 `x.mdx`）写同名图，互相覆盖，带 `commit` 时每次推送都提交；要么在 action 里查重，要么在文档写明。(2) action 的提交路径在 CI 里没跑过：自测只用 `commit: "false"`；游离 HEAD 的拒绝、`git add` 绝对路径、仓库忽略了 `*.svg` 时 `git add` 以 git 的报错退出，都未覆盖；推送前不 rebase，两次快速推送时后一个非快进失败。(3) `--expected-hash` 只测了读时已过期；渲染与写之间的复查（`writeGuardSeam`）没有进程内测试。(4) 行尾混用的文件，折叠行写成 LF；以四格缩进代码块展示的 ```` ```arch ```` 示例也被当作代码块折叠（`extractArchBlocks` 原有行为）；带标题的图片行或 `<img>` 不认作本块的图，会在其下另插一行（之后稳定）；`--keep-source` 与 `--in-place` 同用时被默默隐含。
+
 <a id="emb-2"></a>
 
 - EMB.2 · Markdown 站点插件：`arch` 代码块渲染成图 → done （#1625，仓内 Markdown 插件，发包另决）
