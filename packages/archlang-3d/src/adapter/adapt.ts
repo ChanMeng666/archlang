@@ -175,8 +175,14 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
       refusal: { code: "E3D_NO_WALLS", message: "The plan has no walls, so there is nothing to raise." },
     };
   }
+  // The roofs the core carries onto a storey above their own (card RM9.77): feature-detected, so a core
+  // that cannot say builds as before, the storey above left as it stands (`roof-over-storey-above-not-read`).
+  const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
+  const carried =
+    storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
   const scene = buildScene3D(storeys, {
     coreVersion: opts.coreVersion ?? "unknown",
+    ...(carried.length > 0 ? { carried } : {}),
     ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
     ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
     heightAuthored: writtenHeights(res.plan ?? undefined),
