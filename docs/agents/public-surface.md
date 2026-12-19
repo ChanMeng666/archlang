@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
+Totals: 726 exports (246 values, 480 types), 461 flagged (77 values).
 
 ## `src/algebra/d4.ts`
 
@@ -76,6 +76,7 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 | --- | --- | --- |
 | `DependsEntry` | type | `test` |
 | `DependsFacts` | type | `test` |
+| `DependsUnknown` | type | `test` |
 | `DerivedWallDepends` | type | none |
 
 ## `src/analyze/gross-area.ts`
@@ -639,6 +640,7 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 | `ImpactReport` | type | `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
+| `ImpactUnknown` | type | `test` |
 | `KeepImpact` | type | `test` |
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
@@ -1002,6 +1004,7 @@ Totals: 723 exports (246 values, 477 types), 461 flagged (77 values).
 | --- | --- | --- |
 | `BUILTIN_REGISTRY` | value | `test` |
 | `ElementDef` | type | `test` |
+| `ElementReads` | type | `test` |
 | `HatchMetaInput` | type | none |
 | `HatchPlugin` | type | none |
 | `ParseCtx` | type | `test` |

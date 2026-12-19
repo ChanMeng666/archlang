@@ -506,7 +506,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
-- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/index.ts`.
+- `test/plugins.test.ts` — T4.1 — cache key reflects plugin identity. Imports `src/elements/defs.ts`, `src/evaluator.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/world.ts`.
 - `test/png.test.ts` — PNG backend (T6.3). Imports `src/index.ts`.
 - `test/polygon-overlap-flush.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) on rings whose every vertex and edge midpoint lies on the other's boundary (backlog SR.26). Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `test/helpers/interiors-meet.ts`.
 - `test/polygon-overlap-oracle.test.ts` — `polygonsOverlap` (`src/geometry/polygon.ts`) against the form it replaced, kept here VERBATIM as the oracle (`docs/backlog.md` M.19): every edge pair, then every vertex and midpoint against the whole other ring. Imports `src/ast.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/interiors-meet.ts`, `test/setup/fast-check.ts`.
