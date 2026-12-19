@@ -5128,7 +5128,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
   planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
-  eaves line's longer dashes. Each is labelled with its height beside it ("1.00 m", with the plan's
+  eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
+  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is. Each
+  clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
   symbols and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
