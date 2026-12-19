@@ -1233,6 +1233,9 @@ share one exposed outline before the faces are credited to each group. Demolishe
 contribute no faces or floor area. `describe --facts quantities` continues to report the
 standing walls by category.
 
+For a worked comparison of two revisions, see [Reconcile a remodel](https://github.com/ChanMeng666/archlang/tree/main/tools/remodel).
+It checks CSV measurements against the room facts and individual wall runs, including the two demolished partitions.
+
 Use `takeoffCsv(takeoffSummary(source))` for the CLI's CSV including any demolition rows.
 The library’s `takeoffCsv` reads `rooms` alongside `quantities` for a single storey. Passing
 only the quantity block as `{ quantities }` leaves the centreline value empty when the block lacks it.
