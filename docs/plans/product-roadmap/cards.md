@@ -1627,7 +1627,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-36"></a>
 
-### RM9.36 · 楼梯平台的地面种类与楼层（出自 RM9.32；RM9.31 第 3 条的残留） — `todo` · 1 日 · opus · 依赖无
+### RM9.36 · 楼梯平台的地面种类与楼层（出自 RM9.32；RM9.31 第 3 条的残留） — `done`（#1810，列车 #1851） · 1 日 · opus · 依赖无
 
 **现象：** RM9.31 第 3 条的修法不看地面种类与楼层的关系：二层的 `outdoor lawn` 也算楼面（屋顶花园可以，草地悬在半空不行），种植床 `planting` 也算能踩（探针 §8 "留下的事"）。
 
@@ -1708,7 +1708,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-47"></a>
 
-### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `todo` · 1 日 · opus · 依赖无
+### RM9.47 · DXF 每个房间一条闭合多段线（出自竞品试用第 3 轮；建议 P3） — `done`（#1817，列车 #1851） · 1 日 · opus · 依赖无
 
 **现象（证据文档 §2.6）：** 标准 brief 的 DXF 把两个房间的边界画成 `A-FLOR` 层上 8 条散的 `LINE`，没有闭合多段线；量测工具与估算软件要逐条拼才能得到房间面积。
 
@@ -2774,7 +2774,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 - RM9.191 · #1682 优化引擎所需事实的缺口核对与读数配方 → done （#1693；#1682 已回复并关闭）
 
 <a id="rm9-192"></a>
-### RM9.192 · `describe()` 给每个房间的净地面边界（RM9.191 缺口） — `todo` · 1 日 · opus · 依赖无
+### RM9.192 · `describe()` 给每个房间的净地面边界（RM9.191 缺口） — `done`（#1818，列车 #1851） · 1 日 · opus · 依赖无
 
 车道：本地核心。类别：扩展面（#1682，RM-D272）。观察：`describe().rooms[].floor_polygon` 是到墙中线的环，净面积有 `net_area_m2`，但墙面以内的净地面边界没有任何公开输出；`joinWallSet` 的外轮廓被门洞切通，不是一房一环（`tools/extend-without-fork/README.md` 的事实表）。净面积不建环：`src/analyze/net-area.ts` 按格林公式对 `room ∩ ⋃ bands` 的边界分段求和，唯一走边界的是 `regionBoundary`（`perimeter_net_mm` 用它，`src/analyze/quantities.ts`）；一道穿过房间的墙会把净区域分成几个环，弧墙带来真弧。要做：只加字段，给出净区域边界的环列表（每环可含弧边，取自 `regionBoundary`，不另写一套求法）；`net_area_m2` 省略时（`MAX_NET_PLAN_WORK` 等预算）它也省略；新工作先记到同一个计量器再分配。放默认输出还是 `--facts quantities` 之下由执行者按字节账定（倾向后者，默认负载不动）。不许：新命令、新语法；动已有字段的字节。证明：各环有向面积之和（不取整）与净面积取整前的同一个量（`gross − covered`，`src/analyze/net-area.ts`）相差在 ε 内，不拿 2 位小数的 `net_area_m2` 比；穿墙房间给出多环；语料 `describe()` 默认字节不变，或按 RM-D56 逐项列出。
 
@@ -2926,7 +2926,7 @@ Playground 视口，收 UF.1、UF.4 的定位问题。`examples/showcase/riversi
 **完成：** #1758，train #1766（配方在 `docs/edit-one-room.md`，示例 `docs-site/public/recipes/measured-pair.arch`）。**余项：** 东墙试算 `Held (1)` 的说法待对照实际输出；`_headers` 手写注释仍只列 examples/gallery；文档表格与 .arch 没有自动关联。
 
 <a id="rm9-217"></a>
-### RM9.217 · 拆改前后按房间和墙对账（N1、N5） — `todo` · 1.5 日 · opus · 依赖 RM9.48、RM9.216
+### RM9.217 · 拆改前后按房间和墙对账（N1、N5） — `done`（#1815，列车 #1851） · 1.5 日 · opus · 依赖 RM9.48、RM9.216
 
 交给估算工具的可运行示例，复用 `examples/remodel.arch`、`archlang takeoff` 的 CSV 和 `describe --facts quantities --json`。独立列出现有、新建、拆除的墙长，标中线或墙面、层和单位，另列房间净面积变化。输入无稳定对象键时只按共同维度汇总，明报不可对齐项。保留原始测量、修订、来源与约定，接收方可用自己的单价表重算。
 
