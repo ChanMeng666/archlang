@@ -1283,11 +1283,13 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af29"></a>
 
-### AF29 · 修正 starter 的停止条件与计量提示 — `done`（本 PR） · 0.5 日 · sonnet · 依赖无
+### AF29 · 修正 starter 的停止条件与计量提示 — `done`（#1890） · 0.5 日 · sonnet · 依赖无
 
 **内容**　由 `src/cli/context-starter.ts` 改生成入口。无卧室窗案例分开报告普通检查、严格检查、未满足意图及人工待核。给净面积读数和外轮廓各写明口径。
 
 **证明与边界**　删窗应看到 `W_BEDROOM_NO_WINDOW` 并继续处理，恢复窗后仍查原需求。普通警告语义与工具退出码不变。禁止扩大上限或顺改规格书。
+
+**评审余项（#1890）**　(1) starter 没说 `brief.json` 从哪来、写什么；没给简报时照抄 `--intent brief.json` 得用法错误（退出 3）。(2) starter 正好 60 行，行数余量为 0，AF31、AF32 再加一行就要先腾位。(3) 净面积超预算时 `net_area_m2` 缺省（`src/analyze/net-area.ts`），starter 没提。
 
 <a id="af30"></a>
 
