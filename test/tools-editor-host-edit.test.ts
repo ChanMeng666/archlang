@@ -442,12 +442,19 @@ suite("the program", () => {
   // as on CI's Windows runners, and a local `dist/` hides it.
   it("runs as a process against the source, with no build", () => {
     const entry = JSON.stringify(new URL("../src/index.ts", import.meta.url).href);
-    const hook = `export const resolve = (s, c, next) => next(s === "@chanmeng666/archlang" ? ${entry} : s, c);`;
+    const resolve = `(s, c, next) => next(s === "@chanmeng666/archlang" ? ${entry} : s, c)`;
+    const data = JSON.stringify(`data:text/javascript,${encodeURIComponent(`export const resolve = ${resolve};`)}`);
     const tmp = mkTmp("editor-host-edit-");
     try {
       const map = join(tmp, "map.mjs");
-      const data = JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`);
-      writeFileSync(map, `import { register } from "node:module";\nregister(${data});\n`);
+      // `registerHooks` where Node has it: a later Node warns that `register` is deprecated.
+      writeFileSync(
+        map,
+        `import * as m from "node:module";
+if (m.registerHooks) m.registerHooks({ resolve: ${resolve} });
+else m.register(${data});
+`,
+      );
       const r = spawnSync(
         process.execPath,
         [
