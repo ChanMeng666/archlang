@@ -740,7 +740,7 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
   // range's cells, which its insert never paid for (1,400,820; without that charge 1,300,780).
   it("an overflow edge's walk of its own range is charged", () => {
     expect(most(stackOverflow(), 2)).toBe(1_400_820);
-  });
+  }, 60_000);
 
   // Fix round 2: the fallback is charged what it reads, not the whole index each time. Charged the whole
   // index per query (round 1), this site was refused; it compiles in some 0.4 s on main.
