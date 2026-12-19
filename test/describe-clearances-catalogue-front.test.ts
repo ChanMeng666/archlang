@@ -2,12 +2,17 @@
  * `describe --facts clearances`: each piece of furniture carries the front clearance the catalogue
  * lists for its category (`furniture[].catalogue_front_mm`), read through the `frontClearanceMm`
  * that `W_FURN_CLEARANCE` reads. It is what the catalogue lists, not a building standard and not
- * proof the piece fits: whether the space in front is free is the rule's (and `blocked_by`'s) to
- * say, so a piece can carry a number and still be blocked, or be clear and carry none.
+ * proof the piece fits: whether a freestanding piece stands in front is the rule's to say (`blocked_by` is a
+ * doorway's, `doorways[].approach`, not furniture's), so a piece can carry a number and still be
+ * blocked, or be clear and carry none.
  */
 import { describe as suite, expect, it } from "vitest";
 import { CATALOG_CATEGORIES, frontClearanceMm } from "../src/fixtures-catalog.js";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, lint } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "F" {\n units mm\n${body}\n}`;
 const facts = (src: string) => {
@@ -104,4 +109,20 @@ place unit() as m at (1500,4500) mirror x`,
       describe(plan(`room id=r at (0,0) size 4000x4000`), { facts: ["clearances"] }).clearances,
     ).not.toHaveProperty("furniture");
   });
+
+  it("the human summary counts the furniture rows and says the number is listed, not measured", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "furn-front-")), "p.arch");
+    writeFileSync(file, plan(`room id=r at (0,0) size 4000x4000\nfurniture id=w wc against r.top size 400x700`));
+    const r = await runArch(["describe", file, "--facts", "clearances"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(
+      "; 1 piece(s) of furniture, each with the catalogue's front clearance where it lists one (a listed number, not a measure)",
+    );
+    const none = join(mkdtempSync(join(tmpdir(), "furn-front-")), "p.arch");
+    writeFileSync(none, plan(`room id=r at (0,0) size 4000x4000`));
+    const bare = await runArch(["describe", none, "--facts", "clearances"]);
+    expect(bare.status).toBe(0);
+    expect(bare.stdout).toContain("stair(s) measured (--json for the figures)");
+    expect(bare.stdout).not.toContain("piece(s) of furniture");
+  }, 60_000);
 });

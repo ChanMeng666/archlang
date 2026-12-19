@@ -84,7 +84,10 @@
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except
  * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
- * geometry, and leaves as removed and added when neither says which piece is which; only the
+ * geometry, and leaves as removed and added when neither says which piece is which (two calls of
+ * one component without `place` share its statement, so their pieces pair across the calls in
+ * expansion order: deleting the first call and moving the second reads as the first moved and
+ * the second removed); only the
  * lowest storey's elements are compared (as `describe()`'s top-level facts and `diffPlans`
  * do), while diagnostics cover every storey; a bound name is one entry however many places
  * bind it (a component parameter and a `let` of the same name are not told apart, PS4.7); and
