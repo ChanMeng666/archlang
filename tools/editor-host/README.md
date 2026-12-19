@@ -206,8 +206,19 @@ list is never a pass.
   and `example/changes/partitions.arch`, two partitions from one `for`, one of which stops 80 mm
   short of the shell (`W_WALL_END_SHORT`); `impact()` names both copies by the statement, so a
   move from one to the other reads as unchanged. The walls of `walls from rooms` share their
-  statement too. `same-span`: its draft returns it twice at one span. `no-element`: a diagnostic
-  with no span (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
+  statement too. `same-span`: its draft returns it twice at one span. `renumbered`: an id names a
+  different statement in each draft (read from the statement's text): an id the resolver assigned
+  (`room_3`) moves to another room when a room written ahead of it appears or goes, and
+  `impact()`, which pairs by id, would list the same warning as fixed on one id and new on
+  another. `no-element`: a diagnostic with no span (`W_NO_ENTRANCE`); it is still listed, with no
+  object, and the list still stands.
+
+**What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
+the same here. A finding that changed under the same code and object (a door that now hits a
+second piece of furniture, while `W_SWING_OBSTRUCTED` names only the first) is counted as
+unchanged; so is a finding with no span, which `impact()` pairs by code alone. Telling those apart
+needs the raw entries compared across the drafts, a second comparer this host does not make
+(cards RM9.215 and RM2.3).
 
 **Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
 a stair that runs through two storeys changes the stair on the lowest storey, which is all

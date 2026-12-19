@@ -364,7 +364,12 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
         "unpairable",
       ].sort(),
     );
-    expect(Object.keys(UNPAIRABLE_CAUSES).sort()).toEqual(["no-element", "same-span", "shared-statement"]);
+    expect(Object.keys(UNPAIRABLE_CAUSES).sort()).toEqual([
+      "no-element",
+      "renumbered",
+      "same-span",
+      "shared-statement",
+    ]);
   });
 });
 
@@ -456,6 +461,38 @@ suite("a diagnostic that cannot be tied to one object", () => {
     expect(note.ids).toContain("walls_1");
     expect(note.ids).toContain("exterior");
     expect(note.ids!.length).toBeGreaterThan(2);
+  }, 60_000);
+
+  it("an id the resolver assigned moves to another room when a room ahead of it appears", () => {
+    // Two bedrooms with no `id=`; a store behind an `if`, written ahead of them, takes an id first.
+    const plan = (store: number) => `plan "Renumbered" {
+  units mm
+  let store = ${store}
+  if store > 0 {
+    room at (8000,0) size 2000x3000 label "Store" uses storage
+  }
+  room id=hall at (0,0) size 2000x3000 label "Hall" uses hall
+  room at (2000,0) size 3000x3000 label "Bedroom A" uses bedroom
+  room at (5000,0) size 3000x3000 label "Bedroom B" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=d_front on hall.bottom at center width 900 swing into hall
+  window id=w1 at (3500, 0) width 1200 wall exterior
+}
+`;
+    const [before, after] = [plan(0), plan(1)];
+    // Bedroom B's "no window" stays, but impact() pairs by id: fixed at room_3, new at room_4.
+    const r = impact(before, after);
+    expect(r.diagnostics.healed.filter((d) => d.code === "W_BEDROOM_NO_WINDOW").map((d) => d.element)).toEqual([
+      "room_3",
+    ]);
+    expect(r.diagnostics.broke.filter((d) => d.code === "W_BEDROOM_NO_WINDOW").map((d) => d.element)).toEqual([
+      "room_4",
+    ]);
+    const l: List = diagnosticList(before, after);
+    expect(l.compared).toBe(false);
+    expect([l.new, l.fixed]).toEqual([null, null]);
+    // room_3 is Bedroom B in the original and Bedroom A in the candidate.
+    expect(l.notes).toContainEqual({ kind: "unpairable", cause: "renumbered", draft: null, ids: ["room_3"] });
   }, 60_000);
 
   it("a diagnostic with no span is listed with no object, and said so", () => {

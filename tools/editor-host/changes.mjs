@@ -78,6 +78,8 @@ export const UNPAIRABLE_CAUSES = Object.freeze({
   "same-span": "its draft returns it more than once at the same code, byte span and storey",
   "shared-statement":
     "its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id",
+  renumbered:
+    "an id names a different statement in each draft (an id the resolver assigned, moved by an element added or removed ahead of it), so impact() pairs the wrong objects; the ids are listed",
 });
 
 /** A draft's check: `{ rules, run(source) → { diagnostics, coverage } }`, `null` for none. */
@@ -215,8 +217,7 @@ function statementsOf(source) {
  * walls of `walls from rooms`): `impact()` names the element by that statement, so it cannot tell
  * which copy is meant, and a warning that moves from one copy to another reads as unchanged.
  */
-function sharedStatement(draft, source, diagnostics) {
-  const statements = statementsOf(source);
+function sharedStatement(draft, statements, diagnostics) {
   const notes = [];
   for (const d of diagnostics) {
     if (!d.span || d.file !== undefined) continue;
@@ -261,6 +262,29 @@ function keepsOf(report) {
   );
 }
 
+/**
+ * Ids that name a different statement in each draft: an id the resolver assigned (`room_2`) moves
+ * to another element when an element ahead of it comes or goes, and `impact()` pairs by id, so a
+ * warning on Bedroom B reads as fixed at `room_3` and new at `room_4`. Read from the statement's
+ * text, which a one-number edit does not change; `null` when there is none.
+ */
+function renumbered(sources, statements) {
+  const texts = (draft) => {
+    const out = new Map();
+    for (const [a, b, id] of statements[draft]) {
+      const text = sources[draft].slice(a, b);
+      out.set(id, [...new Set([...(out.get(id) ?? []), text])].sort());
+    }
+    return out;
+  };
+  const before = texts("original");
+  const after = texts("candidate");
+  const ids = [...before.keys()]
+    .filter((id) => after.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)))
+    .sort();
+  return ids.length > 0 ? { kind: "unpairable", cause: "renumbered", draft: null, ids } : null;
+}
+
 /** One entry of the list: which draft it stands in, the object it names, and its code. */
 function itemOf(draft, d) {
   return {
@@ -288,8 +312,9 @@ function itemOf(draft, d) {
  * `compared` is false when either draft does not resolve, either check did not run, stopped part
  * way (it failed, or a skip other than a `PLAN_SKIPS` one) or reported no coverage, the rule
  * labels differ, the two drafts' coverage differs, or a
- * diagnostic cannot be tied to one copy (the same diagnostic twice at one span, or a statement
- * that makes several elements, such as a `for` loop's body or `walls from rooms`); `new`, `fixed`
+ * diagnostic cannot be tied to one copy (the same diagnostic twice at one span, a statement that
+ * makes several elements, such as a `for` loop's body or `walls from rooms`, or an id that names a
+ * different statement in each draft); `new`, `fixed`
  * and `unchanged` are then `null`, never an empty list, and only `raw` stands.
  *
  * `opts.impact` is an `impact(original, candidate)` report already made; `opts.checks` gives each
@@ -308,6 +333,7 @@ export function diagnosticList(original, candidate, opts = {}) {
     };
   }
   const notes = [];
+  const statements = { original: statementsOf(original), candidate: statementsOf(candidate) };
   for (const draft of ["original", "candidate"]) {
     const { compile: c, check } = raw[draft];
     if (!report.ok && c.some((d) => d.severity === "error")) notes.push({ kind: "not-resolved", draft });
@@ -318,9 +344,11 @@ export function diagnosticList(original, candidate, opts = {}) {
       notes.push({ kind: "coverage-missing", draft, cause: check.coverageMissing });
     notes.push(...cutShort(draft, check.unchecked));
     const all = [...c, ...(check.diagnostics ?? [])];
-    notes.push(...sameSpan(draft, all), ...sharedStatement(draft, sources[draft], all));
+    notes.push(...sameSpan(draft, all), ...sharedStatement(draft, statements[draft], all));
   }
   if (!report.ok && !notes.some((n) => n.kind === "not-resolved")) notes.push({ kind: "not-resolved", draft: null });
+  const moved = renumbered(sources, statements);
+  if (moved) notes.push(moved);
   // Labels only: a check that was not run has none; one with no string label differs.
   const checks = [raw.original.check, raw.candidate.check].filter((c) => c.reason !== "skipped");
   if (checks.some((c) => c.rules !== IMPACT_RULES))

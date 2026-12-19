@@ -61,9 +61,9 @@ import { runRevision } from "./host.mjs";
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
  *   failure, a count or a cap, or reported no coverage; the rule labels differ; the drafts'
  *   coverage differs; a keep broke, healed, appeared or vanished; or a diagnostic cannot be tied to
- *   one copy: `same-span`, one diagnostic twice at one span, or `shared-statement`, one statement
- *   that makes several elements, walls included). `notes` names the kinds. An empty list is never
- *   a pass.
+ *   one copy: `same-span`, one diagnostic twice at one span; `shared-statement`, one statement
+ *   that makes several elements, walls included; or `renumbered`, an id that names a different
+ *   statement in each draft). `notes` names the kinds. An empty list is never a pass.
  * - `coverage-changed`: the two drafts' checks skipped different things.
  * - `stale`: the document changed after the preview (confirm), or after the confirm (revert).
  * - `nothing-to-confirm`, `nothing-to-revert`: no pending preview, no confirmed edit.
