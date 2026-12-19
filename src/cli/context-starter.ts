@@ -99,6 +99,12 @@ export const STARTER_UNSIZED = ["sofa", "desk", "table", "chair", "armchair"] as
 /** The one furniture line the lead example does not carry. */
 export const STARTER_AGAINST = `furniture ${STARTER_SIZED[2]} against living.top`;
 
+/**
+ * The warning the loop names as one that leaves `ok` true (AF29): deleting the lead plan's bedroom
+ * window raises it, `validate` still exits 0 and `validate --strict` exits 2 (pinned by test).
+ */
+export const STARTER_STOP_WARNING = "W_BEDROOM_NO_WINDOW";
+
 /** The sheet statements the starter names; compiled and linted inside the lead plan by test. */
 export const STARTER_SHEET = ["paper A3", "dims auto all", 'title { project "House" }'] as const;
 
@@ -186,23 +192,24 @@ ${lead}
   \`${pick("doorOn")}\`
 - window: \`${pick("window")}\`
 - furniture: \`${pick("furniture")}\`
-  A piece with a catalogued footprint may omit \`size\` under any placement, as in
-  \`${STARTER_AGAINST}\` (${STARTER_SIZED.join(", ")}, ...); never
-  ${STARTER_UNSIZED.join(", ")}.
+  A catalogued piece (${STARTER_SIZED.join(", ")}, ...) may omit \`size\` under any placement:
+  \`${STARTER_AGAINST}\`; never ${STARTER_UNSIZED.join(", ")}.
 - sheet: ${STARTER_SHEET.map((s) => `\`${s}\``).join(", ")}; \`${cli} finish\` adds the rest.
 
-## The loop
+## The loop (exit 2 is your source: fix it, do not retry; \`score --taste\` is a reviewer's)
 1. \`${cli} compile plan.arch -o plan.svg --json\`
 2. \`${cli} validate plan.arch --json\`: fix \`next\` first; \`next.hint\` says how, when it can.
 3. \`${cli} lint plan.arch --json\`: read \`summary\` (first key), then each \`diagnostics[].fix\`.
-4. Repeat until \`ok\` is true. Exit 2 is your source: fix it, do not retry.
-   \`score --taste\` is a reviewer's tool, not part of this loop.
+4. \`ok\` stays true beside a warning (\`${STARTER_STOP_WARNING}\`): fix it too, then go on.
+5. Done is four answers, said apart: errors (\`validate\`), warnings (\`validate --strict\`), the
+   brief (\`validate --intent brief.json\`, after every edit) and what no check reads (a person's).
+6. Areas: \`net_area_m2\` is inside the walls, \`area_m2\` to their centrelines; extents:
+   \`bbox_outer\` to the walls' outer faces, \`bbox\` to centrelines. Say which a number is.
 
 ## The errors you will meet first
 ${errors}
 
-## More
-\`${cli} explain <CODE>\` · \`${cli} spec\` (the whole language) · \`${cli} context\` (all, about
+More: \`${cli} explain <CODE>\` · \`${cli} spec\` (the language) · \`${cli} context\` (all, about
 ${CONTEXT_BUNDLE_KB.total} KB; \`--section ${sectionNames.join("|")}\` for one part).
 `;
 }
