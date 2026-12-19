@@ -4,16 +4,25 @@
  * byte for byte, over every plan of the public check set (`test/check-set/`), and refuse a bad or
  * oversized request, or an address over its rate, as data before any lint work.
  */
-import { readFileSync } from "node:fs";
+import { webcrypto } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LINT_PROFILE_NAMES } from "../../../src/index.js";
+import { compile, LINT_PROFILE_NAMES } from "../../../src/index.js";
 import { loadCases } from "../../../test/check-set/run.mjs";
 import { runArch } from "../../../test/helpers/cli.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
-import { checkRequest, makeWorker } from "../src/app.js";
+import { CHECK_SCOPE, checkRequest, KNOWN_TOOLS, makeWorker } from "../src/app.js";
 import { BODY_CAP_BYTES, CHECK_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../src/limits.js";
+import { readMe } from "../src/server.js";
+import { KEEP_SHORT, MISSED_BRIEF } from "./keep-short.js";
+
+// Node 18 has no global `crypto`, which the MCP transport calls (as in worker.test.ts); the scope
+// tests below call `validate` over `/mcp`.
+if (!(globalThis as { crypto?: unknown }).crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -161,5 +170,121 @@ describe("telemetry: one data point per check, its profile from the fixed list",
       { blobs: ["refused", "too-large /check"], indexes: ["refused"] },
       { blobs: ["refused", "rate-limited /check"], indexes: ["refused"] },
     ]);
+  });
+});
+
+/** A tool called over the Worker's `/mcp`, as a hosted client calls it: its result's JSON text. */
+async function callTool(name: string, args: Record<string, unknown>): Promise<Record<string, any>> {
+  const res = await worker.fetch(
+    new Request("https://mcp.test/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    }),
+    env,
+    ctx,
+  );
+  expect(res.status).toBe(200);
+  const msg = (await res.json()) as { result: { content: Array<{ text: string }> } };
+  return JSON.parse(msg.result.content[0]!.text) as Record<string, any>;
+}
+
+/** `CHECK_SCOPE` read as the dictionary its doc comment says it is. */
+function scopeOf(header: string | null): { checked: string; unchecked: string[]; tool: string } {
+  const m = /^checked=([a-z]+), unchecked=\(([a-z ]+)\), tool=([a-z_]+)$/.exec(header ?? "");
+  expect(m, `x-archlang-check-scope: ${header}`).not.toBeNull();
+  return { checked: m![1]!, unchecked: m![2]!.split(" "), tool: m![3]! };
+}
+
+describe("a /check report says what it does not check (card AF50)", () => {
+  it("strict /check passes the draft whose keep is broken, byte for byte the CLI's lint; strict validate reports W_KEEP_VIOLATED", async () => {
+    const res = await checkJson({ source: KEEP_SHORT, strict: true });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // The body is still `arch lint --json --strict` for the same source: the scope travels in a header.
+    expect(`${body}\n`).toBe((await runArch(["lint", "-", "--json", "--strict"], { input: KEEP_SHORT })).stdout);
+    const doc = JSON.parse(body) as { ok: boolean; diagnostics: unknown[] };
+    expect(doc).toMatchObject({ ok: true, strict: true, diagnostics: [] });
+    expect(res.headers.get("x-archlang-check-scope")).toBe(CHECK_SCOPE);
+    expect(res.headers.get("access-control-expose-headers")).toContain("x-archlang-check-scope");
+    // The tool the header names finds what the report cannot show.
+    const v = await callTool(scopeOf(res.headers.get("x-archlang-check-scope")).tool, {
+      source: KEEP_SHORT,
+      strict: true,
+    });
+    expect(v.ok).toBe(false);
+    expect(v.diagnostics.map((d: { code: string }) => d.code)).toEqual(["W_KEEP_VIOLATED"]);
+    expect(v.next.code).toBe("W_KEEP_VIOLATED");
+  }, 60_000);
+
+  it("the header's scope is the code's: keep and intent are left out, and the named tool checks both", async () => {
+    const scope = scopeOf(CHECK_SCOPE);
+    expect(scope).toEqual({ checked: "lint", unchecked: ["keep", "intent"], tool: "validate" });
+    // `tool` is a tool this server registers, and it takes what the report leaves out.
+    expect(KNOWN_TOOLS.has(scope.tool)).toBe(true);
+    const list = await worker.fetch(
+      new Request("https://mcp.test/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      }),
+      env,
+      ctx,
+    );
+    const tool = (
+      (await list.json()) as { result: { tools: Array<{ name: string; inputSchema: any }> } }
+    ).result.tools.find((t) => t.name === scope.tool);
+    expect(Object.keys(tool!.inputSchema.properties)).toEqual(expect.arrayContaining(["source", "strict", "intent"]));
+    // keep: no broken keep of the keep corpus reaches a /check report, strict or not.
+    const dir = join(REPO, "test", "keep-corpus");
+    let broken = 0;
+    for (const f of readdirSync(dir).filter((n) => n.endsWith(".arch"))) {
+      const source = readFileSync(join(dir, f), "utf8");
+      if (!compile(source, { noCache: true }).diagnostics.some((d) => d.code === "W_KEEP_VIOLATED")) continue;
+      broken++;
+      const doc = (await (await checkJson({ source, strict: true })).json()) as {
+        diagnostics: Array<{ code: string }>;
+      };
+      expect(
+        doc.diagnostics.map((d) => d.code),
+        f,
+      ).not.toContain("W_KEEP_VIOLATED");
+    }
+    expect(broken, "keep-corpus plans with a broken keep").toBeGreaterThan(0);
+    // intent: /check reads none (a JSON body's other keys are ignored), where validate fails the brief.
+    const plain = await (await checkJson({ source: KEEP_SHORT, strict: true })).text();
+    const briefed = await (await checkJson({ source: KEEP_SHORT, strict: true, intent: MISSED_BRIEF })).text();
+    expect(briefed).toBe(plain);
+    const v = await callTool(scope.tool, { source: KEEP_SHORT, intent: MISSED_BRIEF });
+    expect(v.ok).toBe(false);
+    expect(v.intent.ok).toBe(false);
+  }, 60_000);
+
+  it("only a report carries the scope; a refusal checks nothing", async () => {
+    expect((await checkJson({ source: TINY, strict: "yes" })).headers.get("x-archlang-check-scope")).toBeNull();
+    expect(
+      (await checkJson({ source: "x".repeat(SOURCE_CAP_BYTES + 1) })).headers.get("x-archlang-check-scope"),
+    ).toBeNull();
+    expect(
+      (await checkJson({ source: TINY }, { RATE_CHECK: exhausted })).headers.get("x-archlang-check-scope"),
+    ).toBeNull();
+  });
+
+  it("the hosted landing page states the scope and names the tool", () => {
+    const line = readMe("https://mcp.test")
+      .split("\n")
+      .find((l) => l.startsWith("- A plan checked without MCP"));
+    const scope = scopeOf(CHECK_SCOPE);
+    expect(line).toContain("It is lint alone");
+    for (const want of [
+      "`keep`",
+      "W_KEEP_VIOLATED",
+      "brief",
+      "intent",
+      `\`${scope.tool}\``,
+      "`strict: true`",
+      "x-archlang-check-scope",
+    ])
+      expect(line, want).toContain(want);
   });
 });

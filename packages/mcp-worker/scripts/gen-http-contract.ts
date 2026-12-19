@@ -9,7 +9,8 @@
  * (`parseSvgPath`) gives its templates from its own patterns and names their parameters by calling
  * it, and the handler a branch calls is walked, with every function of the file it reaches, for
  * each reply it returns: the status, the headers it sets (a header that depends on a path
- * parameter, per path), the body's shape, and the method or path parameter its `if` guards on. An
+ * parameter, per path; a header set from a documented constant, described by its doc comment), the
+ * body's shape, and the method or path parameter its `if` guards on. An
  * inline branch that can end without returning falls through, and the reply it falls through to
  * is stated with the condition that sends it. The methods are what each handler's 405 sets in
  * `allow` (or what an inline branch tests), the request parameters what `checkRequest` reads and
@@ -466,6 +467,12 @@ function oneOf(schemas: Schema[]): Schema {
 }
 
 class Reader {
+  /**
+   * Each response header set from a constant of `app.ts` that has a doc comment: that comment, the
+   * header's description (`x-archlang-check-scope`, from `CHECK_SCOPE`).
+   */
+  readonly headerDocs = new Map<string, string>();
+
   constructor(
     readonly src: Source,
     readonly limits: Readonly<Record<string, unknown>>,
@@ -827,9 +834,21 @@ class Reader {
         }
         const v = this.value(p.initializer);
         out[p.name.text] = typeof v === "string" ? v : null;
+        if (ts.isIdentifier(init)) this.headerDoc(p.name.text, init);
       } else if (ts.isShorthandPropertyAssignment(p)) out[p.name.text] = null;
     }
     return out;
+  }
+
+  /** Record the doc comment of the `const` statement that declares `id`, as `header`'s description. */
+  private headerDoc(header: string, id: ts.Identifier): void {
+    const statement = declOf(id)?.parent?.parent?.parent;
+    if (!statement || !ts.isVariableStatement(statement)) return;
+    const doc = this.src.doc(statement);
+    if (doc === undefined) return;
+    const had = this.headerDocs.get(header);
+    if (had !== undefined && had !== doc) this.src.fail(id, `two descriptions for the ${header} header`);
+    this.headerDocs.set(header, doc);
   }
 
   /** The `content-type` a headers object sets, through its spreads. */
@@ -2025,7 +2044,13 @@ function headerTable(src: Source): Map<string, { method: string; text: string }>
 }
 
 /** The replies of one status on a path with `params`, as one OpenAPI response. */
-function response(status: number, rs: Reply[], bodies: boolean, params: readonly string[]): Schema {
+function response(
+  status: number,
+  rs: Reply[],
+  bodies: boolean,
+  params: readonly string[],
+  headerDocs: ReadonlyMap<string, string>,
+): Schema {
   const texts = [
     ...new Set(
       rs
@@ -2046,7 +2071,10 @@ function response(status: number, rs: Reply[], bodies: boolean, params: readonly
   for (const x of rs)
     for (const [k, v] of Object.entries(headersAt(x.headers, params))) {
       if (k === "content-type") continue;
-      headers[k] = v === null ? { schema: { type: "string" } } : { schema: { type: "string", const: v } };
+      headers[k] = {
+        ...(headerDocs.has(k) ? { description: headerDocs.get(k)! } : {}),
+        schema: v === null ? { type: "string" } : { type: "string", const: v },
+      };
     }
   const byType = new Map<string, Schema[]>();
   for (const x of rs) {
@@ -2185,7 +2213,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
         const checks = transport?.checks ?? [];
         const responses: Record<string, Json> = {};
         for (const s of [...statuses.keys()].sort((a, b) => a - b))
-          responses[String(s)] = response(s, statuses.get(s)!, M !== "HEAD", t.params);
+          responses[String(s)] = response(s, statuses.get(s)!, M !== "HEAD", t.params, r.headerDocs);
         for (const ch of checks) {
           if (Object.hasOwn(responses, String(ch.status)))
             src.fail(rt.branch, `the transport's ${ch.status} would share a status with this Worker's own`);

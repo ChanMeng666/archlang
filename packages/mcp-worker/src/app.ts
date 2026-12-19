@@ -71,7 +71,7 @@ const CORS: Record<string, string> = {
   "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
   "access-control-allow-headers":
     "content-type, accept, if-none-match, mcp-protocol-version, mcp-session-id, last-event-id",
-  "access-control-expose-headers": "etag, content-location",
+  "access-control-expose-headers": "etag, content-location, x-archlang-check-scope",
   "access-control-max-age": "86400",
 };
 
@@ -690,11 +690,24 @@ export function checkRequest(
 }
 
 /**
+ * What a `/check` report vouches for, sent with each report as its `x-archlang-check-scope` header,
+ * a structured-field dictionary (RFC 9651): `checked` is what ran (`lint`); `unchecked` lists what
+ * the report cannot vouch for, whether the plan holds its `keep` conditions (`keep`) and whether it
+ * meets a brief (`intent`); `tool` names the MCP tool at `/mcp` that checks both (`validate`, with
+ * `strict: true` and the brief as `intent`).
+ */
+export const CHECK_SCOPE = "checked=lint, unchecked=(keep intent), tool=validate";
+
+/**
  * `POST /check`: the plan linted, answered with the document `arch lint --json` prints for it
  * (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card
  * RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not
  * read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI
- * reports a missing module.
+ * reports a missing module. It is lint alone: `ok` says the lint passed, not that the plan holds
+ * its `keep` conditions or meets a brief. The report leaves out the compile warnings lint does not
+ * report, a broken keep (`W_KEEP_VIOLATED`) among them, and no intent is read (a JSON body's other
+ * keys are ignored). For those, call the MCP tool `validate` at `/mcp` with `strict: true`, and the
+ * brief as its `intent`; the report's `x-archlang-check-scope` header says so.
  */
 async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -724,7 +737,9 @@ async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> 
   } catch {
     /* telemetry never fails a request */
   }
-  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200);
+  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200, {
+    "x-archlang-check-scope": CHECK_SCOPE,
+  });
 }
 
 // ---------------------------------------------------------------------------
