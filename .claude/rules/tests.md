@@ -25,6 +25,12 @@ paths:
   shard on a PR that touched neither file). Write to a `mkdtemp` directory.
 - CodeQL `js/polynomial-redos` fires on regexes in `test/` too, and the `analyze` job gates: slice
   a block with `indexOf` rather than a lazy `[\s\S]*?` match over compiler output.
+- **vitest 3 times out synchronous tests** (5 s default, checked after the body returns), and a
+  synchronous stretch over 60 s fails the run with `Timeout calling "onTaskUpdate"`. A test that can
+  pass 2 s on Windows gets a literal per-test timeout (≤ 120 s; more needs a `SLOW_ALLOWED` row in
+  `test/no-clock-assertions.test.ts`, owner's call); one that can run 60 s synchronously starts with
+  `await settleWorkerRpc()` (`test/helpers/event-loop.ts`). PR CI skips the Windows and Node 18/20
+  shards: a train is where these first show (RM-D308).
 - **Under heavy machine load the visual and sheet tests can time out.** Suspect the load before the
   code; never raise the global `testTimeout`.
 - **`npx tsx test/keep-weak-law-gen.ts` needs a reason argument** and prints only a usage line without one, so a
