@@ -24,6 +24,7 @@ import {
   EXPORT_FORMATS,
   extractArchBlocks,
   FIXTURE_FAMILY_MATERIALS,
+  roomsMatchingConcept,
   impact,
   intentFromJson,
   lint,
@@ -212,7 +213,17 @@ const { pagePictures } = pagePicturesModule as unknown as {
 };
 const PAGE_PICTURES = pagePictures(
   process.cwd(),
-  { compile, describe, lint, impact, applyLetOverride, validateIntent, intentFromJson, FIXTURE_FAMILY_MATERIALS },
+  {
+    compile,
+    describe,
+    lint,
+    impact,
+    applyLetOverride,
+    validateIntent,
+    intentFromJson,
+    roomsMatchingConcept,
+    FIXTURE_FAMILY_MATERIALS,
+  },
   FEATURES,
 );
 

@@ -57,6 +57,7 @@ public/feature-pictures/
 # repo and the real tools' output.
 public/demo-pictures/
 .vitepress/theme/demos-data.js
+
 # The content pages' pictures (page-pictures.mjs), regenerated from plans in the repo and the pages'
 # own examples by sync-docs.mjs, and the data module of the figures a hand-written page places.
 public/page-pictures/

@@ -30,7 +30,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { outlinePoints, reframe } from "./features.mjs";
-import { EMPHASIS, emphasise, emphasisCss, layers, SHAPES, STYLE, token, viewBoxOf } from "./words.mjs";
+import { EMPHASIS, emphasise, emphasisCss, emphasisPaints, layers, SHAPES, STYLE, token, viewBoxOf } from "./words.mjs";
 
 /** Where the pictures are served (`docs-site/public/page-pictures/`). */
 export const PICTURE_ROUTE = "/page-pictures";
@@ -107,7 +107,8 @@ export const FIGURE_CLASS = "page-pictures";
  *   words, "Doors: the arcs".
  * - `{ edit, set, lock }`: the first `arch` fence of page `edit`, before and after `impact --set
  *   <name>=<value>`, in one frame: after the edit, the rooms `impact()` lists as changed are in
- *   purple; each id in `lock` must be unchanged (impact's lock check, and its drawing byte for byte);
+ *   purple; each id in `lock` must be unchanged (impact's lock check, and its drawing the same byte for
+ *   byte but for `data-span`, which says where in the source it was written);
  * - `{ pair, wrong, code, mark }`: the plan `pair` written the wrong way (`wrong`: `[as written, as
  *   the mistake writes it]`, one replacement), with `code`'s finding marked in red, then as written,
  *   with what the changed line draws in purple (or the layer `mark`); an error (`E_*`) shows the
@@ -829,7 +830,9 @@ export function sectionOf(page, heading) {
   // least as long, and nothing else.
   const fences = [];
   let open = null;
-  for (let i = start + 1; i < end; i++) {
+  // The page's last line belongs to the last section: a page with no newline at its end closes there.
+  const last = end === lines.length - 1 ? end : end - 1;
+  for (let i = start + 1; i <= last; i++) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
     if (open) {
       if (m && m[1][0] === open.mark[0] && m[1].length >= open.mark.length && lines[i].trim() === m[1]) {
@@ -846,7 +849,7 @@ export function sectionOf(page, heading) {
  * `at` (a multi-line `at` matches that many lines), separated by blank lines. Throws when a figure's
  * line is missing or not unique, so a page edit cannot leave a figure out or put it somewhere else.
  * @param {string} markdown
- * @param {Array<{ id: string, at: string, html: string }>} figures
+ * @param {Array<{ id: string, at: string, end?: boolean, html: string }>} figures
  * @param {string} where the page, for the error
  */
 export function insertFigures(markdown, figures, where) {
@@ -867,7 +870,7 @@ export function insertFigures(markdown, figures, where) {
         hits.push(i);
     if (hits.length !== 1)
       throw new Error(
-        `page-pictures: ${where} has ${hits.length} lines starting with ${JSON.stringify(f.at)}, not one (figure ${f.id}). ${WHERE_TO_FIX}`,
+        `page-pictures: ${where} has ${hits.length} lines starting with ${JSON.stringify(f.at)}, not one (figure ${f.id}${f.end ? ", placed by `end`: that line is the heading after its `section`" : ""}). ${WHERE_TO_FIX}`,
       );
     before.set(hits[0], [...(before.get(hits[0]) ?? []), f.html]);
   }
@@ -945,7 +948,8 @@ export function figureHtml(fig) {
  *
  * @param {string} repo the repository root
  * @param {object} core the compiler, as the caller has it built: `compile`, `describe`, `lint`,
- *   `impact`, `applyLetOverride`, `validateIntent`, `intentFromJson`, `FIXTURE_FAMILY_MATERIALS`
+ *   `impact`, `applyLetOverride`, `validateIntent`, `intentFromJson`, `roomsMatchingConcept`,
+ *   `FIXTURE_FAMILY_MATERIALS`
  * @param {{ cards: Array<{ key: string, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, facts?: object, message?: string }> }} features
  *   the /features tiles (`featuresPage()`), whose pictures a figure may reuse
  * @param {typeof PAGE_PICTURES} [table] the figures (the tests plant broken ones)
@@ -960,6 +964,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     applyLetOverride,
     validateIntent,
     intentFromJson,
+    roomsMatchingConcept,
     FIXTURE_FAMILY_MATERIALS,
   } = core;
   const failures = [];
@@ -993,16 +998,11 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   const marked = (svg, picked, color, ink, outline) =>
     emphasise(svg, picked, emphasisCss(color, ink) + outlineCss(outline, color));
   /**
-   * Whether the mark's style puts ink on a copied leaf. It mirrors `emphasisCss` (words.mjs) and
-   * `outlineCss`: a stroke of its own, a room's primary polygon, a fill that is not `none`, text,
-   * or the kind the figure outlines. A leaf with none of these is copied and stays invisible.
+   * Whether the mark's style puts ink on a copied leaf: `emphasisCss` does (words.mjs), or
+   * `outlineCss` outlines its kind.
    */
   const paints = (leaf, outline) =>
-    leaf.includes(' stroke="') ||
-    leaf.startsWith("<text") ||
-    (leaf.startsWith("<polygon") && leaf.includes(' data-arch-kind="room"') && leaf.includes(" data-arch-primary")) ||
-    (leaf.includes(' fill="') && !leaf.includes(' fill="none"')) ||
-    (Boolean(outline) && leaf.includes(` data-arch-kind="${outline}"`));
+    emphasisPaints(leaf) || (Boolean(outline) && leaf.includes(` data-arch-kind="${outline}"`));
   /** The leaves a statement drew: those whose source span starts where the statement does. */
   const drawnBy = (all, start) => all.filter((l) => l.includes(` data-span="${start}:`));
   /**
@@ -1212,7 +1212,8 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
           all
             .filter((l) => l.includes(` data-arch-id="${rid}" data-arch-kind="room"`))
             .map((l) => l.replace(/ data-span="[^"]*"/, ""));
-        // What the reader is told stayed: each kept room and each lock draws the same, byte for byte.
+        // What the reader is told stayed: each kept room and each lock draws the same, byte for
+        // byte once `data-span` (a place in the source, which an edit above it moves) is left out.
         for (const rid of [...kept.map((r) => r.id), ...show.lock]) {
           const was = la
             .filter((l) => l.includes(` data-arch-id="${rid}" `))
@@ -1291,9 +1292,14 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
         if (found.length === 0) fail(`${id}: the plan under ${show.finding} raises nothing`);
         const { all } = leavesOf(svg, id);
         const picked = markEach(id, found, all, show.unmarked, show.outline);
-        for (const code of show.unmarked ?? [])
-          if (!found.some((d) => d.code === code))
-            fail(`${id}: show.unmarked names ${code}, which the plan does not raise`);
+        for (const code of show.unmarked ?? []) {
+          const raised = found.filter((d) => d.code === code).length;
+          if (raised === 0) fail(`${id}: show.unmarked names ${code}, which the plan does not raise`);
+          // It excuses one finding, the one the caption explains, not every finding of its code.
+          if (raised > 1) fail(`${id}: show.unmarked names ${code}, which the plan raises ${raised} times`);
+        }
+        if (show.unmarked?.length > 0 && !f.caption)
+          fail(`${id}: show.unmarked leaves a finding without a mark and no caption says why`);
         if (picked.length === 0) fail(`${id}: no finding under ${show.finding} points at anything drawn`);
         add(marked(svg, picked, redline, redlineInk, show.outline), f.page);
         fig.messages = found.map((d) => d.message);
@@ -1365,10 +1371,9 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
             // The reason given for a missed adjacency: one room is both of the two.
             if (why.kind === "adjacent")
               for (const a of missed) {
-                const both = (describe(source).rooms ?? []).filter((r) => {
-                  const said = `${r.label ?? ""} ${(r.uses ?? []).join(" ")}`.toLowerCase();
-                  return [a.predicate.a, a.predicate.b].every((c) => said.includes(c.split("-")[0]));
-                });
+                const rooms = describe(source).rooms ?? [];
+                const [as, bs] = [a.predicate.a, a.predicate.b].map((c) => roomsMatchingConcept(c, rooms));
+                const both = as.filter((r) => bs.includes(r));
                 if (both.length !== 1)
                   fail(`${id}: no one room of ${show.plan} is both ${a.predicate.a} and ${a.predicate.b}`);
               }
@@ -1573,7 +1578,10 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       else if (f.end) {
         if (where.end === where.lines.length - 1)
           fail(`${id}: ${f.section} is the last section; it has no end to stand at`);
-        else fig.at = where.lines[where.end];
+        else {
+          fig.at = where.lines[where.end];
+          fig.end = true;
+        }
       } else if (!first || inside.length !== 1) fail(`${id}: \`${first}\` is not one line of ${f.section}`);
     }
 
