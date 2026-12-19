@@ -215,6 +215,20 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
       expect(names(readFileSync(join(SRC, f), "utf8"), String.raw`\./compiler\.js`), f).toContain("compile");
   });
 
+  it("the modules a first use loads take describe() from the door, so no path carries the clear-height readers", () => {
+    // `describe` from `archlang` is the one that reads the opt-in `headroom` and `woflv` facts, and
+    // with them their readers; the door's is `describeWithoutClearHeights`. The next test subtracts
+    // the door's names, so a first-use module that took the other would pass it unseen.
+    const SRC = join(REPO, "playground/src");
+    const DESCRIBES = /^(?:import|export)\s*\{[^}]*\bdescribe\b[^}]*\}\s*from\s*"([^"]+)";?$/gm;
+    const from = (text: string) => [...text.matchAll(DESCRIBES)].map((m) => m[1]);
+    for (const f of ["actions.ts", "compile-worker.ts"])
+      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual(["./compiler.js"]);
+    expect(from(readFileSync(join(SRC, "compiler.ts"), "utf8"))).toEqual(["archlang/compile-path"]);
+    // The probe is live.
+    expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
+  });
+
   it("src/first-use-path.ts names exactly what the header actions and the compile job take from the core beyond the door", () => {
     // Card EB.2: a name the actions or the compile worker import from `archlang` without the entry
     // would sit in a core chunk with edit mode's code, which a first use would then load with them

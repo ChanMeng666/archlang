@@ -16,11 +16,31 @@ import { ERROR_CODES } from "../src/index.js";
 import { reach } from "./helpers/import-walk.js";
 
 describe("Plan JSON export stays off the compiler path", () => {
-  it.each(["src/describe.ts", "src/compile-path.ts"])("%s keeps the exporter and schema unloaded", (entry) => {
-    const files = reach(entry);
-    for (const forbidden of ["src/plan-json/to-json.ts", "src/plan-json/schema.ts"]) {
-      expect(files.includes(forbidden), `${entry} statically reaches ${forbidden}`).toBe(false);
-    }
+  it.each(["src/describe-full.ts", "src/describe.ts", "src/compile-path.ts"])(
+    "%s keeps the exporter and schema unloaded",
+    (entry) => {
+      const files = reach(entry);
+      for (const forbidden of ["src/plan-json/to-json.ts", "src/plan-json/schema.ts"]) {
+        expect(files.includes(forbidden), `${entry} statically reaches ${forbidden}`).toBe(false);
+      }
+    },
+  );
+});
+
+describe("The clear-height fact readers stay off the compiler path", () => {
+  // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
+  // overlays read. The compile path serves `describeWithoutClearHeights`, whose file imports none of them.
+  const READERS = ["src/analyze/headroom.ts", "src/analyze/woflv.ts", "src/geometry/slab-area.ts"];
+
+  it("the public describe() reaches them (the walk is live)", () => {
+    const files = reach("src/describe-full.ts");
+    for (const f of [...READERS, "src/describe.ts"]) expect(files, f).toContain(f);
+  });
+
+  it("the compile path reaches describe()'s assembly, and no reader", () => {
+    const files = reach("src/compile-path.ts");
+    expect(files).toContain("src/describe.ts");
+    for (const f of [...READERS, "src/describe-full.ts"]) expect(files, f).not.toContain(f);
   });
 });
 
