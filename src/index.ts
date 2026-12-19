@@ -415,6 +415,7 @@ export type {
   IntentMeasure,
   IntentMeasureReading,
   IntentUnmeasuredReason,
+  AdjacencyContact,
 } from "./intent.js";
 export type { GrossAreaReason } from "./analyze/gross-area.js";
 export type { ClearHeightOmitted } from "./datum.js";

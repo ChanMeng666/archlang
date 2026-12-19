@@ -30,9 +30,13 @@ import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
 import { pure } from "./pure.js";
-import { parse } from "./parser.js";
-import { resolvePlan } from "./analyze.js";
-import { pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { parse, parseUnmemoised } from "./parser.js";
+import { resolveParsed, resolvePlan } from "./analyze.js";
+import { levelBlocks, resolveAllUnmemoised } from "./ir.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
+import { lex } from "./lexer.js";
+import { NULL_WORLD, type World } from "./world.js";
+import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
@@ -236,7 +240,35 @@ export interface AssertionResult {
   /** A symbolic `windows.facing` the plan's `site` cannot name because the block writes no
    *  `street` (RM-D144). Present only then, so every other result is what it always was. */
   siteWithoutStreet?: true;
+  /** On a failing `adjacent` assertion only: what the rooms of the two concepts share, read off
+   *  the rooms' real geometry (AF30), so its correction prompt never asks for a door where no
+   *  wall is shared. Absent on every other result. NON-ENUMERABLE: `JSON.stringify` and a spread
+   *  leave it out, so a serialized result is byte for byte what it was; read it off the object. */
+  contact?: AdjacencyContact;
 }
+
+/**
+ * What the rooms of an unmet `adjacency` edge share (AF30), from `describe()`'s own facts: each
+ * room's `adjacent` (an edge shared within the adjacency tolerance), its `floor_polygon`, and the
+ * doors of `input_graph`. Never a bounding box. Rooms pair only on one storey.
+ */
+export type AdjacencyContact =
+  /** A pair shares a wall with no door through it (the first such pair). `door` is a statement the
+   *  resolver accepted when tried in the plan (no error the plan did not already have); `refused`
+   *  the first new error code when it did not; neither when no trial ran (the per-call cap). */
+  | { kind: "shared-wall"; a: string; b: string; level?: number; door?: string; refused?: string }
+  /** No pair shares a wall: the first pair, how their floors touch (`unmeasured` for a round or
+   *  curved floor, or rings too large to compare), and the rooms a door joins to both. */
+  | {
+      kind: "no-shared-wall";
+      a: string;
+      b: string;
+      level?: number;
+      touch: "corner" | "none" | "unmeasured";
+      via: string[];
+    }
+  /** A concept has no room yet, or a storey's adjacency was cut by its step budget. */
+  | { kind: "unknown"; reason: "no-room" | "budget" };
 
 /** The four scored dimensions. `rooms`/`labels` are always present (every brief pins a
  *  room count and named rooms); `area`/`adjacency` are `null` when the brief asserts
@@ -577,6 +609,156 @@ function conceptsAdjacent(a: string, b: string, summary: SceneSummary): boolean 
     }
     return false;
   });
+}
+
+/** The door an unmet adjacency over a shared wall is tried with, between its two rooms' ids. */
+const adjacencyDoor = (a: string, b: string): string => `door between ${a} and ${b} at center width 800`;
+
+/** At most this many door trials (a full unmemoised resolve each) per `validateIntent` call. */
+export const MAX_ADJACENCY_DOOR_TRIALS = 4;
+
+/** Ring sizes past which a corner test (|a|·|b| vertex-to-edge distances) is not run: `unmeasured`. */
+const MAX_CORNER_PAIRS = 4096;
+
+/** How two floors that share no wall touch: a corner of one on the other's boundary within `tol`. */
+function touchOf(ra: RoomSummary, rb: RoomSummary, tol: number): "corner" | "none" | "unmeasured" {
+  const pa = ra.floor_polygon;
+  const pb = rb.floor_polygon;
+  if (ra.floor_circle || rb.floor_circle || ra.floor_arcs || rb.floor_arcs) return "unmeasured";
+  if (pa.length === 0 || pb.length === 0 || pa.length * pb.length > MAX_CORNER_PAIRS) return "unmeasured";
+  const onRing = (q: { x: number; y: number }, ring: readonly { x: number; y: number }[]): boolean =>
+    ring.some((u, k) => distToSegment(q, u, ring[(k + 1) % ring.length]!) <= tol);
+  return pa.some((q) => onRing(q, pb)) || pb.some((q) => onRing(q, pa)) ? "corner" : "none";
+}
+
+function distToSegment(q: { x: number; y: number }, u: { x: number; y: number }, v: { x: number; y: number }): number {
+  const dx = v.x - u.x;
+  const dy = v.y - u.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - u.x) * dx + (q.y - u.y) * dy) / len2));
+  return Math.hypot(q.x - (u.x + t * dx), q.y - (u.y + t * dy));
+}
+
+/**
+ * {@link AdjacencyContact} for an unmet edge: the first pair (storeys lowest first, rooms in element
+ * order) that shares a wall, else the first pair at all. `tryDoor` runs the resolver on the plan
+ * with the door statement added, or returns `undefined` when no trial may run.
+ */
+function adjacencyContact(
+  a: string,
+  b: string,
+  summary: SceneSummary,
+  tol: number,
+  tryDoor: (statement: string, level: number | undefined) => { refused?: string } | undefined,
+): AdjacencyContact {
+  const multi = (summary.levels?.length ?? 0) > 0;
+  let first: AdjacencyContact | undefined;
+  let budget = false;
+  for (const storey of storeysOf(summary)) {
+    const levelNo = multi ? (storey as { level?: number }).level : undefined;
+    const level = levelNo !== undefined ? { level: levelNo } : {};
+    const doors = (x: string, y: string): boolean =>
+      (storey.input_graph[x] ?? []).includes(y) || (storey.input_graph[y] ?? []).includes(x);
+    for (const ra of roomsMatchingConcept(a, storey.rooms))
+      for (const rb of roomsMatchingConcept(b, storey.rooms)) {
+        if (ra.id === rb.id) continue;
+        if (ra.adjacent_omitted || rb.adjacent_omitted) {
+          budget = true;
+          continue;
+        }
+        if (ra.adjacent.includes(rb.id) || rb.adjacent.includes(ra.id)) {
+          const door = adjacencyDoor(ra.id, rb.id);
+          const tried = tryDoor(door, levelNo);
+          const verdict = tried === undefined ? {} : tried.refused ? { refused: tried.refused } : { door };
+          return { kind: "shared-wall", a: ra.id, b: rb.id, ...level, ...verdict };
+        }
+        first ??= {
+          kind: "no-shared-wall",
+          a: ra.id,
+          b: rb.id,
+          ...level,
+          touch: touchOf(ra, rb, tol),
+          via: storey.rooms
+            .filter((r) => r.id !== ra.id && r.id !== rb.id && doors(r.id, ra.id) && doors(r.id, rb.id))
+            .map((r) => r.id),
+        };
+      }
+  }
+  if (budget) return { kind: "unknown", reason: "budget" };
+  return first ?? { kind: "unknown", reason: "no-room" };
+}
+
+/** What every door trial of one `validateIntent` call shares, built once on the first trial: the
+ *  registry, and where a statement goes (before the plan's own closing brace, a token of the
+ *  lexer, so a brace in a comment after the plan is never taken for it; before each level block's). */
+interface TrialPlan {
+  registry: Registry;
+  world: World;
+  planClose: number;
+  levelClose: Map<number, number>;
+}
+
+function trialPlanOf(source: string, opts: DescribeOptions): TrialPlan {
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const closes = lex(source).tokens.filter((t) => t.type === "rcurly");
+  // Unmemoised: with plugins the registry is new, so a memoised parse would add an entry per call.
+  const plan = parseUnmemoised(source, registry).plan;
+  const levelClose = new Map<number, number>();
+  for (const l of plan ? levelBlocks(plan) : []) {
+    const end = l.span?.end;
+    if (end !== undefined && source[end - 1] === "}") levelClose.set(l.level, end - 1);
+  }
+  const single = plan !== null && plan !== undefined && levelBlocks(plan).length === 0;
+  return {
+    registry,
+    world: opts.world ?? NULL_WORLD,
+    planClose: single && closes.length > 0 ? closes[closes.length - 1]!.start : -1,
+    levelClose,
+  };
+}
+
+/** `a` with {@link AssertionResult.contact} set NON-ENUMERABLE: read by {@link feedbackForResult}
+ *  and any caller holding the result, never serialized, so every result's JSON is byte for byte
+ *  what it was (the single-storey law in `test/intent-all-storeys.test.ts`). */
+function withContact(a: AssertionResult, contact: AdjacencyContact): AssertionResult {
+  const out = { ...a };
+  Object.defineProperty(out, "contact", { value: contact, enumerable: false });
+  return out;
+}
+
+/**
+ * The trial behind {@link AdjacencyContact}'s `door`: `source` with `statement` added as the last
+ * statement of the plan, or of the `level` block, parsed and resolved UNMEMOISED (a trial never
+ * enters the memo). The first error code the trial has beyond the plan's own errors, or none. A
+ * source the statement cannot be placed in is refused as `E_PARSE`.
+ */
+function trialDoor(
+  source: string,
+  statement: string,
+  level: number | undefined,
+  tp: TrialPlan,
+  baseline: readonly Diagnostic[],
+): { refused?: string } {
+  const { registry } = tp;
+  const at = level === undefined ? tp.planClose : (tp.levelClose.get(level) ?? -1);
+  if (at < 0) return { refused: "E_PARSE" };
+  const trial = `${source.slice(0, at)}\n  ${statement}\n${source.slice(at)}`;
+  const { diagnostics } = resolveParsed(
+    trial,
+    parseUnmemoised(trial, registry),
+    registry,
+    tp.world,
+    resolveAllUnmemoised,
+    parseUnmemoised,
+  );
+  const left = baseline.filter((d) => d.severity === "error").map((d) => d.code);
+  for (const d of diagnostics) {
+    if (d.severity !== "error") continue;
+    const k = left.indexOf(d.code);
+    if (k >= 0) left.splice(k, 1);
+    else return { refused: d.code ?? "error" };
+  }
+  return {};
 }
 
 /** Check one predicate that does NOT participate in the room assignment pool.
@@ -1419,10 +1601,24 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
   // Pieces are read only when the intent counts them, from the same memoised resolve.
   const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
+  // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
+  // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.
+  let trials = 0;
+  let tp: TrialPlan | undefined;
+  const tryDoor = (statement: string, level: number | undefined) => {
+    if (trials++ >= MAX_ADJACENCY_DOOR_TRIALS) return undefined;
+    tp ??= trialPlanOf(source, opts);
+    return trialDoor(source, statement, level, tp, summary.diagnostics);
+  };
+  const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const assertions = checkPredicates(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
     ...(pieces ? { pieces } : {}),
-  });
+  }).map((a) =>
+    a.pass || a.predicate.kind !== "adjacent"
+      ? a
+      : withContact(a, adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor)),
+  );
   const subscores = projectSubscores(assertions);
 
   const violations: IntentViolation[] = infeasible ? [infeasible] : [];
@@ -1480,7 +1676,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_NOT_ADJACENT": {
       const a2 = p.kind === "adjacent" ? p.a : "";
       const b2 = p.kind === "adjacent" ? p.b : "";
-      return `Connect "${a2}" and "${b2}" with an interior door on their shared wall so the rooms are adjacent (${fact}).`;
+      return adjacencyFeedback(a2, b2, a?.contact, fact);
     }
     case "E_INTENT_NO_DOOR":
       return `Add an exterior entrance — a \`door\` on a perimeter wall — so the plan is enterable (${fact}).`;
@@ -1518,6 +1714,37 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
         `give it a rectangular \`size\`, or close the shell with one \`exterior\` wall ring (\`walls from rooms\` derives one).`
       );
   }
+}
+
+/**
+ * The correction prompt for an unmet `adjacency` edge (AF30): who is involved, what holds today
+ * and the next step, from {@link AdjacencyContact}. A door statement is offered only on a wall the
+ * two rooms share, long enough for it; rooms that share none are told so, with the way between
+ * them, and never handed a door that `E_WALL_BETWEEN_NOT_ADJACENT` would refuse. Advisory, as the
+ * edge is: nothing is applied and nothing gates.
+ */
+function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | undefined, fact: string): string {
+  const on = (c: { level?: number }): string => (c.level !== undefined ? ` on level ${c.level}` : "");
+  if (!contact || contact.kind === "unknown")
+    return contact?.reason === "budget"
+      ? `Whether "${a}" and "${b}" share a wall was not measured (the storey's adjacency reached its step budget); if they do, add a \`door between\` them (${fact}).`
+      : `Add a room for each of "${a}" and "${b}" first, placed so the two share a wall, then a \`door between\` them (${fact}).`;
+  const who = `"${a}" (${contact.a}) and "${b}" (${contact.b})`;
+  if (contact.kind === "shared-wall") {
+    if (contact.door) return `${who} share a wall${on(contact)} with no door: add \`${contact.door}\` (${fact}).`;
+    if (contact.refused)
+      return `${who} share a wall${on(contact)} with no door, but a centred 800 mm \`door between\` them is refused there (${contact.refused}); place one on that wall with \`door on <wall> at …\` or \`at (x,y)\` (${fact}).`;
+    return `${who} share a wall${on(contact)} with no door: add a \`door between\` them, and compile to check it stands (${fact}).`;
+  }
+  const touch =
+    contact.touch === "corner" ? " (they meet only at a corner" : contact.touch === "none" ? " (they do not touch" : "";
+  const via =
+    contact.via.length > 0 ? `${touch ? "; " : " ("}today a door joins each to ${contact.via.join(", ")}` : "";
+  const paren = touch || via ? `${touch}${via})` : "";
+  return (
+    `${who} share no wall${on(contact)}${paren}, so no door can join them directly. ` +
+    `Move or resize one so the two share a wall, then add a \`door between\` them; or, if the brief accepts the way${contact.via.length > 0 ? ` through ${contact.via.join(", ")}` : " between them"}, leave the plan as it is (${fact}).`
+  );
 }
 
 /** A deterministic, actionable correction prompt per violation (advisory data, ADR
