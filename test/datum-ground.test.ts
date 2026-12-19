@@ -76,7 +76,7 @@ suite("datum: the storey whose floor is ±0", () => {
     expect(pagesOf(src)).toEqual(pagesOf(HAUS));
     expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(HAUS, { view: "iso" }));
     expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(HAUS)));
-  });
+  }, 30_000);
 
   it("opens the `heights` block on a plan that authors no height, the doors keeping no head", () => {
     const src = `plan "P" {

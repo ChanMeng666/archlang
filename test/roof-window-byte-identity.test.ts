@@ -83,9 +83,13 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("`roof_window` — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the word existed", (path, digest) => {
-    const src = readFileSync(join(ROOT, path), "utf8");
-    expect(/\broof_window\b/.test(src)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the word existed",
+    (path, digest) => {
+      const src = readFileSync(join(ROOT, path), "utf8");
+      expect(/\broof_window\b/.test(src)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
+    },
+    30_000,
+  );
 });

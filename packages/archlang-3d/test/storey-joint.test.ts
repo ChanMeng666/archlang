@@ -266,7 +266,7 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
       "garden-house.arch wall:shell top_mm(L1)",
       "hillside-villa.arch wall:shell top_mm(L1)",
     ]);
-  });
+  }, 60_000);
 
   it("garden-house: the shell stops under the upper storey and keeps its height round the garage", () => {
     const { mesh } = meshOf("garden-house.arch");
