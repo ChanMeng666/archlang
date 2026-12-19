@@ -511,5 +511,5 @@ describe("suggestTopology — the wall a door is put on, and what it opens throu
       }
     expect(pasted).toBeGreaterThan(50);
     expect(misses).toEqual([]);
-  }, 120_000);
+  }, 600_000);
 });

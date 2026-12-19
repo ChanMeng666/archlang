@@ -56,7 +56,8 @@ import { runRevision } from "./host.mjs";
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
- *   on what changed, or its contact search was cut short.
+ *   on what changed, its contact search was cut short, or the plan reads the parameter anywhere
+ *   besides the target's width.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
  *   failure, a count or a cap (a coverage skip, or a limit code in a draft's compile), or reported
@@ -332,8 +333,38 @@ export function previewEdit(source, request, opts = {}) {
   preview.diagnostics = list;
   if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
   if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");
+  // `impact()` compares rooms, walls and elements. A grid axis, the site boundary, a demolished wall or
+  // a condition that reads the parameter too has no row there, and a door that also moves or changes
+  // height is only `resized`. So the plan's text must read the name once, in the target's width.
+  if (blocked.length === 0) {
+    const reads = readsOf(compile(source).ast, req.name, req.target);
+    if (reads.all !== 1 || reads.width !== 1) block("scope-unproven", { reads: reads.all });
+  }
   preview.confirmable = blocked.length === 0;
   return preview;
+}
+
+/** How often the parsed plan reads `name`: anywhere, and inside the width of the door `target`. */
+function readsOf(ast, name, target) {
+  const reads = { all: 0, width: 0 };
+  const seen = new Set();
+  const walk = (node, inWidth) => {
+    if (node === null || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    // The plan keeps its components, and what each can see, in Maps, which have no entries of their own.
+    if (node instanceof Map) {
+      for (const value of node.values()) walk(value, false);
+      return;
+    }
+    if (node.t === "ref" && node.name === name) {
+      reads.all++;
+      if (inWidth) reads.width++;
+    }
+    const door = node.kind === "door" && node.id === target;
+    for (const [key, value] of Object.entries(node)) walk(value, inWidth || (door && key === "width"));
+  };
+  walk(ast, false);
+  return reads;
 }
 
 /**

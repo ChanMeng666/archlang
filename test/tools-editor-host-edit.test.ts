@@ -279,6 +279,31 @@ suite("what the host will not write", () => {
     expect(p.blocked).toEqual([{ reason: "scope-unproven", ids: ["w1"] }]);
   }, 60_000);
 
+  it("a second reader that impact() has no row for, or that it folds into the door's resize", () => {
+    const head = independent.replace("width front_w swing", "width front_w head front_w + 1200 swing");
+    const moves = independent.replace("at center width front_w", "at front_w from start width front_w");
+    const demolished = "  wall id=w_old partition thickness 100 status demolish { (front_w, 1000) (front_w, 2000) }";
+    for (const [name, src] of Object.entries({
+      axis: withLines("  axes { x at 0, front_w }"),
+      site: withLines("  site { boundary (-1000,-1000) (9000,-1000) (9000,front_w + 5000) (-1000,5000) }"),
+      "conditional keep": withLines("  if front_w < 950 { keep equal width d_front d_inner }"),
+      "through another let": withLines("  let twice = front_w * 2\n  axes { x at 0, twice }"),
+      "demolished wall": withLines(demolished),
+      "demolished wall in a component": withLines(`  component old_wall() {\n${demolished}\n  }\n  old_wall()`),
+      head,
+      moves,
+    })) {
+      expect(src, name).not.toBe(independent);
+      const store = storeOf(src);
+      const editor = openEditor(store);
+      const p: Preview = editor.preview(ASK);
+      // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
+      expect(reasons(p), name).toEqual(["scope-unproven"]);
+      expect(editor.confirm().written, name).toBe(false);
+      expect(store.writes, name).toBe(0);
+    }
+  }, 60_000);
+
   it("a target that is not a door's width", () => {
     const src = withLines("  let win_w = 1200\n  window id=w1 on main.top at center width win_w");
     const p = refused(src, { ...ASK, name: "win_w", value: "1400", target: "w1" });

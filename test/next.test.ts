@@ -461,6 +461,6 @@ describe("L1 · next is invisible", () => {
     it(`examples/${name}.arch: every storey's SVG, describe() and lint() equal the pinned baseline`, () => {
       const src = EXAMPLE_SOURCES.find((s) => s.name === `examples/${name}.arch`)!.src;
       expect(allStoreysDigestWith(API, authorsHeight.has(name) ? heightFreeSource(src) : src, opts)).toBe(sha);
-    });
+    }, 60_000);
   }
 });

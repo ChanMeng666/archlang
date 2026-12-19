@@ -69,8 +69,9 @@ import { wallClauseAt } from "../attach.js";
 import type { ExprPoint, Point, RoofEdges, RoofNode, RoofSlope } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import type { SceneNode } from "../scene.js";
+import type { RenderSizes, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
+import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
@@ -91,6 +92,27 @@ import { canonicalHips, deriveEdgeFaces } from "./roof-edges.js";
  * them at once. One name, read in both places, rather than a string typed twice.
  */
 export const ROOF_LAYER = "A-ROOF";
+
+/**
+ * One dashed line of a roof: its outline, a hip, or the ridge `src/overlays/headroom.ts` draws. The fields
+ * keep the order the outline's always had (the Scene is hashed as JSON).
+ */
+export const roofLine = (prim: SceneNode["prim"], theme: Theme, sizes: RenderSizes): SceneNode => ({
+  layer: "annotations",
+  layerName: ROOF_LAYER,
+  prim,
+  // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
+  // the same pattern as a raw `dash`, because the SVG backend follows the name and
+  // the PDF backend follows the number.
+  lineType: "dashed",
+  lineWeight: "thin",
+  paint: {
+    fill: "none",
+    stroke: theme.annotationMuted,
+    width: weightWidth("thin", sizes),
+    dash: dashedPattern(sizes),
+  },
+});
 
 /**
  * Two faces whose directions differ by less than this SINE are parallel. Scale-free by
@@ -746,23 +768,7 @@ export const roof: ElementDef = {
     const r = resolved as RRoof;
     if (r.ring.length < 3) return [];
     const { theme, sizes } = ctx;
-    // One node per dashed line, its fields in the order the outline's always had (the Scene is hashed as JSON).
-    const dashed = (prim: SceneNode["prim"]): SceneNode => ({
-      layer: "annotations",
-      layerName: ROOF_LAYER,
-      prim,
-      // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
-      // the same pattern as a raw `dash`, because the SVG backend follows the name and
-      // the PDF backend follows the number.
-      lineType: "dashed",
-      lineWeight: "thin",
-      paint: {
-        fill: "none",
-        stroke: theme.annotationMuted,
-        width: weightWidth("thin", sizes),
-        dash: dashedPattern(sizes),
-      },
-    });
+    const dashed = (prim: SceneNode["prim"]) => roofLine(prim, theme, sizes);
     return [
       dashed({ t: "polygon", pts: r.ring.map((p) => ({ ...p })) }),
       // The hips of `edges` (RM9.140, H1): outline geometry, the bisectors the author chose by writing
