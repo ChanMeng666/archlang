@@ -1,0 +1,14 @@
+# Two bedrooms from one `for` statement, and one window moved by win_x from one to the other.
+# impact() names each copy by the statement, so the move reads as nothing changed.
+plan "Row" {
+  units mm
+  let win_x = 3500
+  room id=hall at (0,0) size 2000x3000 label "Hall" uses hall
+  for i in 0..2 {
+    room at (2000 + i * 3000, 0) size 3000x3000 label "Bedroom" uses bedroom
+    door at (2000 + i * 3000, 1500) width 800 wall partition
+  }
+  walls from rooms exterior 200 partition 100
+  door id=d_front on hall.bottom at center width 900 swing into hall
+  window id=w1 at (win_x, 0) width 1200 wall exterior
+}
