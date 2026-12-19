@@ -1200,3 +1200,25 @@ suite("anonymous furniture keeps distinct source identities (RM9.56)", () => {
     ]);
   });
 });
+
+it("does not pair across distinct loops with the same header and different local bindings", () => {
+  const row = (expr: string) => `for i in 0..2 {
+    let X = ${expr}
+    furniture chair at (X,0) size 500x500
+  }`;
+  const before = plan(`${row("i*1000")}\n${row("2000+i*1000")}`);
+  const after = plan(`${row("2000+i*1000")}\n${row("i*1100")}`);
+  expect(impact(before, after).changed).toMatchObject([
+    { id: "chair_4", change: "moved", detail: "moved 100 mm right" },
+  ]);
+});
+
+it("retains geometry and room ids when the loop index exhausts its remaining steps", () => {
+  const loop = `for i in [0,${" ".repeat(2_500_000)}1] {}`;
+  const chair = "furniture chair at (1000,1000) size 500x500";
+  const before = plan(`${loop}\nroom id=chair_1 at (0,0) size 4000x3000\n${chair}`);
+  const after = plan(`${loop}\n${chair}`);
+  expect(impact(before, after).changed).toMatchObject([
+    { kind: "room", id: "chair_1", change: "removed", area_m2: { before: 12, delta: -12 } },
+  ]);
+}, 30_000);

@@ -876,24 +876,22 @@ interface FurnitureMatch {
  * Every pass is one walk over the pieces, so O(E) map lookups in all.
  */
 function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
-  const result = withStepMeter(0, () => {
-    // Reserve every linear pass (including copies and re-keying) before the first allocation.
-    // Each side holds at most MAX_ELEMENTS authored bodies, well within MAX_EVAL_STEPS.
-    chargeSteps(1 + 128 * (A.bodies.size + B.bodies.size));
-    return pairFurniture(A, B);
-  });
-  return "value" in result ? result.value : undefined;
-}
+  // Pay for all linear passes, copies and re-keying first. Each side holds at most
+  // MAX_ELEMENTS authored bodies, well within MAX_EVAL_STEPS.
+  const reserved = withStepMeter(0, () => chargeSteps(1 + 128 * (A.bodies.size + B.bodies.size)));
+  if ("signal" in reserved) return undefined;
 
-function pairFurniture(A: Side, B: Side): FurnitureMatch {
-  // Finish all metered work before changing either side's private indexes.
-  const headers = new Map<string, number>();
-  const loopsA = furnitureLoops(A.plan, headers);
-  const loopsB = furnitureLoops(B.plan, headers);
+  // Only the remaining budget can go to loop headers. If that index is too expensive,
+  // retain the paid-for geometry comparison and collision-safe ids, without guessing order.
+  const loops = withStepMeter(reserved.used, () => {
+    const headers = new Map<string, number>();
+    return { a: furnitureLoops(A.plan, headers), b: furnitureLoops(B.plan, headers) };
+  });
   const statement = (side: Side, f: RFurniture): string | undefined => {
+    if ("signal" in loops) return undefined;
     const text = side.stmt.get(f.id);
     if (text === undefined) return undefined;
-    const loop = (side === A ? loopsA : loopsB).get(JSON.stringify([f._file, f.span?.start]));
+    const loop = (side === A ? loops.value.a : loops.value.b).get(JSON.stringify([f._file, f.span?.start]));
     return JSON.stringify([f._file, loop, text]);
   };
   const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
@@ -984,7 +982,9 @@ function pairFurniture(A: Side, B: Side): FurnitureMatch {
       const bs = stmts.get(s)!;
       // Pieces that only changed places in the list, came or went did not move: equal ones pair below.
       if (equalCount(as, bs) === Math.min(as.length, bs.length)) continue;
-      if (as.length !== bs.length && !(oneStatement(as) && oneStatement(bs))) continue;
+      // Identical loop headers can bind different local values. Distinct sites have
+      // no shared expansion order even when they make the same number of pieces.
+      if (!oneStatement(as) || !oneStatement(bs)) continue;
       for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
     }
     let left = free(g);
