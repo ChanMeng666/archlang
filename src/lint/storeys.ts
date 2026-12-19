@@ -5,7 +5,8 @@
  * `describe --facts clearances` facet (PS2.72), builds the same contexts.
  */
 
-import { buildingGround, DEFAULT_TOL } from "../analyze.js";
+import type { Point } from "../ast.js";
+import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
@@ -99,7 +100,14 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
   // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
   const drawn = [0, 0, 0, 0];
-  for (const l of levels) {
+  // What reading each storey's footprint once costs: its elements, its polygon rooms' corners, its walls' points.
+  const footprintCost = levels.map(({ ir }) =>
+    ir.walls.reduce(
+      (n, w) => n + w.points.length,
+      ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
+    ),
+  );
+  levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
       storeyCount: levels.length,
@@ -110,7 +118,13 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       drawn,
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
-      ...(l === levels[0] ? { lowestStorey: true as const } : {}),
+      ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(i > 0 && l.level > 0
+        ? {
+            lawnInAir: (p: Point, spend: (n: number) => boolean) =>
+              levels.slice(0, i).every((b, j) => spend(footprintCost[j]!) && !onFootprint(p, b.ir)),
+          }
+        : {}),
       shaftNeighbours: neighbours.find((x) => x.level === l.level)!.m,
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
@@ -118,6 +132,6 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       grounded: grounded(l.level),
       roofDoors: ground.notWayIn(l.level),
     });
-  }
+  });
   return out;
 }
