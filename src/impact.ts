@@ -68,7 +68,7 @@
  * a side does not resolve nothing is compared: the code stays a diagnostic and no `keeps`
  * section is built.
  *
- * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
+ * **Limits** (recorded, not hidden): except for anonymous furniture, elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`); only the
  * lowest storey's elements are compared (as `describe()`'s top-level facts and `diffPlans`
  * do), while diagnostics cover every storey; a bound name is one entry however many places
@@ -79,8 +79,8 @@
  * furniture whose back is off the edge), cannot be "held" by this definition: the breakage it
  * causes appears under `broke` instead.
  *
- * **Bounds.** Post-compile and outside the evaluator, so nothing is charged to the step meter
- * (`src/expr.ts`; there is no meter outside a resolution). Every loop is bounded by a count:
+ * **Bounds.** Post-compile and outside the evaluator, with a fresh step meter for anonymous furniture
+ * (`alignFurniture`), since neither resolution is active. Every loop is bounded by a count:
  * with E elements and walls per side (at most `MAX_ELEMENTS` = 5,000 elements per
  * resolution, plus the walls they derive), L bound names with R names read in all, D
  * diagnostics and K the largest dependency row: pairing and classifying is O(E) map lookups;
@@ -112,7 +112,7 @@ import {
   type RoomChange,
   type WallChange,
 } from "./diff.js";
-import { closest, type Expr } from "./expr.js";
+import { chargeSteps, closest, type Expr, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -801,6 +801,136 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
+/**
+ * Pair only in impact's private indexes. The after id names a match. A removal gets
+ * a private key in case that spelling was reused, and prints its original id. Neither
+ * the IR nor the lock tables receive comparison keys.
+ */
+function alignFurniture(A: Side, B: Side): Map<string, string> {
+  // Two sides of at most MAX_ELEMENTS each. Pay for all passes, the row sort
+  // (at most 13 levels for 5,000 pieces) and the index copies up front.
+  const result = withStepMeter(0, () => {
+    chargeSteps(96 * (A.bodies.size + B.bodies.size));
+    const groups = new Map<string, [RFurniture[], RFurniture[]]>();
+    for (const [side, index] of [
+      [A, 0],
+      [B, 1],
+    ] as const) {
+      for (const f of side.bodies.values()) {
+        if (f.kind !== "furniture" || f._idAuthored) continue;
+        // Drop the positional id from the usual semantic fingerprint, keeping handedness.
+        side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }));
+        const key = JSON.stringify([f._instance, f.category]);
+        let group = groups.get(key);
+        if (!group) {
+          group = [[], []];
+          groups.set(key, group);
+        }
+        group[index].push(f);
+      }
+    }
+    const keys = new Map<string, string>();
+    const removed = new Map<string, string>();
+    for (const [left, right] of groups.values()) {
+      const used = new Set<string>();
+      const pair = (a: RFurniture, b: RFurniture) => {
+        keys.set(a.id, b.id);
+        used.add(b.id);
+      };
+      // Equal copies cancel as a multiset. Never use the sequence numbers to
+      // choose between different destinations for the remaining pieces.
+      const exact = new Map<string, RFurniture[]>();
+      for (const b of right) {
+        const fp = B.fp.get(b.id)!;
+        const bucket = exact.get(fp) ?? [];
+        bucket.push(b);
+        exact.set(fp, bucket);
+      }
+      for (const a of left) {
+        const b = exact.get(A.fp.get(a.id)!)?.pop();
+        if (b) pair(a, b);
+      }
+      const unique = (key: (f: RFurniture) => string) => {
+        const index = (pieces: RFurniture[]) => {
+          const by = new Map<string, RFurniture | null>();
+          for (const f of pieces) {
+            const k = key(f);
+            by.set(k, by.has(k) ? null : f);
+          }
+          return by;
+        };
+        const before = index(left.filter((f) => !keys.has(f.id)));
+        const after = index(right.filter((f) => !used.has(f.id)));
+        for (const [k, a] of before) {
+          const b = after.get(k);
+          if (a && b) pair(a, b);
+        }
+      };
+      // Same position (a resize or turn), then same footprint, then the
+      // sole remaining piece of this category (possibly moved AND resized).
+      unique((f) => JSON.stringify(f.at));
+      unique((f) => JSON.stringify([f.size, f.rotate, f._mirror]));
+      unique((f) => f.category);
+
+      // One unchanged expression can generate a whole row (parametric.arch).
+      // Only accept a move when the old and new positions lie in one another's
+      // disjoint neighbourhoods on that row, independently of their ids.
+      const a = left.filter((f) => !keys.has(f.id));
+      const b = right.filter((f) => !used.has(f.id));
+      if (a.length > 1 && a.length === b.length) {
+        const stmt = A.stmt.get(a[0]!.id);
+        const row = (side: Side, pieces: RFurniture[]) =>
+          pieces.every(
+            (f) => f.at.y === a[0]!.at.y && f.span?.start === pieces[0]!.span?.start && side.stmt.get(f.id) === stmt,
+          );
+        if (stmt && row(A, a) && row(B, b)) {
+          const order = (p: RFurniture, q: RFurniture) => p.at.x - q.at.x;
+          a.sort(order);
+          b.sort(order);
+          const gap = (v: RFurniture[], i: number) =>
+            Math.min(v[i]!.at.x - (v[i - 1]?.at.x ?? -Infinity), (v[i + 1]?.at.x ?? Infinity) - v[i]!.at.x);
+          for (const [i, f] of a.entries())
+            if (2 * Math.abs(f.at.x - b[i]!.at.x) < Math.min(gap(a, i), gap(b, i))) pair(f, b[i]!);
+        }
+      }
+      for (const f of left) {
+        if (keys.has(f.id)) continue;
+        const key = `removed\u0000${f.id}`;
+        keys.set(f.id, key);
+        removed.set(key, f.id);
+      }
+      // An explicit id in the old plan can have the spelling of a new auto id.
+      for (const f of right) {
+        if (A.kind.has(f.id) && A.lock.elements.get(f.id)?.written) {
+          const key = `removed\u0000${f.id}`;
+          keys.set(f.id, key);
+          removed.set(key, f.id);
+        }
+      }
+    }
+    function rekey<T>(map: Map<string, T>) {
+      const moves: [string, T][] = [];
+      for (const [id, key] of keys) {
+        if (id === key || !map.has(id)) continue;
+        moves.push([key, map.get(id)!]);
+        map.delete(id);
+      }
+      for (const [key, value] of moves) map.set(key, value);
+    }
+    rekey(A.kind);
+    rekey(A.name);
+    rekey(A.fp);
+    rekey(A.stmt);
+    rekey(A.rows);
+    rekey(A.bodies);
+    rekey(A.instance);
+    rekey(A.at);
+    rekey(A.size);
+    return removed;
+  });
+  return "value" in result ? result.value : new Map();
+}
+
 function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, areas: DiffAreas): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
@@ -827,6 +957,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
   report.lets = [...lets.values()].sort((x, y) => cmp(x.name, y.name));
 
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
+  const removals = alignFurniture(A, B);
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
@@ -1025,7 +1156,7 @@ function buildChanges(A: Side, B: Side, diff: PlanDiff, report: ImpactReport, ar
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id }),
+      ...(derived ? {} : { id: removals.get(id) ?? id }),
       kind,
       ...(derived ? { derived: true as const } : {}),
       change: n.change,

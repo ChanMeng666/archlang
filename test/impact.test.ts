@@ -930,3 +930,36 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
     expect(r).not.toHaveProperty("totals");
   });
 });
+
+suite("anonymous furniture across edits (RM9.56)", () => {
+  const first = "  furniture chair at (0,0) size 500x500";
+  const rest = `  furniture table at (1000,0) size 800x800
+  furniture bed at (2000,0) size 1500x2000
+  furniture sofa at (4000,0) size 2000x900`;
+  const before = plan(`${first}\n${rest}`);
+  const rows = (a: string, b: string) => impact(a, b).changed.filter((c) => c.kind === "furniture");
+
+  it("removing one statement removes one piece despite three shifted ids", () => {
+    expect(rows(before, plan(rest)).map((r) => r.change)).toEqual(["removed"]);
+    expect(rows(plan(rest), before).map((r) => r.change)).toEqual(["added"]);
+  });
+
+  it("still finds a unique move after the deletion", () => {
+    const changes = rows(before, plan(rest.replace("2000,0", "2100,0")));
+    expect(changes.map((r) => r.change).sort()).toEqual(["moved", "removed"]);
+    expect(changes.find((r) => r.change === "moved")?.detail).toContain("100 mm");
+  });
+});
+
+it("never infers moves from the numbers of indistinguishable chairs", () => {
+  const chairs = (x: number, y: number) =>
+    plan([x, y].map((n) => `  furniture chair at (${n},0) size 500x500`).join("\n"));
+  const old = chairs(0, 1000);
+  expect(impact(old, chairs(1000, 0)).changed).toEqual([]);
+  expect(impact(old, chairs(1000, 2000)).changed.map((r) => r.change)).toEqual(["moved"]);
+  expect(
+    impact(old, chairs(2000, 3000))
+      .changed.map((r) => r.change)
+      .sort(),
+  ).toEqual(["added", "added", "removed", "removed"]);
+});
