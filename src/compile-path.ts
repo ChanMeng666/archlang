@@ -18,8 +18,8 @@
  * it prints were a sixteenth of the chunk, and the playground's door serves it as its `compile`
  * (no page of the playground but the embed asks for the card, and the embed draws it with
  * `renderErrorSvg`, which a broken plan loads). Nor is `describe` itself: `describeWithoutClearHeights`
- * is `describe()` without the readers of its opt-in `headroom` and `woflv` facts, which no page of the
- * playground asks for, and the door serves it as its `describe`. The playground imports this file itself
+ * is `describe()` without the readers of its opt-in `headroom` and `woflv` facts and net floor rings,
+ * which no page of the playground asks for, and the door serves it as its `describe`. The playground imports this file itself
  * (`archlang/compile-path`, vite.config.js), since `dist/index.js` does not export those two functions.
  * `dist/compile-path.js` holds no code and is left out of the npm tarball (`files` in
  * package.json). Nothing changes for a consumer of `dist/index.js`, which exports the same values

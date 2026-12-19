@@ -46,6 +46,7 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 import { resolvePlan } from "../src/index.js";
 import type { HeadroomMeasure } from "../src/analyze/headroom.js";
 import { woflvFacts } from "../src/analyze/woflv.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import type { ResolvedElement, ResolvedPlan, RRoom } from "../src/ir.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
@@ -107,6 +108,21 @@ suite("woflv — charged before it works", () => {
     expect(f!.rooms[0]!.counted_m2).toBe(16);
     expect(new Set(spy.calls.map((c) => c.name))).toEqual(new Set(["clipToBox", "edgesOf", "slabBreaks", "slabAreas"]));
     chargedBefore();
+  });
+
+  it("the strips past a carried roof's line are charged before they are built, the cutters they join with them", () => {
+    const n = 1000;
+    const strips = Array.from({ length: n }, (_, i) => [90000 + i, 90000, 90001 + i, 90001]);
+    const firstCall = (m: HeadroomMeasure): number => {
+      spy.calls = [];
+      const [f] = woflvFacts([storey([ROOM], columns(1))], [[m]]);
+      expect(f!.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["c0"] });
+      return spy.calls[0]!.at;
+    };
+    const under = [{ strips }] as unknown as NonNullable<HeadroomMeasure["under"]>;
+    expect(firstCall({ ...BANDS, under }) - firstCall(BANDS)).toBeGreaterThanOrEqual(
+      Math.floor((5 * n) / RING_READS_PER_STEP),
+    );
   });
 
   it("past the budget the room and every later one are withheld as `budget`, keeping their bands", () => {
