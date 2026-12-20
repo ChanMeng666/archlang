@@ -1,14 +1,14 @@
 /**
  * `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this
  * storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The
- * warning and its fix"). Past that line the roof is under the floor: there is no headroom at all.
+ * warning and its fix"). Past that line the roof is under the floor. Only another roof can give headroom.
  *
  * **What is read.** The carried record the clear-height facts read (`src/analyze/carried-roof.ts`), handed
  * over by the building context, so the line here and the 0.00 m line of `describe --facts headroom` and the
  * `headroom` overlay are one line. A room is judged by the roofs that record gives it (`carriedOver`): its own
- * storey's roof, when one is over it, settles it and nothing is reported. More than 1 mm past a line (`runsPast`)
- * is reported, once per room, every such line named; a stretch another roof stands against (a valley) is no
- * line. A room with a curved edge, and one two roofs are carried over, is a coverage skip.
+ * storey's roof, when one is over it, settles it and nothing is reported. The warning names each line with
+ * floor more than 1 mm past it outside the other roofs' footprints (`runsPast`). A valley has no line.
+ * A room with a curved edge, and one two roofs are carried over, is a coverage skip.
  *
  * **The fix** moves the room's edge to the line, rounded into the room: the next whole millimetre, or the
  * next multiple of the plan's `grid`. It moves nothing but the room ({@link isRead}), and {@link fixOf} lists
@@ -443,7 +443,7 @@ function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void
     }
     const past: Past[] = [];
     for (const p of lines) {
-      if (!runsPast(p.roof, p.line, ring)) continue;
+      if (!runsPast(p.roof, p.line, ring, roofs.past)) continue;
       // The next run, the cut-back or the search for another roof can exhaust the meter.
       // Record the first proof now, without assuming anything about headroom under another roof.
       if (!past.length) {

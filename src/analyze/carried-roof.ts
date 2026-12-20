@@ -423,15 +423,46 @@ export function ringWithin(ring: readonly Point[], box: PlanBox): Point[] {
 
 /**
  * Whether the floor `ring` runs more than {@link PAST_REACH} mm past `line` of `c`, along one of its runs (a
- * stretch another roof stands against is no run): the one test `W_ROOM_PAST_ROOF` reads a room with and
- * `W_STAIR_PAST_ROOF` a stair and its void.
+ * stretch another roof stands against is no run). Rooms pass the floor rule's strips so only floor
+ * outside the union of other roofs counts. Stairs and their voids read the crossing alone.
  */
-export function runsPast(c: CarriedRoof, line: FloorLine, ring: readonly Point[]): boolean {
-  return line.runs.some(
-    (r) =>
-      Math.abs(ringArea2(ringWithin(ring, stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE))))) / 2 >
-      SLIVER,
-  );
+export function runsPast(
+  c: CarriedRoof,
+  line: FloorLine,
+  ring: readonly Point[],
+  past?: ReadonlyMap<PlanBox, Point[][]>,
+): boolean {
+  return line.runs.some((r) => {
+    const box = stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE));
+    const floor = ringWithin(ring, box);
+    const size = Math.abs(ringArea2(floor)) / 2;
+    if (size <= SLIVER) return false;
+    if (!past) return true;
+
+    // Match the unrounded strip, before the 1 mm allowance. A nearer roof can settle it in full.
+    charge(4 * c.strips.length);
+    const full = stripUpTo(c, line, r, line.at);
+    const strip = c.strips.find((b) => b.every((v, i) => v === full[i]));
+    if (!strip) return true;
+    const cuts = past.get(strip);
+    if (!cuts) return false;
+    if (!cuts.length) return true;
+
+    // A single smaller footprint proves a crossing even if the meter cannot afford the slab sweep.
+    if (cuts.length === 1) {
+      charge(cuts[0]!.length);
+      if (size - Math.abs(ringArea2(cuts[0]!)) / 2 > SLIVER) return true;
+    }
+    charge(cuts.length);
+    const left = [0];
+    const e = edges(
+      floor,
+      cuts.map((cut) => [cut]),
+      false,
+    );
+    area(e, cuts.length + 1, box[0], box[2], [], () => 0, left);
+    return left[0]! > SLIVER;
+  });
 }
 
 /**
