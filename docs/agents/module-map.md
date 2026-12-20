@@ -47,16 +47,17 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `commands.ts` | `archlang3d build \| check \| section \| elevation \| manifest \| schema \| doctor` (cards A4, DS13; archlang-3d plan §7). Flags are parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit codes as the core's… | none |
+| `commands.ts` | `archlang3d build \| check \| section \| elevation \| roof-plan \| manifest \| schema \| doctor` (cards A4, DS13, DS23; archlang-3d plan §7). Flags are parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit… | none |
 | `main.ts` | `archlang3d`'s entry: runs `run.ts`'s command and sets the exit code (usage and codes there). | none |
 | `manifest.ts` | `archlang3d manifest --json` (archlang-3d plan §7.4): the CLI as data, the same shape as the core's `archlang manifest --json` (`name, invoke, version, description, exitCodes, globalFlags, commands[{name, summary, flags, input, output… | none |
-| `run.ts` | `archlang3d` (cards A3, A4, DS13; archlang-3d plan §7): `build`, `check`, `section`, `elevation`, `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here: | none |
+| `run.ts` | `archlang3d` (cards A3, A4, DS13, DS23; archlang-3d plan §7): `build`, `check`, `section`, `elevation`, `roof-plan`, `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here: | none |
 
 ## `packages/archlang-3d/src/drawing/`
 
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `annotate.ts` | What is written round a drawing with heights (card DS13): the ground line, the level marks and the storey heights beside it, the axes under it, and the title, the fixed words and the notes below, all as marks in millimetres on the sheet.… | none |
+| `plan-sheet.ts` | The layout of a drawing seen from above (card DS23): the plan at a scale, a band round it for what is written beside its lines, a column for the north point where there is one, and the title block under it. No ground line, storey heights… | none |
 | `sheet.ts` | The sheet of a drawing (card DS13): a scale off the core's own ladder and a paper off its own table. It knows nothing of what is drawn: the caller says how much room its drawing takes at a scale. | none |
 | `style.ts` | The pens and lettering of a drawing (card DS13), in millimetres on the sheet. Project conventions: no drafting standard is claimed, because the texts of GB/T 50001 and GB/T 50104 were not readable. The heavy and thin pens and the page… | none |
 | `svg.ts` | Writes a drawing as SVG (card DS13): marks in millimetres on the sheet, layer by layer in the order given, one user unit a millimetre. It knows nothing of what is drawn. Pure: the same marks are the same bytes, every number goes through… | none |
@@ -123,6 +124,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `draw.ts` | A plan's roof plan as one SVG sheet (card DS23, `docs/plans/drawing-set/design/roof-plan.md` §§ 2, 4, 6): what `roofPlan` says is seen from above, laid out at a scale off the shared ladder, with the pens of § 4, one arrow and the pitch… | none |
 | `geometry.ts` | The plan geometry a roof plan is worked out with (card DS23, `docs/plans/drawing-set/design/roof-plan.md` § 5): a roof plane's height as an affine function of the plan point, where a point stands against a ring, and the stretches of a… | none |
 | `plan.ts` | A roof plan of a Scene3D as data (card DS23, `docs/plans/drawing-set/design/roof-plan.md`): what is seen from above of the roofs the plan declares. No style, no annotation and no drawing. | none |
 

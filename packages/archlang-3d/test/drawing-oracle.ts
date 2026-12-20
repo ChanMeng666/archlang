@@ -1,6 +1,6 @@
 /**
- * A section's or an elevation's SVG read back (card DS13): its layers, lines, filled boxes and texts in
- * millimetres, off the file's own text. It shares nothing with `src/drawing/`, so what `drawing.test.ts`
+ * A section's, an elevation's or a roof plan's SVG read back (cards DS13, DS23): its layers, lines (with their pen
+ * and dash), filled boxes and texts in millimetres, off the file's own text. It shares nothing with `src/drawing/`, so what `drawing.test.ts`
  * finds is what a reader of the sheet finds.
  */
 export interface SvgText {
@@ -17,6 +17,9 @@ export interface SvgLine {
   layer: string;
   /** The `class` of its path, empty where it has none. */
   name: string;
+  /** Its path's `stroke-width`, and its `stroke-dasharray` (empty where it is solid). */
+  width: number;
+  dash: string;
   x0: number;
   y0: number;
   x1: number;
@@ -32,6 +35,7 @@ export interface Sheet {
   boxes: Array<{ x: number; y: number; w: number; h: number }>;
   /** A filled shape of more than a box's corners (a leaning cut, `Cell.top`), as its corners. */
   shapes: Array<Array<[number, number]>>;
+  circles: Array<{ x: number; y: number; r: number }>;
   texts: SvgText[];
 }
 
@@ -41,7 +45,18 @@ const read = (s: string): string => s.replace(/&(?:lt|gt|quot|#39|amp);/g, (e) =
 /** Every element is one the writer is known to make, its tags closed in order: anything else throws. */
 export function readSheet(svg: string): Sheet {
   const open: string[] = [];
-  const out: Sheet = { w: 0, h: 0, denom: 0, title: "", layers: [], lines: [], boxes: [], shapes: [], texts: [] };
+  const out: Sheet = {
+    w: 0,
+    h: 0,
+    denom: 0,
+    title: "",
+    layers: [],
+    lines: [],
+    boxes: [],
+    shapes: [],
+    circles: [],
+    texts: [],
+  };
   let layer = "";
   const token = /<(\/?)([a-z]+)((?:\s[a-zA-Z-]+="[^"<]*")*)\s*(\/?)>|([^<]+)/gy;
   let text: Omit<SvgText, "text"> | undefined;
@@ -81,6 +96,7 @@ export function readSheet(svg: string): Sheet {
         anchor: a.get("text-anchor") ?? "start",
         upright: a.has("transform"),
       };
+    else if (tag === "circle") out.circles.push({ x: n("cx"), y: n("cy"), r: n("r") });
     else if (tag === "path") {
       const subs = (a.get("d") ?? "").match(/M[^M]+/g) ?? [];
       for (const s of subs) {
@@ -102,7 +118,16 @@ export function readSheet(svg: string): Sheet {
         const [x0, y0] = [Number(line[1]), Number(line[2])];
         const [x1, y1] = [Number(line[3] ?? line[5] ?? x0), Number(line[4] ?? line[6] ?? y0)];
         if (![x0, y0, x1, y1].every(Number.isFinite)) throw new Error(`path ${s}`);
-        out.lines.push({ layer, name: a.get("class") ?? "", x0, y0, x1, y1 });
+        out.lines.push({
+          layer,
+          name: a.get("class") ?? "",
+          width: Number(a.get("stroke-width")),
+          dash: a.get("stroke-dasharray") ?? "",
+          x0,
+          y0,
+          x1,
+          y1,
+        });
       }
     }
     if (!alone) open.push(tag);

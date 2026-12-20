@@ -1357,10 +1357,22 @@ capped flat there, and a cap at exactly a threshold is in the upper band like an
 (`thresholds_mm: [1000, 2000]`), and a point at exactly a threshold is in the upper band. The floor
 is measured between finished faces: the room's shape clipped to the lining (which stops at the
 bearing walls' inner faces), less every wall's band and every `void` of the storey, overlaps taken
-once. So two rooms either side of a 100 mm partition each lose 50 mm along it, and a room's
-`floor_m2` plus its `uncovered_m2` and `no_headroom_m2` is its `net_area_m2` less any void in it.
-Areas are horizontal and
-exact (no sampling), summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
+once. Two rooms either side of a 100 mm partition each lose 50 mm along it.
+
+A chimney drawn with one closed `wall` statement also excludes the floor inside the ring. Its outside must lie wholly in one room. It may touch
+another room, but must take no more than half of its own, and have no door, window, opening or room
+inside. A wall that carries a roof
+or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
+and no contour lines.
+
+The rule does not recognise a ring made of several walls, a chimney written only on the storey
+below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
+it from ordinary brickwork. Its wall band already removes its footprint, so it triggers no
+separate WoFlV check.
+
+`floor_m2` plus `uncovered_m2` and `no_headroom_m2` is `net_area_m2` less the union of any
+voids and enclosed interiors on that floor. Areas are horizontal and exact (no sampling),
+summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
 own, so the three printed bands can miss the printed `floor_m2` by 0.01 m²; a reader that totals or
 weights them (a schedule, a counted area) works from the unrounded figures, not from these.
 
@@ -1443,9 +1455,21 @@ the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2): the floor 
 1 m to under 2 m half, under 1 m none. Opt-in like `headroom`, and the same measurement, so the two
 never disagree; without it every other byte of the summary is unchanged.
 
-A counted area is given only for an ordinary room whose floor is fully measured and has nothing on it
-that WoFlV §3 may deduct first. Otherwise the room keeps its bands and its counted area is withheld,
-never guessed, with the reason in `withheld` and what it rests on in `withheld_by`:
+A counted area is given only for an ordinary room whose floor is fully measured and whose
+WoFlV §3 deductions are settled. For a closed ring excluded by `headroom`, the calculation applies
+§3(3) no. 1 to the whole footprint when the wall exceeds 1.50 m everywhere and the area inside
+the outer face exceeds 0.10 m². A written wall height stands even through the roof. Without one,
+the lining and any ceiling cap limit the inherited height. At or below either limit, the counted
+area is withheld as `deduction` with the wall id in `withheld_by` if the ring takes floor.
+
+If the ring crosses two rooms, its outside reaches past the room boundary or it takes more than
+half of the room (a lining or a kneewall), the bands still subtract only the wall body. Each room where the ring's **inside** takes floor has its counted
+area withheld with the wall id. Both checks use the same 0.005 m² floor threshold as a column.
+A ring entirely inside another sealed ring, in a `void` or past a carried roof's floor line takes
+no floor.
+
+The room keeps its bands whenever the counted area is withheld. The following table lists the
+other reasons in `withheld` and what they rest on in `withheld_by`.
 
 | `withheld` | When | `withheld_by` |
 |-----|-------|-------|

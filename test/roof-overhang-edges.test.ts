@@ -382,3 +382,25 @@ describe("overhang edges", () => {
     );
   });
 });
+
+it("an unwritten chimney under a hip lining stops at the lowest lining over it, on either axis", () => {
+  // 600 × 600 mm outside, 0.36 m². The least height is at its corner nearest the eaves: from the inner
+  // face 200 mm in, 1340 + 200 · tan 37° = 1490.7 mm, short of WoFlV's 1500; 300 mm in, 1566.1 mm.
+  const withFlue = (x: number, y: number) =>
+    plan().replace(
+      "  roof",
+      `  wall id=ch partition thickness 100 { (${x},${y}) (${x + 500},${y}) (${x + 500},${y + 500}) (${x},${y + 500}) close }\n  roof`,
+    );
+  for (const [x, y] of [
+    [450, 3250],
+    [4250, 450],
+  ] as const) {
+    const [h, w] = facts(withFlue(x, y));
+    expect(h.rooms[0]).toMatchObject({ floor_m2: 56.4, bands: { from_2_m2: 33.2, from_1_to_2_m2: 23.2 } });
+    expect(w.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["ch"] });
+  }
+  // In the corner both faces stand 300 mm in: half weight, 44.98 - 0.18.
+  expect(facts(withFlue(550, 550))[1].rooms[0]).toMatchObject({ counted_m2: 44.8 });
+  // Under the collar: full weight, 44.98 - 0.36.
+  expect(facts(withFlue(4250, 3250))[1].rooms[0]).toMatchObject({ counted_m2: 44.62 });
+});
