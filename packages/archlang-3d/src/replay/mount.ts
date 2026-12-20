@@ -37,6 +37,8 @@ import {
   ELEVATION_RANGE,
   END_AZIMUTH,
   END_FOV,
+  fitEndCamera,
+  type Box,
   type FrameCamera,
   frameCamera,
   pivotAbove,
@@ -62,6 +64,8 @@ import {
   WALL_CAP_SRGB,
 } from "../materials.js";
 import type { ReplayPayload } from "./payload.js";
+import type { Mesh3D } from "../mesh/types.js";
+import { type Inspection, inspectionLayer } from "./inspection.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
@@ -73,6 +77,7 @@ import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
 export interface ReplayHandle {
+  inspection?: Inspection;
   /** Render the frame at replay time `t` (clamped to [0, 1]) into the canvas, synchronously. */
   seek: (t: number) => void;
   /** SHA-256 (hex) of the canvas's composed RGBA pixels. */
@@ -149,6 +154,8 @@ export interface ViewControl {
 }
 
 export interface MountOptions {
+  /** Optional inspection of the same assembled mesh used to build the payload. */
+  inspection?: { mesh: Mesh3D; onFrame: () => void };
   /** Interactive hosts can lower only the GPU buffer while moving, keeping output dimensions. */
   renderScale?: () => number;
   /** Animate a settled orbit change. The host owns time and must finish or cancel on input. */
@@ -342,6 +349,7 @@ export function mountReplay(
     // casing are its oak, a stair's stringers its treads' wood: card RM8.6).
     const key = n.part ? `${n.kind}:${n.part}` : n.kind;
     const g = new Group();
+    g.name = n.key;
     g.position.y = base + (n.lift ?? 0);
     /**
      * One three.js mesh (and its edges) over `indices`, in `colour`; `glass` is translucent and
@@ -718,6 +726,7 @@ export function mountReplay(
       if (gl.width === W && gl.height === H) ctx.drawImage(gl, 0, 0);
       else ctx.drawImage(gl, 0, 0, W, H);
     } else supersampled(cam);
+    opts.inspection?.onFrame();
   }
 
   /** The near plane is a few centimetres away, even in a very large building. */
@@ -748,6 +757,7 @@ export function mountReplay(
       const st = s.nodes.get(key);
       g.visible =
         st?.visible === true &&
+        !inspector?.hidden(key) &&
         (storeyOf.get(key) ?? 0) < shown &&
         !(typeof holder === "object" && doorPanels.has(key));
       g.scale.y = Math.max(flat, st?.rise ?? 0);
@@ -820,6 +830,22 @@ export function mountReplay(
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  let focus: (box: Box) => void = () => {};
+  const inspector =
+    opts.interactive && opts.inspection
+      ? inspectionLayer(
+          opts.inspection.mesh,
+          scene,
+          renderer,
+          persp,
+          out,
+          solids,
+          () => {
+            if (!disposed) draw(1);
+          },
+          (box) => focus(box),
+        )
+      : undefined;
   const view = opts.interactive ? interact() : undefined;
 
   /**
@@ -975,7 +1001,13 @@ export function mountReplay(
         fov: persp.fov,
       };
     }
-    function changeCamera(to: PresetName | "replay") {
+    focus = (box) => {
+      const flat = box.hi[1] - box.lo[1] < 100;
+      const orbit = { aspect, elevation: flat ? 79 : 58, azimuth: 28, fov: 40 };
+      const { target, dist } = fitEndCamera(box, orbit);
+      changeCamera("free", { ...orbit, target, dist: Math.max(1400, dist * 1.32) });
+    };
+    function changeCamera(to: PresetName | "replay" | "free", focusView?: FrameCamera) {
       if (disposed) return;
       const from = orbit();
       halt();
@@ -983,12 +1015,16 @@ export function mountReplay(
       if (to === "replay") shown = storeys;
       else opts.onTake?.();
       notify();
-      if (!from || !opts.transition) return draw(tNow);
-      const end = presetOf(to === "replay" ? "iso" : to);
+      const end = to === "free" ? focusView! : presetOf(to === "replay" ? "iso" : to);
+      const finish = () => {
+        if (to === "free") aim(cameraPosition(end.target, end.dist, end), end.target, end.fov);
+        draw(tNow);
+      };
+      if (!from || !opts.transition) return finish();
       const delta = ((end.azimuth - from.azimuth + 540) % 360) - 180;
       opts.transition((k) => {
         if (disposed || holder !== to) return;
-        if (k >= 1) return draw(tNow);
+        if (k >= 1) return finish();
         const mix = (a: number, b: number) => a + (b - a) * k;
         const target = from.target.map((n, i) => mix(n, end.target[i]!)) as Vec3;
         place(
@@ -1140,9 +1176,10 @@ export function mountReplay(
     disposed = true;
     unhook();
     for (const o of owned) o.dispose();
+    inspector?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   }
 
-  return { seek, frameHash, ready, dispose, resize, ...(view ? { view } : {}) };
+  return { seek, frameHash, ready, dispose, resize, inspection: inspector?.control, ...(view ? { view } : {}) };
 }

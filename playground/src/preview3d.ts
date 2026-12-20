@@ -59,7 +59,10 @@
  * which builds it through the same `plan3d.ts` path, without this chunk or three.js, whether or not
  * this tab was ever opened.
  */
-import { compile } from "./compiler.js";
+import { parse } from "archlang";
+import { catalogue } from "./inspect-data.js";
+import { inspectionDock, type InspectLinks } from "./inspect3d.js";
+import { compile, describe, describeLevel } from "./compiler.js";
 import { storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
   mountReplay,
@@ -128,6 +131,7 @@ export interface Drawn {
 }
 
 export interface Preview3d {
+  inspectSource: (text: string, offset: number) => boolean;
   enterAt: (point: Entry) => boolean;
   locate: (source: string, level: number | null) => void;
   /**
@@ -229,7 +233,11 @@ const btn = (text: string, cls: string, label?: string): HTMLButtonElement => {
   return b;
 };
 
-export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, follow?: boolean) => void): Preview3d {
+export function mountPreview3d(
+  host: HTMLElement,
+  selectStorey: (level: number, follow?: boolean) => void,
+  links: InspectLinks,
+): Preview3d {
   host.replaceChildren();
 
   const stage = document.createElement("div");
@@ -429,6 +437,28 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
   const tools = stageTools(stage, canvas, top, () => {
     if (!lost && !unseen.size) handle?.view?.at(Number(scrub.value));
   });
+  const dock = inspectionDock(
+    stage,
+    canvas,
+    foot,
+    {
+      source(text, span) {
+        tools.hide();
+        links.source(text, span);
+      },
+      plan(level) {
+        tools.hide();
+        links.plan(level);
+      },
+    },
+    () => {
+      touched();
+      stop();
+      setScrub(1);
+      shutInfo(false);
+      tools.interrupt();
+    },
+  );
   const walk = mountWalk(
     stage,
     canvas,
@@ -438,6 +468,7 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
     (active) => {
       tools.wake();
       if (active) {
+        dock.close();
         touched();
         stop();
         setScrub(1);
@@ -599,6 +630,7 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
     tools.reset();
     stop();
     stopTurn();
+    dock.bind();
     walk.bind();
     handle?.dispose();
     handle = undefined;
@@ -674,7 +706,8 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
       canvas.hidden = false;
       const [width, height] = sizeNow();
       // No facts over the canvas (PG-D4): the page's own facts line says them.
-      const payload = replayPayload(viewMesh(mesh, combined ? "all" : index + 1), {
+      const visibleMesh = viewMesh(mesh, combined ? "all" : index + 1);
+      const payload = replayPayload(visibleMesh, {
         title: r.scene.meta.name,
         svg,
         width,
@@ -691,6 +724,7 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
         mountReplay(canvas, payload, undefined, {
           interactive: true,
           onTake: stop,
+          inspection: { mesh: visibleMesh, onFrame: dock.paint },
           renderScale: tools.renderScale,
           transition: tools.transition,
         }),
@@ -703,6 +737,23 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
       );
       const which = combined ? (levels.length > 1 ? "all storeys" : "") : `storey L${level}`;
       handleTitle = `${payload.title}${which ? ` (${which})` : ""}`;
+      dock.bind(
+        next.view && next.inspection
+          ? {
+              source,
+              view: next.view,
+              api: next.inspection,
+              multiple: !!drawn.pages?.length,
+              warnings: shown,
+              read() {
+                const summary = describe(source, world);
+                return catalogue(visibleMesh, r.scene, r.storeys, parse(source).plan!, (n) =>
+                  describeLevel(summary, n),
+                );
+              },
+            }
+          : undefined,
+      );
       walk.bind(
         next.view,
         r.scene.levels.filter((l) => combined || l.level === level),
@@ -739,7 +790,7 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
     stop();
     const mine = generation;
     void h.ready.then(() => {
-      if (mine !== generation || walk.active) return;
+      if (mine !== generation || walk.active || stage.hasAttribute("data-inspect")) return;
       if (reducedMotion()) {
         seek(1);
         return;
@@ -833,8 +884,16 @@ export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, 
   const keyOf = (source: string, level: number | null) => `${level ?? ""}|${source}`;
 
   return {
-    enterAt: ({ level, x, z, yaw }) => walk.enterAt(level, x, z, yaw),
+    inspectSource(text, offset) {
+      if (walk.active) stage.querySelector<HTMLButtonElement>(".walk-toggle")?.click();
+      return dock.locate(text, offset);
+    },
+    enterAt: ({ level, x, z, yaw }) => {
+      dock.close();
+      return walk.enterAt(level, x, z, yaw);
+    },
     locate(source, level) {
+      dock.planMark(source, level);
       const at = walk.position;
       locate(last?.source === source && (level === null || level === at?.level) ? at : undefined);
     },

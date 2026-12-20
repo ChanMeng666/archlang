@@ -575,6 +575,13 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, , c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
+        inspectAt(offset) {
+          inspectRequest = { text: currentSource(), offset };
+          selectStorey("all");
+          const alreadyOpen = in3d();
+          if (isNarrow()) mobileViews.show("3d");
+          if (!isNarrow() || alreadyOpen) openTab("preview3d");
+        },
         onDocChanged,
         loadSource,
         rerender: () => void render(currentSource()),
@@ -1193,6 +1200,7 @@ document.getElementById("tab-checks")?.addEventListener("click", () => {
 // ---- 3D preview (card A5): three.js and archlang-3d load on the tab's first open, like jsPDF ----
 let preview3d: Promise<import("./preview3d.js").Preview3d | undefined> | undefined;
 let entry: import("./walk-plan.js").Entry | undefined;
+let inspectRequest: { text: string; offset: number } | undefined;
 const placeWalk = document.getElementById("walkFromPlan")!;
 placeWalk.addEventListener("click", async () => {
   const { placeVisitor } = await import("./walk-plan.js");
@@ -1208,7 +1216,19 @@ let lastDrawn: { source: string; drawn: import("./preview3d.js").Drawn } | undef
 const drawnFor = (source: string) => (lastDrawn?.source === source ? lastDrawn.drawn : undefined);
 document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   preview3d ??= import("./preview3d.js").then(
-    (m) => m.mountPreview3d(preview3dEl, selectStorey),
+    (m) =>
+      m.mountPreview3d(preview3dEl, selectStorey, {
+        async source(text, [a, b]) {
+          const editor = await enterEdit();
+          if (editor?.getDoc() === text) editor.selectRange(a, b);
+        },
+        plan(level) {
+          selectStorey(level, true);
+          if (isNarrow() && editing) mobileViews.show("plan");
+          else openTab("preview");
+          previewCtl.fit();
+        },
+      }),
     () => {
       preview3d = undefined; // a failed chunk load is retried on the next open
       failedToLoad(preview3dEl, "The 3D preview didn't load.", () => document.getElementById("tab-preview3d")?.click());
@@ -1222,6 +1242,10 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
     const source = currentSource();
     void shown.then((p) => {
       p?.show(source, selectedLevel, drawnFor(source));
+      const request = inspectRequest;
+      inspectRequest = undefined;
+      if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
+        flash("Place the cursor on an element drawn in 3D.");
       const point = entry;
       entry = undefined;
       if (point && p && in3d() && !p.enterAt(point)) {

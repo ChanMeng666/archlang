@@ -19,3 +19,14 @@
   overflow: auto;
   background: var(--src-surface);
 }
+
+.src-tab button {
+  margin-left: auto;
+  padding: 2px 8px;
+  font: 600 12px var(--font-body);
+  color: var(--plum-deep);
+  background: var(--src-surface);
+  border: 1px solid var(--src-border);
+  border-radius: 3px;
+  cursor: pointer;
+}

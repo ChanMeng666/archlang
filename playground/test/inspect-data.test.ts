@@ -1,0 +1,54 @@
+import { describe as summary, describeLevel, parse } from "archlang";
+import { adaptPlan, buildMesh } from "@chanmeng666/archlang-3d";
+import { describe, expect, it } from "vitest";
+import riverside from "../../examples/showcase/riverside-house.arch?raw";
+import { atSource, catalogue, distance } from "../src/inspect-data.js";
+
+describe("inspection of the assembled building", () => {
+  const src = riverside.replace("Riverside House", "河畔 · House");
+  const r = adaptPlan(src);
+  if (!r.ok) throw new Error(r.refusal.message);
+  const facts = summary(src);
+  const { elements, byKey } = catalogue(buildMesh(r.scene), r.scene, r.storeys, parse(src).plan!, (n) =>
+    describeLevel(facts, n),
+  );
+  it("links all door parts to one local statement and separates authored, resolved and default facts", () => {
+    const d = byKey.get("L1/door:d_study")!;
+    expect(byKey.get("L1/door:d_study:casing")).toBe(d);
+    expect(src.slice(...d.span!)).toMatch(/^door id=d_study/);
+    expect(atSource(elements, src, src.indexOf("swing into r_study"))).toEqual([d]);
+    expect(d.rows).toEqual(
+      expect.arrayContaining([
+        { name: "Width", value: "800 mm", origin: "Plan" },
+        { name: "Height", value: "2100 mm", origin: "Default" },
+        { name: "Swing", value: "Into Study", origin: "Plan" },
+        { name: "Connects", value: "Study ↔ Living", origin: "Derived" },
+      ]),
+    );
+  });
+  it("keeps repeated ids distinct across storeys and locates all walls from one generator", () => {
+    const walls = atSource(elements, src, src.indexOf("walls from rooms"));
+    expect(walls.length).toBeGreaterThan(1);
+    expect(walls.every((e) => e.level === 1)).toBe(true);
+    expect(byKey.get("L1/wall:exterior")).not.toBe(byKey.get("L2/wall:exterior"));
+    expect(byKey.get("L1/slab:slab")?.span).toBeUndefined();
+    expect(byKey.get("L1/wall:exterior")!.rows).toContainEqual({
+      name: "Centreline",
+      value: "44800 mm",
+      origin: "Derived",
+    });
+  });
+  it("measures an actual cross-level 3D vector and derives treads from resolved geometry", () => {
+    expect(distance([40, -55, 10], [340, 1145, 410])).toEqual({ horizontal: 500, vertical: 1200, total: 1300 });
+    expect(byKey.get("L1/stair:st")!.rows).toContainEqual({
+      name: "Riser height",
+      value: "187.5 mm",
+      origin: "Derived",
+    });
+    expect(byKey.get("L1/stair:st")!.rows).toContainEqual({
+      name: "Flight 1",
+      value: "6 × 283.33 mm",
+      origin: "Derived",
+    });
+  });
+});

@@ -86,8 +86,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `facts.ts` | The metrics strip's numbers (card G4), read from the core's public `describe()` and `lint()` for the same source the replay was built from: nothing is measured here and nothing is guessed. The strip itself (`strip.ts`) is browser-safe and… | none |
 | `floor-lines.ts` | The outlines of the flat pieces in the 3D preview (the floors and the site's surfaces), browser-safe and pure: no line on the seam where two pieces of one finish meet at one height. | none |
 | `html.ts` | The single-file replay HTML (card A3): the viewer and the pinned three.js as one inline script (`viewer-bundle.ts`; browser target, nothing loaded from a network), the mesh, the event table and the core's own SVG as an inline JSON… | none |
+| `inspection.ts` | Interactive inspection of the assembled scene. No changes to replay or export geometry. | none |
 | `mount.ts` | The replay's renderer (card A3), browser-only: `mountReplay(canvas, payload)` draws the frame at replay time `t` into `canvas`, synchronously, and hashes the composed frame (plan §6.5). Two hosts use it: the single-file replay HTML… | none |
 | `payload.ts` | The replay's data (card A3), browser-safe: `replayPayload(mesh, opts)` is what a replay carries for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D preview tab builds it in the browser (card A5)… | none |
+| `section.ts` | Axis-aligned cuts in scene millimetres. Slice the original closed shells, before rendering removes adjoining faces. Even/odd spans preserve holes and separate islands. | none |
 | `strip-dom.ts` | The strip's DOM half, apart from `strip.ts` so that the types of `.` and `./node` need no DOM lib. | none |
 | `strip.ts` | The replay's metrics strip (card G4): a line of plain facts under the picture, each shown when the replay reaches the stage that draws it. Browser-safe and free of the core: the facts come in as numbers (`facts.ts` reads them from the… | none |
 | `swiftshader.ts` | The flags that make Chromium render WebGL in software, the same on every machine (plan §6.5). | none |
@@ -192,6 +194,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `gallery.ts` | The plan gallery (ruling PG-D2): the header's one way to choose a plan. A disclosure (`<details id="gallery">`) whose summary names the plan on screen (`▦ Furnished Flat ▾`) and whose panel is a grid of thumbnail cards, grouped as… | none |
 | `glb-export.ts` | Share → Export → GLB (public-surfaces card X5; in the Share menu since card PG4): its own chunk, loaded on the first click (actions.ts imports it dynamically, beside plan3d.ts), so glTF-Transform never reaches the startup chunks or the 3D… | none |
 | `glb-note.ts` | The words beside Share → Export → GLB (ruling PG-D5; card X5's note): what the browser writes, and that it does not check it, as the CLI does. Apart from glb-export.ts and preview3d.ts so the startup chunk can put the note in the menu… | none |
+| `inspect-checks.ts` | The same default compile/lint and circulation findings as the plan's Checks sheet. | none |
+| `inspect-data.ts` | Join replay parts by resolved identity within a storey, never by label or ID alone. | none |
+| `inspect-overlay.ts` | Canvas-aligned annotations, in CSS pixels. Reproject on each painted camera frame. | none |
+| `inspect3d.ts` | A workbench beside the settled preview. Keep all edits local to this view. | none |
 | `intent-panel.ts` | Intent, the Checks tab's last section — the v1.14 intent channel, in the browser. | none |
 | `interact.ts` | Preview interactions on top of the SVG: - hover a room → tooltip with its name, area and size (C2, room-facts.ts `roomTip`), hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`); - click a room → its facts card… | none |
 | `knob-delta.ts` | What a knob changed, in areas (card RM9.49): the readout under the knobs, and the check on a value typed beside a slider. | none |

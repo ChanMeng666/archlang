@@ -57,6 +57,10 @@ export function walkPicking(
   let previous: { x: number; y: number; time: number; pose?: WalkPose } | undefined;
   canvas.addEventListener("pointerdown", (e) => {
     clear();
+    if (stage.hasAttribute("data-inspect")) {
+      down = previous = undefined;
+      return;
+    }
     down = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : undefined;
   });
   canvas.addEventListener("pointermove", (e) => {

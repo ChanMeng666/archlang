@@ -2167,3 +2167,60 @@ test.describe("startup chunks", () => {
     ).toBeLessThanOrEqual(baseline.growthBudget);
   });
 });
+
+test.describe("3D inspection", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("selects a room in the viewport, locates the source both ways and resets a cut", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    const tool = (name: string) => dock.getByRole("button", { name, exact: true });
+    await tool("Layers").click();
+    await dock.getByRole("button", { name: /^Walls/ }).click();
+    await tool("Select").click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([3000, 5, 2000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("h3")).toHaveText("Main");
+    await tool("Measure").click();
+    // These rays land 20 mm inside the visible 5 mm finish. Its bottom corners
+    // project closer to the pointer, but only its top endpoints should snap.
+    const snaps = await page.evaluate(() =>
+      [20, 5980, 3000].map((x) => {
+        const h = window.__preview3d!;
+        const [u, v] = h.view!.project([x, 5, 20])!;
+        return h.inspection!.pick(u, v, "snap");
+      }),
+    );
+    expect(snaps[0]).toMatchObject({ snap: "Endpoint", point: [0, 5, 0] });
+    expect(snaps[1]).toMatchObject({ snap: "Endpoint", point: [6000, 5, 0] });
+    expect(snaps[2]?.snap).toBe("Edge");
+    await tool("Select").click();
+    await tool("Show source").click();
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await page.getByRole("button", { name: "Find in 3D" }).click();
+    await expect.poll(() => page.evaluate(() => window.__preview3d!.view!.camera)).toBe("free");
+    await tool("Section").click();
+    await tool("Height").click();
+    await expect(dock.getByRole("slider")).toHaveValue("1400");
+    await expect(page.locator(".cut-handle")).toBeVisible();
+    await tool("Close inspection").click();
+    await expect(page.locator(".cut-handle")).toBeHidden();
+    await expect(page.locator(".walk-toggle")).toBeVisible();
+  });
+  test("places mixed-height warnings in the scene", async ({ page }) => {
+    await page.goto(`/${await shareHash(JOINT_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    await page.locator(".inspect-nav").getByRole("button", { name: "Checks" }).click();
+    const finding = page.locator(".inspect-item").filter({ hasText: "W3D_MIXED_HEIGHT_JOINT" });
+    await finding.click();
+    await expect(finding).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".inspect-overlay button[aria-pressed=true]")).toBeVisible();
+  });
+});
