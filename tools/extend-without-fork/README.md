@@ -1,11 +1,11 @@
 # extend-without-fork
 
-Four small programs that build on ArchLang from outside the repository: no fork, no edit to the
+Small programs that build on ArchLang from outside the repository: no fork, no edit to the
 compiler, and no import from anywhere but the package root. The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
-Checked against `@chanmeng666/archlang` 1.74.1. Copy a file into your own project and install the
-package beside it:
+Checked against `@chanmeng666/archlang` 1.74.1. To [check a tarball](#check-a-tarball), start
+outside the project. For these four examples, copy a file into your project and install the package beside it.
 
 ```sh
 npm install @chanmeng666/archlang
@@ -29,6 +29,24 @@ node installed_proof.mjs
 
 A plan with an error gives its diagnostics (a code, a message and a byte span), printed with
 `formatDiagnostic`, and the command exits 1: no program here throws on a bad plan.
+
+## Check a tarball
+
+From a built package, the sender runs `npm pack --offline --ignore-scripts --dry-run --json > preview.json`
+and `npm pack --offline --ignore-scripts` in the same directory. Send the archive and preview together.
+For a cached release append `@chanmeng666/archlang@1.74.1` to both npm commands before redirection.
+An offline cache hit restores a previous download. A first fetch with an empty cache fails with `ENOTCACHED`.
+
+Use trusted files only. Copy `receiver_install.mjs` outside the source tree. With Node 20.6+, npm 10+,
+`tar` and a local TypeScript archive, run once with the expected version.
+
+```sh
+node receiver_install.mjs chanmeng666-archlang-1.74.1.tgz preview.json 1.74.1 typescript-5.9.3.tgz
+```
+
+Exit 0 means the file lists and SHA-512 match and a fresh offline install passed the root import, strict TypeScript,
+one shared host with a sample peer, file and stdin input, a bad plan (exit 2), the packaged studio and
+uninstall. This runs package code. Optional renderers and plugin behavior are outside this check.
 
 ## Check the installed host
 
