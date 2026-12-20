@@ -1384,6 +1384,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `bands` | `from_2_m2`, `from_1_to_2_m2` and `under_1_m2`, which sum to `floor_m2` before rounding |
 | `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
+| `uncovered_by_reason_m2` | only when `uncovered_reason` is an array, an object with the area in m² under each key, `no-lining` and `roof-junction`. Each figure rounds independently, so their sum can differ from `uncovered_m2` by 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
 | `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
@@ -1433,6 +1434,10 @@ A `clear` on the upper storey, written or derived, caps the surface, as it does 
 9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
 floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each outer wall face.
 `carriedRoofs()` gives the same surfaces, lines and junctions for the storeys of `resolvePlan()`.
+Pass an optional callback as `carriedRoofs(storeys, onBudget)` to distinguish a skipped storey from
+one with no carried roof. For each storey that runs out of steps, the function returns no records
+for that storey and calls `onBudget` once with its zero-based index in `storeys`, in ascending order.
+If the callback throws, the walk stops and the exception propagates to the caller.
 
 ### The step meter
 

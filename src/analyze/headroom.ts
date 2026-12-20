@@ -143,6 +143,8 @@ export interface HeadroomRoom {
   uncovered_m2?: number;
   /** Why: both, when the room has floor of each kind. */
   uncovered_reason?: HeadroomUncovered | HeadroomUncovered[];
+  /** Only when {@link uncovered_reason} lists both reasons. Each area rounds independently. */
+  uncovered_by_reason_m2?: Record<HeadroomUncovered, number>;
   /**
    * The boundaries between bands, by threshold, then `from.x`, then `from.y`; at threshold 0, where a carried
    * roof meets the floor.
@@ -862,11 +864,22 @@ const at = (p: Point): Point => ({
   y: Number(fmt2(p.y)),
 });
 
-/** Why the room has uncovered floor: one reason, or both. */
-function whyUncovered({ uncoveredMm2, junctionMm2 = 0 }: HeadroomMeasure): HeadroomUncovered | HeadroomUncovered[] {
-  const junction = isFloorMm2(junctionMm2);
-  if (junction === isFloorMm2(uncoveredMm2! - junctionMm2)) return ["no-lining", "roof-junction"];
-  return junction ? "roof-junction" : "no-lining";
+/** Only a printable total gets a reason. Two slivers may print together even if neither prints alone. */
+function uncovered({ uncoveredMm2, junctionMm2 = 0 }: HeadroomMeasure): Pick<
+  HeadroomRoom,
+  "uncovered_m2" | "uncovered_reason" | "uncovered_by_reason_m2"
+> {
+  const total = m2(uncoveredMm2!);
+  if (total <= 0) return {};
+  const junction = m2(junctionMm2);
+  const noLining = m2(uncoveredMm2! - junctionMm2);
+  if ((junction > 0) !== (noLining > 0))
+    return { uncovered_m2: total, uncovered_reason: junction > 0 ? "roof-junction" : "no-lining" };
+  return {
+    uncovered_m2: total,
+    uncovered_reason: ["no-lining", "roof-junction"],
+    uncovered_by_reason_m2: { "no-lining": noLining, "roof-junction": junction },
+  };
 }
 
 /** {@link measureHeadroom}'s result, rounded once for print: one {@link HeadroomFacts} per storey. */
@@ -886,13 +899,7 @@ export function headroomFacts(measured: readonly HeadroomMeasure[][]): HeadroomF
           under_1_m2: m2(b[0]!),
         },
         ...(isFloorMm2(r.noHeadroomMm2 ?? 0) ? { no_headroom_m2: m2(r.noHeadroomMm2!) } : {}),
-        // Present only when it prints as floor: a sliver under 0.005 m² is not reported as 0 with a reason.
-        ...(isFloorMm2(r.uncoveredMm2!)
-          ? {
-              uncovered_m2: m2(r.uncoveredMm2!),
-              uncovered_reason: whyUncovered(r),
-            }
-          : {}),
+        ...uncovered(r),
         lines: r.lines!.map((l) => ({
           threshold_mm: l.t,
           from: at(l.a),
