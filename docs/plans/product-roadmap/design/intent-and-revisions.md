@@ -1,6 +1,6 @@
 # What should survive a change of plan?
 
-The founder's goal is to let a person describe the result they want and get a usable drawing without doing the repetitive work or learning the language. An agent can explore ways to meet the brief. ArchLang can check the parts expressed as measurable conditions. The person can revise the goal or settle a real conflict.
+An agent can initiate a revision from a task or an upstream change, test alternatives and select a reversible successor within the delegated scope. The host preserves the original requirements. ArchLang checks represented facts. A person can inspect, redirect or require approval. Follow the [delegation rules](ai-native.md) before treating missing information as a reason to interrupt.
 
 This is a way to review proposals. [Roadmap §3](../v3.md) still sets the order. [Decisions](../rulings.md) still govern changes to the language and its limits.
 
@@ -10,7 +10,7 @@ Suppose someone wants to draw beside their child. They suggest moving a partitio
 
 In a rectangular study with a clear floor of 2,850 × 4,000 mm, two 1,500 × 700 mm desks can sit side by side along the longer wall. A test for equal vertical coordinates would reject them after a quarter turn. A lock on both desks would also reject moving the pair together. Check the relationship in the desks' own orientation. Check window operation separately if the new position puts them below a window. A plan without the sill and opening details cannot settle that question.
 
-If the move itself is mandatory and violates the clear width, report the shortfall and ask which requirement can change. Keep the selected plan intact until that is settled.
+If the move itself is mandatory and violates the clear width, report the shortfall and check whether a permitted alternative resolves it. If a hard requirement must change, keep the selected plan intact and request only the missing decision.
 
 ## Read a proposed revision
 

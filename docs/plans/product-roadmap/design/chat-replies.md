@@ -1,9 +1,6 @@
 # Choosing a plan inside a conversation
 
-A person should be able to explain a goal, inspect its consequences and keep working on a
-particular drawing without learning the source language. The agent explores alternatives and
-explains conflicts. The program draws, measures and checks what can be expressed. The person
-can change the goal and decide which trade-offs are acceptable.
+An agent can continue a selected revision without a person relaying each step. A host records the authority to select, the requirements and the exact parent. A person can inspect, redirect or require confirmation. Follow [the delegation rules](ai-native.md).
 
 This is a design and acceptance guide. [Roadmap §3](../v3.md#chat-replies) orders the work.
 [Card headings](../cards.md#emb-5) carry status. Check the installed tool, client capabilities
@@ -39,8 +36,8 @@ when an image with a source already suffices. Keep framework dependencies out of
    source reference or bytes, compiler version, floor and drawing options. Retain the brief,
    confirmed conditions with units and basis, open questions and approved changes.
    A source hash alone cannot identify the selected floor, recover text or grant access.
-4. Browsing B while deciding about A changes the viewport only. An explicit choice of A
-   sets the next edit's parent. A late result for B cannot change that choice. Compare
+4. Browsing B while deciding about A changes the viewport only. An explicit choice of A or an authorized host policy
+   selecting A sets the next edit's parent. A late result for B cannot change that choice. Compare
    candidates against the selected source and the last confirmed requirements. Keep the
    original recoverable on failure, cancellation or conflict.
 5. In a controlled host, carry the choice in its next-turn state. For
