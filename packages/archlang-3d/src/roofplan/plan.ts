@@ -170,7 +170,7 @@ interface Hider {
   height: Height;
   /** Its rings' box, a plane's with its declared line in it. */
   box: Box;
-  /** For a plane: its storey's elevation, its heights (absolute) and edge words, and its roof. */
+  /** For a plane: its heights at its ring's vertices, its edge words and its declared datum, heights absolute. */
   z?: Um[];
   edges?: RoofEdge[];
   datum?: { z: Um; line?: [Pt, Pt]; source: RoofDatumSource };
@@ -251,7 +251,8 @@ interface FaceCandidates {
 
 /**
  * What the roof plan costs (§ 8), before any stretch is worked out: every box compared, then, for each pair whose
- * boxes meet, each segment tested against the other's rings ({@link segmentCost}). Stops counting once past `limit`.
+ * boxes meet, each segment tested against the other's rings ({@link segmentCost}). When the boxes alone are past
+ * `limit`, it stops there and compares none.
  */
 function looksOf(
   hiders: readonly Hider[],
@@ -303,7 +304,7 @@ function looksOf(
   return { looks, cand, faceCand, meet };
 }
 
-/** The roof plan's cost in looks (§ 8), the count a drawing is refused on; stops counting once past `limit`. */
+/** The roof plan's cost in looks (§ 8), the count a drawing is refused on; past `limit` on its boxes alone, the boxes' count. */
 export function roofPlanLooks(scene: Scene3D, limit = Number.POSITIVE_INFINITY): number {
   const slots = slotsOf(scene);
   return looksOf(hidersOf(scene, slots), footprintsOf(scene), slots, limit).looks;
