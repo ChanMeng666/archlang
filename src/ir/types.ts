@@ -827,19 +827,19 @@ export interface RRoof extends RBase {
    *  Read by `describe --facts depends` and by the lint rule `opening-head-slope`. Internal. */
   _follows?: string;
   /**
-   * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
+   * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
    * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
    */
   surfaces?: RRoofSurface[];
   /**
-   * `roof polygon … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
+   * `roof … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
    * `ring[i]` to `ring[i + 1]`. A `place` frame carries the ring vertex by vertex, so each word stays
    * with its edge. Present only when the faces were derived.
    */
   edges?: RoofEdgeWord[];
   /**
-   * `roof polygon … edges …`: every segment two faces share (a hip, or a ridge between two parallel
+   * `roof … edges …`: every segment two faces share (a hip, or a ridge between two parallel
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
@@ -854,7 +854,7 @@ export interface RRoof extends RBase {
 export interface RRoofSurface {
   /** `roof`: an exterior plane. `ceiling`: a patch of the interior finished lining. */
   kind: "roof" | "ceiling";
-  /** The patch's rectangle in plan, mm, implicitly closed: its least-x, least-y corner first, then
+  /** The patch's polygon in plan, mm, implicitly closed: its least-y, then least-x corner first, then
    *  clockwise on the page, under any `place … rotate|mirror` too (each corner keeps its {@link z}). */
   ring: Point[];
   /** The height at each {@link ring} vertex, mm above the storey's finished floor. */

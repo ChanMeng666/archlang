@@ -1,0 +1,6 @@
+plan "Roof window refused" {
+  units mm
+  wall id=shell exterior thickness 200 { (500,500) (11500,500) (11500,7500) (500,7500) close }
+  roof polygon (0,0) (12000,0) (12000,8000) (0,8000) ridge x pitch 60 eaves 2500
+  roof_window id=crosses at (2800,3800) width 1000 length 1600 roof roof_1
+}

@@ -16,7 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
-import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
+import { type CompilerApi, allStoreysDigestWithDiagnostics, sha256 } from "./helpers/byte-identity-digest.js";
+import { headroomLawRows } from "./helpers/headroom-law.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API: CompilerApi = { compile, describe: describePlan, lint };
@@ -111,12 +112,14 @@ const WINDOWS: [string, string, string][] = [
   ],
 ];
 
-suite("roof and roof window `status` — the byte-identity law", () => {
+suite("roof status and overhang edges — shared byte-identity laws", () => {
   it.each(BASELINE)(
     "%s: the payload is the one measured before the clause existed",
     (path, digest) => {
       const src = readFileSync(join(ROOT, path), "utf8");
       expect(/^\s*roof(_window)?\b[^\n]*\bstatus\b/m.test(src)).toBe(false);
+      // The same files measured again on main (14329cee6) before overhang took edges.
+      expect(/^\s*roof\s+overhang\b[^\n]*\bedges\b/m.test(src)).toBe(false);
       expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
     },
     30_000,
@@ -125,4 +128,20 @@ suite("roof and roof window `status` — the byte-identity law", () => {
   it.each(WINDOWS)("roof windows %s: as before the clause existed", (_name, digest, windows) => {
     expect(allStoreysDigestWithDiagnostics(API, windowsPlan(windows))).toBe(digest);
   });
+});
+
+// The attic plans exercise both opt-in facts too, absent from the default payload above.
+// Measured on main 14329cee6 before the first source edit, with the same JSON and digest.
+const ATTICS: [string, string][] = [
+  ["inline:attic-before", "d83e4a6656667210fb0715ac8dfd8babbd71c2c87a12ea0314f897c0361a26c6"],
+  ["inline:attic-flat-2000", "d3ed8db147afc49b107d316910cfcb6add5deb75919b72fd6b9a8b888a7e45ea"],
+  ["inline:attic-partition-void", "f47fd5e64a9ae7de79ff6343ac2766420a5ae381478a8c040ae4510d9da70d31"],
+  ["inline:attic-partly-covered", "31632e8f6db6a606abbaa2cc88f0994c22d2194b14657ecbf9960b293116a5b8"],
+];
+const sources = new Map(headroomLawRows(ROOT).map((r) => [r.name, r.src]));
+it.each(ATTICS)("%s: rectangular headroom and WoFlV before overhang edges", (name, digest) => {
+  const src = sources.get(name)!;
+  expect(src).toContain("roof overhang");
+  expect(src).not.toContain(" edges ");
+  expect(sha256(JSON.stringify(describePlan(src, { facts: ["headroom", "woflv"] })))).toBe(digest);
 });

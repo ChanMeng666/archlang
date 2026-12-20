@@ -43,40 +43,12 @@ import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
+import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { ROOF_LAYER, isClause } from "./roof.js";
 import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
 const PASSES = 5;
-
-/** A plane over plan: `z = z0 + gx · (x − o.x) + gy · (y − o.y)`. */
-interface Plane {
-  o: Point;
-  z0: number;
-  gx: number;
-  gy: number;
-}
-
-/**
- * The plane through a face's ring and heights: its first vertex, the vertex farthest from that one, and
- * the vertex farthest from the line through the two. Two passes, so a long `edges` face stays linear.
- */
-function planeOf(s: RRoofSurface): Plane | undefined {
-  const p = s.ring[0]!;
-  const farthest = (d: (q: Point) => number): number => s.ring.reduce((b, q, i) => (d(q) > d(s.ring[b]!) ? i : b), 0);
-  const j = farthest((q) => Math.hypot(q.x - p.x, q.y - p.y));
-  const ux = s.ring[j]!.x - p.x;
-  const uy = s.ring[j]!.y - p.y;
-  const k = farthest((q) => Math.abs(ux * (q.y - p.y) - uy * (q.x - p.x)));
-  const vx = s.ring[k]!.x - p.x;
-  const vy = s.ring[k]!.y - p.y;
-  const det = ux * vy - uy * vx;
-  if (det === 0) return undefined;
-  const [zp, zq, zt] = [s.z[0]!, s.z[j]!, s.z[k]!];
-  return { o: p, z0: zp, gx: ((zq - zp) * vy - (zt - zp) * uy) / det, gy: ((zt - zp) * ux - (zq - zp) * vx) / det };
-}
-
-const zAt = (pl: Plane, p: Point): number => pl.z0 + pl.gx * (p.x - pl.o.x) + pl.gy * (p.y - pl.o.y);
 
 /** The declared exterior faces of a roof: its `roof` surfaces (a lining's `ceiling` patches are not). */
 const facesOf = (r: RRoof): RRoofSurface[] => (r.surfaces ?? []).filter((s) => s.kind === "roof");
