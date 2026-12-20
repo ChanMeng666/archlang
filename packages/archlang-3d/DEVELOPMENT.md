@@ -46,7 +46,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
-  T0 parametric furniture (`t0.ts`: parts over a box, ellipse, rounded or profiled section,
+  T0 parametric furniture (`t0.ts`: parts over a box, ellipse, superellipse, rounded or profiled section,
   extruded up or sideways, or lofted through a dome's rings, each in a material slot; the twelve laneway families there, the
   living/bedroom/office batch in `t0-living.ts`, kitchen/bath/utility in `t0-utility.ts`, the
   site (planting, garden, vehicles, terrace, small standing objects) in `t0-outdoor.ts`, office

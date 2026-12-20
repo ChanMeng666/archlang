@@ -172,6 +172,21 @@
 
 ### Changed
 
+- The corner sofa, chair and shallow desk keep their outer size, height, footprint,
+  facing and handedness (RM9.316). At 430 mm the corner cushion now ends in a
+  point like the cross-sections of both adjoining seats. The former flat top
+  spanned 40% of the seat in each direction (283.52 mm on the 2600 × 1600 sofa).
+  The chair stretchers move in by 9% of the leg width on each side (2.835 mm on
+  the 450 × 500 chair). Their diameter, height and length stay the same.
+  The monitor base and keyboard stop at the desk's flat top, inset by the bevel
+  run (the least of 7 mm and one eighth of either dimension). Only overhanging
+  edges move, including the far edge of the base on very short desks. At 348 mm
+  depth the base goes from 122.2 to 115.2 mm and the keyboard from 140 to
+  138.8 mm. The screen, stem and gap between the two items stay in place.
+  Lofted cushions and mattresses have level, mirror-symmetric top normals
+  regardless of the cap triangulation. The same normal rule also levels the
+  caps of bean bags, plants, trees, potted trees and shrubs. Shading changes
+  no dimensions.
 - The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
   Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
   full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
@@ -234,6 +249,8 @@
 - A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
   there. A joint that crosses the floor contour retains its standing part. Rejoining walls
   keeps the roof decision made on their original plans (`Wall.followsRoof` in Scene3D).
+- An eave over a wall or outline written with a point in the middle of a straight side is an eave again.
+  The preview read it as a join between two planes: it got no fascia and the roof plan drew it as a ridge.
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab
   (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
   the underside, the rest keeps its height, and an opening any of which lies under the slab has its head

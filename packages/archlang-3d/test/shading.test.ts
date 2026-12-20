@@ -48,6 +48,39 @@ describe("corner normals", () => {
     });
   }
 
+  for (const [family, width, depth, slot] of [
+    ["bed", 1500, 2000, "linen"],
+    ["chair", 450, 500, "fabric"],
+  ] as const) {
+    it(`${family}: all loft cap normals stay level and mirror across the centre`, () => {
+      const parts = t0LocalParts(family, width, depth)!.filter((p) => p.mat === slot && p.loft);
+      expect(parts).toHaveLength(1);
+      const shell = partShell(parts[0]!)!;
+      const geo = replayGeometry(shell.positions, shell.indices, 0);
+      const positions = geo.getAttribute("position");
+      const normals = geo.getAttribute("normal");
+      const index = geo.getIndex()!;
+      const top = Math.max(...shell.positions.filter((_, i) => i % 3 === 1)) / 1000;
+      const cap = new Map<string, Vector3>();
+      const up = new Vector3(0, 1, 0);
+      for (let i = 0; i < index.count; i += 3) {
+        const triangle = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+        if (!triangle.every((v) => positions.getY(v) === top)) continue;
+        for (const v of triangle) {
+          const normal = new Vector3().fromBufferAttribute(normals, v);
+          expect((up.angleTo(normal) * 180) / Math.PI).toBeLessThanOrEqual(0.15);
+          cap.set(`${positions.getX(v)},${positions.getZ(v)}`, normal);
+        }
+      }
+      expect(cap.size).toBe(20);
+      for (const [key, normal] of cap) {
+        const [x, z] = key.split(",");
+        const other = cap.get(`${-Number(x)},${z}`)!;
+        expect(other.toArray()).toEqual([-normal.x || 0, normal.y, normal.z]);
+      }
+    });
+  }
+
   it("an isolated zero-area triangle still has a finite upward unit normal at every corner", () => {
     const geo = replayGeometry([0, 0, 0, 1000, 0, 0, 2000, 0, 0], [0, 1, 2], 0);
     const n = geo.getAttribute("normal");
