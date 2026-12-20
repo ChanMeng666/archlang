@@ -46,7 +46,7 @@ import {
 import { pair } from "../src/mesh/t0-kit.js";
 import { openEdges, signedVolume } from "../src/node.js";
 import { EXAMPLE_FILES, WORLD } from "./corpus.js";
-import { inside } from "./probe.js";
+import { facing, heightAt, inside, type V3 } from "./probe.js";
 
 /** [min, max] of a shell's x, y and z, µm. */
 function extents(s: Shell): [[number, number], [number, number], [number, number]] {
@@ -361,9 +361,8 @@ describe("RM8.12 living and bedroom details", () => {
     return [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)] as const;
   }
 
-  function insetTop(p: Part) {
+  function insetTop(p: Part, [topW, topD] = section(p, p.y1)) {
     const [w, d] = section(p, p.y0);
-    const [topW, topD] = section(p, p.y1);
     expect(topW).toBeLessThan(w);
     expect(topD).toBeLessThan(d);
   }
@@ -419,26 +418,65 @@ describe("RM8.12 living and bedroom details", () => {
     seatedFeet(t0LocalParts("armchair", 350, 450)!); // 56 mm arms
   });
 
+  // Top sections can degenerate to a point (turn) or a line (straight run).
+  function crown(p: Part) {
+    const s = partShell(p);
+    expectSound(s, p, p.mat ?? "seat");
+    const top = extents(s)[1][1];
+    const points: V3[] = [];
+    for (let i = 0; i < s.positions.length; i += 3) {
+      if (s.positions[i + 1] === top) points.push([s.positions[i]!, top, s.positions[i + 2]!]);
+    }
+    const span = (axis: number) => {
+      const values = points.map((v) => v[axis]!);
+      return Math.max(...values) - Math.min(...values);
+    };
+    return { points, span: [span(0), span(2)] as const };
+  }
+
+  for (const [width, arm] of [
+    [400, 64],
+    [512.5, 82],
+    [625, 100],
+  ] as const) {
+    it(`buries every foot corner under a ${arm} mm arm`, () => {
+      const parts = t0LocalParts("armchair", width, 650)!;
+      const sides = parts.filter((p) => p.axis === "z" && p.mat === "fabric");
+      expect(sides.map((p) => p.x1 - p.x0)).toEqual([arm, arm]);
+      seatedFeet(parts);
+    });
+  }
+
   it("sofa_l meets the crowned corner at the same height on both runs", () => {
     const parts = t0LocalParts("sofa_l", 2600, 1600)!;
     const seats = parts.filter((p) => p.mat === "cushion" && !p.profile);
     const corner = seats.find((p) => !p.axis)!;
     expect(corner.y1).toBe(430);
+    const peak = crown(corner);
+    expect(peak.points).toHaveLength(1);
+    expect(peak.span).toEqual([0, 0]);
     for (const axis of ["x", "z"]) {
       const run = seats.filter((p) => p.axis === axis);
       expect(run.length).toBeGreaterThan(0);
       run.forEach(soft);
-      // The x run curves across z, the return across x. At the very top the
-      // run ends in a line and the corner has a flat top, so compare the three shoulders.
+      // Compare the three shoulders and then the actual ridge line on each run.
       const across = axis === "x" ? 1 : 0;
       for (const pad of run) {
         expect(pad.y1).toBe(corner.y1);
+        const ridge = crown(pad);
+        expect(ridge.points).toHaveLength(2);
+        expect(ridge.span[across]).toBe(peak.span[across]);
+        for (const point of ridge.points) {
+          const axisIndex = axis === "x" ? 2 : 0;
+          expect(point[axisIndex]).toBe(peak.points[0]![axisIndex]);
+          expect(point[1]).toBe(peak.points[0]![1]);
+        }
         for (const y of [396.25, 415.9375, 427.1875]) {
           expect(section(corner, y)[across]).toBe(section(pad, y)[across]);
         }
       }
     }
-    insetTop(corner);
+    insetTop(corner, peak.span);
     expect(section(corner, 340)).toEqual(section(corner, 250));
     const arms = parts.filter((p) => p.mat === "fabric" && p.y1 === 620);
     expect(arms).toHaveLength(2);
@@ -481,6 +519,52 @@ describe("RM8.12 living and bedroom details", () => {
     const z = (rail.z0 + rail.z1) * 500;
     for (const x of [rail.x0, rail.x1]) expect(posts.some((s) => inside(s, [x * 1000, y, z]))).toBe(true);
   });
+
+  for (const size of [280, 450, 600]) {
+    it(`chair: both outside ends of each stretcher enter the posts at ${size} mm`, () => {
+      const parts = t0LocalParts("chair", size, Math.max(500, size))!;
+      const posts = parts.filter((p) => p.y0 === 0).map((p) => partShell(p)!);
+      const bars = parts.filter((p) => p.axis === "z" && p.round);
+      expect(bars).toHaveLength(2);
+      for (const bar of bars) {
+        const shell = partShell(bar)!;
+        const [xs, , zs] = extents(shell);
+        const outer = xs[1] < 0 ? xs[0] : xs[1];
+        const ends: number[] = [];
+        const v = shell.positions;
+        for (let i = 0; i < v.length; i += 3) {
+          if (v[i] !== outer) continue;
+          const point: V3 = [outer, v[i + 1]!, v[i + 2]!];
+          expect(posts.some((post) => inside(post, point))).toBe(true);
+          ends.push(point[2]);
+        }
+        expect(ends.sort((a, b) => a - b)).toEqual(zs);
+      }
+    });
+  }
+
+  for (const depth of [300, 348, 349, 350, 446, 447, 448, 700]) {
+    it(`desk: the flat slab supports the entire base and keyboard at depth ${depth} mm`, () => {
+      const parts = t0LocalParts("desk", 1400, depth)!;
+      const slab = partShell(parts.find((p) => p.mat === "wood" && p.loft)!)!;
+      const top = extents(slab)[1][1];
+      const flat = facing(slab, true).filter((face) => face.at.every((v) => v[1] === top));
+      expect(flat.length).toBeGreaterThan(0);
+      const base = parts.filter((p) => p.mat === "metal").sort((a, b) => a.y0 - b.y0)[0]!;
+      const keys = parts.find((p) => p.mat === "appliance")!;
+      for (const item of [base, keys]) {
+        const shell = partShell(item)!;
+        expect(extents(shell)[1][0]).toBe(top);
+        // The slab's top is convex. Supporting every bottom vertex supports the entire sole.
+        const sole = facing(shell, false).flatMap((face) => face.at);
+        expect(sole.length).toBeGreaterThan(0);
+        for (const [x, y, z] of sole) {
+          const height = Math.max(...flat.map((face) => heightAt(face, [x, z], true)));
+          expect(height).toBeCloseTo(y, 6);
+        }
+      }
+    });
+  }
 
   for (const [family, w, d, top] of [
     ["table", 1600, 900, 750],
