@@ -584,6 +584,38 @@ const cut = (poly: Polygon, lines: readonly Line[], pts: Points): Cell[] => {
 
 const edgesOf = (ring: readonly Pt[]): Line[] => ring.map((a, k) => [a, ring[(k + 1) % ring.length] as Pt]);
 
+/** A straight wall along a common room edge has its two faces equally far
+ * from that edge. Require the shared run to span the wall (apart from its
+ * end caps), so a crossing or a wall wrapping both rooms still splits. */
+function onBoundary(poly: Polygon, outlined: Polygon[], other: Polygon[]): boolean {
+  if (poly.holes?.length) return false;
+  return outlined.some((room) =>
+    edgesOf(room.outer).some(([a, b]) => {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (!len) return false;
+      const offset = (p: Pt) => cross(a, b, p) / len;
+      const along = (p: Pt) => ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len;
+      const half = Math.abs(offset(poly.outer[0] as Pt));
+      if (!poly.outer.every((p) => Math.abs(Math.abs(offset(p)) - half) <= ON_LINE_UM)) return false;
+      const run = poly.outer.map(along);
+      const start = Math.min(...run) + half,
+        end = Math.max(...run) - half;
+      if (start >= end || start < -ON_LINE_UM || end > len + ON_LINE_UM) return false;
+      return other.some((floor) =>
+        edgesOf(floor.outer).some(
+          ([u, v]) =>
+            Math.abs(offset(u)) <= ON_LINE_UM &&
+            Math.abs(offset(v)) <= ON_LINE_UM &&
+            Math.min(along(u), along(v)) <= start + ON_LINE_UM &&
+            Math.max(along(u), along(v)) >= end - ON_LINE_UM,
+        ),
+      );
+    }),
+  );
+}
+
 /** The area (µm²) of `poly` under at least one of `rings`: a place under two of them counts once. */
 export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): number {
   const pts = new Points();
@@ -651,7 +683,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       const outlined = c.rooms.outlined.filter(meets);
       if (!outlined.length) return [{ ...c, rooms: undefined }];
       const other = c.rooms.other.filter(meets);
-      if (!other.length) return [];
+      if (!other.length || onBoundary(poly, outlined, other)) return [];
       return [{ ...c, rooms: { outlined, other }, bends: [...c.bends, ...outlined.flatMap((p) => edgesOf(p.outer))] }];
     });
   const sheltered = ({ rooms }: Cover, p: Pt): boolean => {

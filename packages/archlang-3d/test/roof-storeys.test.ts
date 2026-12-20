@@ -345,6 +345,19 @@ describe("an outline settles whole rooms", () => {
       for (const shell of wall.shells) expect(openEdges(shell)).toBe(0);
     }, 60_000);
 
+    it(`${orientation}, the partition on the common edge has one flat top in either order`, () => {
+      for (const reverse of [false, true]) {
+        const run = reverse ? "(4000,5000) (4000,1000)" : "(4000,1000) (4000,5000)";
+        const src = one.replace(/wall id=slit .*/, coords("wall id=slit partition thickness 200 { " + run + " }"));
+        const { mesh } = built(reverse ? src.replace(/(room id=a .*)\s+(room id=b .*)/, "$2\n      $1") : src);
+        const wall = nodeOf(mesh, "L2/wall:slit");
+        expect(wall.shells).toHaveLength(1);
+        expect([...new Set(pointsOf(wall, 2400).map((p) => p[2]))].sort()).toEqual([0, 2000]);
+        for (const x of [3900, 4100])
+          for (const y of [900, 5100]) expect(pointsOf(wall, 2400)).toContainEqual([...transform(x, y), 2000]);
+      }
+    }, 60_000);
+
     it.each([
       ["one", ["a"], 2000, 2950],
       ["wall", [], 2950, 2950],
