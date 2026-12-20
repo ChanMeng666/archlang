@@ -808,6 +808,20 @@ describe("archlang3d roof-plan", () => {
     }
   }
 
+  it("draws a kinked eave whose join is far shorter than its slopes", () => {
+    // The hip is 1.5 m long and rounds 0.15 mm sideways. Over the 10 m of slope beside it, that
+    // and the fitted plane's own rounding add up to an apparent rise of 2.7 µm.
+    const r = drawView(
+      `plan "Long kink" {
+        units mm
+        wall id=shell exterior thickness 200 { (0,2000) (20000,2000) (20000,6000) (0,6000) close }
+        roof polygon (0,0) (10000,1) (19999,2) (19999,1505) (0,1505) edges eave eave verge wall verge pitch 45 eaves 2500
+      }`,
+      { kind: "roof-plan" },
+    );
+    expect(r).toMatchObject({ ok: true });
+  });
+
   it("refuses a valley from the adapter with the same code and reason on both paths", async () => {
     // The language cannot declare a valley. Supply a shallow inverted pyramid at the Scene3D seam.
     const src = drawn("hip-point").src;
