@@ -691,7 +691,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const topPieces = hiders.map((h) => h.rings.map((r) => r.map((): Array<[Pt, Pt]> => [])));
   /** `hits[k]`: what hid some of roof `k` from sight. */
   const hits = slots.map(() => new Set<Hider>());
-  /** `above[i]` holds `j` when roof `i` stands more than {@link HIDE_UM} above roof `j` somewhere strictly inside it. */
+  /** `above[i]` holds `j` when roof `i` stands more than {@link HIDE_UM} above roof `j` somewhere they both cover. */
   const above = slots.map(() => new Set<number>());
   const seenAny = slots.map(() => false);
   const planed = slots.map(() => false);
