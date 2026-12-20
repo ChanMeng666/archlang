@@ -18,6 +18,7 @@ import earcut from "earcut";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Polygon, Pt, Roof, RoofPlane } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
+import { cutUnder } from "./slab.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -345,18 +346,63 @@ function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]>
   return kept ? edges : undefined;
 }
 
-/**
- * A pitched roof's slabs and boards, at its storey's elevation `e` (µm). `bare` counts the planes too
- * small to board: their slab reaches the outline and the caller ledgers it.
- */
-export function roofParts(roof: Roof, e: number): { parts: RoofPart[]; bare: number } {
+/** Charge the candidate scans and the edge pairs of each local split before doing it. One
+ * allowance per mesh, including carried roofs. No line of a flue is extended across a plane. */
+export class RoofCuts {
+  private remaining = 8_000_000;
+  private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
+
+  charge(n: number): boolean {
+    if (n > this.remaining) return false;
+    this.remaining -= n;
+    return true;
+  }
+
+  split(poly: Polygon, openings: readonly Polygon[]): Polygon[] | null {
+    if (!openings.length) return [poly];
+    if (!this.charge(openings.length + poly.outer.length)) return null;
+    const bounds = box(poly.outer);
+    const here: Polygon[] = [];
+    for (const h of openings) {
+      let b = this.boxes.get(h);
+      if (!b) {
+        if (!this.charge(h.outer.length)) return null;
+        b = box(h.outer);
+        this.boxes.set(h, b);
+      }
+      if (bounds.x0 < b.x1 && b.x0 < bounds.x1 && bounds.y0 < b.y1 && b.y0 < bounds.y1) here.push(h);
+    }
+    if (!here.length) return [poly];
+    const n = here.reduce((sum, h) => sum + h.outer.length, poly.outer.length);
+    if (!this.charge(n * n)) return null;
+    const split = cutUnder(poly, here, "roof-opening");
+    if (!split?.clear.every((p) => tidyRings(p))) return null;
+    return split.under.length ? split.clear : [poly];
+  }
+}
+
+function box(ring: Pt[]) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of ring) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** A pitched roof's slabs and boards at its storey's elevation `e` (µm). On a failed split
+ * discard the entire attempt: never open one slope and leave a plug in its neighbour. */
+export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: readonly Polygon[] = []) {
   const slabs: RoofPart[] = [];
   const boards = { fascia: [] as Shell[], verge: [] as Shell[] };
   let bare = 0;
+  let failed = false;
   (roof.planes ?? []).forEach((p, i) => {
     const z = heightOf(p.ring, p.z);
     const known = new Map(p.ring.map((q, k) => [`${q[0]},${q[1]}`, p.z[k] as number] as const));
-    const build = (poly: Polygon): Shell[] => {
+    const solid = (poly: Polygon): Shell[] => {
       const pts = new Points();
       const cells = cellsOf(poly, pts);
       const top = (k: number): number => {
@@ -364,6 +410,13 @@ export function roofParts(roof: Roof, e: number): { parts: RoofPart[]; bare: num
         return e + (known.get(`${q[0]},${q[1]}`) ?? Math.round(z(q)));
       };
       return connected(cells).flatMap((g) => solidOver(g, pts, (k) => top(k) - ROOF_BUILDUP_MM * MM, top));
+    };
+    const build = (poly: Polygon): Shell[] => {
+      if (!cuts) return solid(poly);
+      if (failed) return [];
+      const pieces = cuts.split(poly, openings);
+      if (!pieces) failed = true;
+      return pieces?.flatMap(solid) ?? [];
     };
     const boarded = (k: number): boolean => p.edges[k] === "eave" || p.edges[k] === "verge";
     const any = p.edges.some((_, k) => boarded(k));
@@ -380,6 +433,7 @@ export function roofParts(roof: Roof, e: number): { parts: RoofPart[]; bare: num
     });
   });
   return {
+    failed,
     parts: [
       ...slabs,
       ...(["fascia", "verge"] as const).flatMap((part) =>
@@ -411,12 +465,18 @@ export interface FollowedSolid {
   high: number;
 }
 
+export interface Underside {
+  low: number;
+  high: number;
+}
+
 /** A storey's pitched roofs, as what stands under them sees them. Heights are µm over the storey's floor. */
 export interface RoofField {
   /** How much of `poly`'s plan lies under the planes, 0…1. */
   share: (polys: readonly Polygon[]) => number;
-  /** The least and the greatest underside over the part of `polys` under the planes; `undefined`: none is. */
-  underside: (polys: readonly Polygon[]) => { low: number; high: number } | undefined;
+  /** The least and greatest underside over the covered part of `polys`, undefined if none.
+   * For a flue, also measure each overlapping roof independently on the same cells. */
+  underside: (polys: readonly Polygon[], ranges?: Map<Roof, Underside>) => Underside | undefined;
   /** Whether `p` lies under a plane. */
   over: (p: Pt) => boolean;
   /**
@@ -441,13 +501,7 @@ interface Cover {
 
 /** The lines whose own span reaches `poly`'s box: each is then cut along its whole length. */
 function near(poly: Polygon, lines: readonly Line[]): Line[] {
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [x, y] of poly.outer) {
-    x0 = Math.min(x0, x);
-    y0 = Math.min(y0, y);
-    x1 = Math.max(x1, x);
-    y1 = Math.max(y1, y);
-  }
+  const { x0, y0, x1, y1 } = box(poly.outer);
   return lines.filter(
     ([a, b]) =>
       Math.max(a[0], b[0]) >= x0 &&
@@ -527,7 +581,7 @@ export function roofField(roofs: readonly Roof[]): RoofField | undefined {
   return {
     share,
     over: (p) => faceAt(p, covers) !== undefined,
-    underside: (polys) => {
+    underside: (polys, ranges) => {
       let [low, high, under] = [Infinity, -Infinity, 0];
       for (const poly of polys) {
         const pts = new Points();
@@ -537,13 +591,33 @@ export function roofField(roofs: readonly Roof[]): RoofField | undefined {
           here.flatMap((c) => [...c.bends, ...c.rims]),
           pts,
         )) {
-          const f = faceAt(centreOf(c, pts), here);
-          if (!f) continue;
-          under += Math.abs(area2(c.map((i) => pts.at[i] as Pt))) / 2;
-          for (const i of c) {
-            const z = Math.round(f.under(pts.at[i] as Pt));
-            low = Math.min(low, z);
-            high = Math.max(high, z);
+          const at = centreOf(c, pts);
+          let counted = false;
+          for (const cover of here) {
+            const f = cover.faces.find((face) => where(at, face.ring) !== false);
+            if (!f) continue;
+            const roof = roofs[f.roof] as Roof;
+            let [min, max] = [Infinity, -Infinity];
+            for (const i of c) {
+              const z = Math.round(f.under(pts.at[i] as Pt));
+              min = Math.min(min, z);
+              max = Math.max(max, z);
+            }
+            if (ranges) {
+              const prev = ranges.get(roof);
+              ranges.set(roof, {
+                low: Math.min(min, prev?.low ?? Infinity),
+                high: Math.max(max, prev?.high ?? -Infinity),
+              });
+            }
+            // Only the first face owns the cell for the ordinary wall ledger.
+            if (!counted) {
+              under += Math.abs(area2(c.map((i) => pts.at[i] as Pt))) / 2;
+              low = Math.min(low, min);
+              high = Math.max(high, max);
+              counted = true;
+            }
+            if (!ranges) break;
           }
         }
       }

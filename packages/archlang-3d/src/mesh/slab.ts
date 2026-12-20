@@ -363,10 +363,16 @@ export const planArea = (polys: readonly Polygon[]): number =>
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
  * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
- * with the part under the slab. `null` when the pieces do not add up to `poly` (never a guess: the
+ * with the part under the slab. For a roof opening keep even narrow strips (a board at a chimney),
+ * and bound the crossings before stretching the edges.
+ * `null` when the pieces do not add up to `poly` (never a guess: the
  * caller keeps it whole and ledgers it).
  */
-export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit | null {
+export function cutUnder(
+  poly: Polygon,
+  region: readonly Polygon[],
+  mode: "slab" | "roof-opening" = "slab",
+): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
   const outer = rings[0] as Pt[];
@@ -399,11 +405,18 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
   const all = [...own, ...theirs];
   /** The points two edges cross at, for each: on both by that, however far snapping moved them. */
   const crossed = new Map<readonly [Pt, Pt], Set<Pt>>(all.map((e) => [e, new Set()]));
+  // A straight edge of a simple flue can enter and leave a convex slab or board once
+  // each. Thus two nearby edges per rectangular flue across a board give four crossings,
+  // even when none of its corners lies on the board. Use that linear allowance for all
+  // proper crossings combined: re-entry on a concavity or intersections between flues
+  // can exhaust it. Count before snapping or storing either edge's split points.
+  let crossings = 0;
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++) {
       const [d, e] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
       const p = crossing(...d, ...e);
       if (!p) continue;
+      if (mode === "roof-opening" && ++crossings > 2 * theirs.length) return null;
       const at = snap(p);
       for (const x of [d, e]) crossed.get(x)?.add(at);
     }
@@ -454,7 +467,7 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = c.filter(isSliver);
+  const slivers = mode === "roof-opening" ? [] : c.filter(isSliver);
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));

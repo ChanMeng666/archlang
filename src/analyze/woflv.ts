@@ -9,7 +9,7 @@
  * The bands are the headroom fact's one measurement ({@link measureHeadroom}), so the two never
  * disagree; the counted area is `A(2) + ½(A(1) − A(2))` over the unrounded bands, rounded once to
  * 0.01 m². A legal figure is given only for an ordinary room whose floor is fully measured and has
- * nothing on it that WoFlV §3 may deduct first. Otherwise the room keeps the bands it has and its counted
+ * no unsettled WoFlV §3 deduction. Otherwise the room keeps the bands it has and its counted
  * area is withheld, never guessed, with the reason:
  *
  * - `coverage`: the room is not measured (`withheld_by` is the headroom fact's `omitted` reason), it is
@@ -20,9 +20,12 @@
  *   label or id) are none (`withheld_by` empty), or one is outside {@link WOFLV_ORDINARY_USES} (those
  *   listed), or it is open to the sky (`open-air`; WoFlV §4 Nr. 3–4 weigh winter gardens and balconies
  *   apart);
- * - `deduction`: something WoFlV §3 may deduct before weighting stands on floor the bands hold (their
- *   ids): a stair (deducted with its landings when it has more than three risers), a fireplace (a
- *   chimney is deducted when over 1.50 m high and over 0.10 m²) or a column; and, though WoFlV does not
+ * - `deduction`: a sealed wall ring already excluded in full by headroom qualifies under §3(3) no. 1
+ *   only above both 1.50 m height (limited by the lining unless written) and 0.10 m² outer area.
+ *   Otherwise withhold by wall id where the ring takes floor. For a ring spanning a boundary
+ *   the bands still include its inside, so withhold where that inside takes floor. Also withhold
+ *   by id for objects on floor the bands hold: a stair (deducted with its landings when it has more than three risers), a fireplace
+ *   or a column; and, though WoFlV does not
  *   name them, a lift or escalator. The plan does not settle which of these a surveyor deducts, so the
  *   room is withheld on any of them. A stair is its pieces (`piecesOf`), never the box round them, and
  *   floor a `void` already takes out of the bands (a stairwell) deducts nothing.
@@ -46,7 +49,7 @@
  * runs; past the budget every later room of that storey is withheld as `coverage` with `withheld_by`
  * `["budget"]`, and every total
  * the overlap test did not finish for is absent. The deduction test cuts each piece by the storey's
- * wall bands and voids and by the strips past a carried roof's line, the floor the headroom bands leave
+ * wall bands (sealed rings filled), voids and the strips past a carried roof's line, the floor the headroom bands leave
  * out, so a column inside a wall, or where that roof is under the floor, withholds nothing.
  */
 
@@ -123,13 +126,19 @@ interface Storey {
   candidates: { id: string; pieces: BBox[] }[];
   /**
    * The floor the headroom bands leave out, as the headroom measurement cuts it (`src/analyze/headroom.ts`):
-   * each straight wall's band (its rings and box) and each void's rectangles. A curved wall's band is not
+   * each straight wall's band (sealed rings filled) and each void's rectangles. A curved wall's band is not
    * here: a room it reaches is not measured, so never tested.
    */
-  cutters: { rings: Point[][]; box: BBox }[];
+  cutters: Cutter[];
+  walls: Map<string, Cutter>;
 }
 
-function storeyOf(ir: ResolvedPlan): Storey {
+interface Cutter {
+  rings: Point[][];
+  box: BBox;
+}
+
+function storeyOf(ir: ResolvedPlan, measured: readonly HeadroomMeasure[]): Storey {
   const candidates: Storey["candidates"] = [];
   const voids: BBox[] = [];
   charge(ir.elements.length);
@@ -149,20 +158,38 @@ function storeyOf(ir: ResolvedPlan): Storey {
     }
   }
   const cutters: Storey["cutters"] = [];
-  if (candidates.length === 0) return { candidates, cutters };
+  const walls = new Map<string, Cutter>();
+  // An object inside a flue stands on no floor. Take the measurement's decision
+  // even if a different room's coverage or use keeps it out of the total.
+  charge(measured.length);
+  const filled = new Set<string>();
+  let hasRing = false;
+  for (const m of measured) {
+    if (!m.enclosures) continue;
+    charge(m.enclosures.length);
+    hasRing = true;
+    for (const e of m.enclosures) if (e.sealed) filled.add(e.id);
+  }
+  if (!hasRing && !candidates.length) return { candidates, cutters, walls };
   // The bands describe's net area and the headroom measurement read, memoised there. Charged their
   // build's count whether or not the memo holds them, as the headroom measurement charges them.
+  charge(ir.walls.length);
   charge(ir.walls.reduce((n, w) => n + 2 * w.points.length + 2, 0));
   const bands = storeyNetAreaBands(ir.walls);
   charge(bands.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0));
+  charge(bands.length);
   for (const b of bands)
-    if (!b.loops.some((l) => l.some((e) => e.t === "arc")))
-      cutters.push({
-        rings: b.loops.map((l) => l.map((e) => (e.t === "line" ? e.a : e.arc.a))),
+    if (!b.loops.some((l) => l.some((e) => e.t === "arc"))) {
+      const id = ir.walls[b.wallIndex]!.id;
+      const cutter = {
+        rings: (filled.has(id) ? [b.loops[0]!] : b.loops).map((l) => l.map((e) => (e.t === "line" ? e.a : e.arc.a))),
         box: { x: b.box.minX, y: b.box.minY, w: b.box.maxX - b.box.minX, h: b.box.maxY - b.box.minY },
-      });
+      };
+      cutters.push(cutter);
+      walls.set(id, cutter);
+    }
   for (const v of voids) cutters.push({ rings: [rectRing(v)], box: v });
-  return { candidates, cutters };
+  return { candidates, cutters, walls };
 }
 
 const meets = (a: BBox, b: BBox): boolean =>
@@ -171,9 +198,10 @@ const meets = (a: BBox, b: BBox): boolean =>
 /**
  * The floor of `ring` under `piece` that the headroom bands hold, mm²: floor no wall band, no void and no strip
  * past a carried roof's line takes out. Exact (slab areas), charged before each step. A candidate stands on
- * floor when its pieces' sum is floor by {@link isFloorMm2}.
+ * floor when its pieces' sum is floor by {@link isFloorMm2}. For a ring, measure inside the outer
+ * face, restoring its own footprint only if it was sealed.
  */
-function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): number {
+function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"], wall?: Cutter): number {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
   charge(4 * (ring.length + 4));
   const floor = clipToBox(ring, x0, y0, x1, y1);
@@ -182,7 +210,16 @@ function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutter
   if (!whole) return 0;
   charge(cutters.length);
   const cut: Point[][][] = [];
+  if (wall) {
+    // Cut away the part of the box outside the actual mitred footprint. wallBand
+    // winds the outside positively, so it cancels the reversed box inside it.
+    charge(4 + wall.rings[0]!.length);
+    cut.push([rectRing(piece).reverse(), wall.rings[0]!]);
+  }
   for (const c of cutters) {
+    // Test the floor before this sealed ring took it. For a split ring leave
+    // the brick in place, so only floor in its open interior can withhold.
+    if (c === wall && c.rings.length === 1) continue;
     if (!meets(c.box, piece)) continue;
     const rings: Point[][] = [];
     for (const r of c.rings) {
@@ -226,6 +263,14 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   const by = st.candidates
     .filter((c) => isFloorMm2(c.pieces.reduce((n, p) => n + floorUnder(ring, p, cutters), 0)))
     .map((c) => c.id);
+  if (m.enclosures) {
+    charge(m.enclosures.length);
+    for (const e of m.enclosures) {
+      if (e.sealed && e.height > 1500 && e.areaMm2 > 100_000) continue;
+      const wall = st.walls.get(e.id)!;
+      if (isFloorMm2(floorUnder(ring, wall.box, cutters, wall))) by.push(e.id);
+    }
+  }
   return by.length > 0 ? { withheld: "deduction", withheld_by: by } : {};
 }
 
@@ -257,7 +302,7 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
     // One meter per storey; past it, `why` stops short and every later room reads `budget`.
     withStepMeter(0, () => {
       overlaps = overlapping(rooms);
-      const st = storeyOf(ir);
+      const st = storeyOf(ir, ms);
       for (const [k, room] of rooms.entries()) why.push(withheldOf(room, ms[k]!, st));
     });
     const sums = [0, 0, 0, 0];
