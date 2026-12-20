@@ -457,6 +457,39 @@ suite("which stairs arrive", () => {
 });
 
 suite("the printed height", () => {
+  it("bounds the reading on both sides of a hundredth and the former thousandth rounding steps", () => {
+    for (const edge of [1.1, 1.13, 229.27, 1999.98]) {
+      for (const delta of [Number.EPSILON * edge, 0.00049, 0.0005, 0.00051, 0.00499, 0.005, 0.00501]) {
+        for (const h of [edge - delta, edge, edge + delta]) {
+          const low = Number(heightWords(h, false, 2000));
+          const high = Number(heightWords(h, true, 2000));
+          expect(low).toBeLessThanOrEqual(h);
+          expect(high).toBeGreaterThanOrEqual(h);
+          expect(h - low).toBeLessThan(0.01);
+          expect(high - h).toBeLessThan(0.01);
+        }
+      }
+    }
+  });
+
+  it("rounds the outer surface up even a fraction of a thousandth above a hundredth", () => {
+    const src = only("b").replaceAll("1200,5000", "1200,4994");
+    expect(above(5894)).toBeGreaterThan(236.43);
+    expect(above(5894)).toBeLessThan(236.4305);
+    expect(ofCodes(src)[0]!.message).toContain("with at most 236.44 mm of headroom");
+  });
+
+  it("uses the strict limit when no hundredth can give a safe upper bound below it", () => {
+    for (const stairHeadroomMm of [229.2797, 229.28]) {
+      const [low] = ofCodes(only("b"), { ruleset: { stairHeadroomMm } });
+      expect(low!.message).toContain(`with less than ${stairHeadroomMm} mm of headroom`);
+      expect(low!.message).not.toContain("at most");
+    }
+    const [low] = ofCodes(only("b"), { ruleset: { stairHeadroomMm: 229.281 } });
+    expect(low!.message).toContain("with at most 229.28 mm of headroom");
+    expect(low!.message).toContain("less than 229.281 mm.");
+  });
+
   it("is never at or above the limit it is compared with, and float noise does not move its last digit", () => {
     expect(heightWords(229.2796703724725, true, 2000)).toBe("229.28");
     expect(heightWords(229.2716, false, 2000)).toBe("229.27");
