@@ -210,7 +210,7 @@ D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者
 
 只用声明的坡面（RM9.72），不推断屋脊；只在 `packages/archlang-3d`，核心不加语言形式。画：各屋面合在一起的外轮廓，屋脊、斜脊、天沟；每片坡面一个排水方向箭头和坡度；屋脊与檐口标高；外墙外皮虚线；烟囱（写了 `height` 的闭合墙，见 RM9.77）与屋面窗（RM9.146 之后）。先做双坡与单坡，天沟等 RM9.78。线型、比例与图框沿用 DS13 的出图。backlog M.16 的"屋顶平面图"以此为消费者。证明：#1734 的主屋加翼部例子出图，屋脊位置与标高与手算一致；没有声明屋面的方案报一句"无屋面"，不出空图。
 
-设计稿见 [design/roof-plan.md](design/roof-plan.md)；留给所有者的五项已定（[RM-D335](../product-roadmap/rulings.md#rm-d335)），按稿内 § 10 的四张 PR 做。
+设计稿见 [design/roof-plan.md](design/roof-plan.md)；留给所有者的五项已定（[RM-D335](../product-roadmap/rulings.md#rm-d335)），按稿内 § 10 的四张 PR 做。第一张（几何，纯数据）已合（#1929，余项 [RM9.317](../product-roadmap/cards.md#rm9-317)）。
 
 ---
 
