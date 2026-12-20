@@ -37,6 +37,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { axisRectangle } from "../geometry/roof-plane.js";
 import { offsetRingOutward } from "../elements/roof.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -184,6 +185,9 @@ function carry(
 ): CarriedRoof | undefined {
   const { roof, wall, box } = self;
   if (!wall || !roof.surfaces) return undefined;
+  // Carry extends rectangular strips to the wall centreline. A hip's box would invent floor in the corners.
+  if (roof.edges) charge(5 * roof.surfaces.length);
+  if (roof.edges && roof.surfaces.some((s) => !axisRectangle(s.ring))) return undefined;
   const lining = roof.surfaces.filter((s) => s.kind === "ceiling");
   const unlined = !lining.some((s) => s.z.some((z) => z > drop));
   const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;

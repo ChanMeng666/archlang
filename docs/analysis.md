@@ -1331,7 +1331,7 @@ archlang describe house.arch --facts stairs --json --select stairs
 `describe(src, { facts: ["headroom"] })` — `archlang describe attic.arch --facts headroom --json` —
 adds `headroom`: per storey (the top-level object is the lowest storey's, and each `levels[]` entry
 carries its own), every room in source order measured under the declared roof lining of that storey
-(`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
+(`roof overhang … ridge|rise|edges … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
 [language reference](language-reference.md)), or, where that storey has no roof over the room, under
 the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
@@ -1340,6 +1340,14 @@ storey's plan, labelled, and the roof's ridge (on each storey above that the roo
 rooms read under it), names each room it `omitted` (but `no-lining`) and
 each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
+
+On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
+to those edges and measured perpendicular to the contour lines. The headroom overlay and
+WoFlV use the same measurement. For example, take a 9000 × 7000 mm centreline rectangle with
+400 mm walls and one room. With `roof overhang 400 edges eave eave eave eave pitch 37 eaves 1250 ceiling 1340 flat 2240`,
+the floor measures 56.76 m². The 2 m contour lies 875.85 mm inside each inner wall face,
+enclosing 33.20 m². The remaining 23.56 m² count at half weight, giving 44.98 m².
+Carrying a lower storey's roof up to another storey currently requires rectangular patches.
 
 The clear height at a point is the lining's height there, vertical and above the storey's own
 finished floor, so a `datum` moves none of it. Where a storey stands above, it is never more than

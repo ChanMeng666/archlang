@@ -53,10 +53,10 @@
  * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
  * lower bound) is `E_HEIGHT_RANGE` at the `pitch` (a lining's own rise, at its `slope`); a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
  *
- * ## Faces by edge (card RM9.140)
+ * ## Faces by edge
  *
- * `roof polygon (x,y)… edges eave|verge|wall… pitch <deg> [eaves <mm>]` names each outline edge, one word
- * per written point: an `eave` carries a face rising inward at `pitch` from `eaves`, a `verge` (gable or
+ * `roof … edges eave|verge|wall… pitch <deg> [eaves <mm>]` names each outline edge, one word
+ * per polygon point or wall segment: an `eave` carries a face rising inward at `pitch` from `eaves`, a `verge` (gable or
  * open side) and a `wall` (where the roof meets a wall) carry none. The faces are `RRoof.surfaces` of kind
  * `roof` (`src/elements/roof-edges.ts`: hips only; a valley, an eave behind another's line or a face in
  * pieces is `E_ROOF_EDGES`). Unlike the rectangle's planes these draw: every segment two faces share
@@ -75,12 +75,19 @@ import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
+import { axisRectangle } from "../geometry/roof-plane.js";
 import { wallHasArc } from "../geometry.js";
-import { effectiveVertices, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
+import {
+  clipHalfPlane,
+  cross3,
+  effectiveVertices,
+  polygonSelfIntersects,
+  polygonSignedArea2,
+} from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
-import { canonicalHips, deriveEdgeFaces } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces, type EdgeFace } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 
 /**
@@ -171,7 +178,7 @@ function meet(a: OffsetLine, b: OffsetLine): Point {
  * Exported for `test/roof.test.ts`, which checks the derivation directly rather than
  * through a rendered SVG.
  */
-export function offsetRingOutward(pts: readonly Point[], d: number): Point[] {
+export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments = false): Point[] {
   const sign = polygonSignedArea2(pts) > 0 ? 1 : -1;
   const lines: OffsetLine[] = [];
   for (let i = 0; i < pts.length; i++) {
@@ -190,6 +197,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number): Point[] {
   for (let i = 0; i < lines.length; i++) {
     out.push(meet(lines[(i - 1 + lines.length) % lines.length]!, lines[i]!));
   }
+  if (keepSegments) return out;
   // Two faces that ran straight through each other still do after the offset, so the
   // point between them was never a corner.
   const merged = effectiveVertices(out);
@@ -259,10 +267,10 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
 }
 
 /**
- * The declared planes of `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`
- * (sloped-ceilings design and its conventions C1–C10), or undefined after reporting why not.
+ * Declared planes or undefined after a diagnostic. An edge envelope supplies its faces, a gable or
+ * mono-pitch its direction (sloped-ceilings conventions C1–C10).
  *
- * Only an axis-aligned rectangle: a symmetric gable's two support lines are the faces parallel to
+ * On an axis-aligned rectangle a symmetric gable's two support lines are the faces parallel to
  * its ridge, which runs midway between them; a mono-pitch rises from the face opposite its side.
  * On the `overhang` form those faces are the bearing walls' outer faces (the outline inset by the
  * overhang) and the ceiling's are their inner faces (one wall thickness further in), so a longer
@@ -281,8 +289,10 @@ function planesOf(
   ring: Point[],
   wall?: RWall,
   overhang = 0,
+  faces?: EdgeFace[],
+  dir = n.slope?.dir,
 ): RRoofSurface[] | undefined {
-  const sl = n.slope as RoofSlope;
+  const sl = (n.edges ?? n.slope)!;
   const diag = (code: string, why: string, span = n.span): undefined => {
     ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span });
     return undefined;
@@ -295,10 +305,14 @@ function planesOf(
   const clauseSpan = { eaves: sl.eavesSpan, ceiling: sl.ceilingSpan, flat: sl.flatSpan };
   // One step per roof that declares planes, charged before its own pass over the outline.
   chargeSteps(1);
-  const v = effectiveVertices(ring);
+  const v = faces ? ring : effectiveVertices(ring);
   if (!(pitch > 0 && pitch < 90))
-    return diag("E_ROOF_PITCH", `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`);
-  if (v.length !== 4 || v.some((p, i) => p.x !== v[(i + 1) % 4]!.x && p.y !== v[(i + 1) % 4]!.y))
+    return diag(
+      "E_ROOF_PITCH",
+      `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`,
+      n.edges?.pitchSpan,
+    );
+  if (!faces && !axisRectangle(v))
     return diag("E_ROOF_PITCH", "declares planes on an outline that is not an axis-aligned rectangle");
   for (const [w, x] of [
     ["eaves", eaves],
@@ -319,10 +333,10 @@ function planesOf(
   // Rise over run, its float noise dropped (`atDblDig`): 45° is exactly 1, so a 45° plane's heights
   // stay whole millimetres.
   const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
-  const gable = sl.dir === "x" || sl.dir === "y";
+  const gable = dir === "x" || dir === "y";
   // `a`: the axis the heights vary along; `sg`: +1 rising toward its larger coordinate.
-  const ay = sl.dir === "x" || sl.dir === "up" || sl.dir === "down";
-  const sg = sl.dir === "up" || sl.dir === "left" ? -1 : 1;
+  const ay = dir === "x" || dir === "up" || dir === "down";
+  const sg = dir === "up" || dir === "left" ? -1 : 1;
   const xs = v.map((p) => p.x);
   const ys = v.map((p) => p.y);
   const R = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -374,7 +388,18 @@ function planesOf(
     if (fl !== undefined) patch(q0, q1, () => fl, { source: "flat", datum: { z: fl } });
   };
   const face = wall ? inset(overhang) : R;
-  sheet("roof", R, face, eaves, s, sl.eaves ? (wall ? "wall-face" : "edge") : "storey");
+  const source = sl.eaves ? (wall ? "wall-face" : "edge") : "storey";
+  if (faces) {
+    for (const f of faces)
+      out.push({
+        kind: "roof",
+        ring: f.ring,
+        z: f.d.map((d) => (d === overhang ? eaves : eaves + s * (d - overhang))),
+        datum: { z: eaves, line: f.line },
+        source,
+        ...(f.ridge ? { ridge: f.ridge } : {}),
+      });
+  } else sheet("roof", R, face, eaves, s, source);
   // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
   const top = Math.max(...out.flatMap((p) => p.z));
   if (top > MAX_HEIGHT)
@@ -395,7 +420,27 @@ function planesOf(
   if (h0 !== undefined) {
     const t = wall!.thickness;
     const I = inset(overhang + t);
-    const run = (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
+    let inside: EdgeFace[] | undefined;
+    if (faces) {
+      chargeSteps(wall!.points.length);
+      const inner = offsetRingOutward(wall!.points, -t / 2, true);
+      if (
+        polygonSelfIntersects(inner) ||
+        inner.some((p, i) => {
+          const q = inner[(i + 1) % inner.length]!,
+            a = ring[i]!,
+            b = ring[(i + 1) % ring.length]!;
+          return (q.x - p.x) * (b.x - a.x) + (q.y - p.y) * (b.y - a.y) <= 0;
+        })
+      )
+        return diag("E_ROOF_EDGES", "has no simple inner wall ring for its lining", n.edges!.span);
+      const r = deriveEdgeFaces(inner, n.edges!.words);
+      if ("refused" in r) return diag("E_ROOF_EDGES", r.refused, n.edges!.span);
+      inside = r.faces;
+    }
+    const run = inside
+      ? Math.max(...inside.flatMap((f) => f.d))
+      : (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     // The lining's rise over run: its own `slope` (C7, exact as written), else the roof's.
     const k = lin ?? s;
     if (lin !== undefined && !(lin > 0 && Number.isFinite(lin)))
@@ -435,7 +480,82 @@ function planesOf(
       if (top > eaves + s * (t + d))
         return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
     }
-    sheet("ceiling", I, I, h0, k, "inner-face", flat);
+    if (inside) {
+      const lining = liningPatches(inside, h0, k, flat);
+      if (!lining) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
+      out.push(...lining);
+    } else sheet("ceiling", I, I, h0, k, "inner-face", flat);
+  }
+  return out;
+}
+
+/** A notch bounded by verges can leave a concave face. Peel ears only until the rest is convex,
+ * charging the candidate triangles and their point tests before each search. */
+function convexParts(points: Point[]): Point[][] {
+  const parts: Point[][] = [];
+  let r = effectiveVertices(points);
+  while (r.length > 3) {
+    const n = r.length;
+    chargeSteps(n);
+    const turn = (i: number) => cross3(r[(i + n - 1) % n]!, r[i]!, r[(i + 1) % n]!);
+    if (!r.some((_, i) => turn(i) < 0)) break;
+    chargeSteps(n * n);
+    const i = r.findIndex((p, i) => {
+      const a = r[(i + n - 1) % n]!,
+        b = r[(i + 1) % n]!;
+      return (
+        turn(i) > 0 &&
+        !r.some(
+          (q) => q !== a && q !== b && q !== p && cross3(a, p, q) >= 0 && cross3(p, b, q) >= 0 && cross3(b, a, q) >= 0,
+        )
+      );
+    });
+    if (i < 0) return [];
+    parts.push([r[(i + n - 1) % n]!, r[i]!, r[(i + 1) % n]!]);
+    r = effectiveVertices(r.filter((_, j) => j !== i));
+  }
+  return r.length >= 3 ? [...parts, r] : [];
+}
+
+/** Each inner face rises by the perpendicular run from its own kneewall. Cut both sides
+ * of the collar on the same line and keep its exact height at the new vertices. */
+function liningPatches(faces: EdgeFace[], h: number, k: number, flat?: number): RRoofSurface[] | undefined {
+  const out: RRoofSurface[] = [];
+  for (const f of faces) {
+    chargeSteps(2 * f.ring.length);
+    const z = new Map(f.ring.map((p, i) => [p, h + k * f.d[i]!]));
+    const parts = convexParts(f.ring);
+    if (!parts.length) return undefined;
+    for (const part of parts) {
+      const add = (pts: Point[], level: boolean) => {
+        const v = effectiveVertices(pts);
+        if (v.length < 3) return;
+        const ring = faceOrder(v).map((i) => v[i]!);
+        out.push({
+          kind: "ceiling",
+          ring,
+          z: ring.map((p) => (level ? flat! : (z.get(p) ?? flat!))),
+          ...(level
+            ? { source: "flat", datum: { z: flat! } }
+            : {
+                source: "inner-face",
+                datum: { z: h, line: f.line },
+                ...(flat === undefined && f.ridge ? { ridge: f.ridge } : {}),
+              }),
+        });
+      };
+      if (flat === undefined) add(part, false);
+      else {
+        add(
+          clipHalfPlane(part, (p) => flat - z.get(p)!),
+          false,
+        );
+        add(
+          clipHalfPlane(part, (p) => z.get(p)! - flat),
+          true,
+        );
+      }
+    }
   }
   return out;
 }
@@ -443,73 +563,37 @@ function planesOf(
 /** `r` with its declared planes, or as it was when they were refused. */
 const withPlanes = (r: RRoof, surfaces?: RRoofSurface[]): RRoof => (surfaces ? { ...r, surfaces } : r);
 
-/**
- * The faces of `roof polygon … edges <word>… pitch <deg> [eaves <mm>]` (card RM9.140), or undefined after
- * reporting why not: one face per eave line, rising inward at `pitch` from `eaves` (`src/elements/roof-edges.ts`
- * derives them, hips only). Every `z` is mm above this storey's finished floor; `s = tan(pitch)` as on the
- * rectangle. A refusal of the outline is `E_ROOF_EDGES` at the `edges` clause, never an approximation.
- */
-function facesOf(n: RoofNode, id: string, ctx: ResolveCtx, ring: Point[]): Partial<RRoof> | undefined {
-  const ed = n.edges as RoofEdges;
-  const diag = (code: string, why: string, span = n.span): undefined => {
-    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span });
-    return undefined;
+/** Keep the wall's first point and every straight-through split until the envelope has read the words.
+ * Rectangular opposite eaves use the gable's exact patch order and arithmetic, including its collar. */
+function facesOf(n: RoofNode, r: RRoof, ctx: ResolveCtx, wall?: RWall, overhang = 0): RRoof {
+  const { words, span } = n.edges!;
+  const { ring, id } = r;
+  const refuse = (why: string) => {
+    ctx.diag({
+      severity: "error",
+      message: `Roof "${id}" ${why}`,
+      code: "E_ROOF_EDGES",
+      span,
+    });
+    return r;
   };
-  const pitch = evaluateIn(ctx, ed.pitch);
-  const eaves = ed.eaves ? evaluateIn(ctx, ed.eaves) : ctx.storeyHeight;
-  // One step for the roof, as on the rectangle; the faces charge their own work before it.
-  chargeSteps(1);
-  if (!(pitch > 0 && pitch < 90))
-    return diag(
-      "E_ROOF_PITCH",
-      `has a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`,
-      ed.pitchSpan,
+  const points = wall?.points.length ?? ring.length;
+  if (words.length !== points || ring.length !== points)
+    return refuse(
+      `has ${words.length} edge word${words.length === 1 ? "" : "s"} for ${points} points: give one per point, edge i running from point i to the next (the last back to the first)`,
     );
-  if (!isDrawableHeight(eaves)) {
-    ctx.diag({ ...heightRangeDiagnostic(`Roof "${id}"`, "eaves", eaves), span: ed.eavesSpan ?? n.span });
-    return undefined;
-  }
-  if (ed.ceiling)
-    return diag(
-      "E_ROOF_CEILING",
-      "has a `ceiling` but no wall to measure it from: use `roof overhang`",
-      ed.ceilingSpan,
-    );
-  const points = n.polygon!.length;
-  if (ed.words.length !== points)
-    return diag(
-      "E_ROOF_EDGES",
-      `has ${ed.words.length} edge word${ed.words.length === 1 ? "" : "s"} for ${points} points: give one per point, ` +
-        "edge i running from point i to the next (the last back to the first)",
-      ed.span,
-    );
-  const r = deriveEdgeFaces(ring, ed.words);
-  if ("refused" in r) return diag("E_ROOF_EDGES", r.refused, ed.span);
-  const s = atDblDig(Math.tan((pitch * Math.PI) / 180));
-  const source: RRoofSurface["source"] = ed.eaves ? "edge" : "storey";
-  const surfaces: RRoofSurface[] = r.faces.map((f) => ({
-    kind: "roof",
-    ring: f.ring,
-    z: f.d.map((d) => (d === 0 ? eaves : eaves + s * d)),
-    datum: { z: eaves, line: f.line },
-    source,
-    ...(f.ridge ? { ridge: f.ridge } : {}),
-  }));
-  // Every face rises from `eaves` (checked above), so only its top can leave the range.
-  const top = Math.max(...surfaces.flatMap((p) => p.z));
-  if (top > MAX_HEIGHT)
-    return diag(
-      "E_HEIGHT_RANGE",
-      `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
-      ed.pitchSpan,
-    );
-  return { surfaces, edges: [...ed.words], hips: r.hips };
+  const result = deriveEdgeFaces(ring, words, wall && offsetRingOutward(wall.points, wall.thickness / 2, true));
+  if ("refused" in result) return refuse(result.refused);
+  const { faces, hips } = result;
+  const ridge = faces.length === 2 && faces[0]!.ridge;
+  const gable = wall && ridge && axisRectangle(effectiveVertices(ring));
+  const surfaces = gable
+    ? planesOf(n, id, ctx, ring, wall, overhang, undefined, ridge[0].y === ridge[1].y ? "x" : "y")
+    : planesOf(n, id, ctx, ring, wall, overhang, faces);
+  return surfaces ? { ...r, surfaces, edges: [...words], hips } : r;
 }
 
-/**
- * `edges <word>… pitch <deg> [eaves <mm>]` after a `polygon` outline, on its line (card RM9.140): one
- * word per written point. A `ceiling` is read only to be refused at resolve, as after `ridge` on a polygon.
- */
+/** One edge word per point of the polygon or wall ring. */
 function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   if (!isClause(ctx, "edges")) return undefined;
   const start = ctx.next().start;
@@ -520,7 +604,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   const span = ctx.spanFrom(start);
   const t = ctx.peek();
   const onLine = t.line === ctx.peek(-1).line;
-  if (words.length === 0 || !onLine || !ctx.isKeyword("pitch")) {
+  if ((words.length === 0 && node.polygon) || !onLine || !ctx.isKeyword("pitch")) {
     const msg =
       words.length === 0
         ? "`edges` takes one word per outline point (`eave`, `verge` or `wall`), then `pitch <degrees>`, on the roof's line"
@@ -530,14 +614,13 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   }
   ctx.eatKeyword("pitch");
   const at = ctx.peek().start;
-  const edges: RoofEdges = { words, span, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
-  for (const w of ["eaves", "ceiling"] as const) {
-    if (isClause(ctx, w)) {
-      const s = ctx.next().start;
-      edges[w] = ctx.parseExpr();
-      edges[`${w}Span`] = ctx.spanFrom(s);
-    }
-  }
+  const edges: RoofEdges = {
+    words,
+    span,
+    pitch: ctx.parseExpr(),
+    pitchSpan: ctx.spanFrom(at),
+  };
+  readHeights(ctx, edges);
   const other = ctx.peek();
   if (other.line === ctx.peek(-1).line && other.type === "ident" && (other.value === "ridge" || other.value === "rise"))
     ctx.fail(
@@ -581,7 +664,17 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   if (ctx.peek().line !== t.line) ctx.fail("`pitch <degrees>` follows on the roof's line");
   ctx.eatKeyword("pitch");
   const at = ctx.peek().start;
-  const slope: RoofSlope = { dir, pitch: ctx.parseExpr(), pitchSpan: ctx.spanFrom(at) };
+  const slope: RoofSlope = {
+    dir,
+    pitch: ctx.parseExpr(),
+    pitchSpan: ctx.spanFrom(at),
+  };
+  readHeights(ctx, slope);
+  node.slope = slope;
+  return node;
+}
+
+function readHeights(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
   for (const w of ["eaves", "ceiling", "slope", "flat"] as const) {
     if (w !== "eaves" && w !== "ceiling" && !slope.ceiling) break;
     if (isClause(ctx, w)) {
@@ -590,8 +683,6 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
       slope[`${w}Span`] = ctx.spanFrom(start);
     }
   }
-  node.slope = slope;
-  return node;
 }
 
 /** The roof's `status existing|demolish|new`: its last clause, on its line. */
@@ -624,7 +715,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
         code: "E_ROOF_SELF_INTERSECT",
         span: n.span,
       });
-    } else if (n.edges) return { kind: "roof", id, ring, span: n.span, ...facesOf(n, id, ctx, ring) };
+    } else if (n.edges) return facesOf(n, { kind: "roof", id, ring, span: n.span }, ctx);
     else if (n.slope) return withPlanes({ kind: "roof", id, ring, span: n.span }, planesOf(n, id, ctx, ring));
     return { kind: "roof", id, ring, span: n.span };
   }
@@ -659,7 +750,8 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     return { kind: "roof", id, ring: [], span: n.span };
   }
 
-  const ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang);
+  if (n.edges) chargeSteps(wall.points.length);
+  const ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, !!n.edges);
   if (polygonSelfIntersects(ring)) {
     ctx.diag({
       severity: "error",
@@ -672,6 +764,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     return { kind: "roof", id, ring: [], span: n.span };
   }
   const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
+  if (n.edges) return facesOf(n, r, ctx, wall, overhang);
   return n.slope ? withPlanes(r, planesOf(n, id, ctx, ring, wall, overhang)) : r;
 }
 
@@ -707,8 +800,24 @@ export const roof: ElementDef = {
       optional: true,
       doc: "A symmetric gable on a rectangle: the axis its ridge runs along.",
     },
-    { name: "rise", type: "up|down|left|right", optional: true, doc: "A mono-pitch: the page side it rises toward." },
-    { name: "pitch", type: "number", optional: true, doc: "Degrees, after `ridge`/`rise`." },
+    {
+      name: "rise",
+      type: "up|down|left|right",
+      optional: true,
+      doc: "A mono-pitch: the page side it rises toward.",
+    },
+    {
+      name: "edges",
+      type: ROOF_EDGE_WORDS.join("|"),
+      optional: true,
+      doc: "One word per polygon edge or wall segment, from the first point.",
+    },
+    {
+      name: "pitch",
+      type: "number",
+      optional: true,
+      doc: "Degrees, after `ridge`, `rise` or `edges`.",
+    },
     {
       name: "eaves",
       type: "number",
@@ -753,10 +862,8 @@ export const roof: ElementDef = {
       ctx.next();
       node.wall = ctx.eatIdent().value;
     }
-    // Read without looking for it (AF4): `edges` is no alternative after an `overhang`, only a slip to name.
-    const t = ctx.peek();
-    if (t.line === ctx.peek(-1).line && t.type === "ident" && t.value === "edges")
-      ctx.fail("`edges` follows a `roof polygon`'s points: an `overhang` outline has no edges of its own to name", t);
+    // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
+    if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);
     return statusOf(ctx, slopeOf(ctx, node));
   },
 

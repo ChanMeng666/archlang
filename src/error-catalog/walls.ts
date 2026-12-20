@@ -59,13 +59,13 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_ROOF_PITCH: e(
     "A roof's declared planes have no valid `pitch` or no rectangle to stand on.",
-    "`ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof polygon … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.",
+    "`ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.",
     "Give a pitch between 0 and 90 degrees. Keep `ridge` or `rise` for an axis-aligned rectangle; for an irregular outline, write `roof polygon (x,y)… edges eave|verge|wall… pitch <deg>`, one word per point.",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 0   # error: no slope",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35   # fixed: a pitch between 0 and 90",
   ),
   E_ROOF_EDGES: e(
-    "A `roof polygon … edges …` names its edges in a way this release cannot build faces from.",
+    "A `roof … edges …` names its edges in a way this release cannot build faces from.",
     "`edges` takes one word per written point (`eave`, `verge` or `wall`), edge i running from point i to the next. Every eave carries a plane rising inward at the one `pitch` from the one `eaves` height, and the faces are where each plane is lowest, which is the straight skeleton only for hips: so a reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave behind another's), an eave running straight on into a verge or wall, an outline that doubles back on itself, an edge of no length, an eave left no face of its own, or a face that comes apart in pieces is refused rather than approximated. So is a word count that differs from the point count, and a list with no `eave`.",
     "Give one word per point and at least one `eave`; keep every corner between two eaves convex and every point of the outline on or inside each eave's line (valleys are a later card); or drop `edges` and keep the outline.",
     "roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave pitch 30   # error: three words for four points",

@@ -129,7 +129,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
-| [`E_ROOF_EDGES`](#e_roof_edges) | error | A `roof polygon … edges …` names its edges in a way this release cannot build faces from. |
+| [`E_ROOF_EDGES`](#e_roof_edges) | error | A `roof … edges …` names its edges in a way this release cannot build faces from. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
 | [`E_ROOF_PITCH`](#e_roof_pitch) | error | A roof's declared planes have no valid `pitch` or no rectangle to stand on. |
 | [`E_ROOF_PLACEMENT`](#e_roof_placement) | error | `roof` used inside a component body. |
@@ -2415,7 +2415,7 @@ roof polygon (0,0) (6000,0) (6000,4000) (0,4000)   # fixed: the outline stated
 
 ## E_ROOF_EDGES
 
-*error* — A `roof polygon … edges …` names its edges in a way this release cannot build faces from.
+*error* — A `roof … edges …` names its edges in a way this release cannot build faces from.
 
 **Cause.** `edges` takes one word per written point (`eave`, `verge` or `wall`), edge i running from point i to the next. Every eave carries a plane rising inward at the one `pitch` from the one `eaves` height, and the faces are where each plane is lowest, which is the straight skeleton only for hips: so a reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave behind another's), an eave running straight on into a verge or wall, an outline that doubles back on itself, an edge of no length, an eave left no face of its own, or a face that comes apart in pieces is refused rather than approximated. So is a word count that differs from the point count, and a list with no `eave`.
 
@@ -2454,7 +2454,7 @@ roof overhang 600   # fixed: a positive overhang
 
 *error* — A roof's declared planes have no valid `pitch` or no rectangle to stand on.
 
-**Cause.** `ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof polygon … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.
+**Cause.** `ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.
 
 **Fix.** Give a pitch between 0 and 90 degrees. Keep `ridge` or `rise` for an axis-aligned rectangle; for an irregular outline, write `roof polygon (x,y)… edges eave|verge|wall… pitch <deg>`, one word per point.
 

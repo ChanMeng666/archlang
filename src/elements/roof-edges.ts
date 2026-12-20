@@ -1,5 +1,5 @@
 /**
- * The faces of `roof polygon … edges eave|verge|wall … pitch <deg> [eaves <mm>]` (card RM9.140,
+ * The faces of `roof … edges eave|verge|wall … pitch <deg> [eaves <mm>]` (card RM9.140,
  * `docs/plans/product-roadmap/design/roof-polygon-pitches.md`): the plan geometry only. Heights are
  * the caller's (`src/elements/roof.ts`): each face's plane is `z = eaves + s · d`, `s = tan(pitch)`,
  * `d` the distance in from its eave's line, so nothing here depends on the pitch.
@@ -85,8 +85,14 @@ const sorted = (p: Point, q: Point): [Point, Point] => (lexLess(q, p) ? [{ ...q 
 /**
  * The faces of `ring` (the outline as written, snapped, already a simple polygon of three corners or
  * more) whose edge `i` is `words[i]`. The word count is the caller's to have checked.
+ * `supports` locates the datum lines on the corresponding outer wall faces for an overhang.
+ * Distances and hips always refer to the outline.
  */
-export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdgeWord[]): EdgeFacesResult {
+export function deriveEdgeFaces(
+  ring: readonly Point[],
+  words: readonly RoofEdgeWord[],
+  supports: readonly Point[] = ring,
+): EdgeFacesResult {
   const n = ring.length;
   const at = (i: number) => ring[((i % n) + n) % n]!;
   const dirOf = (i: number) => ({ dx: at(i + 1).x - at(i).x, dy: at(i + 1).y - at(i).y });
@@ -227,7 +233,7 @@ export function deriveEdgeFaces(ring: readonly Point[], words: readonly RoofEdge
       const j = -lab - 1;
       if (j > k) shared.push({ k, j, seg: [ord[i]!.p, ord[(i + 1) % ord.length]!.p] });
     }
-    const ends = pk.edges.flatMap((e) => [at(e), at(e + 1)]);
+    const ends = pk.edges.flatMap((e) => [supports[e]!, supports[(e + 1) % n]!]);
     const lo = ends.reduce((b, p) => (lexLess(p, b) ? p : b));
     const hi = ends.reduce((b, p) => (lexLess(b, p) ? p : b));
     faces.push({

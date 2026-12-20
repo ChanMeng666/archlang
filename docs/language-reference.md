@@ -2954,17 +2954,23 @@ plan "Gable room" {
 }
 ```
 
-**Faces by edge.** A `polygon` roof of any simple outline can name what each of its edges is, and
-ArchLang derives the faces: a canopy wrapped round a corner, a hip roof, a lean-to against two walls.
+**Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
+rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
 
 ```
+roof overhang <mm> [wall <id>] edges eave|verge|wall … pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
 ```
 
-- One word per written point, on the roof's line: edge *i* runs from point *i* to the next, the
-  last back to the first. `eave` is a face's low edge, at `eaves` along its length; `verge` is a
-  gable or open side and `wall` the line where the roof meets a wall: neither carries a face of
-  its own, they only bound the faces (they differ downstream, in 3D).
+- Give one word per wall segment for `overhang`, or per polygon point, on the roof's line.
+  Start at the ring's first point and follow its written direction back to the start. A turn or
+  mirror carries each word with its segment. A straight wall split into two segments takes two words.
+- An `eave` carries a face. A `verge` (gable or open side) and a `wall` (where the roof meets a
+  wall) only bound the faces.
+- On `overhang`, `eaves` is measured at the outer wall face. The plane continues down to the
+  projecting edge. The lining rises from `ceiling` at each inner eave wall face, parallel to
+  the roof unless you give a `slope`. A `flat` collar caps the lining. On `polygon`, `eaves`
+  is measured at the outline and there is no wall to carry a lining.
 - Every eave carries a plane rising inward at `pitch` from `eaves` (the storey height when left
   out). With one pitch and one eaves height the faces meet on the bisectors of the outline, so a
   convex corner between two eaves gives a **hip** and two parallel eaves a **ridge**. Where two
@@ -2974,7 +2980,7 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
   its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
 - Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
   are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
-  without `edges` draws as before. `describe()` reads the same with or without them; `lint()` reads the
+  without `edges` draws as before. The headroom and WoFlV facts read the lining. `lint()` reads the
   faces where it compares an opening's written `head` with the roof over it
   ([`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)).
 - Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
@@ -2982,7 +2988,7 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
   reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave
   behind another's), an eave running straight on into a `verge` or `wall`, an edge of no length,
   and a face that comes apart in pieces. A `pitch` outside 0–90° is `E_ROOF_PITCH` and a
-  `ceiling` is `E_ROOF_CEILING`, both at their clause; a face rising past 100 m is
+  `ceiling` on `polygon` is `E_ROOF_CEILING`, both at their clause. A face rising past 100 m is
   `E_HEIGHT_RANGE` at the `pitch`. `edges` and `ridge`/`rise` are two ways to declare planes: write one.
 
 ```arch

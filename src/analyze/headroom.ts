@@ -41,11 +41,12 @@
 
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
-import { rectRing } from "../geometry/polygon.js";
+import { axisRectangle, planeOf } from "../geometry/roof-plane.js";
+import { clipToConvex, rectRing } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, meetIntervals, ringArea2, sideCover, type SlabEdge } from "../geometry/slab-area.js";
-import { ceilingOf, type ResolvedPlan, type RRoof, type RRoom, type RVoid } from "../ir.js";
-import { fmt2, MODEL_RANGE_MM } from "../num-format.js";
+import { ceilingOf, type ResolvedPlan, type RRoof, type RRoofSurface, type RRoom, type RVoid } from "../ir.js";
+import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
@@ -137,17 +138,25 @@ export interface HeadroomFacts {
   rooms: HeadroomRoom[];
 }
 
-/** A lining patch: its box, the heights at its corners and the axis its height varies along. */
-interface Patch {
+/** A box rejects distant rooms. Only a rectangular patch fills it. */
+interface PatchBox {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
+  face?: RRoofSurface;
+  roof?: RRoof;
+}
+
+interface Rectangle extends PatchBox {
+  face?: undefined;
   /** Heights at (x0,y0), (x1,y0), (x1,y1), (x0,y1). */
   z: [number, number, number, number];
   /** Slabs along y (the height varies with y). */
   swap: boolean;
 }
+
+type Patch = Rectangle | (PatchBox & { face: RRoofSurface });
 
 /** How many thresholds lie at or below `h`; at exactly one, below it when the height falls moving into the side (`d` < 0). */
 function bandNear(h: number, d: number): number {
@@ -156,12 +165,13 @@ function bandNear(h: number, d: number): number {
   return n;
 }
 
-function patchOf(ring: readonly Point[], z: readonly number[]): Patch {
+function patchOf(ring: readonly Point[], z: readonly number[], roof?: RRoof, face?: RRoofSurface): Patch {
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  if (face) return { x0, y0, x1, y1, face, roof };
   const zAt = (x: number, y: number) => z[ring.findIndex((p) => p.x === x && p.y === y)]!;
-  const c: Patch["z"] = [zAt(x0, y0), zAt(x1, y0), zAt(x1, y1), zAt(x0, y1)];
+  const c: Rectangle["z"] = [zAt(x0, y0), zAt(x1, y0), zAt(x1, y1), zAt(x0, y1)];
   // A patch varies along one axis (RM9.72): along x unless its x-edges are level.
   return {
     x0,
@@ -174,12 +184,17 @@ function patchOf(ring: readonly Point[], z: readonly number[]): Patch {
 }
 
 /** The patch in its slab frame: `lo..hi` along the slab axis, heights `zl`/`zh` at its two ends. */
-function frameOf(p: Patch): { lo: number; hi: number; zl: number; zh: number } {
+function frameOf(p: Rectangle): {
+  lo: number;
+  hi: number;
+  zl: number;
+  zh: number;
+} {
   return p.swap ? { lo: p.y0, hi: p.y1, zl: p.z[0], zh: p.z[3] } : { lo: p.x0, hi: p.x1, zl: p.z[0], zh: p.z[1] };
 }
 
 /** Where the patch's height crosses `t`, strictly inside it, on its slab axis (from its lower end). */
-function crossing(p: Patch, t: number): number | undefined {
+function crossing(p: Rectangle, t: number): number | undefined {
   const { lo, hi, zl, zh } = frameOf(p);
   if (!(Math.min(zl, zh) < t && t < Math.max(zl, zh))) return undefined;
   const [ua, za, ub, zb] = zl < zh ? [lo, zl, hi, zh] : [hi, zh, lo, zl];
@@ -187,7 +202,7 @@ function crossing(p: Patch, t: number): number | undefined {
 }
 
 /** The height at `u` on the slab axis. */
-function heightAt(p: Patch, u: number): number {
+function heightAt(p: Rectangle, u: number): number {
   const { lo, hi, zl, zh } = frameOf(p);
   return zl === zh ? zl : zl + ((zh - zl) * (u - lo)) / (hi - lo);
 }
@@ -196,8 +211,8 @@ interface Storey {
   /** The clear height of the storey when one stands above it (C5): no point reads higher. */
   cap: number;
   patches: Patch[];
-  /** Boxes two patches share with positive area. */
-  overlaps: PlanBox[];
+  /** Regions two patches share with positive area. */
+  overlaps: Overlap[];
   /** Each wall's band as rings, with its box and whether it curves; then each void's rectangles. */
   cutters: Cutter[];
 }
@@ -208,14 +223,21 @@ interface Cutter {
   curved: boolean;
 }
 
-/** Every box two of `boxes` share with positive area. */
-function sharedBoxes(boxes: readonly { x0: number; y0: number; x1: number; y1: number }[]): PlanBox[] {
+type Overlap = { box: PlanBox; ring?: Point[] };
+
+/** Intersect actual patches when their boxes meet. Faces of one envelope tile the same roof. */
+function sharedBoxes(boxes: readonly PatchBox[]): Overlap[] {
   charge(boxes.length * boxes.length);
-  const out: PlanBox[] = [];
+  const out: Overlap[] = [];
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1)) {
       const o: PlanBox = [Math.max(a.x0, b.x0), Math.max(a.y0, b.y0), Math.min(a.x1, b.x1), Math.min(a.y1, b.y1)];
-      if (o[2] > o[0] && o[3] > o[1]) out.push(o);
+      if (o[2] <= o[0] || o[3] <= o[1] || (a.roof && a.roof === b.roof)) continue;
+      if (a.face || b.face) {
+        const shape = (p: typeof a) => p.face?.ring ?? rectRing({ x: p.x0, y: p.y0, w: p.x1 - p.x0, h: p.y1 - p.y0 });
+        const ring = clipToConvex(shape(a), shape(b), charge);
+        if (ringArea2(ring) !== 0) out.push({ box: o, ring });
+      } else out.push({ box: o });
     }
   return out;
 }
@@ -226,8 +248,17 @@ function storeyOf(ir: ResolvedPlan, cap: number, under: boolean): Storey {
   const voids: RVoid[] = [];
   charge(ir.elements.length);
   for (const e of ir.elements) {
-    if (e.kind === "roof")
-      for (const s of (e as RRoof).surfaces ?? []) if (s.kind === "ceiling") patches.push(patchOf(s.ring, s.z));
+    if (e.kind === "roof") {
+      const roof = e as RRoof;
+      const byWall = roof._follows !== undefined && roof.edges !== undefined;
+      if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
+      const polygon = byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring));
+      for (const s of roof.surfaces ?? [])
+        if (s.kind === "ceiling") {
+          if (byWall) charge(5 * s.ring.length);
+          patches.push(patchOf(s.ring, s.z, roof, polygon ? s : undefined));
+        }
+    }
     if (e.kind === "void") voids.push(e as RVoid);
   }
   const overlaps = sharedBoxes(patches);
@@ -278,6 +309,74 @@ function bothSides(l: SlabEdge[], r: SlabEdge[], groups: number, c: number): [nu
   return meetIntervals(a, sideCover(r, groups, c, 1));
 }
 
+/** Sweep perpendicular to the height lines. An orthonormal change of basis preserves area.
+ * At a threshold exactly on a collar, read the high side from its level piece. */
+function sweepFace(
+  face: RRoofSurface,
+  s: Point[],
+  cut: Point[][][],
+  cap: number,
+  bands: number[],
+  lines: NonNullable<HeadroomMeasure["lines"]>,
+  subs: { p: Patch; s: Point[] }[],
+) {
+  charge(8 * face.ring.length + 2 * subs.length + 2 * s.length);
+  const { gx, gy, o, z0 } = planeOf(face)!;
+  const k = Math.hypot(gx, gy);
+  const x = k ? gx / k : 1,
+    y = k ? gy / k : 0;
+  const u = (a: number, b: number) => x * (a - o.x) + y * (b - o.y);
+  const v = (a: number, b: number) => x * (b - o.y) - y * (a - o.x);
+  const groups = cut.length + 1;
+  const low = Math.min(...face.z),
+    high = Math.max(...face.z);
+  const thresholds = HEADROOM_THRESHOLDS_MM.filter((t) => k && t <= cap && low < t && t <= high);
+  const at = (t: number) => (t - z0) / k;
+  const project = (r: Point[]) => {
+    const es = edges(r, cut, false);
+    charge(es.length * 2);
+    // A cut vertex on the collar must reach its threshold exactly after rotation.
+    const snap = (a: number) => {
+      for (const t of thresholds) if (Math.abs(a - at(t)) < 1e-7) return at(t);
+      return a;
+    };
+    return es.map(({ ax, ay, bx, by, g }) => ({
+      ax: snap(u(ax, ay)),
+      ay: v(ax, ay),
+      bx: snap(u(bx, by)),
+      by: v(bx, by),
+      g,
+    }));
+  };
+  const e = project(s);
+  const us = s.map((p) => u(p.x, p.y));
+  area(
+    e,
+    groups,
+    Math.min(...us),
+    Math.max(...us),
+    thresholds.map(at),
+    (c) => bandNear(Math.min(cap, z0 + k * c), 0),
+    bands,
+  );
+  for (const t of thresholds) {
+    const c = at(t);
+    const point = (d: number) => ({
+      x: atDblDig(o.x + x * c - y * d),
+      y: atDblDig(o.y + y * c + x * d),
+    });
+    const draw = (other: SlabEdge[]) => {
+      for (const [lo, hi] of bothSides(e, other, groups, c)) {
+        const a = point(lo),
+          b = point(hi);
+        lines.push(a.x > b.x || (a.x === b.x && a.y > b.y) ? { t, a: b, b: a } : { t, a, b });
+      }
+    };
+    if (t < high) draw(e);
+    else for (const sub of subs) if (sub.p.face?.source === "flat" && sub.p.face.datum.z === t) draw(project(sub.s));
+  }
+}
+
 function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): HeadroomMeasure {
   const id = room.id;
   if (room.circle || room.edges?.some((e) => e.t === "arc")) return { id, omitted: "curved-room" };
@@ -291,15 +390,15 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   for (const p of st.patches) {
     if (!meets([p.x0, p.y0, p.x1, p.y1], box)) continue;
     charge(4 * (ring.length + 4));
-    const s = clipToBox(ring, p.x0, p.y0, p.x1, p.y1);
+    const s = p.face ? clipToConvex(ring, p.face.ring, charge) : clipToBox(ring, p.x0, p.y0, p.x1, p.y1);
     if (s.length >= 3 && ringArea2(s) !== 0) subs.push({ p, s });
   }
   if (subs.length === 0 && over.length === 0) return { id, omitted: "no-lining" };
   charge(st.overlaps.length);
-  for (const o of st.overlaps) {
+  for (const { box: o, ring: shared } of st.overlaps) {
     if (!meets(o, box)) continue;
     charge(4 * (ring.length + 4));
-    const s = clipToBox(ring, o[0], o[1], o[2], o[3]);
+    const s = shared ? clipToConvex(ring, shared, charge) : clipToBox(ring, o[0], o[1], o[2], o[3]);
     if (s.length >= 3 && ringArea2(s) !== 0) return { id, omitted: "overlapping-ceilings" };
   }
   charge(st.cutters.length);
@@ -327,6 +426,10 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   const toWorld = (swap: boolean, c: number, v: number): Point => (swap ? { x: v, y: c } : { x: c, y: v });
   const { cap } = st;
   const sides = subs.map(({ p, s }) => {
+    if (p.face) {
+      sweepFace(p.face, s, cut, cap, bandsMm2, lines, subs);
+      return [];
+    }
     const f = frameOf(p);
     const e = edges(s, cut, p.swap);
     // A threshold above the cap is never reached; one AT it is, where the cap's flat begins (C6).
@@ -354,10 +457,11 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
     return e;
   });
 
+  // Polygonal pieces meet continuously, with their collar seams read in sweepFace.
   // Seams: patch A's far edge on patch B's near edge, along x (a vertical line) or along y.
   for (const [i, A] of subs.entries())
     for (const [j, B] of subs.entries()) {
-      if (i === j) continue;
+      if (i === j || A.p.face || B.p.face) continue;
       for (const swap of [false, true]) {
         const [a0, a1, b0] = swap ? [A.p.y0, A.p.y1, B.p.y0] : [A.p.x0, A.p.x1, B.p.x0];
         const [v0, v1] = swap
@@ -365,7 +469,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
           : [Math.max(A.p.y0, B.p.y0), Math.min(A.p.y1, B.p.y1)];
         if (a1 !== b0 || !(v1 > v0) || a0 === a1) continue;
         // Each side's height along the seam (from its own corners) and its slope moving into that side.
-        const side = (P: Patch, far: boolean) => {
+        const side = (P: Rectangle, far: boolean) => {
           const [z0, z1, w0, w1] = swap
             ? far
               ? [P.z[3], P.z[2], P.x0, P.x1]
