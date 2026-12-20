@@ -1,0 +1,6 @@
+plan "Shared partition" {
+  units mm
+  room id=study at (0,0) size 3400x4200 label "Study"
+  room id=lounge right-of study size 3600x4200 label "Living"
+  walls from rooms exterior 200 partition 100
+}
