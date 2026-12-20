@@ -321,6 +321,40 @@ both decisions at every position. It picks no winner.
 It tries a lower, softer or deleted limit, a moved entrance, a missing or moved inner door
 and an extra wall, one at a time. These files stay in the repository, outside the npm package.
 
+## Who may use a draft
+
+After the build, run this from the repository root.
+
+```sh
+node tools/editor-host/grant.mjs
+```
+
+Three hosts try the same wall position in memory. One may try it and stop.
+One may use it as the next draft. One needs a yes for each draft.
+None may write the file or send anything. The example does neither.
+
+`openGrant()` keeps a copy of the original and the terms. The host records
+who supplied the goal, limits, suggestions and preference. It sets the scope,
+try count, expiry and separate rights to try, choose and write.
+`decide(grant, original, draft, now)` takes time from the caller.
+Each trial counts, including a repeat or a failed check.
+The host can use `approve(original, draft)` to record a yes before a trial.
+It covers those exact source texts and import tables. It gives no extra write right.
+A grant checked in the same process is a convention between honest parts.
+It is not a security boundary.
+
+This host accepts just a change to the number in `wall_x`.
+It checks the rooms, partition and inner door against the original.
+It checks thickness even when a wall moves. It replays the edit to catch
+extra text. Drawing comments and tool input cannot grant permission.
+
+Each side supplies its own `source` and optional in-memory `imports`.
+The host compares the files actually read. A changed import is out of scope.
+Even with unchanged imports the shared-wall check cannot read them.
+That gives `unknown`, as does a failed compile, a missing import or an
+object the host cannot pair. The host keeps the differences it can read.
+An unknown result cannot become the next draft.
+
 ## What the door editor does not do
 
 - It does not edit anything but one top-level number, as above.
