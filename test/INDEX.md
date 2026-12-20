@@ -326,7 +326,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/heavy-lock.test.ts` — scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it.
 - `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/corpus.ts`, `test/helpers/height-free-source.ts`, `test/helpers/world.ts`.
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
-- `test/id-deltas.test.ts` — Automatic id handoff across insertion, deletion, reorder and ambiguous edits. Imports `src/analyze.ts`, `src/analyze/depends.ts`, `src/id-deltas.ts`, `src/impact.ts`, `test/tables/id-deltas.ts`.
+- `test/id-deltas.test.ts` — Automatic id handoff across insertion, deletion, reorder and ambiguous edits. Imports `src/analyze.ts`, `src/analyze/depends.ts`, `src/id-deltas.ts`, `src/impact.ts`, `test/helpers/id-handoff.ts`, `test/tables/id-deltas.ts`.
 - `test/id-registry.test.ts` — Every id prefix in use is registered in `docs/agents/ids.md` (card, backlog item, ruling, finding), every registered prefix is still in use, and every home path exists. Imports `test/helpers/id-registry.ts`.
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
 - `test/impact-byte-identity.test.ts` — Automatic id reporting preserves impact bytes across unchanged ids. Imports `test/helpers/impact-digest.ts`.
@@ -771,7 +771,8 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/glyph-extent.ts` — imports `src/ast.ts`, `src/scene.ts`.
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
-- `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
+- `test/helpers/id-handoff.ts` — imports `src/analyze.ts`, `src/index.ts`, `test/tables/id-deltas.ts`.
+- `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
