@@ -226,6 +226,8 @@
 
 ### Fixed
 
+- An eave over a wall or outline written with a point in the middle of a straight side is an eave again.
+  The preview read it as a join between two planes: it got no fascia and the roof plan drew it as a ridge.
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab
   (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
   the underside, the rest keeps its height, and an opening any of which lies under the slab has its head
