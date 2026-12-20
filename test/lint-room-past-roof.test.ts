@@ -211,6 +211,28 @@ describe("the fix", () => {
     expect(others(applyFixes(src, d!.fixes!).output, free)).toEqual(others(src, free));
   });
 
+  it("a whole file called bare can name the room through its own private component", () => {
+    const src = edited(ringed("at (0,0) size 9000x5000", "    whole()\n"), [
+      "  units mm\n",
+      '  units mm\n  import "k.arch" as whole\n',
+    ]);
+    const module = (where: string) => ({
+      "k.arch": `plan "K" {
+  units mm
+  component helper() { furniture wardrobe ${where} size 1200x600 }
+  helper()
+}
+`,
+    });
+    const follows = module("in attic centered");
+    expect(of(src, CODE, follows).map((d) => d.fixes)).toEqual([undefined]);
+    const free = module("at (1000,3000)");
+    const [d] = of(src, CODE, free);
+    const cut = applyFixes(src, d!.fixes!).output;
+    expect(others(cut, free)).toEqual(others(src, free));
+    expect(others(cut, follows)).not.toEqual(others(src, follows));
+  });
+
   it("a room under another roof's overlap: the message does not say that floor has no headroom", () => {
     const own = "    roof polygon (3000,-300) (6000,-300) (6000,3000) (3000,3000)\n";
     const [d, ...more] = of(ringed(FULL, own));
@@ -308,7 +330,7 @@ describe("what is not judged", () => {
     // Out of steps in the second room's fix: its warning was proven and stands, without the fix.
     expect(run(MAX_EVAL_STEPS - whole.steps + 1)).toMatchObject({ found: 2, fixes: 1, reasons: ["roof-line-budget"] });
     const first = run(MAX_EVAL_STEPS - whole.steps / 2);
-    expect(first.found).toBeLessThan(2);
+    expect(first.found).toBe(1);
     expect(first.reasons).toEqual(["roof-line-budget"]);
     expect(run(MAX_EVAL_STEPS)).toMatchObject({ found: 0, reasons: ["roof-line-budget"] });
   });
