@@ -498,5 +498,8 @@ describe("Mesh3D determinism and budget", () => {
  * Replacing those six shell arrays with 57d0d7d69's restores the old hash.
  * Round 1 (was 151ea15c…): restore the 120 mm pillows and seat the four tapered feet
  * inside the wide sofa arms. Only bed_8 and sofa_7 change from 2bab91f9f, still 8,396 triangles.
+ * RM8.13 (was 2ba58c78…): the WC, basin and shower change contour. Both counters,
+ * the sink and the stove gain bevelled stone fronts. Restoring those seven shell
+ * arrays from f100a6fd5 reproduces the old mesh (8,396 triangles, now 8,700).
  */
-const LANEWAY_MESH_SHA256 = "2ba58c785ff2622ede47f73041a2e01e13c1c76d919b64ebc1f23318a2f02e07";
+const LANEWAY_MESH_SHA256 = "307d78c1522bd93d116b61cb55d919941984e2ef54fd33d428914a382954cef4";

@@ -67,14 +67,16 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
       const deck = clamp(s * 0.2, 60, 200);
       const well = { x0: -hw + side, x1: hw - side, z0: -hd + deck, z1: hd - side };
       const wr = 0.42 * Math.min(well.x1 - well.x0, well.z1 - well.z0);
+      // Beyond 8:1 the long side of a superellipse can cut into the unchanged well.
+      // Its rim stops growing at a 1000 mm short side (90 mm). Keep the original
+      // rounded walls beyond that envelope, on both tiers so they still meet.
+      const wall =
+        Math.max(W, D) <= 8 * Math.min(s, 1000) ? ({ squareness: 6 } as const) : { radius: clamp(s * 0.08, 6, 80) };
       const mz = -hd + deck * 0.5;
       const wz = well.z0 + Math.min(70, (well.z1 - well.z0) * 0.25);
       return [
-        P("ceramic", -hw, hw, -hd, hd, 0, 180, { radius: clamp(s * 0.08, 6, 80) }),
-        P("ceramic", -hw, hw, -hd, hd, 180, 560, {
-          radius: clamp(s * 0.08, 6, 80),
-          holes: [{ ...well, radius: wr }],
-        }),
+        P("ceramic", -hw, hw, -hd, hd, 0, 180, wall),
+        P("ceramic", -hw, hw, -hd, hd, 180, 560, { ...wall, holes: [{ ...well, radius: wr }] }),
         P("metal", -22, 22, wz - 22, wz + 22, 180, 184, { round: true }),
         P("metal", -28, 28, mz - 28, mz + 28, 560, 600, { round: true }),
         P("metal", -13, 13, mz, mz + Math.min(170, deck * 0.5 + 90), 584, 604, { axis: "z", round: true }),

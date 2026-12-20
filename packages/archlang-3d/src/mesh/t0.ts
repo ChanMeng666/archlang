@@ -344,21 +344,15 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
     const [hw, hd] = [W / 2, D / 2];
     const rim = clamp(Math.min(W, D) * 0.06, 10, 50);
     const zh = -hd + 20;
+    // The glass ends 10 mm in from each side. Keep its whole foot on the straight run.
+    const radius = 10;
     return [
-      P("ceramic", -hw, hw, -hd, hd, 0, 30),
+      P("ceramic", -hw, hw, -hd, hd, 0, 30, { radius }),
       // The tray's rim; a tray too small to leave a basin inside it is one solid slab.
-      P(
-        "ceramic",
-        -hw,
-        hw,
-        -hd,
-        hd,
-        30,
-        60,
-        hw - rim >= 10 && hd - rim >= 10
-          ? { holes: [{ x0: -hw + rim, x1: hw - rim, z0: -hd + rim, z1: hd - rim }] }
-          : {},
-      ),
+      P("ceramic", -hw, hw, -hd, hd, 30, 60, {
+        radius,
+        holes: hw - rim >= 10 && hd - rim >= 10 ? [{ x0: -hw + rim, x1: hw - rim, z0: -hd + rim, z1: hd - rim }] : [],
+      }),
       P("metal", -40, 40, -40, 40, 30, 34, { round: true }),
       P("glass", -hw + 10, hw - 10, hd - 10, hd, 60, 1980),
       P("metal", -hw, hw, hd - 20, hd, 1980, 2000, { axis: "x", radius: 6 }),
@@ -372,10 +366,21 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
     const zb = -hd + tank * 0.75;
     const hole = { x0: -hw * 0.62, x1: hw * 0.62, z0: zb + (hd - zb) * 0.14, z1: hd - (hd - zb) * 0.12, round: true };
     return [
-      P("ceramic", -hw + 12, hw - 12, -hd, -hd + tank - 10, 380, 770, { radius: 25 }),
-      P("ceramic", -hw, hw, -hd, -hd + tank, 770, 790, { radius: 25 }),
+      P("ceramic", -hw + 12, hw - 12, -hd, -hd + tank - 10, 380, 770, { squareness: 6 }),
+      P("ceramic", -hw, hw, -hd, -hd + tank, 770, 790, { squareness: 6 }),
       P("metal", -22, 22, -hd + tank / 2 - 22, -hd + tank / 2 + 22, 790, 800, { round: true }),
-      P("ceramic", -hw * 0.55, hw * 0.55, zb, hd - (hd - zb) * 0.25, 0, 300, { round: true }),
+      // A short straight foot, a waist and a shoulder flaring into the underside of the rim.
+      P("ceramic", -hw * 0.55, hw * 0.55, zb, hd - (hd - zb) * 0.25, 0, 300, {
+        round: true,
+        loft: [
+          [0.04, 0.8],
+          { height: 0.24, width: 0.735, depth: 0.76 },
+          { height: 0.48, width: 0.745, depth: 0.775 },
+          { height: 0.74, width: 0.82, depth: 0.855 },
+          { height: 0.9, width: 0.91, depth: 0.94 },
+          { width: 1 },
+        ],
+      }),
       P("ceramic", -hw, hw, zb, hd, 300, 385, { round: true, holes: [hole] }),
       P("ceramic", -hw, hw, zb, hd, 385, 405, { round: true, holes: [hole] }),
       P("water", hole.x0 - 8, hole.x1 + 8, hole.z0 - 8, hole.z1 + 8, 300, 335, { round: true }),
@@ -385,14 +390,13 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
   basin(W, D) {
     const [hw, hd] = [W / 2, D / 2];
     const z0 = -hd + D * 0.3;
-    const r = clamp(Math.min(W, D) * 0.1, 10, 60);
-    const hole = { x0: -hw * 0.62, x1: hw * 0.62, z0, z1: hd - D * 0.12, radius: r };
+    const hole = { x0: -hw * 0.62, x1: hw * 0.62, z0, z1: hd - D * 0.12, squareness: 4 } as const;
     const zc = (-hd + z0) / 2;
     return [
       P("wood", -hw + 15, hw - 15, -hd, hd - 25, 0, 780),
       ...span(2, hw - 18, 4).map(([a, b]) => P("wood", a, b, hd - 25, hd - 8, 40, 760)),
       P("ceramic", -hw, hw, -hd, hd, 780, 840, { radius: clamp(Math.min(W, D) * 0.05, 5, 30), holes: [hole] }),
-      P("ceramic", hole.x0 - 10, hole.x1 + 10, hole.z0 - 10, hole.z1 + 10, 740, 790, { radius: r + 10 }),
+      P("ceramic", hole.x0 - 10, hole.x1 + 10, hole.z0 - 10, hole.z1 + 10, 740, 790, { squareness: hole.squareness }),
       P("metal", -16, 16, zc - 16, zc + 16, 840, 990, { round: true }),
       P("metal", -10, 10, zc, zc + Math.min(140, (hole.z1 - hole.z0) * 0.45), 964, 984, { axis: "z", round: true }),
     ];
