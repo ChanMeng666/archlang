@@ -49,9 +49,9 @@ const BASELINE: [string, string][] = [
   ["examples/corner-cafe.arch", "83441bd6d3b2d1a0cfe44080a075a975f8ab45c7cfc42e460bf0f9d81b104c59"],
   ["examples/courtyard-family.arch", "b5a0fd53e3be769895326b2a1b2146afaa8cd878c9ace1b738384d1cbeb5f42d"],
   ["examples/courtyard-house.arch", "f3d6ea5f78a9f26ebbbee762bf5a90de585ac8964dc576525e4f2313eff54ce6"],
-  ["examples/furnished-flat.arch", "ac07cb5088a6101b72bbe1cc0db33e3f5841bd0a98c279f72c07f60c923f8609"],
+  ["examples/furnished-flat.arch", "ac07cb5088a6101b72bbe1cc0db33e3f5841bd0a98c279f72c07f60c923f8609"], // RM9.299: the bidet redrawn (was c33ace06)
   ["examples/gallery-l.arch", "278e66da76b201d7d6cb072d05379a6266028332378676538ac8b5efcf8ac33e"],
-  ["examples/garden-house.arch", "a22be6d910d580fec62f2672826aa2742b7311d299748d831eb8aaa1f2104f48"],
+  ["examples/garden-house.arch", "a22be6d910d580fec62f2672826aa2742b7311d299748d831eb8aaa1f2104f48"], // RM9.299: the bicycle redrawn (was 1bef36de)
   ["examples/garden-loft.arch", "3ce7c1a53cbdeb6c4c12514c8d5a7613870a038bc9ac1327166cab501644adb5"],
   ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
   ["examples/hillside-villa.arch", "a1c3842ce557329ca8d8b87e218faa30777e432230fcca6d22343b2ada175f0d"],
