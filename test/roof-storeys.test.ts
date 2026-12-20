@@ -38,6 +38,7 @@ import { HEADROOM_LAYER } from "../src/overlays/headroom.js";
 import { WOFLV_CAPTION, WOFLV_TABLE_LAYER, woflvTableLayer } from "../src/overlays/woflv-table.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
 import { NULL_WORLD } from "../src/world.js";
 import { dxfEntities } from "./helpers/dxf.js";
 import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
@@ -887,26 +888,80 @@ suite("#1734: the ridge on every storey the roof covers", () => {
           : [],
       );
 
-  it("on the attic page too, over the rooms under the roof, from wall centreline to wall centreline", () => {
-    // A `ridge x` gable's ridge is midway between the outer wall faces: (−200 + 7200) / 2 = 3500 for the 400 mm
-    // walls on y 0 and 7000. On its own storey it runs to the eaves outline, 400 out: x −600 to 9600.
-    expect(ridgesOn(GABLE_ATTIC, 2)).toEqual([[-600, 3500, 9600, 3500]]);
-    // On the attic, over the room written x 0 to 9000.
-    expect(ridgesOn(GABLE_ATTIC)).toEqual([[0, 3500, 9000, 3500]]);
-    expect(ridgesOn(STAIRS_ATTIC, 2)).toEqual([[-600, 3500, 9600, 3500]]);
-    expect(ridgesOn(STAIRS_ATTIC)).toEqual([[0, 3500, 9000, 3500]]);
-    // The main roof's 420 mm walls on y 4400 and 11940: (4190 + 12150) / 2 = 8170; the attic room x 0 to 11500.
-    expect(ridgesOn(WING_ATTIC, 2)).toEqual([
-      [-610, 8170, 12110, 8170],
-      [8700, -560, 8700, 4960],
+  // Read the named obstacles from the page without the overlay. In particular a gap
+  // cannot pass by moving the label or losing a short piece between two labels.
+  const label = (src: string, level: number, value: string) => {
+    const nodes = compile(src).pages!.find((p) => p.level === level)!.scene.nodes;
+    const prim = nodes.find((n) => n.prim.t === "text" && n.prim.value === value)?.prim;
+    if (prim?.t !== "text") throw new Error(value);
+    return textBox(prim, symbolExtent(prim).w).box;
+  };
+  const around = (src: string, level: number, value: string, start = 200, end = 8800, y = 3500) => {
+    const box = label(src, level, value);
+    expect(box.minY).toBeLessThan(y);
+    expect(box.maxY).toBeGreaterThan(y);
+    return [
+      [start, y, box.minX, y],
+      [box.maxX, y, end, y],
+    ];
+  };
+
+  it("ends on the inner faces on both pages, even at a window, with gaps for lettering and stair arrows", () => {
+    // The 400 mm gables on x 0 and 9000 leave x 200 to 8800, including the west window.
+    expect(ridgesOn(GABLE_ATTIC, 2)).toEqual(around(GABLE_ATTIC, 2, "Living"));
+    expect(ridgesOn(GABLE_ATTIC)).toEqual(around(GABLE_ATTIC, 3, "Attic"));
+    expect(ridgesOn(STAIRS_ATTIC, 2)).toEqual([
+      [200, 3500, 2950, 3500],
+      [6050, 3500, 8800, 3500],
     ]);
-    expect(ridgesOn(WING_ATTIC)).toEqual([[0, 8170, 11500, 8170]]);
+    expect(ridgesOn(STAIRS_ATTIC)).toEqual([
+      [200, 3500, 2950, 3500],
+      [6050, 3500, 8800, 3500],
+    ]);
+    // Each 420 mm ring has its own inner faces. The wing ends at 4400 − 210.
+    const [living, hall, bed, area] = ["Living", "Hall", "Bedroom", "20.6 m²"].map((v) => label(WING_ATTIC, 2, v));
+    expect(ridgesOn(WING_ATTIC, 2)).toEqual([
+      [210, 8170, living!.minX, 8170],
+      [living!.maxX, 8170, hall!.minX, 8170],
+      [hall!.maxX, 8170, 11290, 8170],
+      [8700, 210, 8700, bed!.minY],
+      [8700, bed!.maxY, 8700, area!.minY],
+      [8700, area!.maxY, 8700, 4190],
+    ]);
+    expect(ridgesOn(WING_ATTIC)).toEqual(around(WING_ATTIC, 3, "Attic", 210, 11290, 8170));
+  });
+
+  it("meets the drawn inside window line and wall face at ridge height", () => {
+    const nodes = pageOf(GABLE_ATTIC).scene.nodes;
+    const west = nodes.flatMap(({ layer, prim }) => (layer === "windows" && prim.t === "line" ? [prim.a.x] : []));
+    const east = nodes.flatMap(({ layer, prim }) =>
+      layer === "wallFace" && prim.t === "region"
+        ? prim.loops.flatMap((loop) =>
+            loop.flatMap((a, i) => {
+              const b = loop[(i + 1) % loop.length]!;
+              return a.x === b.x && a.y < 3500 !== b.y < 3500 ? [a.x] : [];
+            }),
+          )
+        : [],
+    );
+    expect(east.sort((a, b) => a - b)).toEqual([8800, 9200]);
+    const [left, right] = ridgesOn(GABLE_ATTIC);
+    expect(left![0]).toBe(Math.max(...west));
+    expect(right![2]).toBe(Math.min(...east));
+  });
+
+  it("intersects the sloping face and the opposite gable independently", () => {
+    // A 3:4:5 run through (0,3500): 200 mm perpendicular is 250 mm along the ridge.
+    const slant = edit(GABLE_ATTIC, [ATTIC_WINDOW, ""], ["(0,1552) (0,5448)", "(-600,2700) (600,4300)"]);
+    expect(ridgesOn(slant)).toEqual(around(slant, 3, "Attic", 250));
   });
 
   it("no further than the carried surface: a room written past the gables' centreline", () => {
     // The surface carried up stops at the ring's centreline box, x 0 to 9000; the room's 500 past it has none.
     const wide = edit(GABLE_ATTIC, [ATTIC_ROOM, "at (0,1552) size 9500x3896"]);
-    expect(ridgesOn(wide)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(wide)).toEqual(around(wide, 3, "Attic"));
+    const bare = withoutWalls(edit(wide, [ATTIC_WINDOW, ""]), "gw", "ge");
+    expect(ridgesOn(bare)).toEqual(around(bare, 3, "Attic", 0, 9000));
     expect(roomOf(wide).uncovered_reason).toBe("no-lining");
   });
 
@@ -925,12 +980,18 @@ suite("#1734: the ridge on every storey the roof covers", () => {
       ROOM,
       'room id=attic at (0,1552) size 9000x1948 label "Attic"\n    room id=loft at (0,3500) size 9000x1948 label "Loft"',
     ]);
-    expect(ridgesOn(along)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(along)).toEqual([[200, 3500, 8800, 3500]]);
     const across = edit(GABLE_ATTIC, [
       ROOM,
       'room id=attic at (0,1552) size 4500x3896 label "Attic"\n    room id=loft at (4500,1552) size 4500x3896 label "Loft"',
     ]);
-    expect(ridgesOn(across)).toEqual([[0, 3500, 9000, 3500]]);
+    const attic = label(across, 3, "Attic");
+    const loft = label(across, 3, "Loft");
+    expect(ridgesOn(across)).toEqual([
+      [200, 3500, attic.minX, 3500],
+      [attic.maxX, 3500, loft.minX, 3500],
+      [loft.maxX, 3500, 8800, 3500],
+    ]);
   });
 
   it("two storeys up, on the storey between and on the attic", () => {
@@ -943,9 +1004,9 @@ suite("#1734: the ridge on every storey the roof covers", () => {
       ],
       [ATTIC_ROOM, "at (0,2083) size 9000x2834"],
     );
-    expect(ridgesOn(src, 1)).toEqual([[-600, 3500, 9600, 3500]]);
-    expect(ridgesOn(src, 2)).toEqual([[0, 3500, 9000, 3500]]);
-    expect(ridgesOn(src)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(src, 1)).toEqual(around(src, 1, "Living"));
+    expect(ridgesOn(src, 2)).toEqual(around(src, 2, "Mid", 0, 9000));
+    expect(ridgesOn(src)).toEqual(around(src, 3, "Attic"));
   });
 
   it("none on a storey the roof does not cover: above the ridge, over an unwritten height, or under a roof of its own", () => {
@@ -956,22 +1017,22 @@ suite("#1734: the ridge on every storey the roof covers", () => {
         ['  level 3 "Attic" height 1500', `  level 3 "Attic" height ${height}`],
         ["\n}\n", '\n  level 4 "Top" height 2000 slab 200 { room id=top at (0,2000) size 9000x3000 }\n}\n'],
       );
-    expect(ridgesOn(above(1468), 4)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(above(1468), 4)).toEqual(around(above(1468), 4, "27.0 m²", 0, 9000));
     const high = above(1469);
-    expect(ridgesOn(high)).toEqual([[0, 3500, 9000, 3500]]);
+    expect(ridgesOn(high)).toEqual(around(high, 3, "Attic"));
     expect(ridgesOn(high, 4)).toEqual([]);
     expect(ridgesOn(edit(GABLE_ATTIC, ["height 2570 slab 250", "slab 250"]))).toEqual([]);
-    // The attic's own lined roof settles the room: only its own ridge, to its own outline (300 past the 400 mm walls).
+    // The attic's own roof settles the room. Give it distinctly thicker walls.
     const own = withoutWalls(
       edit(FULL, [
         "    room id=attic",
-        "    wall id=r3 exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\n" +
+        "    wall id=r3 exterior thickness 500 { (0,0) (9000,0) (9000,7000) (0,7000) close }\n" +
           "    roof overhang 300 wall r3 ridge x pitch 45 eaves 600 ceiling 500\n    room id=attic",
       ]),
       "gw",
       "ge",
     );
-    expect(ridgesOn(own)).toEqual([[-500, 3500, 9500, 3500]]);
+    expect(ridgesOn(own)).toEqual(around(own, 3, "Attic", 250, 8750));
   });
 
   it("off, no ridge on any page", () => {

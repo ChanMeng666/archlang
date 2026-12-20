@@ -132,6 +132,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `--overlay headroom`, the ridge now stops at the inner wall faces and leaves gaps for labels and stair arrows, both on the roof's own storey and in the attic above (card RM9.305).
 - In an attic, `W_FLOOR_UNASSIGNED` now leaves only the dormer's footprint for a room to claim beyond the roof line. Extending the attic over that floor or drawing a separate bay clears both warnings, even when two roofs cover the bay together. `W_ROOM_PAST_ROOF` can still trim the opposite edge. A proved warning survives the analysis limit, and a plugin statement without `reads` prevents an automatic edit (card RM9.293).
 - In an attic, a terrace or deck that reaches the eaves in two separate places now leaves the roof line intact between them. A room there with walls on its other three sides no longer gets `W_EXTERIOR_RING_OPEN`. The check also follows a gable past a short return to where it crosses the roof line and recognizes a wall end shared by two enclosed rooms (card RM9.296).
 - Headroom now excludes the inside of a sealed chimney in one room. The WoFlV table withholds the counted area if the chimney is too low or too small. It also withholds for a flue that crosses a room boundary. `--facts woflv` names the wall. Room net area still excludes only the brickwork (card RM9.312).

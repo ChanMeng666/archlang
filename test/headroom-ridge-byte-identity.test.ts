@@ -19,7 +19,8 @@
  * floor, so `floor_m2` and the band under 1 m lose 0.18 m², in the facts and in the table drawn. Before:
  * - ON `9feb208c553f718bb9892ce4e0fa88c72f59be7aab029f16d6aeda9a13257c11`;
  * - WITHOUT_RIDGES `5f3dad6390749e12ea69ac84b605710e0d569ceed27cbce7021343f47e1ca29d`, the tree before the ridge;
- *   the value now is this tree's, the one row that table holds which that tree did not give.
+ *   the value after RM9.312 is recorded at the row below.
+ * RM9.305 also changes the lower page's ridge, retained in both tables.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -43,21 +44,31 @@ const ATTIC = 3;
 /** `[plan, digest of the overlay-on surface]`, measured on this tree. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const ON: [string, string][] = [
-  ["inline:gable-attic", "febf7909045a4a26acb56c2e2a005b2e0afbe08d4c0c023dce7c26e44d65a40d"],
-  ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
-  ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
-  ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
-  ["inline:stairs-attic", "f0da94766148031db6578dd88111d02ca26eaf1ae3f4d0c792f6e163f716ee2c"],
+  // RM9.305: ridge broken at text, ends at the inner wall face (was febf7909)
+  ["inline:gable-attic", "d5334a8b9475e923b88f8cf705ef936d9ab4d8af342a96fb1e1ed208ceb7d073"],
+  // RM9.305: ridge broken at text, ends at the inner wall face (was 3a0657aa)
+  ["inline:wing-attic", "1141f1da7fff84663068092233cb98aa2714811d977abb2d42dc0198cf6c80e8"],
+  // RM9.305: ridge broken at text, ends at the inner wall face (was 89c9e5e2)
+  ["inline:section-attic", "bde7b22cfde98b8ebda1fed30a6363a41bf072e59d2042951df2c004f811b9ec"],
+  // RM9.305: ridge broken at text, ends at the inner wall face (was 7db56388)
+  ["inline:low-attic", "432c506be102f27285629b5fa1db452c3902e5442fae876d91f31a899f07e006"],
+  // RM9.305: ridge broken at text and stairs, ends at the inner wall face (was f0da9476)
+  ["inline:stairs-attic", "9dda5a86c5463df15f874868ecea7cf77d95864528b90431697baf92e79669a0"],
 ];
 
-/** `[plan, digest of that surface less the attic page's ridge strokes]`, measured on the tree before the ridge was carried. */
+/** `[plan, digest of that surface less the attic page's ridge strokes]`, retaining the lower page's ridge. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const WITHOUT_RIDGES: [string, string][] = [
-  ["inline:gable-attic", "c511c50dc302a6d2264d4d54ee8eac2b1a9d4767809faff38508db55ac3c2a10"],
-  ["inline:wing-attic", "9c3dd931216f22787c42e9323a26b6ee1c002070f041d447356237d452ef92fe"],
-  ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
-  ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
-  ["inline:stairs-attic", "af0af36d90883e81dbedd20e22db3f04673f92a7b164b247a83a5445ae4fc813"],
+  // RM9.305: ridge broken at text, ends at the inner wall face on the lower page (was c511c50d)
+  ["inline:gable-attic", "a176406331e34741915ca2dc45a87578c39103454a33be322f5425ef60b1e86c"],
+  // RM9.305: ridge broken at text, ends at the inner wall face on the lower page (was 9c3dd931)
+  ["inline:wing-attic", "2f35374a3ded8cd73b05840c7b851553acba91d2b6cc2b782f4db46c0dc5c542"],
+  // RM9.305: ridge broken at text, ends at the inner wall face on the lower page (was 9b0231e5)
+  ["inline:section-attic", "43d2acb9dcc5301bcb89f45678711855aea4ede3ad82c0e29aa624dc6ff6e965"],
+  // RM9.305: ridge broken at text, ends at the inner wall face on the lower page (was bb354cd2)
+  ["inline:low-attic", "012e31fdf4d7374bb0ccc2d8110069b9eb0d1f417dc13132464e4f0c3bfc5779"],
+  // RM9.305: ridge broken at text and stairs, ends at the inner wall face on the lower page (was af0af36d)
+  ["inline:stairs-attic", "49971b8181996b6dcc47b4e8e9b573f2011f1393858270481c7a91689dbb01a1"],
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {
@@ -71,14 +82,21 @@ suite("the ridge carried onto an attic page — the byte-identity law", () => {
   });
 
   it.each(WITHOUT_RIDGES)(
-    "%s: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn",
+    "%s: less the attic's ridge, retaining the lower page; the attic writes no roof and draws one split ridge",
     (name, digest) => {
       const src = PLANS.get(name)!;
       expect(withoutRidgesDigest(API, src, ATTIC)).toBe(digest);
       const attic = resolvePlan(src).levels.find((l) => l.level === ATTIC)!;
       expect(attic.ir.elements.filter((e) => e.kind === "roof")).toEqual([]);
       const page = compile(src, { noCache: true, overlays: ["headroom", "woflv"] }).pages!;
-      expect(page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge)).toHaveLength(1);
+      const strokes = page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge);
+      expect(strokes).toHaveLength(2);
+      const [left, right] = strokes.map((n) => n.prim);
+      if (left?.t !== "line" || right?.t !== "line") throw new Error("missing attic ridge");
+      expect([left.a.y, left.b.y, right.a.y]).toEqual([right.b.y, right.b.y, right.b.y]);
+      expect(left.a.x).toBeLessThan(left.b.x);
+      expect(left.b.x).toBeLessThan(right.a.x);
+      expect(right.a.x).toBeLessThan(right.b.x);
     },
   );
 });

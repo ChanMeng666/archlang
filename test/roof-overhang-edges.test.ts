@@ -16,6 +16,7 @@ import { measureHeadroom } from "../src/analyze/headroom.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { fmt2 } from "../src/num-format.js";
 import { headroomLayer } from "../src/overlays/headroom.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
 
 const box = "(0,0) (9000,0) (9000,7000) (0,7000)";
 const ell = "(0,0) (9000,0) (9000,3000) (4500,3000) (4500,7000) (0,7000)";
@@ -147,7 +148,15 @@ describe("a lower hip and a gable over the same attic", () => {
       );
     const edge = ridges("edges eave verge eave verge");
     expect(edge[0]).toEqual([]);
-    expect(edge[1]).toEqual([{ t: "line", a: { x: 0, y: 3500 }, b: { x: 9000, y: 3500 } }]);
+    const area = compile(attic("edges eave verge eave verge")).pages![1]!.scene.nodes.find(
+      (n) => n.prim.t === "text" && n.prim.value === "63.0 m²",
+    )!.prim;
+    if (area.t !== "text") throw new Error("missing attic area");
+    const { minX, maxX } = textBox(area, symbolExtent(area).w).box;
+    expect(edge[1]).toEqual([
+      { t: "line", a: { x: 0, y: 3500 }, b: { x: minX, y: 3500 } },
+      { t: "line", a: { x: maxX, y: 3500 }, b: { x: 9000, y: 3500 } },
+    ]);
     expect(edge[1]).toEqual(ridges("ridge x")[1]);
   });
 });
