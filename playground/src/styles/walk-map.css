@@ -337,12 +337,22 @@
   }
 }
 @container (max-height: 440px) {
-  .walk-atlas:not([data-open]) {
-    bottom: calc(100% - 164px);
+  /* Leave the desktop mini map in its bottom corner, below both toolbar rows. */
+  .walk-atlas:not([data-open]) .walk-map {
+    max-height: calc(100cqh - 166px);
   }
   .walk-route {
     bottom: 50%;
     max-width: calc(100% - 24px);
+  }
+}
+@container (max-width: 479px) and (max-height: 440px) {
+  .walk-atlas:not([data-open]) {
+    bottom: calc(100% - 164px);
+    width: auto;
+  }
+  .walk-atlas:not([data-open]) .walk-map {
+    display: none;
   }
 }
 @media (pointer: coarse), (hover: none) {
@@ -399,7 +409,7 @@
     display: grid;
     width: min(760px, 100% - 20px);
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(70px, 1fr) auto;
+    grid-template-rows: auto auto minmax(46px, 1fr) auto;
     gap: 4px 14px;
     padding-block: 6px;
     height: calc(100% - 20px);
@@ -422,7 +432,7 @@
   .walk-atlas .atlas-filters {
     grid-area: 2 / 2;
   }
-  .walk-atlas .atlas-list {
+  .walk-atlas[data-open] .atlas-list {
     grid-area: 3 / 2;
     min-height: 0;
   }

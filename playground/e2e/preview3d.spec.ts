@@ -652,6 +652,18 @@ test.describe("3D preview at eye level", () => {
     await expect(rooms).toBeHidden();
   });
 
+  test("the mini map leaves room selection and settings clickable in a short desktop window", async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 375 });
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    await page.getByRole("combobox", { name: "Go to a room" }).click({ trial: true });
+    await page.getByRole("button", { name: "Walk settings", exact: true }).click({ trial: true });
+    await page.locator(".atlas-open").click();
+    await expect(page.getByRole("searchbox", { name: "Search rooms" })).toBeVisible();
+  });
+
   test("map search keeps Walk interruptible and Jump instant, with progress on both floors", async ({ page }) => {
     const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
     await page.goto(`/${await shareHash(src)}&3d`);
@@ -1665,6 +1677,9 @@ test.describe("the 3D stage on a touch screen (card MP2)", () => {
       expect(overlaps, `overlapping walk controls at ${width}×${height}`).toBe(false);
       await page.locator(".atlas-open").tap();
       await expect(page.locator(".atlas-list button").first()).toBeInViewport({ ratio: 0.95 });
+      const list = await page.locator(".atlas-list").boundingBox();
+      const here = await page.locator(".atlas-here").boundingBox();
+      expect(list && here && (list.y + list.height <= here.y || here.y + here.height <= list.y)).toBe(true);
       await page.getByRole("button", { name: "Close map" }).tap();
     }
   });
