@@ -1,0 +1,5 @@
+plan "Rotated hip" {
+  units mm
+  wall id=shell exterior thickness 200 { (-600,4500) (3400,4500) (3400,7500) (-600,7500) close }
+  roof polygon (0,0) (9600,7200) (4800,13600) (-4800,6400) edges eave eave eave eave pitch 45 eaves 2500
+}

@@ -2,7 +2,7 @@
  * The roof plan's sheet (card DS23, `docs/plans/drawing-set/design/roof-plan.md` §§ 2, 4, 6, 9): the sheet read back
  * off its SVG (`drawing-oracle.ts`) against what `roofPlan` says is seen, with no code of the layout's: every seen
  * line once with its pen and dash, every arrow downhill, every level figure the data's own near its mark, nothing
- * past the sheet's frame and no text on another or on a line. Six faults planted in a sheet are each found, and
+ * past the sheet's frame and no text on another or on a line. Nine faults planted in a sheet are each found, and
  * only that one. Then issue #1734's plan against § 5's table, the sentences and the ledger, the refusal, the CLI,
  * and one digest a plan.
  */
@@ -21,17 +21,22 @@ import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type RoofPlan, roofPlan } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
+import { surfacesOf, visibleHips } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const CORE = join(REPO, "test", "fixtures", "roof-planes");
-/** Every plan that declares roof planes: § 9's seven, `gable-attic`, and the six the review of the geometry added. */
+/** Every plan that declares roof planes: § 9's seven, `gable-attic`, the six added in geometry review and four hip roofs. */
 const PLANS: Readonly<Record<string, string>> = {
   "main-and-wing": join(ROOFS, "main-and-wing.arch"),
   "gable-cottage": join(ROOFS, "gable-cottage.arch"),
   "mono-canopy": join(ROOFS, "mono-canopy.arch"),
   veranda: join(ROOFS, "veranda.arch"),
+  "hip-four": join(ROOFS, "hip-four.arch"),
+  "hip-point": join(ROOFS, "hip-point.arch"),
+  "hip-rotated": join(ROOFS, "hip-rotated.arch"),
+  "hip-covered": join(ROOFS, "hip-covered.arch"),
   "entry-canopy": join(CORE, "entry-canopy.arch"),
   "gable-room": join(CORE, "gable-room.arch"),
   "measured-living-room": join(CORE, "measured-living-room.arch"),
@@ -62,6 +67,7 @@ function drawn(name: string): Drawn {
   const a = adaptPlan(src, { world: WORLD });
   if (!a.ok) throw new Error(a.refusal.code);
   const rp = roofPlan(a.scene);
+  if ("invalidJoin" in rp) throw new Error(rp.message);
   if ("tooLarge" in rp) throw new Error("too large");
   const d = drawView(src, { kind: "roof-plan" }, { world: WORLD });
   if (!d.ok) throw new Error(`${d.refusal.code}: ${d.refusal.message}`);
@@ -79,6 +85,7 @@ const PEN: Readonly<Record<string, { width: number; dashed: boolean }>> = {
   "wall-face-open": { width: OUTLINE, dashed: false },
   "outline-only": { width: SHEET_MM.thin, dashed: false },
   "roof-outline": { width: OUTLINE, dashed: false },
+  hip: { width: SHEET_MM.thin, dashed: false },
   ridge: { width: OUTLINE, dashed: false },
   "wall-top": { width: OUTLINE, dashed: false },
   arrows: { width: SHEET_MM.thin, dashed: false },
@@ -141,7 +148,10 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const data: Array<[string, Pt, Pt]> = [
     ...rp.wallFaces.map((f): [string, Pt, Pt] => [f.under ? "wall-face" : "wall-face-open", f.a, f.b]),
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
-    ...rp.lines.map((l): [string, Pt, Pt] => [l.kind === "ridge" ? "ridge" : "roof-outline", l.a, l.b]),
+    ...visibleHips(surfacesOf(x.src, WORLD, x.scene)).map(([a, b]): [string, Pt, Pt] => ["hip", a, b]),
+    ...rp.lines
+      .filter((l) => l.kind !== "hip")
+      .map((l): [string, Pt, Pt] => [l.kind === "ridge" ? "ridge" : "roof-outline", l.a, l.b]),
     ...rp.wallTops.map((l): [string, Pt, Pt] => ["wall-top", l.a, l.b]),
   ];
   const drawnLines = s.lines.filter((l) => l.layer === "below" || l.layer === "roof");
@@ -160,6 +170,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
     const i = left.findIndex(
       (l) =>
         l.name === cls &&
+        (cls !== "hip" || l.layer === "roof") &&
         ((near([l.x0, l.y0], p) && near([l.x1, l.y1], q)) || (near([l.x0, l.y0], q) && near([l.x1, l.y1], p))),
     );
     if (i < 0) out.push(["line", `${cls} ${a}–${b} not drawn`]);
@@ -272,6 +283,19 @@ describe("the sheet says what the data says", () => {
     30_000,
   );
 
+  it("one missing, dashed or doubled hip is found independently of the layout", () => {
+    const x = drawn("hip-four");
+    const svg = x.d.svg;
+    const fault = (bad: string) => faultsOf(bad, x).map(([kind]) => kind);
+    // Split out just the first subpath, leaving the other three and their pen alone.
+    const first = /(<path class="hip" d=")(M[^M"]+)(M[^"]*)(" stroke-width="[^"]+")\/>/;
+    expect(fault(svg)).toEqual([]);
+    expect(fault(svg.replace(first, "$1$3$4/>"))).toEqual(["line"]);
+    expect(fault(svg.replace(first, '$1$2$4 stroke-dasharray="2 1"/>$1$3$4/>'))).toEqual(["pen"]);
+    expect(fault(svg.replace(first, "$1$2$2$3$4/>"))).toEqual(["line"]);
+    expect(fault(svg)).toEqual([]);
+  }, 30_000);
+
   it("the faults found are real: each fault planted in a sheet is found, and only that one", () => {
     const x = drawn("main-and-wing");
     const svg = x.d.svg;
@@ -313,7 +337,7 @@ describe("the sheet says what the data says", () => {
 });
 
 describe("labels on their own surfaces", () => {
-  it.each(["courtyard", "set-back", "mono-canopy", "veranda"])(
+  it.each(["courtyard", "set-back", "mono-canopy", "veranda", "hip-four", "hip-point", "hip-rotated", "hip-covered"])(
     "%s: every figure and pitch is over its own visible plane",
     (name) => {
       const { d, scene, zero, rp } = drawn(name);
@@ -339,11 +363,21 @@ describe("labels on their own surfaces", () => {
           const index = labels.findIndex((t) => {
             if (t.text !== text) return false;
             const [x0, y0, x1, y1] = rectOf(t);
-            const p: Pt = [ox + (scale * (x0 + x1)) / 2, oy + (scale * (y0 + y1)) / 2];
             const own = surfaces.find((s) => s.ring === ring);
-            if (!own || !within(ring, p)) return false;
-            const z = heightOn(ring, own.z, p);
-            return surfaces.every((s) => !within(s.ring, p) || heightOn(s.ring, s.z, p) <= z + 1);
+            if (!own) return false;
+            const samples: Pt[] = [
+              [(x0 + x1) / 2, (y0 + y1) / 2],
+              [x0, y0],
+              [x0, y1],
+              [x1, y0],
+              [x1, y1],
+            ];
+            return samples.every(([x, y]) => {
+              const p: Pt = [ox + scale * x, oy + scale * y];
+              if (!within(ring, p)) return false;
+              const z = heightOn(ring, own.z, p);
+              return surfaces.every((s) => !within(s.ring, p) || heightOn(s.ring, s.z, p) <= z + 1);
+            });
           });
           expect(index, `${f.roof.id} ${text}`).toBeGreaterThanOrEqual(0);
           labels.splice(index, 1);
@@ -351,6 +385,7 @@ describe("labels on their own surfaces", () => {
       }
       expect(labels).toEqual([]);
     },
+    30_000,
   );
   it("a pitch beside the last 20 mm of visible eave stays on its side of a shared verge", () => {
     const src = `plan "Close roofs" {
@@ -478,7 +513,9 @@ describe("what the sheet and the ledger say", () => {
     expect(english("entry-canopy")).toContain(
       "Roof roof_1 declares no planes: its outline only, with no fall or level, and it hides nothing.",
     );
-    expect(english("veranda")).toContain("Not drawn: the hips of roof roof_1.");
+    expect(english("veranda").join(" ")).not.toMatch(/hips/i);
+    expect(rules("veranda")).not.toContain("roof-plan-omits-hips");
+    expect(readSheet(drawn("veranda").d.svg).lines.filter((l) => l.name === "hip")).toHaveLength(3);
     for (const name of ["veranda", "mono-canopy"])
       expect(english(name)).toContain(
         "The plan writes no roof over part of the building: its outer walls are drawn solid there.",
@@ -699,6 +736,21 @@ describe("archlang3d roof-plan", () => {
     }
   }, 30_000);
 
+  it("reports the veranda without any hip omission on the sheet, stderr, JSON or manifest", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-hips-"));
+    try {
+      const file = join(dir, "out.svg");
+      const r = await cli(["roof-plan", PLANS.veranda as string, "-o", file, "--json"]);
+      expect(r.code, r.err).toBe(0);
+      const svg = readFileSync(file, "utf8");
+      expect(readSheet(svg).lines.filter((l) => l.name === "hip")).toHaveLength(3);
+      for (const text of [svg, r.err, r.out, JSON.stringify(buildManifest())])
+        expect(text).not.toMatch(/未画斜脊|not drawn: the hips|omits-hips|joins_not_drawn/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("writes the sheet and reports it; the notes on stderr; laneway refused, exit 2, nothing written", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-roof-plan-"));
     try {
@@ -739,12 +791,17 @@ describe("archlang3d roof-plan", () => {
  * reason in the commit. The north column moved main-and-wing, gable-attic and measured-living-room.
  * Placing labels on their own slope moved measured-living-room, mono-canopy, entry-canopy, veranda,
  * courtyard, set-back, roof-on-wall-face and flush-pair. Courtyard also names the missing crossing lines.
+ * Veranda now draws its three hip stretches and loses the omission note and ledger row.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["main-and-wing", "67db4df6e7a73c7c6d3ea33581e708639bb0d226b57fe5f9914b95bcd79f0944"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
-  ["veranda", "983d7b8908a630f80ce8ba887b78aae162e789c7b87a1729d537f82b247c6a3d"],
+  ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],
+  ["hip-four", "c778c440786fc905422c9105de79769fa99b0dc7cde2655850e7a2c1d6642284"],
+  ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
+  ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],
+  ["hip-covered", "f91a6b11e088e51f3323ca1158e8603eb2336c3de3b349b60398c365529a92be"],
   ["entry-canopy", "2c57b25f98115ab130e8d331d59fa4d806e32d519a14ae07aec2f4e7ad2b9a50"],
   ["gable-room", "f6c475b3c43c848d798f9f3de67918283517efa2da01431d41437b55716fd42b"],
   ["measured-living-room", "18ca64dd742017f157a9f58ae90e9216f7ea9935c8396cf8424b72db0063adb3"],

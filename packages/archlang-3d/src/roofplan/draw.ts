@@ -43,7 +43,7 @@ const SLIDES = [0, 1, -1, 2, -2] as const;
 const MM = 1000;
 type Rect = [number, number, number, number];
 
-const refuse = (code: "E3D_NO_ROOF" | "E3D_VIEW_TOO_LARGE", message: string): DrawResult => ({
+const refuse = (code: "E3D_NO_ROOF" | "E3D_VIEW_TOO_LARGE" | "E3D_PLAN_ERRORS", message: string): DrawResult => ({
   ok: false,
   refusal: { code, message },
 });
@@ -171,7 +171,7 @@ class Placer {
     slide: number,
     text: string,
     size: number,
-    onPlane?: (x: number, y: number) => boolean,
+    plane?: { contains: (x: number, y: number) => boolean; required: boolean },
     ok: (x: number, y: number) => boolean = () => true,
   ): Mark | undefined {
     const [w, h] = [widthOf(text, size), size];
@@ -181,8 +181,7 @@ class Placer {
     const step = reach(vx, vy) + 1;
     const slides = SLIDES.map((n) => n * step).filter((s) => Math.abs(s) <= slide && ok(ax + vx * s, ay + vy * s));
     // A datum can run inside the plane (an overhang), and an arrow can be near either edge.
-    // Test the actual candidate against the visible plane. Keep the first clear fallback until
-    // every offset and slide on the plane itself has been tried.
+    // Check the whole label. On a hipped roof never fall back to another slope.
     let best: ReturnType<Placer["at"]>;
     search: for (const off of OFFSETS)
       for (const s of slides)
@@ -195,11 +194,19 @@ class Placer {
           const cy = ay + vy * s + ny * e;
           const m = this.at(cx, cy, text, size);
           if (!m) continue;
-          if (!onPlane || onPlane(cx, cy)) {
+          const [x0, y0, x1, y1] = textRect(m.x, m.y, text, size);
+          if (
+            !plane ||
+            (plane.contains(cx, cy) &&
+              plane.contains(x0, y0) &&
+              plane.contains(x0, y1) &&
+              plane.contains(x1, y0) &&
+              plane.contains(x1, y1))
+          ) {
             best = m;
             break search;
           }
-          best ??= m;
+          if (!plane.required) best ??= m;
         }
     if (best) this.taken.push(textRect(best.x, best.y, text, size));
     return best;
@@ -278,6 +285,7 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
   const none = () => (suggest ? noRoof(source, opts, scene, storeys) : refuse("E3D_NO_ROOF", "no roof planes"));
   if (!scene.levels.some((l) => l.roofs.some((r) => (r.planes ?? []).length > 0))) return none();
   const rp = roofPlan(scene, MAX_VIEW_LOOKS);
+  if ("invalidJoin" in rp) return refuse("E3D_PLAN_ERRORS", rp.message);
   const over = (looks: number, advice: string) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
@@ -389,18 +397,6 @@ function drawSheet(
     });
     assume("roof-plan-outline-only", field(r), "outline only", r.id);
   }
-  const hipped: RoofRef[] = [];
-  for (const j of rp.joinsNotDrawn) if (!hipped.some((r) => sameRoof(r, j.roof))) hipped.push(j.roof);
-  for (const r of hipped) {
-    const a = named(r);
-    notes.push({ zh: `未画斜脊（屋面 ${a.zh}）。`, en: `Not drawn: the hips of roof ${a.en}.` });
-    assume(
-      "roof-plan-omits-hips",
-      field(r),
-      { joins_not_drawn: rp.joinsNotDrawn.filter((j) => sameRoof(j.roof, r)).length },
-      r.id,
-    );
-  }
   const windows = storeys.reduce(
     (n, s) => n + s.ir.elements.filter((e) => e.kind === "roof_window" && (e as { roof?: string }).roof !== "").length,
     0,
@@ -507,9 +503,12 @@ function placeLabels(
     if (!plane || !level) return undefined;
     const h = budget.height(plane.ring, plane.z);
     if (!h) return undefined;
-    return (x: number, y: number): boolean => {
-      const p = laid.back(x, y);
-      return budget.side(plane.ring, p) === 1 && !covered(p, level.elevation + heightAt(h, ...p), ref);
+    return {
+      required: level.roofs[ref.roof]?.form === "edges",
+      contains: (x: number, y: number): boolean => {
+        const p = laid.back(x, y);
+        return budget.side(plane.ring, p) === 1 && !covered(p, level.elevation + heightAt(h, ...p), ref);
+      },
     };
   };
   const P = (p: Pt): [number, number] => [laid.x(p[0]), laid.y(p[1])];
@@ -521,7 +520,8 @@ function placeLabels(
   };
   const roofSegs = {
     outlineOnly: rp.outlines.map((l) => seg(l.a, l.b)),
-    outline: rp.lines.filter((l) => l.kind !== "ridge").map((l) => seg(l.a, l.b)),
+    outline: rp.lines.filter((l) => l.kind !== "ridge" && l.kind !== "hip").map((l) => seg(l.a, l.b)),
+    hip: rp.lines.filter((l) => l.kind === "hip").map((l) => seg(l.a, l.b)),
     ridge: rp.lines.filter((l) => l.kind === "ridge").map((l) => seg(l.a, l.b)),
     wallTop: rp.wallTops.map((l) => seg(l.a, l.b)),
   };
@@ -567,6 +567,7 @@ function placeLabels(
     ...below.open,
     ...roofSegs.outlineOnly,
     ...roofSegs.outline,
+    ...roofSegs.hip,
     ...roofSegs.ridge,
     ...roofSegs.wallTop,
     ...arrows,
@@ -681,6 +682,7 @@ function placeLabels(
       marks: [
         { t: "lines", pen: "edge", name: "outline-only", segs: roofSegs.outlineOnly },
         { t: "lines", pen: "outline", name: "roof-outline", segs: roofSegs.outline },
+        { t: "lines", pen: "edge", name: "hip", segs: roofSegs.hip },
         { t: "lines", pen: "outline", name: "ridge", segs: roofSegs.ridge },
         { t: "lines", pen: "outline", name: "wall-top", segs: roofSegs.wallTop },
       ],

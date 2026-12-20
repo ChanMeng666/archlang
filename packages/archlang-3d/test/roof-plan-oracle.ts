@@ -39,7 +39,6 @@ interface Surface {
   /** For a plane: its heights at its ring's vertices (absolute µm), which edges lie on its roof's outline, and its roof's datum. */
   at?: number[];
   outline?: boolean[];
-  edgesRoof?: boolean;
   datum?: { z: number; line?: [P, P] };
   slope?: [number, number];
 }
@@ -129,7 +128,6 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
             outline: edges(ring).map(([a, b]) =>
               edges(outline).some(([c, d]) => near(a, c, d) <= ON && near(b, c, d) <= ON),
             ),
-            edgesRoof: roof.edges !== undefined,
             datum: {
               z: up + s.datum.z * 1000,
               ...(s.datum.line ? { line: s.datum.line.map((p): P => [p.x * 1000, p.y * 1000]) as [P, P] } : {}),
@@ -170,6 +168,52 @@ export interface Verdict {
 /** Whether a point of surface `self`'s own height `h` is the highest there: nothing strictly over it stands higher. */
 const highest = (p: P, h: number, all: readonly Surface[], self?: Surface): boolean =>
   !all.some((s) => s !== self && strictlyIn(p, s) && s.z(p[0], p[1]) > h + TOL);
+
+/** The sheet's expected hips from the core alone. A sloping interior edge must have a second
+ * incident plane. Split at other roofs' boundaries and height crossings and inspect each interval
+ * by a vertical ray. Keep adjoining visible intervals together. */
+export function visibleHips(read: Read): Array<[P, P]> {
+  const result: Array<[P, P]> = [];
+  for (const s of read.surfaces) {
+    if (!s.at) continue;
+    const others = read.surfaces.filter((o) => o.key !== s.key);
+    for (const [i, [a, b]] of edges(s.rings[0] as P[]).entries()) {
+      if (s.outline?.[i] || Math.round(s.at[i] as number) === Math.round(s.at[(i + 1) % s.at.length] as number))
+        continue;
+      const middle: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const twin = read.surfaces.find((o) => o !== s && o.key === s.key && onEdgeOf(middle, o));
+      if (!twin) throw new Error(`unpaired edge at ${middle}`);
+      if (twin.plane < s.plane) continue;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const point = (t: number): P => [a[0] + dx * t, a[1] + dy * t];
+      const cuts = new Set([0, 1]);
+      for (const o of others) {
+        for (const [u, v] of o.rings.flatMap(edges)) {
+          const cross = (p: P) => (p[0] - u[0]) * (v[1] - u[1]) - (p[1] - u[1]) * (v[0] - u[0]);
+          const t = cross(a) / (cross(a) - cross(b));
+          if (t > 0 && t < 1 && near(point(t), u, v) <= ON) cuts.add(t);
+        }
+        const gap = (p: P) => o.z(...p) - s.z(...p) - 1;
+        const t = gap(a) / (gap(a) - gap(b));
+        if (t > 0 && t < 1) cuts.add(t);
+      }
+      let start: P | undefined;
+      let prev = 0;
+      for (const t of [...cuts].sort((x, y) => x - y)) {
+        if (!t) continue;
+        const p = point((prev + t) / 2);
+        if (highest(p, s.z(...p), others)) start ??= point(prev);
+        else if (start) {
+          result.push([start, point(prev)]);
+          start = undefined;
+        }
+        prev = t;
+      }
+      if (start) result.push([start, b]);
+    }
+  }
+  return result;
+}
 
 /** The oracle's verdict on a roof plan of the plan the surfaces were read from. */
 export function check(rp: RoofPlan, read: Read): Verdict {
@@ -212,10 +256,7 @@ export function check(rp: RoofPlan, read: Read): Verdict {
   for (const s of all)
     s.rings.flatMap(edges).forEach(([a, b], e) => {
       const at = s.at;
-      const joins = at !== undefined && !(s.outline as boolean[])[e];
       const [za, zb] = at ? [at[e] as number, at[(e + 1) % at.length] as number] : [s.z(a[0], a[1]), s.z(b[0], b[1])];
-      // An `edges` roof's joins, and any join whose ends are not level (a hip), are not drawn in this step.
-      if (joins && (s.edgesRoof || Math.abs(za - zb) > TOL)) return;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const covered = drawn
         .filter((l) => l.key === s.key && near(l.a, a, b) <= ON && near(l.b, a, b) <= ON)

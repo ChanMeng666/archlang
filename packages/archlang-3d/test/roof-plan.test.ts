@@ -23,6 +23,10 @@ const PLANS: Readonly<Record<string, string>> = {
   "gable-cottage": join(ROOFS, "gable-cottage.arch"),
   "mono-canopy": join(ROOFS, "mono-canopy.arch"),
   veranda: join(ROOFS, "veranda.arch"),
+  "hip-four": join(ROOFS, "hip-four.arch"),
+  "hip-point": join(ROOFS, "hip-point.arch"),
+  "hip-rotated": join(ROOFS, "hip-rotated.arch"),
+  "hip-covered": join(ROOFS, "hip-covered.arch"),
   "gable-attic": join(ROOFS, "gable-attic.arch"),
   parapet: join(ROOFS, "parapet.arch"),
   courtyard: join(ROOFS, "courtyard.arch"),
@@ -43,6 +47,7 @@ function sceneOf(src: string): Scene3D {
 }
 function planOf(scene: Scene3D): RoofPlan {
   const rp = roofPlan(scene);
+  if ("invalidJoin" in rp) throw new Error(rp.message);
   if ("tooLarge" in rp) throw new Error(`refused at ${rp.looks} looks`);
   return rp;
 }
@@ -534,12 +539,23 @@ describe("what each plan shows", () => {
     expect(rp.faces[0]?.arrow).toMatchObject({ head: [4000 * MM, 7600 * MM], tail: [4000 * MM, 6850 * MM] });
   });
 
-  it("veranda: an `edges` roof's outline only, its joins not drawn yet; the house's walls under no roof", () => {
+  it("veranda: an `edges` roof's outline and hips; the house's walls under no roof", () => {
     const { rp } = built("veranda");
     expect(rp.lines.some((l) => l.kind === "ridge")).toBe(false);
-    expect(rp.lines.map((l) => l.kind).sort()).toEqual(["eave", "eave", "eave", "verge", "verge", "wall", "wall"]);
+    expect(rp.lines.map((l) => l.kind).sort()).toEqual([
+      "eave",
+      "eave",
+      "eave",
+      "hip",
+      "hip",
+      "hip",
+      "verge",
+      "verge",
+      "wall",
+      "wall",
+    ]);
     // The core's two hips, and the 0.35 mm piece where they meet the wall, each once.
-    expect(rp.joinsNotDrawn.map((j) => [j.kind, j.plane, j.edge])).toEqual([
+    expect(rp.lines.filter((l) => l.kind === "hip").map((j) => [j.kind, j.plane, j.edge])).toEqual([
       ["hip", 0, 3],
       ["hip", 0, 4],
       ["hip", 1, 2],
@@ -612,15 +628,121 @@ describe("what each plan shows", () => {
   });
 });
 
+describe("hips from declared faces", () => {
+  // List each hip from low to high, in mm. No orientation or starting vertex is prescribed.
+  const hips = (rp: RoofPlan) =>
+    rp.lines
+      .filter((l) => l.kind === "hip")
+      .map((l) => {
+        const [a, b] = l.za < l.zb ? [l.a, l.b] : [l.b, l.a];
+        return [...a, ...b].map((x) => x / MM);
+      })
+      .sort();
+  it("the veranda's three bisectors meet just short of the house corner", () => {
+    // At equal distance d from x=-4140 and y=17140 the point is (-4140+d,17140-d).
+    // Distance to x-y+18937=0 is (2d-2343)/sqrt(2). Thus d=2343/(2-sqrt(2))
+    // =3999.751188 mm. The last 0.249 mm each way reaches the wall at (-140,13140).
+    expect(hips(built("veranda").rp)).toEqual(
+      [
+        [-1797, 17140, -140.249, 13140.249],
+        [-4140, 14797, -140.249, 13140.249],
+        [-140.249, 13140.249, -140, 13140],
+      ].sort(),
+    );
+  });
+
+  it("the four slopes share one level ridge with a level mark", () => {
+    // Equal pitch: y=8000/2=4000. Inset that far from either end: x=4000 and 12000-4000.
+    // At 45 degrees the rise is the run, so the ridge stands at 2500+4000=6500.
+    const { rp } = built("hip-four");
+    expect(hips(rp)).toEqual(
+      [
+        [0, 0, 4000, 4000],
+        [0, 8000, 4000, 4000],
+        [12000, 0, 8000, 4000],
+        [12000, 8000, 8000, 4000],
+      ].sort(),
+    );
+    const ridges = rp.lines.filter((l) => l.kind === "ridge");
+    expect(ridges).toHaveLength(1);
+    expect(ridges[0]).toMatchObject({ za: 6500000, zb: 6500000 });
+    expect(rp.marks.filter((m) => m.kind === "ridge").map((m) => [m.at, m.z])).toEqual([[[6000000, 4000000], 6500000]]);
+  });
+
+  it("the square has one apex and no ridge", () => {
+    // With both sides 8000 the two 4000 insets coincide on both axes.
+    const { rp } = built("hip-point");
+    expect(hips(rp)).toEqual(
+      [
+        [0, 0, 4000, 4000],
+        [0, 8000, 4000, 4000],
+        [8000, 0, 4000, 4000],
+        [8000, 8000, 4000, 4000],
+      ].sort(),
+    );
+    expect(rp.lines.filter((l) => l.kind === "ridge")).toEqual([]);
+    expect(rp.marks.filter((m) => m.kind === "ridge")).toEqual([]);
+  });
+
+  it("rotated faces and their reflection", () => {
+    // Rotate (x,y) to ((4x-3y)/5,(3x+4y)/5). (4000,4000) becomes (800,5600),
+    // (8000,4000) becomes (4000,8000). Reflecting x reverses the outline's winding.
+    const { src, rp } = built("hip-rotated");
+    expect(hips(rp)).toEqual(
+      [
+        [0, 0, 800, 5600],
+        [-4800, 6400, 800, 5600],
+        [9600, 7200, 4000, 8000],
+        [4800, 13600, 4000, 8000],
+      ].sort(),
+    );
+    const mirror = src.replace(/\((-?\d+),/g, (_, x: string) => `(${-Number(x)},`);
+    expect(hips(planOf(sceneOf(mirror)))).toEqual(
+      hips(rp)
+        .map((row) => row.map((n, i) => (i % 2 ? n : 0 - n)))
+        .sort(),
+    );
+  });
+
+  it("a higher roof hides only the first 2 m in each axis", () => {
+    // The canopy ends at x=y=2000. There z=2500+2000=4500, below even its 7500 eave.
+    const { rp } = built("hip-covered");
+    expect(hips(rp)).toEqual(
+      [
+        [2000, 2000, 4000, 4000],
+        [0, 8000, 4000, 4000],
+        [12000, 0, 8000, 4000],
+        [12000, 8000, 8000, 4000],
+      ].sort(),
+    );
+    expect(rp.lines.find((l) => l.kind === "hip" && Math.min(l.za, l.zb) === 4500000)).toBeDefined();
+  });
+
+  it("a valley is invalid data, even if only the later incident plane rises away", () => {
+    const scene = structuredClone(built("hip-point").scene);
+    const planes = scene.levels[0]?.roofs[0]?.planes;
+    if (!planes) throw new Error("missing slopes");
+    for (const p of [...planes].reverse()) {
+      p.z = p.z.map((z) => 9000000 - z);
+      expect(roofPlan(scene)).toMatchObject({ invalidJoin: true, message: expect.stringContaining("valley") });
+    }
+  });
+});
+
 /**
  * The looks each plan costs (§ 8), counted before any stretch is worked out: far below the limit. A row moves with
  * the plan or with the count's rule, only with the reason in the commit.
+ * Veranda adds 5 + 3 + 5 edge visits to check the inward slope on both sides of each join.
  */
 const LOOKS: ReadonlyArray<readonly [plan: string, looks: number]> = [
   ["main-and-wing", 15749],
   ["gable-cottage", 19242],
   ["mono-canopy", 387],
-  ["veranda", 4459],
+  ["veranda", 4472],
+  ["hip-four", 640],
+  ["hip-point", 575],
+  ["hip-rotated", 640],
+  ["hip-covered", 5423],
   ["gable-attic", 44954],
   ["parapet", 9736],
   ["courtyard", 42173],
