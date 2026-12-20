@@ -138,7 +138,13 @@
 - The `sofa`, `armchair` and `loveseat` have rounded seats and arms with fourth-power
   superellipse sections and tapered wooden feet set into the arms (card RM8.12). The seat
   base's front edge moves back from `hd - 10` to `hd - 40` mm, where `hd` is half the depth.
-  The `sofa_l` uses the same sections on both runs and arms, with a lofted corner cushion.
+  The seat deck drops from 280 to 250 mm and the seat cushions grow from 150 to 180 mm
+  thick, so their tops stay at 430 mm. The feet run 10 mm up into the arms and stand under
+  the middle 20/32 of each arm: 30 mm in from the side, as before, on arms of 100 to 160 mm,
+  further in on wider arms, further out on arms of 64 to 100 mm, and narrower than 40 mm on
+  arms under 64 mm.
+  The `sofa_l` uses the same sections on both runs and arms, with a lofted corner cushion,
+  and the same lower deck and thicker cushions.
   The `bed` has a crowned mattress. Its duvet and pillows use fourth-power sections and the
   throw at the foot uses a sixth-power section. The `chair` has a crowned seat pad and tapered
   legs that receive the stretchers and back rail. The `table` legs taper. The `table` and `desk`
