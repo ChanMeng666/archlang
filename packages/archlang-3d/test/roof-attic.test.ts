@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import * as slab from "../src/mesh/slab.js";
-import { checkShells } from "../src/node.js";
-import { attic, house, inset, orientations, strip, wing } from "./attic-plans.js";
+import { checkShells, openEdges } from "../src/node.js";
+import { attic, house as storeyHouse, inset, orientations, strip, wing } from "./attic-plans.js";
 import { area, facing, inside } from "./probe.js";
 
 function built(src: string) {
@@ -26,10 +26,101 @@ const areas = (n: MeshNode) =>
 const plain = orientations[0][1];
 const flat = (src: string) => node(built(src).mesh, "L1/roof:roof");
 
-describe("the assumed slab ends at the declared planes", () => {
+describe("the assumed slab stays over walls keeping storey height", () => {
+  // Explicit heights even when numerically equal to the storey's: a plane
+  // still takes the slab away there, unlike the unwritten controls below.
+  const writtenWing = wing.replace("wg exterior thickness 400", "wg exterior thickness 400 height 1500");
+  const house = (roofs: string) => storeyHouse(roofs).replace("thickness 200", "thickness 200 height 2600");
+
   for (const [name, turn] of orientations)
-    it(`a carried gable leaves just the wing, ${name}`, () => {
-      const { mesh } = built(attic(turn, wing));
+    it(`both full-height returns stay covered to their ends, ${name}`, () => {
+      const roof = node(built(attic(turn, wing)).mesh, "L3/roof:roof");
+      // Both 400 mm returns now reach y = +200, 800 beyond the eave.
+      expect(areas(roof)).toEqual([5400 * 400 + 2 * 4000 * 400]);
+      const hit = (x: number, y: number) => {
+        const [u, v] = turn(x, y);
+        return roof.shells.some((s) => inside(s, [u * 1000, 4_700_000, v * 1000]));
+      };
+      for (const x of [4000, 9000]) {
+        expect(hit(x, 199)).toBe(true);
+        expect(hit(x, 201)).toBe(false);
+      }
+      expect(hit(0, 3500)).toBe(false);
+      expect(hit(9000, 3500)).toBe(false);
+      expect(hit(2500, 4500)).toBe(false);
+      expect(hit(6500, 0)).toBe(false);
+    });
+
+  it("a porch lapping the wall by 100 mm leaves the whole slab unchanged", () => {
+    const porch = "roof polygon (3000,6000) (5000,6000) (5000,7600) (3000,7600) rise up pitch 10 eaves 2400";
+    const { mesh } = built(storeyHouse(porch));
+    const roof = node(mesh, "L1/roof:roof");
+    expect(roof.shells).toEqual(flat(storeyHouse("")).shells);
+    expect(areas(roof)).toEqual([10200 * 6200]);
+    expect(mesh.assumptions.filter((a) => a.rule === "roof-default-footprint")).toMatchObject([
+      { value: "wall footprint" },
+    ]);
+  });
+
+  it("the same strip over a room keeps the two 200 mm wall bands", () => {
+    expect(areas(flat(storeyHouse(strip)))).toEqual([10200 * 6200 - 2000 * 5800]);
+  });
+
+  it("two holes touching at a corner leave a closed slab", () => {
+    const a = "roof polygon (1000,1000) (3000,1000) (3000,3000) (1000,3000) ridge x pitch 30";
+    const b = "roof polygon (3000,3000) (5000,3000) (5000,5000) (3000,5000) ridge y pitch 30";
+    const roof = flat(storeyHouse(a + "\n" + b));
+    expect(areas(roof)).toEqual([10200 * 6200 - 2 * 2000 * 2000]);
+    expect(roof.shells.map(openEdges)).toEqual([0]);
+  });
+
+  it("ledgers the whole omitted footprint when the default roof cut fails", () => {
+    const fault = vi.spyOn(slab, "cutUnder").mockReturnValueOnce(null);
+    try {
+      const { mesh } = built(storeyHouse(inset));
+      expect(mesh.nodes.some((n) => n.key === "L1/roof:roof")).toBe(false);
+      expect(mesh.assumptions.filter((a) => a.rule === "roof-default-cut-unresolved")).toMatchObject([
+        { field: "omitted_mm2", value: 10200 * 6200 },
+      ]);
+      expect(mesh.assumptions.some((a) => a.rule === "roof-default-footprint")).toBe(false);
+      expect(mesh.assumptions.some((a) => a.rule === "roof-flat-150")).toBe(false);
+    } finally {
+      fault.mockRestore();
+    }
+  });
+
+  it("records an inconclusive room cut separately from a known gap", () => {
+    const cut = slab.cutUnder;
+    const fault = vi
+      .spyOn(slab, "cutUnder")
+      .mockImplementation((poly, region, mode) =>
+        mode === "roof" && slab.planArea([poly]) === 10000 * 6000 * 1e6 ? null : cut(poly, region, mode),
+      );
+    try {
+      const d = drawView(storeyHouse(inset), { kind: "elevation", side: "left" });
+      if (!d.ok) throw new Error(d.refusal.message);
+      expect(d.assumptions.filter((a) => a.rule === "section-room-roof-cut-unresolved")).toMatchObject([
+        { value: { unresolved: "hall" } },
+      ]);
+      expect(d.assumptions.some((a) => a.rule === "section-no-roof-written")).toBe(false);
+    } finally {
+      fault.mockRestore();
+    }
+  });
+
+  it("omits a long half-millimetre strip but keeps a whole millimetre", () => {
+    const run = (x: number) => house(strip.replaceAll("(3000,", `(${x},`).replaceAll("(5000,", "(2000,"));
+    const { mesh } = built(run(-99.5));
+    expect(areas(node(mesh, "L1/roof:roof"))).toEqual([8100 * 6200]);
+    expect(mesh.assumptions.filter((a) => a.rule === "roof-default-sliver")).toMatchObject([
+      { field: "omitted_mm2", value: 3100 },
+    ]);
+    expect(areas(flat(run(-99)))).toEqual([6200, 8100 * 6200]);
+  });
+
+  for (const [name, turn] of orientations)
+    it(`a carried gable trims returns with a written height, ${name}`, () => {
+      const { mesh } = built(attic(turn, writtenWing));
       const roof = node(mesh, "L3/roof:roof");
       // The gable's edge is y = -200 - 400. The 5400 × 400 end and two
       // (-600 + 3800) × 400 returns remain. Neither gable wall nor flue gets a lid.
@@ -44,12 +135,12 @@ describe("the assumed slab ends at the declared planes", () => {
       expect(hit(9000, 3500)).toBe(false);
       expect(hit(2500, 4500)).toBe(false);
       expect(mesh.assumptions.filter((a) => a.rule === "roof-default-footprint")).toMatchObject([
-        { id: "L3", value: "wall footprint excluding the area under declared roof planes" },
+        { id: "L3", value: "wall footprint outside declared planes plus walls keeping storey height" },
       ]);
     });
 
   it("keeps the lid on a separate chimney clear of the planes", () => {
-    const { mesh } = built(attic(plain, wing.replaceAll("4300", "-3000").replaceAll("4800", "-2500")));
+    const { mesh } = built(attic(plain, writtenWing.replaceAll("4300", "-3000").replaceAll("4800", "-2500")));
     // A 600 × 500 centreline ring and 60 mm on each side.
     const roof = node(mesh, "L3/roof:roof");
     expect(areas(roof)).toEqual([720 * 620, 4_720_000]);
@@ -65,7 +156,7 @@ describe("the assumed slab ends at the declared planes", () => {
   });
 
   it("a roof inside the footprint cuts a hole", () => {
-    const roof = flat(house(inset));
+    const roof = flat(storeyHouse(inset));
     expect(areas(roof)).toEqual([10200 * 6200 - 2000 * 4000]);
     expect(roof.shells.some((s) => inside(s, [4_000_000, 2_650_000, 3_000_000]))).toBe(false);
   });
@@ -79,7 +170,9 @@ describe("the assumed slab ends at the declared planes", () => {
   });
 
   it("two overlapping roofs cover the house together", () => {
-    const { mesh } = built(house(strip.replaceAll("(3000,", "(-500,") + "\n" + strip.replaceAll("(5000,", "(10500,")));
+    const { mesh } = built(
+      storeyHouse(strip.replaceAll("(3000,", "(-500,") + "\n" + strip.replaceAll("(5000,", "(10500,")),
+    );
     expect(mesh.nodes.filter((n) => n.kind === "roof" && n.extras.form === "flat")).toEqual([]);
     expect(mesh.assumptions.filter((a) => a.rule === "roof-default-footprint" || a.rule === "roof-flat-150")).toEqual(
       [],
@@ -95,7 +188,7 @@ describe("the assumed slab ends at the declared planes", () => {
       const d = drawView(src, ask);
       if (!d.ok) throw new Error(d.refusal.message);
       expect(d.notes.map((n) => n.en)).toContain(
-        "A flat roof is assumed only on the top storey's wall footprint outside the declared roof planes.",
+        "The flat roof is assumed outside declared planes and over walls that keep the top storey's height.",
       );
       expect(d.assumptions.filter((a) => a.rule === "section-no-roof-written")).toMatchObject([
         { value: { none_over: ["extra"] } },

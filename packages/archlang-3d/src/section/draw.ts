@@ -325,7 +325,7 @@ function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean
  */
 function unroofed(
   levels: readonly Level[],
-  rows: readonly Assumption[],
+  rows: Assumption[],
   solids: readonly Solid[],
 ): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.find((a) => a.rule === "roof-default-footprint");
@@ -342,7 +342,15 @@ function unroofed(
       const rooms = level.floors
         .filter((f) => {
           const split = cutUnder(f.polygon, cover, "roof");
-          return split && planArea(split.clear) > OPEN_MIN_UM2;
+          if (split) return planArea(split.clear) > OPEN_MIN_UM2;
+          rows.push({
+            kind: "view",
+            field: `roof(L${level.level})`,
+            value: { unresolved: f.id },
+            provenance: "derived",
+            rule: "section-room-roof-cut-unresolved",
+          });
+          return false;
         })
         .map((f) => f.id);
       return rooms.length ? [{ level, rooms }] : [];
@@ -461,8 +469,8 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
   const assumed = of("roof-default-footprint")[0];
   if (assumed?.value === PARTIAL_ROOF)
     out.push({
-      zh: "顶层墙体轮廓内，已声明的屋面坡面未覆盖的部分按平屋面画。",
-      en: "A flat roof is assumed only on the top storey's wall footprint outside the declared roof planes.",
+      zh: "顶层墙体轮廓内，已声明的坡面未覆盖的部分和保持层高的墙顶按平屋面画。",
+      en: "The flat roof is assumed outside declared planes and over walls that keep the top storey's height.",
     });
   else if (assumed)
     out.push({

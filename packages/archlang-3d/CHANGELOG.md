@@ -73,7 +73,8 @@
   sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
   that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
   the top storey's default flat roof is decided: none when together they lie over at least half of its
-  wall footprint, the whole flat roof when less. The roof is built once, on its own storey, two storeys
+  wall footprint. Below that share the flat roof covers the footprint outside the planes and stays
+  over walls that keep storey height. The declared roof is built once, on its own storey, two storeys
   up as well as one. The storey's floor slab is not cut to the roof, ledgered
   `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
   `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
@@ -226,11 +227,13 @@
 
 ### Fixed
 
-- The assumed flat roof over an uncovered wing now stops at declared roof planes, including
-  those carried from below. It leaves gables and chimney openings under those planes clear.
-  Sections and elevations identify the partial assumption.
+- The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
+  A porch overlapping just the wall leaves the slab whole. Under declared planes, including
+  those carried from below, the slab leaves rooms, gables cut to the roof and walls with a
+  written height clear. Sections and elevations identify the partial assumption.
 - A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
-  there. A joint that crosses the floor contour retains only its standing part.
+  there. A joint that crosses the floor contour retains its standing part. Rejoining walls
+  keeps the roof decision made on their original plans (`Wall.followsRoof` in Scene3D).
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab
   (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
   the underside, the rest keeps its height, and an opening any of which lies under the slab has its head

@@ -78,7 +78,7 @@
  *   verges (`roof:<id>:verge`) and none where it dies into a wall. The outer face of a closed chimney
  *   opens both slab and boards (`roof-opened-for-chimney`). A roof without planes is a 150 mm
  *   flat slab on its ring at the top of the storey's tallest wall. Where the top storey needs
- *   a default slab, it covers only the wall footprint clear of declared planes;
+ *   a default slab, it covers the footprint clear of planes and walls keeping storey height;
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -111,6 +111,7 @@ import {
   rect,
   sectorBand,
   slab2d,
+  tidyRings,
   where as ringWhere,
 } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
@@ -491,12 +492,59 @@ function wantsFlatRoof({ footprint }: Level, roofs: readonly Roof[]): boolean {
   return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
 }
 
-export const PARTIAL_ROOF = "wall footprint excluding the area under declared roof planes";
+export const PARTIAL_ROOF = "wall footprint outside declared planes plus walls keeping storey height";
+
+/** Cut the slab once around the union of the planes, leaving the full-height wall
+ * bands in place. Subtract from the planes first: adding caps back afterwards
+ * would leave seams, and change even a whole slab under a porch roof. */
+function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Polygon[] | null {
+  const remove: Polygon[] = [];
+  for (const plane of planes) {
+    if (!(overlapArea(p, plane) > 0)) continue;
+    const walls = standing.filter((w) => overlapArea(plane, w) > 0);
+    if (!walls.length) remove.push(plane);
+    else {
+      const split = cutUnder(plane, walls, "roof");
+      if (!split) return null;
+      remove.push(...split.clear);
+    }
+  }
+  if (!remove.length) return [p];
+  const split = cutUnder(p, remove, "roof");
+  if (!split) return null;
+  return split.under.length ? split.clear : [p];
+}
+
+/** A strip can be long enough to pass the area limit yet fit between two
+ * lines less than a millimetre apart. Project across its edge, even on a turn. */
+function thinStrip({ outer }: Polygon): boolean {
+  return outer.some(([x, y], i) => {
+    const [u, v] = outer[(i + 1) % outer.length] as Pt;
+    const width = MM * Math.hypot(u - x, v - y);
+    let lo = 0;
+    let hi = 0;
+    for (const [a, b] of outer) {
+      const d = (u - x) * (b - y) - (v - y) * (a - x);
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+      if (hi - lo >= width) return false;
+    }
+    return true;
+  });
+}
 
 /** Leave the original rings and their order alone when the planes miss them (including a canopy
  * flush with the wall). Cut against the union once, so a ridge or overlapping roofs leave no seam. */
-function defaultRoof(lv: Level, roofs: readonly Roof[], ledger: Assumption[]): Polygon[] {
+function defaultRoof(
+  lv: Level,
+  roofs: readonly Roof[],
+  following: ReadonlyMap<string, Follow>,
+  ledger: Assumption[],
+): Polygon[] {
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
+  const standing = planes.length
+    ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
+    : [];
   let partial = false;
   const omit = (rule: string, p: Polygon): void => {
     ledger.push({
@@ -510,16 +558,19 @@ function defaultRoof(lv: Level, roofs: readonly Roof[], ledger: Assumption[]): P
   };
   const pieces = lv.footprint.flatMap((outer): Polygon[] => {
     const p = { outer };
-    if (!planes.some((q) => overlapArea(p, q) > 0)) return [p];
-    const split = cutUnder(p, planes, "roof");
-    if (split && !split.under.length) return [p];
+    const clear = clearOfPlanes(p, planes, standing);
+    if (clear?.[0] === p) return [p];
     partial = true;
-    if (!split) {
+    if (!clear) {
       omit("roof-default-cut-unresolved", p);
       return [];
     }
-    return split.clear.filter((q) => {
-      if (planArea([q]) > OVERLAP_MIN_UM2) return true;
+    return clear.filter((q) => {
+      if (!tidyRings(q)) {
+        omit("roof-default-cut-unresolved", q);
+        return false;
+      }
+      if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) return true;
       omit("roof-default-sliver", q);
       return false;
     });
@@ -1795,14 +1846,14 @@ function levelNodes(
         rule: "roof-over-storey-above-not-read",
       });
   });
-  // Coverage decides whether to assume a slab. The planes themselves decide where it can go.
+  // Coverage decides whether to assume a slab. Keep it over walls that retain storey height.
   if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv, covering)) {
     node(
       "roof",
       // `roof`, unless the plan names one of its own so.
       lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof",
       lv.roofs.length,
-      defaultRoof(lv, covering, ledger).map((p) => prism(p, ...roofZ)),
+      defaultRoof(lv, covering, following, ledger).map((p) => prism(p, ...roofZ)),
       { form: "flat" },
     );
   }
@@ -2306,6 +2357,11 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   nodes.sort(
     (a, b) => a.level - b.level || byText(a.kind, b.kind) || byText(a.id, b.id) || byText(a.part ?? "", b.part ?? ""),
   );
+  // A failed cut or the last sliver can leave no assumed slab to give a thickness.
+  if (pitched && flat && !nodes.some((n) => n.kind === "roof" && n.extras.form === "flat")) {
+    const row = ledger.findIndex((a) => a.rule === "roof-flat-150");
+    if (row >= 0) ledger.splice(row, 1);
+  }
   // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
   const assumptions = nodes.some((n) => n.kind === "roof")
     ? ledger

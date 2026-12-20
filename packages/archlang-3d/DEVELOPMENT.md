@@ -22,7 +22,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one. Once carried roofs
   are known, `roof-joints.ts` uses the mesh's zero-height cells to give back the part of a joint
   the roof removes. The core joins the remaining walls in source order there. The floor slab keeps
-  the original outline. A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
+  the original outline. On a rejoined wall, Scene3D saves `Wall.followsRoof` from the original
+  body and opening cuts. Neither surrendering nor reclaiming a joint changes which walls follow
+  the roof. A notch with zero height cannot warn, even if another wall owns part of the joint.
+  A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
   `Level.roofWindows?: { id: string, roof: string, plane: number, footprint: Pt[] }[]` lists resolved
   windows in source order, absent when empty. The roof id belongs to that level. The index counts
@@ -57,8 +60,14 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   post tops that follow their underside; a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
-  all roof outlines together cover less than half the footprint, `defaultRoof` subtracts the union of the
-  planes from that slab. The ledger records omitted pieces of 1 cm² or less and any failed cut.
+  all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
+  outside the planes and above walls that retain storey height. It subtracts the bands of those
+  walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
+  slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
+  under a plane. The slab stays at the tallest declared wall height, even above a lower wing.
+  The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
+  and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
+  coverage it cannot resolve in `section-room-roof-cut-unresolved`.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
