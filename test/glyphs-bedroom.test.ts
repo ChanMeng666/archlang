@@ -127,8 +127,8 @@ const ALL: [string, Draw][] = [
 
 /** The new bedroom families at their catalogued footprints, with the primitive count each emits. */
 const F2_CASES: readonly (readonly [string, Draw, Rect, number])[] = [
-  ["bunk_bed", drawBunkBed, rect(1000, 2000), 9], // frame, headboard, mattress, pillow, dashed deck, ladder + 3 rungs
-  ["crib", drawCrib, rect(700, 1300), 14], // frame, mattress, blanket + band, 2 x 5 rail bars
+  ["bunk_bed", drawBunkBed, rect(1000, 2000), 10], // frame, headboard, mattress, pillow, dashed deck, 2 rails + 3 rungs
+  ["crib", drawCrib, rect(700, 1300), 18], // frame, mattress, blanket + band, 2 x 7 rail bars
   ["dresser", drawDresser, rect(1200, 500), 7], // carcass + 3 drawer fronts, each with a pull
   ["vanity", drawVanity, rect(1200, 500), 8], // top, dashed mirror, 2 pedestals + pulls, stool + ring
 ];
@@ -478,6 +478,42 @@ describe("bedroom glyphs — the v1.32 families draw what they claim", () => {
     expectInside(draw(fn, R), R, name);
   });
 
+  it("keeps the bunks, cot and vanity inside even tiny, square and very long footprints", () => {
+    for (const [name, fn] of [
+      ["bunk_bed", drawBunkBed],
+      ["crib", drawCrib],
+      ["vanity", drawVanity],
+    ] as const) {
+      for (const [w, h] of [
+        [1, 1],
+        [300, 300],
+        [777, 777],
+        [300, 3000],
+        [3000, 300],
+        [1200, 500],
+        [10000, 10],
+        [10, 10000],
+      ] as const) {
+        for (const offset of [0, 100, 1000]) {
+          const R = { x: offset, y: offset, w, h };
+          const nodes = draw(fn, R);
+          const label = `${name} ${w}x${h} at ${offset}`;
+          expectInside(nodes, R, label);
+          // The outline reaches all four edges. At 1 mm the usual float allowance is too large.
+          const pts = coverPoints(nodes);
+          for (const [axis, length] of [
+            ["x", w],
+            ["y", h],
+          ] as const) {
+            const values = pts.map((p) => p[axis]);
+            expect(Math.min(...values), label).toBeCloseTo(offset, 7);
+            expect(Math.max(...values), label).toBeCloseTo(offset + length, 7);
+          }
+        }
+      }
+    }
+  });
+
   it.each(F2_CASES)("%s uses both pen weights, outlined in thin", (name, fn, R) => {
     const weights = new Set(draw(fn, R).map((n) => n.lineWeight));
     expect(weights, `${name} draws detail below its outline`).toEqual(new Set(["thin", "extraThin"]));
@@ -589,27 +625,44 @@ describe("bedroom glyphs — the bunk bed's upper deck is DASHED", () => {
     expect(upper.y0).toBeGreaterThan(frame.y0 + R.h * 0.045); // below the headboard band
     expect(mattress.y0).toBeGreaterThan(upper.y0);
     expect(mattress.y1).toBeLessThan(upper.y1);
+    expect(mattress.y1 - mattress.y0).toBeCloseTo(1400, 9);
   });
 
   it("puts the pillow at the HEAD and the ladder at the FOOT", () => {
     const n = draw(drawBunkBed, R);
     const pillow = extent(n[3]!);
     expect(pillow.y1).toBeLessThan(R.y + R.h * 0.25);
-    const ladder = extent(n[5]!);
-    expect(ladder.y0).toBeGreaterThan(R.y + R.h * 0.8);
     const deck = extent(n.find((x) => x.lineType === "dashed")!);
-    expect(ladder.y0).toBeCloseTo(deck.y1, 9);
-    expect(ladder.y1).toBeCloseTo(R.y + R.h, 9);
-    // The three rungs are inside the ladder's frame, across it.
-    const rungs = n.slice(6).flatMap((x) => (x.prim.t === "line" ? [x.prim] : []));
+    // No filled box or crosspiece can cover either the guard rail or the frame at the foot.
+    expect(kinds(n.slice(5))).toEqual(["line", "line", "line", "line", "line"]);
+    for (const stroke of n.slice(5)) {
+      expect(stroke.paint.fill).toBeUndefined();
+      expect(stroke.lineWeight).toBe("extraThin");
+    }
+    const left = extent(n[5]!);
+    const right = extent(n[6]!);
+    expect(left.x0).toBeLessThan(right.x0);
+    for (const rail of [left, right]) {
+      expect(rail.x0).toBeCloseTo(rail.x1, 9);
+      expect(rail.y0).toBeGreaterThan(R.y + R.h * 0.8);
+      expect(rail.y0).toBeCloseTo(deck.y1, 9);
+      expect(rail.y1).toBeCloseTo(R.y + R.h, 9);
+    }
+    const rungs = n.slice(7).flatMap((x) => (x.prim.t === "line" ? [x.prim] : []));
     expect(rungs).toHaveLength(3);
-    for (const [i, g] of rungs.entries()) {
-      expect(g.a.x).toBeCloseTo(ladder.x0, 9);
-      expect(g.b.x).toBeCloseTo(ladder.x1, 9);
-      expect(g.a.y).toBeCloseTo(ladder.y0 + ((i + 1) * (ladder.y1 - ladder.y0)) / 4, 9);
+    for (const g of rungs) {
+      expect(g.a.x).toBeCloseTo(left.x0, 9);
+      expect(g.b.x).toBeCloseTo(right.x0, 9);
       expect(g.a.y).toBeCloseTo(g.b.y, 9);
-      expect(g.a.y).toBeGreaterThan(ladder.y0);
-      expect(g.a.y).toBeLessThan(ladder.y1);
+      expect(g.a.y).toBeGreaterThan(left.y0);
+      expect(g.a.y).toBeLessThan(left.y1);
+    }
+    // The spaces above and below the rungs match the pitch between them.
+    const levels = [left.y0, ...rungs.map((g) => g.a.y), left.y1];
+    const gaps = levels.slice(1).map((y, i) => y - levels[i]!);
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeCloseTo(gaps[0]!, 9);
     }
   });
 });
@@ -618,9 +671,24 @@ describe("bedroom glyphs — the crib's rail bars", () => {
   const bars = (R: Rect): number => draw(drawCrib, R).length - 4;
 
   it("draws a clamped run down BOTH long faces", () => {
-    expect(bars(rect(700, 1300))).toBe(10); // 5 a side
-    expect(bars(rect(700, 700))).toBe(6); // aspect 1 → 2.5, clamped up to 3 a side
+    expect(bars(rect(700, 1300))).toBe(14); // 7 a side
+    expect(bars(rect(700, 700))).toBe(8); // 4 a side on a square
     expect(bars(rect(10000, 10))).toBe(14); // clamped down to 7 a side
+  });
+
+  it("pairs seven distinct bars on opposite sides of the catalogue cot", () => {
+    const R = rect(700, 1300);
+    const lines = draw(drawCrib, R)
+      .slice(4)
+      .map(({ prim }) => {
+        if (prim.t !== "line") throw new Error("a rail bar is a line");
+        expect(prim.a.y).toBeCloseTo(prim.b.y, 9);
+        return prim;
+      });
+    const left = lines.filter((g) => g.a.x === R.x).map((g) => g.a.y);
+    const right = lines.filter((g) => g.b.x === R.x + R.w).map((g) => g.b.y);
+    expect(new Set(left).size).toBe(7);
+    expect(right).toEqual(left);
   });
 
   it("reads its own long axis, so a cot against a side wall draws the same object", () => {

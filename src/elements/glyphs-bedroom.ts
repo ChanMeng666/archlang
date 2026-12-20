@@ -262,31 +262,33 @@ function dashedPath(g: GlyphCtx, loop: PathLoop, fill: string, weight: GlyphWeig
  * It is the pilot bed's language — a rounded frame, a headboard band across the head, a white
  * pillow — with the rails the frame needs: the upper deck's guard rail is the dashed outline
  * standing a rail's width in from the frame, and the lower mattress stands a rail's width in from
- * that, so the three nested outlines read as post, rail and mattress. The ladder is at the FOOT (a
- * frame and three rungs), which is where it goes and which is also what keeps the head clear for
+ * that, so the three nested outlines read as post, rail and mattress. The ladder is at the FOOT
+ * (two rails and three rungs), which is where it goes and which is also what keeps the head clear for
  * the pillow — so the symbol says which end is which without a label, on a category the catalog
  * calls `directional`. Symmetric about its long axis, so it is not handed.
  *
- * Prim count: 9.
+ * Prim count: 10.
  */
 export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
   const rad = s * 0.03;
   g.path(roundedRectPath(r, rad), g.body);
   g.path(roundedRectPath({ x: r.x, y: r.y, w: r.w, h: r.h * 0.045 }, [rad, rad, 0, 0]), g.body);
-  const mat = { x: r.x + s * 0.12, y: r.y + r.h * 0.105, w: r.w - s * 0.24, h: r.h * 0.665 };
+  const mat = { x: r.x + s * 0.12, y: r.y + r.h * 0.0925, w: r.w - s * 0.24, h: r.h * 0.7 };
   g.path(roundedRectPath(mat, s * 0.055), g.fillFor(g.material?.secondary), "extraThin");
   const pillow = { x: r.x + r.w * 0.25, y: r.y + r.h * 0.13, w: r.w * 0.5, h: r.h * 0.11 };
   g.path(roundedRectPath(pillow, s * 0.065), g.blank, "extraThin");
-  // The ladder meets the upper deck at one end and the foot of the bed at the other.
-  const joint = r.y + r.h * 0.81;
   const upper = { x: r.x + s * 0.06, y: r.y + r.h * 0.075, w: r.w - s * 0.12, h: r.h * 0.735 };
   dashedPath(g, roundedRectPath(upper, s * 0.03), "none");
-  const ladder = { x: r.x + r.w * 0.32, y: joint, w: r.w * 0.36, h: r.h * 0.19 };
-  g.path(roundedRectPath(ladder, s * 0.018), g.fillFor(g.material?.primary, g.basin), "extraThin");
+  // Open ends leave both the dashed guard rail and the heavier bed frame visible.
+  const head = upper.y + upper.h;
+  const foot = r.y + r.h;
+  const left = r.x + r.w * 0.32;
+  const right = r.x + r.w * 0.68;
+  for (const x of [left, right]) g.seg({ x, y: head }, { x, y: foot }, "extraThin");
   for (const f of [0.25, 0.5, 0.75]) {
-    const y = ladder.y + ladder.h * f;
-    g.seg({ x: ladder.x, y }, { x: ladder.x + ladder.w, y }, "extraThin");
+    const y = head + (foot - head) * f;
+    g.seg({ x: left, y }, { x: right, y }, "extraThin");
   }
   return g.nodes;
 }
@@ -305,7 +307,7 @@ export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
  * `directional` follows the `bed` precedent: the head end is the top edge, which is what an
  * `anchor top` derives a quarter-turn from.
  *
- * Prim count: `4 + 2 x bars`, i.e. 14 at the catalogued 700x1300.
+ * Prim count: `4 + 2 x bars`, i.e. 18 at the catalogued 700x1300.
  */
 export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
@@ -328,7 +330,7 @@ export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(fold, g.blank, "extraThin");
   const horizontal = r.w >= r.h;
   const long = horizontal ? r.w : r.h;
-  const bars = clamp(Math.round((long / Math.max(1e-9, Math.min(r.w, r.h))) * 2.5), 3, 7);
+  const bars = clamp(Math.round((long / Math.max(1e-9, Math.min(r.w, r.h))) * 4), 3, 7);
   // Start beyond the mattress corners even on a square cot.
   const end = Math.max(s * 0.2, long * 0.15);
   for (let i = 0; i < bars; i++) {
@@ -379,8 +381,8 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * The vanity / dressing table: the top, the mirror band DASHED across the wall side, a drawer
- * pedestal at each end, and the stool sitting between them.
+ * The vanity / dressing table: a curved, dashed mirror between the two drawer pedestals
+ * at the back of the top, with the round stool in front of it.
  *
  * The mirror is dashed for the reason the bunk's upper deck is: it stands on the table, above
  * the cut plane, so drawing it solid would claim a piece of the room's section that is not
