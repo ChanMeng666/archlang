@@ -1543,7 +1543,9 @@ the root plan's top-level `let NAME` with a numeric literal (`4500`, which is mi
 plan's units are always mm, or `4.5m`); any other name, a
 value-function, a `let` declared twice or reassigned, or a value that is not one number is
 refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new version) with an
-older file. The report is a measurement: it exits 0 whatever broke.
+older file. By default the report exits 0 even when the edit breaks a check.
+With `--lock shell`, a change to the named wall exits 2 even for a move of 10 mm or less
+that leaves no wall row in `changed[]`.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
 rows above. It has four parts:

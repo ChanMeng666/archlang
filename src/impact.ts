@@ -143,7 +143,8 @@ import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
 import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "./keep.js";
 import { lint } from "./lint.js";
-import { checkLocks, type ImpactLock, type LockElement, type LockSide, lockSpanOf } from "./lock.js";
+import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
+import { mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
 import { parse } from "./parser.js";
@@ -391,7 +392,7 @@ interface Side {
   /** The storeys, for reading a keep's targets on its own storey. */
   levels: readonly ResolvedLevel[];
   /** The elements a lock can name, with their spans and whether their id was written. */
-  lock: LockSide;
+  lock: ResolvedLockSide;
 }
 
 interface PlaceReads {
@@ -665,7 +666,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     if (s) side.stmt.set(w.id, keyOf(s));
   }
   for (const a of ir.axes ?? []) side.axes.set(a.label, `${a.axis}:${a.pos}`);
-  side.lock = lockSideOf(ir, levels, index);
+  if (opts.lock) side.lock = lockSideOf(ir, levels, index);
   return side;
 }
 
@@ -689,8 +690,8 @@ function lockSideOf(
   ir: ResolvedPlan,
   levels: readonly ResolvedLevel[],
   index: ReturnType<typeof indexStatements> | undefined,
-): LockSide {
-  const elements = new Map<string, LockElement>();
+): ResolvedLockSide {
+  const elements = new Map<string, ResolvedLockElement>();
   const add = (e: ResolvedElement | RWall): void => {
     if (elements.has(e.id)) return;
     const span = lockSpanOf(e.span, e._file);
@@ -698,6 +699,7 @@ function lockSideOf(
     elements.set(e.id, {
       kind: e.kind,
       written: idWritten(e, index),
+      resolved: e,
       ...(span ? { span } : {}),
       ...(door?.hinge !== undefined && door.swing !== undefined ? { swing: `${door.hinge} ${door.swing}` } : {}),
     });
@@ -717,15 +719,7 @@ function lockSideOf(
 // Phrases (diffPlans' style: mm rounded, +y runs down the page)
 
 const EDGE_EPS_MM = 10;
-const mm = (v: number): string => `${Math.round(v)} mm`;
 const m2 = (v: number): string => `${v.toFixed(1).replace(/\.0$/, "")} m²`;
-
-function offsetPhrase(o: { dx: number; dy: number }): string {
-  const parts: string[] = [];
-  if (Math.abs(o.dx) >= 0.5) parts.push(`${mm(Math.abs(o.dx))} ${o.dx > 0 ? "right" : "left"}`);
-  if (Math.abs(o.dy) >= 0.5) parts.push(`${mm(Math.abs(o.dy))} ${o.dy > 0 ? "down" : "up"}`);
-  return parts.length > 0 ? parts.join(", ") : "less than 1 mm";
-}
 
 const spaces = (s: readonly string[] | undefined): string => (!s || s.length === 0 ? "nothing" : s.join(" and "));
 
@@ -752,18 +746,6 @@ function openingDetail(o: OpeningChange): string {
   if (o.betweenBefore !== undefined) parts.push(`joins ${spaces(o.betweenBefore)} → ${spaces(o.between)}`);
   if (parts.length === 0) return o.change;
   return o.change === "resized" ? parts.join("; ") : `re-hosted: ${parts.join("; ").replace(/^re-hosted /, "")}`;
-}
-
-function wallDetail(w: WallChange): string {
-  const thick =
-    w.thicknessBeforeMm !== undefined && w.thicknessAfterMm !== undefined
-      ? `thickness ${mm(w.thicknessBeforeMm)} → ${mm(w.thicknessAfterMm)}`
-      : "";
-  if (w.change === "moved") return `moved ${offsetPhrase(w.offset!)}${thick ? `; ${thick}` : ""}`;
-  if (w.change === "resized")
-    return `resized (${mm(w.lengthBeforeMm!)} → ${mm(w.lengthAfterMm!)} long${thick ? `; ${thick}` : ""})`;
-  if (w.change === "rethickened") return thick;
-  return w.change;
 }
 
 // ---------------------------------------------------------------------------------------

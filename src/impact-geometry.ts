@@ -1,0 +1,144 @@
+/** Movement phrases shared by impact and its lock, and the lock-only geometry comparison. */
+import type { Point } from "./ast.js";
+import type { WallChange } from "./diff.js";
+import { chargeSteps } from "./expr.js";
+import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
+import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import type { ResolvedElement, RRoom, RWall } from "./ir.js";
+import { keepHalfOf, mmNumber } from "./keep.js";
+import type { LockViolation } from "./lock.js";
+import { fmtHalfLattice } from "./num-format.js";
+import { tailEdge } from "./vertical.js";
+import { jambs } from "./analyze/symmetry.js";
+
+export const mm = (v: number): string => `${Math.round(v)} mm`;
+
+export function offsetPhrase(o: { dx: number; dy: number }): string {
+  const parts: string[] = [];
+  if (Math.abs(o.dx) >= 0.5) parts.push(`${mm(Math.abs(o.dx))} ${o.dx > 0 ? "right" : "left"}`);
+  if (Math.abs(o.dy) >= 0.5) parts.push(`${mm(Math.abs(o.dy))} ${o.dy > 0 ? "down" : "up"}`);
+  return parts.length > 0 ? parts.join(", ") : "less than 1 mm";
+}
+
+export function wallDetail(w: Omit<WallChange, "name" | "category">): string {
+  const thick =
+    w.thicknessBeforeMm !== undefined && w.thicknessAfterMm !== undefined
+      ? `thickness ${mm(w.thicknessBeforeMm)} → ${mm(w.thicknessAfterMm)}`
+      : "";
+  if (w.change === "moved") return `moved ${offsetPhrase(w.offset!)}${thick ? `; ${thick}` : ""}`;
+  if (w.change === "resized")
+    return `resized (${mm(w.lengthBeforeMm!)} → ${mm(w.lengthAfterMm!)} long${thick ? `; ${thick}` : ""})`;
+  if (w.change === "rethickened") return thick;
+  return w.change;
+}
+
+type Change = Pick<LockViolation, "change" | "detail" | "kind">;
+type Segment = Pick<WallSegment, "a" | "b" | "arc">;
+
+// Like impact's contact lines, put each coordinate on the sign-symmetric 0.001 mm
+// lattice independently. Compare integer translations, never raw floating-point deltas.
+const delta = (a: number, b: number) => keepHalfOf(b) - keepHalfOf(a);
+const measure = (v: number) => `${fmtHalfLattice(keepHalfOf(v))} mm`;
+const offset = (a: Point, b: Point) => ({ dx: delta(a.x, b.x), dy: delta(a.y, b.y) });
+
+function segments(e: RRoom | RWall): Segment[] {
+  if (e.kind === "wall") return segmentsOfWall(e);
+  return roomEdges(e).map((edge) => (edge.t === "line" ? edge : { a: edge.arc.a, b: edge.arc.b, arc: edge.arc }));
+}
+
+/** A single translation of every ordered segment. Endpoints, centre, radius and sweep
+ * direction determine a circular arc, without comparing angles near their wrap point. */
+function translation(a: Segment[], b: Segment[]): { dx: number; dy: number } | undefined {
+  if (a.length !== b.length) return undefined;
+  if (!a.length) return { dx: 0, dy: 0 };
+  const { dx, dy } = offset(a[0]!.a, b[0]!.a);
+  const follows = (p: Point, q: Point) => delta(p.x, q.x) === dx && delta(p.y, q.y) === dy;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]!;
+    const q = b[i]!;
+    if (!follows(p.a, q.a) || !follows(p.b, q.b)) return undefined;
+    if (p.arc && q.arc) {
+      if (
+        !follows(p.arc.center, q.arc.center) ||
+        delta(p.arc.r, q.arc.r) ||
+        Math.sign(p.arc.sweep) !== Math.sign(q.arc.sweep)
+      )
+        return undefined;
+    } else if (p.arc || q.arc) return undefined;
+  }
+  return { dx: mmNumber(dx), dy: mmNumber(dy) };
+}
+
+/** When the overall length reads the same, name the vertex or arc that changed. */
+function shapeDetail(a: Segment[], b: Segment[]): string {
+  if (a.length !== b.length) return `segments ${a.length} → ${b.length}`;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]!;
+    const q = b[i]!;
+    if (p.arc && q.arc && delta(p.arc.r, q.arc.r)) return `arc radius ${measure(p.arc.r)} → ${measure(q.arc.r)}`;
+    for (const [u, v] of [
+      [p.a, q.a],
+      [p.b, q.b],
+    ] as const) {
+      const { dx, dy } = offset(u, v);
+      if (dx || dy) return `vertex moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`;
+    }
+  }
+  return "curvature changed";
+}
+
+function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined {
+  // Reserve both segment walks and the possible length measurements before allocating.
+  const size = (e: RWall | RRoom) => (e.kind === "wall" ? e.points.length : roomCurveCount(e));
+  chargeSteps(1 + 6 * (size(a) + size(b)));
+  const before = segments(a);
+  const after = segments(b);
+  const shift = translation(before, after);
+  const kind = b.kind;
+  if (a.kind === "wall" && b.kind === "wall") {
+    const height = delta(a.height, b.height) ? `height ${measure(a.height)} → ${measure(b.height)}` : "";
+    const thick = delta(a.thickness, b.thickness)
+      ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness }
+      : undefined;
+    const change =
+      !shift || a.closed !== b.closed ? "resized" : shift.dx || shift.dy ? "moved" : thick ? "rethickened" : undefined;
+    if (!change) return height ? { kind, change: "resized", detail: height } : undefined;
+    const length = (edges: Segment[]) => edges.reduce((sum, edge) => sum + segmentLength(edge), 0);
+    const lengths = change === "resized" ? { lengthBeforeMm: length(before), lengthAfterMm: length(after) } : undefined;
+    let detail = wallDetail({ change, ...(shift ? { offset: shift } : {}), ...lengths, ...thick });
+    if (lengths && mm(lengths.lengthBeforeMm) === mm(lengths.lengthAfterMm))
+      detail += `; ${shapeDetail(before, after)}`;
+    return { kind, change, detail: height ? `${detail}; ${height}` : detail };
+  }
+  if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };
+  if (shift.dx || shift.dy) return { kind, change: "moved", detail: `moved ${offsetPhrase(shift)}` };
+  return undefined;
+}
+
+const vertical = (e: ResolvedElement) => e.kind === "stair" || e.kind === "elevator" || e.kind === "escalator";
+const opening = (e: ResolvedElement) => e.kind === "door" || e.kind === "window" || e.kind === "opening";
+
+/** @internal Only the facts the ordinary change rows can miss. */
+export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change | undefined {
+  const kind = b.kind;
+  const changed = (detail: string): Change => ({ kind, change: "changed", detail });
+  if (a.kind !== b.kind) return changed(`kind ${a.kind} → ${b.kind}`);
+  if ((a.kind === "wall" || a.kind === "room") && (b.kind === "wall" || b.kind === "room")) return boundaryChange(a, b);
+  if (vertical(a) && vertical(b) && tailEdge(a) !== tailEdge(b))
+    return changed(`entry ${tailEdge(a)} → ${tailEdge(b)}`);
+  if (a.kind === "furniture" && b.kind === "furniture" && a._mirror !== b._mirror)
+    return changed(b._mirror ? "mirrored" : "no longer mirrored");
+  if (opening(a) && opening(b)) {
+    // A host may turn about a stationary centre. Only compare the opening's own jambs,
+    // so extending or thickening the wall alone still leaves its openings alone.
+    chargeSteps(4);
+    const p = jambs(a.at, a.width, a.host, a.kind === "window" && !!a._corner);
+    const q = jambs(b.at, b.width, b.host, b.kind === "window" && !!b._corner);
+    if (p.length !== q.length) return changed("host changed");
+    for (let i = 0; i < p.length; i++) {
+      const { dx, dy } = offset(p[i]!, q[i]!);
+      if (dx || dy) return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);
+    }
+  }
+  return undefined;
+}

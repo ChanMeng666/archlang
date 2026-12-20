@@ -178,6 +178,111 @@ suite("B1 — change classes and refusals", () => {
   });
 });
 
+suite("locks on resolved geometry below the diff tolerance", () => {
+  const source = (body: string) => `plan "P" {\n units mm\n grid 1\n ${body}\n}`;
+  const wall = "wall id=follow partition thickness 100 { (4000,0) (4000,3000) }";
+  const before = source(wall);
+  const nudge = (d: number) => source(wall.replaceAll("4000", String(4000 + d)));
+  const locked = (after: string) => lockOf(before, after, ["follow"]);
+
+  it("reports the actual move on both sides of 10 mm, without changing the unlocked report", () => {
+    for (const d of [1, 5, 10, 11]) {
+      const after = nudge(d);
+      const plain = impact(before, after);
+      if (d <= 10) expect(plain).toEqual(impact(before, before));
+      const { lock, summary, ...rest } = impact(before, after, { lock: ["follow"] });
+      expect(plain.changed.map((c) => c.change)).toEqual(d === 11 ? ["moved"] : []);
+      expect(plain.held).toEqual([]);
+      expect({ ...rest, summary: summary.slice(0, plain.summary.length) }).toEqual(plain);
+      expect(lock?.ok).toBe(false);
+      expect(lock?.violations).toHaveLength(1);
+      const v = lock!.violations[0]!;
+      expect(v).toMatchObject({
+        code: "E_LOCKED_ELEMENT_CHANGED",
+        kind: "wall",
+        id: "follow",
+        change: "moved",
+        detail: `moved ${d} mm right`,
+      });
+      expect(slice(before, v.before)).toBe(wall);
+      expect(slice(after, v.after)).toBe(wall.replaceAll("4000", String(4000 + d)));
+    }
+  });
+
+  it("distinguishes length, thickness and height, ignoring floating noise", () => {
+    const edit = (from: string, to: string) => locked(before.replace(from, to));
+    expect(edit("100 {", "105 {").violations).toMatchObject([
+      { change: "rethickened", detail: "thickness 100 mm → 105 mm" },
+    ]);
+    expect(edit("100 {", "100 height 3000.0001 {").ok).toBe(true);
+    expect(edit("3000)", "3005)").violations).toMatchObject([
+      { change: "resized", detail: "resized (3000 mm → 3005 mm long)" },
+    ]);
+    expect(edit("4000,3000", "4005,3000").violations[0]?.detail).toContain("vertex moved 5 mm right");
+    expect(edit("100 {", "100 height 3005 {").violations).toMatchObject([
+      { change: "resized", detail: "height 3000 mm → 3005 mm" },
+    ]);
+  });
+
+  it("follows the written id across statement reordering and ignores changes to hosted openings", () => {
+    const other = "wall id=other partition thickness 100 { (0,0) (0,3000) }";
+    const win = "window id=w on follow at 1000 width 800";
+    const a = source([wall, other, win].join("\n "));
+    const b = source([other, wall, win.replace("1000", "1005")].join("\n "));
+    expect(lockOf(a, b, ["follow"]).ok).toBe(true);
+    expect(lockOf(a, b.replaceAll("4000", "3995"), ["follow"]).violations).toMatchObject([
+      { detail: "moved 5 mm left" },
+    ]);
+  });
+
+  it("reads a curved wall in the rotated instance's plan coordinates", () => {
+    const curve = wall.replace(" (4000,3000)", " arc (4000,3000) radius 2000");
+    const a = source(`component wing() {\n ${curve}\n }\n place wing() as w at (5000,0) rotate 90`);
+    expect(lockOf(a, a.replaceAll("4000", "4005"), ["w.follow"]).violations).toMatchObject([
+      { id: "w.follow", change: "moved", detail: "moved 5 mm down" },
+    ]);
+  });
+
+  it("checks the floor even when a relabel hides its move", () => {
+    for (const shape of [
+      "at (1000,0) size 3000x3000",
+      "polygon (1000,0) (4000,0) (4000,3000) (1000,3000)",
+      "circle at (1000,2000) radius 800",
+    ]) {
+      const a = source(`room id=r ${shape} label "A"`);
+      const b = a.replace('"A"', '"B"');
+      expect(lockOf(a, b, ["r"]).ok).toBe(true);
+      const moved = b.replaceAll("1000,", "1005,").replaceAll("4000,", "4005,");
+      expect(lockOf(a, moved, ["r"]).violations).toMatchObject([{ detail: "moved 5 mm right" }]);
+    }
+  });
+
+  it("checks jambs when the wall turns about the opening, ignoring a longer host", () => {
+    for (const kind of ["door", "window", "opening"]) {
+      const a = source(
+        `wall id=s partition thickness 100 { (0,1000) (8000,1000) }\n ${kind} id=t at (4000,1000) width 800 wall s`,
+      );
+      expect(lockOf(a, a.replace("8000", "8005"), ["t"]).ok).toBe(true);
+      const pivot = a.replace("(0,1000) (8000,1000)", "(0,995) (8000,1005)");
+      expect(lockOf(a, pivot, ["t"]).violations).toMatchObject([{ id: "t", kind, change: "changed" }]);
+    }
+  });
+
+  it("sees a reversed run or a mirrored fixture in an unchanged footprint", () => {
+    for (const body of [
+      "stair id=t at (0,0) size 900x3000 dir up",
+      "escalator id=t at (0,0) size 900x3000 dir up",
+      "elevator id=t at (0,0) size 2000x3000",
+    ]) {
+      const a = source(`component c() {\n ${body}\n }\n place c() as w at (0,0)`);
+      const b = a.replace("as w at (0,0)", "as w at (0,3000) mirror y");
+      expect(lockOf(a, b, ["w.t"]).violations).toMatchObject([{ id: "w.t", detail: "entry bottom → top" }]);
+    }
+    const piece = "furniture id=t sofa_l at (0,0)";
+    expect(lockOf(source(piece), source(`${piece} mirror`), ["t"]).violations).toMatchObject([{ detail: "mirrored" }]);
+  });
+});
+
 async function run(args: string[]): Promise<{ status: number | null; stdout: string }> {
   const r = await runArch(args);
   return { status: r.status, stdout: r.stdout };
