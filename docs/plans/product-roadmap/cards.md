@@ -3840,7 +3840,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 证明：`npm run size:embed` 三条路径前后实测；嵌入路径的导入图到不了 `describe.ts`，放回去测试就红；主页首次渲染前的请求数与总字节不明显增加，有实测；嵌入页与主页的 e2e 绿。落地后由协调者按 RM-D83 往下重取 `embedPathBudget`。2026-12-19 已在 #1788 问报告人是否愿意提 PR，并答应 RM9.284 合入后在那里告知；未答应前不派执行者。
 
 <a id="rm9-286"></a>
-### RM9.286 · 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） — `todo` · 0.5 日 · sonnet · 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完）
+### RM9.286 · 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） — `done`（#1986，列车 #1989） · 0.5 日 · sonnet · 依赖 RM9.199（改同几个文件，等它的后两张 PR 合完）
 
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
