@@ -12,8 +12,8 @@
  * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
@@ -405,6 +405,81 @@ suite("the recipes import only the package root and Node's modules", () => {
   }
 });
 
+// CI's unit shards have no dist. In that case stage the package inputs and bundle just the
+// public JS entry in scratch *before* asking npm what ships. Never patch the consumer's install.
+async function packRoot(root: string) {
+  if (existsSync("dist/index.js")) return resolve(".");
+  const stage = join(root, "package");
+  mkdirSync(stage);
+  const { files } = JSON.parse(readFileSync("package.json", "utf8")) as { files: string[] };
+  for (const file of ["package.json", ...files]) {
+    if (file !== "dist" && !file.startsWith("!")) cpSync(file, join(stage, file), { recursive: true });
+  }
+  const { build } = await import("esbuild");
+  await build({
+    entryPoints: ["src/index.ts"],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    packages: "external",
+    outfile: join(stage, "dist/index.js"),
+  });
+  return stage;
+}
+
+it("runs both extension page programs from just the offline package in an empty project", async () => {
+  await withTmpDir(async (root) => {
+    const cwd = join(root, "author");
+    const pkg = join(cwd, "node_modules", "@chanmeng666", "archlang");
+    const from = await packRoot(root);
+    const pack = spawnSync("npm", ["pack", "--offline", "--dry-run", "--ignore-scripts", "--json"], {
+      cwd: from,
+      shell: process.platform === "win32",
+      encoding: "utf8",
+      timeout: 30000,
+    });
+    expect(pack.status, pack.stderr).toBe(0);
+    const [{ files }] = JSON.parse(pack.stdout);
+    for (const { path } of files) {
+      mkdirSync(dirname(join(pkg, path)), { recursive: true });
+      copyFileSync(join(from, path), join(pkg, path));
+    }
+    const readme = readFileSync(join(pkg, "README.md"), "utf8");
+    const page = readFileSync("docs-site/extend.md", "utf8");
+    const address = "https://archlang.uk/extend#without-a-fork";
+    expect(readme).toContain(address);
+    expect(readFileSync("llms.txt", "utf8")).toContain(address);
+    const program = (text: string, name: string) => {
+      const marker = "Save as `" + name + "`";
+      const block = text.split(marker)[1]?.split("```js\n")[1]?.split("```")[0];
+      if (!block) throw new Error(`Missing program for ${name}`);
+      return block;
+    };
+    function run(name: string) {
+      const source = program(readme, name);
+      expect(source).toBe(program(page, name));
+      writeFileSync(join(cwd, name), source);
+      const result = spawnSync(process.execPath, [name], { cwd, encoding: "utf8", timeout: 5000 });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    }
+    expect(run("window.mjs")).toBe("light 1200 mm\n1000 pass\n1400 reject\n");
+    expect(run("desk.mjs")).toBe("desk.svg\nwider.svg\nE_PARSE\nplain.svg\n");
+    const svg = (file: string) => readFileSync(join(cwd, file), "utf8");
+    expect(svg("desk.svg")).toContain('<polygon points="600,800 2000,800 2000,1500 600,1500"');
+    expect(svg("wider.svg")).toContain('<polygon points="600,800 2200,800 2200,1500 600,1500"');
+    expect(svg("plain.svg")).not.toContain("#1565c0");
+    expect(svg("plain.svg")).toContain("<svg");
+    expect(svg("plain.svg")).toContain('<polygon points="0,0 4000,0 4000,3000 0,3000"');
+    expect(svg("plain.svg")).not.toContain('<polygon points="600,800 ');
+    const invalid = program(readme, "desk.mjs").replace("wide 1400", "wide 0");
+    writeFileSync(join(cwd, "invalid.mjs"), invalid);
+    const bad = spawnSync(process.execPath, ["invalid.mjs"], { cwd, encoding: "utf8", timeout: 5000 });
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("DESKPAD_SIZE");
+  });
+}, 60000);
+
 suite("installed_proof.mjs", () => {
   it("resolves and loads only the same package root", () => {
     const source = read("installed_proof.mjs");
@@ -562,6 +637,31 @@ suite("installed_proof.mjs", () => {
         error: "Error: loaded",
       });
       expect(run("linked", ["elsewhere", "archlang"])).toMatchObject({ status: "not proved" });
+    });
+  }, 15000);
+
+  it("refuses a junction for node_modules even when the main script path keeps its own junction", async () => {
+    await withTmpDir((root) => {
+      const cwd = join(root, "author");
+      const alias = join(root, "alias");
+      const outside = join(root, "outside");
+      const pkg = join(outside, "@chanmeng666", "archlang");
+      mkdirSync(cwd);
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({ exports: "./index.mjs" }));
+      writeFileSync(join(pkg, "index.mjs"), 'throw new Error("must not be loaded")');
+      symlinkSync(outside, join(cwd, "node_modules"), "junction");
+      symlinkSync(cwd, alias, "junction");
+      copyFileSync(recipe("installed_proof.mjs"), join(cwd, "installed_proof.mjs"));
+      for (const args of [["--preserve-symlinks-main", join(alias, "installed_proof.mjs")], ["installed_proof.mjs"]]) {
+        const r = spawnSync(process.execPath, args, { cwd, encoding: "utf8", timeout: 5000 });
+        expect(r.status, r.stderr).toBe(1);
+        expect(JSON.parse(r.stdout)).toEqual({
+          status: "not proved",
+          resolved: join(pkg, "index.mjs"),
+          expected: join(cwd, "node_modules", "@chanmeng666", "archlang"),
+        });
+      }
     });
   }, 15000);
 
