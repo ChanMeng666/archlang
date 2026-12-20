@@ -352,9 +352,10 @@ export class RoofCuts {
   private remaining = 8_000_000;
   private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
 
-  private charge(n: number): boolean {
+  charge(n: number): boolean {
+    if (n > this.remaining) return false;
     this.remaining -= n;
-    return this.remaining >= 0;
+    return true;
   }
 
   split(poly: Polygon, openings: readonly Polygon[]): Polygon[] | null {
@@ -464,13 +465,18 @@ export interface FollowedSolid {
   high: number;
 }
 
+export interface Underside {
+  low: number;
+  high: number;
+}
+
 /** A storey's pitched roofs, as what stands under them sees them. Heights are µm over the storey's floor. */
 export interface RoofField {
   /** How much of `poly`'s plan lies under the planes, 0…1. */
   share: (polys: readonly Polygon[]) => number;
   /** The least and greatest underside over the covered part of `polys`, undefined if none.
-   * For a flue, keep the minimum per roof from those very same cells in `lows`. */
-  underside: (polys: readonly Polygon[], lows?: Map<Roof, number>) => { low: number; high: number } | undefined;
+   * For a flue, also measure each overlapping roof independently on the same cells. */
+  underside: (polys: readonly Polygon[], ranges?: Map<Roof, Underside>) => Underside | undefined;
   /** Whether `p` lies under a plane. */
   over: (p: Pt) => boolean;
   /**
@@ -575,7 +581,7 @@ export function roofField(roofs: readonly Roof[]): RoofField | undefined {
   return {
     share,
     over: (p) => faceAt(p, covers) !== undefined,
-    underside: (polys, lows) => {
+    underside: (polys, ranges) => {
       let [low, high, under] = [Infinity, -Infinity, 0];
       for (const poly of polys) {
         const pts = new Points();
@@ -585,15 +591,33 @@ export function roofField(roofs: readonly Roof[]): RoofField | undefined {
           here.flatMap((c) => [...c.bends, ...c.rims]),
           pts,
         )) {
-          const f = faceAt(centreOf(c, pts), here);
-          if (!f) continue;
-          const roof = roofs[f.roof] as Roof;
-          under += Math.abs(area2(c.map((i) => pts.at[i] as Pt))) / 2;
-          for (const i of c) {
-            const z = Math.round(f.under(pts.at[i] as Pt));
-            if (lows) lows.set(roof, Math.min(lows.get(roof) ?? Infinity, z));
-            low = Math.min(low, z);
-            high = Math.max(high, z);
+          const at = centreOf(c, pts);
+          let counted = false;
+          for (const cover of here) {
+            const f = cover.faces.find((face) => where(at, face.ring) !== false);
+            if (!f) continue;
+            const roof = roofs[f.roof] as Roof;
+            let [min, max] = [Infinity, -Infinity];
+            for (const i of c) {
+              const z = Math.round(f.under(pts.at[i] as Pt));
+              min = Math.min(min, z);
+              max = Math.max(max, z);
+            }
+            if (ranges) {
+              const prev = ranges.get(roof);
+              ranges.set(roof, {
+                low: Math.min(min, prev?.low ?? Infinity),
+                high: Math.max(max, prev?.high ?? -Infinity),
+              });
+            }
+            // Only the first face owns the cell for the ordinary wall ledger.
+            if (!counted) {
+              under += Math.abs(area2(c.map((i) => pts.at[i] as Pt))) / 2;
+              low = Math.min(low, min);
+              high = Math.max(high, max);
+              counted = true;
+            }
+            if (!ranges) break;
           }
         }
       }

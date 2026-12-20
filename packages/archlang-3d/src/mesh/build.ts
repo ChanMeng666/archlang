@@ -145,6 +145,7 @@ import {
   RoofCuts,
   roofField,
   roofParts,
+  type Underside,
 } from "./roof.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
@@ -517,25 +518,81 @@ const grown = (ring: readonly Pt[], centre: Pt): Pt[] =>
     return [Math.round(centre[0] + dx * k), Math.round(centre[1] + dy * k)];
   });
 
-/** A closed owned wall has an inside loop. A door or window, a room enclosed by the
- * wall, or the building's exterior wall itself rules out a flue. */
-function flue(w: Level["walls"][number], lv: Level): Polygon | undefined {
-  if (!w.heightAuthored || w.category === "exterior" || w.cuts.length || w.footprint.length !== 1) return;
-  const piece = w.footprint[0];
-  if (piece?.holes?.length !== 1) return;
-  if (lv.floors.some((f) => coveredBy(f.polygon.outer, [{ outer: piece.outer }]))) return;
-  return { outer: piece.outer };
+/** Ownership leaves the second of two joined stacks without its common side. Look
+ * for two separate contacts along one edge of the first. Closing the outside chain
+ * against that edge encloses more than the wall itself. Use it only to exclude rooms
+ * and parapets, never to cut a roof. */
+function sharedLoop(piece: Polygon, neighbour: Pt[]): Polygon | undefined {
+  const ring = piece.outer;
+  const area = planArea([piece]);
+  for (const [i, a] of neighbour.entries()) {
+    const edge = [a, neighbour[(i + 1) % neighbour.length] as Pt];
+    const on = ring.map((p) => ringWhere(p, edge) === null);
+    const contacts = on.flatMap((touch, k) => (touch && on[(k + 1) % ring.length] ? [k] : []));
+    if (contacts.length !== 2) continue;
+    for (const [k, start] of contacts.entries()) {
+      const end = contacts[1 - k] as number;
+      const outer = ring.concat(ring).slice(start + 1, (end > start ? end : end + ring.length) + 1);
+      if (outer.length >= 3 && planArea([{ outer }]) > area) return { outer };
+    }
+  }
+  return;
 }
 
-interface Chimney {
+interface Stack {
   plan: Polygon;
+  reason?: string;
+}
+
+/** A cut needs an independent loop. A nested exterior ring is distinguishable
+ * from the building shell by the surrounding exterior wall. */
+function flue(w: Level["walls"][number], lv: Level, cuts: RoofCuts): Stack | undefined {
+  if (!w.heightAuthored || w.cuts.length || w.footprint.length !== 1) return;
+  const piece = w.footprint[0];
+  if (!piece || (piece.holes?.length ?? 0) > 1) return;
+  let plan: Polygon = { outer: piece.outer };
+  let reason: string | undefined;
+  if (!piece.holes?.length || w.category === "exterior") {
+    if (!cuts.charge(lv.walls.length)) return;
+    for (const other of lv.walls) {
+      const p = other.footprint[0];
+      if (other === w || !p || p.holes?.length !== 1) continue;
+      if (piece.holes?.length) {
+        const inside = p.holes[0] as Pt[];
+        if (other.category !== "exterior") continue;
+        if (!cuts.charge((piece.outer.length + inside.length) ** 2)) return;
+        if (!coveredBy(piece.outer, [{ outer: inside }])) continue;
+        reason = "exterior wall";
+      } else {
+        if (!other.heightAuthored || other.cuts.length) continue;
+        if (!cuts.charge((piece.outer.length + p.outer.length) ** 2)) return;
+        const loop = sharedLoop(piece, p.outer);
+        if (!loop) continue;
+        plan = loop;
+        reason = "shared wall leaves no independent loop";
+      }
+      break;
+    }
+    if (!reason) return;
+  }
+  for (const f of lv.floors) {
+    if (!cuts.charge((plan.outer.length + f.polygon.outer.length) ** 2))
+      return { plan, reason: "room check exceeds geometry budget" };
+    if (coveredBy(f.polygon.outer, [plan])) return;
+  }
+  return { plan, reason };
+}
+
+interface Chimney extends Stack {
   level: number;
   wall: string;
 }
 
 /** roofsOver lowers a carried roof's z values but shares the original plan ring. Roof ids
  * alone are not unique across storeys. */
-type Chimneys = Map<Roof["ring"], Chimney[]>;
+class Chimneys extends Map<Roof["ring"], Chimney[]> {
+  readonly cuts = new RoofCuts();
+}
 
 /** All walls have now been measured, including those on storeys above the roof's own.
  * Rebuild only roofs they pierce. Keep the old nodes, order and section omissions, updating
@@ -547,16 +604,27 @@ function openRoofs(
   ledger: Assumption[],
   sink?: SolidSink,
 ): void {
-  const cuts = new RoofCuts();
   const changed = new Map<string, Map<string, Shell[]>>();
   for (const lv of scene.levels)
     for (const r of lv.roofs) {
-      const rings = chimneys.get(r.ring);
-      if (!rings) continue;
+      const stacks = chimneys.get(r.ring);
+      if (!stacks) continue;
+      const rings = stacks.filter((h) => !h.reason);
+      for (const { level, wall, reason } of stacks)
+        if (reason)
+          ledger.push({
+            kind: "roof",
+            id: r.id,
+            field: `opening(L${lv.level})`,
+            value: { level, wall, reason },
+            provenance: "derived",
+            rule: "roof-chimney-closed",
+          });
+      if (!rings.length) continue;
       const { parts, failed } = roofParts(
         r,
         lv.elevation,
-        cuts,
+        chimneys.cuts,
         rings.map((h) => h.plan),
       );
       if (!failed) changed.set(`L${lv.level}/roof:${r.id}`, new Map(parts.map((p) => [p.part, p.shells])));
@@ -1079,16 +1147,11 @@ function levelNodes(
     );
   };
   /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
-  const followsRoof = (
-    w: Level["walls"][number],
-    polys: readonly Polygon[],
-    built: number,
-    ring?: Polygon,
-  ): boolean => {
+  const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number, ring?: Stack): boolean => {
     if (!field) return false;
     if (!w.heightAuthored && field.share(polys) > ROOF_COVERS) return true;
-    const lows = ring && new Map<Roof, number>();
-    const under = field.underside(polys, lows);
+    const ranges = ring && new Map<Roof, Underside>();
+    const under = field.underside(polys, ranges);
     if (!under) return false;
     const row = (rule: string, value: Assumption["value"]): void => {
       ledger.push({
@@ -1100,16 +1163,17 @@ function levelNodes(
         rule,
       });
     };
-    if (built > under.low) {
-      row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
-      if (ring && lows)
-        for (const [roof, low] of lows) {
-          if (built <= low || coveredBy(roof.ring, [ring])) continue;
-          const list = chimneys.get(roof.ring) ?? [];
-          list.push({ plan: ring, level: lv.level, wall: w.id });
-          chimneys.set(roof.ring, list);
-        }
-    }
+    if (built > under.low) row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
+    if (ring && ranges)
+      for (const [roof, { low, high }] of ranges) {
+        if (built <= low || coveredBy(roof.ring, [ring.plan])) continue;
+        const reason =
+          ring.reason ??
+          (built <= high + ROOF_BUILDUP_MM * MM ? "top does not clear the entire roof thickness" : undefined);
+        const list = chimneys.get(roof.ring) ?? [];
+        list.push({ plan: ring.plan, level: lv.level, wall: w.id, reason });
+        chimneys.set(roof.ring, list);
+      }
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
   };
@@ -1149,7 +1213,7 @@ function levelNodes(
         });
       };
       const plan = [...w.body, ...cut.map((o) => ({ outer: o.cut }))];
-      if (field && followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv))) {
+      if (field && followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts))) {
         const to = followOf(plan, w.height, stop);
         following.set(w.id, to);
         const solid = (x: Piece) => field.solid(x.poly, 0, e, x.stop ? underSlab : to);
@@ -2176,7 +2240,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   // on this storey or one above must stand clear of (card RM9.134).
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
-  const chimneys: Chimneys = new Map();
+  const chimneys = new Chimneys();
   const nodes = scene.levels.flatMap((lv, i) => {
     const over = roofsOver(lv, scene.levels);
     // A roof of a storey below that is this storey's too (card RM9.77): built once, on its own storey, and
