@@ -135,6 +135,14 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
     const p = jambs(a.at, a.width, a.host, a.kind === "window" && !!a._corner);
     const q = jambs(b.at, b.width, b.host, b.kind === "window" && !!b._corner);
     if (p.length !== q.length) return changed("host changed");
+    // The jambs come in the host's drawing order. A wall only written the other way swaps
+    // them, which turns a door or a hinged window about but leaves a plain opening as it was.
+    const plain = (e: ResolvedElement) => e.kind === "opening" || (e.kind === "window" && e.hinge === undefined);
+    if (p.length === 2 && plain(a) && plain(b)) {
+      const { dx, dy } = offset(p[0]!, q[1]!);
+      const back = offset(p[1]!, q[0]!);
+      if (!dx && !dy && !back.dx && !back.dy) return undefined;
+    }
     for (let i = 0; i < p.length; i++) {
       const { dx, dy } = offset(p[i]!, q[i]!);
       if (dx || dy) return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);

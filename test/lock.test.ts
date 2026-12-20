@@ -268,6 +268,19 @@ suite("locks on resolved geometry below the diff tolerance", () => {
     }
   });
 
+  it("a host only written the other way turns a door about, not a plain window or opening", () => {
+    for (const [body, holds] of [
+      ["window id=t at (4000,1000) width 800 wall s", true],
+      ["opening id=t at (4000,1000) width 800 wall s", true],
+      ["door id=t at (4000,1000) width 800 wall s hinge left swing in", false],
+    ] as const) {
+      const a = source(`wall id=s partition thickness 100 { (0,1000) (8000,1000) }\n ${body}`);
+      const b = a.replace("(0,1000) (8000,1000)", "(8000,1000) (0,1000)");
+      expect(lockOf(a, b, ["t"]).ok).toBe(holds);
+      expect(lockOf(a, b.replace("(4000,1000)", "(4005,1000)"), ["t"]).ok).toBe(false);
+    }
+  });
+
   it("sees a reversed run or a mirrored fixture in an unchanged footprint", () => {
     for (const body of [
       "stair id=t at (0,0) size 900x3000 dir up",
