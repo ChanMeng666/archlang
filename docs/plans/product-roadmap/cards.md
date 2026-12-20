@@ -1505,7 +1505,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af51"></a>
 
-### AF51 · intent 能写净跨要求 — `todo` · 2 日 · opus · 依赖 AF31
+### AF51 · intent 能写净跨要求 — `done`（#1983，列车 #1987；余项 [RM9.333](#rm9-333)） · 2 日 · opus · 依赖 AF31
 
 车道：本地核心（[RM-D305](rulings.md#rm-d305)）。`roomDimensions` 只按墙中心线量，`keep min clear` 量净跨。出图之前就有的要求（“客厅净宽至少 3.6 m”）今天只能按中心线写进 intent，同一个数值偏松。先用公开夹具证明缺口：净跨 3,450 mm 的房间面对中心线下限 3,600 mm 通过。再给 `roomDimensions` 加可选的净跨口径，量法复用 `keep`。`gen:intent-schema`、`docs/intent.md`、生成的 llms 全文与 MCP 的 intent 资源一起更新；已发布的 MCP 包里那份 schema 只在版本变更时刷新，说明里写清。
 
@@ -1527,7 +1527,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af53"></a>
 
-### AF53 · 把操作范围和选择权限从图纸中分离 — `todo` · 1 日 · opus · 依赖 AF52
+### AF53 · 把操作范围和选择权限从图纸中分离 — `done`（#1978，列车 #1987；余项 [RM9.332](#rm9-332)） · 1 日 · opus · 依赖 AF52
 
 **N2、N8**　在离线示例用宿主已有数据结构表达目标、硬约束、建议做法、来源、允许变动对象、偏好、次数、选稿与落盘权限。范围必须独立于候选和聊天文本。
 
