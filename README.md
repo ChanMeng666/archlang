@@ -12,3 +12,4 @@ The left image is main at `bf0646050`. The right image is the proposed worktop m
 ![Slab from below](bottom.png)
 ![Basin](bowl.png)
 ![Bath](tub.png)
+![Miniature, 8 mm depth](tiny.png)
