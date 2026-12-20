@@ -718,6 +718,18 @@ describe("hips from declared faces", () => {
     expect(rp.lines.find((l) => l.kind === "hip" && Math.min(l.za, l.zb) === 4500000)).toBeDefined();
   });
 
+  it("one micrometre of apparent rise can be rounding, two here cannot", () => {
+    // Project either outer corner onto the opposite hip: the foot is exactly the apex.
+    // The two heights can round apart by one grid step. The next step is a real rise.
+    const scene = structuredClone(built("hip-point").scene);
+    const planes = scene.levels[0]?.roofs[0]?.planes;
+    if (!planes) throw new Error("missing slopes");
+    for (const p of planes) p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500001));
+    expect(planOf(scene).faces).toHaveLength(4);
+    for (const p of planes) p.z = p.z.map((z) => (z === 2500000 ? z : z + 1));
+    expect(roofPlan(scene)).toMatchObject({ invalidJoin: true, message: expect.stringContaining("valley") });
+  });
+
   it("a valley is invalid data, even if only the later incident plane rises away", () => {
     const scene = structuredClone(built("hip-point").scene);
     const planes = scene.levels[0]?.roofs[0]?.planes;

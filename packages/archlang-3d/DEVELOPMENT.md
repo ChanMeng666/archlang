@@ -84,15 +84,16 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, before any stretch is worked out). Each plane of an `edges` roof must fall away
-  from its joins. A level join is a ridge with a level mark, a sloping one a thin solid hip.
+  (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
+  beyond micrometre rounding at the farthest vertex. An apparent rise reserves a further ring scan.
+  A level join is a ridge with a level mark, a sloping one a thin solid hip.
   `test/roof-plan-oracle.ts` checks the visible hips independently from the
   core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
   data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
-  (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. All four corners of a label on an `edges`
-  roof must fit on its visible plane. Each placement scan reserves its work before it starts,
-  sharing the remaining geometry budget across both passes. `test/roof-plan-drawing.test.ts` reads the
+  (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. Labels prefer all four corners on their own
+  visible plane, then the centre on it, then blank paper clear of all roof planes. Each placement
+  scan reserves its work before it starts, sharing the remaining geometry budget across both passes. `test/roof-plan-drawing.test.ts` reads the
   sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number

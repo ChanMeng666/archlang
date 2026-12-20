@@ -171,7 +171,7 @@ class Placer {
     slide: number,
     text: string,
     size: number,
-    plane?: { contains: (x: number, y: number) => boolean; required: boolean },
+    plane?: { contains: (x: number, y: number) => boolean; blank: (x: number, y: number) => boolean },
     ok: (x: number, y: number) => boolean = () => true,
   ): Mark | undefined {
     const [w, h] = [widthOf(text, size), size];
@@ -181,8 +181,10 @@ class Placer {
     const step = reach(vx, vy) + 1;
     const slides = SLIDES.map((n) => n * step).filter((s) => Math.abs(s) <= slide && ok(ax + vx * s, ay + vy * s));
     // A datum can run inside the plane (an overhang), and an arrow can be near either edge.
-    // Check the whole label. On a hipped roof never fall back to another slope.
+    // Keep the first clear centre on this plane and the first blank place in reserve.
+    // Any whole fit beats both. A neighbouring slope is never a fallback.
     let best: ReturnType<Placer["at"]>;
+    let blank: ReturnType<Placer["at"]>;
     search: for (const off of OFFSETS)
       for (const s of slides)
         for (const [nx, ny] of [
@@ -194,20 +196,22 @@ class Placer {
           const cy = ay + vy * s + ny * e;
           const m = this.at(cx, cy, text, size);
           if (!m) continue;
-          const [x0, y0, x1, y1] = textRect(m.x, m.y, text, size);
-          if (
-            !plane ||
-            (plane.contains(cx, cy) &&
-              plane.contains(x0, y0) &&
-              plane.contains(x0, y1) &&
-              plane.contains(x1, y0) &&
-              plane.contains(x1, y1))
-          ) {
+          if (!plane) {
             best = m;
             break search;
           }
-          if (!plane.required) best ??= m;
+          if (!plane.contains(cx, cy)) {
+            if (!best && !blank && plane.blank(cx, cy)) blank = m;
+            continue;
+          }
+          const [x0, y0, x1, y1] = textRect(m.x, m.y, text, size);
+          if (plane.contains(x0, y0) && plane.contains(x0, y1) && plane.contains(x1, y0) && plane.contains(x1, y1)) {
+            best = m;
+            break search;
+          }
+          best ??= m;
         }
+    best ??= blank;
     if (best) this.taken.push(textRect(best.x, best.y, text, size));
     return best;
   }
@@ -289,9 +293,10 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
   const over = (looks: number, advice: string) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
-      `this roof plan would be charged ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${advice}`,
+      `this roof plan would be charged at least ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${advice}`,
     );
-  if ("tooLarge" in rp) return over(rp.looks, "Use fewer roof planes or simplify their outlines.");
+  if ("tooLarge" in rp)
+    return over(rp.looks, "Use fewer roof planes, or fewer that overlap, or simplify their outlines.");
   if (rp.outlineOnly.length === scene.levels.reduce((n, l) => n + l.roofs.length, 0)) return none();
   const budget = new PlacementBudget(rp.looks, count);
   try {
@@ -312,7 +317,7 @@ function drawSheet(
   const slots: Slot[] = scene.levels.flatMap((l) =>
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
-  const covered = coverOf(scene, budget);
+  const cover = coverOf(scene, budget);
 
   const zero = zeroOf(scene, storeys);
   const storeyName = (n: number): string => scene.levels.find((l) => l.level === n)?.name ?? `Level ${n}`;
@@ -435,7 +440,7 @@ function drawSheet(
     return layOutPlan(extent, block, northWritten, sheet.denom, width, (sheet.w - size.w) / 2, (sheet.h - size.h) / 2);
   };
 
-  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, covered, budget, assume);
+  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, cover, budget, assume);
 
   // At most two placements. If a note is needed, allow for it in paper and scale selection,
   // discard the first pass's ledger and place again. The short note fits a single row even
@@ -492,7 +497,7 @@ function placeLabels(
   rp: RoofPlan,
   scene: Scene3D,
   zero: Um,
-  covered: ReturnType<typeof coverOf>,
+  { covered, blank }: ReturnType<typeof coverOf>,
   budget: PlacementBudget,
   assume: (rule: string, field: string, value: unknown, id?: string) => void,
 ): [Layer, Layer, Layer] {
@@ -504,7 +509,7 @@ function placeLabels(
     const h = budget.height(plane.ring, plane.z);
     if (!h) return undefined;
     return {
-      required: level.roofs[ref.roof]?.form === "edges",
+      blank: (x: number, y: number): boolean => blank(laid.back(x, y)),
       contains: (x: number, y: number): boolean => {
         const p = laid.back(x, y);
         return budget.side(plane.ring, p) === 1 && !covered(p, level.elevation + heightAt(h, ...p), ref);
@@ -698,7 +703,7 @@ function placeLabels(
  * Whether a plan point at height `z` is strictly under a surface of another roof, or a wall's own top, standing more
  * than {@link HIDE_UM} higher there: the rule `roofPlan` hides by (§ 5), for where an eaves figure may stand.
  */
-function coverOf(scene: Scene3D, budget: PlacementBudget): (p: Pt, z: Um, roof: RoofRef) => boolean {
+function coverOf(scene: Scene3D, budget: PlacementBudget) {
   const surfaces = scene.levels.flatMap((l) => [
     ...l.roofs.flatMap((r, i) =>
       (r.planes ?? []).flatMap((p) => {
@@ -724,14 +729,18 @@ function coverOf(scene: Scene3D, budget: PlacementBudget): (p: Pt, z: Um, roof: 
         })),
       ),
   ]);
-  return (p, z, roof) =>
-    budget.find(
-      surfaces,
-      (s) =>
-        !(s.level === roof.level && s.roof === roof.roof) &&
-        s.rings.every((r, i) => budget.side(r, p) === (i === 0 ? 1 : -1)) &&
-        heightAt(s.h, p[0], p[1]) - z > HIDE_UM,
-    ) !== undefined;
+  return {
+    // No plane at all, including any other slope of the roof being labelled.
+    blank: (p: Pt) => !budget.find(surfaces, (s) => s.roof >= 0 && budget.side(s.rings[0] as Pt[], p) !== -1),
+    covered: (p: Pt, z: Um, roof: RoofRef) =>
+      budget.find(
+        surfaces,
+        (s) =>
+          !(s.level === roof.level && s.roof === roof.roof) &&
+          s.rings.every((r, i) => budget.side(r, p) === (i === 0 ? 1 : -1)) &&
+          heightAt(s.h, p[0], p[1]) - z > HIDE_UM,
+      ) !== undefined,
+  };
 }
 
 /** Fold endpoints directly: even an outline-only roof may have more points than a JS call can take. */

@@ -297,7 +297,15 @@ interface FaceCandidates {
   tops: number[];
 }
 
+interface RisingJoin {
+  h: Hider;
+  a: Pt;
+  b: Pt;
+  rise: number;
+}
+
 interface Counted {
+  rising: RisingJoin[];
   hiders: readonly Hider[];
   looks: number;
   cand: number[][];
@@ -327,6 +335,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     G * (G - 1 + R + W) +
     (K * (K - 1)) / 2;
   const out: Counted = {
+    rising: [],
     hiders,
     looks,
     cand: [],
@@ -362,7 +371,22 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     const roof = (slots[a.roof as number] as RoofSlot).roof;
     const earlier = sum((roof.planes ?? []).slice(0, a.plane).map((p) => p.ring.length));
     // Check the slope into each side of an edges join before suppressing its twin.
-    if (roof.form === "edges") looks += n;
+    if (roof.form === "edges") {
+      looks += n;
+      const ring = a.rings[0] as Pt[];
+      const { gx, gy } = a.height;
+      for (let e = 0; e < n; e++) {
+        if (a.edges?.[e] !== "join") continue;
+        const p = ring[e] as Pt;
+        const q = ring[(e + 1) % n] as Pt;
+        const rise = (a.solid[0] as number) * ((q[0] - p[0]) * gy - (q[1] - p[1]) * gx);
+        if (rise > 0) {
+          // Only an apparent rise needs a further ring scan. Reserve it before clipping.
+          looks += n;
+          out.rising.push({ h: a, a: p, b: q, rise });
+        }
+      }
+    }
     looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
@@ -685,26 +709,24 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const faces = footprintsOf(scene);
   const counted = looksOf(hiders, faces, slots, limit);
   if (counted.looks > limit) return { tooLarge: true, looks: counted.looks, limit };
-  // Both incident planes must fall away from the join (§ 4.7), even if it will be hidden.
-  // Rotate the directed edge to the left and account for winding. Normalising cannot change the sign.
-  for (const h of hiders) {
-    if (h.roof === undefined) continue;
-    const slot = slots[h.roof] as RoofSlot;
-    if (slot.roof.form !== "edges") continue;
-    const ring = h.rings[0] as Pt[];
-    const { gx, gy } = h.height;
-    for (let e = 0; e < ring.length; e++) {
-      if (h.edges?.[e] !== "join") continue;
-      const a = ring[e] as Pt;
-      const b = ring[(e + 1) % ring.length] as Pt;
-      const rise = (h.solid[0] as number) * ((b[0] - a[0]) * gy - (b[1] - a[1]) * gx);
-      if (rise >= 0)
-        return {
-          invalidJoin: true,
-          looks: counted.looks,
-          message: `Invalid roof data for ${slot.ref.id} on level ${slot.ref.level}: plane ${h.plane} ${rise > 0 ? "rises away from a join (valley)" : "does not fall away from a join"}.`,
-        };
-    }
+  // Check both incident planes, even if the join will be hidden or its twin suppressed.
+  for (const { h, a, b, rise } of counted.rising) {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const side = h.solid[0] as number;
+    let depth = 0;
+    for (const [x, y] of h.rings[0] as Pt[]) depth = Math.max(depth, side * (dx * (y - a[1]) - dy * (x - a[0])));
+    // Rise and perpendicular depth both carry a factor of the join length. Compare their
+    // product at the farthest vertex in µm. On a 1 µm grid x, y and z each round by at
+    // most ½ µm. On z = gx·x + gy·y + c that is (1 + |gx| + |gy|)/2 µm at each
+    // of the two points (vertex and foot on the join), with opposite errors in the worst case.
+    const allowance = 1 + Math.abs(h.height.gx) + Math.abs(h.height.gy);
+    if ((rise * depth) / (dx * dx + dy * dy) <= allowance) continue;
+    const slot = slots[h.roof as number] as RoofSlot;
+    return {
+      invalidJoin: true,
+      looks: counted.looks,
+      message: `Invalid roof data for ${slot.ref.id} on level ${slot.ref.level}: plane ${h.plane} rises away from a join (valley).`,
+    };
   }
   const { cand, meet: meeting } = counted;
 
