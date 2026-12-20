@@ -33,7 +33,7 @@
 | 带上层的屋面 `src/analyze/carried-roof.ts` | 另一屋面立在檐边上时，那段算 `roof-junction`，地面记 `uncovered_m2` | 谷线 |
 | 洞口高于屋面 `src/lint/rules/opening-head.ts` | 两个屋面在洞口上方说法不一时不判，覆盖报告记 `roof-junction` | 谷线、老虎窗 |
 | WoFlV `src/analyze/woflv.ts` | 房间地面上有壁炉、柱、楼梯等就不给计入面积（`deduction`）；用墙画的烟囱不在其列 | 烟囱 |
-| 3D `packages/archlang-3d/src/mesh/roof.ts` | 每片屋面照声明建；两片上下重叠时，墙顶跟书写顺序里第一个（头注释："how compound roofs meet is RM9.78's"）；写了 `height` 的墙穿出屋面，台账 `wall-through-roof`，屋面不开洞 | 谷线、烟囱 |
+| 3D `packages/archlang-3d/src/mesh/roof.ts` | 每片屋面照声明建；两片上下重叠时，墙顶跟书写顺序里第一个（头注释："how compound roofs meet is RM9.78's"）；写了 `height` 的墙穿出屋面，台账 `wall-through-roof`，屋面当时不开洞（RM9.312 起开） | 谷线、烟囱 |
 | 屋顶平面图（DS23，#1929） | 按高度遮挡，两屋面重叠处写"相交未声明"，`meetings` 给重叠范围 | 谷线 |
 
 ## 3. 交接处今天的样子（量的）
