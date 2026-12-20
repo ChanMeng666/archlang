@@ -456,7 +456,7 @@ describe("the attic plan's section and elevation say what they leave out of the 
  *
  * `mesh` was efbdd4ba57594f70231b50abc18277b66f5ce5ff712033b8b813994e01051985 and `glb` was
  * 32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8. Both moved when the chimney `ch3`, which
- * stands through the carried roof, opened its south slope (card RM9.312; owner rulings RM-D345 and RM-D350):
+ * stands through the carried roof, opened its south slope (card RM9.312; owner rulings RM-D345 and RM-D353):
  * `mesh` by the opening and its ledger row, `glb` by the slope's triangles. `scene` and `views` did not move.
  *
  * RM8.14 and RM9.312 together: `glb` was 752c8069f96bdc16c52895d558e1b45637500b783edf5d39aae86baffbce4e08 with
