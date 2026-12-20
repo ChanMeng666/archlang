@@ -31,3 +31,7 @@ export {
   viewBoxOf,
 } from "./replay/payload.js";
 export type { ReplayOptions } from "./replay/payload.js";
+export type { Inspection, InspectionState, Sample } from "./replay/inspection.js";
+export type { Section } from "./replay/section.js";
+export type { Daylight } from "./replay/lighting.js";
+export type { Presentation, PresentationOptions } from "./replay/presentation.js";

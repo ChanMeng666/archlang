@@ -1,0 +1,376 @@
+/* Eye-level controls, loaded with the 3D preview. Leave the stage's own storey switcher in place. */
+.p3d-stage:not([data-walk]) :is(.walk-atlas, .walk-rooms, .walk-hint, .walk-touch-hint, .walk-stick, .walk-settings),
+.p3d-stage[data-walk] :is(.p3d-views, .p3d-scrub, .knobs, .p3d-lead strong),
+.walk-touch-hint,
+.walk-stick {
+  display: none;
+}
+.p3d-stage[data-walk]:not([data-refused]) {
+  --p3d-foot: 0px;
+}
+.p3d-stage[data-walk] .p3d-float {
+  opacity: 1;
+}
+.p3d-stage[data-walk] .p3d-lead {
+  padding: 0;
+}
+.walk-toggle {
+  font-weight: 600;
+}
+.walk-toggle:disabled {
+  opacity: 1;
+  cursor: help;
+}
+.p3d-stage[data-walk] .walk-toggle {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.p3d-stage[data-walk] .walk-toggle:hover {
+  background: var(--redline-ink);
+  border-color: var(--redline-ink);
+}
+.walk-rooms {
+  min-width: 0;
+  max-width: min(240px, 100%);
+  text-overflow: ellipsis;
+  padding-right: 4px;
+}
+.walk-hint,
+.walk-touch-hint {
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--paper-panel);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.p3d-stage[data-walk] :is(.p3d-foot, .p3d-notice) {
+  max-width: calc(100% - 210px);
+}
+.p3d-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+.p3d-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.p3d-expand {
+  order: 3;
+}
+.p3d-previous {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pane[data-immersive] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 100;
+  background: var(--paper);
+  border: none;
+}
+.pane[data-immersive] :is(.out-tabs, .facts-row, .stage-switch) {
+  display: none;
+}
+.pane[data-immersive] .lv-group {
+  top: 10px;
+}
+.pane[data-immersive]:has(#storeys:not([hidden])) .p3d-top {
+  max-width: calc(100% - 215px);
+}
+.p3d-stage[data-locked] .p3d-canvas {
+  cursor: none !important;
+}
+.p3d-stage[data-locked]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.walk-status {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 9px 14px;
+  font-size: 13px;
+  pointer-events: none;
+  text-align: center;
+  z-index: 7;
+}
+.walk-status:empty {
+  display: none;
+}
+#walk-options:not([hidden]) {
+  position: absolute;
+  display: grid;
+  top: 50px;
+  right: 10px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px 10px;
+  width: min(280px, calc(100% - 20px));
+  max-height: calc(100% - 62px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border-radius: 6px;
+  background: var(--paper-panel);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 4px 24px color-mix(in srgb, var(--ink) 15%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  z-index: 10;
+}
+#walk-options .p3d-icon {
+  justify-self: end;
+  box-shadow: none;
+  background: none;
+  border: none;
+}
+#walk-options label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#walk-options input {
+  accent-color: var(--redline-ink);
+  cursor: pointer;
+  margin: 0;
+}
+#walk-options input[type="range"] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+#walk-options output {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font: 12px var(--font-mono);
+}
+.walk-keys {
+  font-size: 12px;
+  color: var(--ink-muted);
+  grid-column: 1 / -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .walk-stick:not([data-held]) .walk-thumb {
+    transition: transform 110ms ease-out;
+  }
+  .p3d-stage .p3d-float,
+  .pane:has(#preview3d.active) .stage-switch-row,
+  .walk-hint,
+  .walk-touch-hint {
+    transition: opacity 180ms ease;
+  }
+}
+.pane[data-tools-hidden]:has(#preview3d.active) :is(.stage-switch-row, .p3d-top, .p3d-scrub, .p3d-foot) {
+  opacity: 0;
+  pointer-events: none;
+}
+.pane[data-tools-hidden] .walk-stick:not([data-held]) {
+  opacity: 0.65;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .p3d-icon {
+    width: 44px;
+  }
+  #walk-options:not([hidden]) {
+    top: 114px;
+    max-height: calc(100% - 124px);
+  }
+  #walk-options input[type="range"] {
+    height: 32px;
+  }
+}
+@media (pointer: coarse), (hover: none) {
+  .walk-hint,
+  .walk-keys,
+  .walk-lock {
+    display: none;
+  }
+  .walk-touch-hint {
+    display: block;
+  }
+  .walk-stick {
+    position: absolute;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: clamp(110px, 24cqh, 144px);
+    aspect-ratio: 1;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--paper-panel) 64%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent),
+      0 1px 7px var(--grid-line);
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .walk-move {
+    left: max(16px, env(safe-area-inset-left));
+  }
+  .walk-look {
+    right: max(16px, env(safe-area-inset-right));
+  }
+  .walk-thumb {
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    width: 36%;
+    aspect-ratio: 1;
+    background: var(--paper-panel);
+    border-radius: 50%;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 20%, transparent);
+    color: var(--ink);
+  }
+  .walk-stick[data-held] .walk-thumb {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .walk-stick button {
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: var(--ink);
+    touch-action: none;
+  }
+  .walk-stick button::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    border-left: 2px solid;
+    border-top: 2px solid;
+  }
+  .walk-stick button:nth-child(1) {
+    top: -4px;
+  }
+  .walk-stick button:nth-child(2) {
+    right: -4px;
+    transform: rotate(90deg);
+  }
+  .walk-stick button:nth-child(3) {
+    bottom: -4px;
+    transform: rotate(180deg);
+  }
+  .walk-stick button:nth-child(4) {
+    left: -4px;
+    transform: rotate(270deg);
+  }
+  .walk-thumb svg {
+    width: 55%;
+    height: 55%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .p3d-stage[data-walk] :is(.p3d-foot, .p3d-notice) {
+    max-width: calc(100% - 20px);
+  }
+  .p3d-stage[data-walk] {
+    --p3d-foot: calc(clamp(110px, 24cqh, 144px) + 14px);
+  }
+  .p3d-stage[data-walk] .p3d-foot {
+    bottom: calc(clamp(110px, 24cqh, 144px) + 28px);
+  }
+  .p3d-stage[data-walk] .p3d-notice {
+    bottom: calc(clamp(110px, 24cqh, 144px) + 36px + var(--p3d-foot-h));
+  }
+}
+@container (max-width: 590px) {
+  .p3d-stage[data-walk] .p3d-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    width: clamp(166px, 100% - 172px, 220px);
+  }
+  .p3d-stage[data-walk] .walk-rooms {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: 100%;
+    width: 100%;
+  }
+  .p3d-stage:not([data-walk]) .p3d-views {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .p3d-stage[data-walk] .walk-toggle {
+    padding: 0 4px;
+  }
+}
+@container (max-width: 590px) and (min-height: 441px) {
+  #walk-options:not([hidden]) {
+    top: 128px;
+    max-height: calc(100% - 138px);
+  }
+}
+@container (max-height: 440px) {
+  .walk-touch-hint {
+    display: none;
+  }
+  .p3d-stage[data-walk] .p3d-foot {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 12px;
+  }
+  .p3d-stage[data-walk] .p3d-info {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #walk-options:not([hidden]) {
+    top: 10px;
+    max-height: calc(100% - 20px);
+  }
+}
+@media (max-width: 620px) {
+  /* The toolbar wraps alongside the storeys. Reserve both 10px insets and an 8px gap. */
+  .pane:has(#preview3d.active) {
+    --p3d-tools-width: clamp(166px, 100% - 172px, 220px);
+  }
+  .pane:has(#preview3d.active) #storeys {
+    max-width: calc(100% - var(--p3d-tools-width) - 28px);
+    overflow-x: auto;
+  }
+  .pane[data-immersive]:has(#storeys:not([hidden])) .p3d-top {
+    max-width: calc(100% - 130px);
+  }
+  .pane:has(#preview3d.active):has(#storeys:not([hidden])) .p3d-top {
+    width: var(--p3d-tools-width);
+  }
+}

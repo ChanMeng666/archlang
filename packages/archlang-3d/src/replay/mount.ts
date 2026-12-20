@@ -21,7 +21,9 @@ import {
   NeutralToneMapping,
   OrthographicCamera,
   PerspectiveCamera,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -35,6 +37,8 @@ import {
   ELEVATION_RANGE,
   END_AZIMUTH,
   END_FOV,
+  fitEndCamera,
+  type Box,
   type FrameCamera,
   frameCamera,
   pivotAbove,
@@ -60,6 +64,10 @@ import {
   WALL_CAP_SRGB,
 } from "../materials.js";
 import type { ReplayPayload } from "./payload.js";
+import type { Mesh3D } from "../mesh/types.js";
+import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
+import { type Inspection, inspectionLayer } from "./inspection.js";
+import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
 
@@ -70,6 +78,8 @@ import { faceParts, joinedGroups, slopedTop, steppedTop, wallFaces, wallOutline 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
 export interface ReplayHandle {
+  presentation?: Presentation;
+  inspection?: Inspection;
   /** Render the frame at replay time `t` (clamped to [0, 1]) into the canvas, synchronously. */
   seek: (t: number) => void;
   /** SHA-256 (hex) of the canvas's composed RGBA pixels. */
@@ -92,12 +102,13 @@ export interface ReplayHandle {
 
 export type { PresetName } from "./camera.js";
 
-/** Who holds the camera: the replay, a preset, or the user's own orbit. */
-export type CameraHolder = "replay" | PresetName | "free";
+/** Who holds the camera: the replay, a preset, the user's orbit or an eye-level view. */
+export type CameraHolder = "replay" | PresetName | "free" | "walk";
 
 /** A view to carry over to a new mount of an edited plan (`ViewControl.state`, `restore`). */
 export type ViewState = (
   | { camera: "replay" | PresetName; storeys: Shown }
+  | { camera: "walk"; pose: WalkPose; storeys: Shown }
   | { camera: "free"; position: Vec3; target: Vec3; fov: number; storeys: Shown }
 ) & {
   /** Whether the roof is shown (card RM9.77); left out, a restore leaves it as it is. */
@@ -113,7 +124,12 @@ type Shown = number | "all";
  * handle nobody touches draws exactly the frames it drew before.
  */
 export interface ViewControl {
-  /** Draw replay time `t` (clamped) from the current camera, without handing it back. */
+  /** First visible floor hit in the settled view. Screen coordinates are fractions from top left. */
+  floorAt: (x: number, y: number) => Vec3 | undefined;
+  project: (position: Vec3) => [number, number] | undefined;
+  /** Look from a point inside the assembled building. The host supplies each movement. */
+  walk: (pose: WalkPose) => void;
+  /** Draw replay time `t` (always 1 while walking) from the current camera, without handing it back. */
   at: (t: number) => void;
   /** Draw the current `t` from a preset camera (`presetCamera`); `iso` is the end camera exactly. */
   preset: (name: PresetName) => void;
@@ -156,6 +172,13 @@ export interface ViewControl {
 }
 
 export interface MountOptions {
+  presentation?: PresentationOptions;
+  /** Optional inspection of the same assembled mesh used to build the payload. */
+  inspection?: { mesh: Mesh3D; onFrame: () => void };
+  /** Interactive hosts can lower only the GPU buffer while moving, keeping output dimensions. */
+  renderScale?: () => number;
+  /** Animate a settled orbit change. The host owns time and must finish or cancel on input. */
+  transition?: (frame: (fraction: number) => void) => void;
   /**
    * Drag to turn, wheel or pinch to zoom, right-drag or two fingers to pan, arrow keys and + / −
    * on the focused canvas (three.js's `OrbitControls`). Off by default.
@@ -264,7 +287,9 @@ export function mountReplay(
   gl.height = H;
   out.width = W;
   out.height = H;
-  const ctx = out.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  // Only the replay's pixel sampling needs CPU readback. Interactive blits and
+  // recordings can stay on the graphics device where the browser supports it.
+  const ctx = out.getContext("2d", { willReadFrequently: !opts.presentation }) as CanvasRenderingContext2D;
 
   const renderer = new WebGLRenderer({ canvas: gl, antialias: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -286,6 +311,10 @@ export function mountReplay(
   // Nodes in millimetres. Each node rises about its own base (its lowest point). A node of an
   // exploded storey (`lift`) comes down by it as the storeys settle (`stateAt`'s `settle`).
   const nodes = new Map<string, { g: Group; flat: number; base: number; lift: number }>();
+  // Leave the jambs and trim in place while walking, with a clear view through the doorway.
+  const doorPanels = new Set<string>();
+  const solids: Mesh[] = [];
+  const surfaces = new Set<Mesh>();
   const owned: Array<{ dispose: () => void }> = [];
   // The standing walls' and the columns' outlines, worked out across each storey (card RM8.1): a
   // line only where the surface turns, none on the seam between two flat pieces. `undefined` for
@@ -313,7 +342,14 @@ export function mountReplay(
   // partners it meets all stand at full height (`seams`).
   const flats = flatLines(p.nodes);
   const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
+  const pairs = new Map(
+    opts.presentation?.mesh.nodes
+      .filter((n) => n.kind === "door" && !n.part && n.shells.length === 2)
+      .map((n) => [n.key, n.shells[0]!.indices.length]),
+  );
   for (const [ni, node] of p.nodes.entries()) {
+    if (node.kind === "door" && (!node.part || node.part === "frame" || node.part === "glass"))
+      doorPanels.add(node.key);
     const outline = outlines[ni];
     const flat = flats[ni];
     const fix = faces[ni];
@@ -339,6 +375,7 @@ export function mountReplay(
     // casing are its oak, a stair's stringers its treads' wood: card RM8.6).
     const key = n.part ? `${n.kind}:${n.part}` : n.kind;
     const g = new Group();
+    g.name = n.key;
     g.position.y = base + (n.lift ?? 0);
     /**
      * One three.js mesh (and its edges) over `indices`, in `colour`; `glass` is translucent and
@@ -381,6 +418,10 @@ export function mountReplay(
       });
       owned.push(geo, mat);
       const mesh = new Mesh(geo, mat);
+      if (opts.interactive) {
+        solids.push(mesh);
+        if (n.kind === "floor" || n.kind === "slab") surfaces.add(mesh);
+      }
       g.add(mesh);
       if (n.kind !== "slab" && !glass && edged) {
         const edges = new EdgesGeometry(geo, 30);
@@ -391,7 +432,15 @@ export function mountReplay(
       return mesh;
     };
     const attr = new BufferAttribute(pos, 3);
-    if (n.groups) {
+    const pair = pairs.get(n.key);
+    if (pair) {
+      // Two leaves share one element id but rotate about their own jambs.
+      for (const [leaf, indices] of [n.indices.slice(0, pair), n.indices.slice(pair)].entries()) {
+        const start = g.children.length;
+        add(attr, indices, theme.colors.door ?? furniture, false, 1, true);
+        for (const part of g.children.slice(start)) part.userData.leaf = leaf;
+      }
+    } else if (n.groups) {
       // A T0 piece (visual-assets V1): one mesh per material slot, coloured from the one palette
       // the GLB writer reads too; `body` keeps the kind's own colour.
       let at = 0;
@@ -537,7 +586,10 @@ export function mountReplay(
     const line = new LineBasicMaterial({ color: new Color(theme.edge) });
     owned.push(geo, mat, edges, line);
     const g = new Group();
-    g.add(new Mesh(geo, mat), new LineSegments(edges, line));
+    g.name = n.key;
+    const solid = new Mesh(geo, mat);
+    if (opts.interactive) solids.push(solid);
+    g.add(solid, new LineSegments(edges, line));
     g.visible = false;
     scene.add(g);
     roofs.push({ key: n.key, g, base, lift: n.lift ?? 0 });
@@ -645,7 +697,9 @@ export function mountReplay(
       bearers.set(k, [...(bearers.get(k) ?? []), n.key]);
     }
   /** Who holds the camera; "replay" unless the viewer took it (`view`). */
-  let holder: CameraHolder = "replay";
+  let holder: Exclude<CameraHolder, "walk"> | WalkPose = "replay";
+  /** A restored camera can precede its first draw. Only reuse geometry prepared for walking. */
+  let walkReady = false;
   /** The replay time last drawn. */
   let tNow = 0;
   /** Whether any frame has been drawn yet (a `resize` before the first one draws nothing). */
@@ -715,6 +769,7 @@ export function mountReplay(
   /** Who hears that the holder or the storeys shown changed (`view.onChange`: the toolbar). */
   const listeners = new Set<() => void>();
   const notify = (): void => {
+    if (controls) controls.enabled = typeof holder !== "object";
     for (const fn of listeners) fn();
   };
 
@@ -749,8 +804,45 @@ export function mountReplay(
     ctx.putImageData(mean, 0, 0);
   }
 
+  function paint(cam: OrthographicCamera | PerspectiveCamera): void {
+    if (samples === 1) {
+      if (opts.renderScale) {
+        const scale = holder === "free" || typeof holder === "object" ? opts.renderScale() : 1;
+        const w = Math.max(1, Math.round(W * scale));
+        const h = Math.max(1, Math.round(H * scale));
+        if (gl.width !== w || gl.height !== h) renderer.setSize(w, h, false);
+      }
+      if (studio)
+        studio.paint(
+          cam,
+          typeof holder === "object" ? holder : undefined,
+          gl.width < W || gl.height < H,
+          shown === storeys,
+        );
+      else renderer.render(scene, cam);
+      ctx.globalAlpha = 1;
+      if (gl.width === W && gl.height === H) ctx.drawImage(gl, 0, 0);
+      else ctx.drawImage(gl, 0, 0, W, H);
+    } else supersampled(cam);
+    opts.inspection?.onFrame();
+  }
+
+  /** The near plane is a few centimetres away, even in a very large building. */
+  function look({ position, yaw, pitch, fov }: WalkPose): void {
+    persp.position.set(...position);
+    persp.up.set(0, 1, 0);
+    persp.rotation.set(pitch, -yaw, 0, "YXZ");
+    persp.fov = fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
+    persp.near = 25;
+    persp.far = reachFrom(persp.position);
+    persp.updateProjectionMatrix();
+    paint(persp);
+  }
+
   /** Draw replay time `t` from whoever holds the camera. */
   function draw(t: number): void {
+    walkReady = typeof holder === "object";
+    if (walkReady) t = 1;
     tNow = t;
     drawn = true;
     if (strip && p.facts) paintStrip(strip, stripAt(p.facts, p.events, Math.min(1, Math.max(0, t))));
@@ -761,16 +853,26 @@ export function mountReplay(
     }
     for (const [key, { g, flat, base, lift }] of nodes) {
       const st = s.nodes.get(key);
-      g.visible = st?.visible === true && (storeyOf.get(key) ?? 0) < shown;
+      const visible = g.visible;
+      g.visible =
+        st?.visible === true &&
+        !inspector?.hidden(key) &&
+        (storeyOf.get(key) ?? 0) < shown &&
+        !(!studio && typeof holder === "object" && doorPanels.has(key));
+      if (visible !== g.visible || tNow !== 1 || g.scale.y !== 1) studio?.invalidate();
       g.scale.y = Math.max(flat, st?.rise ?? 0);
       if (lift !== 0) g.position.y = base + settledLift(lift, s.settle);
     }
     for (const { key, g, base, lift } of roofs) {
       const k = storeyOf.get(key) ?? 0;
+      const before = g.visible;
+      // The inspection layer supplies its own selectable roof and section caps.
       g.visible =
+        !inspector?.active &&
         roofOn &&
         k < shown &&
         (bearers.get(k) ?? []).every((b) => (s.nodes.get(b)?.visible && s.nodes.get(b)?.rise) === 1);
+      if (before !== g.visible) studio?.invalidate();
       g.position.y = base + settledLift(lift, s.settle);
     }
     // Nodes leave out the faces they share only while their whole group stands at full height
@@ -789,6 +891,10 @@ export function mountReplay(
         const key = p.nodes[j]?.key ?? "";
         return nodes.get(key)?.g.visible === true && (s.nodes.get(key)?.rise ?? 0) >= 1;
       });
+    if (typeof holder === "object") {
+      look(holder);
+      return;
+    }
     let cam: OrthographicCamera | PerspectiveCamera = ortho;
     if (holder === "free" && controls) {
       // The orbit placed and aimed the camera; the clip range follows its target.
@@ -806,11 +912,7 @@ export function mountReplay(
       place(frameCamera(s, fits, frameView), (s.settle > 0 ? endRadius : radius) + (roofOn ? roofReach : 0));
       cam = persp;
     }
-    if (samples === 1) {
-      renderer.render(scene, cam);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(gl, 0, 0);
-    } else supersampled(cam);
+    paint(cam);
     // The core's drawing is laid over the replay's own camera only (it matches the top-down frame).
     if (holder === "replay" && s.svg > 0 && img.complete && img.naturalWidth > 0) {
       const k = Math.min(W / vw, H / vh);
@@ -840,6 +942,56 @@ export function mountReplay(
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  let focus: (box: Box) => void = () => {};
+  const inspector =
+    opts.interactive && opts.inspection
+      ? inspectionLayer(
+          opts.inspection.mesh,
+          scene,
+          renderer,
+          persp,
+          out,
+          solids,
+          () => {
+            studio?.invalidate();
+            if (!disposed) draw(1);
+          },
+          (box) => focus(box),
+        )
+      : undefined;
+  const studio =
+    opts.interactive && opts.presentation
+      ? presentation(
+          opts.presentation,
+          renderer,
+          scene,
+          persp,
+          key,
+          fill,
+          solids,
+          nodes,
+          p.nodes,
+          mid,
+          Math.max(1000, halfDiagonal * 1.03),
+          ground,
+          () => {
+            if (!disposed) draw(tNow);
+          },
+          () => tNow === 1 && !inspector?.active,
+          (state) => {
+            if (state.camera === "walk") return;
+            if (state.camera === "free") return state;
+            const f = presetOf(state.camera === "replay" ? "iso" : state.camera);
+            return {
+              camera: "free",
+              storeys: state.storeys,
+              position: cameraPosition(f.target, f.dist, f),
+              target: f.target,
+              fov: f.fov,
+            };
+          },
+        )
+      : undefined;
   const view = opts.interactive ? interact() : undefined;
 
   /**
@@ -912,7 +1064,7 @@ export function mountReplay(
      * the end lens, not the near-orthographic 1.5° one.
      */
     const prime = (): void => {
-      if (holder === "free") return;
+      if (holder === "free" || typeof holder === "object") return;
       const f =
         holder === "replay" ? takenLens(frameCamera(stateAt(p.events, tNow), fits, frameView)) : presetOf(holder);
       aim(cameraPosition(f.target, f.dist, f), f.target, f.fov);
@@ -962,7 +1114,7 @@ export function mountReplay(
     ]);
     const onKey = (e: KeyboardEvent): void => {
       const act = keys.get(e.key);
-      if (!act || disposed || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!act || disposed || !c.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       // The move's own `change` takes the view (a key at a limit moves nothing and takes nothing).
       prime();
@@ -981,29 +1133,100 @@ export function mountReplay(
 
     const clampStoreys = (k: number): number => Math.min(storeys, Math.max(1, Math.round(k)));
     const shownState = (): Shown => (shown === storeys ? "all" : shown);
+    // Stay outside the building on preset changes by interpolating the orbit, not a
+    // straight line between cameras on opposite sides. Replay frames remain deterministic.
+    function orbit(): FrameCamera | undefined {
+      if (!opts.transition || tNow !== 1 || typeof holder === "object") return;
+      if (holder !== "free") return presetOf(holder === "replay" ? "iso" : holder);
+      const v = persp.position.clone().sub(c.target);
+      return {
+        target: c.target.toArray() as Vec3,
+        dist: v.length(),
+        elevation: Math.atan2(v.y, Math.hypot(v.x, v.z)) / rad(1),
+        azimuth: Math.atan2(v.x, v.z) / rad(1),
+        fov: persp.fov,
+      };
+    }
+    focus = (box) => {
+      const flat = box.hi[1] - box.lo[1] < 100;
+      const orbit = { aspect, elevation: flat ? 79 : 58, azimuth: 28, fov: 40 };
+      const { target, dist } = fitEndCamera(box, orbit);
+      changeCamera("free", { ...orbit, target, dist: Math.max(1400, dist * 1.32) });
+    };
+    function changeCamera(to: PresetName | "replay" | "free", focusView?: FrameCamera) {
+      if (disposed) return;
+      const from = orbit();
+      halt();
+      holder = to;
+      if (to === "replay") {
+        shown = storeys;
+        roofOn = roofAtStart;
+      } else opts.onTake?.();
+      notify();
+      const end = to === "free" ? focusView! : presetOf(to === "replay" ? "iso" : to);
+      const finish = () => {
+        if (to === "free") aim(cameraPosition(end.target, end.dist, end), end.target, end.fov);
+        draw(tNow);
+      };
+      if (!from || !opts.transition) return finish();
+      const delta = ((end.azimuth - from.azimuth + 540) % 360) - 180;
+      opts.transition((k) => {
+        if (disposed || holder !== to) return;
+        if (k >= 1) return finish();
+        const mix = (a: number, b: number) => a + (b - a) * k;
+        const target = from.target.map((n, i) => mix(n, end.target[i]!)) as Vec3;
+        place(
+          {
+            target,
+            fov: mix(from.fov, end.fov),
+            dist: mix(from.dist, end.dist),
+            elevation: mix(from.elevation, end.elevation),
+            azimuth: from.azimuth + delta * k,
+          },
+          reachFrom(new Vector3(...target)),
+        );
+        paint(persp);
+      });
+    }
+    const ray = new Raycaster();
     return {
+      floorAt(x, y) {
+        if (disposed || tNow !== 1) return;
+        ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), persp);
+        const hit = ray.intersectObjects(
+          solids.filter((m) => m.visible && m.parent?.visible),
+          false,
+        )[0];
+        // The first surface must itself be a floor. Never select through a wall or furnishing.
+        if (hit?.face && hit.face.normal.y > 0.99 && surfaces.has(hit.object as Mesh))
+          return hit.point.toArray() as Vec3;
+      },
+      project(position) {
+        if (disposed || tNow !== 1) return;
+        const v = new Vector3(...position).project(persp);
+        if (v.z >= -1 && v.z <= 1) return [(v.x + 1) / 2, (1 - v.y) / 2];
+      },
+      walk: (pose) => {
+        if (disposed) return;
+        if (typeof holder !== "object") {
+          halt();
+          holder = pose;
+          opts.onTake?.();
+          notify();
+        } else {
+          holder = pose;
+        }
+        // When only the eye moved, the settled geometry, joined outlines and doors are unchanged.
+        if (walkReady) look(pose);
+        else draw(1);
+      },
       at: (t) => {
         if (!disposed) draw(t);
       },
       // A preset takes the view as a drag does: the host pauses, or its next frame would hand the
       // camera straight back to the replay.
-      preset: (name) => {
-        if (disposed) return;
-        halt();
-        holder = name;
-        opts.onTake?.();
-        notify();
-        draw(tNow);
-      },
-      reset: () => {
-        if (disposed) return;
-        halt();
-        holder = "replay";
-        shown = storeys;
-        roofOn = roofAtStart;
-        notify();
-        draw(tNow);
-      },
+      preset: changeCamera,
+      reset: () => changeCamera("replay"),
       storeys,
       showStoreys: (k) => {
         if (disposed) return;
@@ -1028,7 +1251,7 @@ export function mountReplay(
       // One undamped step, so each call lands on its frame at once; the orbit's own `change` takes
       // the view (the first step) and draws. Never under a press: the user's drag holds the view.
       spin: (degrees) => {
-        if (disposed || dragging || !Number.isFinite(degrees) || degrees === 0) return;
+        if (disposed || !c.enabled || dragging || !Number.isFinite(degrees) || degrees === 0) return;
         prime();
         const damped = c.enableDamping;
         c.enableDamping = false;
@@ -1040,26 +1263,29 @@ export function mountReplay(
         return shown;
       },
       get camera() {
-        return holder;
+        return typeof holder === "object" ? "walk" : holder;
       },
       state: () =>
-        holder === "free"
-          ? {
-              camera: "free",
-              position: persp.position.toArray() as Vec3,
-              target: c.target.toArray() as Vec3,
-              fov: persp.fov,
-              storeys: shownState(),
-              roof: roofOn,
-            }
-          : { camera: holder, storeys: shownState(), roof: roofOn },
+        typeof holder === "object"
+          ? { camera: "walk", pose: holder, storeys: shownState(), roof: roofOn }
+          : holder === "free"
+            ? {
+                camera: "free",
+                position: persp.position.toArray() as Vec3,
+                target: c.target.toArray() as Vec3,
+                fov: persp.fov,
+                storeys: shownState(),
+                roof: roofOn,
+              }
+            : { camera: holder, storeys: shownState(), roof: roofOn },
       restore: (s) => {
         if (disposed) return;
         halt();
         shown = s.storeys === "all" ? storeys : clampStoreys(s.storeys);
         if (s.roof !== undefined) roofOn = s.roof && roofs.length > 0;
         if (s.camera === "free") aim(s.position, s.target, s.fov);
-        holder = s.camera;
+        walkReady = false;
+        holder = s.camera === "walk" ? s.pose : s.camera;
         // A view the user held stays held: the host pauses, as for a drag or a preset.
         if (holder !== "replay") opts.onTake?.();
         notify();
@@ -1110,9 +1336,20 @@ export function mountReplay(
     disposed = true;
     unhook();
     for (const o of owned) o.dispose();
+    studio?.dispose();
+    inspector?.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
+    if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
   }
 
-  return { seek, frameHash, ready, dispose, resize, ...(view ? { view } : {}) };
+  return {
+    seek,
+    frameHash,
+    ready,
+    dispose,
+    resize,
+    presentation: studio?.control,
+    inspection: inspector?.control,
+    ...(view ? { view } : {}),
+  };
 }
