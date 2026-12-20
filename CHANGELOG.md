@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
 
+- The installed README and [extension guide](https://archlang.uk/extend#without-a-fork) now share two offline programs. Check a window width, then draw and resize a desk and return to the plain plan. The installed-host check `installed_proof.mjs` now refuses a linked `node_modules` directory, and started with `--preserve-symlinks-main` it runs its checks instead of exiting 0 without them. The steps for accepting an edit also ask that the new draft compiles without errors.
+
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.
 
+- `impact` now reports `id_deltas` and an Automatic ids section when an edit changes what an automatic id names. Each storey is checked separately. The report flags reuse of an old id and lists candidates when it cannot identify a unique successor. Existing change and lock results stay the same.
 - Intent `roomDimensions[].clearSpanMm` checks the shorter clear span between wall faces independently of any `keep`. Existing dimensions still read centrelines. A missing side or skipped wall leaves the span unmeasured.
 
 - The repository example `tools/extend-without-fork/installed_proof.mjs` checks an installed package with a plugin desk and four edits. The extension guide explains how to check the desk when the structural diff is empty.

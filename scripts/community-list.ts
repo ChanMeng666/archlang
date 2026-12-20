@@ -253,11 +253,13 @@ function pictureGrid(c: Community): string {
 /** The block for one surface, markers included. */
 export function renderBlock(c: Community, style: Style): string {
   let body: string;
+  const start = "[Write your first extension](https://archlang.uk/extend#without-a-fork)";
   if (style === "llms") {
     body = [
       "## Packages and extensions",
       "",
       `The packages and tools built on ArchLang that we know of, also as JSON: ${c.json}`,
+      `${start} online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.`,
       "",
       "Official (maintained in this repository):",
       ...c.official.map((e) => listLine(e)),
@@ -284,6 +286,8 @@ export function renderBlock(c: Community, style: Style): string {
       communityTable(c),
       "",
       `${c.communityNote} [Listing criteria](${c.criteria}).`,
+      "",
+      `${start} online or open the two programs below offline.`,
     ].join("\n");
   } else {
     // /extend shows these packages as cards first (components/PackageCards.vue, card RM9.231), so

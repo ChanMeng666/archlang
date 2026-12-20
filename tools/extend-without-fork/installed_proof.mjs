@@ -4,7 +4,19 @@ import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 
-// Deliberately no reads declaration. The host should say whose dependencies it cannot prove.
+// gen:doors workshop
+const workshop = (statement = "") => `plan "Workshop" {
+  units mm
+  grid 50
+  room id=shop at (0,0) size 4000x3000 label "Workshop"
+  walls from rooms exterior 200 partition 100
+  window id=light on shop.top width 1200
+  ${statement}
+}`;
+// end workshop
+
+// gen:doors deskpad
+// There is no `reads` here on purpose: ArchLang then says it cannot tell what this element depends on.
 const deskpad = {
   kind: "deskpad",
   keyword: "deskpad",
@@ -53,14 +65,8 @@ const deskpad = {
 };
 
 const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
-const before = `plan "Workshop" {
-  units mm
-  grid 50
-  room id=shop at (0,0) size 4000x3000 label "Workshop"
-  walls from rooms exterior 200 partition 100
-  window id=light on shop.top width 1200
-  ${statement}
-}`;
+const before = workshop(statement);
+// end deskpad
 const edits = {
   none: before,
   wider: before.replace("wide 1400", "wide 1600"),
@@ -240,10 +246,12 @@ async function main() {
   let version;
   try {
     resolved = real(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
-    const expected = join(real(process.cwd()), "node_modules", "@chanmeng666", "archlang");
-    // pnpm links the package to its store inside the same node_modules. A link that leaves it is another project's.
+    const modules = join(real(process.cwd()), "node_modules");
+    const expected = join(modules, "@chanmeng666", "archlang");
+    // Anchor the check before following links. Only the package may link into a local pnpm store.
     const installed = existsSync(expected) ? real(expected) : undefined;
-    const own = installed?.startsWith(real("node_modules") + sep) && resolved.startsWith(installed + sep);
+    const own =
+      installed?.startsWith(modules + sep) && real(modules) === modules && resolved.startsWith(installed + sep);
     if (!own) {
       console.log(JSON.stringify({ resolved, status: "not proved", expected }));
       return 1;
@@ -258,5 +266,14 @@ async function main() {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = await main();
+// Keep this file copyable. Like scripts/direct-run.ts, resolve both paths even with --preserve-symlinks-main.
+function isDirectRun() {
+  if (!process.argv[1]) return false;
+  try {
+    return real(fileURLToPath(import.meta.url)) === real(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectRun()) process.exitCode = await main();
