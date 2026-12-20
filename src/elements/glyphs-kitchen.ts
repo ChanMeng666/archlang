@@ -16,7 +16,7 @@
  * - **Dashes only for what is above the cut plane.** The overhead cabinet and the extract hood
  *   are dashed all the way round; nothing else here dashes anything.
  *
- * ## The two absolutes in this file
+ * ## The three absolutes in this file
  *
  * Every measure below is a FRACTION of the footprint, so a symbol survives any size the
  * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the first exception, and it
@@ -26,7 +26,8 @@
  * so a legend swatch or any run under two modules simply has no ticks, rather than a dense
  * hatch of them. The island's hob keeps the second, borrowed: the pan landing
  * (`HOB_LANDING_MM`, the lint's own figure) at the island's end, guarded the same way
- * ({@link hobEndGap}).
+ * ({@link hobEndGap}). The condenser's is the third: its intake lines keep a 30 mm pitch, so a
+ * narrow side gap takes fewer of them ({@link drawCondenser}).
  *
  * ## Handedness
  *
@@ -67,7 +68,7 @@ import {
 } from "./glyph-lib.js";
 
 /**
- * The base-cabinet module, in millimetres — one of the two sanctioned absolutes in this file.
+ * The base-cabinet module, in millimetres — one of the three sanctioned absolutes in this file.
  *
  * 600 mm is the near-universal carcass width (GB/T, DIN and the trade all land on it), and
  * a worktop's division ticks are only truthful at that pitch: they say "this run is five

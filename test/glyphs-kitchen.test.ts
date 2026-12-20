@@ -76,7 +76,7 @@ const GLYPHS: readonly (readonly [category: string, draw: Draw, prims: number])[
   ["counter", drawCounter, 3],
   // slab · hob plate · 8 burner rings · 4 knobs.
   ["stove", drawStove, 14],
-  // carcass · door face · curved pull · 5 vents. The side-by-side adds the split (9).
+  // carcass · door face · straight recessed pull · 5 vents. The side-by-side adds the split (9).
   ["fridge", drawFridge, 8],
   // carcass · 3 knobs · door window · handle. REF is square, so this is the built-under oven;
   // a wide footprint adds four burner rings and draws 10.
