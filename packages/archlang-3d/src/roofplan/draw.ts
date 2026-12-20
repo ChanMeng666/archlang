@@ -402,14 +402,8 @@ function drawSheet(
     });
     assume("roof-plan-outline-only", field(r), "outline only", r.id);
   }
-  const windows = storeys.reduce(
-    (n, s) => n + s.ir.elements.filter((e) => e.kind === "roof_window" && (e as { roof?: string }).roof !== "").length,
-    0,
-  );
-  if (windows > 0) {
-    notes.push({ zh: `未画屋面窗（${windows} 个）。`, en: `Not drawn: roof windows (${windows}).` });
-    assume("roof-plan-omits-roof-windows", "roof_windows", windows);
-  }
+  for (const w of rp.hiddenWindows)
+    assume("roof-plan-window-hidden", `roof_window(L${w.roof.level})`, { roof: w.roof.id, plane: w.plane }, w.id);
   if (rp.noRoofWritten) {
     notes.push({
       zh: "平面图没有给建筑的一部分写屋面：那里的外墙按实线画。",
@@ -528,6 +522,7 @@ function placeLabels(
     outline: rp.lines.filter((l) => l.kind !== "ridge" && l.kind !== "hip").map((l) => seg(l.a, l.b)),
     hip: rp.lines.filter((l) => l.kind === "hip").map((l) => seg(l.a, l.b)),
     ridge: rp.lines.filter((l) => l.kind === "ridge").map((l) => seg(l.a, l.b)),
+    windows: rp.windows.map((l) => seg(l.a, l.b)),
     wallTop: rp.wallTops.map((l) => seg(l.a, l.b)),
   };
 
@@ -575,6 +570,7 @@ function placeLabels(
     ...roofSegs.hip,
     ...roofSegs.ridge,
     ...roofSegs.wallTop,
+    ...roofSegs.windows,
     ...arrows,
   ]);
   // The north point, where the plan writes one (§ 4.8): its column is reserved for it alone.
@@ -690,6 +686,7 @@ function placeLabels(
         { t: "lines", pen: "edge", name: "hip", segs: roofSegs.hip },
         { t: "lines", pen: "outline", name: "ridge", segs: roofSegs.ridge },
         { t: "lines", pen: "outline", name: "wall-top", segs: roofSegs.wallTop },
+        { t: "lines", pen: "edge", name: "roof-window", segs: roofSegs.windows },
       ],
     },
     {

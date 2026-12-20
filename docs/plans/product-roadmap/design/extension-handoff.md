@@ -1,6 +1,6 @@
 # AI 代理如何组合社区扩展
 
-[现行原则](ai-native.md) · [决议](../rulings.md#rm-d350) · [取卡顺序](../v3.md#extension-work) · [第一张](../cards.md#af64)
+[现行原则](ai-native.md) · [功能分工与停排](extension-scope.md) · [决议](../rulings.md#rm-d350) · [取卡顺序](../v3.md#scope-work) · [第一张](../cards.md#af64)
 
 **目标**　让独立开发者用自己的工具做出原作者想不到的设计方法，让另一个代理无需原对话就能发现、试用、检验、组合和撤回它。开放程度看第二个项目能独立做成什么。一个项目可以只有脚本，也可以拥有自己的界面、数据和优化算法。作者用 Claude Code、Codex 或其他工具都适用。
 

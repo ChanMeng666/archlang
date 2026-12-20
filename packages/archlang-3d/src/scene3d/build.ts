@@ -23,7 +23,7 @@ import {
   type RFurniture,
   type ROpening,
   type ROutdoor,
-  type RRoof,
+  type RRoofSurface,
   type RRoom,
   type RStair,
   type RStairPiece,
@@ -34,7 +34,7 @@ import {
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
-import { measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
+import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
 import { roofOf } from "./roof.js";
@@ -588,7 +588,19 @@ function levelOf(
     });
     return { ...f, lift };
   });
-  const roofs = of("roof").map((r: RRoof): Roof => roofOf(r, source(r), ledger));
+  // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
+  // retained by roofOf, so a dropped plane never shifts a later window's index.
+  const retained = new Map<string, RRoofSurface[]>();
+  const roofs = of("roof").map((r): Roof => {
+    const planes: RRoofSurface[] = [];
+    retained.set(r.id, planes);
+    return roofOf(r, source(r), ledger, planes);
+  });
+  const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
+    if (!footprint.length) return [];
+    const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
+    return plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: footprint.map(umPoint) }];
+  });
   for (const k of ["elevator", "escalator"] as const) {
     for (const e of of(k)) {
       ledger.push({
@@ -626,6 +638,7 @@ function levelOf(
     outdoor: of("outdoor").map(outdoorOf),
     fences: of("fence").map(fenceOf),
     roofs,
+    ...(roofWindows.length ? { roofWindows } : {}),
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };

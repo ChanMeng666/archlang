@@ -285,6 +285,11 @@
             "$ref": "#/$defs/roof"
           }
         },
+        "roofWindows": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/roofWindow" }
+        },
         "carried": {
           "type": "array",
           "minItems": 1,
@@ -778,6 +783,23 @@
               "$ref": "#/$defs/provenance"
             }
           }
+        }
+      }
+    },
+    "roofWindow": {
+      "type": "object",
+      "required": ["id", "roof", "plane", "footprint"],
+      "additionalProperties": false,
+      "description": "A roof window on this level. The roof id and zero-based plane index locate the projected corners in plan, in core ring order and integer micrometres.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "roof": { "$ref": "#/$defs/id" },
+        "plane": { "type": "integer", "minimum": 0 },
+        "footprint": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/pt" }
         }
       }
     },

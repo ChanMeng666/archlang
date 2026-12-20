@@ -125,7 +125,9 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
-the hips. Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
+the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
+and wall tops hide the parts beneath them. Labels stay clear of the visible outline.
+Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
 and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
@@ -134,10 +136,15 @@ roof and solid elsewhere. A visible `north` setting adds a north point. The shee
 
 Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
-reports wholly hidden roofs, omitted roof windows and the number of labels
-that did not fit. A roof without planes contributes its outline and nothing else. The `--json` assumptions
-list further omissions including gutters and downpipes, tiles and membranes, rafters and purlins,
-dormers and parapets.
+reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
+gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A roof without planes
+contributes its outline and nothing else. The `--json` assumptions list further omissions including
+gutters and downpipes, tiles and membranes, rafters and purlins, dormers and parapets.
+
+Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
+an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
+a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
+without roof windows. The 3D preview still shows the continuous roof surface.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
 to paste before the plan's closing brace when the command has checked that it draws there.
