@@ -71,6 +71,9 @@ const built = (name: string): Built => {
   builtOnce.set(name, b);
   return b;
 };
+beforeAll(() => {
+  for (const name of Object.keys(PLANS)) built(name);
+}, 60_000);
 const MM = 1000;
 const deg = (d: number): number => (d * Math.PI) / 180;
 const span = (l: { a: number[]; b: number[] }, k: 0 | 1): [number, number] =>
@@ -884,4 +887,312 @@ describe("a roof plane's declared datum in the Scene3D", () => {
 it("the same scene gives the same roof plan, byte for byte", () => {
   const { scene, rp } = built("main-and-wing");
   expect(JSON.stringify(planOf(scene))).toBe(JSON.stringify(rp));
+});
+
+type XY = [number, number];
+const transforms: Array<[string, (p: XY) => XY]> = [
+  ["original", ([x, y]) => [x, y]],
+  ["mirror", ([x, y]) => [-x, y]],
+  ["turn", ([x, y]) => [-y, x]],
+];
+
+function moved(scene: Scene3D, move: (p: XY) => XY): Scene3D {
+  const copy = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.length === 2 && v.every((n) => typeof n === "number")
+        ? move(v as XY)
+        : v.map(copy)
+      : v && typeof v === "object"
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)]))
+        : v;
+  return { ...scene, levels: copy(scene.levels) as Scene3D["levels"] };
+}
+
+describe("a roof plan after a turn or reflection", () => {
+  const low = "roof polygon (0,0) (8000,0) (8000,6000) (0,6000) rise down pitch 5.7105931375 eaves 3000";
+  const first = "roof polygon (-1000,-1000) (4000,-1000) (4000,2000) (-1000,2000) rise up pitch 10 eaves 5000";
+  const second = "roof polygon (4000,-1000) (9000,-1000) (9000,2500) (4000,2500) rise up pitch 10 eaves 5000";
+  const over = "roof polygon (-1000,-1000) (9000,-1000) (9000,7000) (-1000,7000) rise ";
+  const under = (...roofs: string[]) =>
+    sceneOf(`plan "Crossings" { units mm
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    ${low}
+    ${roofs.join("\n")}
+  }`);
+  let hipWindow: Scene3D;
+  let crossing: Scene3D, duplicate: Scene3D, gap: Scene3D, split: Scene3D, tie: Scene3D[];
+  beforeAll(() => {
+    hipWindow = sceneOf(readFileSync(join(ROOFS, "window-hip.arch"), "utf8"));
+    crossing = under(
+      over + "up pitch 11.309932474 eaves 2000.001",
+      over + "down pitch 26.565051177 eaves 1300",
+      over + "left pitch 26.565051177 eaves 100",
+      over + "right pitch 26.565051177 eaves 100",
+    );
+    duplicate = under(low);
+    gap = sceneOf(built("parapet").src.replaceAll("7900", "4900"));
+    tie = [under(first, second), under(second, first)];
+    split = structuredClone(built("flush-pair").scene);
+    // Shared edge x=0. One roof rises 40 µm over 3,000,020 µm, the other is level 23 µm above its foot.
+    const roofs = split.levels[0]?.roofs;
+    roofs?.forEach((roof, i) => {
+      const x = i ? 0 : -3000000;
+      const ring: XY[] = [
+        [x, 0],
+        [x + 3000000, 0],
+        [x + 3000000, 3000020],
+        [x, 3000020],
+      ];
+      roof.ring = ring;
+      roof.planes = [
+        {
+          ring,
+          z: (i ? [23, 23, 23, 23] : [0, 0, 40, 40]).map((v) => 3000000 + v),
+          edges: ["eave", "verge", "high", "verge"],
+        },
+      ];
+    });
+  }, 30_000);
+  it.each(transforms)("%s: only height crossings expose the lower slope", (_, move) => {
+    const rp = planOf(moved(crossing, move));
+    // In µm the two heights at the front are 3,000,000 + y/10 and 3,400,001 − y/5.
+    // The 1 µm boundary is at y=4,000,000/3, one third past the rounded arrow head.
+    expect(rp.lines.filter((l) => l.roof.roof === 0)).toEqual([]);
+    const arrow = rp.faces.find((f) => f.roof.roof === 0)?.arrow;
+    expect(arrow?.head).toEqual(move([4000000, 1333333]));
+    expect(arrow?.reach).toBeGreaterThan(1600000);
+  });
+  it.each(transforms)("%s: clip from the unrounded oblique crossing", (_, move) => {
+    const scene = structuredClone(crossing);
+    const roofs = scene.levels[0]?.roofs;
+    if (!roofs) throw new Error("missing roofs");
+    roofs.splice(4);
+    const heights = [
+      (x: number) => 4700001 - 0.4 * x,
+      (x: number, y: number) => 3000000 + y / 10 + 1.25 * (x - 4000000),
+      (_x: number, y: number) => 3000001 + y / 10 + (y - 3000000),
+    ];
+    heights.forEach((height, i) => {
+      const plane = roofs[i + 1]?.planes?.[0];
+      if (!plane) throw new Error("missing cover");
+      plane.z = plane.ring.map(([x, y]) => height(x, y));
+    });
+    // 4x+y=17,000,000, from x=4,000,000.8 to y=3,000,000. The midpoint
+    // rounds down 0.4 on each axis, two micrometres short along +y.
+    const arrow = planOf(moved(scene, move)).faces.find((f) => f.roof.roof === 0)?.arrow;
+    expect(arrow?.head).toEqual(move([3750000, 1999998]));
+    expect(arrow?.reach).toBeGreaterThan(1000000);
+  });
+  it.each(transforms)("%s: equal planes share the ink and both remain visible", (_, move) => {
+    const rp = planOf(moved(duplicate, move));
+    expect(rp.hidden).toEqual([]);
+    expect(rp.faces).toHaveLength(2);
+    expect(rp.lines).toHaveLength(4);
+    expect(rp.meetings[0]?.above).toBe("neither");
+  });
+  it.each(transforms)("%s: equal-width fronts choose by shape regardless of roof order", (_, move) => {
+    const heads = tie.map((scene) => planOf(moved(scene, move)).faces.find((f) => f.roof.roof === 0)?.arrow?.head);
+    expect(heads).toEqual([move([2000000, 2000000]), move([2000000, 2000000])]);
+  });
+  it.each(transforms)("%s: both owners end at the same half-micrometre crossing", (_, move) => {
+    const rp = planOf(moved(split, move));
+    // 23/40 of the run is 1,725,011.5 µm, rounded away from zero.
+    const cut = move([0, 1725012]);
+    const segmented = structuredClone(split);
+    const plane = segmented.levels[0]?.roofs[0]?.planes?.[0];
+    if (!plane) throw new Error("missing plane");
+    plane.ring.splice(2, 0, [0, 1500010]);
+    plane.z.splice(2, 0, 3000020);
+    plane.edges.splice(2, 0, "verge");
+    const pieces = planOf(moved(segmented, move));
+    expect(pieces.lines.flatMap((l) => [l.a, l.b]).filter((p) => p[0] === cut[0] && p[1] === cut[1])).toHaveLength(2);
+    expect(rp.lines.flatMap((l) => [l.a, l.b]).filter((p) => p[0] === cut[0] && p[1] === cut[1])).toHaveLength(2);
+  });
+  it.each(transforms)("%s: a wall top cannot mask a missing roof", (_, move) => {
+    const rp = planOf(moved(gap, move));
+    expect(rp.wallFaces).toEqual([]);
+    expect(rp.noRoofWritten).toBe(true);
+    expect(planOf(moved(built("parapet").scene, move)).noRoofWritten).toBe(false);
+  });
+  it.each(transforms)("%s: a diagonal pane on a hip leaves the hip intact", (_, move) => {
+    const scene = structuredClone(hipWindow);
+    const w = scene.levels[0]?.roofWindows?.[0];
+    if (!w) throw new Error("missing window");
+    // The first side lies on the north-west hip, x=y, from 1 to 2 m.
+    w.footprint = [
+      [1000000, 1000000],
+      [2000000, 2000000],
+      [2500000, 1500000],
+      [1500000, 500000],
+    ];
+    const rp = planOf(moved(scene, move));
+    expect(rp.windows).toHaveLength(3);
+    const origin = move([0, 0]);
+    const corner = move([4000000, 4000000]);
+    const ends = rp.lines.filter((l) => l.kind === "hip").map((l) => [l.a, l.b]);
+    expect(ends).toContainEqual(expect.arrayContaining([origin, corner]));
+  });
+
+  it.each(transforms)("%s: every veranda arrow follows its slope to the micrometre", (_, move) => {
+    const { scene, rp } = built("veranda");
+    const changed = planOf(moved(scene, move));
+    const arrows = (r: RoofPlan, map: (p: XY) => XY) =>
+      r.faces.map((f) => f.arrow && [map(f.arrow.head), map(f.arrow.tail), f.arrow.reach]);
+    expect(JSON.stringify(arrows(changed, (p) => p))).toBe(JSON.stringify(arrows(rp, move)));
+  });
+});
+
+describe("roofs rising from the same eave", () => {
+  const full = (pitch: number) =>
+    `roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch ${pitch} eaves 3000`;
+  const partial = "roof polygon (3000,3000) (9000,3000) (9000,6000) (3000,6000) rise up pitch 40 eaves 3000";
+  const pair = (a: string, b: string) => `plan "Shared" { units mm
+    wall id=shell exterior thickness 200 { (500,500) (11500,500) (11500,5500) (500,5500) close }
+    ${a}
+    ${b}
+  }`;
+  const covered = pair(full(30), full(10));
+  const overlap = pair(partial, full(20));
+  const wider = pair("roof polygon (-1,0) (12001,0) (12001,6000) (-1,6000) rise up pitch 30 eaves 3000", full(10));
+  it.each(transforms)(
+    "%s: the flatter arrow uses a clear end in either order",
+    (_, move) => {
+      for (const src of [overlap, swapRoofs(overlap)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        const low = rp.faces.find((f) => f.pitch === 20)?.arrow;
+        expect([move([1500000, 6000000]), move([10500000, 6000000])]).toContainEqual(low?.head);
+        expect(low?.reach).toBe(6000000);
+        expect(rp.faces.find((f) => f.pitch === 40)?.arrow?.head).toEqual(move([6000000, 6000000]));
+      }
+      for (const src of [covered, swapRoofs(covered)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.faces.map((f) => f.pitch)).toEqual([30]);
+        expect(rp.hidden.map((h) => h.roof.roof)).toEqual([src === covered ? 1 : 0]);
+      }
+      // The lower verges now run inside the higher roof instead of sharing its edges.
+      for (const src of [wider, swapRoofs(wider)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.faces.map((f) => f.pitch)).toEqual([30]);
+        expect(rp.hidden.map((h) => h.roof.roof)).toEqual([src === wider ? 1 : 0]);
+      }
+    },
+    30000,
+  );
+  // One pitch over two depths gives two fitted slopes (heights are whole micrometres): still one plane.
+  const shallow = "roof polygon (0,3000) (12000,3000) (12000,6000) (0,6000) rise up pitch 20 eaves 3000";
+  const crossing = "roof polygon (4000,0) (7000,0) (7000,6000) (4000,6000) rise up pitch 20 eaves 3000";
+  it.each(transforms)(
+    "%s: two roofs in one plane over different depths both keep their arrow",
+    (_, move) => {
+      for (const src of [pair(full(20), shallow), pair(shallow, full(20)), pair(crossing, shallow)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.hidden).toEqual([]);
+        expect(rp.faces.map((f) => f.pitch)).toEqual([20, 20]);
+        for (const f of rp.faces) expect(f.arrow, src).toBeDefined();
+        expect(rp.meetings.map((m) => m.above)).toEqual(["neither"]);
+      }
+    },
+    30000,
+  );
+  // 29 degrees: the fitted plane reads a hair under its own eave there. At 30 it reads exactly level.
+  const under29 = [
+    "roof polygon (-1,0) (12001,0) (12001,6000) (-1,6000) rise up pitch 29 eaves 3000",
+    "roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch 10 eaves 3000",
+  ];
+  // Between the two that cover it, a front of the lowest used to stay open for some micrometres at the eave.
+  const underTwo = [
+    "roof polygon (0,0) (6000,0) (6000,6000) (0,6000) rise up pitch 20 eaves 3000",
+    "roof polygon (5500,0) (12000,0) (12000,6000) (5500,6000) rise up pitch 30 eaves 3000",
+    "roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch 10 eaves 3000",
+  ];
+  const orders = <T>(all: T[]): T[][] =>
+    all.length < 2 ? [all] : all.flatMap((x, i) => orders(all.filter((_, j) => j !== i)).map((o) => [x, ...o]));
+  it.each(transforms)(
+    "%s: a roof wholly under one or two steeper ones at its eave is reported, in every order",
+    (_, move) => {
+      for (const roofs of [...orders(under29), ...orders(underTwo)]) {
+        const [first, ...others] = roofs;
+        const src = pair(first as string, others.join("\n"));
+        const scene = moved(sceneOf(src), move);
+        const rp = planOf(scene);
+        expect(
+          rp.hidden.map((h) => h.roof.roof),
+          src,
+        ).toEqual([roofs.findIndex((r) => r.includes("pitch 10 "))]);
+        expect(rp.faces.map((f) => f.pitch)).not.toContain(10);
+      }
+      const src = pair(underTwo[2] as string, `${underTwo[0]}\n${underTwo[1]}`);
+      const scene = sceneOf(src);
+      expect(check(planOf(scene), surfacesOf(src, WORLD, scene)).wrong.hidden).toEqual([]);
+    },
+    30000,
+  );
+  it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
+    const scene = sceneOf(overlap);
+    const rp = planOf(scene);
+    const read = surfacesOf(overlap, WORLD, scene);
+    expect(check(rp, read).wrong.arrows).toEqual([]);
+    const planted = rp.faces.map((f) =>
+      f.pitch === 20
+        ? { ...f, arrow: { head: [6000000, 6000000] as XY, tail: [6000000, 5999999] as XY, reach: 2 } }
+        : f,
+    );
+    expect(check({ ...rp, faces: planted }, read).wrong.arrows).toHaveLength(1);
+  }, 30000);
+  it("the independent grid catches the lost hidden row even with a spurious face", () => {
+    const scene = sceneOf(covered);
+    const read = surfacesOf(covered, WORLD, scene);
+    const rp = planOf(scene);
+    expect(check(rp, read).wrong.hidden).toEqual([]);
+    const lost = { ...rp, hidden: [] };
+    expect(check(lost, read).wrong.hidden).toHaveLength(1);
+    const duplicate = planOf(sceneOf(pair(full(10), full(10))));
+    const flat = duplicate.faces[1];
+    if (!flat) throw new Error("missing second face");
+    const fake = { ...flat, arrow: { head: [6000000, 6000000] as XY, tail: [6000000, 5999999] as XY, reach: 2 } };
+    expect(check({ ...lost, faces: [...rp.faces, fake] }, read).wrong.hidden).toHaveLength(1);
+  }, 30000);
+});
+
+describe("coverage inside the parapet", () => {
+  const open = () =>
+    built("parapet")
+      .src.replace(
+        /wall id=shell .*/,
+        `wall id=n exterior thickness 200 height 3600 { (0,0) (8000,0) }
+    wall id=e exterior thickness 200 height 3600 { (8000,0) (8000,6000) }
+    wall id=s exterior thickness 200 height 3600 { (8000,6000) (0,6000) }
+    wall id=w exterior thickness 200 height 3600 { (0,6000) (0,0) }`,
+      )
+      .replace("on shell at", "on n at");
+  it.each(transforms)(
+    "%s: four separate walls and an oblique cut across a closed wall",
+    (_, move) => {
+      const sliver = built("parapet").src.replace(
+        /}\s*$/,
+        `roof polygon (3000,1100) (3000,-1000) (5000,-1000) (5001,1100) edges verge verge verge eave pitch 5 eaves 5000
+    }`,
+      );
+      for (const src of [open(), sliver]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.noRoofWritten).toBe(false);
+        expect(rp.wallFaces.some((f) => !f.under)).toBe(false);
+      }
+      expect(planOf(moved(sceneOf(open().replaceAll("7900", "4900")), move)).noRoofWritten).toBe(true);
+    },
+    30000,
+  );
+  it("charges the separate cuts for the outline that closes the gap", () => {
+    const src = built("parapet")
+      .src.replaceAll("7900", "4900")
+      .replace(
+        /}\s*$/,
+        `roof polygon (4900,100) (7900,100) (7900,5900) (4900,5900)
+    }`,
+      );
+    const rp = planOf(sceneOf(src));
+    expect(rp.outlineOnly).toHaveLength(1);
+    expect(rp.noRoofWritten).toBe(false);
+    expect(rp.looks).toBe(12529);
+  });
 });

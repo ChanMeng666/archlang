@@ -93,6 +93,8 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
+  followsRoof?: boolean;
   thickness: Um;
   /** Ids of the openings whose cut is hosted by this wall. */
   cuts: string[];

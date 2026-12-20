@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { roofOfView } from "../src/cli/run.js";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type MeshOptions } from "../src/index.js";
 import { checkGlb, checkShells, signedVolume, writeGlb } from "../src/node.js";
+import { buildScene3D } from "../src/scene3d/build.js";
 import { roofOf } from "../src/scene3d/roof.js";
 import type { Assumption } from "../src/scene3d/types.js";
 import { REPO, WORLD } from "./corpus.js";
@@ -283,6 +284,26 @@ describe("where a roof and what stands under it disagree", () => {
     expect(rules(mesh, "roof-lining-not-shown")).toMatchObject([{ kind: "roof", field: "ceiling" }]);
     expect(roofKeys(mesh).filter((k) => k.includes(":plane-"))).toHaveLength(2);
   });
+
+  it("a dropped first plane leaves the windows on the two retained slopes", () => {
+    const r = adaptPlan(readFileSync(join(FIXTURES, "window-gable.arch"), "utf8"), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const storeys = structuredClone(r.storeys);
+    const roof = storeys[0]?.ir.elements.find((e) => e.kind === "roof");
+    const planes = roof?.kind === "roof" ? roof.surfaces : undefined;
+    const first = planes?.[0];
+    if (!planes || !first) throw new Error("missing gable");
+    planes.unshift({ ...first, ring: first.ring.map((p) => ({ ...p, y: p.y * 1e-8 })) });
+    const scene = buildScene3D(storeys, { coreVersion: r.scene.meta.tool.archlang });
+    expect(scene.meta.assumptions).toContainEqual(expect.objectContaining({ rule: "roof-plane-degenerate", value: 1 }));
+    const level = scene.levels[0];
+    expect(level?.roofs[0]?.planes).toHaveLength(2);
+    expect(level?.roofWindows).toMatchObject([
+      { id: "northLight", plane: 0 },
+      { id: "southLight", plane: 1 },
+    ]);
+    expect(level?.roofWindows).toEqual(r.scene.levels[0]?.roofWindows);
+  }, 30_000);
 
   it("a plane that rounds to a line is left out, ledgered, and the rest is built", () => {
     const r = adaptPlan(readFileSync(join(FIXTURES, "mono-canopy.arch"), "utf8"), { world: WORLD });
