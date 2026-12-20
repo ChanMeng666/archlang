@@ -343,7 +343,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/intent-adjacency-contact.test.ts` — AF30: an unmet `adjacency` edge's prompt reads the rooms' real geometry: a door statement only on a shared wall, replayable; rooms apart are told so, with the way between them. Imports `src/index.ts`.
 - `test/intent-all-storeys.test.ts` — Issue #365: on a plan with `level` blocks the intent's `rooms`, `roomsInclude` and `totalAreaM2` read the whole building, as `grossInternalAreaM2` and `roomDimensions` always did. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/digest.ts`.
 - `test/intent-byte-identity.test.ts` — Existing intents keep their full result, scope and feedback bytes from main 40981afb. Imports `src/index.ts`, `test/helpers/digest.ts`.
-- `test/intent-clear-span.test.ts` — A brief can require the shorter clear span independently of the drawing's keeps. Imports `src/index.ts`.
+- `test/intent-clear-span.test.ts` — A brief can require the shorter clear span independently of the drawing's keeps. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/intent-fixtures.test.ts` — Intent `roomsInclude[].fixtures` (RM9.90): fixture counts per room concept — two WCs against "one", families, containment, storeys, the JSON contract. Imports `src/index.ts`.
 - `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first… Imports `src/index.ts`, `src/intent-feasibility.ts`, `test/helpers/cli.ts`, `test/setup/fast-check.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
