@@ -230,7 +230,6 @@ function fixOf(
   if (!statements || !room.span || room._file !== undefined || room._instance !== undefined) return undefined;
   const [roof] = over;
   if (over.length !== 1 || !roof || isWetRoom(room)) return undefined;
-  if (!roof.strips.every((b) => !(b[0] < b[2] && b[1] < b[3]) || roofs.past.get(b)?.length === 0)) return undefined;
   if (ring.some((p, i) => p.x !== ring[(i + 1) % ring.length]!.x && p.y !== ring[(i + 1) % ring.length]!.y))
     return undefined;
 
@@ -262,6 +261,21 @@ function fixOf(
   if (left < (roomAreaFloor(room, rules)?.m2 ?? 0) * 1e6) return undefined;
   if (room.labelAt && !pointInPolygon(room.labelAt.x, room.labelAt.y, next)) return undefined;
   if (isHeld(ctx, gone) || gone.some((b) => roofedOver(roofs.layers, roof, b))) return undefined;
+
+  // Only the floor this edit takes must count as assigned. A dormer on the far side is irrelevant.
+  // Check the exact cuts too: roofedOver allows a touch, including at the rounded edge.
+  charge(gone.length * roof.strips.length);
+  for (const box of gone) {
+    for (const b of roof.strips) {
+      const cuts = roofs.past.get(b);
+      if (!cuts) {
+        if (areaOf(within(ring, meet(box, b))) > SLIVER) return undefined;
+      } else {
+        charge(cuts.length);
+        if (cuts.some((cut) => areaOf(within(cut, box)) > SLIVER)) return undefined;
+      }
+    }
+  }
 
   const node = statementOf(statements, room.span);
   if (!node || isRead(ctx.building, node, room.id.split(".").at(-1)!)) return undefined;

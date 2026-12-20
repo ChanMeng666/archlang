@@ -385,6 +385,17 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
   });
 
   for (const frame of ["plain", "mirror", "turn"] as const) {
+    it(`a dormer at one edge leaves the fix at the other edge safe (${frame})`, () => {
+      const src = dormerPlan(frame, 1552, 7000, true);
+      const found = of(src);
+      expect(found.map((d) => d.fixes?.length)).toEqual([1]);
+      const out = applyFixes(src, found[0]!.fixes!).output;
+      expect(out).toBe(dormerPlan(frame, 1552, 5448, true));
+      expect([...of(out), ...of(out, EMPTY), ...gained(src, out)]).toEqual([]);
+      expect(others(out)).toEqual(others(src));
+      expect(of(dormerPlan(frame, 0, 5448)).map((d) => d.fixes)).toEqual([undefined]);
+    });
+
     it(`only the dormer needs a room after following the hint (${frame})`, () => {
       const start = dormerPlan(frame, 0, 7000);
       expect(of(start).map((d) => d.hints![1])).toEqual([expect.stringContaining("room of its own")]);
