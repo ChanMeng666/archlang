@@ -85,6 +85,7 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 
 /** Why a left-out room has no lines, after "the headroom is not drawn in <room>: "; `roof-outline` names its statements. */
 const WHY: Record<Exclude<HeadroomOmitted, "no-lining" | "roof-outline">, string> = {
+  "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",
   "overlapping-ceilings": "two roofs' linings cover the same floor in it",
@@ -176,25 +177,23 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const room = elements[k]!;
       // A curved room, and a room past a spent budget, is read before its lining is: named only where
       // a lining reaches its box, or a carried roof it, so a plan's round room with no roof over it stays quiet.
-      if (!m.carried && (m.omitted === "curved-room" || m.omitted === "budget")) {
+      if (!m.carried && !m.notCarried && !m.possibleRoof && (m.omitted === "curved-room" || m.omitted === "budget")) {
         linings ??= ceilingBoxes(ir);
         const box = boxOf(roomRing(room));
         if (!linings.some((l) => boxesMeet(box, l))) return;
       }
       const outlined = m.omitted === "roof-outline";
-      const related = outlined
-        ? m.outlines!.flatMap(({ roof }) =>
-            roof.span
-              ? [
-                  {
-                    span: roof.span,
-                    message: "this roof has no planes",
-                    ...(roof._file !== undefined ? { file: roof._file } : {}),
-                  },
-                ]
-              : [],
-          )
-        : [];
+      const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>
+        roof.span
+          ? [
+              {
+                span: roof.span,
+                message: outlined ? "this roof has no planes" : "this roof has a nonrectangular patch",
+                ...(roof._file !== undefined ? { file: roof._file } : {}),
+              },
+            ]
+          : [],
+      );
       diagnostics.push({
         severity: "warning",
         message: `The headroom is not drawn in ${nameOf(room)}: ${
@@ -375,14 +374,14 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
   };
 }
 
-/** The ridge of a `ridge x|y` roof; an `edges` roof's is among the hips it draws itself. */
+/** An edge gable draws its own ridge among the hips, but only on its own storey. */
 const ridgeOf = (roof: RRoof): [Point, Point] | undefined =>
-  roof.hips ? undefined : roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+  roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
 
 /** The ridge of every `ridge x|y` roof on the storey. */
 function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
   return ir.elements.flatMap((e) => {
-    const ridge = e.kind === "roof" ? ridgeOf(e as RRoof) : undefined;
+    const ridge = e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(e as RRoof) : undefined;
     return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
   });
 }
