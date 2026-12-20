@@ -414,6 +414,10 @@
         "height": {
           "$ref": "#/$defs/um"
         },
+        "followsRoof": {
+          "type": "boolean",
+          "description": "Whether the original wall follows the roof, retained when the roof changes a joint."
+        },
         "heightAuthored": {
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."

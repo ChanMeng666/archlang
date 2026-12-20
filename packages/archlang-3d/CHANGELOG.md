@@ -7,7 +7,7 @@
 - Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
   outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
   plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
-  still show an uncut roof.
+  cut no opening for a window.
 - A chimney opens each pitched roof whose top face it clears across the entire wall, including
   a roof carried from below. The wall must have a written `height`, one independent closed loop,
   no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
@@ -73,7 +73,8 @@
   sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
   that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
   the top storey's default flat roof is decided: none when together they lie over at least half of its
-  wall footprint, the whole flat roof when less. The roof is built once, on its own storey, two storeys
+  wall footprint. Below that share the flat roof covers the footprint outside the planes and stays
+  over walls that keep storey height. The declared roof is built once, on its own storey, two storeys
   up as well as one. The storey's floor slab is not cut to the roof, ledgered
   `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
   `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
@@ -241,6 +242,13 @@
 
 ### Fixed
 
+- The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
+  A porch overlapping just the wall leaves the slab whole. Under declared planes, including
+  those carried from below, the slab leaves rooms, gables cut to the roof and walls with a
+  written height clear. Sections and elevations identify the partial assumption.
+- A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
+  there. A joint that crosses the floor contour retains its standing part. Rejoining walls
+  keeps the roof decision made on their original plans (`Wall.followsRoof` in Scene3D).
 - An eave over a wall or outline written with a point in the middle of a straight side is an eave again.
   The preview read it as a join between two planes: it got no fascia and the roof plan drew it as a ridge.
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab

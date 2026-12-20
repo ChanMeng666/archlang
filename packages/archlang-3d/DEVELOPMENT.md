@@ -19,7 +19,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 ```
 
 - `src/walls/ownership.ts`: each wall's owned region from the core's `joinWallSet` split (H1), and
-  `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one.
+  `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one. Once carried roofs
+  are known, `roof-joints.ts` uses the mesh's zero-height cells to give back the part of a joint
+  the roof removes. The core joins the remaining walls in source order there. The floor slab keeps
+  the original outline. On a rejoined wall, Scene3D saves `Wall.followsRoof` from the original
+  body and opening cuts. Neither surrendering nor reclaiming a joint changes which walls follow
+  the roof. A notch with zero height cannot warn, even if another wall owns part of the joint.
+  A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
   `Level.roofWindows?: { id: string, roof: string, plane: number, footprint: Pt[] }[]` lists resolved
   windows in source order, absent when empty. The roof id belongs to that level. The index counts
@@ -52,8 +58,17 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside; a roof the core carries onto a storey above its own,
-  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a flat one on
-  the wall footprint of the top storey when the roofs over it cover less than half of it), and the site (`outdoor.ts`:
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
+  gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
+  all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
+  outside the planes and above walls that retain storey height. It subtracts the bands of those
+  walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
+  slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
+  under a plane. The slab stays at the tallest declared wall height, even above a lower wing.
+  The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
+  and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
+  coverage it cannot resolve in `section-room-roof-cut-unresolved`.
+  The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
   rails, `balconyRailPieces`, its posts on the core's post ticks; the same railing on each edge a
@@ -105,22 +120,36 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
-  beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
+  (`roofPlanLooks`, the geometry subtotal before clipping). The view limit also covers label
+  placement. Each search reserves frame, ink, surface and ring tests before scanning. A second
+  layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
+  ring and of the join explains. An apparent rise reserves a further ring scan.
+  Stroke ownership at equal height follows source order. At a common eave the rise on the shared
+  side decides visibility. Planes within 1 µm of each other over all they share both stay visible. Clip from the unrounded front
+  before placing the arrow on the grid. For equal arrow fronts prefer the lower midpoint, then smaller y, then smaller x.
+  Where an exterior wall top replaces the facade, check coverage up to its inner face.
+  Pitch uses the engine's approximate `Math.atan` only for the printed tenth of a degree. Of 79
+  visible faces on the 28 pinned sheets, the nearest to a rounding boundary is mono-canopy
+  (9.9999825493°, 0.0499825493° above 9.95°). This margin is specific to those drawings.
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
-  Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping. Each window
-  also reserves the search for a stretch open to the sky inside an outline that is wholly covered.
+  A pane reserves box tests against the host plane's candidates. Only surfaces meeting the pane's
+  box count towards edge clipping and the interior search for exposed glass. A sweep along the longer
+  axis charges active box comparisons first. Each window edge pays for its two heights, each host edge
+  and each possible earlier visible piece from touching boxes. The roof keeps shared strokes, then
+  the first window keeps the common stretch, allowing for independent corner rounding on oblique lines.
+  Test the label centre, arrow shaft and both barbs against exposed glass. Report an arrow conflict.
   Visible stretches use the solid `edge` pen on the `roof` layer and keep labels clear. A fully hidden
   outline gets one `roof-plan-window-hidden` row with its id and host, with no sheet text.
   `test/roof-plan-oracle.ts` checks the visible ridges, hips and window outlines independently from the
   core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
-  data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
+  data on a sheet: pens by line kind, arrows and pitches where space permits, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
   (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. Labels prefer all four corners on their own
-  visible plane, then the centre on it, then blank paper clear of all roof planes. Each placement
-  scan reserves its work before it starts, sharing the remaining geometry budget across both passes.
+  visible plane, then the centre on it, then blank paper clear of roof planes, outline-only roofs
+  and solid wall tops.
   `test/roof-plan-drawing.test.ts` reads the sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number

@@ -12,7 +12,7 @@
  * - Every arrow lies on its plane with its tail above its head, pointing straight down the slope; every pitch is
  *   the core plane's, to one decimal; every eaves level is the core's `datum.z`, on its `datum.line`; every mark
  *   lies on its own plane (a wall top's on its wall's ring), a ridge's at the higher end's height.
- * - A roof is `hidden` only if every point of a 50 mm grid inside each of its planes has a higher surface over it,
+ * - A roof with interior samples is `hidden` exactly when every point of a 50 mm grid inside each of its planes has a higher surface over it,
  *   and something is named as hiding it.
  * - The outer wall face, sampled every 50 mm, is drawn exactly where no other wall ring lies just outside it and no
  *   drawn wall top runs along it, `under` exactly where a roof's outline holds the point just inside the building.
@@ -203,8 +203,33 @@ export function visibleDetails(read: Read): Detail[] {
     if (!s.at) continue;
     const others = read.surfaces.filter((o) => o.key !== s.key);
     const candidates: Detail[] = [];
-    for (const w of read.windows)
-      if (w.face === s) for (const [a, b] of edges(w.ring)) candidates.push(["roof-window", a, b]);
+    // Sample the intervals between corners of adjacent panes. A point on a
+    // host edge belongs to the roof, one on a previous outline to that pane.
+    const prior: P[][] = [
+      s.rings[0] as P[],
+      ...result.flatMap(([kind, a, b]) => (kind === "roof-window" ? [[a, b]] : [])),
+    ];
+    for (const w of read.windows) {
+      if (w.face !== s) continue;
+      for (const [a, b] of edges(w.ring)) {
+        const length = (p: P) => Math.hypot(p[0] - a[0], p[1] - a[1]);
+        const cuts = [a, ...prior.flat().filter((p) => near(p, a, b) <= ON), b].sort((p, q) => length(p) - length(q));
+        let start: P | undefined;
+        for (let i = 1; i < cuts.length; i++) {
+          const left = cuts[i - 1] as P,
+            right = cuts[i] as P;
+          if (length(right) - length(left) <= ON) continue;
+          const sample: P = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];
+          if (!prior.some((r) => onRing(sample, r))) start ??= left;
+          else if (start) {
+            candidates.push(["roof-window", start, left]);
+            start = undefined;
+          }
+        }
+        if (start) candidates.push(["roof-window", start, b]);
+      }
+      prior.push(w.ring);
+    }
     for (const [i, [a, b]] of edges(s.rings[0] as P[]).entries()) {
       if (s.outline?.[i]) continue;
       const kind = ridgeHeight(s, i) === undefined ? "hip" : "ridge";
@@ -359,6 +384,24 @@ export function check(rp: RoofPlan, read: Read): Verdict {
     else if (!(zt > zh)) v.wrong.arrows.push(`${say}: its tail (${zt}) is not above its head (${zh})`);
     else if (!(cos > 0.9999)) v.wrong.arrows.push(`${say}: not down the slope (cos ${cos})`);
     else if (!highest(tail, zt, all, s) || !highest(head, zh, all, s)) v.wrong.arrows.push(`${say}: hidden`);
+    else if (onEdgeOf(head, s)) {
+      // A tiny arrow on an equal eave can pass both endpoint tests. Sample
+      // one grid step into both roofs independently of the reported reach.
+      const k = STEP / Math.hypot(gx, gy);
+      const p: P = [head[0] + k * gx, head[1] + k * gy];
+      if (
+        strictlyIn(p, s) &&
+        planes.some(
+          (o) =>
+            o.key !== s.key &&
+            onEdgeOf(head, o) &&
+            Math.abs(o.z(...head) - zh) <= TOL &&
+            strictlyIn(p, o) &&
+            o.z(...p) > s.z(...p) + TOL,
+        )
+      )
+        v.wrong.arrows.push(`${say}: shared eave covered uphill`);
+    }
   }
 
   // Each eaves level is the core's datum, written on its line.
@@ -394,6 +437,23 @@ export function check(rp: RoofPlan, read: Read): Verdict {
       v.wrong.marks.push(`${say}: ${m.z}, the plane ${s.z(m.at[0], m.at[1])} there`);
   }
 
+  const keys = [...new Set(planes.map((s) => s.key))];
+  // Check the converse too. A shared stroke is no evidence of exposed area.
+  for (const key of keys) {
+    if (rp.hidden.some((h) => keyOf(h.roof) === key)) continue;
+    const others = all.filter((o) => o.key !== key);
+    let sampled = false;
+    const seen = planes.some(
+      (s) =>
+        s.key === key &&
+        grid(s.rings[0] as P[]).some((p) => {
+          sampled = true;
+          v.counts.hidden++;
+          return highest(p, s.z(...p), others);
+        }),
+    );
+    if (sampled && !seen) v.wrong.hidden.push(`${key}: covered, yet missing from hidden`);
+  }
   // A hidden roof: every grid point inside each of its planes has a higher surface over it.
   for (const h of rp.hidden) {
     const key = keyOf(h.roof);
@@ -437,7 +497,6 @@ export function check(rp: RoofPlan, read: Read): Verdict {
   }
 
   // Two roofs with planes whose outlines share grid points: a meeting holding them, `above` from their heights.
-  const keys = [...new Set(planes.map((s) => s.key))];
   const heightAt = (key: string, p: P): number =>
     Math.max(
       ...planes

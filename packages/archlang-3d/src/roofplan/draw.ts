@@ -20,8 +20,8 @@ import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing
 import type { Storey } from "../scene3d/build.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
-import { heightAt, heightOf, sideOf } from "./geometry.js";
-import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan } from "./plan.js";
+import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
+import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan, crossesPane } from "./plan.js";
 
 export const ROOF_PLAN_TITLE: Words = { zh: "屋顶平面图", en: "Roof plan" };
 /** The dash (mm on the sheet) of the outer wall face under a roof. */
@@ -146,6 +146,7 @@ class Placer {
     private readonly budget: PlacementBudget,
     private readonly frame: Rect,
     private readonly segs: readonly Seg[],
+    private readonly inWindow: (x: number, y: number) => boolean,
   ) {}
   /** Test a candidate without reserving it: it might be on the far side of the line. */
   private at(cx: number, cy: number, text: string, size: number): Extract<Mark, { t: "text" }> | undefined {
@@ -158,6 +159,8 @@ class Placer {
     const g = grown(r, TEXT_CLEAR);
     if (this.budget.find(this.taken, (t) => meets(g, t)) || this.budget.find(this.segs, (s) => crosses(s, g)))
       return undefined;
+    // A word entirely inside a pane touches none of its outline strokes.
+    if (this.inWindow(cx, cy)) return undefined;
     return { t: "text", x: cx, y: base, size, text, anchor: "middle" };
   }
   /**
@@ -318,7 +321,6 @@ function drawSheet(
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
   const cover = coverOf(scene, budget);
-
   const zero = zeroOf(scene, storeys);
   const storeyName = (n: number): string => scene.levels.find((l) => l.level === n)?.name ?? `Level ${n}`;
   const named = (ref: RoofRef): Words =>
@@ -553,26 +555,53 @@ function placeLabels(
     const [px, py] = [hx + u[0] * ARROW_GAP, hy + u[1] * ARROW_GAP];
     const [ex, ey] = [px + u[0] * len, py + u[1] * len];
     const [nx, ny] = [-u[1], u[0]];
-    arrows.push(
+    const ink: Seg[] = [
       [ex, ey, px, py],
       [px, py, px + u[0] * BARB_ALONG + nx * BARB_ACROSS, py + u[1] * BARB_ALONG + ny * BARB_ACROSS],
       [px, py, px + u[0] * BARB_ALONG - nx * BARB_ACROSS, py + u[1] * BARB_ALONG - ny * BARB_ACROSS],
-    );
+    ];
+    const crossesWindow = () => {
+      if (!rp.panes.length) return false;
+      budget.reserve(ink.length * 2);
+      const strokes = ink.map(([x, y, x1, y1]) => [laid.back(x, y), laid.back(x1, y1)] as [Pt, Pt]);
+      const box = boxOf(strokes);
+      return budget.find(rp.panes, (pane) => {
+        if (!boxesMeet(box, pane.box)) return false;
+        budget.reserve(strokes.length * pane.cost);
+        return strokes.some(([a, b]) => crossesPane(a, b, pane));
+      });
+    };
+    if (crossesWindow()) assume("roof-plan-arrow-omitted", where, { why: "crosses a roof window", pitch: f.pitch }, id);
+    else arrows.push(...ink);
     pitchAt.push({ x: (px + ex) / 2, y: (py + ey) / 2, v: u, slide: len / 2, text });
   }
 
   const marks: Mark[] = [];
-  const placer = new Placer(budget, laid.frame, [
-    ...below.under,
-    ...below.open,
-    ...roofSegs.outlineOnly,
-    ...roofSegs.outline,
-    ...roofSegs.hip,
-    ...roofSegs.ridge,
-    ...roofSegs.wallTop,
-    ...roofSegs.windows,
-    ...arrows,
-  ]);
+  const placer = new Placer(
+    budget,
+    laid.frame,
+    [
+      ...below.under,
+      ...below.open,
+      ...roofSegs.outlineOnly,
+      ...roofSegs.outline,
+      ...roofSegs.hip,
+      ...roofSegs.ridge,
+      ...roofSegs.wallTop,
+      ...roofSegs.windows,
+      ...arrows,
+    ],
+    (x, y) => {
+      const p = laid.back(x, y);
+      return (
+        budget.find(rp.panes, (pane) => {
+          if (!boxesMeet([p[0], p[1], p[0], p[1]], pane.box) || budget.side(pane.ring, p) === -1) return false;
+          budget.reserve(1);
+          return !covered(p, heightAt(pane.height, ...p), pane.roof);
+        }) !== undefined
+      );
+    },
+  );
   // The north point, where the plan writes one (§ 4.8): its column is reserved for it alone.
   const northMarks: Mark[] = [];
   if (laid.north) {
@@ -649,14 +678,13 @@ function placeLabels(
   // Pitches (§ 4.3): beside their arrow.
   rp.faces.forEach((f, i) => {
     const at = pitchAt[i];
-    if (!at) return;
-    const placed = placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim, onPlane(f.roof, f.plane));
+    const placed = at && placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim, onPlane(f.roof, f.plane));
     if (placed) marks.push(placed);
     else
       assume(
         "roof-plan-text-omitted",
         "pitch",
-        { text: at.text, plane: `L${f.roof.level},${f.roof.roof},${f.plane}` },
+        { text: `${f.pitch}°`, plane: `L${f.roof.level},${f.roof.roof},${f.plane}` },
         f.roof.id,
       );
   });
@@ -726,9 +754,20 @@ function coverOf(scene: Scene3D, budget: PlacementBudget) {
         })),
       ),
   ]);
+  // A clear label cannot cross drawn edges. Its centre must also be
+  // outside solid footprints, including walls (but excluding their holes)
+  // and outlines whose unknown height excludes them from occlusion.
+  budget.reserve(scene.levels.length);
+  const outlines = scene.levels.flatMap((l) => {
+    budget.reserve(l.roofs.length);
+    return l.roofs.flatMap((r) => (r.planes?.length ? [] : [r.ring]));
+  });
   return {
-    // No plane at all, including any other slope of the roof being labelled.
-    blank: (p: Pt) => !budget.find(surfaces, (s) => s.roof >= 0 && budget.side(s.rings[0] as Pt[], p) !== -1),
+    blank: (p: Pt) =>
+      !budget.find(outlines, (r) => budget.side(r, p) !== -1) &&
+      !budget.find(surfaces, (s) =>
+        s.rings.every((r, i) => (i === 0 ? budget.side(r, p) !== -1 : budget.side(r, p) !== 1)),
+      ),
     covered: (p: Pt, z: Um, roof: RoofRef) =>
       budget.find(
         surfaces,
@@ -758,19 +797,42 @@ export function planExtent(rp: Pick<RoofPlan, "lines" | "wallFaces" | "wallTops"
  * an L-shaped footprint that a rectangular gable cannot. */
 function noRoof(source: string, opts: DrawOptions, scene: Scene3D, storeys: readonly Storey[]): DrawResult {
   const why = "the plan declares no roof planes, so there is no roof plan to draw";
-  const wall = storeys
-    .flatMap((s) => s.ir.walls)
-    .find((w) => w.category === "exterior" && w.closed && w.status !== "demolish" && w.points.length === 4 && !w.arcs);
-  const ring = scene.levels.flatMap((l) => l.footprint)[0];
+  const parsed = core.parse(source).plan;
+  const levels = parsed?.body.filter((n) => n.kind === "level") ?? [];
+  const target = levels.reduce<(typeof levels)[number] | undefined>(
+    (best, l) => (!best || l.level > best.level ? l : best),
+    undefined,
+  );
+  const storey = target ? storeys.find((s) => s.level === target.level) : storeys[0];
+  const wall = storey?.ir.walls.find(
+    (w) => w.category === "exterior" && w.closed && w.status !== "demolish" && w.points.length === 4 && !w.arcs,
+  );
+  const ring = scene.levels.find((l) => l.level === storey?.level)?.footprint[0];
   const candidates: string[] = [];
   if (wall) candidates.push(`roof overhang 400 wall ${wall.id} ridge x pitch 35`);
   if (ring && ring.length >= 3) {
     const points = ring.map(([x, y]) => `(${Math.round(x / MM)},${Math.round(y / MM)})`).join(" ");
     candidates.push(`roof polygon ${points} edges eave${" verge".repeat(ring.length - 1)} pitch 10`);
   }
-  const end = source.lastIndexOf("}");
+  // Statement spans include the closing brace. For the plan itself skip
+  // trailing comment trivia, which may contain braces of its own.
+  let end = target?.span ? target.span.end - 1 : source.lastIndexOf("}");
+  if (!target && parsed?.comments) {
+    for (let i = parsed.comments.length - 1; i >= 0; i--) {
+      const comment = parsed.comments[i];
+      if (!comment || comment.span.start > end) continue;
+      if (comment.span.end <= end) break;
+      end = source.lastIndexOf("}", comment.span.start - 1);
+    }
+  }
   for (const line of candidates) {
     const trial = draw(`${source.slice(0, end)}\n  ${line}\n${source.slice(end)}`, opts, false);
+    if (trial.ok && target)
+      return refuse(
+        "E3D_NO_ROOF",
+        `${why}; no suitable roof line at plan scope. Before the closing brace of level ${target.level}, add
+  ${line}`,
+      );
     if (trial.ok) return refuse("E3D_NO_ROOF", `${why}; for example, before the plan's closing brace add: ${line}`);
   }
   return refuse("E3D_NO_ROOF", `${why}; no suitable roof line could be suggested for this plan`);

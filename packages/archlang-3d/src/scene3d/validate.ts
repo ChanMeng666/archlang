@@ -110,7 +110,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string, heightAuthored: oneOf(true) },
+  { category: string, material: string, heightAuthored: oneOf(true), followsRoof: boolean },
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {

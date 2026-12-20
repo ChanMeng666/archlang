@@ -108,9 +108,13 @@ part that breaks that part's conditions, or two stairs that overlap in plan wher
 and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
-the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
-with no written roof and no storey over it is drawn open, and the sheet names its storey. Whatever stands
-between a raised floor slab and the ground is not drawn.
+the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
+flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
+slope and walls with a written height clear. Any other part with no written roof and no storey over it
+is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor
+slab and the ground.
 Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
 the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
 are this project's own; no drafting standard is claimed.
@@ -124,8 +128,11 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
 the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
-and wall tops hide the parts beneath them. Labels stay clear of the visible outline.
-Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
+and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
+A shared edge appears once, with the roof line taking precedence.
+Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
+(rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
+omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
 and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
@@ -142,7 +149,7 @@ gutters and downpipes, tiles and membranes, rafters and purlins, dormers and par
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview still shows the continuous roof surface.
+without roof windows. The 3D preview cuts no opening for a window.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
 to paste before the plan's closing brace when the command has checked that it draws there.
