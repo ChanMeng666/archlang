@@ -89,7 +89,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `HeadroomFacts` | type | `test` |
+| `HeadroomFacts` | type | `packages/archlang-3d`, `test` |
 | `HeadroomLine` | type | none |
 | `HeadroomOmitted` | type | none |
 | `HeadroomRoom` | type | `test` |
