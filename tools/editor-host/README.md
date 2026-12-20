@@ -277,7 +277,47 @@ A check is `{ rules, run(source) }` per draft (`previewEdit(source, request, { c
 `openEditor(store, { checks })`); absent, it is the package's `lintWithCoverage()`; `null` means
 none.
 
-## What this does not do
+## Moving a shared wall
+
+From the repository root, after `npm run build`, run
+
+```sh
+node tools/editor-host/shared-wall.mjs
+```
+
+The plan is made up. The command runs offline and writes nothing. It tries 23 positions
+for the wall between the living room and the study. The entrance and both windows stay
+fixed. The inner door moves with the wall. All lengths are in millimetres.
+
+The drawing starts at x = 4300. It asks for shorter clear spans of at least 3800 and
+3300. The new request raises the study minimum to 3650. Measure between wall faces.
+At the start the study is 3700 wide on centrelines but has just 3550 clear.
+
+`run()` keeps the request, original text, candidate texts and results apart.
+`applyLetOverride()` changes one number in a copy. Each copy goes through `compile()`.
+`impact()` checks the three locks and reports a newly disconnected room.
+`describe()` shows which rooms the inner door joins. Its `keep min clear` rows
+give the measured spans. Subtracting each signed margin recovers the limit in that
+drawing. The host checks for changed or missing limits and compares each reading
+with the request it kept.
+
+For comparison, `validateIntent()` checks the new numbers on centrelines. Together
+with the drawing's own limits that leaves nine positions. Six meet the request.
+The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
+If `intent.roomDimensions` gains a clear span check, it can take over the independent
+size check. Today a missing reading or a request for a particular clear direction
+gets “not checked”. A shorter side gives no direction.
+
+`by-hand.mjs` works from lengths alone. Each room loses half an outside wall and
+half the partition. Here the shorter sides are horizontal, so the living room has
+x − 150 clear and the study has 7850 − x. The command compares both readings and
+both decisions at every position. It picks no winner.
+
+`test/tools-editor-host-shared-wall.test.ts` also changes the width and wall thicknesses.
+It tries a lower limit, a deleted limit, a moved entrance and a missing inner door
+one at a time. These files stay in the repository, outside the npm package.
+
+## What the door editor does not do
 
 - It does not edit anything but one top-level number, as above.
 - It does not check that a brief's requirements are met; that is another report.
