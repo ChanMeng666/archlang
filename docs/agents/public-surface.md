@@ -760,7 +760,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `RWall` | type | `packages/archlang-3d` |
 | `RWindow` | type | `packages/archlang-3d`, `test` |
 | `RZone` | type | none |
-| `ResolvedElement` | type | `packages/archlang-3d` |
+| `ResolvedElement` | type | `packages/archlang-3d`, `test` |
 | `ResolvedLevel` | type | none |
 | `ResolvedPlan` | type | `packages/archlang-3d`, `test` |
 | `RoomPlacement` | type | none |
