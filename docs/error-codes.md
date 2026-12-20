@@ -5225,7 +5225,7 @@ let total2 = total + 100   # fixed: a new name
 
 *warning* — Two roofs give different heights over the same wall ring or outline.
 
-**Cause.** On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, including two without a status. A partial overlap with a wing is allowed. Clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.
+**Cause.** On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, and a roof without one counts as `existing`. A partial overlap with a wing is allowed. In rooms with no other roof above them, clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.
 
 **Fix.** Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.
 
