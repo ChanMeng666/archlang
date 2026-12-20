@@ -505,6 +505,23 @@ export function shadedGeometry(positions: readonly number[], indices: readonly n
   const count = indices.length;
   const parent = new Uint32Array(count);
   const faces: Vec[] = [];
+  // A batch can contain several shells at different heights. Identify a flat top
+  // by adjacent coplanar faces, never by the highest point in the batch.
+  // Leave a single quad alone: it can be one strip of a rounded edge.
+  // In a larger cap every triangle either touches two coplanar neighbours or
+  // touches one that does. Mark the whole group, including the two end ears.
+  const first = new Uint32Array(count / 3);
+  const caps = new Uint8Array(count / 3);
+  const link = (face: number, neighbour: number) => {
+    const prior = first[face]!;
+    if (!prior) first[face] = neighbour + 1;
+    else {
+      caps[face] = 1;
+      caps[prior - 1] = 1;
+      caps[neighbour] = 1;
+    }
+  };
+  const level = ([x, y, z]: Vec) => x === 0 && y > 0 && z === 0;
   const weights = new Float64Array(count);
   const edges = new Map<number, number>();
   const stride = positions.length / 3;
@@ -547,7 +564,12 @@ export function shadedGeometry(positions: readonly number[], indices: readonly n
       edges.delete(b * stride + a);
       // The same 30° crease as the viewer’s outlines. Even the rounded corners of a
       // 45° slab bevel must stay separate from its flat top.
-      if (dot(normal, faces[Math.floor(other / 3)]!) > Math.sqrt(3) / 2) {
+      const adjacent = Math.floor(other / 3);
+      if (dot(normal, faces[adjacent]!) > Math.sqrt(3) / 2) {
+        if (level(normal) && level(faces[adjacent]!)) {
+          link(t / 3, adjacent);
+          link(adjacent, t / 3);
+        }
         parent[root(i)] = root(next(other));
         parent[root(j)] = root(other);
       }
@@ -559,6 +581,10 @@ export function shadedGeometry(positions: readonly number[], indices: readonly n
     normals: number[] = [];
   const fans = new Map<number, number>();
   const sums: Vec[] = [];
+  // Within each smooth fan the coplanar top triangles form one supporting plane.
+  // Give that group the full weight at the join: a tangent side must meet it level.
+  // This is independent of the cap diagonal and leaves a sharp rim's other fan alone.
+  const onCap = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const fan = root(i);
     let v = fans.get(fan);
@@ -573,12 +599,17 @@ export function shadedGeometry(positions: readonly number[], indices: readonly n
     const n = faces[Math.floor(i / 3)]!,
       w = weights[i]!,
       sum = sums[v]!;
+    if (caps[Math.floor(i / 3)]) onCap[v] = 1;
     sum[0] += n[0] * w;
     sum[1] += n[1] * w;
     sum[2] += n[2] * w;
   }
-  for (const sum of sums) {
-    const [x, y, z] = unit(sum);
+  for (let v = 0; v < sums.length; v++) {
+    if (onCap[v]) {
+      normals.push(0, 1, 0);
+      continue;
+    }
+    const [x, y, z] = unit(sums[v]!);
     if (x || y || z) normals.push(snap(x), snap(y), snap(z));
     else normals.push(0, 1, 0); // A zero-area triangle still needs a unit normal in glTF.
   }
