@@ -6,7 +6,9 @@
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor.js";
-import { chargeSteps, withStepMeter } from "./expr.js";
+import { BUILTIN_NAMES } from "./builtins.js";
+import { moduleBindings } from "./import.js";
+import { chargeSteps, type Expr, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
@@ -69,6 +71,7 @@ export function idWritten(e: ResolvedElement | RWall, index: StatementIndex | un
 }
 
 interface FurnitureSide {
+  metered?: boolean;
   plan?: PlanNode;
   bodies: Map<string, RFurniture | RWall>;
   fp: Map<string, string>;
@@ -186,6 +189,7 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   // The usual fingerprint without the positional id, and with the handedness; a plugin's
   // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
   const unnamed = (side: FurnitureSide, f: RFurniture): void => {
+    if (side.metered) reserveValue(f);
     side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
   };
   for (const side of [A, B]) {
@@ -348,85 +352,234 @@ interface Fact {
   shape: string;
   statement: string;
   site?: number;
+  literal: boolean;
   label: string;
 }
 
-/** Compare declaration sites in source order, including calls, loop headers and
- * component bodies. A span locates a site on its own side only. A scalar edit can
- * preserve expansion order. A permutation of a list cannot use that shortcut. */
+// Pay before copying or serialising. A short statement can expand into a
+// long label, a derived polygon or a plugin's collection.
+function reserveValue(v: unknown, visit?: (node: object) => void): void {
+  chargeSteps(typeof v === "string" ? 2 + 6 * v.length : 1);
+  if (!v || typeof v !== "object") return;
+  visit?.(v);
+  if (Array.isArray(v)) {
+    chargeSteps(v.length);
+    for (const item of v) reserveValue(item, visit);
+  } else if (v instanceof Set) {
+    chargeSteps(v.size);
+    for (const item of v) reserveValue(item, visit);
+  } else if (v instanceof Map) {
+    chargeSteps(v.size);
+    for (const [key, item] of v) {
+      reserveValue(key, visit);
+      reserveValue(item, visit);
+    }
+  } else {
+    for (const key in v) {
+      if (!Object.hasOwn(v, key)) continue;
+      chargeSteps(3 + key.length);
+      reserveValue((v as Record<string, unknown>)[key], visit);
+    }
+  }
+}
+
+/** The IR has no call/iteration trace. Collect the inputs that can change
+ * selection, including expressions embedded in element and plugin statements.
+ * Union definitions by spelling across scopes: shadowing can cost a refusal.
+ * Follow both captured names and actual arguments, including loop-carried
+ * assignments. Visit each binding once even for cycles. */
+function selection() {
+  const bindings = new Map<string, Expr[]>();
+  const roots: Expr[] = [];
+  const data: Expr[] = [];
+  const tableInput = (e: Expr) => (e.t === "ref" || e.t === "arr" ? data : roots).push(e);
+  const calls: Extract<Expr, { t: "call" }>[] = [];
+  const bind = (name: string, value: Expr) => {
+    const group = bindings.get(name);
+    if (group) group.push(value);
+    else bindings.set(name, [value]);
+  };
+  const args = (params: string[] | undefined, values: Expr[]) => {
+    values.forEach((v, i) => {
+      const name = params?.[i];
+      if (name === undefined) roots.push(v);
+      else bind(name, v);
+    });
+  };
+  const record = (s: Statement, scope: PlanNode["components"]) => {
+    if (s.kind === "let" || s.kind === "assign") bind(s.name, s.value);
+    if (s.kind === "for") {
+      tableInput(s.iter);
+      bind(s.varName, s.iter);
+    }
+    if (s.kind === "if" || s.kind === "while") roots.push(s.cond);
+    if (s.kind === "instance" || s.kind === "place") args(scope.get(s.name)?.params, s.args);
+    let literal = true;
+    const text = JSON.stringify(s, (_, v) => {
+      if (v?.t === "ref" || v?.t === "call" || v?.t === "index" || v?.t === "if") literal = false;
+      if (v?.t === "if") roots.push(v.cond);
+      if (v?.t === "index") {
+        roots.push(v.idx);
+        tableInput(v.base);
+      }
+      if (v?.t === "arr") data.push(v);
+      if (v?.t === "range") roots.push(v);
+      if (v?.t === "call") calls.push(v);
+      return v;
+    });
+    return { text, literal };
+  };
+  const signature = () => {
+    // A value function can be passed under an alias. Without a unique
+    // literal definition keep every actual argument in the control set.
+    for (const call of calls) {
+      const defs = bindings.get(call.callee);
+      if (!defs && BUILTIN_NAMES.includes(call.callee)) continue;
+      const only = defs?.length === 1 && defs[0];
+      args(only && only.t === "fnlit" ? only.params : undefined, call.args);
+    }
+    let unknown = false;
+    const follow = (queue: Expr[]) => {
+      const seen = new Set<string>();
+      const read = (name: string) => {
+        if (seen.has(name)) return;
+        seen.add(name);
+        if (!bindings.has(name) && !BUILTIN_NAMES.includes(name)) unknown = true;
+        for (const value of bindings.get(name) ?? []) queue.push(value);
+      };
+      // Appending to the work list follows names without recursion on the
+      // length of a let chain. Nested roots also pay for their repeated text.
+      const keys: string[] = [];
+      for (const e of queue) {
+        reserveValue(e);
+        keys.push(
+          JSON.stringify(e, (_, v) => {
+            if (v?.t === "ref") read(v.name);
+            if (v?.t === "call") read(v.callee);
+            return v;
+          }),
+        );
+      }
+      return keys;
+    };
+    return { controls: follow(roots), data: follow(data), unknown };
+  };
+  return { record, signature };
+}
+
 function declarations(plan: PlanNode | undefined) {
   const sites = new Map<Statement, number>();
-  const rows: { text: string; head?: unknown }[] = [];
+  const literals = new Set<Statement>();
+  const strips = new Map<string, number>();
+  const rows: { text: string; head?: Statement }[] = [];
   const parameters: string[] = [];
-  const walk = (body: readonly Statement[]) => {
+  const places = new Map<string, string[]>();
+  const inputs = selection();
+  const walk = (body: readonly Statement[], scope: PlanNode["components"], file?: string) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1 + (s.span ? s.span.end - s.span.start : 0));
       const children = statementBodies(s);
-      const head = stripped(
-        children.length ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v))) : s,
-      );
-      const text = JSON.stringify(head);
+      const fields = children.length
+        ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v)))
+        : s;
+      reserveValue(fields);
+      const head = stripped(fields) as Statement;
+      const { text, literal } = inputs.record(head, scope);
+      if (literal && body === plan?.body) literals.add(s);
       sites.set(s, rows.length);
       rows.push({ text, head });
+      if (s.kind === "strip")
+        for (const child of s.rooms) {
+          chargeSteps(1 + (file?.length ?? 0));
+          if (child.span) strips.set(JSON.stringify([file, child.span.start, child.span.end]), rows.length);
+          rows.push({ text: "strip room" });
+        }
+      if (s.kind === "place") {
+        const previous = places.get(s.alias);
+        if (previous) previous.push(text);
+        else places.set(s.alias, [text]);
+      }
       if ((s.kind === "let" || s.kind === "assign") && s.value.t !== "arr") parameters.push(text);
       for (const list of children) {
         rows.push({ text: "[" });
-        walk(list);
+        walk(list, scope, file);
         rows.push({ text: "]" });
       }
     }
   };
   const seen = new Set<ComponentDef>();
-  const components = (scope: PlanNode["components"] | undefined) => {
-    for (const [name, c] of scope ?? []) {
-      chargeSteps(1 + name.length + c.params.length);
+  const modules = new Set<Statement[]>();
+  const components = (scope: PlanNode["components"]) => {
+    for (const [name, c] of scope) {
+      chargeSteps(1 + name.length + c.params.length + (c.file?.length ?? 0));
+      for (const p of c.params) chargeSteps(p.length);
+      rows.push({ text: keyOf([name, c.file, c.params]) });
       if (seen.has(c)) continue;
       seen.add(c);
-      rows.push({ text: keyOf([name, c.file, c.params]) });
-      walk(c.body);
-      components(c.scope);
+      const bindings = moduleBindings(c);
+      if (bindings && !modules.has(bindings)) {
+        modules.add(bindings);
+        walk(bindings, scope, c.file);
+      }
+      walk(c.body, c.scope ?? scope, c.file);
+      if (c.scope) components(c.scope);
     }
   };
   if (plan) {
-    walk(plan.body);
+    walk(plan.body, plan.components);
     components(plan.components);
   }
-  return { rows, sites, parameters };
+  return { rows, sites, strips, literals, parameters, places, ...inputs.signature() };
 }
 
 type Sites = ReturnType<typeof declarations>;
 
 function editEvidence(a: Sites, b: Sites) {
-  const parameters = a.parameters.length !== b.parameters.length || a.parameters.some((x, i) => x !== b.parameters[i]);
-  if (a.rows.length !== b.rows.length) return { parameters, stable: false };
+  const differs = (x: string[], y: string[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
+  const moved = new Set<string>();
+  for (const [name, before] of a.places) if (differs(before, b.places.get(name) ?? [])) moved.add(name);
+  const control = differs(a.controls, b.controls) || a.unknown || b.unknown;
+  const edit = {
+    parameters: differs(a.parameters, b.parameters),
+    moved,
+    refuse: control || differs(a.data, b.data),
+    stable: false,
+    table: undefined as { before: number; after: number } | undefined,
+  };
+  if (a.rows.length !== b.rows.length) return edit;
   let index = -1;
   for (let i = 0; i < a.rows.length; i++) {
     if (a.rows[i]!.text === b.rows[i]!.text) continue;
-    if (index >= 0) return { parameters, stable: false };
+    if (index >= 0) return edit;
     index = i;
   }
-  if (index < 0) return { parameters, stable: true };
-  const numeric = (head: unknown) => {
-    const values: number[] = [];
-    let list = false;
-    const skeleton = JSON.stringify(head, (_, v) => {
-      if (v?.t === "arr") list = true;
-      if (v?.t !== "num") return v;
-      values.push(v.value);
-      return null;
-    });
-    return { skeleton, values, list };
-  };
+  if (index < 0) return { ...edit, refuse: false, stable: true };
   const x = a.rows[index]!.head,
     y = b.rows[index]!.head;
-  if (!x || !y) return { parameters, stable: false };
-  const before = numeric(x),
-    after = numeric(y);
-  const stable =
-    before.skeleton === after.skeleton &&
-    (!before.list || before.values.filter((v, i) => v !== after.values[i]).length === 1);
-  return { parameters, stable };
+  if (!x || !y || moved.size || control) return edit;
+  const numeric = (head: Statement) => JSON.stringify(head, (_, v) => (v?.t === "num" ? null : v));
+  if (numeric(x) !== numeric(y)) return edit;
+  if (!edit.refuse) return { ...edit, stable: true };
+
+  // Flat coordinate tables also admit independent evidence: an exact
+  // permutation (compare bodies), or a single residual coordinate change
+  // with every other piece still in place (checked on the resolved level).
+  const table = (s: Statement) => {
+    const e = s.kind === "for" ? s.iter : s.kind === "let" ? s.value : undefined;
+    if (e?.t === "arr" && e.items.every((v) => v.t === "num")) return e.items.map((v) => v.value);
+  };
+  const xs = table(x),
+    ys = table(y);
+  if (!xs || !ys) return edit;
+  const values = new Set(xs);
+  if (values.size !== xs.length || new Set(ys).size !== ys.length) return edit;
+  if (ys.every((v) => values.has(v))) edit.refuse = false;
+  else if (x.kind === "let" && xs.filter((v, i) => v !== ys[i]).length === 1) {
+    const i = xs.findIndex((v, j) => v !== ys[j]);
+    edit.table = { before: xs[i]!, after: ys[i]! };
+  }
+  return edit;
 }
 
 function floors(side: Draft) {
@@ -441,7 +594,13 @@ function floors(side: Draft) {
  * describes the object itself. Retain a plugin's own fields, including its label. */
 function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementIndex | undefined) {
   const byId = new Map<string, Fact>();
-  const furniture: FurnitureSide = { bodies: new Map(), fp: new Map(), stmt: new Map(), pluginKinds: new Set() };
+  const furniture: FurnitureSide = {
+    metered: true,
+    bodies: new Map(),
+    fp: new Map(),
+    stmt: new Map(),
+    pluginKinds: new Set(),
+  };
   const add = (e: ResolvedElement) => {
     if (
       e.kind === "walls" ||
@@ -450,9 +609,13 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
     )
       return;
     const plugin = index?.plugin(e.kind) === true;
-    const s = index?.statement(e.span, e._file);
+    const clause = e.kind === "opening" && e._derived ? index?.clause(e.span, e._file) : undefined;
+    const s = clause?.stmt ?? index?.statement(e.span, e._file);
+    const declaration = clause?.pair ?? s;
+    reserveValue(e);
+    if (declaration) reserveValue(declaration);
     chargeSteps(e.id.length + (e.span ? e.span.end - e.span.start : 0));
-    const statement = s ? keyOf(s) : undefined;
+    const statement = declaration ? keyOf(declaration) : undefined;
     if (e.kind === "furniture") {
       furniture.bodies.set(e.id, e);
       if (plugin) furniture.pluginKinds.add(e.kind);
@@ -478,8 +641,13 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
       shape,
       label,
       written: idWritten(e, index),
+      literal: !!s && sites.literals.has(s),
       statement: JSON.stringify([scope, e._file, statement]),
-      site: s && sites.sites.get(s),
+      site: s
+        ? sites.sites.get(s)
+        : e.kind === "room" && e.span
+          ? sites.strips.get(JSON.stringify([e._file, e.span.start, e.span.end]))
+          : undefined,
     });
   };
   if (ir) {
@@ -492,6 +660,17 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
 
 type Inventory = ReturnType<typeof inventory>;
 type Pairs = NonNullable<ReturnType<typeof pairFurniture>>;
+
+// A numeric list entry might be a selector or a multiplier. For a
+// coordinate correction require the literal itself in a resolved point.
+function carriesCoordinate(e: ResolvedElement, value: number) {
+  let found = false;
+  reserveValue(e, (node) => {
+    const v = node as { x?: unknown; y?: unknown };
+    if (typeof v?.x === "number" && typeof v.y === "number" && (v.x === value || v.y === value)) found = true;
+  });
+  return found;
+}
 
 function buckets(facts: Iterable<Fact>, key: "shape" | "scope" | "statement" | "label") {
   const groups = new Map<string, Fact[]>();
@@ -507,7 +686,8 @@ function buckets(facts: Iterable<Fact>, key: "shape" | "scope" | "statement" | "
  * only on uncontradicted evidence, remove only after comparison rules out all
  * successors, and report every other old id as undecided.
  *
- * First prove a single numeric edit preserved the expansion of every site.
+ * Check that the edit preserves selection and every slot. An input that
+ * can change selection or a changed instance blocks even equal bodies.
  * Otherwise require a unique equal body, with no competing declaration or
  * parameter move. Furniture must also agree with the existing impact pairs. */
 function compareLevel(
@@ -518,8 +698,8 @@ function compareLevel(
   out: Delta[],
   edit: ReturnType<typeof editEvidence>,
 ) {
-  const stable =
-    edit.stable &&
+  const sameSites =
+    (edit.stable || edit.table) &&
     a.byId.size === b.byId.size &&
     [...a.byId.values()].every((f) => {
       const slot = b.byId.get(f.e.id);
@@ -527,7 +707,7 @@ function compareLevel(
         slot && slot.scope === f.scope && slot.written === f.written && f.site !== undefined && f.site === slot.site
       );
     });
-  if (stable) {
+  if (sameSites) {
     // A labelled object jumping past another labelled peer can also be a
     // replacement reusing the name. Preserve that doubt on a direct edit.
     const order = (side: Inventory) =>
@@ -536,9 +716,23 @@ function compareLevel(
           "label" in e && e.label && "at" in e && e.at ? [{ scope, id: e.id, x: e.at.x, y: e.at.y }] : [],
         )
         .sort((x, y) => (x.scope < y.scope ? -1 : x.scope > y.scope ? 1 : x.x - y.x || x.y - y.y));
-    if (edit.parameters) return;
+    if (edit.table) {
+      const changed = [...a.byId.values()].filter((f) => !f.written && b.byId.get(f.e.id)?.shape !== f.shape);
+      const one = changed[0];
+      if (
+        one &&
+        changed.length === 1 &&
+        carriesCoordinate(one.e, edit.table.before) &&
+        carriesCoordinate(b.byId.get(one.e.id)!.e, edit.table.after) &&
+        [...a.byId.values()].some((f) => f !== one && !f.written && f.scope === one.scope) &&
+        [...a.byId.values()].every(
+          (f) => f === one || (f.shape !== one.shape && f.shape !== b.byId.get(one.e.id)?.shape),
+        )
+      )
+        return;
+    } else if (edit.parameters) return;
     const after = order(b);
-    if (order(a).every((x, i) => after[i]?.id === x.id)) return;
+    if (!edit.table && order(a).every((x, i) => after[i]?.id === x.id)) return;
   }
   const free = (here: Inventory, there: Inventory) =>
     [...here.byId.values()].filter((f) => !f.written || !there.byId.get(f.e.id)?.written);
@@ -552,6 +746,7 @@ function compareLevel(
     newLabels = buckets(available, "label");
   const beforeScopes = buckets(old, "scope"),
     afterScopes = buckets(available, "scope");
+  const refused = (f: Fact) => edit.refuse || !!f.e._instance?.split(".").some((name) => edit.moved.has(name));
   const claimed = new Set<Fact>();
   const pending: Fact[] = [];
   for (const [scope, as] of beforeScopes) {
@@ -579,6 +774,15 @@ function compareLevel(
         (f.label === t.label || ((!f.label || !newLabels.has(f.label)) && (!t.label || !oldLabels.has(t.label)))) &&
         (f.statement === t.statement || (!target.has(f.statement) && !source.has(t.statement)));
       if (
+        // A unique literal top-level declaration cannot be selected by
+        // another statement's loop (e.g. the roof over repeated roof windows).
+        (!refused(f) ||
+          (f.literal &&
+            t?.literal &&
+            before === t.e.id &&
+            f.statement === t.statement &&
+            source.get(f.statement)?.length === 1 &&
+            target.get(t.statement)?.length === 1)) &&
         !f.written &&
         t &&
         agrees &&
@@ -616,10 +820,10 @@ function compareLevel(
     const row = { level, kind: f.e.kind, before };
     const slot = b.byId.get(before);
     const missing = !b.present || (f.e._instance && !b.instances.has(f.e._instance));
-    const equal = to.get(f.shape);
+    const equal = refused(f) ? undefined : to.get(f.shape);
     const choices = equal ?? left.get(f.scope);
     if (!choices) {
-      if (missing) out.push({ ...row, status: "undecided", after: null, candidates: [] });
+      if (missing || refused(f)) out.push({ ...row, status: "undecided", after: null, candidates: [] });
       else out.push({ ...row, status: "removed", after: null, ...(slot ? { reused: true } : {}) });
       continue;
     }

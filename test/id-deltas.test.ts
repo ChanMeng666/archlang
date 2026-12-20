@@ -3,10 +3,11 @@ import { expect, it } from "vitest";
 import { indexStatements } from "../src/analyze/depends.js";
 import { idDeltas } from "../src/id-deltas.js";
 import { resolvePlan } from "../src/analyze.js";
-import { measure, translate, wire } from "./helpers/id-handoff.js";
+import { measure, measureControls, translate, wire } from "./helpers/id-handoff.js";
 import { impact } from "../src/impact.js";
 import {
   kinds,
+  disputes,
   list,
   split,
   lostName,
@@ -185,6 +186,10 @@ it("hands off a list once, refusing deleted, ambiguous or stale targets", () => 
   expect(receive(a, b, reply(a, b), ["door_2", "door_1"])).toEqual(["door_3", "door_2"]);
   expect(receive(b, a, reply(b, a), ["door_2", "door_1"])).toBeNull();
   expect(receive(a, doors(reversed), reply(a, b), ["door_2"])).toBeNull();
+  const swapped = doors(reversed);
+  expect(receive(a, swapped, reply(a, swapped), ["door_2"])).toEqual(["door_1"]);
+  const [, , original, filtered] = disputes[1]!;
+  expect(receive(original, filtered, reply(original, filtered), ["column_2"])).toBeNull();
   const base = rooms(0, 3000),
     replacement = rooms(6000, 3000);
   expect(receive(base, rename, reply(base, rename), ["room_1"])).toEqual(["room_2"]);
@@ -272,3 +277,25 @@ it("lists the survivors once when one of thousands of identical windows disappea
   };
   expect(bytes(2000)).toBeLessThan(6 * bytes(400));
 }, 60_000);
+
+for (const [name, ids, a, b] of disputes)
+  it(name + " refuses every disputed slot", () => {
+    expect(rows(a, b)).toEqual(
+      ids.map((before) => ({
+        level: null,
+        kind: before.startsWith("window") ? "window" : "column",
+        before,
+        status: "undecided",
+        after: null,
+        candidates: ids,
+      })),
+    );
+  });
+
+for (const kind of kinds)
+  it(kind[0] + " checks control edits against source tokens", () => {
+    const ordinary = measureControls(kind);
+    expect(ordinary).toBe(
+      kind[0] === "section" ? 2 : kind[0] === "column" ? 5 : kind[0] === "roof" || kind[0] === "roof_window" ? 3 : 4,
+    );
+  }, 60_000);

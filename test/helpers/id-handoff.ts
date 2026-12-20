@@ -1,7 +1,7 @@
 /** The receiver sees only the result for this request, transported as JSON. */
 import { impact, type IdDeltas, type ImpactReport } from "../../src/index.js";
 import { resolvePlan } from "../../src/analyze.js";
-import { marker, type kinds, sweep } from "../tables/id-deltas.js";
+import { marker, type kinds, sweep, controlSweep } from "../tables/id-deltas.js";
 
 export function wire(r: ImpactReport) {
   return JSON.stringify({ ok: r.ok, id_deltas: r.id_deltas });
@@ -18,9 +18,17 @@ export function translate(json: string, allowed: string[], level: number | null 
   return result;
 }
 
-export function measure(kind: (typeof kinds)[number]) {
+function totals() {
+  return { pairs: 0, rejected: 0, matched: 0, removed: 0, undecided: 0, silent: 0, quiet: 0 };
+}
+
+export type EditCounts = Record<string, ReturnType<typeof totals>>;
+
+export function measure(kind: (typeof kinds)[number], byEdit: EditCounts = {}) {
   const counts = { pairs: 0, rejected: 0, matched: 0, removed: 0, undecided: 0, silent: 0 };
   for (const { name, edit, form, truth, a, b, error } of sweep(kind)) {
+    byEdit[edit] ??= totals();
+    const group = byEdit[edit];
     const r = impact(a, b, { plugins: [marker] });
     const fail = (why: string) => {
       throw new Error(name + " " + why + "\n" + r.summary.join("\n"));
@@ -33,9 +41,12 @@ export function measure(kind: (typeof kinds)[number]) {
       )
         fail(error);
       counts.rejected++;
+      group.rejected++;
       continue;
     }
     counts.pairs++;
+    group.pairs++;
+    if (!r.id_deltas) group.quiet++;
     if (!r.ok || (r.id_deltas && !Array.isArray(r.id_deltas))) fail("unresolved");
     const json = wire(r);
     if ((edit === "pitch" || edit === "coordinate") && r.id_deltas) fail("unexpected rows");
@@ -44,6 +55,7 @@ export function measure(kind: (typeof kinds)[number]) {
     for (const [before, expected] of truth) {
       const row = Array.isArray(r.id_deltas) ? r.id_deltas.find((d) => d.before === before) : undefined;
       counts[row?.status ?? "silent"]++;
+      group[row?.status ?? "silent"]++;
       const result = translate(json, [before]);
       if (result && result[0] !== expected) fail(before + " expected " + expected);
       if (row?.status === "removed" && expected !== null) fail("false removal " + before);
@@ -52,4 +64,31 @@ export function measure(kind: (typeof kinds)[number]) {
     }
   }
   return counts;
+}
+
+export function measureControls(kind: (typeof kinds)[number], byEdit: EditCounts = {}) {
+  let quiet = 0;
+  for (const { name, edit, a, b, truth, ordinary } of controlSweep(kind)) {
+    const r = impact(a, b, { plugins: [marker] });
+    const ids = r.id_deltas;
+    if (!r.ok || (ids && !Array.isArray(ids))) throw new Error(name + " " + r.summary.join("\n"));
+    byEdit[edit] ??= totals();
+    const group = byEdit[edit];
+    group.pairs++;
+    if (!ids) group.quiet++;
+    if (ordinary) {
+      if (ids) throw new Error(name + " ordinary edit " + JSON.stringify(ids));
+      quiet++;
+    }
+    const json = wire(r);
+    for (const [before, expected] of truth) {
+      const row = ids?.find((d) => d.before === before);
+      group[row?.status ?? "silent"]++;
+      const actual = translate(json, [before]);
+      if ((actual && actual[0] !== expected) || (row?.status === "removed" && expected !== null))
+        throw new Error(name + " " + before + " expected " + expected + " " + json);
+      if (!ordinary && row?.status !== "undecided") throw new Error(name + " missing refusal " + before);
+    }
+  }
+  return quiet;
 }

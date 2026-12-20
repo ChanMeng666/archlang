@@ -1599,33 +1599,43 @@ sequence would send both doors to the last one. `reused: true` flags another occ
 of the old spelling. The existing `changed[]` compares doors and walls by id, so it
 reports `door_2` moving 2000 mm left here. Locks still require written ids.
 
-An old id has **no row** only with positive evidence that it still names the same
-object. With no rows the field and section are absent.
+Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
+id. Otherwise **no row** for an old address means the comparison kept the same
+id on the same storey. It may still have moved or changed. With no rows the field
+and section are absent.
 
-- `matched` gives a new id only when the evidence agrees. **A match does not prove
-  the geometry is unchanged.** Recheck the intended edit before carrying permission forward.
+- `matched` gives the successor's new id. **A match does not prove the geometry
+  is unchanged.** Recheck the intended edit before carrying permission forward.
 - `removed` means the comparison ruled out every successor.
 - `undecided` means refuse the translation. Both refusals have `after: null`.
-  `candidates` is an array of possible ids or the zero-based index of an earlier row
-  holding that array. Even one candidate can lack evidence. An absent level or a
-  missing or renamed instance was never compared and gets `undecided` with an empty list.
-  On budget exhaustion the whole field is `{"status":"undecided","reason":"budget"}`.
-  Refuse every id in that case.
+  `candidates` is an array of possible ids or the zero-based index of an earlier
+  row in the **whole** `id_deltas` list holding that array. Resolve those references
+  **before filtering or sorting**, even by storey. One candidate can still be
+  uncertain. A missing storey or instance leaves an empty list.
 
 Each `level` (`null` without levels) is separate. Compare resolved elements, including
 plugins and standing walls, within one instance and kind. Derived walls, `walls from
-rooms` and unnamed `open between` openings have no usable address here. Retained written
-ids are reserved. An automatic id can become a written one. Removing a written id
-requires review even when an automatic id takes its spelling.
+rooms` and unnamed `open between` openings have no usable address here. Retained
+written ids are reserved. An automatic id can become a written one. Removing a
+written id requires review even when an automatic id takes its spelling.
 
-A numeric edit to one declaration or parameter can leave every id at its original
-statement with the same expansion count, even when a row moves by its own pitch.
-Changing a list's order or deleting a call needs fresh evidence. A shared statement
-or corner alone cannot identify a piece. A labelled room moved past another can look
-like a replacement. For renumbering, look for a unique equal body without a conflicting
-declaration, label or parameter change. Ignore wall cutouts and opening hosts. Anonymous
-furniture must also agree with the pairing below. Identical recreation cannot be
-distinguished from continuity using two drafts alone.
+A pitch, offset or coordinate edit can keep the same declaration at every slot.
+The comparison checks the call sites, nesting, id authorship and inputs to loops,
+conditions and indexing. A change that can affect selection leaves automatic ids
+undecided, even on other storeys or when the count and positions happen to agree.
+Shared variable names can cause the same caution. An unchanged, unique literal
+declaration at plan level can still stand on its own. Editing a `place` leaves its
+automatic ids undecided, even for a simple translation or turn.
+
+A flat list of distinct coordinates can supply separate evidence. For a single
+correction in a named list, the old and new numbers must occur in the respective
+resolved points of just one changed piece. Its neighbours must stay in place and
+neither body may have a duplicate. A permutation needs unique equal
+bodies. For renumbering, a conflicting declaration, label or parameter change can
+block a match. Wall cutouts and opening hosts are ignored. Anonymous furniture
+must also agree with the pairing below. Identical recreation cannot be distinguished
+from continuity using two drafts alone. A labelled room moved past another, a
+partial list replacement or several coordinates edited together can stay undecided.
 
 ### Limits of the change and dependency lists
 

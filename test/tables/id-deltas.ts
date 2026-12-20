@@ -223,3 +223,198 @@ export const relabelPlace = [
   placed(pair, "rotate 90"),
   placed(pair, "rotate 90").replace("as west", "as south"),
 ] as const;
+
+const w = (b: string) => `plan "P" {\n units mm\n ${b}\n}`;
+const W = "wall id=s partition thickness 100 { (0,0) (20000,0) }";
+const c = "size 300x300";
+export const disputes: [string, string[], string, string][] = [
+  [
+    "a calls trade",
+    ["column_1", "column_2"],
+    ...([1, 2].map((v) =>
+      w(
+        `let V = ${v}\n component post(x) { column at (x,0) ${c} }\n if V == 1 { post(1000) }\n post(5000)\n if V == 2 { post(9000) }`,
+      ),
+    ) as [string, string]),
+  ],
+  [
+    "b skipped bay",
+    ["column_1", "column_2", "column_3"],
+    ...([0, 3].map((v) => w(`let SKIP = ${v}\n for i in 0..4 { if i != SKIP { column at (i*3000,0) ${c} } }`)) as [
+      string,
+      string,
+    ]),
+  ],
+  [
+    "b2 literal",
+    ["column_1", "column_2", "column_3"],
+    ...([0, 3].map((v) => w(`for i in 0..4 { if i != ${v} { column at (i*3000,0) ${c} } }`)) as [string, string]),
+  ],
+  [
+    "c permutation",
+    ["column_1", "column_2", "column_3"],
+    ...([0, 1].map((v) =>
+      w(`let XS = [1000,5000,9000]\n let K = ${v}\n for i in 0..3 { column at (XS[(i+K)%3],0) ${c} }`),
+    ) as [string, string]),
+  ],
+  [
+    "d range start",
+    ["window_1", "window_2", "window_3"],
+    ...([0, 1].map((v) =>
+      w(`let N = ${v}\n ${W}\n for i in N..N+3 { window at (1000+i*2000,0) width 800 wall partition }`),
+    ) as [string, string]),
+  ],
+  [
+    "e modulo",
+    ["column_1", "column_2", "column_3"],
+    ...([0, 1].map((v) => w(`let K = ${v}\n for i in 0..6 { if i % 2 == K { column at (i*1000,0) ${c} } }`)) as [
+      string,
+      string,
+    ]),
+  ],
+  [
+    "f loops trade via component",
+    ["column_1", "column_2", "column_3"],
+    ...([1, 2].map((v) =>
+      w(
+        `let N = ${v}\n component post(x,y) { column at (x,y) ${c} }\n for i in 0..N { post(i*1000,0) }\n for i in 0..3-N { post(i*1000,9000) }`,
+      ),
+    ) as [string, string]),
+  ],
+  [
+    "h mirror place",
+    ["west.column_1", "west.column_2"],
+    ...(["(0,0)", "(4300,0) mirror x"].map((v) =>
+      w(`component block() { for x in [1000,3000] { column at (x,0) ${c} } }\n place block() as west at ${v}`),
+    ) as [string, string]),
+  ],
+  [
+    "i derived let",
+    ["column_1", "column_2", "column_3"],
+    ...([0, 3].map((v) =>
+      w(`let A = ${v}\n let SKIP = A + 0\n for i in 0..4 { if i != SKIP { column at (i*3000,0) ${c} } }`),
+    ) as [string, string]),
+  ],
+];
+
+// Each token is the source iteration, table entry or call, independent of
+// coordinates and of the two reports. Number only after choosing the tokens.
+export function* controlSweep([kind, prefix, template, base = ""]: (typeof kinds)[number]) {
+  const piece = (x: string) => template.replaceAll("@", x);
+  const draw = piece("1000+i*2000");
+  const post = `component post(u) { ${piece("u")} }`;
+  const context = `strip right at (0,9000) gap 0 height 3000 { room size 6000 }
+room id=a at (0,12000) size 3000x3000
+room id=b at (3000,12000) size 3000x3000
+walls from rooms exterior 200 partition 100 { open id=pass between a and b width 1000 }`;
+  const example = (edit: string, render: (v: number) => [string, number[]], ordinary = false, placed = false) => {
+    const [x, old] = render(0),
+      [y, next] = render(1);
+    const id = (k: number) => `${placed ? "west." : ""}${prefix}_${k + 1}`;
+    const truth = old.map((token, k) => [id(k), next.includes(token) ? id(next.indexOf(token)) : null] as const);
+    const src = (body: string) => plan(`${placed ? "" : base}\n${body}`);
+    return { name: kind + " " + edit, edit, truth, a: src(x), b: src(y), ordinary };
+  };
+  const values = (n: number, start = 0) => Array.from({ length: n }, (_, i) => i + start);
+  const fixed = [0, 1, 2];
+  yield example(
+    "offset",
+    (v) => [
+      `let X = ${1000 + v * 2000}\n${piece("X").replace("CUT", "A")}\n${piece("X+2000").replace("CUT", "B")}`,
+      [0, 1],
+    ],
+    true,
+  );
+  yield example("own", (v) => [piece(String(1000 + v * 200)), [0]], true);
+  if (kind === "section") return;
+  yield example(
+    "pitch-loop",
+    (v) => [`let P = ${1200 + 1200 * v}\nfor i in 0..3 { ${piece("1000+i*P")} }`, fixed],
+    true,
+  );
+  yield example("start", (v) => [`for i in ${v}..4 { ${draw} }`, values(4 - v, v)]);
+  yield example("end", (v) => [`for i in 0..${4 - v} { ${draw} }`, values(4 - v)]);
+  yield example("step", (v) => [
+    `let i = 0\nwhile i < 6 { ${draw}\ni = i + ${1 + v} }`,
+    values(6).filter((i) => i % (1 + v) === 0),
+  ]);
+  yield example("filter", (v) => [
+    `for i in 0..5 { if i != ${1 + v} { ${draw} } }`,
+    values(5).filter((i) => i !== 1 + v),
+  ]);
+  yield example("modulo", (v) => [
+    `for i in 0..6 { if i % 2 == ${v} { ${draw} } }`,
+    values(6).filter((i) => i % 2 === v),
+  ]);
+  yield example("index", (v) => [
+    `let XS = [1000,3000,5000]\nfor i in 0..3 { ${piece("XS[(i+" + v + ")%3]")} }`,
+    fixed.map((i) => (i + v) % 3),
+  ]);
+  if (kind === "roof" || kind === "roof_window") return;
+  yield example("argument", (v) => [`${post}\npost(${1000 + v * 500})\npost(5000)`, [0, 1]], true);
+  yield example("branch", (v) => [
+    `${post}\nlet V = ${v}\nif V == 0 { post(1000) }\npost(3000)\nif V == 1 { post(5000) }`,
+    [v, v + 1],
+  ]);
+  yield example("counts", (v) => [
+    `${post}\nlet N = ${1 + v}\nfor i in 0..N { post(1000+i*2000) }\nfor i in 0..3-N { post(7000+i*2000) }`,
+    [...values(1 + v), ...values(2 - v, 3)],
+  ]);
+  yield example("pick", (v) => [
+    `component pick(k) { for i in 0..4 { if i != k { ${draw} } } }\npick(${v})`,
+    values(4).filter((i) => i !== v),
+  ]);
+  yield example(
+    "place-argument",
+    (v) => [
+      `component block(dx) {\n${base}\nfor i in 0..3 { ${piece("1000+i*2000+dx")} }\n}\nplace block(${2000 * v}) as west at (0,0)`,
+      fixed,
+    ],
+    false,
+    true,
+  );
+  for (const [edit, frame] of [
+    ["move", "(2000,0)"],
+    ["turn", "(6000,300) rotate 180"],
+    ["mirror", "(6000,0) mirror x"],
+  ] as const)
+    yield example(
+      edit,
+      (v) => [
+        `component block() {\n${base}\nfor i in 0..3 { ${draw} }\n}\nplace block() as west at ${v ? frame : "(0,0)"}`,
+        fixed,
+      ],
+      false,
+      true,
+    );
+  if (kind === "column") {
+    yield example("iterable", (v) => [`for i in [${v},2] { ${draw} }`, [v, 2]]);
+    yield example("list-item", (v) => [`let bays = [${v},2]\nfor i in bays { ${draw} }`, [v, 2]]);
+    yield example("same-position", (v) => [`${post}\nlet V = ${v}\nif V == 0 { post(1000) } else { post(1000) }`, [v]]);
+    yield example("list-filter", (v) => [
+      `let skips = [${v},2]\nfor i in 0..4 { if i != skips[0] { ${draw} } }`,
+      values(4).filter((i) => i !== v),
+    ]);
+    yield example("conditional", (v) => [
+      `let select(k,u) = if k == 0 { u } else { 6000-u }\nfor i in 0..3 { ${piece("select(" + v + ",1000+i*2000)")} }`,
+      fixed.map((i) => (v ? 2 - i : i)),
+    ]);
+    yield example(
+      "strip-open",
+      (v) => [`${context}\nlet X = ${1000 + 2000 * v}\nfor i in 0..3 { ${piece("X+i*2000")} }`, fixed],
+      true,
+    );
+    yield example("captured", (v) => [
+      `let A = ${v}\nlet skip(k) = k == A\nfor i in 0..4 { if !skip(i) { ${draw} } }`,
+      values(4).filter((i) => i !== v),
+    ]);
+    yield example("function", (v) => [
+      `let pick(k) = if k == 0 { 0 } else { 1 }\nfor i in 0..4 { if i != pick(${v}) { ${draw} } }`,
+      values(4).filter((i) => i !== v),
+    ]);
+    yield example("assignment", (v) => [
+      `let k = 0\nfor j in 0..1 { k = ${v} }\nfor i in 0..4 { if i != k { ${draw} } }`,
+      values(4).filter((i) => i !== v),
+    ]);
+  }
+}
