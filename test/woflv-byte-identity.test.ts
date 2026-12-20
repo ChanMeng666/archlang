@@ -35,41 +35,57 @@ const BASELINE: [string, string][] = [
   ["3ef8cc94a404d0c94148de8bf87c15607feb1b0ed7191b8702423449777a53b3", "examples/accessible.arch"],
   ["1c18dd013a66927e39ffe1e6ea7df9e53fe3d326a15871b8e6a316f0d2183e5f", "examples/aquarium.arch"],
   ["a8411824cbf0fe38788d47c8f84fe4a1611da5413019b59107f9985bdcf94868", "examples/attached.arch"],
-  ["d55a9804629aba3c4406207ecc0282917de243d1020ee47d18fad8408856c5f3", "examples/bungalow.arch"],
+  // RM9.299: fridge redrawn (was d55a9804)
+  ["3bc4d089f640c9af0030c064a941ec43b4e02bdf0056729f2abbbcfae2db1ee5", "examples/bungalow.arch"],
   ["af666d9a6282dbb7f196b23b962aa6e45387462c6fb12e7e8518d275028ea7a1", "examples/classroom-block.arch"],
   ["d53c7a97b58433df7c0a848a8c35ec285e47797e34fa2d1c54556c8410a7318a", "examples/clinic.arch"],
-  ["743258abe9356e5efdadb1a9880c23197b5325e9741705b5da23e1ca5eb952c4", "examples/corner-cafe.arch"],
-  ["9260b3cb471fa21774205e1e9dc3580d2cd0beb12afb4e6fc6bb34fe7aade354", "examples/courtyard-family.arch"], // RM9.299: bunk_bed and crib redrawn (was ed453860)
-  ["31734559202e63e87533e8c27c279f47c77f39bb95f218c1a4066950b9f5d19c", "examples/courtyard-house.arch"],
-  ["26a14ebea2f6415e7c064707bc95e54954823ddbe4790e84cefbe339bb67e98c", "examples/furnished-flat.arch"], // RM9.299: vanity redrawn (was 83a0147d); RM9.299: the bidet redrawn (was 1a11ebbd)
+  // RM9.299: fridge redrawn (was 743258ab)
+  ["ad9ff1e82362cd6ef3106dab1e01ca26081aaaa5e8e344ccd4cdc54f1ece9d38", "examples/corner-cafe.arch"],
+  ["2de0578ebef0689361cfa15e56c6772f64f44688dcf728b29923017050456ee2", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 9260b3cb). RM9.299: bunk_bed and crib redrawn (was ed453860)
+  // RM9.299: fridge redrawn (was 31734559)
+  ["07d042469fae144923694be2785cb8ea83bc4595cb148c98d426088492dbf6c6", "examples/courtyard-house.arch"],
+  ["4d3336dec526b2c2f86bf9ad06c9396e69313e155977db2eb0c7c87bd540904b", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 26a14ebe). RM9.299: vanity redrawn (was 83a0147d); RM9.299: the bidet redrawn (was 1a11ebbd)
   ["7acc826a8c356236bc38f12a0d927fb59c815ab0edc5bd8429a7065dc0c0f200", "examples/gallery-l.arch"],
-  ["55ed73fe661d88d8d7863927b97b5ad52a5cecb949c03c381eec5ca4658c7e6b", "examples/garden-house.arch"], // RM9.299: the bicycle redrawn (was 8b57eed1)
-  ["8ba6c517913bc15e38eb41ce26bd61969bb01093d3d2a1c41eea4b5f59840dbb", "examples/garden-loft.arch"],
+  ["c11b3475bfd2b0d34daf271002cad478b3c23fad42082046e8104a3f28170cdd", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
+  // RM9.299: fridge redrawn (was 8ba6c517)
+  ["d7d7c74ec45644f6de96ebaf2208806528125bfc2b00d07724d911f1e835a479", "examples/garden-loft.arch"],
   ["9eddcbddb3495a93e8e9915bdc29e6f3686a46fed4cd1cbc83167122afdf63aa", "examples/hexagon-pavilion.arch"],
-  ["aa47d59cba20021382b92220c6bc1c886124041c3fb2d28b834d0994d57c441f", "examples/hillside-villa.arch"],
+  // RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
+  ["f9122914de842ff1fb19b568c2a0c004b0382623f84290a83b0abd3cf5c38e2d", "examples/hillside-villa.arch"],
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
   ["1190dab0da097b3d3d184c9ffd5423c072a0ff1547d5c167b1be1885003d8b92", "examples/knob-flat.arch"],
-  ["20e7a99a433ae4044a16afb16cf0c23fd7fe1178838da7c1e8ee635ccc62cb14", "examples/laneway-house.arch"],
-  ["32ab5139dd9f74a2a1e11984accdd3f0bd8d6bce090048f4ddf907140022a732", "examples/library.arch"],
+  // RM9.299: fridge redrawn (was 20e7a99a)
+  ["3376dc4bb74de855356cddb3722e613aeed4939617e0ecbeb9ad8b4cf53a64ff", "examples/laneway-house.arch"],
+  // RM9.299: fridge redrawn (was 32ab5139)
+  ["8e87a154f79aa3882fb8f1c86c072209d1dd0959da188fabf2df400c90cda99c", "examples/library.arch"],
   ["6683dfe607f0d3d38e77723044c5058f3f87375154764ffc8e2c8c6415e0e02e", "examples/materials.arch"],
   ["71f6e729f30fc682ac207b59f2cc05e7082e75ec1d2105721eb6d4c1f6d8a6fb", "examples/museum-wing.arch"],
   ["fa23c2224b1946a3a2131b8aa3dd1b50e8812f7e6c59faaef342eeb56c3de85a", "examples/museum-wings.arch"],
   ["a2dd4459624f5c28cab0b5330d9d80d751fdde7497965cf519d1e28055ec6036", "examples/museum.arch"],
   ["1574ef16909ab0399128eb7456e4fb4494bf17d5fd7f53a239b4b4d5b44d21cf", "examples/one-room.arch"],
   ["9bd80bfd1638522146b724166968d33aab97165019c0683b3eb9ba2e774663c0", "examples/parametric.arch"],
-  ["d68201432818ec199a162d33242ca234f856786a4d95e01f126704bc7c6391ec", "examples/practice-office.arch"],
-  ["e1686eb495abaf86566b4e778f2d41b6ddad330187a98dfa07b78c0b90316019", "examples/relational.arch"],
-  ["696f35c5cd8fdbb5efac98272c54a6f8b455ef07cbb2154a811f8b894ed76af4", "examples/remodel.arch"],
+  // RM9.299: fridge redrawn (was d6820143)
+  ["34b351cc371918cb290dbd684a728e3fed63507a3b0113d55fe61153315aeb40", "examples/practice-office.arch"],
+  // RM9.299: fridge redrawn (was e1686eb4)
+  ["07433e1de36460db4121fbed9d0014016ad34e4e2b6fa360207e7877d0b0345c", "examples/relational.arch"],
+  // RM9.299: fridge redrawn (was 696f35c5)
+  ["ded23787ec5a858dd306e72ff16e2505d4186f47cb41e51902f35ca6e4f3b117", "examples/remodel.arch"],
   ["ac6247943c12eea8b6518f7026192208fd44fe5ba029dec6bfca17aec0daa949", "examples/sheet-notes.arch"],
-  ["d068b5c2cb6d99c592b02096ceeaa325a3a0dc8094c9eab44cf3354760907dc2", "examples/studio.arch"],
-  ["4091a3ad64b7818f5f2c419ab559bc329e2db0532d657a173b30eaef6802ab90", "examples/terrace-row.arch"],
+  // RM9.299: fridge redrawn (was d068b5c2)
+  ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
+  // RM9.299: fridge redrawn (was 4091a3ad)
+  ["7cbe7e67f4579191c870f3bb4fa420cf498c629ad685ef87c557f14d980fe668", "examples/terrace-row.arch"],
   ["c34cba443d334c67e2aa0591f188cae20fe14639f9b740a27a1504f33c9db5cf", "examples/themed.arch"],
-  ["a5010d75dba127d832c8fd9423fc2b185166d65a454925cecdc40c88af4e8d7d", "examples/tiny-house.arch"],
-  ["bae3679224d5198b9044aeea8235161f3e85642bbc00a17c1f46b0bd3be74f52", "examples/townhouse.arch"],
+  // RM9.299: fridge redrawn (was a5010d75)
+  ["5eb8986d9f519466ea51ba7063a23fd976c51b072e79b8180f6973fa053b824c", "examples/tiny-house.arch"],
+  // RM9.299: fridge redrawn (was bae36792)
+  ["0a10d28e1eba35f228579189e2d54397732d2dc7739c068d728410182b356703", "examples/townhouse.arch"],
   ["0920f604f8071524dc25dc7b632acddf23a1d85c0aeec1761cebc34c5faeb3f4", "examples/transit-hall.arch"],
   ["ae16a064afa466c125b93a3f44b666491ba922548c0bdbec4d292db8325148f9", "examples/turning-stair.arch"],
-  ["471ee7c20294a11a3cae9958ac6512a30a2cfa3070416a3604a89b6c5e7e080e", "examples/two-bed.arch"],
-  ["d98082c92c8811d33533e172072041250492b073b0b1084c71aafcf2551c2536", "examples/two-storey.arch"],
+  // RM9.299: fridge redrawn (was 471ee7c2)
+  ["bcdc7dae346ab54febec1ecfdeb37ff875723241efe88a7003a0ec7b1a5dd502", "examples/two-bed.arch"],
+  // RM9.299: fridge redrawn (was d98082c9)
+  ["02a3d326c12f14e5f6a1286fecf6443c4a9257e3832151585ea4ae9cc8cbbb11", "examples/two-storey.arch"],
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
   [
