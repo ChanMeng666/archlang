@@ -49,6 +49,7 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 
 import { resolvePlan } from "../src/index.js";
 import { measureHeadroom } from "../src/analyze/headroom.js";
+import { headroomLayer } from "../src/overlays/headroom.js";
 import type { ResolvedPlan, RRoom } from "../src/ir.js";
 import { GABLE_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
@@ -125,6 +126,18 @@ suite("headroom — charged before it works", () => {
     ]);
     expect(spy.calls.map((c) => c.name)).not.toContain("slabAreas");
     chargedBefore();
+  });
+
+  it("beside a measured room, the overlay keeps the budget reason and never guesses a missing lining", () => {
+    const ir = withRooms([
+      ROOM,
+      { ...ROOM, id: "large", label: "Large", poly: sawtooth(12000) },
+      { ...ROOM, id: "far", label: "Wing", at: { x: 9000, y: 0 } },
+    ]);
+    const { diagnostics } = headroomLayer([{ ir }], undefined);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]!.message).toMatch(/"Large".*step budget/);
+    expect(diagnostics[0]!.hints![0]).toContain('omitted: "budget"');
   });
 
   it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {

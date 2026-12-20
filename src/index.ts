@@ -446,6 +446,7 @@ export { unifiedDiff } from "./unified-diff.js";
 // Change impact (plan-soundness PS4.2): twin-compile two sources (or one with a `let`
 // overridden) and report what changed and why (the `depends` chain), what held although a
 // dependency changed, and the diagnostics that broke or healed. `arch impact` prints it.
+export type { IdDeltas } from "./id-deltas.js";
 export { impact, applyLetOverride, MAX_WHY_DEPTH } from "./impact.js";
 export type {
   ImpactAreaDelta,
