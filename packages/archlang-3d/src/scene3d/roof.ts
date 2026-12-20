@@ -78,13 +78,18 @@ function datumOf(s: Surface): RoofDatum | undefined {
 }
 
 /** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
-export function roofOf(r: RRoof, source: Source, ledger: Assumption[]): Roof {
+export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?: Surface[]): Roof {
   const ring = r.ring.map(umPoint);
   const row = (a: Omit<Assumption, "kind" | "id">): void => {
     ledger.push({ kind: "roof", id: r.id, ...a });
   };
   const declared = (r.surfaces ?? []).filter((s) => s.kind === "roof");
-  const planes = declared.flatMap((s) => planeOf(s, r) ?? []);
+  const planes = declared.flatMap((s) => {
+    const plane = planeOf(s, r);
+    if (!plane) return [];
+    retained?.push(s);
+    return [plane];
+  });
   if (planes.length < declared.length)
     row({
       field: "planes_dropped",

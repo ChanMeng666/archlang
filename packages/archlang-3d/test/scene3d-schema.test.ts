@@ -111,6 +111,76 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     expect(validateScene3D(sc)).toEqual([]);
   });
 
+  it("checks roof window structure, host, plane, and containment including a notch", () => {
+    const r = adaptPlan(readFileSync(join(HERE, "fixtures/roofs/window-gable.arch"), "utf8"));
+    if (!r.ok) throw new Error(r.refusal.message);
+    const sc = r.scene;
+    expect(schemaValid(sc)).toBe(true);
+    expect(validateScene3D(sc)).toEqual([]);
+    const plant = (patch: object, shape = false) => {
+      const bad = structuredClone(sc);
+      const w = bad.levels[0]?.roofWindows?.[0];
+      if (!w) throw new Error("missing window");
+      Object.assign(w, patch);
+      expect(schemaValid(bad)).toBe(!shape);
+      expect(validateScene3D(bad).length).toBeGreaterThan(0);
+    };
+    plant({ roof: "absent" });
+    plant({ plane: 99 });
+    plant({ plane: -1 }, true);
+    plant({ status: "new" }, true);
+    plant(
+      {
+        footprint: [
+          [0, 0],
+          [0, 1],
+          [1, 1],
+        ],
+      },
+      true,
+    );
+    plant(
+      {
+        footprint: [
+          [0, 0],
+          [1.5, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      },
+      true,
+    );
+    plant({
+      footprint: [
+        [-100, 0],
+        [100, 0],
+        [100, 200],
+        [-100, 200],
+      ],
+    });
+    const mono = adaptPlan(readFileSync(join(HERE, "fixtures/roofs/window-mono.arch"), "utf8"));
+    if (!mono.ok) throw new Error(mono.refusal.message);
+    const plane = mono.scene.levels[0]?.roofs[0]?.planes?.[0];
+    if (!plane) throw new Error("missing plane");
+    // Window spans x 3700..4700, y 2900..3700 mm. A 200 mm notch in the
+    // north edge reaches its middle while all four corners remain inside.
+    plane.ring = [
+      [0, 0],
+      [4100000, 0],
+      [4100000, 3300000],
+      [4300000, 3300000],
+      [4300000, 0],
+      [12000000, 0],
+      [12000000, 8000000],
+      [0, 8000000],
+    ];
+    plane.z = plane.ring.map(() => 0);
+    plane.edges = plane.ring.map(() => "verge");
+    expect(validateScene3D(mono.scene).map((e) => e.path)).toEqual(["/levels/0/roofWindows/0/footprint"]);
+    plane.ring[2]![1] = plane.ring[3]![1] = 2900001;
+    expect(validateScene3D(mono.scene)).toEqual([]);
+  });
+
   // Card RM9.77: no shipped example declares roof planes.
   it("accepts declared roof planes and an authored wall height, and rejects each field broken", () => {
     const r = adaptPlan(

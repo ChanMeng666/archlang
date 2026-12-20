@@ -271,6 +271,17 @@ export interface RoofDatum {
   source: RoofDatumSource;
 }
 
+/** A resolved roof window in plan. The mesh still builds the uncut roof. */
+export interface RoofWindow {
+  id: string;
+  /** Id of a roof of this level. */
+  roof: string;
+  /** Zero-based index in that roof's retained planes. */
+  plane: number;
+  /** The core's projected corners, clockwise on the page from least y then least x, in µm. */
+  footprint: Ring3;
+}
+
 export interface Roof {
   id: string;
   source: Source;
@@ -352,6 +363,8 @@ export interface Level {
   outdoor: Outdoor[];
   fences: Fence[];
   roofs: Roof[];
+  /** In statement order, absent when the level has none. */
+  roofWindows?: RoofWindow[];
   /**
    * The roofs of storeys below that rise past this storey's floor and cover it (card RM9.77), in the core's
    * order, nearest storey's first. Absent when the core carries no roof onto it, or is too old to say.
