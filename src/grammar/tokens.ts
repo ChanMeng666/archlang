@@ -31,7 +31,7 @@ export type TitleField = (typeof TITLE_FIELDS)[number];
 export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
 
 /**
- * What one outline edge of `roof polygon … edges …` is (card RM9.140), the words read after `edges`:
+ * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
  * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
  * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
  */
@@ -189,7 +189,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "terrain",
   "tri",
   // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
-  // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof polygon … edges <word>…
+  // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof … edges <word>…
   // pitch <deg> [eaves <mm>]` (RM9.140) names each edge instead.
   ...ROOF_CLAUSE_WORDS,
 ] as const;

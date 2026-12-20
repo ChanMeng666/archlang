@@ -386,7 +386,7 @@ describe("4. E_ROOF_EDGES, at the `edges` clause", () => {
     }
   });
 
-  it("parse errors: words off the list, `edges` with `ridge`, `edges` after `overhang`, the clause split over lines", () => {
+  it("parse errors: words off the list, `edges` with `ridge`, conflicting planes after `overhang`, the clause split over lines", () => {
     const box = "  wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n";
     for (const [src, message] of [
       [plan("  roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave vrge eave verge pitch 30"), /comes `pitch/],
@@ -395,7 +395,7 @@ describe("4. E_ROOF_EDGES, at the `edges` clause", () => {
         plan("  roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave verge eave verge pitch 30 ridge x"),
         /not both/,
       ],
-      [plan(`${box}  roof overhang 600 edges eave eave eave eave pitch 30`), /`edges` follows a `roof polygon`/],
+      [plan(`${box}  roof overhang 600 edges eave eave eave eave pitch 30 ridge x`), /not both/],
       [
         plan("  roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave verge\n  eave verge pitch 30"),
         /comes `pitch/,

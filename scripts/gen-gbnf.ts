@@ -724,20 +724,19 @@ function rules(): [string, string][] {
      * rather than `( ws point ){3,}`, because three is a MINIMUM the parser enforces.
      */
     /*
-     * `edges` (card RM9.140) follows only the `polygon` ring, never `overhang`, and excludes
-     * `ridge`/`rise`: a split tail for the same reason as the split spelling above.
-     * `status` (card RM9.306) is the last clause of either spelling.
+     * Both outlines take the same pitch clauses. A ceiling requires a wall at resolve.
      */
     [
       "roof-stmt",
-      `"roof" rws ( roof-overhang ( rws roof-slope )? | roof-polygon ( rws ( roof-edges | roof-slope ) )? ) ( rws wall-status )?`,
+      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ) )? ( rws wall-status )?`,
     ],
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
-    ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws "pitch" ws expr ( rws "eaves" ws expr )?`],
+    ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
+    ["roof-slope", `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws roof-pitch`],
     [
-      "roof-slope",
-      `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
+      "roof-pitch",
+      `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
     ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with

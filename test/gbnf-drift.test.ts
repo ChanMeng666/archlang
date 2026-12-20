@@ -561,6 +561,12 @@ const AGREEMENT: [string, string][] = [
   ["roof overhang + wall", P(`  roof overhang 600 wall w1`)],
   ["roof overhang expression", P(`  let eave = 300\n  roof overhang eave * 2`)],
   ["roof polygon", P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`)],
+  [
+    "roof overhang + edges",
+    P(
+      `  roof overhang 400 wall w1 edges eave wall eave verge pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2240 status new`,
+    ),
+  ],
   ["roof overhang + status", P(`  roof overhang 600 wall w1 status existing`)],
   [
     "roof polygon + ridge + status",
