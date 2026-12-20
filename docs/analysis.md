@@ -1371,8 +1371,9 @@ the roof of a storey below ([An attic under a lower storey's roof](#an-attic-und
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
-rooms read under it), names each room it `omitted` (but `no-lining`) and
-each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
+rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
+For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck). A known `clear_height` does not silence it, because that one figure does not say that the storey's flat ceiling covers the room; a hint quotes it.
+Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
 On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
