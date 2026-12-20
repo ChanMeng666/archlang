@@ -387,14 +387,14 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
     if (final) notes.push(omissionNote(final));
     laid = layout(sheet);
   }
-  for (const mark of laid.marks) layers[2].marks.push(mark);
+  const [below, roof, annotation] = layers;
   const title = ROOF_PLAN_TITLE;
   const svg = writeSvg({
     w: sheet.w,
     h: sheet.h,
     title: `${scene.meta.name}: ${title.zh} ${title.en} (${NOT_FOR_CONSTRUCTION.zh}; ${NOT_FOR_CONSTRUCTION.en})`,
     data: { view: "roof-plan", scale: `1:${sheet.denom}` },
-    layers,
+    layers: [below, roof, { ...annotation, marks: [...annotation.marks, ...laid.marks] }],
   });
   return {
     ok: true,
