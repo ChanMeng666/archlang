@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.
 
+- `impact` now reports `id_deltas` and an Automatic ids section when an edit changes what an automatic id names. Each storey is checked separately. The report flags reuse of an old id and lists candidates when it cannot identify a unique successor. Existing change and lock results stay the same.
 - Intent `roomDimensions[].clearSpanMm` checks the shorter clear span between wall faces independently of any `keep`. Existing dimensions still read centrelines. A missing side or skipped wall leaves the span unmeasured.
 
 - The repository example `tools/extend-without-fork/installed_proof.mjs` checks an installed package with a plugin desk and four edits. The extension guide explains how to check the desk when the structural diff is empty.
