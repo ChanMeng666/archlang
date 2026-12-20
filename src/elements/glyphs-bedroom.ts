@@ -311,7 +311,8 @@ export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
  * against a side wall draws the same object instead of a different one. Their count comes from
  * the aspect and is clamped to `[3, 7]`: at the clamp ceiling they read as a rail, and past it
  * they close into a solid band at plan scale. The blanket is the bed's duvet in little: from a
- * third of the mattress to the foot, with its turned-down band at the head end.
+ * third of the mattress to the foot, with its turned-down band at the head end. Its seam bows
+ * unless `bandSagitta` says the arc could leave the model range or round badly in DXF; then it is straight.
  *
  * `directional` follows the `bed` precedent: the head end is the top edge, which is what an
  * `anchor top` derives a quarter-turn from.
@@ -391,7 +392,7 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * The vanity / dressing table: a curved, dashed mirror between the two drawer pedestals
+ * The vanity / dressing table: a dashed mirror, curved unless `bandSagitta` straightens it, between the two drawer pedestals
  * at the back of the top, with the round stool in front of it.
  *
  * The mirror is dashed for the reason the bunk's upper deck is: it stands on the table, above
