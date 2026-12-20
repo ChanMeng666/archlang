@@ -157,8 +157,9 @@ suite("changing straight flights", () => {
 });
 
 // Measured before the rule, including every storey's SVG and compile diagnostics.
+// Was eabe4d57 until this new file's rooms were widened to share an edge. Taken again on sources without the rule.
 const baseline = [
-  ["next-flight.clean.arch", "eabe4d578b47c128112fdcfe556f1322fe16e6515661ec4d473cdcdcd7c0cf89"],
+  ["next-flight.clean.arch", "6681667c5f8e70b45401d1233036941d898a562e394cc56a169cd262630b0cad"],
 ] as const;
 it("keeps the whole payload of the door twin", () => {
   expect(allStoreysDigestWithDiagnostics({ compile, describe, lint }, door)).toBe(baseline[0][1]);
