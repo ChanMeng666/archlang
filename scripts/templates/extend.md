@@ -124,6 +124,13 @@ The package omits the longer examples, sample files and installed-host check in
 That link needs a connection and follows the development branch.
 <!-- extension:end -->
 
+#### Preview a local edit
+
+From the folder above, copy `preview.mjs`, `survey_marker.mjs` and `example/markers.arch` beside
+`node_modules`. Run `node preview.mjs markers.arch` with Node 20.6 or later after each plan or
+code edit. Reopen `markers.arch.preview.svg`. A failed read or compile leaves a “No current
+preview” card. Use `archlang watch` for plain plans without the marker statements.
+
 #### More library examples
 
 To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
