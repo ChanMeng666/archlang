@@ -822,6 +822,25 @@ not an arrival: with `s1` joining levels 1–2 and `s2` levels 2–3, level 3 is
 through level 2, so nobody arrives on level 2 by `s2` — it is boarded there, and level 2 is
 walked from `s1` alone. (The arrival rooms `W_ROOM_UNREACHABLE` starts from are unchanged.)
 
+**Changing straight flights.** A room counts as one node even when a partition cuts it in two.
+For example, `vertical.reachable_levels` can list all three levels and level 2 can have
+`circulation.entranceId` equal to `s1` whether or not a door connects the two landings.
+`W_STAIR_NO_TRANSFER` on level 2 means the walls and runs separate the edge where you step
+off `s1` from the edge where you board `s2`. Check the warning alongside the graph.
+
+This check needs a single arrival from below and just one other run, climbing on, with
+matching straight stairs at both ends of each two-stop shaft, all on non-negative levels.
+It leaves a storey with its own way in from the ground alone. Both rooms must already be
+reachable and both landings clear. A short landing or a room the graph cannot reach keeps
+its own report.
+
+The check allows a point to walk anywhere, even outside the rooms and round the building.
+Only the two stair footprints and horizontal or vertical wall segments without a door or
+opening block it. Every distinct wall face and stair edge divides the floor, so even a
+gap narrower than one navigation cell leaves a strip to walk through. Furniture and body
+clearance play no part. A missing grid or exhausted budget gives no warning. A route
+through an omitted wall, or beyond the drawn floor, can therefore hide a break.
+
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and
 likewise from above. It is not this storey's own tail: on a middle storey whose flight

@@ -372,6 +372,11 @@ import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 /** The taste profile pinned by an equivalence law instead of a block (see the header). */
 const UK_INHERITS = "uk-residential-advisory";
 
+/** The two new stair-safety files, in the profile and path order of TABLE. */
+function transferRows(profile: string, pins: [string, string][]): [string, string, string][] {
+  return pins.map(([file, digest]) => [digest, profile, "test/defect-corpus/stair-safety/" + file]);
+}
+
 const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 68bec9ae)
   ["92997f4d2cb1e69baacfd4080f895f2ce77025d5d2c19521cafccef25941ed1b", "generic", "examples/accessible.arch"],
@@ -1541,6 +1546,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("generic", [
+    ["next-flight.arch", "d655c5f42d159edc20772404a6a798b920473c341ce30527fb08785a043407a9"],
+    ["next-flight.clean.arch", "fc3280cc2a74708b521cfb953025e7fe12d1d7cbac8ce0aa7409de4d5de05fdb"],
+  ]),
   // RM9.21 (was af2717f3)
   [
     "0f5a133e3d6bb659cd51a0359d32b7834155f944989f031ff1e6696612bb701e",
@@ -3137,6 +3146,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("cn-residential-advisory", [
+    ["next-flight.arch", "79ea83d969d741207b07063a2b3dad45a3cddbd1182d574aa5b559de8360c3b8"],
+    ["next-flight.clean.arch", "4dca967d54860462a84148afccf052342e55d50766989c52780a9d4656a926ec"],
+  ]),
   // RM9.21 (was 6b38c9f2)
   [
     "23fb0c1cc77c44b07b0cb51a3e99874b29419d3e6340ef0c8f3fca538492e7b5",
@@ -4733,6 +4746,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("us-residential-advisory", [
+    ["next-flight.arch", "ba40d3852dcf2ae0964457ddb5a222dfae095255ccc1891668324e28ce3292a0"],
+    ["next-flight.clean.arch", "f576b15304df9c266fc4b217cb7e666e60cd987093589fe6f1bee0ed2ce2bcde"],
+  ]),
   // RM9.21 (was a7570171)
   [
     "e069efae3af9d03ef2c5d4bd9326611a2ffa4d9b746a77b0eab24e5bca9b4e25",
