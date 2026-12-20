@@ -68,10 +68,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/courtyard-family.arch",
-    // RM9.299: bunk_bed, crib redrawn (was e50ba601) — DXF
-    "7168bcc043d8ff1767bed5aa61e215deec5f4af734ceccda21603f2b312c3da6",
-    // RM9.299: bunk_bed, crib redrawn (was 1f6235e1) — PDF
-    "e13cff46d556ac50860c5d2f29a206ef948df4f85564a5db8146b5b0f036154c",
+    // RM9.299: bunk_bed, crib redrawn (was 7168bcc0). RM9.299: bunk_bed, crib redrawn (was e50ba601) — DXF
+    "fd4191271d8153dcdbb551434da1f7fd9d9c5952b79df42175fc365cd2f207cb",
+    // RM9.299: bunk_bed, crib redrawn (was e13cff46). RM9.299: bunk_bed, crib redrawn (was 1f6235e1) — PDF
+    "6686358aaeadafa42c77fcd03489130d548713a98dd784f5ccb190ef01c0ee35",
   ],
   [
     "examples/courtyard-house.arch",

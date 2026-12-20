@@ -65,8 +65,8 @@ const PINNED: [string, string][] = [
   ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
   ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
   ["examples/corner-cafe.arch", "d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5"],
-  // RM9.299: bunk_bed, crib redrawn (was 0710ea72)
-  ["examples/courtyard-family.arch", "7d6bce86fc9114e4b0c831c74a2eee4963ebb9c50fdfa3ffec0381d9aa5e3cb6"],
+  // RM9.299: bunk_bed, crib redrawn (was 7d6bce86). RM9.299: bunk_bed, crib redrawn (was 0710ea72)
+  ["examples/courtyard-family.arch", "651f25bcc5d51363fecfc53abe81c1439f5eed8311700ef03cabeef3ce12fc86"],
   ["examples/courtyard-house.arch", "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4"],
   // RM9.299: vanity redrawn (was 18632c5a)
   ["examples/furnished-flat.arch", "17ba47317951a44831984a04141bdab34d172d36159b705a4bfb184a384fa746"],
@@ -95,8 +95,8 @@ const PINNED: [string, string][] = [
   ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"],
   // RM9.299: vanity redrawn (was ce3110e0)
   ["examples/showcase/city-apartment.arch", "c293dc04a4238374133f0b803fd97ce0010d0ff7f835a3d79ebed24727b3a605"],
-  // RM9.299: bunk_bed, crib redrawn (was 310ea148)
-  ["examples/showcase/courtyard-home.arch", "ee470dea32bfcb901c05a1b9b6c46f086d4ebe0562fafcdc7f856a8319a375f9"],
+  // RM9.299: bunk_bed, crib redrawn (was ee470dea). RM9.299: bunk_bed, crib redrawn (was 310ea148)
+  ["examples/showcase/courtyard-home.arch", "b44739f5ba916ae4f056df6ed25b5985f06bfb0453827e83e0d43cdc6510c1ce"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",

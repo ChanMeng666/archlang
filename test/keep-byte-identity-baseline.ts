@@ -10,7 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299 at 0137f9430 on c8b5c949a. Only bedroom drawings change. Restoring the previous SVG recovers both old digests at identical evaluation step counts.
+ * Taken: RM9.299 review at 27f049ba9 on 275575b2f. Open ladder, restored mattress length and seven crib bars per side. Only the SVG moves, with the same evaluation steps.
+ * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 93fc54cc)
+ * Earlier: RM9.299 at 0137f9430 on c8b5c949a. Only bedroom drawings change. Restoring the previous SVG recovers both old digests at identical evaluation step counts.
  * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
  * examples/furnished-flat.arch — RM9.299: vanity redrawn (was e3b0956b)
  * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
@@ -117,7 +119,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "93fc54cc2ba0075f114512ab63cb0fba53225d036b8d9ce575e694986eebd359",
+    "de56d43657c4db92f74ade4bd0b527a16d3d8d95a308739240421b337c497847",
     9450,
   ],
   [
