@@ -421,8 +421,8 @@ function drawSheet(
     notes.push(
       demolished
         ? {
-            zh: "拆除后，建筑的部分区域没有屋面。那里的外墙按实线画。",
-            en: "After demolition, part of the building has no roof. Its outer walls are drawn solid there.",
+            zh: "建筑的部分区域没有屋面。那里的外墙按实线画。",
+            en: "Part of the building has no roof. Its outer walls are drawn solid there.",
           }
         : {
             zh: "平面图没有给建筑的一部分写屋面：那里的外墙按实线画。",

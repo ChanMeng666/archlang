@@ -495,8 +495,8 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
     });
   else if (assumed && demolished)
     out.push({
-      zh: "拆除后顶层没有屋面，按平屋面画。",
-      en: "No roof remains over the top storey after demolition. A flat roof is assumed.",
+      zh: "顶层没有屋面，图中的平屋面为假定。",
+      en: "The top storey has no roof. The flat one drawn is assumed.",
     });
   else if (assumed)
     out.push({
@@ -579,15 +579,15 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   for (const { level, rooms } of unroofed(scene.levels, rows, built.solids)) {
     assume(`roof(L${level.level})`, { none_over: rooms }, "section-no-roof-written");
     const of = level.name ?? `Level ${level.level}`;
-    // The uncovered rooms are known, but the ledger does not say which roof used to cover them.
+    // State only that these rooms have no roof: nothing says whether a demolished one covered them.
     if (demolished) {
       notes.push(
         scene.levels.length > 1
           ? {
-              zh: `拆除后，“${of}”层的部分区域没有屋面。`,
-              en: `After demolition, part of the storey "${of}" has no roof.`,
+              zh: `“${of}”层的部分区域没有屋面。`,
+              en: `Part of the storey "${of}" has no roof.`,
             }
-          : { zh: "拆除后，建筑的部分区域没有屋面。", en: "After demolition, part of the building has no roof." },
+          : { zh: "建筑的部分区域没有屋面。", en: "Part of the building has no roof." },
       );
       continue;
     }

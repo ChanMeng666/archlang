@@ -75,8 +75,8 @@ const withoutNote = <T extends { assumptions: Assumption[] }>(a: T) => ({
 const views = [{ kind: "section" }, { kind: "elevation", side: "west" }, { kind: "roof-plan" }] as const;
 const omission = { zh: "未画待拆除的屋面。", en: "Not drawn: roofs to be demolished." };
 const flat = {
-  zh: "拆除后顶层没有屋面，按平屋面画。",
-  en: "No roof remains over the top storey after demolition. A flat roof is assumed.",
+  zh: "顶层没有屋面，图中的平屋面为假定。",
+  en: "The top storey has no roof. The flat one drawn is assumed.",
 };
 const roofless = {
   zh: "平面图没有写屋面，图中的平屋面为假定。",
@@ -268,7 +268,7 @@ describe("a roof marked for demolition leaves its ledger row and one drawing not
     expect(read).toHaveBeenCalledWith(masked, expect.objectContaining({ facts: ["headroom"] }));
   }, 60_000);
 
-  it("names the open wing after demolition without guessing which roof covered it", () => {
+  it("names the open wing without guessing which roof covered it", () => {
     const cover = `room id=hall at (600,600) size 6800x4800 uses living
       roof polygon (0,0) (5200,0) (5200,6000) (0,6000) ridge x pitch 30 eaves 2000 status new
       roof polygon (5200,0) (8000,0) (8000,6000) (5200,6000) ridge x pitch 26 eaves 1600 status demolish`;
@@ -290,20 +290,64 @@ describe("a roof marked for demolition leaves its ledger row and one drawing not
         const note =
           view.kind === "roof-plan"
             ? {
-                zh: "拆除后，建筑的部分区域没有屋面。那里的外墙按实线画。",
-                en: "After demolition, part of the building has no roof. Its outer walls are drawn solid there.",
+                zh: "建筑的部分区域没有屋面。那里的外墙按实线画。",
+                en: "Part of the building has no roof. Its outer walls are drawn solid there.",
               }
             : source === storeys
               ? {
-                  zh: "拆除后，“Ground”层的部分区域没有屋面。",
-                  en: 'After demolition, part of the storey "Ground" has no roof.',
+                  zh: "“Ground”层的部分区域没有屋面。",
+                  en: 'Part of the storey "Ground" has no roof.',
                 }
-              : { zh: "拆除后，建筑的部分区域没有屋面。", en: "After demolition, part of the building has no roof." };
+              : { zh: "建筑的部分区域没有屋面。", en: "Part of the building has no roof." };
         expect(r.notes).toContainEqual(note);
         expect(r.notes.some((n) => n.en.includes("writes no roof"))).toBe(false);
         onSheet(r.svg, note);
       }
     }
+  }, 60_000);
+
+  it("never blames demolition for a storey whose roof was never written", () => {
+    const upper = "wall id=upper exterior thickness 200 { (900,900) (4000,900) (4000,4500) (900,4500) close }";
+    const plan = (ground: string, top: string) => `plan "Two" {
+      units mm
+      ${cut}
+      level 1 "Ground" height 2700 {
+        ${shell}
+        room id=hall at (600,600) size 6800x4800 uses living
+        ${ground}
+      }
+      level 2 "Top" height 2400 {
+        ${upper}
+        ${top}
+      }
+    }`;
+    const outline = "roof polygon (500,500) (4400,500) (4400,4900) (500,4900) ridge x";
+    // The roof goes on the top storey; the ground storey's east end never had one.
+    const groundOpen = plan(
+      "roof polygon (0,0) (5200,0) (5200,6000) (0,6000) ridge x pitch 30 eaves 2000 status new",
+      `${outline} pitch 26 eaves 1600 status demolish
+        ${outline} pitch 30 eaves 1600 status new`,
+    );
+    // The roof goes on the ground storey; the top storey never had one.
+    const topOpen = plan(
+      "roof polygon (5200,0) (8000,0) (8000,6000) (5200,6000) ridge x pitch 26 eaves 1600 status demolish",
+      "",
+    );
+    const said = (source: string, view: ViewAsk): string[] => {
+      const r = drawView(source, view);
+      if (!r.ok) throw new Error(r.refusal.message);
+      return r.notes.flatMap((n) => [n.en, n.zh]);
+    };
+    for (const source of [groundOpen, topOpen])
+      for (const view of views) {
+        if (source === topOpen && view.kind === "roof-plan") continue;
+        const notes = said(source, view);
+        expect(notes).toContain("Not drawn: roofs to be demolished.");
+        expect(notes.filter((n) => /after demolition|remains|拆除后/i.test(n))).toEqual([]);
+      }
+    const west = views.find((v) => v.kind === "elevation")!;
+    expect(said(groundOpen, west)).toContain('Part of the storey "Ground" has no roof.');
+    expect(said(topOpen, west)).toContain("The top storey has no roof. The flat one drawn is assumed.");
   }, 60_000);
 });
 
