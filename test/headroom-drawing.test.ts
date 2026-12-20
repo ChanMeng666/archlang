@@ -73,6 +73,7 @@ import type { RRoom } from "../src/ir.js";
 import { dxfDeclaredLayers, dxfEntities, dxfTableRows, groupOf } from "./helpers/dxf.js";
 import { headroomLawRows } from "./helpers/headroom-law.js";
 import { runArch } from "./helpers/cli.js";
+import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GABLE = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8").replace(/\r\n/g, "\n");
@@ -600,13 +601,32 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(warned(outer).map((d) => d.message)).toEqual([expect.stringContaining('room "House" on level 2')]);
   });
 
-  it("an open-air room and a storey whose clear height is known to be 2 m or more miss nothing", () => {
+  it("an open-air room misses nothing", () => {
     expect(warned(plan(SHELL + house + wing.replace("Wing", "Roof terrace") + ROOF))).toEqual([]);
-    const one = (head: string) => plan(`level 1 ${head} {\n${SHELL}${house}${wing}${ROOF}}\n`);
-    expect(warned(one("height 2700 clear 2400"))).toEqual([]);
-    expect(warned(one("height 2700 clear 2000"))).toEqual([]);
-    for (const head of ["height 2700", "height 2700 clear 1999"])
-      expect(warned(one(head)).map((d) => d.message)).toEqual([expect.stringContaining('room "Wing"')]);
+  });
+
+  it("a known clear height does not silence the wing, whether written, taken from the slab above, or beside a roof with no ceiling", () => {
+    const attic = (src: string) => {
+      expect(compile(src, ON).errors).toEqual([]);
+      return warned(src).filter((d) => d.level === 2); // the attic above is named for its own reason
+    };
+    const bare = WING_ATTIC.replace(/\n.*wall wing ridge y.*/, "");
+    const open = WING_ATTIC.replace("eaves 2550 ceiling 2100 flat 2240", "eaves 2550");
+    for (const [src, clear] of [
+      [bare, "2240"],
+      [open, "2240"],
+      [bare.replace(" clear 2240", ""), "2350"],
+    ] as const) {
+      expect(src).not.toBe(WING_ATTIC);
+      const w = attic(src);
+      expect(w.map((d) => d.message)).toEqual([expect.stringContaining('room "Bedroom" on level 2')]);
+      expect(w[0]!.hints!.slice(1)).toEqual([
+        "If a roof covers the room, write `ceiling <mm>` on it; if none is drawn there, declare one. Otherwise treat its headroom as unmeasured.",
+        `The storey's clear height is ${clear} mm: that is the room's headroom only where the storey's flat ceiling covers it.`,
+      ]);
+    }
+    expect(attic(WING_ATTIC)).toEqual([]);
+    expect(warned(plan(SHELL + house + wing + ROOF))[0]!.hints).toHaveLength(2);
   });
 
   it("known limit: an entry canopy has a plane but no room measured under a lining, so Hall stays silent", () => {
