@@ -1,4 +1,8 @@
-/** Shared comparison of resolved elements. Never change a resolver id or a lock key. */
+/**
+ * Shared comparison of resolved elements. Never change a resolver id or a lock key.
+ * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
+ * before allocation.
+ */
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor.js";
@@ -323,7 +327,8 @@ type Delta = {
 } & (
   | { status: "matched"; after: string }
   | { status: "removed"; after: null }
-  | { status: "undecided"; after: null; candidates: string[] }
+  /** An array, or the zero-based index of the earlier row holding this group’s array. */
+  | { status: "undecided"; after: null; candidates: string[] | number }
 );
 
 /** On exhaustion discard even the partial answer. No missing row may then imply stability. */
@@ -341,7 +346,87 @@ interface Fact {
   written: boolean;
   scope: string;
   shape: string;
-  statement?: string;
+  statement: string;
+  site?: number;
+  label: string;
+}
+
+/** Compare declaration sites in source order, including calls, loop headers and
+ * component bodies. A span locates a site on its own side only. A scalar edit can
+ * preserve expansion order. A permutation of a list cannot use that shortcut. */
+function declarations(plan: PlanNode | undefined) {
+  const sites = new Map<Statement, number>();
+  const rows: { text: string; head?: unknown }[] = [];
+  const parameters: string[] = [];
+  const walk = (body: readonly Statement[]) => {
+    chargeSteps(4 * body.length);
+    for (const s of body) {
+      chargeSteps(1 + (s.span ? s.span.end - s.span.start : 0));
+      const children = statementBodies(s);
+      const head = stripped(
+        children.length ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v))) : s,
+      );
+      const text = JSON.stringify(head);
+      sites.set(s, rows.length);
+      rows.push({ text, head });
+      if ((s.kind === "let" || s.kind === "assign") && s.value.t !== "arr") parameters.push(text);
+      for (const list of children) {
+        rows.push({ text: "[" });
+        walk(list);
+        rows.push({ text: "]" });
+      }
+    }
+  };
+  const seen = new Set<ComponentDef>();
+  const components = (scope: PlanNode["components"] | undefined) => {
+    for (const [name, c] of scope ?? []) {
+      chargeSteps(1 + name.length + c.params.length);
+      if (seen.has(c)) continue;
+      seen.add(c);
+      rows.push({ text: keyOf([name, c.file, c.params]) });
+      walk(c.body);
+      components(c.scope);
+    }
+  };
+  if (plan) {
+    walk(plan.body);
+    components(plan.components);
+  }
+  return { rows, sites, parameters };
+}
+
+type Sites = ReturnType<typeof declarations>;
+
+function editEvidence(a: Sites, b: Sites) {
+  const parameters = a.parameters.length !== b.parameters.length || a.parameters.some((x, i) => x !== b.parameters[i]);
+  if (a.rows.length !== b.rows.length) return { parameters, stable: false };
+  let index = -1;
+  for (let i = 0; i < a.rows.length; i++) {
+    if (a.rows[i]!.text === b.rows[i]!.text) continue;
+    if (index >= 0) return { parameters, stable: false };
+    index = i;
+  }
+  if (index < 0) return { parameters, stable: true };
+  const numeric = (head: unknown) => {
+    const values: number[] = [];
+    let list = false;
+    const skeleton = JSON.stringify(head, (_, v) => {
+      if (v?.t === "arr") list = true;
+      if (v?.t !== "num") return v;
+      values.push(v.value);
+      return null;
+    });
+    return { skeleton, values, list };
+  };
+  const x = a.rows[index]!.head,
+    y = b.rows[index]!.head;
+  if (!x || !y) return { parameters, stable: false };
+  const before = numeric(x),
+    after = numeric(y);
+  const stable =
+    before.skeleton === after.skeleton &&
+    (!before.list || before.values.filter((v, i) => v !== after.values[i]).length === 1);
+  return { parameters, stable };
 }
 
 function floors(side: Draft) {
@@ -354,7 +439,7 @@ function floors(side: Draft) {
 /** Read the original elements, never the keys impact remapped for its own comparison.
  * A wall's cutouts and an opening's host can contain OTHER automatic ids. Neither
  * describes the object itself. Retain a plugin's own fields, including its label. */
-function inventory(ir: ResolvedPlan | undefined, index: StatementIndex | undefined) {
+function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementIndex | undefined) {
   const byId = new Map<string, Fact>();
   const furniture: FurnitureSide = { bodies: new Map(), fp: new Map(), stmt: new Map(), pluginKinds: new Set() };
   const add = (e: ResolvedElement) => {
@@ -386,19 +471,29 @@ function inventory(ir: ResolvedPlan | undefined, index: StatementIndex | undefin
       if (e.kind === "furniture") value.mirror = e._mirror;
     }
     const shape = scope + keyOf(value, plugin);
-    byId.set(e.id, { e, scope, shape, written: idWritten(e, index), statement });
+    const label = "label" in e && e.label ? JSON.stringify([scope, e.label]) : "";
+    byId.set(e.id, {
+      e,
+      scope,
+      shape,
+      label,
+      written: idWritten(e, index),
+      statement: JSON.stringify([scope, e._file, statement]),
+      site: s && sites.sites.get(s),
+    });
   };
   if (ir) {
     for (const e of ir.elements) if (e.kind !== "wall") add(e);
     for (const w of ir.walls) add(w);
   }
-  return { byId, furniture };
+  chargeSteps(ir?.instances?.length ?? 0);
+  return { byId, furniture, present: !!ir, instances: new Set(ir?.instances?.map((i) => i.name)) };
 }
 
 type Inventory = ReturnType<typeof inventory>;
 type Pairs = NonNullable<ReturnType<typeof pairFurniture>>;
 
-function buckets(facts: Iterable<Fact>, key: "shape" | "scope") {
+function buckets(facts: Iterable<Fact>, key: "shape" | "scope" | "statement" | "label") {
   const groups = new Map<string, Fact[]>();
   for (const f of facts) {
     const group = groups.get(f[key]);
@@ -408,112 +503,152 @@ function buckets(facts: Iterable<Fact>, key: "shape" | "scope") {
   return groups;
 }
 
-function samePosition(a: ResolvedElement, b: ResolvedElement) {
-  if (a.kind === "wall" && b.kind === "wall") return keyOf([a.points, a.arcs]) === keyOf([b.points, b.arcs]);
-  if (a.kind === "room" && b.kind === "room" && (a.poly || b.poly)) return keyOf(a.poly) === keyOf(b.poly);
-  return (
-    "at" in a &&
-    "at" in b &&
-    a.at &&
-    b.at &&
-    typeof a.at.x === "number" &&
-    typeof a.at.y === "number" &&
-    a.at.x === b.at.x &&
-    a.at.y === b.at.y
-  );
-}
-
-/** An explicit id retained on both sides is reserved before considering an anonymous
- * object. A different written id cannot take over its authority. For furniture, even
- * a unique equal body must agree with the existing pairing. Multiset cancellation,
- * expansion order and a sole remaining piece alone cannot establish identity. */
-function compareLevel(level: Level, a: Inventory, b: Inventory, pairs: Pairs, out: Delta[]) {
+/** Omit an old id only on positive evidence of continuity at that id. Match
+ * only on uncontradicted evidence, remove only after comparison rules out all
+ * successors, and report every other old id as undecided.
+ *
+ * First prove a single numeric edit preserved the expansion of every site.
+ * Otherwise require a unique equal body, with no competing declaration or
+ * parameter move. Furniture must also agree with the existing impact pairs. */
+function compareLevel(
+  level: Level,
+  a: Inventory,
+  b: Inventory,
+  pairs: Pairs,
+  out: Delta[],
+  edit: ReturnType<typeof editEvidence>,
+) {
+  const stable =
+    edit.stable &&
+    a.byId.size === b.byId.size &&
+    [...a.byId.values()].every((f) => {
+      const slot = b.byId.get(f.e.id);
+      return (
+        slot && slot.scope === f.scope && slot.written === f.written && f.site !== undefined && f.site === slot.site
+      );
+    });
+  if (stable) {
+    // A labelled object jumping past another labelled peer can also be a
+    // replacement reusing the name. Preserve that doubt on a direct edit.
+    const order = (side: Inventory) =>
+      [...side.byId.values()]
+        .flatMap(({ e, scope }) =>
+          "label" in e && e.label && "at" in e && e.at ? [{ scope, id: e.id, x: e.at.x, y: e.at.y }] : [],
+        )
+        .sort((x, y) => (x.scope < y.scope ? -1 : x.scope > y.scope ? 1 : x.x - y.x || x.y - y.y));
+    if (edit.parameters) return;
+    const after = order(b);
+    if (order(a).every((x, i) => after[i]?.id === x.id)) return;
+  }
   const free = (here: Inventory, there: Inventory) =>
     [...here.byId.values()].filter((f) => !f.written || !there.byId.get(f.e.id)?.written);
-  const from = buckets(free(a, b), "shape");
-  const available = free(b, a);
-  const to = buckets(available, "shape");
-  const anonymousShapes = new Set(available.filter((f) => !f.written).map((f) => f.shape));
-  const unmatched: Fact[] = [];
+  const old = free(a, b),
+    available = free(b, a);
+  const from = buckets(old, "shape"),
+    to = buckets(available, "shape");
+  const source = buckets(old, "statement"),
+    target = buckets(available, "statement");
+  const oldLabels = buckets(old, "label"),
+    newLabels = buckets(available, "label");
+  const beforeScopes = buckets(old, "scope"),
+    afterScopes = buckets(available, "scope");
   const claimed = new Set<Fact>();
-  for (const [shape, group] of from) {
-    const targets = to.get(shape) ?? [];
-    // No change to this whole set of spellings. No need to assign identities to copies.
-    if (group.length === targets.length && group.every((f) => b.byId.get(f.e.id)?.shape === shape)) {
-      for (const t of targets) claimed.add(t);
-      continue;
-    }
-    const f = group[0]!;
-    const t = targets[0];
-    // A whole row can move by its own pitch. In that case an adjacent piece stands
-    // where this one stood, but the unchanged statement still drives this piece.
-    if (group.length === 1 && targets.length <= 1 && f.e.kind === "furniture") {
-      const paired = pairs.partner.get(f.e);
-      if (paired?.id === f.e.id && f.statement && f.statement === b.byId.get(paired.id)?.statement) continue;
-    }
-    if (
-      group.length === 1 &&
-      targets.length === 1 &&
-      t &&
-      !f.written &&
-      (f.e.kind !== "furniture" || t.written || pairs.partner.get(f.e) === t.e)
-    ) {
-      claimed.add(t);
-      out.push({
-        level,
-        kind: f.e.kind,
-        before: f.e.id,
-        status: "matched",
-        after: t.e.id,
-        ...(b.byId.has(f.e.id) ? { reused: true } : {}),
+  const pending: Fact[] = [];
+  for (const [scope, as] of beforeScopes) {
+    const bs = afterScopes.get(scope) ?? [];
+    // Partial overlap after a shift (with or without a deletion) can put a
+    // neighbour at exactly the old location. Account for the whole smaller side.
+    const included = (xs: Fact[], other: Map<string, Fact[]>, own: Map<string, Fact[]>) =>
+      xs.every((f) => (other.get(f.shape)?.length ?? 0) >= own.get(f.shape)!.length);
+    // A parameter edit in another scope cannot displace a whole unchanged set of unique declarations.
+    const intact =
+      as.length === bs.length &&
+      as.every((f) => {
+        const slot = b.byId.get(f.e.id);
+        return slot?.shape === f.shape && slot.statement === f.statement && source.get(f.statement)?.length === 1;
       });
-    } else {
-      for (const old of group) unmatched.push(old);
+    const complete = as.length <= bs.length ? included(as, to, from) : included(bs, from, to);
+    for (const f of as) {
+      const before = f.e.id;
+      const equal = to.get(f.shape);
+      const t = equal?.[0];
+      // A label may change, but a surviving name pointing elsewhere conflicts
+      // with a body match. Neither the name nor the geometry wins that dispute.
+      const agrees =
+        t &&
+        (f.label === t.label || ((!f.label || !newLabels.has(f.label)) && (!t.label || !oldLabels.has(t.label)))) &&
+        (f.statement === t.statement || (!target.has(f.statement) && !source.has(t.statement)));
+      if (
+        !f.written &&
+        t &&
+        agrees &&
+        from.get(f.shape)!.length === 1 &&
+        equal?.length === 1 &&
+        (!edit.parameters || intact) &&
+        (complete ||
+          (before === t.e.id &&
+            f.statement === t.statement &&
+            source.get(f.statement)?.length === 1 &&
+            target.get(t.statement)?.length === 1)) &&
+        (f.e.kind !== "furniture" || t.written || pairs.partner.get(f.e) === t.e)
+      ) {
+        claimed.add(t);
+        if (before !== t.e.id)
+          out.push({
+            level,
+            kind: f.e.kind,
+            before,
+            status: "matched",
+            after: t.e.id,
+            ...(b.byId.has(before) ? { reused: true } : {}),
+          });
+      } else pending.push(f);
     }
   }
+
   const left = buckets(
     available.filter((f) => !claimed.has(f)),
     "scope",
   );
-  for (const f of unmatched) {
+  const lists = new Map<Fact[], string[]>();
+  for (const f of pending) {
     const before = f.e.id;
-    const slot = b.byId.get(before);
-    const equal = to.get(f.shape);
-    const choices = equal ?? left.get(f.scope) ?? [];
-    // A parameter or an instance transform can move the entire declaration in place.
-    // An equal body at a different address takes precedence over this observation.
-    if (
-      !equal &&
-      from.get(f.shape)!.length === 1 &&
-      slot &&
-      !claimed.has(slot) &&
-      slot.scope === f.scope &&
-      slot.written === f.written
-    ) {
-      if (f.statement && f.statement === slot.statement) continue;
-      // An in-place resize or a change of swing does not reassign an address.
-      // Only use this to suppress noise, never to choose a new id.
-      if (samePosition(f.e, slot.e)) continue;
-    }
-    if (f.written && !anonymousShapes.has(f.shape)) continue;
     const row = { level, kind: f.e.kind, before };
-    if (!choices.length) {
-      out.push({ ...row, status: "removed", after: null, ...(slot ? { reused: true } : {}) });
+    const slot = b.byId.get(before);
+    const missing = !b.present || (f.e._instance && !b.instances.has(f.e._instance));
+    const equal = to.get(f.shape);
+    const choices = equal ?? left.get(f.scope);
+    if (!choices) {
+      if (missing) out.push({ ...row, status: "undecided", after: null, candidates: [] });
+      else out.push({ ...row, status: "removed", after: null, ...(slot ? { reused: true } : {}) });
       continue;
     }
-    // An ambiguous group can be quadratic on the wire. Pay for each list, its
-    // strings in both JSON and text, and the sort before materialising the list.
-    chargeSteps(choices.length * (2 + Math.ceil(Math.log2(choices.length))));
-    for (const c of choices) chargeSteps(2 * c.e.id.length);
-    const candidates = choices.map((c) => c.e.id).sort();
-    out.push({
-      ...row,
-      status: "undecided",
-      after: null,
-      candidates,
-      ...(slot && !candidates.includes(before) ? { reused: true } : {}),
-    });
+    let candidates = lists.get(choices);
+    if (!candidates) {
+      chargeSteps(choices.length * (2 + Math.ceil(Math.log2(choices.length))));
+      for (const c of choices) chargeSteps(2 * c.e.id.length);
+      candidates = choices.map((c) => c.e.id).sort();
+      lists.set(choices, candidates);
+    }
+    const reused =
+      slot && (claimed.has(slot) || slot.scope !== f.scope || (equal && slot.shape !== f.shape && !edit.parameters));
+    out.push({ ...row, status: "undecided", after: null, candidates, ...(reused ? { reused: true } : {}) });
   }
+}
+
+// The first row owns the list. Later rows refer to its zero-based index in
+// the sorted result. Each target occurs in at most one body and one scope list.
+function compact(out: Delta[]) {
+  if (!out.length) return undefined;
+  out.sort((x, y) => (x.level ?? 0) - (y.level ?? 0) || (x.before < y.before ? -1 : x.before > y.before ? 1 : 0));
+  const first = new Map<string[], number>();
+  out.forEach((row, i) => {
+    if (row.status !== "undecided" || !Array.isArray(row.candidates)) return;
+    const ref = first.get(row.candidates);
+    if (ref === undefined) first.set(row.candidates, i);
+    else row.candidates = ref;
+  });
+  return out;
 }
 
 /** One building-wide meter, including every upper floor. Reuse the primary pairs when
@@ -526,6 +661,9 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null): IdDeltas |
   const result = withStepMeter(0, () => {
     chargeSteps(1 + 16 * (a.levels.length + b.levels.length));
     let loops: LoopSites | undefined = primary?.loops;
+    const aa = declarations(a.plan),
+      bb = declarations(b.plan);
+    const edit = editEvidence(aa, bb);
     const before = floors(a);
     const after = floors(b);
     const out: Delta[] = [];
@@ -536,18 +674,16 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null): IdDeltas |
       chargeSteps(
         (main ? 64 : 208) * (x.elements.length + x.walls.length + (y?.elements.length ?? 0) + (y?.walls.length ?? 0)),
       );
-      const old = inventory(x, a.index);
-      const next = inventory(y, b.index);
+      const old = inventory(aa, x, a.index);
+      const next = inventory(bb, y, b.index);
       old.furniture.plan = a.plan;
       next.furniture.plan = b.plan;
       const pairs: Pairs | undefined = main ? primary : pairFurniture(old.furniture, next.furniture, loops);
       if (!pairs || "signal" in pairs.loops) return exhausted;
       loops = pairs.loops;
-      compareLevel(level, old, next, pairs, out);
+      compareLevel(level, old, next, pairs, out, edit);
     }
-    return out.length
-      ? out.sort((x, y) => (x.level ?? 0) - (y.level ?? 0) || (x.before < y.before ? -1 : x.before > y.before ? 1 : 0))
-      : undefined;
+    return compact(out);
   });
   return "signal" in result ? exhausted : result.value;
 }

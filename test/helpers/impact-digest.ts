@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { impact } from "../../src/impact.js";
 import { makeVirtualWorld } from "../../src/world.js";
+import { legacyPair, marker } from "../tables/id-deltas.js";
 import { sha256 } from "./byte-identity-digest.js";
 
 // Both callers measure the complete JSON and the human report. Shift every statement span,
@@ -16,5 +17,18 @@ export function impactDigest(path: string): string {
     files[file!] = read(join(dirname(path), file!));
   }
   const r = impact(src, "# revision\n" + after, { world: makeVirtualWorld(files) });
+  return sha256(JSON.stringify(r) + "\n" + r.summary.join("\n") + "\n");
+}
+
+// Same reader for an archive of main and the current compiler. Keep every
+// original report field, in order, and every line outside the new section.
+export function legacyDigest(name: string, run = impact) {
+  const { id_deltas, ...r } = run(...legacyPair(name), { lock: ["hall", "chair_1"], plugins: [marker] });
+  if (!r.ok || !r.lock || !r.keeps || !r.unknown?.length) throw new Error(name + "\n" + r.summary.join("\n"));
+  if (id_deltas) {
+    const start = r.summary.findIndex((x) => x.startsWith("Automatic ids"));
+    if (start < 0 || !Array.isArray(id_deltas)) throw new Error(name);
+    r.summary.splice(start, 1 + id_deltas.length);
+  }
   return sha256(JSON.stringify(r) + "\n" + r.summary.join("\n") + "\n");
 }

@@ -1,6 +1,6 @@
 /** Automatic id reporting preserves impact bytes across unchanged ids. */
 import { expect, it } from "vitest";
-import { impactDigest } from "./helpers/impact-digest.js";
+import { impactDigest, legacyDigest } from "./helpers/impact-digest.js";
 
 // Every example and fixture on main 767fbbb058, measured before changing src/.
 // Includes a width edit in the parametric row. The new field must be entirely absent.
@@ -120,3 +120,22 @@ it.each(BASELINE)(
   },
   60_000,
 );
+
+// Measured with the same reader on git archive 767fbbb05 src package.json.
+// biome-ignore format: keep each digest row on one line for the secret scanner.
+const EDITS: [string,string][] = [
+  ["insert", "9d7f7490a77ccdc874c1d5ef79db36c3efb6ca186f4ebfecdbec039d0b40bf83"],
+  ["delete", "b93f2eff492b8a82fbfb73c3f398f950ec709f1e7e54f59795b5f347d2d6b4d2"],
+  ["swap", "1192ee0bc7ab04538f71ff70642b92e7b22e77af41b42300fd3a15a4afcf8d48"],
+  ["loop-pitch", "f1aa02cd874bf67cfd3c25f46ea3c58fccc2b2065d29b7086a719165d5762d7e"],
+  ["loop-insert", "333720b050cf11c670341ff88d5883a566248c9da83abd1b9121881c83768dc0"],
+  ["loop-delete-move", "4e34584b55b4a68831ca916001ac99f3ef52d5c26f72238bcd295dbad944edc6"],
+  ["component-delete", "00f763b395f0c564bfcab0dbfebd31d343c2b1dc4af81a28c23b197f408bab9a"],
+  ["component-swap", "e281812ec0b22aa86a7f6742a4683f281f90e536dda6dc742a9a93c34094d943"],
+  ["placed", "3ef8546f1daf36a0d0564d21dfcb96e3088547be855ac34c78ec842543477849"],
+  ["resize", "d0ff49740e675acb6f4aac6639f7bc919687ede7a1c11b9683b28aca42468445"],
+];
+
+it.each(EDITS)("%s preserves the original impact report through furniture pairing", (name, digest) => {
+  expect(legacyDigest(name)).toBe(digest);
+});

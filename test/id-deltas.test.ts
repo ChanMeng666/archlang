@@ -3,8 +3,16 @@ import { expect, it } from "vitest";
 import { indexStatements } from "../src/analyze/depends.js";
 import { idDeltas } from "../src/id-deltas.js";
 import { resolvePlan } from "../src/analyze.js";
-import { impact, type ImpactReport } from "../src/impact.js";
+import { measure, translate, wire } from "./helpers/id-handoff.js";
+import { impact } from "../src/impact.js";
 import {
+  kinds,
+  list,
+  split,
+  lostName,
+  unmatched,
+  relabelPlace,
+  windows,
   bare,
   chairs,
   copies,
@@ -35,7 +43,13 @@ function rows(a: string, b: string) {
   const report = impact(a, b);
   expect(report.ok).toBe(true);
   if (!Array.isArray(report.id_deltas)) throw new Error(report.summary.join("\n"));
-  return report.id_deltas;
+  const ids = report.id_deltas;
+  return ids.map((row) => {
+    if (row.status !== "undecided" || typeof row.candidates !== "number") return row;
+    const group = ids[row.candidates];
+    if (group?.status !== "undecided" || !Array.isArray(group.candidates)) throw new Error("invalid reference");
+    return { ...row, candidates: group.candidates };
+  });
 }
 
 for (const { kind, prefix, draft } of edits) {
@@ -148,53 +162,38 @@ it("exposes no synthetic wall or opening name and makes no comparison on failure
   expect(failed).not.toHaveProperty("id_deltas");
 });
 
-it("refuses the entire translation when the candidate lists exhaust the budget", () => {
+it("refuses the entire translation when expanded statement spans exhaust the budget", () => {
   const r = impact(copies(500), copies(501));
   expect(r.ok).toBe(true);
   expect(r.id_deltas).toEqual({ status: "undecided", reason: "budget" });
+  expect(translate(wire(r), ["column_1"])).toBeNull();
   expect(r.summary).toContain("Automatic ids undecided (comparison budget exhausted)");
 }, 30_000);
 
-// Independent consumer for absolute doors and rectangular rooms. Only the two sources and the serialized
-// section cross the boundary. Check the intended point again, including on a silent id.
-function translate(a: string, b: string, json: string, allowed: string[], level: number | null = null) {
-  const ids: ImpactReport["id_deltas"] = JSON.parse(json);
-  function storey(src: string) {
-    const r = resolvePlan(src);
-    return level === null ? r.ir : r.levels.find((l) => l.level === level)?.ir;
-  }
-  const old = storey(a),
-    next = storey(b);
-  if (!old || !next || !Array.isArray(ids)) return null;
-  const result: string[] = [];
-  for (const id of allowed) {
-    const d = ids.find((r) => r.level === level && r.before === id);
-    if (d && d.status !== "matched") return null;
-    const from = old.elements.find((e) => e.id === id);
-    const to = next.elements.find((e) => e.id === (d?.after ?? id));
-    if ((from?.kind !== "door" && from?.kind !== "room") || to?.kind !== from.kind) return null;
-    if (from.at.x !== to.at.x || from.at.y !== to.at.y) return null;
-    result.push(to.id);
-  }
-  return result;
+// The transport binds a response to a request. An unrelated JSON report
+// cannot itself say which two sources were submitted.
+function reply(a: string, b: string) {
+  return { a, b, json: wire(impact(a, b)) };
+}
+function receive(a: string, b: string, r: ReturnType<typeof reply>, allowed: string[], level: number | null = null) {
+  return a === r.a && b === r.b ? translate(r.json, allowed, level) : null;
 }
 
 it("hands off a list once, refusing deleted, ambiguous or stale targets", () => {
   const a = doors(two),
     b = doors(three);
-  const wire = (x: string, y: string) => JSON.stringify(impact(x, y).id_deltas);
-  expect(translate(a, b, wire(a, b), ["door_2", "door_1"])).toEqual(["door_3", "door_2"]);
-  expect(translate(b, a, wire(b, a), ["door_2", "door_1"])).toBeNull();
-  expect(translate(a, doors(reversed), wire(a, b), ["door_2"])).toBeNull();
+  expect(receive(a, b, reply(a, b), ["door_2", "door_1"])).toEqual(["door_3", "door_2"]);
+  expect(receive(b, a, reply(b, a), ["door_2", "door_1"])).toBeNull();
+  expect(receive(a, doors(reversed), reply(a, b), ["door_2"])).toBeNull();
   const base = rooms(0, 3000),
     replacement = rooms(6000, 3000);
-  expect(translate(base, rename, wire(base, rename), ["room_1"])).toEqual(["room_2"]);
-  expect(translate(base, replacement, wire(base, replacement), ["room_1"])).toBeNull();
-  expect(translate(floors(false), floors(true), wire(floors(false), floors(true)), ["room_1"], 0)).toBeNull();
-  expect(translate(a, reused, wire(a, reused), ["door_1"])).toBeNull();
+  expect(receive(base, rename, reply(base, rename), ["room_1"])).toEqual(["room_2"]);
+  expect(receive(base, replacement, reply(base, replacement), ["room_1"])).toBeNull();
+  expect(receive(floors(false), floors(true), reply(floors(false), floors(true)), ["room_1"], 0)).toBeNull();
+  expect(receive(a, reused, reply(a, reused), ["door_1"])).toBeNull();
   const dup = doors([3000, 3000]),
     more = doors([1000, 3000, 3000]);
-  expect(translate(dup, more, wire(dup, more), ["door_2"])).toBeNull();
+  expect(receive(dup, more, reply(dup, more), ["door_2"])).toBeNull();
 });
 
 it("uses the shared pairing when the row moves by its own pitch", () => {
@@ -212,3 +211,64 @@ it("the shared comparison works on resolved drafts without an impact report", ()
     b = placed(reversed, "mirror x");
   expect(idDeltas(side(a), side(b))).toEqual(rows(a, b));
 });
+
+it("refuses each disputed id individually, even if another row would also stop the request", () => {
+  for (const [a, b, ids] of [
+    [list([1000, 5000, 9000]), list([5200, 9000]), ["chair_1", "chair_2", "chair_3"]],
+    [bare([1000, 5000]), bare([5200]), ["column_1", "column_2"]],
+    [...lostName, ["door_1"]],
+    [...split, ["room_1"]],
+    [windows(2), windows(1), ["window_1", "window_2"]],
+    [...relabelPlace, ["west.chair_1", "west.chair_2"]],
+  ] as const) {
+    const r = impact(a, b);
+    expect(r.ok).toBe(true);
+    for (const id of ids) {
+      expect(translate(wire(r), [id])).toBeNull();
+      expect(r.id_deltas).toContainEqual(expect.objectContaining({ before: id, status: "undecided", after: null }));
+    }
+  }
+  expect(rows(...unmatched)).toEqual([
+    { level: 2, kind: "furniture", before: "chair_1", status: "undecided", after: null, candidates: [] },
+  ]);
+  expect(translate(wire(impact(...unmatched)), ["chair_1"], 2)).toBeNull();
+  expect(translate(wire(impact(doors(two), invalid)), ["door_1"])).toBeNull();
+  expect(translate(wire(impact(pitched(0), pitched(1000))), ["chair_1", "chair_2"])).toEqual(["chair_1", "chair_2"]);
+});
+
+for (const kind of kinds)
+  it(`${kind[0]} hands off only the intended pieces in the seeded sweep`, () => {
+    const counts = measure(kind);
+    expect(counts.pairs + counts.rejected).toBe(140);
+    expect(counts.matched).toBeGreaterThan(0);
+    expect(counts.silent).toBeGreaterThan(0);
+  }, 60_000);
+
+it("shares one candidate list on the wire and in the summary", () => {
+  const report = impact(windows(20), windows(19));
+  expect(report.ok).toBe(true);
+  const ids = report.id_deltas;
+  if (!Array.isArray(ids)) throw new Error("expected rows");
+  expect(ids).toHaveLength(20);
+  expect(ids[0]).toMatchObject({ status: "undecided", candidates: expect.arrayContaining(["window_1", "window_19"]) });
+  expect(ids.slice(1).every((d) => d.status === "undecided" && d.candidates === 0)).toBe(true);
+  expect(report.summary.filter((s) => s.includes("same candidates as window_1"))).toHaveLength(19);
+});
+
+it("lists the survivors once when one of thousands of identical windows disappears", () => {
+  const side = (n: number) => {
+    const r = resolvePlan(windows(n));
+    return { ...r, index: indexStatements(r.plan!) };
+  };
+  const bytes = (n: number) => {
+    const ids = idDeltas(side(n), side(n - 1));
+    if (!Array.isArray(ids)) throw new Error("missing comparison");
+    expect(ids).toHaveLength(n);
+    const group = ids[0];
+    if (group?.status !== "undecided" || !Array.isArray(group.candidates)) throw new Error("missing candidates");
+    expect(new Set(group.candidates).size).toBe(n - 1);
+    expect(ids.slice(1).every((d) => d.status === "undecided" && d.candidates === 0)).toBe(true);
+    return Buffer.byteLength(JSON.stringify(ids));
+  };
+  expect(bytes(2000)).toBeLessThan(6 * bytes(400));
+}, 60_000);

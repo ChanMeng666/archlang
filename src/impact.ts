@@ -1560,7 +1560,7 @@ function summaryOf(r: ImpactReport): string[] {
             ? d.after
             : d.status === "removed"
               ? "removed"
-              : `undecided (${d.candidates.join(", ") || "no unique match"})`;
+              : `undecided (${typeof d.candidates === "number" ? `same candidates as ${ids[d.candidates]!.before}` : d.candidates.join(", ") || "scope not compared"})`;
         out.push(`  ${where}${d.kind} ${d.before} → ${to}${d.reused ? " (old id reused)" : ""}`);
       }
     }
