@@ -9,8 +9,11 @@
  * whole pipeline (`describe` → compile → check) and returns typed, catalogued
  * {@link IntentViolation}s with Nickel-style blame messages.
  *
+ * Clear-span bands share a step meter across storeys. It charges the lookup of resolved
+ * rooms and the joined wall scans for the requested spans.
+ *
  * Gating mirrors judge v2: room count / existence / area / total-area / windows gate
- * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth or
+ * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth, clear span or
  * exact size, the gross internal area: PS4.4); adjacency and reachability score as subscores but never
  * gate — one-shot topology is what the LOOP tools (`archlang fix`/`suggest`/`validate
  * --graph`) address, not one-shot generation. Whether a diagnostic feedback loop beats

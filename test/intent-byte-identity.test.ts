@@ -1,8 +1,8 @@
 /** Existing intents keep their full result, scope and feedback bytes from main 40981afb. */
 import { expect, it } from "vitest";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { feedbackForResult, type Intent, intentScope, validateIntent } from "../src/index.js";
+import { sha256 } from "./helpers/digest.js";
 
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 const cases = JSON.parse(read("eval/corpus.json")) as { id: string; golden: string; expect: Intent }[];
@@ -25,9 +25,7 @@ cases.push({
 
 function digest(source: string, brief: Intent): string {
   const result = validateIntent(source, brief);
-  return createHash("sha256")
-    .update(JSON.stringify([result, intentScope(source, brief, result), feedbackForResult(result)]))
-    .digest("hex");
+  return sha256(JSON.stringify([result, intentScope(source, brief, result), feedbackForResult(result)]));
 }
 const expected = new Map<string, string>([
   ["studio-1br", "b864881f32798549edac58d3bca1b8ee48931ddd9055cc573ee9d03f38e884e9"],
