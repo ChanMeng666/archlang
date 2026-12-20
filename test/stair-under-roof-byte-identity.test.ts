@@ -47,13 +47,11 @@ const BASELINE: [string, string][] = [
   ["examples/classroom-block.arch", "b91177dba50c86318a450b3c4fdb1a66a285063bbbd76e1fc9a07413100a53d6"],
   ["examples/clinic.arch", "4b01d88462c55ed7d9a46a4d4499f6d494159d519b90d02049a9dde9558210c3"],
   ["examples/corner-cafe.arch", "83441bd6d3b2d1a0cfe44080a075a975f8ab45c7cfc42e460bf0f9d81b104c59"],
-  // RM9.299: bunk_bed, crib redrawn (was 7a3c517e). RM9.299: bunk_bed, crib redrawn (was b5a0fd53). The open ladder and denser bars change the SVG and bring the analysis count from 8740 to 8726. The lint result and coverage reproduce.
-  ["examples/courtyard-family.arch", "f11e589b6afacd290acb0a40c2b344a73ea2d8db402b6e1ac30f2c91d1ebb786"],
+  ["examples/courtyard-family.arch", "f11e589b6afacd290acb0a40c2b344a73ea2d8db402b6e1ac30f2c91d1ebb786"], // RM9.299: bunk_bed and crib redrawn (was b5a0fd53)
   ["examples/courtyard-house.arch", "f3d6ea5f78a9f26ebbbee762bf5a90de585ac8964dc576525e4f2313eff54ce6"],
-  // RM9.299: vanity redrawn (was ac07cb50)
-  ["examples/furnished-flat.arch", "3c252a2142c914a2617e714fbf5d5afeeb71291296087c4de52c646e6feb392d"],
+  ["examples/furnished-flat.arch", "3c252a2142c914a2617e714fbf5d5afeeb71291296087c4de52c646e6feb392d"], // RM9.299: vanity redrawn (was ac07cb50); RM9.299: the bidet redrawn (was c33ace06)
   ["examples/gallery-l.arch", "278e66da76b201d7d6cb072d05379a6266028332378676538ac8b5efcf8ac33e"],
-  ["examples/garden-house.arch", "1bef36de6e6bd03858bea2a62094a51cbbc5786da1e80386cb828fef87cfcdd9"],
+  ["examples/garden-house.arch", "a22be6d910d580fec62f2672826aa2742b7311d299748d831eb8aaa1f2104f48"], // RM9.299: the bicycle redrawn (was 1bef36de)
   ["examples/garden-loft.arch", "3ce7c1a53cbdeb6c4c12514c8d5a7613870a038bc9ac1327166cab501644adb5"],
   ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
   ["examples/hillside-villa.arch", "a1c3842ce557329ca8d8b87e218faa30777e432230fcca6d22343b2ada175f0d"],

@@ -26,7 +26,7 @@ const pins = [
   ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
   ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
   ["examples/corner-cafe.arch", "d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5"],
-  // RM9.299: bunk_bed, crib redrawn (was 7d6bce86). RM9.299: bunk_bed, crib redrawn (was 0710ea72)
+  // RM9.299: bunk_bed and crib redrawn (was 0710ea72)
   ["examples/courtyard-family.arch", "651f25bcc5d51363fecfc53abe81c1439f5eed8311700ef03cabeef3ce12fc86"],
   ["examples/courtyard-house.arch", "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4"],
   // RM9.299: the bidet redrawn (was 18632c5a)
@@ -34,7 +34,8 @@ const pins = [
   ["examples/furnished-flat.arch", "a6c9de10cf823ac8362c6ec4129556787d6b171da153db9bb42a56296c0867cd"],
   ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
-  ["examples/garden-house.arch", "b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a"],
+  // RM9.299: the bicycle redrawn (was b23e8fb4)
+  ["examples/garden-house.arch", "0a246a2eebd367cd5d6a70affe9a0e044f35c7868491f32519ba454f21534490"],
   ["examples/garden-loft.arch", "0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507"],
   ["examples/hexagon-pavilion.arch", "5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112"],
   ["examples/hillside-villa.arch", "bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc"],
@@ -59,8 +60,9 @@ const pins = [
   // RM9.299: the bidet redrawn (was ce3110e0)
   // RM9.299: vanity redrawn (was 3cb8c464)
   ["examples/showcase/city-apartment.arch", "4eed0e3d002b4d1497adf29a66962764aecc9637dcdea5904543eeb731e122eb"],
-  // RM9.299: bunk_bed, crib redrawn (was ee470dea). RM9.299: bunk_bed, crib redrawn (was 310ea148)
-  ["examples/showcase/courtyard-home.arch", "b44739f5ba916ae4f056df6ed25b5985f06bfb0453827e83e0d43cdc6510c1ce"],
+  // RM9.299: the bicycle redrawn (was 310ea148)
+  // RM9.299: bicycle, bunk_bed and crib redrawn (was bb73aa8a)
+  ["examples/showcase/courtyard-home.arch", "008ddfd0c3beba194e1b386e480a28e86ac844bd346d5801abc1ca5ef0cdb700"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
@@ -103,7 +105,8 @@ const pins = [
   ["examples/showcase/library-pavilion.arch", "ab9bf8a5d79e959f65a2224ad821cf3c091d743c903f57f834e62ce2637b3977"],
   ["examples/showcase/renovation.arch", "df63aca9a68d82c3c8fe38b70129ff51336426377c257d35db6e6caaea983921"],
   ["examples/showcase/riverside-house.arch", "27899b44490e45b1bfcd3c72c5032f3454b788dfd53c60bae6ef52c0ed905730"],
-  ["examples/showcase/row-houses.arch", "70350e50d5641664f120b187cf65876a20effd9810c198f4024bef99bdbb9cb7"],
+  // RM9.299: the bicycle redrawn (was 70350e50)
+  ["examples/showcase/row-houses.arch", "6294fee6d321a061bcc4bd48f56e2cc4a24cb518d061c1e4f306415cc285245c"],
   ["examples/showcase/studio-office.arch", "fc7069f8493409826108d44bbf527f0e1d33c8269bd96a2ed81c564e75246ab2"],
   ["examples/studio.arch", "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880"],
   ["examples/terrace-row.arch", "84613296fca0f75f043bb610ed8f976dc75b6ba8269570b93a74409b5ce92122"],

@@ -512,6 +512,97 @@ describe("RM8.12 living and bedroom details", () => {
   });
 });
 
+describe("RM8.13 kitchen and bathroom details", () => {
+  function fixture(name: string, w: number, d: number) {
+    const parts = t0LocalParts(name, w, d) ?? [];
+    const dropped = { holes: 0 };
+    const shells = parts.map((p) => {
+      const shell = partShell(p, dropped);
+      expectSound(shell, p, name);
+      return shell;
+    });
+    expect(dropped.holes, name).toBe(0);
+    return shells;
+  }
+
+  // Read the actual rings in µm. The expected section includes the inner ring if there is a cut.
+  function at(shell: Shell, y: number) {
+    const points: [number, number][] = [];
+    for (let i = 0; i < shell.positions.length; i += 3) {
+      if (shell.positions[i + 1] === y * 1000)
+        points.push([shell.positions[i] as number, shell.positions[i + 2] as number]);
+    }
+    return points.sort();
+  }
+
+  it("wc flares from its foot into the rim, with a sixth-power cistern and lid", () => {
+    const [tank, lid, button, bowl, rim] = fixture("wc", 400, 700);
+    expect(at(tank!, 770)).toEqual(sectionRing(-188, 188, -350, -192, { squareness: 6 }).sort());
+    expect(at(lid!, 770)).toEqual(sectionRing(-200, 200, -350, -182, { squareness: 6 }).sort());
+    expect(extents(lid!)[1][1]).toBe(extents(button!)[1][0]);
+    expect(extents(tank!)[1][0]).toBeLessThan(extents(rim!)[1][1]);
+    expect(extents(tank!)[2][1]).toBeGreaterThan(extents(rim!)[2][0]);
+    const span = (y: number, axis: 0 | 1) => {
+      const values = at(bowl!, y).map((p) => p[axis]);
+      expect(values).toHaveLength(16);
+      return Math.max(...values) - Math.min(...values);
+    };
+    for (const axis of [0, 1] as const) {
+      expect(span(72, axis)).toBeLessThan(span(0, axis));
+      expect(span(0, axis)).toBeLessThan(span(222, axis));
+      expect(span(222, axis)).toBeLessThan(span(300, axis));
+    }
+    expect(extents(bowl!)[1][1]).toBe(extents(rim!)[1][0]);
+  });
+
+  it("basin covers the entire fourth-power cut, extending 10 mm past all four sides", () => {
+    const [top, bowl] = fixture("basin", 600, 450).filter((s) => s.slot === "ceramic");
+    const outside = sectionRing(-300, 300, -225, 225, { radius: 22.5 });
+    const hole = sectionRing(-186, 186, -90, 171, { squareness: 4 });
+    expect(at(top!, 840)).toEqual([...outside, ...hole].sort());
+    expect(at(bowl!, 790)).toEqual(sectionRing(-196, 196, -100, 181, { squareness: 4 }).sort());
+    expect(extents(bowl!)[1][1] - extents(top!)[1][0]).toBe(10_000);
+  });
+
+  it("bathtub has matching sixth-power walls at the joint and retains the rounded well", () => {
+    const [base, wall] = fixture("bathtub", 1700, 700);
+    const outer = sectionRing(-850, 850, -350, 350, { squareness: 6 });
+    const well = sectionRing(-787, 787, -210, 287, { radius: 497 * 0.42 });
+    expect(at(base!, 180)).toEqual(outer.sort());
+    for (const y of [180, 560]) expect(at(wall!, y)).toEqual([...outer, ...well].sort());
+    // A very long custom tub would cut right through a sixth-power wall.
+    const [, longWall] = fixture("bathtub", 4200, 350);
+    expect(at(longWall!, 560)).toEqual(
+      expect.arrayContaining(sectionRing(-2068.5, 2068.5, -105, 143.5, { radius: 248.5 * 0.42 })),
+    );
+  });
+
+  it("shower rounds the tray and rim together, leaving a square cut and a full seat for the glass", () => {
+    const [tray, rim, , glass] = fixture("shower", 900, 900);
+    const outer = sectionRing(-450, 450, -450, 450, { radius: 10 });
+    const hole = sectionRing(-400, 400, -400, 400);
+    expect(at(tray!, 30)).toEqual(outer.sort());
+    for (const y of [30, 60]) expect(at(rim!, y)).toEqual([...outer, ...hole].sort());
+    expect(at(glass!, 60)).toEqual(sectionRing(-440, 440, 440, 450).sort());
+    for (const x of [-440_000, 440_000]) expect(at(rim!, 60)).toContainEqual([x, 450_000]);
+  });
+
+  for (const name of ["counter", "kitchen_sink", "stove", "dishwasher"]) {
+    it(`${name} has a continuous stone surface with a 6 mm bevel on the front only`, () => {
+      const hw = name === "kitchen_sink" ? 400 : 300;
+      const stone = fixture(name, hw * 2, 600).filter((s) => s.slot === "stone");
+      expect(stone).toHaveLength(2);
+      const [slab, strip] = stone;
+      const joint = 300 - 6.25;
+      const sink = name === "kitchen_sink" ? sectionRing(-280, 280, -150, 210, { radius: 27 }) : [];
+      const body = sectionRing(-hw, hw, -300, joint);
+      for (const y of [870, 900]) expect(at(slab!, y)).toEqual([...body, ...sink].sort());
+      for (const y of [870, 894]) expect(at(strip!, y)).toEqual(sectionRing(-hw, hw, joint, 300).sort());
+      expect(at(strip!, 900)).toEqual(sectionRing(-hw, hw, joint, 294).sort());
+    });
+  }
+});
+
 describe("phase G triangle ceilings shared by RM8.12–14", () => {
   // Both examples gained one 108-triangle counter on Nov 29. Fix the 1.25× ceilings once,
   // from the new totals of 8,100 and 7,776 (Nov 27: 7,992 and 7,668).

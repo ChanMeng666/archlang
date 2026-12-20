@@ -14,7 +14,7 @@
       "stage:walls": "7af0d997b02eb3eb0d958e2314232b99d599dc3e901cb3b0d847d81d738caac2",
       "stage:openings": "a7ecb1876fbfd4250812195e9fadfc531742d881270bc9b9bb1a4faf9172edd2",
       "stage:fixtures": "067872cb1324e7d9b57cb5752f0a8f85a34adaad3dd1258c4d7a46ce74643748",
-      "tilted": "bf86a6131f2cf976ee4ea46a248bfdb5d05a959abc5d6fe8113c1ceaaa8c3cad",
+      "tilted": "21ac296f382fb18b7d197ebc3c80c8df385c78945ff44800937fa45f27f894bc",
       "end": "9720c6dd53c0082ef1fceaf318c67a05f1ae5b230812a74e47476edab4dfe18f"
     },
     "two-storey.arch": {
@@ -23,15 +23,15 @@
       "stage:walls": "54b0ed1a38210d9688aff621906c9edb4142b5a28476e62f21609784efb9ab21",
       "stage:openings": "e1ec6fd7caaa8a8bfae1adcf533b61f78d35c3dfa98df231c7e4938eaf8c0a04",
       "stage:fixtures": "be6085e58cf4f7a6f5d6377c8f7ef86b5a90dcb976467146331142ebe7b0c8ea",
-      "stop:1": "d21165804bec97eb9ebe6274c7e0336ea6b87ee651e433a6fa884ca1b6661ad3",
+      "stop:1": "757b81884c9d1157c34fdabd127558c751fda0e2f07ed9e1affc9495cf21aea2",
       "tilted": "5faae6f9f68c3e448676536ccd9054837e9ce2f72e3bae1d3ea857a2ee9c4183",
       "storey:2": "62cfede1a1f30c05f34368c1235cc7ce88f278aa1012d709ba23418768e3a7c2",
       "stop:2": "ece7c5406ec775f9f745887231ae9aba8cd06688389e1ddf93a41124ad62ddfb",
       "end": "b493ac301f8932aa80490559aaa8e40db8fbfbd919447316ef34e128997dd491"
     },
     "courtyard-house.arch": {
-      "tilted": "97fa120db6f9f88a0aecb5ad963ec40cb2aa6da1d563b9b0a446b8eb3140af22",
-      "end": "3f408d1fbf0567f0725825279ea223b02b0e8d05ebf37ef1c812c43c859272a5"
+      "tilted": "c2c9b142925f6f484c1bf5a56f1071517fea90f25e40c37db336f7323f8a68bd",
+      "end": "1216e154b5bf9556455b2710092060af8cf08b26ba11eecf70c7abd35a89b524"
     }
   }
 }

@@ -10,14 +10,12 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299, merging 0fe84b26b (#1917) into 7ecc1fcf8. Only the bedroom SVGs move from main. Evaluation steps reproduce.
- * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
+ * Taken: RM9.299, a12d75ddb merged with 926e1980d. Same evaluation steps.
+ * examples/courtyard-family.arch — RM9.299: bunk_bed and crib redrawn (was 8e59ec73)
  * examples/furnished-flat.arch — RM9.299: vanity redrawn (was 9067b5a3)
- * Earlier: RM9.299 review at 27f049ba9 on 275575b2f. Open ladder, restored mattress length and seven crib bars per side. Only the SVG moves, with the same evaluation steps.
- * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 93fc54cc)
- * Earlier: RM9.299 at 0137f9430 on c8b5c949a. Only bedroom drawings change. Restoring the previous SVG recovers both old digests at identical evaluation step counts.
- * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
- * examples/furnished-flat.arch — RM9.299: vanity redrawn (was e3b0956b)
+ * Earlier: RM9.299 (the bicycle), on 5b13eacb8 merged with the bidet branch at 01e7cb077. For the bicycle only examples/garden-house.arch moves: the bicycle is redrawn with a saddle tapering to its nose, one top tube, a bar whose ends sweep back, and rounded pedals.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/garden-house.arch — RM9.299: the bicycle redrawn (was dd5950d0).
  * Earlier: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
  * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
@@ -145,7 +143,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "dd5950d05a88b3185799d3cf2f26c03665d65d38d3721e1791f074a54d3bcc64",
+    "247ae847b5b9445d717c76c0c92f37732f5b7f80c85f629f9e000d52cb533cae",
     3948,
   ],
   [

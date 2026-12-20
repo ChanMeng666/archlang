@@ -758,7 +758,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm8-12"></a>
 
-### RM8.12 · 起居、卧室家具细部 — `todo` · 3 日（主会话估） · opus · 依赖 RM8.11
+### RM8.12 · 起居、卧室家具细部 — `done`（#1916，余项 RM9.316） · 3 日（主会话估） · opus · 依赖 RM8.11
 
 挑选依据：`examples/**/*.arch` 里 `furniture` 行的家族词，`id=` 写在前面的也算，别名分开计（2026-11-27 统计）：`table` 33、`bed` 31、`chair` 29、`desk` 28、`sofa` 21、`bench` 21、`wardrobe` 18。
 
@@ -3479,9 +3479,9 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **第一步：只看不改，一张 PR。** 把 `FIXTURE_FAMILIES` 的全部家族按 `glyphs-*.ts` 分组，用 `npx tsx scripts/specimen.ts sheets` 画出对照图（1:50 与 1:100，各主题）。按“认得出、主次分明、比例合乎实物、与同组一致、缩小后不糊”五项打分，列出最该重画的 20–30 个，每个给现状与建议的并排图和一句理由。所有者看图点头后才进第二步。
 
-**第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者，点头前不重画。
+**第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者；所有者全选了 24 项（[RM-D346](rulings.md#rm-d346)）。
 
-**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR。** 只动所有者点过头的家族。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
+**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
 
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
@@ -3580,3 +3580,18 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.315 · 屋面窗与检修口的洞壁画进剖面（RM9.78 §7） — `todo` · 0.5–1 日 · opus · 依赖 RM9.282、剖面画坡屋面（RM9.310 第五项之后）
 
 设计稿 §7。洞壁垂直于屋面，归下面的房间；净高照旧把衬面当作连续的。不加写法。只在剖面里画。
+
+<a id="rm9-316"></a>
+### RM9.316 · 起居与卧室家具细部的评审余项（RM8.12，#1916） — `todo` · 0.5–1 日 · opus · 依赖 RM8.12
+
+只在 `packages/archlang-3d`，家具高度不变；动到的 Mesh3D 与 GLB 钉值逐条写旧值与原因，关键帧照 CI 打印的哈希重钉。一、`sofa_l` 的转角垫顶面是平的，两侧坐垫在高 427.19–430 之间收到 0，转角处留下约 283.52 mm 见方的浅坑：让转角垫与两侧用同一截面收顶。二、椅子横撑的外侧面（`x = -hw+4`）比收分后的前腿外缘凸出约 2 mm，现有测试只量中心线的端点：横撑让进腿内，测试改量外侧面。三、`seatedFeet` 缺 64–100 mm 宽扶手的用例。四、`t0-kit.ts` 里木脚处的注释写死了 540 mm 的扶手高。五、进深小于 447 mm（显示器）或 349 mm（键盘）的书桌，显示器底座与键盘悬出桌面倒角最多 7 mm（`t0-living.ts`）。六、`DEVELOPMENT.md` 列截面种类时漏了超椭圆（RM8.11 的遗漏）。
+
+<a id="rm9-317"></a>
+### RM9.317 · 屋顶平面图几何的评审余项（DS23 第一张，#1929） — `todo` · 1 日 · opus · 依赖 DS23 第二张 PR（改同几个文件）
+
+只在 `packages/archlang-3d/src/roofplan/` 与它的测试。一、退路箭头的起点被亚微米取整盖住：`headOf` 落在穿越线上时 `pointAt` 的取整可把箭头头部移到被盖一侧不到 1 µm，于是报 `no-depth-seen`；照同函数另一处的写法容许这一小段，并加一个只从穿越线看得见的坡面夹具。二、两片完全等高、重叠的屋面（同一个 `roof polygon` 写两遍）会把后写的记成全遮，与设计稿 §5“等高不遮”不符：给沿边的规则加上内部规则的 1 µm 余量，或写明并加夹具。三、`headOf` 与最长段的并列按书写顺序定，换两个 `roof` 的顺序箭头会动：改由形状定。四、平齐屋面的分界点从坐标较小的一端算，镜像后可能差 1 µm；合并过的段与逐边的段也可能各算出差 1 µm 的分界点：改成与端点次序无关。五、坡度的数字经 `Math.atan`，各引擎只保证近似：定一下要修还是只写明。六、`noRoofWritten` 只看画出来的外墙段，外墙全被看得见的墙顶替掉（女儿墙）时读成 `false`：改看屋面对建筑的覆盖。七、测试：镜像检查加上 `veranda`（那里出现过 1 µm 的移动），并故意把 `pointAt` 换回 `Math.round` 证明它会红；新加的几组把 `built()` 挪进 `beforeAll` 并写字面时限，在 Windows 分片上看耗时。
+
+<a id="rm9-318"></a>
+### RM9.318 · 重画符号的评审余项（RM9.299，#1917 坐浴盆） — `todo` · 0.5 日 · opus · 依赖 RM9.299
+
+一、`drawBidet` 的头注释说“坐浴盆在坐便器的座圈开口处是一条喷水线”，其实两者同一位置都有内圈椭圆，喷水线对应的是坐便器的铰链短线；“内缩 3.5%”要写明是短边的 3.5%。二、结构测试的题目说喷水线“通到排水口”，断言的却是排水口在喷水线末端之外：改题目。三、`test/byte-identity-baseline.ts` 与 `test/while-byte-identity-baseline.ts` 各有一行重取理由还写着第一稿的“tap shelf”。四、五张不写逐行理由的表（`opening-head`、`roof-status`、`roof-window`、`slide-both`、`stair-under-roof`）的表头仍说每一行都量自旧提交：补一句重取说明。五、给“平背”钉一条测试（机身上沿至少一半宽是直线），免得以后画回坐便器那样的椭圆；结构测试现在只在 400×700 上跑，改成扫几种占地。六、`playground/public/community/furnished-flat-mep.webp` 是对照图的 720 像素缩略图，没有随符号重出。七、给 `tools/compose-mep-example.mjs` 加一个只重出 ArchLang 那一格的用法，免得每次手写拼接脚本。

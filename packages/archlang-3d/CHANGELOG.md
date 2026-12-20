@@ -144,6 +144,25 @@
 
 ### Changed
 
+- Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
+  front (card RM8.13). Footprints, orientation, handedness, overall heights and every
+  component's bottom and top stay the same. Dimensions are in mm.
+  - `wc` keeps the bowl's 0–300 span. Its former constant elliptical section now has
+    width/depth percentages of 80/80 at 0 and 12, 73.5/76 at 72, 74.5/77.5 at 144,
+    82/85.5 at 222, 91/94 at 270 and 100/100 at 300. The cistern and its lid change
+    from 25 mm corner radii to sixth-power superellipses.
+  - `basin` uses matching fourth-power superellipses for the opening and bowl in place
+    of corner radii of 10% of the short side (clamped to 10–60) and 10 more for the bowl.
+    The bowl still extends 10 past each side and 10 into the slab.
+  - Both `bathtub` tiers share a sixth-power superellipse in place of 8% corner radii
+    (clamped to 6–80). They keep those original radii when the long side exceeds eight
+    times the smaller of the short side and 1000, so the wall clears the unchanged well.
+  - `shower` rounds the tray base and rim from square corners to a 10 mm outside radius.
+    The square opening and the 10 mm side insets of the glass stay put.
+  - `counter`, `kitchen_sink`, `stove` and `dishwasher` split the front 6.25 off the
+    30 mm worktop. The new strip meets the slab from 870 to 900. Its front recedes 6
+    over the last 6 of the rise (894–900), leaving 0.25 flat beside the joint.
+    A depth below 7.25 keeps the original slab so neither piece is lost.
 - The `sofa`, `armchair` and `loveseat` have rounded seats and arms with fourth-power
   superellipse sections and tapered wooden feet set into the arms (card RM8.12). The seat
   base's front edge moves back from `hd - 10` to `hd - 40` mm, where `hd` is half the depth.
