@@ -30,7 +30,7 @@ import {
   resolvePlan,
   type SceneSummary,
 } from "../src/index.js";
-import { measureHeadroom } from "../src/analyze/headroom.js";
+import { headroomFacts, measureHeadroom } from "../src/analyze/headroom.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { resolveAll } from "../src/ir.js";
@@ -1086,6 +1086,16 @@ suite("#1733: an outline that keeps the roof below from the attic", () => {
 });
 
 suite("the record, the budget and purity", () => {
+  it("two slivers too small to print alone keep both reasons, each with the area it prints", () => {
+    // 4,000 + 4,000 mm² print together as 0.01 m², and each alone as 0.
+    const room = { id: "attic", bandsMm2: [0, 0, 1e6], lines: [], uncoveredMm2: 8000, junctionMm2: 4000 };
+    expect(headroomFacts([[room]])[0]!.rooms[0]).toMatchObject({
+      uncovered_m2: 0.01,
+      uncovered_reason: ["no-lining", "roof-junction"],
+      uncovered_by_reason_m2: { "no-lining": 0, "roof-junction": 0 },
+    });
+  });
+
   it("reports only the storeys past the budget, once each, and keeps the other roofs", () => {
     const [low, high] = irsOf(GABLE_ATTIC) as [ResolvedPlan, ResolvedPlan];
     // Too many elements even to start the scan. Both storeys above need it, then an unwritten
