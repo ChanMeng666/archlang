@@ -190,19 +190,36 @@ export function visibleHips(read: Read): Array<[P, P]> {
       for (const o of others) {
         for (const [u, v] of o.rings.flatMap(edges)) {
           const cross = (p: P) => (p[0] - u[0]) * (v[1] - u[1]) - (p[1] - u[1]) * (v[0] - u[0]);
+          // Parallel edges give no crossing. Cut at both ends of any common stretch.
+          if (cross(a) === 0 && cross(b) === 0) {
+            for (const [x, y] of [u, v]) {
+              const at = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy);
+              if (at > 0 && at < 1) cuts.add(at);
+            }
+            continue;
+          }
           const t = cross(a) / (cross(a) - cross(b));
           if (t > 0 && t < 1 && near(point(t), u, v) <= ON) cuts.add(t);
         }
-        const gap = (p: P) => o.z(...p) - s.z(...p) - 1;
-        const t = gap(a) / (gap(a) - gap(b));
-        if (t > 0 && t < 1) cuts.add(t);
+        // Along a common edge ownership changes at equality, inside at 1 µm above.
+        for (const margin of [0, 1]) {
+          const gap = (p: P) => o.z(...p) - s.z(...p) - margin;
+          const t = gap(a) / (gap(a) - gap(b));
+          if (t > 0 && t < 1) cuts.add(t);
+        }
       }
       let start: P | undefined;
       let prev = 0;
       for (const t of [...cuts].sort((x, y) => x - y)) {
         if (!t) continue;
         const p = point((prev + t) / 2);
-        if (highest(p, s.z(...p), others)) start ??= point(prev);
+        const z = s.z(...p);
+        const lost = others.some(
+          (o) =>
+            onEdgeOf(p, o) &&
+            (o.z(...p) > z || (o.z(...p) === z && read.surfaces.indexOf(o) < read.surfaces.indexOf(s))),
+        );
+        if (!lost && highest(p, z, others)) start ??= point(prev);
         else if (start) {
           result.push([start, point(prev)]);
           start = undefined;

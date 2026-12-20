@@ -27,6 +27,8 @@ const PLANS: Readonly<Record<string, string>> = {
   "hip-point": join(ROOFS, "hip-point.arch"),
   "hip-rotated": join(ROOFS, "hip-rotated.arch"),
   "hip-covered": join(ROOFS, "hip-covered.arch"),
+  "hip-wall": join(ROOFS, "hip-wall.arch"),
+  "hip-shared": join(ROOFS, "hip-shared.arch"),
   "gable-attic": join(ROOFS, "gable-attic.arch"),
   parapet: join(ROOFS, "parapet.arch"),
   courtyard: join(ROOFS, "courtyard.arch"),
@@ -718,6 +720,31 @@ describe("hips from declared faces", () => {
     expect(rp.lines.find((l) => l.kind === "hip" && Math.min(l.za, l.zb) === 4500000)).toBeDefined();
   });
 
+  it("cuts the hip where the wall top passes through it", () => {
+    // x = y on the hip. The 200 mm wall at x = 1500 covers x = 1400..1600,
+    // where the hip reaches only +4.100, below the wall's +7.000.
+    const { rp } = built("hip-wall");
+    expect(hips(rp).filter(([x, y]) => x === y)).toEqual([
+      [0, 0, 1400, 1400],
+      [1600, 1600, 4000, 4000],
+    ]);
+    expect(rp.wallTops).toHaveLength(4);
+  });
+
+  it("the higher roof owns the coincident stretch of the hip", () => {
+    // The verge follows x = y from 500 to 3000. Its eave alone is 2 m
+    // above the high end of that stretch (2500 + 3000 = 5500).
+    const { rp } = built("hip-shared");
+    expect(hips(rp).filter(([x, y]) => x === y)).toEqual([
+      [0, 0, 500, 500],
+      [3000, 3000, 4000, 4000],
+    ]);
+    const along = rp.lines.filter((l) => l.roof.id === "roof_2" && l.a[0] === l.a[1] && l.b[0] === l.b[1]);
+    expect(along).toHaveLength(1);
+    expect(along[0]?.kind).toBe("verge");
+    expect(along.flatMap((l) => [l.a[0], l.b[0]]).sort((a, b) => a - b)).toEqual([500000, 3000000]);
+  });
+
   it("one micrometre of apparent rise can be rounding, two here cannot", () => {
     // Project either outer corner onto the opposite hip: the foot is exactly the apex.
     // The two heights can round apart by one grid step. The next step is a real rise.
@@ -755,6 +782,8 @@ const LOOKS: ReadonlyArray<readonly [plan: string, looks: number]> = [
   ["hip-point", 575],
   ["hip-rotated", 640],
   ["hip-covered", 5423],
+  ["hip-wall", 5355],
+  ["hip-shared", 4696],
   ["gable-attic", 44954],
   ["parapet", 9736],
   ["courtyard", 42173],

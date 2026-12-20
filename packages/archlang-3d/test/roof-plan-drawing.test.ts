@@ -28,7 +28,7 @@ import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-ora
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const CORE = join(REPO, "test", "fixtures", "roof-planes");
-/** Every plan that declares roof planes: § 9's seven, `gable-attic`, the six added in geometry review and four hip roofs. */
+/** Every plan that declares roof planes: § 9's seven, `gable-attic`, the six added in geometry review and the hip roofs. */
 const PLANS: Readonly<Record<string, string>> = {
   "main-and-wing": join(ROOFS, "main-and-wing.arch"),
   "gable-cottage": join(ROOFS, "gable-cottage.arch"),
@@ -38,6 +38,8 @@ const PLANS: Readonly<Record<string, string>> = {
   "hip-point": join(ROOFS, "hip-point.arch"),
   "hip-rotated": join(ROOFS, "hip-rotated.arch"),
   "hip-covered": join(ROOFS, "hip-covered.arch"),
+  "hip-wall": join(ROOFS, "hip-wall.arch"),
+  "hip-shared": join(ROOFS, "hip-shared.arch"),
   "entry-canopy": join(CORE, "entry-canopy.arch"),
   "gable-room": join(CORE, "gable-room.arch"),
   "measured-living-room": join(CORE, "measured-living-room.arch"),
@@ -916,6 +918,8 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
   ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],
   ["hip-covered", "f91a6b11e088e51f3323ca1158e8603eb2336c3de3b349b60398c365529a92be"],
+  ["hip-wall", "f940a1ce4287a9a38eb416f78b3f638bde6f407292ad1e7265f000e13f822b62"],
+  ["hip-shared", "1cc067452b8a45cf00597aa3faa5724f93fa87b44b02b783908c5d35236789c5"],
   ["entry-canopy", "2c57b25f98115ab130e8d331d59fa4d806e32d519a14ae07aec2f4e7ad2b9a50"],
   ["gable-room", "f6c475b3c43c848d798f9f3de67918283517efa2da01431d41437b55716fd42b"],
   ["measured-living-room", "18ca64dd742017f157a9f58ae90e9216f7ea9935c8396cf8424b72db0063adb3"],

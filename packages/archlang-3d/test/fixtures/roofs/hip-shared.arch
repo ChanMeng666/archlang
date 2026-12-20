@@ -1,0 +1,6 @@
+plan "hip-shared" {
+  units mm
+  wall id=shell exterior thickness 200 { (2400,2400) (5600,2400) (5600,5600) (2400,5600) close }
+  roof polygon (0,0) (12000,0) (12000,8000) (0,8000) edges eave eave eave eave pitch 45 eaves 2500
+  roof polygon (500,500) (3000,3000) (500,3000) edges verge eave verge pitch 10 eaves 7500
+}
