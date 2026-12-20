@@ -1097,3 +1097,46 @@ describe("roofs rising from the same eave", () => {
     expect(check({ ...lost, faces: [...rp.faces, fake] }, read).wrong.hidden).toHaveLength(1);
   }, 30000);
 });
+
+describe("coverage inside the parapet", () => {
+  const open = () =>
+    built("parapet")
+      .src.replace(
+        /wall id=shell .*/,
+        `wall id=n exterior thickness 200 height 3600 { (0,0) (8000,0) }
+    wall id=e exterior thickness 200 height 3600 { (8000,0) (8000,6000) }
+    wall id=s exterior thickness 200 height 3600 { (8000,6000) (0,6000) }
+    wall id=w exterior thickness 200 height 3600 { (0,6000) (0,0) }`,
+      )
+      .replace("on shell at", "on n at");
+  it.each(transforms)(
+    "%s: four separate walls and an oblique cut across a closed wall",
+    (_, move) => {
+      const sliver = built("parapet").src.replace(
+        /}\s*$/,
+        `roof polygon (3000,1100) (3000,-1000) (5000,-1000) (5001,1100) edges verge verge verge eave pitch 5 eaves 5000
+    }`,
+      );
+      for (const src of [open(), sliver]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.noRoofWritten).toBe(false);
+        expect(rp.wallFaces.some((f) => !f.under)).toBe(false);
+      }
+      expect(planOf(moved(sceneOf(open().replaceAll("7900", "4900")), move)).noRoofWritten).toBe(true);
+    },
+    30000,
+  );
+  it("charges the separate cuts for the outline that closes the gap", () => {
+    const src = built("parapet")
+      .src.replaceAll("7900", "4900")
+      .replace(
+        /}\s*$/,
+        `roof polygon (4900,100) (7900,100) (7900,5900) (4900,5900)
+    }`,
+      );
+    const rp = planOf(sceneOf(src));
+    expect(rp.outlineOnly).toHaveLength(1);
+    expect(rp.noRoofWritten).toBe(false);
+    expect(rp.looks).toBe(12529);
+  });
+});

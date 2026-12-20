@@ -218,6 +218,8 @@ interface Hider {
   roof?: number;
   plane?: number;
   wall?: WallRef;
+  /** An open exterior wall has no hole ring. Its neighbours and storey outline bound the inside face. */
+  exterior?: Pt[][];
   /** Outer ring first; a wall top's holes after it. */
   rings: Pt[][];
   /** For each ring, the side of its edges the surface lies on: `1` left of each edge's direction, `-1` right. */
@@ -308,6 +310,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
           order: out.length,
           wall: { level: level.level, id: w.id },
           rings,
+          exterior: w.category === "exterior" && rings.length === 1 ? level.footprint : undefined,
           // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
           solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
           height: { gx: 0, gy: 0, c: level.elevation + w.height },
@@ -338,6 +341,7 @@ interface RisingJoin {
 interface Counted {
   rising: RisingJoin[];
   hiders: readonly Hider[];
+  tops: Hider[];
   looks: number;
   cand: number[][];
   faceCand: FaceCandidates[];
@@ -368,6 +372,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
   const out: Counted = {
     rising: [],
     hiders,
+    tops: tops.map((i) => hiders[i] as Hider),
     looks,
     cand: [],
     faceCand: [],
@@ -397,7 +402,14 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     const n = ringLength(a);
     if (a.wall) {
       looks += n * s;
-      if (a.rings.length > 1) {
+      if (a.exterior) {
+        // Each edge against the storey's outside, the other wall ends and any outline-only roofs.
+        looks +=
+          n *
+          (outlineCost +
+            sum(a.exterior.map((r) => sharedCost(r.length))) +
+            sum(tops.map((j) => sharedCost(ringLength(hiders[j] as Hider)))));
+      } else if (a.rings.length > 1) {
         // Outline-only roofs have no hider and need their own coverage cuts.
         looks += (n - (a.rings[0] as Pt[]).length) * outlineCost;
       }
@@ -869,15 +881,29 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
     if (h.wall) {
       // A wall's top: each of its rings' edges, level at its top.
       const z = h.height.c;
-      let roofed = h.rings.length > 1;
+      let roofed = h.rings.length > 1 || !!h.exterior;
       let best: { at: Pt; len: number } | undefined;
       h.rings.forEach((ring, ri) => {
         ring.forEach((a, e) => {
           const b = ring[(e + 1) % ring.length] as Pt;
-          const cover: Span[] | undefined = ri && roofed ? [] : undefined;
+          const cover: Span[] | undefined = (ri || h.exterior) && roofed ? [] : undefined;
           const side = h.solid[ri] as 1 | -1;
           const seen = seenOf(a, b, look(a, b, z, z, h, side, by, { roofCover: cover }).drawn);
           if (cover) {
+            if (h.exterior) {
+              // Ignore the outward face and the joints between individual wall solids.
+              // What remains must meet a roof all the way along, just like a closed parapet's hole.
+              for (const outer of h.exterior) {
+                const { along } = against(a, b, { ...h, rings: [outer], solid: [side] });
+                for (const edge of along) cover.push(edge.span);
+              }
+              for (const other of counted.tops) {
+                if (other === h || other.wall?.level !== h.wall?.level) continue;
+                const { inside, along } = against(a, b, other);
+                cover.push(...inside);
+                for (const edge of along) if (edge.solid === -side) cover.push(edge.span);
+              }
+            }
             for (const outline of outlinesWithoutPlanes) {
               const spans = against(a, b, { ...h, rings: [outline.ring], solid: [outline.inside] });
               cover.push(...spans.inside);
@@ -1171,8 +1197,10 @@ function wallFacesOf(
       const len = lengthOf(p, q);
       let open: { t0: number; t1: number; under: boolean } | undefined;
       const close = (): void => {
-        if (open && (open.t1 - open.t0) * len >= MIN_PIECE_UM)
+        if (open && (open.t1 - open.t0) * len >= MIN_PIECE_UM) {
+          if (!open.under) noRoofWritten = true;
           out.push({ a: pointAt(p, q, open.t0), b: pointAt(p, q, open.t1), under: open.under });
+        }
         open = undefined;
       };
       for (let k = 0; k + 1 < ts.length; k++) {
@@ -1224,7 +1252,7 @@ function wallFacesOf(
             side === 1 || (side === 0 && sharedSide(p, q, inside, r, counted.roofInside[k2] as 1 | -1, m) === "same")
           );
         });
-        if (!under && (!roofedInside || parts.length) && (t1 - t0) * len >= MIN_PIECE_UM) noRoofWritten = true;
+        if (!under && !roofedInside && (t1 - t0) * len >= MIN_PIECE_UM) noRoofWritten = true;
         for (const [s0, s1] of parts)
           if (open && open.under === under && open.t1 === s0) open.t1 = s1;
           else {
