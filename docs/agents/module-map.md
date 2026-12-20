@@ -375,7 +375,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
 | `intent-concepts.ts` | The intent channel's concept vocabulary — production name resolution for the NL→ArchLang intent contract. | none |
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
-| `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | none |
+| `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
 | `keep.ts` | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3). | charges the step meter |
 | `label-fit.ts` | A room's label that does not fit shrinks: a **post-pass over the lowered Scene**, after `wrapLabels` and `relocateLabels` (`src/label-placement.ts`) have done what they can at the drawing's label size (#367). | none |

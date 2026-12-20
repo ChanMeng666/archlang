@@ -258,7 +258,7 @@
     },
     "roomDimensions": {
       "type": "array",
-      "description": "Room sizes the brief STATES, each bound to one room (GATING): \"the living room at least 4 m wide\", \"a 3.2 × 3.6 m bedroom\". Measured on wall centrelines from the room's own rectangle; every number the brief does not state is free to flex. A polygon or circular room has no single width and fails as E_INTENT_UNMEASURED, as does a selector that names no room or more than one. Assert only numbers the brief gives.",
+      "description": "Room dimensions stated by the brief (GATING). widthMm, depthMm and sizeMm read wall centrelines on axis-aligned rectangles, including four-corner polygons. clearSpanMm reads between wall faces. An ambiguous or missing room or an unavailable measurement gives E_INTENT_UNMEASURED.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -279,6 +279,11 @@
           {
             "required": [
               "sizeMm"
+            ]
+          },
+          {
+            "required": [
+              "clearSpanMm"
             ]
           }
         ],
@@ -348,6 +353,42 @@
               },
               "max": {
                 "type": "number",
+                "description": "Upper bound (mm)."
+              },
+              "source": {
+                "type": "string",
+                "description": "The brief phrase that licensed the band, quoted."
+              }
+            }
+          },
+          "clearSpanMm": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "min"
+                ]
+              },
+              {
+                "required": [
+                  "max"
+                ]
+              }
+            ],
+            "description": "Shorter clear span in mm between wall faces, measured as keep min clear independently of any keep. Requires a rectangular size room, four spanning sides and no skipped walls. Never use for a specified direction.",
+            "properties": {
+              "min": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Lower bound (mm)."
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0,
                 "description": "Upper bound (mm)."
               },
               "source": {

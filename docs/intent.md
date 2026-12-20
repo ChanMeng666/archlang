@@ -72,7 +72,7 @@ representative, annotated example:
 | `totalAreaM2` | a total floor-area band, again with a `source` quote; on a plan with `level` blocks, the sum over every storey. The band is checked against the **exact** floor area, the rooms' areas read back from their unrounded `floor_polygon` (or `floor_circle`, πR²), summed, and rounded once to a whole mm², so a summary read back from JSON is judged the same way. For disjoint rooms, `describe().totals.floor_area_m2` prints the sum of the rounded room areas ([Analysis](analysis.md)), which can differ from it by up to 0.005 m² per room, so the verdict can differ from the printed figure either way: rooms of exactly 40.000 m² print 40.01 and pass a `max` of 40, and a room of 4040 x 9901 mm (40.00004 m²) prints 40 and fails it. When the printed figure alone would contradict the verdict, the assertion's detail prints the exact one in full ("total 40.00004 m² outside [0, 40]"). `roomsInclude[].areaM2` is judged on each room's exact area the same way. On a plan with a reported room overlap the band uses the printed building or storey union. A room whose exact area does not round to its `area_m2`, or a storey total that differs from its rooms' printed sum, is also judged as printed. `grossInternalAreaM2` is judged on its printed 2 dp figure: the summary has no unrounded source for it |
 | `adjacency` | interior-door adjacency the brief licenses, `{ conceptA: [conceptB, …] }`, on any one storey — **advisory** |
 | `grossInternalAreaM2` | a band on the plan's **gross internal area** — the floor inside the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`), which is what a client's "about 70 m²" means; `totalAreaM2` runs to wall centrelines and reads several per cent larger. On a plan with `level` blocks it binds the building: the sum over every storey (`totals.gross_internal_area_all_levels_m2`). Same band rules and `source` |
-| `roomDimensions[]` | sizes the brief **states**, each bound to one room on any storey by `room` (its id, or its exact label): `widthMm`/`depthMm` bands on its centreline extent along x/y, or an exact `sizeMm` `{ w, h, tolerance? }` in either orientation. See [Brief-bound sizes](#brief-bound-sizes) |
+| `roomDimensions[]` | sizes the brief **states**, each bound to one room on any storey by `room` (its id, or its exact label): `widthMm`/`depthMm` bands on its centreline extent along x/y, an exact `sizeMm` `{ w, h, tolerance? }` in either orientation, or a `clearSpanMm` band on the shorter clear span between wall faces. See [Brief-bound sizes](#brief-bound-sizes) |
 | `reachable` | assert every room is reachable from a modeled entrance — **advisory**. On a multi-storey plan every storey must also have a way in (its own exterior door, or a stair/lift/escalator from a room you can reach), and every room on it must be reached from where a person arrives there (`unreachable on level 2: …`); a door over a lower storey's footprint is no way in when its storey has another arrival (`W_EXTERIOR_DOOR_ONTO_ROOF`) |
 
 Every quantitative band carries a `source`: the brief phrase that justified the number.
@@ -101,12 +101,54 @@ assertion, and an edit that breaks one fails the gate:
 ```
 
 `validate --intent --json` reports each one under `intent.measures`: the value measured, the
-signed residual (mm or m²; `0` inside a band) and the verdict. Widths and depths are read on
-wall centrelines from the room's own rectangle (`size`), so a polygon or circular room is
-refused, as is a selector that names no room or more than one (an id and a label naming two
-different rooms included). An upper-storey room is found, and its message names the storey. A plan with no closed exterior
-wall ring has no gross internal area (`totals.gross_internal_area_omitted` says why). Each of
-these is `E_INTENT_UNMEASURED`: a refusal, never a silent pass.
+signed residual (mm or m²; `0` inside a band) and the verdict. By default, `widthMm`, `depthMm` and
+`sizeMm` read wall centrelines. They can also read an axis-aligned rectangle written as a
+four-corner polygon. A circle has no such dimensions. The selector must name exactly one
+room across all storeys, including matches by both id and label. On a multi-storey plan the
+message names the storey. A plan with no closed exterior wall ring has no gross internal
+area (`totals.gross_internal_area_omitted` says why). An unavailable measure fails with
+`E_INTENT_UNMEASURED`.
+
+#### Shorter clear span
+
+Write a clear-span requirement in the brief before drawing. Each band is independent, so
+one room can have both a centreline width and a clear span to meet.
+
+```json
+{
+  "roomDimensions": [{
+    "room": "lounge",
+    "widthMm": { "min": 3600, "source": "3.6 m wide on centrelines" },
+    "clearSpanMm": { "min": 3600, "source": "at least 3.6 m clear across the shorter side" }
+  }]
+}
+```
+
+For a 3,600 × 4,200 mm room with a 100 mm partition on the left and 200 mm exterior walls
+elsewhere, the width passes. The clear spans are 3,450 and 4,000 mm. The shorter one
+fails by **150 mm**. The `clearSpanMm` row has `measured: [3450]`, `residual: [-150]` and
+`pass: false`. Each path has its own `scope.bases[].reads`. Use `min`, `max` or both, in
+millimetres even for plans written in feet and inches.
+
+The checker uses the [language reference](language-reference.md)'s `keep min clear` scan.
+It takes the widest free interval between spanning wall bodies along each axis and reads
+the smaller of the two. Removing or lowering a drawing's keep leaves the brief intact.
+A directional requirement cannot be checked this way. The JSON reader rejects a direction
+or axis on the band. Leave such a requirement explicitly unchecked in the original brief.
+
+Only walls are read: a column in the room does not shorten the span, as with `keep`. A room drawn
+to the faces of its walls has no wall inside its outline, so its span is refused; draw the room to the
+walls' centrelines. Under `--stage`, a clear span is due at `walls`.
+
+A clear span requires a rectangular `size` room. Like `keep`, it refuses even a four-corner
+polygon. The brief also refuses a missing wall, an open side or any segment the scan
+skips (`skipped_walls`), even if a keep reports a number. These are
+`E_INTENT_UNMEASURED` with no reading or residual. The row gives the selector or shape
+`reason` or the wall scan's `clearSpanIssue`. Use `validateIntent` with source for this
+check. A summary alone gives `checkPredicates` no resolved walls.
+
+The MCP resource `archlang://intent-schema` uses the generated intent schema. An already
+published MCP package carries its own copy, which changes only with its next version.
 
 ### Fixture counts
 
@@ -236,8 +278,8 @@ resolve on their own.
 | `E_INTENT_ROOM_AREA` | a concept's rooms fall outside their area band |
 | `E_INTENT_TOTAL_AREA` | total floor area is outside its band |
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |
-| `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth or exact size misses what the brief states (the residual is in the message) |
-| `E_INTENT_UNMEASURED` | a brief-bound measure has no value on the plan: no room or two rooms match the selector, the room is not a rectangle, or the plan has no gross internal area. A **refusal**, like `E_INTENT_NO_SITE` |
+| `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth, clear span or exact size misses what the brief states (the residual is in the message) |
+| `E_INTENT_UNMEASURED` | a brief-bound measure has no value on the plan: no room or two rooms match the selector, the room is not a rectangle, a clear span lacks a supported room or complete walls, or the plan has no gross internal area. A **refusal**, like `E_INTENT_NO_SITE` |
 | `E_INTENT_FIXTURE_COUNT` | a concept's rooms hold more or fewer pieces of a category than its `fixtures` entry allows |
 | `E_INTENT_NO_WINDOW` | a room the brief said needs a window (optionally facing a direction) doesn't have one |
 | `E_INTENT_NO_SITE` | a `facing` names a [site-derived direction](#symbolic-facings-naming-a-direction-instead-of-a-letter) but the plan declares no `site` block. A **refusal**, not a miss: the assertion could not be evaluated at all, and reporting it as an absent window would answer a question that was never askable. Declare `site`, or assert a compass letter |
@@ -369,7 +411,7 @@ its rounding (0.005 m²) of a bound:
 The verdict is the centreline one, as `areaM2` always measured, so nothing is `unmet`; but the
 same number read net falls short, so `holds` is `false`: a brief that meant 12 m² net is not met.
 A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way.
-The gross internal area and room-size bands are not read net; their `reads` says what they read.
+For gross internal area and room dimensions, `reads` identifies the requested measure. Only `clearSpanMm` checks the shorter clear span.
 `scope` is left out under `--stage`, and the human-readable output does not show it.
 
 **Advisory misses don't gate.** An intent whose gating expectations all pass but whose
