@@ -16,14 +16,17 @@
  * runner while it times. The numbers are read from `3D package frame-budget pass`'s log, never taken
  * locally.
  *
- * The record (PR #1118, the contact shadows removed; run
- * https://github.com/ChanMeng666/archlang/actions/runs/46868068879, job 143414710239, Linux x64,
- * SwiftShader, Chromium 156.0.8078.4), medians in ms:
+ * The record (PR #1943, smooth corner normals and new materials; run
+ * https://github.com/ChanMeng666/archlang/actions/runs/50607534420, job 156156329883, Linux x64,
+ * SwiftShader), medians in ms, beside PR #1118's:
  *
- *   plan                  end frame   rise frame   mount
- *   laneway-house.arch       176.60       135.15   322.40
- *   courtyard-house.arch     149.95       125.05   358.00
- *   two-storey.arch          141.50       122.50   319.90
+ *   plan                  end frame         rise frame        mount
+ *   laneway-house.arch    139.00 (176.60)   107.95 (135.15)   200.20 (322.40)
+ *   courtyard-house.arch  116.75 (149.95)    97.60 (125.05)   235.90 (358.00)
+ *   two-storey.arch       110.00 (141.50)    95.25 (122.50)   197.40 (319.90)
+ *
+ * Runners differ: another run of the same PR gave 85.40, 81.95 and 75.90 for the end frame. So the
+ * record shows no slowdown, and no speed-up can be read from it.
  *
  * It measured the contact shadows against the frame without them (card RM8.8) until they were
  * removed (owner request 2026-12-02): the replay draws no band now, so there is no second payload to

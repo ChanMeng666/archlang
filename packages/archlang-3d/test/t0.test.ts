@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { THEMES } from "../src/materials.js";
 import { mirroredIds } from "../src/adapter/adapt.js";
 import {
   adaptPlan,
@@ -1475,7 +1476,7 @@ describe("V1 palette", () => {
     expect(KIND_PALETTE["window:glass"].alpha).toBeLessThan(1);
     expect(KIND_PALETTE["wall:demolish"].alpha).toBeLessThan(1);
     expect(finishColour("timber", "light", "#000000")).toBe(FINISH_PALETTE.timber.srgb);
-    expect(finishColour("timber", "dark", "#1b3248")).not.toBe(FINISH_PALETTE.timber.srgb);
+    expect(finishColour("timber", "dark", THEMES.dark.colors.floor!)).not.toBe(FINISH_PALETTE.timber.srgb);
   });
 
   it("groups a node's shells by slot in palette order, body first", () => {

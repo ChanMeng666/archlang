@@ -58,11 +58,13 @@ import {
   GROUND_PLANE,
   KIND_PALETTE,
   type KindMaterial,
+  LIGHT,
   PALETTE,
   siteColour,
   slotColour,
-  WALL_CAP_SRGB,
+  THEMES,
 } from "../materials.js";
+import { replayGeometry } from "./batches.js";
 import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
@@ -196,67 +198,6 @@ const KEY_TURN_DEG = 5;
 const KEY_DOLLY = 0.9;
 
 /**
- * The replay's themes. The light theme's building colours ARE the shared palette (`KIND_PALETTE`,
- * `FINISH_PALETTE`, `materials.ts`), the GLB's too; the dark (blueprint) theme is the viewer's own.
- * `edge` is the outline every solid but the slab carries, `cap` a wall's cut top.
- */
-const THEMES = {
-  light: {
-    background: "#f7f5f0",
-    edge: "#8f877c",
-    cap: WALL_CAP_SRGB,
-    colors: Object.fromEntries(Object.entries(KIND_PALETTE).map(([k, v]) => [k, v.srgb])) as Record<string, string>,
-  },
-  dark: {
-    background: "#0f2235",
-    edge: "#cfe3f5",
-    cap: "#cfe3f5",
-    colors: {
-      slab: "#20384f",
-      floor: "#1b3248",
-      column: "#3b5b78",
-      wall: "#2e4d6a",
-      roof: "#14283c",
-      door: "#7aa6c9",
-      "window:frame": "#5d86a8",
-      "window:glass": "#86c5ee",
-      "door:frame": "#5d86a8",
-      "door:glass": "#86c5ee",
-      // The trim and the balustrade (card RM8.6): a reveal as its frame, a sill and a board as a
-      // door, a cased opening's trim as a door, a handrail as a window frame.
-      "window:reveal": "#5d86a8",
-      "window:sill": "#7aa6c9",
-      "window:board": "#7aa6c9",
-      "opening:lining": "#7aa6c9",
-      "opening:casing": "#7aa6c9",
-      "stair:rail": "#3b5b78",
-      "wall:demolish": "#e07a5f",
-      furniture: "#3f6a8f",
-      stair: "#5d86a8",
-    } as Record<string, string>,
-  },
-} as const;
-
-/**
- * The replay's lights (visual-assets V9): directions are world vectors (X plan x, Y up, Z plan y)
- * toward the light; the end camera looks from azimuth −32° (`END_AZIMUTH`), so the key, from the
- * west and a little south, lights one of the two wall faces it sees and leaves the other in the
- * sky's half-light. No shadow maps: on SwiftShader a 2048² PCF map for the key cost ~55% more per
- * frame (1600 × 900, measured for V9), over the card's ~30% budget.
- */
-const LIGHT = {
-  sky: 0xf8fbff,
-  ground: 0xd9d2c7,
-  hemi: 2.4,
-  keyColour: 0xfffaf2,
-  key: 2.7,
-  keyFrom: [-1, 1.25, 0.3] as [number, number, number],
-  fillColour: 0xe4ecf5,
-  fill: 0.5,
-  fillFrom: [0.7, 0.5, -0.6] as [number, number, number],
-} as const;
-
-/**
  * A footprint stands this many millimetres high while flat: above the 5 mm floor finish, so a door
  * leaf or a wall shows in the top-down phase (a fraction of the height hid a door under the floor;
  * red-team, PR #330).
@@ -298,7 +239,7 @@ export function mountReplay(
   renderer.toneMapping = NeutralToneMapping;
   const scene = new Scene();
   scene.background = new Color(theme.background);
-  // Soft daylight, fixed in the world (the replay is a function of t alone): a warm sky over a
+  // Soft daylight, fixed in the world (the replay is a function of t alone): a pale sky over a
   // warm-grey ground, one key from high on the camera's left, a cool fill from the far side.
   scene.add(new HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.hemi));
   const key = new DirectionalLight(LIGHT.keyColour, LIGHT.key);
@@ -355,20 +296,11 @@ export function mountReplay(
     const fix = faces[ni];
     const parts = faceParts(node, fix);
     const n = { ...node, positions: parts.positions as number[], indices: parts.base };
-    const pos = new Float32Array(n.positions.length);
     let base = Infinity;
     let topY = -Infinity;
     for (let i = 1; i < n.positions.length; i += 3) {
       base = Math.min(base, (n.positions[i] as number) / 1000);
       topY = Math.max(topY, (n.positions[i] as number) / 1000);
-    }
-    for (let i = 0; i < n.positions.length; i += 3) {
-      const x = (n.positions[i] as number) / 1000;
-      const y = (n.positions[i + 1] as number) / 1000;
-      const z = (n.positions[i + 2] as number) / 1000;
-      pos[i] = x;
-      pos[i + 1] = y - base;
-      pos[i + 2] = z;
     }
     // A part's own colour where the theme has one (a window's frame, glass, reveal, sill and board, a
     // ghost wall, a cased opening's trim, a stair's rail), else its kind's (a door's lining and
@@ -377,25 +309,9 @@ export function mountReplay(
     const g = new Group();
     g.name = n.key;
     g.position.y = base + (n.lift ?? 0);
-    /**
-     * One three.js mesh (and its edges) over `indices`, in `colour`; `glass` is translucent and
-     * edgeless. `normals: false` skips the vertex normals: every material here is flat-shaded, whose
-     * fragment normal three.js takes from screen-space derivatives (`FLAT_SHADED`), so they are
-     * never read; a slotted node's meshes share one position buffer and need none.
-     */
-    const add = (
-      attr: BufferAttribute,
-      indices: number[],
-      colour: string,
-      glass: boolean,
-      opacity: number,
-      normals: boolean,
-      edged = true,
-    ) => {
-      const geo = new BufferGeometry();
-      geo.setAttribute("position", attr);
-      geo.setIndex(indices);
-      if (normals) geo.computeVertexNormals();
+    /** A face run with its own material. Glass is translucent and edgeless. */
+    const add = (indices: number[], colour: string, glass: boolean, opacity: number, edged = true) => {
+      const geo = replayGeometry(n.positions, indices, base);
       // A demolished wall (B3a) is a ghost: translucent, writing no depth, never read as structure.
       const ghost = key === "wall:demolish";
       const flatLaid = n.kind === "floor" || n.kind === "slab";
@@ -404,7 +320,6 @@ export function mountReplay(
         transparent: glass || ghost,
         opacity: glass ? opacity : ghost ? 0.3 : 1,
         depthWrite: !ghost,
-        flatShading: true,
         // Every face is pushed back a little, so the outline drawn on it wins the depth test
         // cleanly instead of stippling into a dashed line. The floor finish sits a few millimetres
         // under every footprint: pushed back further, so a flat footprint never fights it in
@@ -431,13 +346,12 @@ export function mountReplay(
       }
       return mesh;
     };
-    const attr = new BufferAttribute(pos, 3);
     const pair = pairs.get(n.key);
     if (pair) {
       // Two leaves share one element id but rotate about their own jambs.
       for (const [leaf, indices] of [n.indices.slice(0, pair), n.indices.slice(pair)].entries()) {
         const start = g.children.length;
-        add(attr, indices, theme.colors.door ?? furniture, false, 1, true);
+        add(indices, theme.colors.door ?? furniture, false, 1);
         for (const part of g.children.slice(start)) part.userData.leaf = leaf;
       }
     } else if (n.groups) {
@@ -447,10 +361,10 @@ export function mountReplay(
       for (const { slot, count } of n.groups) {
         const run = n.indices.slice(at, at + count);
         at += count;
-        if (slot === "body") add(attr, run, theme.colors[key] ?? theme.colors[n.kind] ?? furniture, false, 1, false);
+        if (slot === "body") add(run, theme.colors[key] ?? theme.colors[n.kind] ?? furniture, false, 1);
         else {
           const { alpha } = PALETTE[slot];
-          add(attr, run, slotColour(slot, p.theme, furniture), alpha < 1, alpha, false);
+          add(run, slotColour(slot, p.theme, furniture), alpha < 1, alpha);
         }
       }
     } else if (n.colour) {
@@ -458,25 +372,15 @@ export function mountReplay(
       // fence is edgeless: outlined, a picket fence's dozens of pickets a metre read as one dark
       // smudge at the preview's scale (rendered); its faces' shading tells its pieces apart.
       add(
-        attr,
         n.indices,
         siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string),
         false,
         1,
-        true,
         n.kind !== "fence" && flat === undefined,
       );
     } else if (n.finish) {
       // A floor in its finish (visual-assets V9): timber, tile or the neutral one.
-      add(
-        attr,
-        n.indices,
-        finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string),
-        false,
-        1,
-        true,
-        flat === undefined,
-      );
+      add(n.indices, finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string), false, 1, flat === undefined);
     } else if (key === "wall") {
       // A standing wall: its faces at full height (its cut top, the triangles whose three corners
       // all lie there) drawn apart in the cap colour. Both are edgeless: the wall's outline is
@@ -493,20 +397,17 @@ export function mountReplay(
         const tri = n.indices.slice(i, i + 3);
         (tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body).push(...tri);
       }
-      add(attr, body, theme.colors.wall ?? furniture, false, 1, true, outline === undefined);
-      if (cap.length) add(attr, cap, theme.cap, false, 1, true, false);
+      add(body, theme.colors.wall ?? furniture, false, 1, outline === undefined);
+      if (cap.length) add(cap, theme.cap, false, 1, false);
     } else {
-      // Every other node exactly as before the slots (normals computed, though never read); a
-      // column's outline is `outlines`'.
+      // A column uses the shared storey outline.
       // A window's pane and a glazed door's lites (card SR0b).
       const glass = GLASS_KEYS.has(key as KindMaterial);
       add(
-        attr,
         n.indices,
         theme.colors[key] ?? theme.colors[n.kind] ?? furniture,
         glass,
         glass ? KIND_PALETTE["window:glass"].alpha : 1,
-        true,
         outline === undefined && flat === undefined,
       );
     }
@@ -520,13 +421,13 @@ export function mountReplay(
           : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
-        ...(parts.alone.length > 0 ? { alone: add(attr, parts.alone, colour, false, 1, true, false) } : {}),
-        ...(parts.joined.length > 0 ? { joined: add(attr, parts.joined, colour, false, 1, true, false) } : {}),
+        ...(parts.alone.length > 0 ? { alone: add(parts.alone, colour, false, 1, false) } : {}),
+        ...(parts.joined.length > 0 ? { joined: add(parts.joined, colour, false, 1, false) } : {}),
         group: fix.group,
       });
     }
     if (outline && outline.length > 0) {
-      // In the node's own frame, as its faces are (`pos`): the same divisions, the same base.
+      // In the node's own frame, as its faces are: the same divisions, the same base.
       const at = new Float32Array(outline.length);
       for (let i = 0; i < outline.length; i += 3) {
         at[i] = (outline[i] as number) / 1000;
@@ -540,7 +441,7 @@ export function mountReplay(
       g.add(new LineSegments(geo, line));
     }
     if (flat) {
-      // In the node's own frame, as its faces are (`pos`).
+      // In the node's own frame, as its faces are.
       const lines = (positions: readonly number[]) => {
         const at = new Float32Array(positions.length);
         for (let i = 0; i < positions.length; i += 3) {
@@ -567,17 +468,11 @@ export function mountReplay(
   // The roofs (card RM9.77): drawn only while shown, never read by a camera's framing.
   const roofs: Array<{ key: string; g: Group; base: number; lift: number }> = [];
   for (const n of p.roofs ?? []) {
-    const pos = new Float32Array(n.positions.length);
     let base = Infinity;
     for (let i = 1; i < n.positions.length; i += 3) base = Math.min(base, (n.positions[i] as number) / 1000);
-    for (let i = 0; i < n.positions.length; i++) pos[i] = (n.positions[i] as number) / 1000 - (i % 3 === 1 ? base : 0);
-    const geo = new BufferGeometry();
-    geo.setAttribute("position", new BufferAttribute(pos, 3));
-    geo.setIndex(n.indices);
-    geo.computeVertexNormals();
+    const geo = replayGeometry(n.positions, n.indices, base);
     const mat = new MeshLambertMaterial({
       color: new Color(theme.colors.roof ?? furniture),
-      flatShading: true,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
@@ -623,13 +518,13 @@ export function mountReplay(
       "position",
       new BufferAttribute(new Float32Array([x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0]), 3),
     );
+    geo.setAttribute("normal", new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     const mat = new MeshLambertMaterial({
       color: new Color(p.theme === "light" ? GROUND_PLANE.light : GROUND_PLANE.dark),
       transparent: true,
       opacity: 0,
       depthWrite: true,
-      flatShading: true,
       // Twice the slope term every other face takes, not only more units: seen at a slant a quad this
       // size and a lawn in its plane rasterise to depths that differ by more than a few units, and a
       // units-only margin let the ground win over whole lawns (rendered, card RM8.3).

@@ -9,11 +9,24 @@ import {
   type MeshLambertMaterial,
   type Scene,
 } from "three";
+import { shadedGeometry } from "../materials.js";
 import type { ReplayNode } from "./payload.js";
+
+/** Build a draw buffer in the node's local vertical frame, retaining the world X/Z for plan UVs. */
+export function replayGeometry(positions: readonly number[], indices: readonly number[], base: number) {
+  const draw = shadedGeometry(positions, indices);
+  const pos = new Float32Array(draw.positions.length);
+  for (let i = 0; i < pos.length; i++) pos[i] = draw.positions[i]! / 1000 - (i % 3 === 1 ? base : 0);
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new BufferAttribute(new Float32Array(draw.normals), 3));
+  geo.setIndex(draw.indices);
+  return geo;
+}
 
 type Part = Mesh<BufferGeometry, MeshLambertMaterial> | LineSegments<BufferGeometry, LineBasicMaterial>;
 
-// Only the replay's static, flat-shaded primitives can share a draw. Keep materials
+// Only the replay's static, fully raised primitives can share a draw. Keep materials
 // (including texture UVs and depth bias) and limit the loss of frustum culling.
 export function motionBatches(scene: Scene, groups: Map<string, { g: Group }>, nodes: ReplayNode[]) {
   const buckets = new Map<string, Part[]>();

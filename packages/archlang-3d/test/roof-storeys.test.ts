@@ -446,15 +446,27 @@ describe("the attic plan's section and elevation say what they leave out of the 
  * `{ z: 1250000, line: <the outer wall face>, source: "wall-face" }`. With `datum` deleted from every plane the
  * Scene3D hashes to the old value again; `mesh`, `glb` and `views` did not move.
  *
+ * RM8.14: `glb` was 32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8.
+ * Crease vertices, NORMAL, shared accessors and the wall, timber and neutral floor colours change
+ * the attic GLB. It has no furniture. The same mesh with the 71772438c writer and palette and the
+ * fixed generator gives the old digest. Scene, mesh and the six views are unchanged.
+ * RM8.14 review 1 (was b00292c0e43493d19fc1cc4d84bf5e5016d4daf5236351a67eb0415b72e415b7):
+ * the wall and timber colours change. Area weighting moves seven sloped wall normals by
+ * one grid step per affected component. Positions and indices are identical to round 1.
+ *
  * `mesh` was efbdd4ba57594f70231b50abc18277b66f5ce5ff712033b8b813994e01051985 and `glb` was
  * 32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8. Both moved when the chimney `ch3`, which
- * stands through the carried roof, opened its south slope (card RM9.312; owner rulings RM-D345 and RM-D350):
+ * stands through the carried roof, opened its south slope (card RM9.312; owner rulings RM-D345 and RM-D353):
  * `mesh` by the opening and its ledger row, `glb` by the slope's triangles. `scene` and `views` did not move.
+ *
+ * RM8.14 and RM9.312 together: `glb` was 752c8069f96bdc16c52895d558e1b45637500b783edf5d39aae86baffbce4e08 with
+ * RM8.14 alone and e2cae10a282808cafe5d32f03a544ea502e6e64afe14ec1b32a5fc33373af5b6 with RM9.312 alone.
+ * The value below is the opened slope written by the RM8.14 writer and palette. `mesh` is RM9.312's.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
   ["scene", "ba03b66454b821bda062afc3b968bf98a4eaeb22550b8169dc837386b5688c3d"],
   ["mesh", "09760b8926a8c44b28a8a21af72ff80277093000897bf5a739652bdfe8fc9bab"],
-  ["glb", "e2cae10a282808cafe5d32f03a544ea502e6e64afe14ec1b32a5fc33373af5b6"],
+  ["glb", "2f270de60e5fc724072e25365dea1fd933decf10d9669107447fab089adf4508"],
   ["views", "e218b5190e3d530f72a20ff4cd37b648f03f9a61e50115405913dfae2df24a37"],
 ];
 describe("the attic plan: one digest per output on every machine, whatever the versions", () => {

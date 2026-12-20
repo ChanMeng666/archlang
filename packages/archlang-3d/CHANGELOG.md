@@ -166,6 +166,23 @@
 
 ### Changed
 
+- The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
+  Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
+  full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
+  With `NORMAL`, independent world-space buffers would take 4,020,068 bytes in Row Houses.
+  Sharing accessors alone takes 2,364,832. Sharing and translating furniture nodes brings
+  that to 1,573,964 under the 2,000,000-byte limit. Readers of `POSITION` must add the
+  furniture node's translation to get world coordinates in metres.
+  Mesh3D, dimensions (including every component height), footprints and orientation are unchanged.
+  Upholstery is now eucalyptus green against oak, with warmer linen, cooler porcelain and darker
+  steel. In light and blueprint themes, the same-facing linear luminance ratios for pale grey
+  tile over timber are 1.30 and 1.43 respectively, and for neutral flooring over timber
+  1.20 and 1.18 (minima over four orientations). The blueprint theme retains 60% of each
+  fixture colour (was 40%). Timber, neutral flooring and tile retain 43%, 44% and 47%,
+  respectively, with tile mixed towards grey to distinguish it from water. Both themes have
+  new outlines and wall caps. The same three lights use less ambient fill, a higher key and
+  a slightly stronger opposing fill for clearer top, lit and shaded faces.
+
 - Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
   front (card RM8.13). Footprints, orientation, handedness, overall heights and every
   component's bottom and top stay the same. Dimensions are in mm.
