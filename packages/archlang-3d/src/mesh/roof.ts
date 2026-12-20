@@ -584,6 +584,24 @@ const cut = (poly: Polygon, lines: readonly Line[], pts: Points): Cell[] => {
 
 const edgesOf = (ring: readonly Pt[]): Line[] => ring.map((a, k) => [a, ring[(k + 1) % ring.length] as Pt]);
 
+/** Rooms sometimes end at the wall face. Count a shared stretch of that
+ * face, never a corner touch or the narrow remnant of an area overlap. */
+function sharesFace(wall: Polygon, floor: Polygon): boolean {
+  return edgesOf(wall.outer).some(([a, b]) => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < MM) return false;
+    const along = (p: Pt) => ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len;
+    return edgesOf(floor.outer).some(([u, v]) => {
+      if (Math.abs(cross(a, b, u)) > ON_LINE_UM * len || Math.abs(cross(a, b, v)) > ON_LINE_UM * len) return false;
+      const i = along(u);
+      const j = along(v);
+      return Math.min(len, Math.max(i, j)) - Math.max(0, Math.min(i, j)) >= MM;
+    });
+  });
+}
+
 /** A straight wall along a common room edge has its two faces equally far
  * from that edge. Require the shared run to span the wall (apart from its
  * end caps), so a crossing or a wall wrapping both rooms still splits. */
@@ -680,9 +698,13 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const split = cutUnder(poly, [p], "roof");
         return !split || split.under.some((q) => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q));
       };
-      const outlined = c.rooms.outlined.filter(meets);
+      let outlined = c.rooms.outlined.filter(meets);
+      let other = c.rooms.other.filter(meets);
+      if (!outlined.length && !other.length) {
+        outlined = c.rooms.outlined.filter((p) => sharesFace(poly, p));
+        other = c.rooms.other.filter((p) => sharesFace(poly, p));
+      }
       if (!outlined.length) return [{ ...c, rooms: undefined }];
-      const other = c.rooms.other.filter(meets);
       if (!other.length || onBoundary(poly, outlined, other)) return [];
       return [{ ...c, rooms: { outlined, other }, bends: [...c.bends, ...outlined.flatMap((p) => edgesOf(p.outer))] }];
     });

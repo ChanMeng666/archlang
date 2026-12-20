@@ -358,6 +358,15 @@ describe("an outline settles whole rooms", () => {
       }
     }, 60_000);
 
+    it(`${orientation}, rooms drawn to the inner faces still own their gables`, () => {
+      const src = one
+        .replace(/room id=a .* label/, coords("room id=a polygon (100,500) (4000,500) (4000,5500) (100,5500) label"))
+        .replace(/room id=b .* label/, coords("room id=b polygon (4000,500) (7900,500) (7900,5500) (4000,5500) label"));
+      const { mesh } = built(src);
+      expect(span(nodeOf(mesh, "L2/wall:tw"), 2400)).toEqual([0, 2000]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, 2950]);
+    }, 60_000);
+
     it.each([
       ["one", ["a"], 2000, 2950],
       ["wall", [], 2950, 2950],
