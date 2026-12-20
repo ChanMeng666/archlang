@@ -13,11 +13,30 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh } from "../src/index.js";
 import { WORLD } from "./corpus.js";
+import { orientations } from "./attic-plans.js";
+import { outlined, outlinedAttic, outlines } from "./outline-plans.js";
 
-vi.mock("@chanmeng666/archlang", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@chanmeng666/archlang")>()),
-  carriedRoofs: undefined,
-}));
+const mode = vi.hoisted(() => ({ current: false }));
+vi.mock("@chanmeng666/archlang", async (importOriginal) => {
+  const core = await importOriginal<typeof import("@chanmeng666/archlang")>();
+  return {
+    ...core,
+    get carriedRoofs() {
+      return mode.current ? core.carriedRoofs : undefined;
+    },
+  };
+});
+
+function meshOf(src: string, current: boolean) {
+  mode.current = current;
+  try {
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    return buildMesh(r.scene);
+  } finally {
+    mode.current = false;
+  }
+}
 
 const ATTIC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs", "gable-attic.arch"),
@@ -25,6 +44,24 @@ const ATTIC = readFileSync(
 );
 
 describe("issue #1731's attic on a core without `carriedRoofs` (card RM9.77)", () => {
+  it("the outline keeps the entire older mesh, while the same attic without it changes", () => {
+    const src = outlinedAttic(ATTIC);
+    expect(meshOf(src, true)).toStrictEqual(meshOf(src, false));
+    expect(meshOf(ATTIC, true)).not.toStrictEqual(meshOf(ATTIC, false));
+  }, 60_000);
+
+  for (const [name, transform] of orientations) {
+    it(`${name}, only a complete outline keeps both gables as on the older core`, () => {
+      for (const [which, ring] of Object.entries(outlines)) {
+        const src = outlined(transform, ring);
+        const current = meshOf(src, true);
+        const old = meshOf(src, false);
+        if (which === "all") expect(current).toStrictEqual(old);
+        else expect(current.nodes, which).not.toStrictEqual(old.nodes);
+      }
+    }, 60_000);
+  }
+
   it("builds the attic as it stands, with its flat roof, and ledgers the roof below as not read", async () => {
     expect((await import("@chanmeng666/archlang")).carriedRoofs).toBeUndefined();
     const r = adaptPlan(ATTIC, { world: WORLD });

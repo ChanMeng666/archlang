@@ -72,18 +72,16 @@
   on every other storey. That storey's walls follow the roof's underside by the rule a roof of its own
   sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
   that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
-  the top storey's default flat roof is decided: none when together they lie over at least half of its
-  wall footprint. Below that share the flat roof covers the footprint outside the planes and stays
-  over walls that keep storey height. The declared roof is built once, on its own storey, two storeys
+  the top storey's default flat roof is decided. Below half coverage the flat roof covers the footprint
+  outside the planes and stays over walls that keep storey height. Even above that share, a room
+  screened by a lower outline gets a flat roof where nothing else covers it. The declared roof is built once, on its own storey, two storeys
   up as well as one. The storey's floor slab is not cut to the roof, ledgered
-  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
-  `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
-  storey height left to its default, or a core without `carriedRoofs`) and for the storey directly above
-  when it writes a roof with no planes: the core reads such a storey as standing up through the roof below,
-  so it keeps its walls and its own roof, and so does a storey with one between it and the roof's storey
-  (that one gets no row). In a section or an elevation a storey a roof is carried onto
-  is under a roof (no `section-no-roof-written`), and its walls stop at one height by the rule its
-  own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
+  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` for a carry it reads.
+  Each higher storey where the roof rises past the floor over the wall footprint and goes unread
+  gets `roof-over-storey-above-not-read`. An outline on that storey or one between shelters the rooms
+  it covers in full. If a touched room lacks a clear verdict the storey keeps its previous fallback.
+  Sections and elevations count the carried roof only over rooms it still covers. Walls following
+  the roof stop at one height by the rule the storey's own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
   through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
   roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
   roof keeps its Scene3D, Mesh3D and GLB byte for byte.
@@ -242,6 +240,11 @@
 
 ### Fixed
 
+- The ledger reports each higher storey where a pitched roof rises past the floor
+  over its wall footprint and the preview does not use that roof.
+- An outline roof over part of an attic leaves the gables of the other rooms under
+  the pitch from below. Scene3D records the rooms sheltered by the outline in
+  `carried[].outlinedRooms` when both kinds of room share a storey.
 - At a full inside corner between a counter, kitchen sink, stove or dishwasher and another
   of these units, the two 6 × 6 mm worktop bevels now meet on a diagonal (RM9.320). The
   covered 6.25 mm strip rises from 894 to 900 mm at its front beyond the first 6 mm of the

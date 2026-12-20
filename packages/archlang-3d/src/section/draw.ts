@@ -15,7 +15,8 @@ import { type Annotated, layOut, NOT_FOR_CONSTRUCTION, type Words } from "../dra
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
-import { type CollectedMesh, collectMesh, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
+import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
+import { coversRoom } from "../mesh/roof.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
@@ -330,18 +331,20 @@ function unroofed(
 ): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.find((a) => a.rule === "roof-default-footprint");
   return levels.flatMap((level, i) => {
+    const roofs = roofsOver(level, levels);
     if (assumed && i === levels.length - 1) {
-      if (assumed.value !== PARTIAL_ROOF) return [];
+      if (assumed.value !== PARTIAL_ROOF && assumed.value !== OUTLINED_ROOF) return [];
       // An open wall run can leave a room beyond the assumed slab. Count only the flat
       // solids actually drawn and the planes over them, with shared coverage counted once.
       const cover = solids
         .filter((s) => s.kind === "roof" && s.level === level.level)
         .map(({ rings }) => ({ outer: rings[0] as Pt[], holes: rings.slice(1) }));
-      for (const r of roofsOver(level, levels))
-        for (const p of r.planes ?? []) cover.push({ outer: p.ring, holes: [] });
       const rooms = level.floors
         .filter((f) => {
-          const split = cutUnder(f.polygon, cover, "roof");
+          const planes = roofs
+            .filter((r) => coversRoom(r, f.polygon))
+            .flatMap((r) => (r.planes ?? []).map((p) => ({ outer: p.ring })));
+          const split = cutUnder(f.polygon, [...cover, ...planes], "roof");
           if (split) return planArea(split.clear) > OPEN_MIN_UM2;
           rows.push({
             kind: "view",
@@ -355,14 +358,18 @@ function unroofed(
         .map((f) => f.id);
       return rooms.length ? [{ level, rooms }] : [];
     }
-    const over = [
-      ...roofsOver(level, levels).map((r) => r.ring),
-      ...levels
-        .slice(i + 1)
-        .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]),
-    ];
-    const open = openUnder(over);
-    const rooms = level.floors.filter((f) => open(f.polygon)).map((f) => f.id);
+    const above = levels
+      .slice(i + 1)
+      .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]);
+    const open = openUnder([...roofs.map((r) => r.ring), ...above]);
+    const rooms = level.floors
+      .filter(({ polygon }) => {
+        const local = roofs.filter((r) => coversRoom(r, polygon));
+        return local.length === roofs.length
+          ? open(polygon)
+          : openUnder([...local.map((r) => r.ring), ...above])(polygon);
+      })
+      .map((f) => f.id);
     return rooms.length > 0 ? [{ level, rooms }] : [];
   });
 }
@@ -467,7 +474,12 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       en: "The plan gives no ground level; it is taken as ±0.000.",
     });
   const assumed = of("roof-default-footprint")[0];
-  if (assumed?.value === PARTIAL_ROOF)
+  if (assumed?.value === OUTLINED_ROOF)
+    out.push({
+      zh: "下层轮廓屋面遮挡坡屋面的顶层房间，未覆盖部分按平屋面画。",
+      en: "A flat roof is assumed over uncovered parts of top-storey rooms above a lower roof outline.",
+    });
+  else if (assumed?.value === PARTIAL_ROOF)
     out.push({
       zh: "顶层墙体轮廓内，已声明的坡面未覆盖的部分和保持层高的墙顶按平屋面画。",
       en: "The flat roof is assumed outside declared planes and over walls that keep the top storey's height.",
