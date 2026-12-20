@@ -95,7 +95,8 @@ describe("the stage ladder and the per-rule table", () => {
     // openings, as `W_OPENING_LONGER_THAN_WALL`; RM9.76's `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` there too;
     // RM9.199's `W_ROOM_PAST_ROOF` at walls, as `W_ROOM_OUTSIDE_SHELL`; RM9.298's `W_STAIR_PAST_ROOF` and
     // `W_STAIR_HEADROOM_LOW` at rooms, as `W_STAIR_TOO_STEEP`.
-    expect(counts).toEqual({ brief: 0, rooms: 12, walls: 9, openings: 32, fixtures: 28, drafting: 8 });
+    // W_ROOF_CONFLICT adds one enclosure check at walls.
+    expect(counts).toEqual({ brief: 0, rooms: 12, walls: 10, openings: 32, fixtures: 28, drafting: 8 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {

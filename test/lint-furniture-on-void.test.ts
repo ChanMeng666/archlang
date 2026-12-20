@@ -267,6 +267,7 @@ suite("W_FURNITURE_ON_VOID", () => {
       "opening-head-slope",
       "room-past-roof",
       "stair-under-roof",
+      "roof-conflict",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
   });

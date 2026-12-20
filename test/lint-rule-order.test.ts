@@ -97,6 +97,7 @@ const EXPECTED_ORDER = [
   "opening-head-slope",
   "room-past-roof",
   "stair-under-roof",
+  "roof-conflict",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

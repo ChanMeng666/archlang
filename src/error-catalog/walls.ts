@@ -204,6 +204,13 @@ export const WALLS_ENTRIES = defineEntries({
     'wall exterior thickness 200 { (0,0) (3800,0) (3800,2400) (0,2400) close }\nroom circle at (2500,1200) radius 1200 label "Snug" uses living   # lint: the corners are in no room',
     'wall exterior thickness 200 { (0,0) (3800,0) (3800,2400) (0,2400) close }\nroom at (0,0) size 3800x2400 label "Snug" uses living   # fixed: the room fills the shell',
   ),
+  W_ROOF_CONFLICT: w(
+    "Two roofs give different heights over the same wall ring or outline.",
+    "On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, including two without a status. A partial overlap with a wing is allowed. Clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.",
+    "Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.",
+    "wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\nroof overhang 400 wall main ridge x pitch 37 eaves 1250\nroof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240",
+    "wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\nroof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240",
+  ),
   W_ROOM_OUTSIDE_SHELL: w(
     "A room lies partly outside the building's walls.",
     "At least `minOutsideShellM2` (0.1 m² by default) of the room's floor is off every walled face and every wall body: outside the building. A room drawn on the wall centrelines, or to the outer face, has none outside. The rule judges only a room most of whose floor (half or more, an exact area) lies inside walled faces: a room beside a column ring or a closed WC box, or behind a shell left open at its door, has no closed shell to be outside of, and the rule says nothing rather than invent one. The area is measured in closed form from the room's shape and the joined wall bands; the message also gives how far the farthest corner stands past the walls' outer face. **Why:** a room past the outside wall has floor no wall encloses, usually because the room was resized or moved while its walls stayed put.",

@@ -20,7 +20,7 @@ export const IMPACT_RULES = "default";
  * list of reasons; every skip not named here, a reason added later among them, counts as a check
  * cut short (`check-truncated`): the budgets (`enclosure-budget`, `stair-budget`,
  * `annotation-budget`, `chain-line-budget`, `outdoor-budget`, `hint-budget`, `net-area-budget`,
- * `slope-budget`, `roof-line-budget`), the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a
+ * `slope-budget`, `roof-line-budget`, `roof-conflict-budget`), the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a
  * floor that could not be measured (`unmeasured-floor`), and the skips filed for one element the
  * rule does not measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
  * `curved-landing-wall`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`, `curved-opening-host`,

@@ -3042,8 +3042,9 @@ roof that comes out. A window with no such roof over it, or that names the wrong
 with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
 Without the clause nothing changes.
 
-The other readers of a roof do not read its status yet: the clear heights, the lint rules that
-compare a plan with its roof and the 3D preview take an old roof and its replacement as two
+[`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
+match or both omit `status`. Clear heights, the checks that compare rooms and openings with
+the roof and the 3D preview still take an old roof and its replacement as two
 roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
 `overlapping-ceilings`.
 
