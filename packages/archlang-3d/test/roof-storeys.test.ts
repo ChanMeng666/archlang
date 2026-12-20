@@ -363,6 +363,30 @@ describe("a roof the core carries two storeys up", () => {
   }
 }
 `;
+  for (const [orientation, transform] of orientations) {
+    it.each([
+      ["one", ["over(L2)", "over(L3)"], []],
+      ["wall", ["over(L2)", "over(L3)"], []],
+      ["all", ["over(L2)"], ["over(L3)"]],
+      ["none", ["over(L2)", "over(L3)"], []],
+    ] as const)(`${orientation}, ledger for %s`, (which, read, missed) => {
+      const { mesh } = built(outlined(transform, outlines[which], true));
+      expect(rules(mesh, "roof-over-storey-above").map((a) => a.field)).toEqual(read);
+      expect(rules(mesh, "roof-over-storey-above-not-read").map((a) => a.field)).toEqual(missed);
+    });
+  }
+
+  it("reports every missed floor and skips a footprint entirely down at the eaves", () => {
+    const src = PLAN.replace("roof overhang 300 wall g", "roof polygon (0,0) (8000,0) (8000,6000) (0,6000)");
+    const missed = (plan: string) => rules(built(plan).mesh, "roof-over-storey-above-not-read").map((a) => a.field);
+    expect(missed(src)).toEqual(["over(L2)", "over(L3)"]);
+    // At y 1100 the roof is still below +4800, although its ridge is far above.
+    const top = src.indexOf('level 3 "Top"');
+    expect(
+      missed(src.slice(0, top) + src.slice(top).replaceAll("5500", "1000").replace("8000x5000", "8000x500")),
+    ).toEqual(["over(L2)"]);
+  });
+
   const T60 = tan(60);
   const underOver = (drop: number) => (y: number) => 2400 + (y + 100) * T60 - BUILDUP - drop;
 

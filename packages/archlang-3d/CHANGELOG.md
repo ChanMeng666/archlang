@@ -242,6 +242,8 @@
 
 ### Fixed
 
+- The ledger reports each higher storey where a pitched roof rises past the floor
+  over its wall footprint and the preview does not use that roof.
 - An outline roof over part of an attic leaves the gables of the other rooms under
   the pitch from below. Scene3D records the rooms sheltered by the outline in
   `carried[].outlinedRooms` when both kinds of room share a storey.

@@ -728,12 +728,14 @@ function levelNodes(
   isTop: boolean,
   doors: DoorPose,
   chimneys: Chimneys,
-  below?: Level,
-  above?: Level,
+  levels: readonly Level[],
+  at: number,
   guards: Guard[] = [],
   sink?: SolidSink,
   covering: readonly Roof[] = lv.roofs,
 ): MeshNode[] {
+  const below = levels[at - 1];
+  const above = levels[at + 1];
   const e = lv.elevation;
   const out: MeshNode[] = [];
   /**
@@ -1810,24 +1812,26 @@ function levelNodes(
         provenance: "derived",
         rule: "roof-plane-too-small-to-board",
       });
-    // Its planes rise past the floor of a storey that stands over it, and the core does not carry it there
-    // (a `roof polygon`, a storey height left to its default, or a core too old to say): that storey is
-    // not cut to them, and the ledger says so.
+    // A high ridge elsewhere is not evidence that the roof reaches this storey.
+    // Measure its top over the actual overlap, independently for each storey above.
     const rise = Math.max(...r.planes.flatMap((p) => p.z));
-    if (
-      above &&
-      !above.carried?.some((c) => c.level === lv.level && c.roof === i) &&
-      e + rise > above.elevation &&
-      above.footprint.some((f) => overlapArea({ outer: r.ring }, { outer: f }) > FLOOR_OVERLAP_MIN_UM2)
-    )
+    let fieldAbove: ReturnType<typeof roofField>;
+    for (let j = at + 1; j < levels.length; j++) {
+      const upper = levels[j] as Level;
+      if (e + rise <= upper.elevation) break;
+      if (upper.carried?.some((c) => c.level === lv.level && c.roof === i)) continue;
+      fieldAbove ??= roofField([r]);
+      const under = fieldAbove?.underside(upper.footprint.map((outer) => ({ outer })));
+      if (!under || e + under.high + ROOF_BUILDUP_MM * MM <= upper.elevation) continue;
       ledger.push({
         kind: "roof",
         id: r.id,
-        field: `over(L${above.level})`,
+        field: `over(L${upper.level})`,
         value: "not cut to these planes",
         provenance: "default",
         rule: "roof-over-storey-above-not-read",
       });
+    }
   });
   // Coverage decides whether to assume a slab. Keep it over walls that retain storey height.
   if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv, covering)) {
@@ -2320,19 +2324,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         rule: "slab-not-cut-under-carried-roof",
       });
     sink?.storey(lv, over);
-    const made = levelNodes(
-      lv,
-      ledger,
-      defaulted,
-      i === top,
-      doors,
-      chimneys,
-      scene.levels[i - 1],
-      scene.levels[i + 1],
-      guards,
-      sink,
-      over,
-    );
+    const made = levelNodes(lv, ledger, defaulted, i === top, doors, chimneys, scene.levels, i, guards, sink, over);
     sink?.endStorey(lv, over);
     return made;
   });
