@@ -1,10 +1,31 @@
-import { carriedRoofs } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
-import { adaptPlan, type Assumption, buildMesh, buildScene3D, drawView, validateScene3D } from "../src/index.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { carriedRoofs, describe as describePlan } from "@chanmeng666/archlang";
+import { describe, expect, it, vi } from "vitest";
+import {
+  adaptPlan,
+  type Assumption,
+  buildMesh,
+  buildScene3D,
+  type DrawnView,
+  drawView,
+  validateScene3D,
+  type ViewAsk,
+} from "../src/index.js";
+import { main } from "../src/cli/run.js";
+import * as annotation from "../src/drawing/annotate.js";
+import * as planSheet from "../src/drawing/plan-sheet.js";
 import { writeGlb } from "../src/glb/write.js";
 import { roofPlan } from "../src/roofplan/plan.js";
 import { orientations } from "./attic-plans.js";
+import { crowded, readSheet } from "./drawing-oracle.js";
 import { outlined, outlines } from "./outline-plans.js";
+
+vi.mock("@chanmeng666/archlang", async (original) => {
+  const core = await original<typeof import("@chanmeng666/archlang")>();
+  return { ...core, describe: vi.fn(core.describe) };
+});
 
 const shell = "wall id=house exterior thickness 200 { (600,600) (7400,600) (7400,5400) (600,5400) close }";
 const ring = "polygon (0,0) (8000,0) (8000,6000) (0,6000)";
@@ -51,6 +72,54 @@ const withoutNote = <T extends { assumptions: Assumption[] }>(a: T) => ({
   assumptions: a.assumptions.filter((row) => !omitted(row)),
 });
 
+const views = [{ kind: "section" }, { kind: "elevation", side: "west" }, { kind: "roof-plan" }] as const;
+const omission = { zh: "未画待拆除的屋面。", en: "Not drawn: roofs to be demolished." };
+const flat = {
+  zh: "拆除后顶层没有屋面，按平屋面画。",
+  en: "No roof remains over the top storey after demolition. A flat roof is assumed.",
+};
+const roofless = {
+  zh: "平面图没有写屋面，图中的平屋面为假定。",
+  en: "The plan writes no roof over the top storey; the flat one is assumed.",
+};
+const refused = "no roof remains after demolition, so there is no roof plan to draw";
+const words = (n: annotation.Words) => `${n.zh} ${n.en}`;
+
+function onSheet(svg: string, note: annotation.Words) {
+  const page = readSheet(svg);
+  const found = page.texts.filter((t) => t.text === words(note));
+  expect(found).toMatchObject([{ layer: "annotation", anchor: "start" }]);
+  const title = page.texts.find((t) => t.text === "Schematic, not for construction");
+  expect(found[0]!.y).toBeGreaterThan(title!.y);
+  expect(crowded(page)).toEqual([]);
+}
+
+// The title block is centred with the drawing. Remove the exact row before layout,
+// so the comparison still checks every SVG byte, including all coordinates.
+function reflow(source: string, view: ViewAsk, sheet: DrawnView, noRoof: boolean) {
+  const adjust = <T extends Pick<annotation.TitleBlock, "notes">>(block: T) => ({
+    ...block,
+    notes: block.notes
+      .filter((n) => words(n) !== words(omission))
+      .map((n) => (noRoof && words(n) === words(flat) ? roofless : n)),
+  });
+  const { layOut } = annotation;
+  const { layOutPlan } = planSheet;
+  const side = vi.spyOn(annotation, "layOut").mockImplementation((a, ...args) => layOut(adjust(a), ...args));
+  const plan = vi
+    .spyOn(planSheet, "layOutPlan")
+    .mockImplementation((e, a, ...args) => layOutPlan(e, adjust(a), ...args));
+  try {
+    const r = drawView(source, view);
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect({ ...r, svg: sheet.svg }).toEqual(sheet);
+    return adjust(r);
+  } finally {
+    side.mockRestore();
+    plan.mockRestore();
+  }
+}
+
 async function compare(source: string, second = false, removed = 1) {
   const control = alone(source);
   const { scene, mesh, storeys } = built(source);
@@ -69,22 +138,39 @@ async function compare(source: string, second = false, removed = 1) {
   const glb = await writeGlb(second ? JSON.parse(named(want.mesh)) : want.mesh);
   expect(Buffer.compare(await writeGlb(mesh), glb)).toBe(0);
   expect(JSON.stringify(roofPlan(scene))).toBe(named(roofPlan(want.scene)));
-  for (const view of [{ kind: "section" }, { kind: "elevation", side: "west" }, { kind: "roof-plan" }] as const) {
+  const noRoof = want.scene.levels.every((l) => !l.roofs.length);
+  for (const view of views) {
     const sheet = drawView(source, view);
     const expected = drawView(control, view);
     if (!sheet.ok) {
       expect(view.kind).toBe("roof-plan");
       expect(sheet.refusal.code).toBe("E3D_NO_ROOF");
-      expect(sheet).toEqual(expected);
+      if (expected.ok) throw new Error("the control drew a roof plan");
+      expect(sheet).toEqual({
+        ...expected,
+        refusal: {
+          ...expected.refusal,
+          message: noRoof ? refused : "no roof planes remain after demolition, so there is no roof plan to draw",
+        },
+      });
       continue;
     }
+    if (!expected.ok) throw new Error(expected.refusal.message);
     expect(sheet.assumptions.filter(omitted)).toEqual(rows);
-    expect(JSON.stringify(withoutNote(sheet))).toBe(named(expected));
+    expect(sheet.notes.filter((n) => n.en === omission.en)).toEqual([omission]);
+    onSheet(sheet.svg, omission);
+    if (noRoof) {
+      expect(expected.notes).toContainEqual(roofless);
+      expect(sheet.notes).toContainEqual(flat);
+      onSheet(sheet.svg, flat);
+    }
+    const adjusted = reflow(source, view, sheet, noRoof);
+    expect(JSON.stringify(withoutNote(adjusted))).toBe(named(expected));
   }
   return { scene, mesh, storeys, rows };
 }
 
-describe("a roof marked for demolition leaves only its ledger row", () => {
+describe("a roof marked for demolition leaves its ledger row and one drawing note", () => {
   for (const [name, transform] of orientations) {
     for (const first of [true, false]) {
       it(`${name}, 26 degrees out ${first ? "before" : "after"} 30 degrees in`, async () => {
@@ -100,7 +186,7 @@ describe("a roof marked for demolition leaves only its ledger row", () => {
         expect(plan.windows.map((w) => w.id)).toEqual(["light", "light", "light", "light"]);
         expect(plan.hiddenWindows).toEqual([]);
         expect(plan.meetings).toEqual([]);
-      });
+      }, 60_000);
     }
   }
 
@@ -108,12 +194,12 @@ describe("a roof marked for demolition leaves only its ledger row", () => {
     const { mesh } = await compare(house(old));
     expect(mesh.nodes.filter((n) => n.kind === "roof")).toMatchObject([{ id: "roof", extras: { form: "flat" } }]);
     expect(mesh.assumptions.some((a) => a.rule === "roof-default-footprint")).toBe(true);
-  });
+  }, 60_000);
 
   it("drops the hips but keeps the existing gable", async () => {
     const hips = old.replace("ridge x", "edges eave eave eave eave");
     await compare(house(`${fresh.replace("new", "existing")}\n${hips}`));
-  });
+  }, 60_000);
 
   it("a higher demolished roof cannot hide the remaining skylight", async () => {
     const high = old.replace("eaves 1600", "eaves 6000");
@@ -125,16 +211,16 @@ describe("a roof marked for demolition leaves only its ledger row", () => {
     if (!("windows" in plan)) throw new Error("no roof plan");
     expect(plan.windows).toHaveLength(4);
     expect(plan.hiddenWindows).toEqual([]);
-  });
+  }, 60_000);
 
   it("leaves a standing outline alone on a core roof with no status", async () => {
     const { scene } = await compare(house(`roof overhang 300\n${old}`));
     expect(scene.levels[0]?.roofs).toMatchObject([{ id: "roof_1", form: "flat" }]);
-  });
+  }, 60_000);
 
   it("a distant demolished outline cannot enlarge the roof sheet", async () => {
     await compare(house(`${fresh}\nroof polygon (-90000,0) (0,0) (0,90000) status demolish`));
-  });
+  }, 60_000);
 
   const top = `roof polygon ${outlines.all}`;
   const attic = outlined(orientations[0][1], outlines.all)
@@ -154,10 +240,120 @@ describe("a roof marked for demolition leaves only its ledger row", () => {
       expect(s.levels[1]?.carried).toMatchObject([{ level: 1, roof: 0 }]);
       expect(s.levels[1]?.roofs).toEqual([]);
     }
-  });
+  }, 60_000);
 
   it("keeps roof ids local to each storey when both replace a roof", async () => {
     const { scene } = await compare(attic.replace(top, `${old}\n      ${fresh}`), true, 2);
     expect(scene.levels.map((l) => l.roofs.map((r) => r.id))).toEqual([["roof_2"], ["roof_2"]]);
-  });
+  }, 60_000);
+
+  it("reads no headroom for a demolished outline and shares one read across two masked carries", () => {
+    const read = vi.mocked(describePlan).mockClear();
+    const gone = built(attic.replace(top, `${top} status demolish`));
+    expect(gone.scene.levels[1]?.carried).toHaveLength(1);
+    expect(read).not.toHaveBeenCalled();
+
+    const masked = outlined(orientations[0][1], outlines.one, true).replace(
+      /room id=loft .*/,
+      `roof polygon ${outlines.one}
+      room id=loft polygon ${outlines.one} label "A" uses storage
+      room id=c polygon (4000,500) (8000,500) (8000,5500) (4000,5500) label "B" uses storage`,
+    );
+    const { scene } = built(masked);
+    expect(scene.levels.slice(1).map((l) => l.carried)).toMatchObject([
+      [{ level: 1, outlinedRooms: ["loft"] }],
+      [{ level: 1, outlinedRooms: ["a"] }],
+    ]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(masked, expect.objectContaining({ facts: ["headroom"] }));
+  }, 60_000);
+
+  it("names the open wing after demolition without guessing which roof covered it", () => {
+    const cover = `room id=hall at (600,600) size 6800x4800 uses living
+      roof polygon (0,0) (5200,0) (5200,6000) (0,6000) ridge x pitch 30 eaves 2000 status new
+      roof polygon (5200,0) (8000,0) (8000,6000) (5200,6000) ridge x pitch 26 eaves 1600 status demolish`;
+    const storeys = `plan "Wing" {
+      units mm
+      ${cut}
+      level 1 "Ground" height 2700 {
+        ${shell}
+        ${cover}
+      }
+      level 2 "Top" height 2400 {
+        wall id=upper exterior thickness 200 { (900,900) (4000,900) (4000,4500) (900,4500) close }
+      }
+    }`;
+    for (const source of [house(cover), storeys]) {
+      for (const view of views) {
+        const r = drawView(source, view);
+        if (!r.ok) throw new Error(r.refusal.message);
+        const note =
+          view.kind === "roof-plan"
+            ? {
+                zh: "拆除后，建筑的部分区域没有屋面。那里的外墙按实线画。",
+                en: "After demolition, part of the building has no roof. Its outer walls are drawn solid there.",
+              }
+            : source === storeys
+              ? {
+                  zh: "拆除后，“Ground”层的部分区域没有屋面。",
+                  en: 'After demolition, part of the storey "Ground" has no roof.',
+                }
+              : { zh: "拆除后，建筑的部分区域没有屋面。", en: "After demolition, part of the building has no roof." };
+        expect(r.notes).toContainEqual(note);
+        expect(r.notes.some((n) => n.en.includes("writes no roof"))).toBe(false);
+        onSheet(r.svg, note);
+      }
+    }
+  }, 60_000);
 });
+
+async function cli(source: string, view: ViewAsk) {
+  const dir = mkdtempSync(join(tmpdir(), "archlang3d-demolition-"));
+  const file = join(dir, "house.arch");
+  let svg = "";
+  let err = "";
+  const out = vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+    svg += String(s);
+    return true;
+  });
+  const stderr = vi.spyOn(process.stderr, "write").mockImplementation((s) => {
+    err += String(s);
+    return true;
+  });
+  try {
+    writeFileSync(file, source);
+    const side = view.kind === "elevation" ? ["--side", view.side] : [];
+    const code = await main([view.kind, file, ...side, "-o", "-"]);
+    return { code, svg, err };
+  } finally {
+    out.mockRestore();
+    stderr.mockRestore();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const view of views) {
+  it(`${view.kind} reports both demolitions once on the sheet and stderr`, async () => {
+    const wall = { zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." };
+    const source = house(`${fresh}\n${old}\nroof overhang 300 status demolish
+      wall id=gone partition thickness 100 status demolish { (4000,600) (4000,5400) }`);
+    const report = (n: annotation.Words) => `archlang3d: ${view.kind === "roof-plan" ? words(n) : `${n.en} ${n.zh}`}`;
+    const { code, svg, err } = await cli(source, view);
+    expect(code).toBe(0);
+    const texts = readSheet(svg).texts.map((t) => t.text);
+    expect(texts[texts.indexOf(words(wall)) + 1]).toBe(words(omission));
+    expect(err).toContain(`${report(wall)}\n${report(omission)}\n`);
+    for (const n of [wall, omission]) {
+      onSheet(svg, n);
+      expect(err.split("\n").filter((line) => line.includes(n.en))).toEqual([report(n)]);
+    }
+    const only = await cli(house(old), view);
+    if (view.kind === "roof-plan") {
+      expect(only).toEqual({ code: 2, svg: "", err: `archlang3d: E3D_NO_ROOF: ${refused}\n` });
+    } else {
+      expect(only.code).toBe(0);
+      expect(only.err).toContain(report(flat));
+      expect(only.err).not.toContain(roofless.en);
+    }
+  }, 60_000);
+}

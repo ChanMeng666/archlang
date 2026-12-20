@@ -12,7 +12,13 @@
  */
 import * as core from "@chanmeng666/archlang";
 import { adaptPlan } from "../adapter/adapt.js";
-import { NOT_FOR_CONSTRUCTION, type Words } from "../drawing/annotate.js";
+import {
+  DEMOLISHED_ROOFS,
+  DEMOLISHED_WALLS,
+  hasDemolishedRoof,
+  NOT_FOR_CONSTRUCTION,
+  type Words,
+} from "../drawing/annotate.js";
 import { layOutPlan, NORTH_LETTER, NORTH_R, type PlanExtent, type PlanLaid } from "../drawing/plan-sheet.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
@@ -406,11 +412,23 @@ function drawSheet(
   }
   for (const w of rp.hiddenWindows)
     assume("roof-plan-window-hidden", `roof_window(L${w.roof.level})`, { roof: w.roof.id, plane: w.plane }, w.id);
+  const demolished = hasDemolishedRoof(rows);
+  if (demolished) {
+    if (scene.levels.some((l) => l.demolished?.length)) notes.push({ ...DEMOLISHED_WALLS });
+    notes.push({ ...DEMOLISHED_ROOFS });
+  }
   if (rp.noRoofWritten) {
-    notes.push({
-      zh: "平面图没有给建筑的一部分写屋面：那里的外墙按实线画。",
-      en: "The plan writes no roof over part of the building: its outer walls are drawn solid there.",
-    });
+    notes.push(
+      demolished
+        ? {
+            zh: "拆除后，建筑的部分区域没有屋面。那里的外墙按实线画。",
+            en: "After demolition, part of the building has no roof. Its outer walls are drawn solid there.",
+          }
+        : {
+            zh: "平面图没有给建筑的一部分写屋面：那里的外墙按实线画。",
+            en: "The plan writes no roof over part of the building: its outer walls are drawn solid there.",
+          },
+    );
     assume("roof-plan-no-roof-written", "outer_wall_face", "drawn solid where no roof is over it");
   }
   for (const s of slots) {
@@ -796,6 +814,13 @@ export function planExtent(rp: Pick<RoofPlan, "lines" | "wallFaces" | "wallTops"
  * view budget, without asking for a further suggestion. A polygon with one eave can cover
  * an L-shaped footprint that a rectangular gable cannot. */
 function noRoof(source: string, opts: DrawOptions, scene: Scene3D, storeys: readonly Storey[]): DrawResult {
+  if (hasDemolishedRoof(scene.meta.assumptions))
+    return refuse(
+      "E3D_NO_ROOF",
+      scene.levels.some((l) => l.roofs.length)
+        ? "no roof planes remain after demolition, so there is no roof plan to draw"
+        : "no roof remains after demolition, so there is no roof plan to draw",
+    );
   const why = "the plan declares no roof planes, so there is no roof plan to draw";
   const parsed = core.parse(source).plan;
   const levels = parsed?.body.filter((n) => n.kind === "level") ?? [];
