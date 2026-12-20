@@ -3,6 +3,8 @@
  * to the next flight even though the two landings are on separate pieces of floor.
  * Only judge an unambiguous change of stairs. Neither a missing circulation measurement
  * nor a failed walk on the body-eroded, furnished nav grid proves that separation.
+ * A per-storey step meter charges the scans and coordinate sort before each runs,
+ * then reserves the painting and flood work before allocating the grid.
  */
 import { oppositeSide } from "../../algebra/d4.js";
 import { noteAnalysisSteps } from "../../analysis-steps.js";
