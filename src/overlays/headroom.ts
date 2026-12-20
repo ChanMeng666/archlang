@@ -208,7 +208,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const room = elements[k]!;
       if (m.omitted === "no-lining" && (!scope || isOpenAir(room))) return;
       // Curvature is known before the lining is checked. A spent budget tells us neither.
-      const needsRoof = m.omitted === "budget" || (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAir(room)));
+      const needsRoof =
+        m.omitted === "budget" || (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAir(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";
       const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>

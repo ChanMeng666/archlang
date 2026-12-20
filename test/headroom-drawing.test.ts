@@ -586,7 +586,9 @@ suite("RM-D242: a room left out is named, only with the option", () => {
 
   it("names Wing beside both a carried lining and a carried outer surface, even under Wing's own bare roof", () => {
     const two = (roof: string, bay = "") =>
-      plan(`level 1 height 2400 {\n${SHELL}${house.replace("House", "Wing")}${roof}}\nlevel 2 {\n${house}${wing}${bay}}\n`);
+      plan(
+        `level 1 height 2400 {\n${SHELL}${house.replace("House", "Wing")}${roof}}\nlevel 2 {\n${house}${wing}${bay}}\n`,
+      );
     const src = two(ROOF);
     const w = warned(src);
     expect(w).toHaveLength(1);
@@ -748,10 +750,11 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(compile(bare).diagnostics).toEqual([]);
     expect(compile(plan(rooms + ROOF), ON).diagnostics).toEqual([]);
     // An open-air round room stays as quiet as an open-air rectangle there.
-    const terrace = tub.replace("id=tub", "id=terrace").replace("radius 1000", "radius 1000 label \"Terrace\"");
-    expect(compile(plan(SHELL + house.replace("House", "Living") + terrace + ROOF.replace(" ceiling 500", "")), ON).diagnostics).toEqual([
-      missing('"Living"', "living", 128, 187),
-    ]);
+    const terrace = tub.replace("id=tub", "id=terrace").replace("radius 1000", 'radius 1000 label "Terrace"');
+    expect(
+      compile(plan(SHELL + house.replace("House", "Living") + terrace + ROOF.replace(" ceiling 500", "")), ON)
+        .diagnostics,
+    ).toEqual([missing('"Living"', "living", 128, 187)]);
   });
 
   it("a level height, a plain outline and a demolished roof supply no lining", () => {
