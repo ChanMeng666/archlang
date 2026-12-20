@@ -70,9 +70,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.
   When an outline could hide a carried roof, the adapter asks for the core's headroom facts.
   A room marked `roof-outline` keeps its wall pieces (including the outer half of a gable)
-  and posts at their usual height. A straight partition centred along a shared room
-  edge belongs to the outlined side across its full thickness. This preserves the
-  sheltered room's full-height boundary regardless of room order or wall direction.
+  and posts at their usual height. For a straight partition, the two faces are a wall
+  thickness apart, even beside a door. Join the room edges along each side before
+  testing the span, allowing for end caps. Rooms may meet within the wall or end
+  at its faces. Wherever one side is outlined, it owns the full thickness. A
+  change to open rooms on both sides cuts across the wall at the change, regardless
+  of room order, wall direction or triangulation.
   A wall crossing the boundary or wrapping both rooms still splits at the room edge.
   Its outer half follows the nearer floor edge. A sheltered piece follows a local
   plane only where that plane reaches it. A canopy over a wall alone settles no room.

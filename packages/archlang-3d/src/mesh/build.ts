@@ -1261,7 +1261,7 @@ function levelNodes(
     if (!field) return false;
     if (w.followsRoof ?? wallFollows(field, w, polys)) return true;
     const ranges = ring && new Map<Roof, Underside>();
-    const under = field.underside(polys, ranges);
+    const under = field.underside(polys, ranges, w.thickness);
     if (!under) return false;
     const row = (rule: string, value: Assumption["value"]): void => {
       ledger.push({
@@ -1324,9 +1324,9 @@ function levelNodes(
       };
       const plan = [...w.body, ...cut.map((o) => ({ outer: o.cut }))];
       if (field && followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts))) {
-        const to = followOf(plan, w.height, stop);
+        const to = { ...followOf(plan, w.height, stop), thickness: w.thickness };
         following.set(w.id, to);
-        const solid = (x: Piece) => field.solid(x.poly, 0, e, x.stop ? underSlab : to);
+        const solid = (x: Piece) => field.solid(x.poly, 0, e, x.stop ? { ...underSlab, thickness: w.thickness } : to);
         const tops = [...bodyOf(w), ...cut.flatMap(cutOf)].map(solid);
         const high = Math.max(0, ...tops.map((t) => t.high));
         if (stop && high === ceiling) stopLedger("wall", w.id);
@@ -1389,7 +1389,7 @@ function levelNodes(
       ? (p: Pt): number[] => [...splits(p), ...(seam.has(`${p[0]},${p[1]}`) ? [e + ceiling] : [])]
       : splits;
     if (field && to) {
-      const follow = (x: Piece): Follow => (x.stop ? underSlab : to);
+      const follow = (x: Piece): Follow => (x.stop ? { ...underSlab, thickness: w.thickness } : to);
       const built = bodyOf(w).map((x) =>
         underRoof(x.poly, 0, field.solid(x.poly, 0, e, follow(x), splitsHere), follow(x).outside),
       );
@@ -1446,7 +1446,7 @@ function levelNodes(
       w.id,
       lv.walls.length + i,
       field && to
-        ? w.body.flatMap((p) => field.solid(p, 0, e, to).shells)
+        ? w.body.flatMap((p) => field.solid(p, 0, e, { ...to, thickness: w.thickness }).shells)
         : w.body.map((p) => prism(p, e, e + w.height)),
       {
         ...(w.category ? { category: w.category } : {}),
