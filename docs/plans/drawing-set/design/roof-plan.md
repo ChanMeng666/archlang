@@ -171,6 +171,7 @@
 | `roof-plan-outline-only` | 没有坡面的屋面 | 一句 |
 | `roof-plan-omits-hips` | 第一、二个 PR 里的 `edges` 屋面 | 一句 |
 | `roof-plan-omits-roof-windows` | 屋面窗个数（第四个 PR 之前） | 一句 |
+| `roof-plan-window-hidden` | 整个被别的屋面盖住的屋面窗（第四个 PR 起） | 只在台账 |
 | `roof-plan-no-roof-written` | 外墙外皮不在任何屋面之下的部分 | 一句 |
 | `roof-eaves-storey-height`（Scene3D 已有） | 檐口没写，取层高 | 一句 |
 | `roof-plan-wall-through` | 每道高出屋面的墙：墙顶高 | 只在台账，图上有它的标高 |
