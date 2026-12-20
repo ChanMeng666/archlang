@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299 (the bicycle), on 5b13eacb8 merged with the bidet branch at 01e7cb077. For the bicycle only examples/garden-house.arch moves: the bicycle is redrawn with a saddle tapering to its nose, one top tube, a bar whose ends sweep back, and rounded pedals.
+ * Taken: RM9.299, a12d75ddb merged with 926e1980d. Same evaluation steps.
+ * examples/courtyard-family.arch — RM9.299: bunk_bed and crib redrawn (was 8e59ec73)
+ * examples/furnished-flat.arch — RM9.299: vanity redrawn (was 9067b5a3)
+ * Earlier: RM9.299 (the bicycle), on 5b13eacb8 merged with the bidet branch at 01e7cb077. For the bicycle only examples/garden-house.arch moves: the bicycle is redrawn with a saddle tapering to its nose, one top tube, a bar whose ends sweep back, and rounded pedals.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
  * examples/garden-house.arch — RM9.299: the bicycle redrawn (was dd5950d0).
  * Earlier: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
@@ -120,7 +123,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "8e59ec73336e96ab922e995b3dd480b7816707a9311d6527a825e68625b83138",
+    "de56d43657c4db92f74ade4bd0b527a16d3d8d95a308739240421b337c497847",
     9450,
   ],
   [
@@ -130,7 +133,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "9067b5a3dfd22b56db9e6b7afb06ba1d4ccafc7f3b514d1515cd10ea6930cd2d",
+    "90bf91e5dec8426f2fdcd37ae54ad0b7075812225c8023d75dc5403d8edb69eb",
     997,
   ],
   [
