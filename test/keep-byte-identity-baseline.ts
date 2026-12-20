@@ -10,8 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299, d5157ce83 on 919a525a2. Only examples/furnished-flat.arch moves. The bidet gains an integrated tap shelf and paired valves.
+ * Taken: RM9.299, d5157ce83 on 919a525a2. Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
  * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).

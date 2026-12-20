@@ -45,7 +45,7 @@ const pins = [
   ["examples/remodel.arch", "793b30901ac8d35a4aea4be5db314ae59e55dc8ee97badf0b36e657f0ff37263"],
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"], // Net stamp precision (was fa34161f). RM9.45 round 4: half-up net rounding (was bc9c9712)
-  ["examples/showcase/city-apartment.arch", "cea07760fc6cd3ed5d73e83f0213e4ff358d3a15cb65026f13e52eb0dd1f2242"], // Net stamp precision (was ce3110e0). RM9.45 round 4: half-up net rounding (was 91c69802)
+  ["examples/showcase/city-apartment.arch", "cea07760fc6cd3ed5d73e83f0213e4ff358d3a15cb65026f13e52eb0dd1f2242"], // RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). RM9.45 round 4: half-up net rounding (was 91c69802)
   ["examples/showcase/courtyard-home.arch", "310ea14886b6979f8457d33be7aab67fb7830125bd572470266b98b21f819e9c"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
