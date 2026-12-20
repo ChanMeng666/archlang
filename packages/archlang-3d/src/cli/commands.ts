@@ -1,6 +1,6 @@
 /**
- * `archlang3d build | check | section | elevation | manifest | schema | doctor` (cards A4, DS13; archlang-3d
- * plan §7). Flags are
+ * `archlang3d build | check | section | elevation | roof-plan | manifest | schema | doctor` (cards A4, DS13, DS23;
+ * archlang-3d plan §7). Flags are
  * parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit codes
  * as the core's (ADR 0015, plan §7.3): 0 ok · 1 IO, internal or environment · 2 the plan is refused
  * (`E3D_*`), a check failed (`E3D_VERIFY_FAILED`) or, under `build --strict`, the build has a
@@ -297,8 +297,8 @@ async function cmdCheck(p: Parsed): Promise<number> {
   return ok ? 0 : 2;
 }
 
-/** `section` and `elevation`: one SVG sheet; what it leaves out is also said on stderr. */
-function drawn(cmd: "section" | "elevation", p: Parsed, ask: ViewAsk): number {
+/** `section`, `elevation` and `roof-plan`: one SVG sheet; what it leaves out is also said on stderr. */
+function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewAsk): number {
   const input = onePlan(cmd, p);
   const json = p.flags.has("--json");
   const tol = curveTol(p);
@@ -351,7 +351,10 @@ function drawn(cmd: "section" | "elevation", p: Parsed, ask: ViewAsk): number {
     });
   else if (out !== "-") say(`archlang3d: wrote ${out} (${r.sheet.scale}, ${bytes} bytes)`);
   // A storey's name is the plan's own text: no control character of it reaches the terminal.
-  for (const n of r.notes) say(`archlang3d: ${n.en} ${n.zh}`.replace(/\p{Cc}/gu, " "));
+  for (const n of r.notes) {
+    const words = ask.kind === "roof-plan" ? `${n.zh} ${n.en}` : `${n.en} ${n.zh}`;
+    say(`archlang3d: ${words}`.replace(/\p{Cc}/gu, " "));
+  }
   for (const d of diagnostics) say(`archlang3d: ${d.code}: ${d.message}`);
   return 0;
 }
@@ -365,6 +368,10 @@ function cmdElevation(p: Parsed): number {
   const side = p.flags.get("--side") as Side | undefined;
   if (side === undefined || !SIDES.includes(side)) throw new Usage(`elevation: --side takes ${SIDES.join(", ")}`);
   return drawn("elevation", p, { kind: "elevation", side });
+}
+
+function cmdRoofPlan(p: Parsed): number {
+  return drawn("roof-plan", p, { kind: "roof-plan" });
 }
 
 function cmdManifest(p: Parsed): number {
@@ -464,6 +471,7 @@ export const HANDLERS: Readonly<Record<string, (p: Parsed) => number | Promise<n
   check: cmdCheck,
   section: cmdSection,
   elevation: cmdElevation,
+  "roof-plan": cmdRoofPlan,
   manifest: cmdManifest,
   schema: cmdSchema,
   doctor: cmdDoctor,

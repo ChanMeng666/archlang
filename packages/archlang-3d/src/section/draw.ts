@@ -22,6 +22,7 @@ import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "..
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
+import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
@@ -36,8 +37,11 @@ const SHEET_SIDES: readonly SheetSide[] = ["top", "right", "bottom", "left"];
 const COMPASS_SIDES: readonly CompassSide[] = ["north", "east", "south", "west"];
 export const SIDES: readonly Side[] = [...COMPASS_SIDES, ...SHEET_SIDES];
 
-/** `at`: the section mark's id; it may be left out on a plan with one. `side`: the side of the building shown. */
-export type ViewAsk = { kind: "section"; at?: string } | { kind: "elevation"; side: Side };
+/**
+ * `at`: the section mark's id; it may be left out on a plan with one. `side`: the side of the building shown. A roof
+ * plan (card DS23) is the roofs seen from above.
+ */
+export type ViewAsk = { kind: "section"; at?: string } | { kind: "elevation"; side: Side } | { kind: "roof-plan" };
 
 export type DrawRefusalCode =
   | Refusal["code"]
@@ -45,7 +49,8 @@ export type DrawRefusalCode =
   | "E3D_SECTION_CHOICE"
   | "E3D_SIDE_NOT_SQUARE"
   | "E3D_VIEW_TOO_LARGE"
-  | "E3D_VIEW_EMPTY";
+  | "E3D_VIEW_EMPTY"
+  | "E3D_NO_ROOF";
 
 export interface DrawRefusal {
   code: DrawRefusalCode;
@@ -61,8 +66,11 @@ export interface DrawnView {
    * differ only in case get two names that differ in more, since a file system may not tell `A` from `a`.
    */
   name: string;
-  /** What was drawn: a section's mark or an elevation's side, and the way it looks on the plan sheet. */
-  view: { kind: "section"; mark: string; look: Look } | { kind: "elevation"; side: Side; look: Look };
+  /** What was drawn: a section's mark or an elevation's side, and the way it looks on the plan sheet; or the roof plan. */
+  view:
+    | { kind: "section"; mark: string; look: Look }
+    | { kind: "elevation"; side: Side; look: Look }
+    | { kind: "roof-plan" };
   sheet: { scale: string; w_mm: number; h_mm: number; paper?: string };
   /** What the sheet tells its reader is missing or assumed, as it is written there. */
   notes: Words[];
@@ -153,7 +161,7 @@ function fileNames(ids: readonly string[]): string[] {
 
 interface Chosen {
   view: View;
-  said: DrawnView["view"];
+  said: Exclude<DrawnView["view"], { kind: "roof-plan" }>;
   name: string;
   title: Words;
   /** A section mark's two ends in the view (µm), left to right. */
@@ -162,7 +170,7 @@ interface Chosen {
 
 function choose(
   source: string,
-  ask: ViewAsk,
+  ask: Exclude<ViewAsk, { kind: "roof-plan" }>,
   opts: DrawOptions,
   scene: Scene3D,
   solids: readonly Solid[],
@@ -213,7 +221,7 @@ function choose(
 }
 
 /** ±0 on the scene's z: the ground less what the plan's `site` says it is above ±0. */
-function zeroOf(scene: Scene3D, storeys: readonly Storey[]): Um {
+export function zeroOf(scene: Scene3D, storeys: readonly Storey[]): Um {
   const ir = storeys[0]?.ir;
   const site = ir?.site ?? ir?.siteWithoutStreet;
   return (scene.meta.groundZ ?? 0) - um(site?.ground ?? 0);
@@ -442,6 +450,7 @@ const PEN_OF: Readonly<Record<LineKind, PenName>> = { cut: "cut", outline: "outl
 
 /** The plan in `source` drawn as `ask` says, or the reason it is not. */
 export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
+  if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
   const plan = adaptPlan(source, opts);
   if (!plan.ok) return plan;
   const { scene, storeys, warnings } = plan;
