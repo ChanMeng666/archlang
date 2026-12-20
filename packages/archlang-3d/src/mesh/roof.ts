@@ -735,7 +735,12 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
           to.outside !== undefined && roofsOver.some((r) => r.rooms)
             ? roofsOver.filter((r) => !sheltered(r, at))
             : roofsOver;
-        return faceAt(at, available) ?? (whole && available.length ? nearest(at, available) : undefined);
+        // A screened cell can still lie under a local plane. Beyond that plane's
+        // edge it keeps the outside height, never an extrapolated canopy.
+        return (
+          faceAt(at, available) ??
+          (whole && available.length > 0 && available.length === roofsOver.length ? nearest(at, available) : undefined)
+        );
       };
       // Where a plane passes the cap or the solid's own foot, the top bends too.
       for (const level of [bottom, ...(to.cap !== undefined ? [to.cap] : [])])

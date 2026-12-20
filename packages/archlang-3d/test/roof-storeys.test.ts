@@ -331,6 +331,20 @@ describe("an outline settles whole rooms", () => {
       ).toMatchObject([{ value: { none_over: ["a"] } }]);
     }, 60_000);
 
+    it(`${orientation}, a small canopy cannot lower the remote sides of a wrapped wall`, () => {
+      const canopy =
+        coords("roof polygon (-1000,2000) (500,2000) (500,4000) (-1000,4000) ridge ") +
+        (orientation === "turned" ? "x" : "y") +
+        " pitch 30";
+      const { mesh } = built(wrapped(transform).replace(line, canopy + "\n      " + line));
+      const wall = nodeOf(mesh, "L2/wall:tw");
+      const pts = pointsOf(wall, 2400);
+      // The sheltered half reaches the junction on both faces of both runs.
+      for (const y of [400, 600, 5400, 5600]) expect(pts).toContainEqual([...transform(4000, y), 2000]);
+      expect(Math.max(...pts.filter((p) => along(p) === 8100).map((p) => Number(p[2])))).toBe(2950);
+      for (const shell of wall.shells) expect(openEdges(shell)).toBe(0);
+    }, 60_000);
+
     it.each([
       ["one", ["a"], 2000, 2950],
       ["wall", [], 2950, 2950],
