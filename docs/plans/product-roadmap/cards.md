@@ -3896,7 +3896,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 原来的六条已随 #1879 做完：坡屋面下的墙、柱、门窗都只画到檐口，图上写明；三份坡屋面夹具进了剖面测试；断点移动的界写进了注释；射线检验断言跳过数为零。余下一条：射线核对器（`section-oracle.ts`）只认每层一片坡屋面，每层两片的方案只有手算测试，没有射线检验。
 
 <a id="rm9-296"></a>
-### RM9.296 · 屋面封住外墙环的评审余项（RM9.199） — `todo` · 1 日 · opus · 依赖 RM9.199 第 3 张 PR
+### RM9.296 · 屋面封住外墙环的评审余项（RM9.199） — `done`（#1979，余项 RM9.332） · 1 日 · opus · 依赖 RM9.199 第 3 张 PR
 
 一、露天地面若是凹形（两翼压在屋檐线上、中间是有墙的房间），线会从一翼断到另一翼，环其实已封住，警告仍在：按真实区间断开，不取两端（`openAirOver`，`src/lint/ring-by-roof.ts`）。二、离屋檐线 100 mm 以外的露台不断开这条线，四周没有墙也不报：定要不要管。三、随机检验 4,500 张里有 156 张环其实已封住、警告仍在（通宽山墙带短折返、内横墙、斜山墙）：看能否不放松“只有证明了才不报”而收窄。四、随机检验的生成器里没有露台，补上。
 
@@ -3927,7 +3927,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者；所有者全选了 24 项（[RM-D346](rulings.md#rm-d346)）。
 
-**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）、`bicycle`（#1918，余项 RM9.319）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
+**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）、`bicycle`（#1918，余项 RM9.319）、卧室一批（#1934）与厨房一批（#1950，两批余项 RM9.325）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
 
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
@@ -4000,7 +4000,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 只写设计稿，不写代码，写完交所有者定。要答的问题：推导结果放在哪里，是比较报告的一栏，还是进 `compile`、`describe()` 与 Plan JSON 并标明 `declared`／`derived`；`compile()` 纯函数下第二份源怎么传入；只在现状图里的构件怎样画进新图，它的编号与尺寸链归谁；移动在容差内的构件算“现状，已调整”还是只报位移，容差取多少（报告人的例子是 24 mm，现有边界容差是 10 mm，他的 `archlang-roof` 配构件时高度方向默认放 50 mm，平面两个方向是 60 与 40 mm）；手写 `status` 与比较结果矛盾时的警告，怎样避免对故意的声明反复报；多楼层；spec 字节。每种做法给出代价，并列一个“不做推导、由下游读 RM9.308 的结果”的选项。已知事实（报告人在 #1909 的答复）：新建图是从现状图的副本改出来的，两边各由三个同名文件组成，现状图里手写的 `id` 在新建图里全部保留、没有挪用，新增的只有两根柱；屋面没有 `id`；`walls from rooms` 推出的墙只有由房间对得来的内部名，房间改名它们就跟着变。所以有 `id` 的构件可先按 `id` 配，屋面与推出的墙只能按几何。稿成后在 #1909 贴链接。
 
 <a id="rm9-310"></a>
-### RM9.310 · 跨层屋面进 3D 预览的评审余项（RM9.77，#1914） — `todo` · 1–1.5 日 · opus · 依赖 RM9.77
+### RM9.310 · 跨层屋面进 3D 预览的评审余项（RM9.77，#1914） — `done`（#1973，余项 RM9.331） · 1–1.5 日 · opus · 依赖 RM9.77
 
 只在 `packages/archlang-3d`，除第二项要核心加一个导出。一、上层自己写了没有坡面的屋面（`roof polygon`）时，3D 包按整层放弃带上来的屋面；核心是按房间读的（`overOf`：轮廓屋面只定住它完全盖住的房间）。轮廓只盖住一部分的楼层因此整层退回旧画法。坡面全部退化的屋面在 3D 里也被当作轮廓，核心仍当它有坡面。二、3D 包会收下核心定读后并不适用的带上来的记录：`measured-living-room` 的二层整个在自己的屋面下，几何没错，但台账多出 `roof_1 over(L2)` 与 `slab cut(L2)`；两层之间隔着一片有坡面的屋面时完全没查。要核心把定读后的结果作为增量导出（ADR 0031）。三、屋面带过两层、而最上层因轮廓屋面退回旧画法时，`roof-over-storey-above-not-read` 只写给紧挨的上一层，最上层没有任何台账行（例：测试里“三层”的方案给第三层加 `roof polygon (0,500) (8000,500) (8000,5500) (0,5500)`，下层屋面穿过它的墙和它自己的平屋面，无记录）。四、被屋面盖住的楼层的楼板没有按屋面切：#1731 的方案在檐口两端各露出一小块，最多高出屋面上皮 150 mm（台账已记 `slab-not-cut-under-carried-roof`）。切它要核心给出 0 m 线与条带，3D 包不自己求平面。五、剖面与立面不画坡屋面（已知），带上来的屋面下的阁楼只画楼板与穿出屋面的烟囱，山墙与其中的窗按“一个高度”规则略去并写明；楼板因此悬在下层墙顶之上。六、测试：`roof-storeys.test.ts` 从 3D 包的测试里引了仓库根的 `test/helpers/digest.js`，而 `test/no-duplicate-helpers.test.ts` 的理由写着工作区包的测试引不了它（另有六个 3D 测试文件因此在允许清单里）：二选一，把这份也列进清单，或改掉那句理由并把那六个迁过去。第三项用的网格摘要 `b0c88f97…` 是在本地把 `carriedRoofs` 藏起来取的，仓库里复现不了：改成在 `roof-storeys-older-core.test.ts` 的旧核心模拟下建同一份源，直接比两份网格。
 
