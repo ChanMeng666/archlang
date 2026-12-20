@@ -206,6 +206,29 @@ export const barrierCases: Array<[string, string, number]> = [
   ],
 ];
 
+// Walls closing the floor south of both runs but for a gap behind the low end of the arriving one.
+const behind = [
+  ["a", 100, 1000],
+  ["b", 2000, 2500],
+  ["c", 3500, 7900],
+]
+  .map(([id, x0, x1]) => `wall id=${id} partition thickness 100 { (${x0},5950) (${x1},5950) }`)
+  .join("\n    ");
+const well = "void id=well at (1000,3000) size 1000x3000";
+const south = middle(behind);
+export const wellCases: Array<[string, string, number]> = [
+  ["the well opens the whole run", south, 1],
+  ["the well stops short of the low end", south.replace(well, "void id=well at (1000,3000) size 1000x2000"), 0],
+  ["the well is narrower than the run", south.replace(well, "void id=well at (1000,3000) size 600x3000"), 0],
+  ["no well drawn", south.replace(well, ""), 1],
+  [
+    "no well drawn over a run narrower than its box",
+    south.replace(well, "").replaceAll(/(id=s1 .*)/g, "$1 width 700"),
+    0,
+  ],
+  ["a next run narrower than its box", south.replace(upper, upper + " width 700"), 0],
+];
+
 export const imported = middle("place screen() as panel at (0,0)").replace(
   "units mm",
   'units mm\n  import "panel.arch": screen',

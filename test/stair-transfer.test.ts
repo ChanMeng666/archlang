@@ -22,6 +22,7 @@ import {
   panel,
   quietPlans,
   split,
+  wellCases,
 } from "./tables/stair-transfer-plans.js";
 
 const code = "W_STAIR_NO_TRANSFER";
@@ -35,7 +36,7 @@ function checkTransfer(src: string, expected: number, world?: World) {
 }
 
 suite("which parts of a landing block the walk", () => {
-  for (const [name, src, count] of [...barrierCases, ...heightCases]) {
+  for (const [name, src, count] of [...barrierCases, ...heightCases, ...wellCases]) {
     it(name, () => checkTransfer(src, count), 10_000);
   }
   for (const [name, cut, count] of [

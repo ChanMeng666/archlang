@@ -834,7 +834,9 @@ It leaves a storey with its own way in from the ground alone. Both rooms must al
 reachable and both landings clear. A short landing or a room the graph cannot reach keeps
 its own report.
 
-The arriving stairwell blocks its whole footprint. The next flight blocks only the part
+The arriving stairwell blocks its whole footprint. If the drawn `void` opens only part of it, there
+is floor over the flight's low end to walk on and the check says nothing. It says nothing either
+about a flight narrower than its box. The next flight blocks only the part
 with less than 2 m of headroom, using the storey's `height` (3000 mm by default). You can
 walk under its high end but still board at the foot.
 

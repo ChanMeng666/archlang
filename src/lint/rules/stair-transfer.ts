@@ -44,6 +44,24 @@ function obstacle(f: StairFacts, ctx: LintContext): GridBox {
   return { minX: x, minY: y, maxX: x + w, maxY: y + h };
 }
 
+/** Whether a run's flight is as wide as its box: beside a narrower one there can be floor to walk on. */
+const fillsBox = (v: RStair): boolean => {
+  const edge = tailEdge(v);
+  return v.width >= (edge === "top" || edge === "bottom" ? v.size.w : v.size.h);
+};
+
+/**
+ * Whether the arriving run takes its whole box out of this floor. The drawn voids decide: one piece
+ * over all of the box does, and a void that opens only part of it leaves floor over the low end to
+ * walk on. With no void there (`W_STAIR_NO_VOID` has its say) the flight itself must fill the box.
+ */
+function wellClosed(v: RStair, ctx: LintContext): boolean {
+  const box = rectOf(v);
+  const over = ctx.voids.map(rectOf).filter((r) => rectsOverlap(r, box));
+  if (!over.length) return fillsBox(v);
+  return over.some((r) => r.x <= box.x && r.y <= box.y && r.x + r.w >= box.x + box.w && r.y + r.h >= box.y + box.h);
+}
+
 /**
  * Give a point walker MORE ways through than the plan allows. Ignore room boundaries,
  * furniture and other holes, leave the entire outside connected, and remove EVERY
@@ -162,7 +180,7 @@ function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
   // A stop in no room upstairs may already leave that storey without an entrance.
   const links = ctx.building.connections;
   if (!links) return [];
-  chargeSteps(2 * links.length + ctx.rooms.length + ctx.voids.length + 2 * arrivalRooms.length + 1);
+  chargeSteps(2 * links.length + ctx.rooms.length + 3 * ctx.voids.length + 2 * arrivalRooms.length + 1);
   for (const stair of [from, to]) {
     const stops = links.find((c) => c.id === stair.id)?.stops;
     if (
@@ -177,7 +195,8 @@ function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
   const l = head.landings[0]!;
   const zone = beyond(l.rect, l.edge, head.needs[0]!, l.width);
   const foot = facts.stairs.find((s) => s.v === to)!;
-  if (ctx.voids.some((v) => rectsOverlap(rectOf(v), zone)) || !separated(ctx, head, foot)) return [];
+  if (ctx.voids.some((v) => rectsOverlap(rectOf(v), zone)) || !wellClosed(from, ctx) || !fillsBox(to)) return [];
+  if (!separated(ctx, head, foot)) return [];
   const room = arrivalRooms.length === 1 ? ctx.rooms.find((r) => r.id === arrivalRooms[0]) : undefined;
   const where = room?.label ? `In "${room.label}" on` : "On";
   return [
