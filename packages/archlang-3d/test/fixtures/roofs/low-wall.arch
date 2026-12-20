@@ -1,0 +1,10 @@
+# DS23: a gable house whose outer wall writes its own height, below the roof: the roof hides the wall's top, so the
+# outer wall face is drawn under the roof.
+plan "Low wall" {
+  units mm
+  height 2600
+  wall id=shell exterior thickness 300 height 2500 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front on shell at 2000 width 1000
+  roof overhang 500 wall shell ridge x pitch 37
+}

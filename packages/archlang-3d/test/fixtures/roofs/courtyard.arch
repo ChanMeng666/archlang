@@ -1,0 +1,14 @@
+# DS23: a low roof in the middle, each of its four edges under the overhang of a higher roof round it: seen only in
+# its middle, between the four higher roofs' eaves.
+plan "Courtyard" {
+  units mm
+  height 3000
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,12000) (0,12000) close }
+  room id=hall at (0,0) size 12000x12000 label "Hall" uses living
+  door id=front on shell at 2000 width 1000
+  roof polygon (4000,4000) (8000,4000) (8000,8000) (4000,8000) rise up pitch 5 eaves 2500
+  roof polygon (0,0) (12000,0) (12000,4400) (0,4400) rise up pitch 10 eaves 3000
+  roof polygon (0,7600) (12000,7600) (12000,12000) (0,12000) rise down pitch 10 eaves 3000
+  roof polygon (0,4000) (4400,4000) (4400,8000) (0,8000) rise left pitch 10 eaves 3000
+  roof polygon (7600,4000) (12000,4000) (12000,8000) (7600,8000) rise right pitch 10 eaves 3000
+}

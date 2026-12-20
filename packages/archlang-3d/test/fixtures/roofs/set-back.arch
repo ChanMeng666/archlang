@@ -1,0 +1,17 @@
+# DS23: an upper storey set back inside the lower storey's mono roof, no edge of the lower roof under the upper one:
+# the upper roof stands above the lower wherever they overlap.
+plan "Set back" {
+  units mm
+  level 1 "Ground" height 2700 {
+    wall id=low exterior thickness 200 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=hall at (0,0) size 10000x8000 label "Hall" uses living
+    door id=front on low at 2000 width 1000
+    roof polygon (-300,-300) (10300,-300) (10300,8300) (-300,8300) rise up pitch 5 eaves 2700
+  }
+  level 2 "Upper" height 2700 {
+    wall id=up exterior thickness 200 { (3000,3000) (7000,3000) (7000,5000) (3000,5000) close }
+    room id=bed at (3000,3000) size 4000x2000 label "Bed" uses bedroom
+    door id=inner on up at 2000 width 900
+    roof polygon (2800,2800) (7200,2800) (7200,5200) (2800,5200) rise up pitch 5 eaves 5400
+  }
+}

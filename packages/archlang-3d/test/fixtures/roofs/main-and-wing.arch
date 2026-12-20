@@ -1,0 +1,27 @@
+# DS23: issue #1734's main gable with a wing, two roofs that overlap. The plan source is the reporter's, unchanged:
+# https://github.com/ChanMeng666/archlang/issues/1734 ("Source of the example")
+plan "Main gable with a wing" {
+  units mm
+  north up
+  level 2 "Upper floor" height 2570 slab 250 clear 2240 {
+    wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }
+    wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+    wall id=mid partition thickness 160 { (4400,4400) (4400,11940) }
+    room id=living at (0,4400) size 4400x7540 label "Living" uses living
+    room id=rest at (4400,4400) size 7100x7540 label "Hall" uses circulation
+    room id=bed at (5900,0) size 5600x4400 label "Bedroom" uses bedroom
+    door id=d1 on mid at 1500 width 900
+    door id=d2 on wing at 13000 width 900
+    window id=w1 at (2200,4400) width 1500 sill 700 head 2030
+    window id=w2 at (8700,0) width 1500 sill 700 head 2030
+    window id=w3 at (0,8000) width 1650 sill 600 head 2000
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
+    roof overhang 350 wall wing ridge y pitch 20 eaves 2550 ceiling 2100 flat 2240
+  }
+  level 3 "Attic" height 2100 slab 220 {
+    wall id=gw exterior thickness 420 { (0,6200) (0,10140) }
+    wall id=ge exterior thickness 420 { (11500,6200) (11500,10140) }
+    room id=attic at (0,6200) size 11500x3940 label "Attic" uses storage
+    window id=wa on gw at 1970 width 600 sill 300 head 1100
+  }
+}

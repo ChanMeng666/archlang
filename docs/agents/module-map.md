@@ -119,6 +119,13 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk.ts` | Eye-level navigation through a settled building. Collision and room queries use Scene3D's plan polygons (µm). Only the camera and the distances its host asks for are in mm. | none |
 | `wall-lines.ts` | The walls' outlines in the 3D preview (product-roadmap card RM8.1), browser-safe and pure: a line is drawn only where the visible surface of a storey's walls really turns. | none |
 
+## `packages/archlang-3d/src/roofplan/`
+
+| Module | Summary | Budget |
+| --- | --- | --- |
+| `geometry.ts` | The plan geometry a roof plan is worked out with (card DS23, `docs/plans/drawing-set/design/roof-plan.md` § 5): a roof plane's height as an affine function of the plan point, where a point stands against a ring, and the stretches of a… | none |
+| `plan.ts` | A roof plan of a Scene3D as data (card DS23, `docs/plans/drawing-set/design/roof-plan.md`): what is seen from above of the roofs the plan declares. No style, no annotation and no drawing. | none |
+
 ## `packages/archlang-3d/src/scene3d/`
 
 | Module | Summary | Budget |
