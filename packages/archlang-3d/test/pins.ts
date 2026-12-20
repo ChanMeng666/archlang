@@ -12,6 +12,14 @@ export const PIN_GENERATOR = `archlang-3d ${PIN_VERSION}`;
 export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as const;
 
 /**
+ * RM9.316 on 2a1f0a0b4. Previous SHA-256
+ * 2b7c1f6f567cd46f33ac063e1a91d213c62fadec74af50a343ae52d4ce71be84
+ * New SHA-256
+ * 12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d
+ * Both chair stretchers move inwards. The mattress of bed_8 and
+ * both chair seats shade their level caps as a single plane. Restoring the two
+ * chairs' shells and main's normal weights reproduces the original GLB.
+ *
  * laneway-house's GLB, SHA-256, written with `PIN_GENERATOR`. Taken on Windows / Node 24 at the commit
  * that adds the GLB writer (card A4); it moves with the Mesh3D (`LANEWAY_MESH_SHA256` in
  * `mesh.test.ts`) or the writer, and only with a reason recorded in the commit.
@@ -73,4 +81,4 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * area-weighted corner normals and the revised wall, timber and tile colours change the GLB.
  * The main digest above still reproduces from these shells with the main writer and palette.
  */
-export const LANEWAY_GLB_SHA256 = "2b7c1f6f567cd46f33ac063e1a91d213c62fadec74af50a343ae52d4ce71be84";
+export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d";
