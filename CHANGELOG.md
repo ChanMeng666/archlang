@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The [strict TypeScript example](https://archlang.uk/extend#write-the-desk-in-strict-typescript) checks a custom desk element using public types and shows how to compile a separate receiver.
+
 - The installed README and [extension guide](https://archlang.uk/extend#without-a-fork) now share two offline programs. Check a window width, then draw and resize a desk and return to the plain plan. The installed-host check `installed_proof.mjs` now refuses a linked `node_modules` directory, and started with `--preserve-symlinks-main` it runs its checks instead of exiting 0 without them. The steps for accepting an edit also ask that the new draft compiles without errors.
 
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.

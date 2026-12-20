@@ -124,6 +124,15 @@ The package omits the longer examples, sample files and installed-host check in
 That link needs a connection and follows the development branch.
 <!-- extension:end -->
 
+#### Write the desk in strict TypeScript
+
+Compile the [TypeScript desk](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork/strict)
+and its receiver separately. `ElementDef.kind` accepts a new name, but the return types of
+`parse` and `resolve` only allow built-in kinds. The example checks the kind at run time and
+makes one local type assertion. It requires `drawCost` even though ArchLang allows omitting it.
+On npm 1.74.1 the desk draws, but requesting dependency facts for it throws even with `reads`.
+The development build uses `reads` for those facts.
+
 #### More library examples
 
 To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
