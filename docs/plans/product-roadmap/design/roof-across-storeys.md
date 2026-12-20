@@ -163,7 +163,7 @@ Only the warning changes. `describe()` still says `no-closed-exterior-ring` and 
 | Ridge above the attic floor | 1468.15 | 1679.15 | 1679.15 | 938.15 |
 | 1 m lines (facts only, `unlined`) | 2878.74, 4121.26 | 7268.74, 9071.26 | 2868.74, 4671.26 | none |
 | Room between the lines, net m² | 33.24 | 43.66 as written | 38.23 | 21.40 |
-| 1–2 m / under 1 m, m² | 10.69 / 22.56 | 19.97 / 23.68 | 15.47 / 22.77 | 0 / 21.40 |
+| 1–2 m / under 1 m, m² | 10.69 / 22.37 | 19.97 / 23.68 | 15.47 / 22.77 | 0 / 21.40 |
 | **Today**: facts | `no-lining` | `no-lining` | `no-lining` | `no-lining` |
 | **Today**: ring warnings | 0 (its gables are 1500 high) | 2 | 2 | 2 |
 | **Prototype** | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 |

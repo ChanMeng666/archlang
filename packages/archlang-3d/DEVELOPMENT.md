@@ -26,13 +26,19 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   body and opening cuts. Neither surrendering nor reclaiming a joint changes which walls follow
   the roof. A notch with zero height cannot warn, even if another wall owns part of the joint.
   A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
-- `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
+- `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator.
+  In `build.ts`, `standingRoofs` omits each `status demolish` roof before building the level
+  and records one `roof-demolish-omitted` row per roof. A core without that field keeps every roof.
+  The same list supplies the indices for carries and the outlines that can screen them. Match a
+  carry by core object identity and keep each original id, even when `roof_2` now occupies slot 0.
+  Only a retained host contributes skylights. Mesh3D, GLB, sections, elevations and the roof plan
+  all read that scene, so a removed roof affects neither the assumed flat slab nor sheet extents.
   `Level.roofWindows?: { id: string, roof: string, plane: number, footprint: Pt[] }[]` lists resolved
   windows in source order, absent when empty. The roof id belongs to that level. The index counts
   from zero among its retained planes. Match the core centre before rounding. The four plan points
   follow the core clockwise from least y then least x, in integer µm. Validation allows the combined
-  rounding of both rings and checks for a notch between corners. Scene3D carries no remodel status
-  for roofs or their windows. The mesh ignores the array.
+  rounding of both rings and checks for a notch between corners. Roof and window records carry
+  no status field. The mesh ignores the array.
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or

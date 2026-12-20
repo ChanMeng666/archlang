@@ -125,7 +125,8 @@ are this project's own; no drafting standard is claimed.
 npx archlang3d roof-plan plan.arch -o roof-plan.svg
 ```
 
-The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
+The roof plan shows the roofs that remain after demolition on one SVG sheet, seen from above
+in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
 the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
 and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
@@ -151,8 +152,12 @@ an `id`, the `roof` id on that level, a zero-based `plane` index into that roof'
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
 without roof windows. The 3D preview cuts no opening for a window.
 
-A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
-to paste before the plan's closing brace when the command has checked that it draws there.
+The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
+Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.
+
+A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). If no roof planes remain after
+demolition, the message says so. Otherwise it includes a `roof` line to paste before the plan's
+closing brace when the command has checked that it draws there.
 Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
 the same format as `section` and `elevation`.
 
