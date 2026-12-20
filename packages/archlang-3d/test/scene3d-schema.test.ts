@@ -134,6 +134,11 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       ["a false heightAuthored", (_, lv) => Object.assign(lv.walls[0], { heightAuthored: false }), true],
       ["fewer heights than points", (f) => f.planes[0].z.pop(), false],
       ["a pitched roof without planes", (f) => delete f.planes, false],
+      // Card DS23: a plane's declared datum, integer micrometres, a line of two points, the core's sources.
+      ["a millimetre float datum", (f) => Object.assign(f.planes[0].datum, { z: 2600.5 }), true],
+      ["an unknown datum source", (f) => Object.assign(f.planes[0].datum, { source: "ridge" }), true],
+      ["a datum line of one point", (f) => f.planes[0].datum.line.splice(1), true],
+      ["a datum without its source", (f) => delete f.planes[0].datum.source, true],
     ];
     for (const [name, plant, schemaSees] of plants) {
       const bad = structuredClone(sc);
