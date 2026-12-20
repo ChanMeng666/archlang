@@ -4132,7 +4132,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-336"></a>
 ### RM9.336 · 净高提示与扩展起点的评审余项（RM9.200 的 #1993，AF80 的 #1997） — `todo` · 0.5 日 · sonnet · 依赖 #1993、#1997
 
-一、`W_HEADROOM_NOT_DRAWN` 的说明里“That room can lie entirely within one height band”紧跟在露天房间后面，容易读错：改成“A measured room counts even when it lies entirely within one height band”，再重新生成。二、前面的房间用完本层的计步预算时，没有衬面的房间不再提示，文档没说：写明，或改成提示“没量完”。三、露天的判断只看标签，“Winter garden”会被当成露天而不提示。四、扩展起点页面上的改图步骤没有测试钉住；打包测试最坏约 55 秒，离 60 秒上限很近：拆开，不抬上限。五、`window.mjs` 有一个没用到的 `statement` 参数。
+一、`W_HEADROOM_NOT_DRAWN` 的说明里“That room can lie entirely within one height band”紧跟在露天房间后面，容易读错：改成“A measured room counts even when it lies entirely within one height band”，再重新生成。二、前面的房间用完本层的计步预算时，没有衬面的房间不再提示，文档没说：写明，或改成提示“没量完”。三、露天的判断只看标签，“Winter garden”会被当成露天而不提示。四、扩展起点页面上的改图步骤没有测试钉住；打包测试最坏约 55 秒，离 60 秒上限很近：拆开，不抬上限。五、`window.mjs` 有一个没用到的 `statement` 参数。六、`test/mutants-sampler.test.ts` 的“a runner failure midway …”在 Windows 分片上超时过一次（列车 #1998，5.28 秒，上限 5 秒）：临时 git 仓库里的步骤太多，减步骤或共用仓库，不抬上限。
 
 <a id="rm9-337"></a>
 ### RM9.337 · 锁定的墙挪动 10 mm 以内也要报 — `todo` · 0.5 日 · opus · 依赖无
