@@ -228,8 +228,16 @@ describe("walking between storeys", () => {
     const side = low!.move(midway, 0, 1500);
     expect(side.position[0]).toBeLessThanOrEqual(850);
     expect(side.position[1]).toBe(midway.position[1]);
-    const covered = walkBuilding([building[0]!, { ...building[1]!, voids: [] }]);
-    expect(covered[0]!.move(base, 4500, 0).position[1]).toBeLessThan(2500);
+    for (const [slab, ceiling] of [
+      [undefined, 2500],
+      [500_000, 2200],
+      [100_000, 2600],
+    ] as const) {
+      const covered = walkBuilding([building[0]!, { ...building[1]!, slab, voids: [] }]);
+      const y = covered[0]!.move(base, 4500, 0).position[1];
+      expect(y).toBeLessThan(ceiling);
+      expect(y).toBeGreaterThan(ceiling - 100);
+    }
   });
 
   it("distinguishes stacked climbs with the same id and permits stairs over lower partitions", () => {

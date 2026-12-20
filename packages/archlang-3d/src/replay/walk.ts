@@ -2,7 +2,7 @@
  * Eye-level navigation through a settled building. Collision and room queries use Scene3D's
  * plan polygons (µm). Only the camera and the distances its host asks for are in mm.
  */
-import { SLAB_MM } from "../mesh/build.js";
+import { slabBottom } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
 import type { Level, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
@@ -342,7 +342,7 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
       // still stop the visitor before the eye crosses it.
       // A partition or furniture below the head of a flight ends below the upper floor.
       if (eye <= upper.elevation / MM && !low.clear(p)) continue;
-      if (eye >= upper.elevation / MM - SLAB_MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p)))) continue;
+      if (eye >= slabBottom(upper, lower) / MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p)))) continue;
       return { position: [x, eye, z], yaw, pitch, level: t < 0.5 ? key.from : key.to, stair: key };
     }
   }

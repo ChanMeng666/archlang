@@ -391,7 +391,7 @@ export function mountWalk(
     }
     const back = saved && resume ? resume.back : view.state();
     session = { floor, pose, back };
-    if (!resume && swapMesh({ camera: "walk", pose, storeys: "all" })) {
+    if (!resume && swapMesh({ camera: "walk", pose, storeys: "all", roof: back.roof })) {
       canvas.focus({ preventScroll: true });
       return;
     }

@@ -115,6 +115,7 @@ function detail(
   plan: PlanNode,
   syntax: Map<number, Statement>,
   stair?: Level["stairs"][number],
+  roofBuildUp?: number,
 ): Element3d {
   const { id, kind, level } = parts[0];
   const rail = kind === "fence" && parts[0].part === "rail";
@@ -248,14 +249,25 @@ function detail(
       const col = lv.columns.find((c) => c.id === id);
       if (col) add("Section", mm(col.size.w / 1000) + " × " + mm(col.size.h / 1000), field("size"));
     }
-    add("Form", extras.form, "Default");
+    if (kind === "roof") {
+      const form = lv.roofs.find((r) => r.id === id)?.fields?.form;
+      add("Form", extras.form, form === "authored" ? "Plan" : form === "derived" ? "Derived" : "Default");
+      if (extras.form === "flat") add("Thickness", mm(height), "Default");
+      else {
+        if (roofBuildUp !== undefined) add("Vertical build-up", mm(roofBuildUp), "Default");
+        add("Overall height", mm(height), "Preview");
+      }
+    } else if (kind === "slab") {
+      const authored = lv.slab === undefined ? undefined : lv.slab / 1000;
+      const clamped = authored !== undefined && Math.abs(authored - height) > 0.001;
+      if (clamped) add("Specified thickness", mm(authored), "Plan");
+      add("Thickness", mm(height), clamped ? "Preview" : authored === undefined ? "Default" : "Plan");
+    } else {
+      add("Form", extras.form, "Default");
+      add("Height", mm(height), "Preview");
+    }
     add("Style", extras.style, "Resolved");
     add("Surface", extras.surface, "Resolved");
-    add(
-      kind === "roof" || kind === "slab" ? "Thickness" : "Height",
-      mm(height),
-      kind === "roof" || kind === "slab" ? "Default" : "Preview",
-    );
   }
   add("Base elevation", mm(box.lo[1]), "Preview");
   return {
@@ -279,6 +291,11 @@ export function catalogue(
   summaryFor: (level: number) => SceneSummary,
 ) {
   const syntax = statements(plan);
+  const buildup = mesh.assumptions.find((a) => a.kind === "roof" && a.field === "pitched_thickness_mm")?.value;
+  const vertical =
+    typeof buildup === "object" && buildup && "vertical" in buildup && typeof buildup.vertical === "number"
+      ? buildup.vertical
+      : undefined;
   const elements: Element3d[] = [];
   const byKey = new Map<string, Element3d>();
   for (const [i, lv] of scene.levels.entries()) {
@@ -299,7 +316,7 @@ export function catalogue(
           ? (lv.stairs.find((s) => s.dir === "up" && s.id === id) ??
             scene.levels[i + 1]?.stairs.find((s) => s.dir === "down" && s.id === id))
           : undefined;
-      const e = detail(parts, lv, storeys[i].ir, summary, plan, syntax, stair);
+      const e = detail(parts, lv, storeys[i].ir, summary, plan, syntax, stair, vertical);
       elements.push(e);
       for (const key of e.keys) byKey.set(key, e);
     }

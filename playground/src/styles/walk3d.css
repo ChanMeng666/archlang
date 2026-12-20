@@ -359,14 +359,18 @@
   }
 }
 @media (max-width: 620px) {
-  .pane:has(#preview3d.active) #storeys {
-    max-width: max(100% - 198px, 144px);
-    overflow-x: auto;
+  /* The toolbar wraps alongside the storeys. Reserve both 10px insets and an 8px gap. */
+  .pane:has(#preview3d.active) {
+    --p3d-tools-width: clamp(166px, 100% - 172px, 220px);
   }
-  .pane:has(#preview3d.active .p3d-stage[data-walk]) #storeys {
-    max-width: calc(100% - clamp(166px, 100% - 172px, 220px) - 28px);
+  .pane:has(#preview3d.active) #storeys {
+    max-width: calc(100% - var(--p3d-tools-width) - 28px);
+    overflow-x: auto;
   }
   .pane[data-immersive]:has(#storeys:not([hidden])) .p3d-top {
     max-width: calc(100% - 130px);
+  }
+  .pane:has(#preview3d.active):has(#storeys:not([hidden])) .p3d-top {
+    width: var(--p3d-tools-width);
   }
 }

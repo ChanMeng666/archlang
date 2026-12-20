@@ -103,15 +103,16 @@ export function stageTools(stage: HTMLElement, canvas: HTMLCanvasElement, top: H
     cancelRestore();
     return governor.reset();
   }
+  function sharpen() {
+    if (resetResolution()) redraw();
+  }
   function renderScale() {
     cancelRestore();
     // An expensive draw can outlast the whole idle delay. Give the next camera
     // update a frame to cancel restoration, even on a software renderer.
     timer = window.setTimeout(() => {
       settle = requestAnimationFrame(() => {
-        settle = requestAnimationFrame(() => {
-          if (governor.reset()) redraw();
-        });
+        settle = requestAnimationFrame(sharpen);
       });
     }, 200);
     return governor.sample(performance.now(), true);
@@ -174,6 +175,7 @@ export function stageTools(stage: HTMLElement, canvas: HTMLCanvasElement, top: H
     wake,
     transition,
     renderScale,
+    sharpen,
     fade,
     interrupt,
     reset() {

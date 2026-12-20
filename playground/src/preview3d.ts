@@ -596,12 +596,19 @@ export function mountPreview3d(
   const touched = () => {
     turnOff = true;
     resetOnShow = false;
+    const wasTurning = turning();
     stopTurn();
+    // Freeze the turntable at full resolution on the very frame the visitor takes over.
+    if (wasTurning) tools.sharpen();
     fadeCoach();
   };
   for (const type of ["pointerdown", "wheel", "keydown", "input"] as const)
     stage.addEventListener(type, touched, { capture: true, passive: true });
 
+  // With damping disabled there is no following animation to refine the final orbit.
+  canvas.addEventListener("pointerup", () => {
+    if (reducedMotion() && handle?.view?.camera === "free") tools.sharpen();
+  });
   // grab, and grabbing while a press on the canvas is down.
   canvas.addEventListener("pointerdown", () => canvas.classList.add("p3d-grabbing"));
   for (const type of ["pointerup", "pointercancel"] as const)

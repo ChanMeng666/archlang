@@ -5,7 +5,7 @@
 .inspect-dock,
 .inspect-overlay,
 .p3d-stage[data-walk] .inspect-launch,
-.p3d-stage[data-inspect] :is(.p3d-foot, .p3d-scrub, .knobs),
+.p3d-stage[data-inspect] :is(.p3d-foot, .p3d-scrub, .knobs, [data-roof]),
 .p3d-stage[data-lost] :is(.inspect-overlay, .inspect-dock) {
   display: none;
 }

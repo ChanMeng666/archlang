@@ -1,6 +1,8 @@
 import { describe as summary, describeLevel, parse } from "archlang";
 import { adaptPlan, buildMesh } from "@chanmeng666/archlang-3d";
 import { describe, expect, it } from "vitest";
+import gable from "../../packages/archlang-3d/test/fixtures/roofs/gable-cottage.arch?raw";
+import slabs from "../../test/fixtures/slab-clear/levels.arch?raw";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
 import { atSource, catalogue, distance } from "../src/inspect-data.js";
 
@@ -12,6 +14,25 @@ describe("inspection of the assembled building", () => {
   const { elements, byKey } = catalogue(buildMesh(r.scene), r.scene, r.storeys, parse(src).plan!, (n) =>
     describeLevel(facts, n),
   );
+  it("reports authored slab depths and distinguishes roof build-up from overall height", () => {
+    function inspect(source: string) {
+      const result = adaptPlan(source);
+      if (!result.ok) throw new Error(result.refusal.message);
+      const summaryOfPlan = summary(source);
+      return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(source).plan!, (n) =>
+        describeLevel(summaryOfPlan, n),
+      );
+    }
+    const roof = inspect(gable).elements.find((e) => e.kind === "roof")!;
+    expect(roof.rows).toContainEqual({ name: "Form", value: "gable", origin: "Plan" });
+    expect(roof.rows).toContainEqual({ name: "Vertical build-up", value: "150 mm", origin: "Default" });
+    expect(roof.rows.some((r) => r.name === "Thickness")).toBe(false);
+    expect(inspect(slabs).byKey.get("L1/slab:slab")!.rows).toContainEqual({
+      name: "Thickness",
+      value: "320 mm",
+      origin: "Plan",
+    });
+  });
   it("links all door parts to one local statement and separates authored, resolved and default facts", () => {
     const d = byKey.get("L1/door:d_study")!;
     expect(byKey.get("L1/door:d_study:casing")).toBe(d);
