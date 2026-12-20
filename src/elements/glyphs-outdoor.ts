@@ -525,30 +525,63 @@ export function drawUmbrella(r: Rect, g: GlyphCtx): SceneNode[] {
  * A bicycle seen from above: two narrow tyres in line, the frame between them, the saddle, the
  * handlebar across the front wheel, and the cranks with their pedals.
  *
- * Read off the footprint's own LONG axis (see {@link axisPt}). From above a bicycle is narrow —
- * every tube of the diamond frame lies on the centre line — so what makes it legible is the
- * TYRES as two slim rounded slots in line, the bar ACROSS the front one, and the saddle; the
- * cranks and pedals (detail pen) say which way it is pedalled. Every along measure is a
- * fraction of the length, every across one of the width; the tyre is additionally held to
- * 3% of the length so a short, fat footprint does not get balloon tyres.
+ * The saddle tapers from a broad, round back to a short nose. The ends of the bar sweep
+ * back towards the rider. Swapping the axes reflects the drawing, so reverse the arc bulges
+ * too. All the small crosswise details are paired about the centre line.
  *
  * Prim count: 8.
  */
 export function drawBicycle(r: Rect, g: GlyphCtx): SceneNode[] {
-  const { long: L, short: S } = axes(r);
-  const tyre = Math.min(S * 0.05, L * 0.03);
+  const { long: L, short: S, horizontal } = axes(r);
+  const tyre = Math.min(S * 0.041, L * 0.03);
   g.path(pill(axisRect(r, L * 0.03, L * 0.41, -tyre, tyre)), g.fillFor(g.material?.secondary));
   g.path(pill(axisRect(r, L * 0.59, L * 0.97, -tyre, tyre)), g.fillFor(g.material?.secondary));
-  g.seg(axisPt(r, L * 0.33, 0), axisPt(r, L * 0.7, 0));
-  g.path(axisOval(r, L * 0.3, 0, L * 0.065, Math.min(S * 0.12, L * 0.042)), g.body);
-  g.path(pill(axisRect(r, L * 0.685, L * 0.715, -S * 0.44, S * 0.44)), g.body);
-  g.seg(axisPt(r, L * 0.46, -S * 0.2), axisPt(r, L * 0.46, S * 0.2), "extraThin");
-  for (const b of [-1, 1]) {
-    g.path(
-      roundedRectPath(axisRect(r, L * 0.44, L * 0.48, b < 0 ? -S * 0.3 : S * 0.2, b < 0 ? -S * 0.2 : S * 0.3), 0),
-      g.body,
-      "extraThin",
-    );
+
+  const at = (a: number, b: number) => axisPt(r, L * a, S * b);
+  const grip = L * 0.644;
+  const thickness = S * 0.052;
+  const sweep = S * 0.155;
+  const stem = grip + sweep - thickness / 2;
+  // The top tube ends under the saddle and under the centre of the bar.
+  g.seg(at(0.3, 0), axisPt(r, stem, 0));
+
+  const flare = Math.min(S * 0.118, L * 0.042);
+  const rearL = axisPt(r, L * 0.277, -flare);
+  const rearR = axisPt(r, L * 0.277, flare);
+  const noseR = axisPt(r, L * 0.364, flare * 0.42);
+  const noseL = axisPt(r, L * 0.364, -flare * 0.42);
+  const sign = horizontal ? -1 : 1;
+  g.path(
+    {
+      start: rearL,
+      edges: [
+        ...bulgeArc(rearL, rearR, sign * L * 0.04),
+        { t: "line", to: noseR },
+        ...bulgeArc(noseR, noseL, sign * L * 0.015),
+        { t: "line", to: rearL },
+      ],
+    },
+    g.body,
+  );
+
+  const a = axisPt(r, grip, -S * 0.44);
+  const b = axisPt(r, grip, S * 0.44);
+  const c = axisPt(r, grip - thickness, S * 0.44);
+  const d = axisPt(r, grip - thickness, -S * 0.44);
+  const bow = horizontal ? sweep : -sweep;
+  g.path(
+    {
+      start: a,
+      edges: [...bulgeArc(a, b, bow), { t: "line", to: c }, ...bulgeArc(c, d, -bow), { t: "line", to: a }],
+    },
+    g.body,
+  );
+
+  g.seg(at(0.475, -0.2), at(0.475, 0.2), "extraThin");
+  for (const side of [-1, 1]) {
+    const centre = side * S * 0.25;
+    const pedal = axisRect(r, L * 0.454, L * 0.496, centre - S * 0.05, centre + S * 0.05);
+    g.path(roundedRectPath(pedal, S * 0.018), g.body, "extraThin");
   }
   return g.nodes;
 }

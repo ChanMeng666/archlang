@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
+ * Taken: RM9.299 (the bicycle), on 5b13eacb8 merged with the bidet branch at 01e7cb077. For the bicycle only examples/garden-house.arch moves: the bicycle is redrawn with a saddle tapering to its nose, one top tube, a bar whose ends sweep back, and rounded pedals.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/garden-house.arch — RM9.299: the bicycle redrawn (was dd5950d0).
+ * Earlier: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
  * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
  * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
@@ -137,7 +140,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "dd5950d05a88b3185799d3cf2f26c03665d65d38d3721e1791f074a54d3bcc64",
+    "247ae847b5b9445d717c76c0c92f37732f5b7f80c85f629f9e000d52cb533cae",
     3948,
   ],
   [

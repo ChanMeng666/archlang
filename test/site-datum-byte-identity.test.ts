@@ -57,7 +57,8 @@ const BASELINE: [string, string][] = [
   ["examples/furnished-flat.arch", "22ab6bd0f2da8c5120f1c6706796db64ee83d56a6abc7fe237b2222238990729"],
   ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
-  ["examples/garden-house.arch", "b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a"],
+  // RM9.299: the bicycle redrawn (was b23e8fb4)
+  ["examples/garden-house.arch", "0a246a2eebd367cd5d6a70affe9a0e044f35c7868491f32519ba454f21534490"],
   ["examples/garden-loft.arch", "0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507"],
   ["examples/hexagon-pavilion.arch", "5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112"],
   ["examples/hillside-villa.arch", "bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc"],
@@ -81,7 +82,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"],
   // RM9.299: the bidet redrawn (was ce3110e0)
   ["examples/showcase/city-apartment.arch", "3cb8c46487dd1fada08a72d5236aa2f47a945ff6b965b50f06315043575c0230"],
-  ["examples/showcase/courtyard-home.arch", "310ea14886b6979f8457d33be7aab67fb7830125bd572470266b98b21f819e9c"],
+  // RM9.299: the bicycle redrawn (was 310ea148)
+  ["examples/showcase/courtyard-home.arch", "bb73aa8a8e237db66a4bfb4ecdfdb3fb854283822b22ae2cc2d2d60948b24a05"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
@@ -123,7 +125,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/library-pavilion.arch", "ab9bf8a5d79e959f65a2224ad821cf3c091d743c903f57f834e62ce2637b3977"],
   ["examples/showcase/renovation.arch", "df63aca9a68d82c3c8fe38b70129ff51336426377c257d35db6e6caaea983921"],
   ["examples/showcase/riverside-house.arch", "27899b44490e45b1bfcd3c72c5032f3454b788dfd53c60bae6ef52c0ed905730"],
-  ["examples/showcase/row-houses.arch", "70350e50d5641664f120b187cf65876a20effd9810c198f4024bef99bdbb9cb7"],
+  // RM9.299: the bicycle redrawn (was 70350e50)
+  ["examples/showcase/row-houses.arch", "6294fee6d321a061bcc4bd48f56e2cc4a24cb518d061c1e4f306415cc285245c"],
   ["examples/showcase/studio-office.arch", "fc7069f8493409826108d44bbf527f0e1d33c8269bd96a2ed81c564e75246ab2"],
   ["examples/studio.arch", "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880"],
   ["examples/terrace-row.arch", "84613296fca0f75f043bb610ed8f976dc75b6ba8269570b93a74409b5ce92122"],
