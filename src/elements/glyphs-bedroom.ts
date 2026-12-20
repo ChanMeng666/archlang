@@ -41,7 +41,16 @@
 import type { PathLoop, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
-import { bulgeArc, clamp, dashedPattern, insetRect, rectPoly, roundedRectPath, shortSide } from "./glyph-lib.js";
+import {
+  bandSagitta,
+  bulgeArc,
+  clamp,
+  dashedPattern,
+  insetRect,
+  rectPoly,
+  roundedRectPath,
+  shortSide,
+} from "./glyph-lib.js";
 
 /** Mattress aspect (`w / h`) at or above which the bed gets two pillows. See the header. */
 const PILLOW_TWO_ASPECT = 0.6;
@@ -321,11 +330,12 @@ export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(blanket, [curl, curl, s * 0.075, s * 0.075]), g.fillFor(g.material?.secondary), "extraThin");
   const band = { ...blanket, h: mat.h * 0.08 };
   const fold = roundedRectPath(band, [curl, curl, 0, 0]);
-  if (s > 0) {
+  const rise = bandSagitta(r, band.w, s * 0.035);
+  if (rise > 0) {
     // The two top corners always fit. After the top, right corner and right side,
     // bow the lower edge towards the foot, keeping the seam on both rails.
     const seam = band.y + band.h;
-    fold.edges.splice(3, 1, ...bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, s * 0.035));
+    fold.edges.splice(3, 1, ...bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, rise));
   }
   g.path(fold, g.blank, "extraThin");
   const horizontal = r.w >= r.h;
@@ -398,8 +408,10 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
   g.path(roundedRectPath(r, [0, 0, s * 0.035, s * 0.035]), g.body);
-  const left = r.x + r.w * 0.26;
-  const right = r.x + r.w * 0.74;
+  const inset = 0.26;
+  const left = r.x + r.w * inset;
+  const right = r.x + r.w * (1 - inset);
+  const rise = bandSagitta(r, r.w * (1 - 2 * inset), s * 0.085);
   const top = r.y + r.h * 0.165;
   const bottom = r.y + r.h * 0.255;
   const a = { x: left, y: top };
@@ -410,7 +422,7 @@ export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
     g,
     {
       start: a,
-      edges: [...bulgeArc(a, b, s * 0.085), { t: "line", to: c }, ...bulgeArc(c, d, -s * 0.085), { t: "line", to: a }],
+      edges: [...bulgeArc(a, b, rise), { t: "line", to: c }, ...bulgeArc(c, d, -rise), { t: "line", to: a }],
     },
     "none",
   );
