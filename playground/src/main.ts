@@ -232,7 +232,11 @@ for (const tab of tabs) {
     // Facts and Checks tabs say the facts themselves.
     factsRow.hidden = tab.dataset.tab !== "preview" && tab.dataset.tab !== "preview3d";
     // Leaving the 3D tab stops its playback (opening it is handled below).
-    if (tab.dataset.tab !== "preview3d") void preview3d?.then((p) => p?.hide());
+    if (tab.dataset.tab !== "preview3d")
+      void preview3d?.then((p) => {
+        p?.hide();
+        if (shownOnStage) p?.locate(shownOnStage.source, activeLevel);
+      });
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
     syncStoreys();
@@ -596,6 +600,13 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, , c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
+        inspectAt(offset) {
+          inspectRequest = { text: currentSource(), offset };
+          selectStorey("all");
+          const alreadyOpen = in3d();
+          if (isNarrow()) mobileViews.show("3d");
+          if (!isNarrow() || alreadyOpen) openTab("preview3d");
+        },
         onDocChanged,
         loadSource,
         rerender: () => void render(currentSource()),
@@ -784,22 +795,22 @@ function keepKnob(source: string, final: boolean) {
 // preview the switcher also offers "All" (card PG5b): the combined view of every storey, which is
 // no storey picked. The drawing is one storey's sheet, with no combined state, so it has no "All";
 // it stays on the storey last picked (`lastPicked`), else the lowest.
-const levelSwitch = mountLevelSwitcher({
-  el: storeysEl,
-  onChange: (level) => {
-    if (level === "all") {
-      if (selectedLevel === null) return;
-      selectedLevel = null;
-    } else {
-      if (level === selectedLevel) return;
-      selectedLevel = level;
+function selectStorey(level: number | "all", follow = false) {
+  if (follow && level !== "all") {
+    if (lastPages && level !== activeLevel) {
       lastPicked = level;
+      redraw();
     }
-    // Keep the current pan/zoom: the storeys of one building share a page box, so
-    // re-fitting would jump the drawing for no reason.
-    redraw();
-  },
-});
+    return;
+  }
+  const next = level === "all" ? null : level;
+  if (selectedLevel === next) return;
+  selectedLevel = next;
+  if (next !== null) lastPicked = next;
+  // Keep the current pan/zoom: the storeys of one building share a page box.
+  redraw();
+}
+const levelSwitch = mountLevelSwitcher({ el: storeysEl, onChange: selectStorey });
 
 /** The 3D preview's combined view is on screen: all storeys, none picked (the facts say so). */
 const showingAll = () => in3d() && selectedLevel === null && (lastPages?.length ?? 0) > 1;
@@ -1147,6 +1158,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   const fade =
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
   previewCtl.show(displaySvg, refit, fade);
+  if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
@@ -1239,12 +1251,36 @@ document.getElementById("tab-checks")?.addEventListener("click", () => {
 
 // ---- 3D preview (card A5): three.js and archlang-3d load on the tab's first open, like jsPDF ----
 let preview3d: Promise<import("./preview3d.js").Preview3d | undefined> | undefined;
+let entry: import("./walk-plan.js").Entry | undefined;
+let inspectRequest: { text: string; offset: number } | undefined;
+const placeWalk = document.getElementById("walkFromPlan")!;
+placeWalk.addEventListener("click", async () => {
+  const { placeVisitor } = await import("./walk-plan.js");
+  await up();
+  if (activeTab() !== "preview" || shownOnStage?.source !== currentSource()) return;
+  placeVisitor(placeWalk, activeLevel, (point) => {
+    entry = point;
+    openTab("preview3d");
+  });
+});
 /** The editor's last compile, kept for the 3D tab (`undefined` under a theme override). */
 let lastDrawn: { source: string; drawn: import("./preview3d.js").Drawn } | undefined;
 const drawnFor = (source: string) => (lastDrawn?.source === source ? lastDrawn.drawn : undefined);
 document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   preview3d ??= import("./preview3d.js").then(
-    (m) => m.mountPreview3d(preview3dEl),
+    (m) =>
+      m.mountPreview3d(preview3dEl, selectStorey, {
+        async source(text, [a, b]) {
+          const editor = await enterEdit();
+          if (editor?.getDoc() === text) editor.selectRange(a, b);
+        },
+        plan(level) {
+          selectStorey(level, true);
+          if (isNarrow() && editing) mobileViews.show("plan");
+          else openTab("preview");
+          previewCtl.fit();
+        },
+      }),
     () => {
       preview3d = undefined; // a failed chunk load is retried on the next open
       failedToLoad(preview3dEl, "The 3D preview didn't load.", () => document.getElementById("tab-preview3d")?.click());
@@ -1256,7 +1292,19 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   // Opened before the first compile, it shows the plan the page boots on (and opening it is a use).
   void up().then(() => {
     const source = currentSource();
-    void shown.then((p) => p?.show(source, previewLevel(), drawnFor(source)));
+    void shown.then((p) => {
+      p?.show(source, previewLevel(), drawnFor(source));
+      const request = inspectRequest;
+      inspectRequest = undefined;
+      if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
+        flash("Place the cursor on an element drawn in 3D.");
+      const point = entry;
+      entry = undefined;
+      if (point && p && in3d() && !p.enterAt(point)) {
+        openTab("preview");
+        flash("Choose open floor away from walls and furniture.");
+      }
+    });
   });
 });
 

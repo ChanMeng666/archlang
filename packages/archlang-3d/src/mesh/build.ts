@@ -173,7 +173,7 @@ const slabTooThick = (lv: SlabLevel, below: SlabLevel | undefined): boolean =>
  * storey below's floor ({@link slabTooThick}), which is laid down to that floor and no further
  * (ledgered `slab-above-too-thick`), so it never passes into the slab and storey below.
  */
-const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number =>
+export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number =>
   slabTooThick(lv, below) ? (below as SlabLevel).elevation : lv.elevation - slabUm(lv);
 
 /**

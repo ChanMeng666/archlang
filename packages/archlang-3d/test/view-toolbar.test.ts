@@ -110,6 +110,9 @@ function fakeView(storeys: number, roofs = false): ViewControl & { calls: string
   let roof = false;
   return {
     calls,
+    floorAt: () => undefined,
+    project: () => undefined,
+    walk: () => {},
     at: () => {},
     preset: (n: PresetName) => {
       calls.push(`preset:${n}`);
