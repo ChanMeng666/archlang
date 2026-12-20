@@ -111,7 +111,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
   ring and of the join explains. An apparent rise reserves a further ring scan.
   Stroke ownership at equal height follows source order. At a common eave the rise on the shared
-  side decides visibility. Coincident planes both stay visible. Clip from the unrounded front
+  side decides visibility. Planes within 1 µm of each other over all they share both stay visible. Clip from the unrounded front
   before placing the arrow on the grid. For equal arrow fronts prefer the lower midpoint, then smaller y, then smaller x.
   Where an exterior wall top replaces the facade, check coverage up to its inner face.
   Pitch uses the engine's approximate `Math.atan` only for the printed tenth of a degree. Of 79

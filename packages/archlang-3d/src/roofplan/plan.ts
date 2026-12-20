@@ -698,6 +698,43 @@ function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span) {
   return { level, won: other === first ? firstKeeps : otherKeeps };
 }
 
+const coplanar = new WeakMap<Hider, WeakMap<Hider, boolean>>();
+
+/**
+ * Whether two surfaces stay within {@link HIDE_UM} of each other over all the plan they share, so that neither hides
+ * the other (§ 5). Heights are whole micrometres, so one pitch fitted over two depths gives two slopes: the slopes
+ * alone cannot say. The difference is affine, so its extremes lie at the corners of the shared part: a corner of
+ * either ring in the other, or a point where two edges meet.
+ *
+ * Asked once a pair. Its 4mn + m + n tests for rings of m and n are within what `looksOf` reserved for the pair's own
+ * edges: {@link sharedCost} allows 2n + 1 stretches a segment, and a ring of n vertices cuts one into n + 1 at most.
+ */
+function sameSurface(g: Hider, h: Hider): boolean {
+  const known = coplanar.get(g)?.get(h);
+  if (known !== undefined) return known;
+  const near = (p: Pt): boolean => Math.abs(heightAt(g.height, ...p) - heightAt(h.height, ...p)) <= HIDE_UM;
+  const within = (p: Pt, ring: Pt[]): boolean => sideOf(ring, p[0], p[1]) >= 0;
+  const [outerG, outerH] = [g.rings[0] as Pt[], h.rings[0] as Pt[]];
+  const same =
+    g.rings.every((ring) =>
+      ring.every((a, i) => {
+        const b = ring[(i + 1) % ring.length] as Pt;
+        if (within(a, outerH) && !near(a)) return false;
+        return h.rings.every((r) =>
+          cutsOf(a, b, r).every((t) => t <= 0 || t >= 1 || near([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])])),
+        );
+      }),
+    ) && h.rings.every((ring) => ring.every((p) => !within(p, outerG) || near(p)));
+  for (const [x, y] of [
+    [g, h],
+    [h, g],
+  ] as const) {
+    const row = coplanar.get(x) ?? new WeakMap<Hider, boolean>();
+    coplanar.set(x, row.set(y, same));
+  }
+  return same;
+}
+
 /** What a test of one segment found: the stretches not drawn, those beside which the surface is not seen, and who. */
 interface Looked {
   /** Hidden from drawing: strictly under a higher surface, or a line a higher surface shares and draws. */
@@ -741,14 +778,15 @@ function look(
     const covered: Span[] = [];
     // A verge may start at a common eave and then run strictly inside a
     // wider roof. When it rises above the verge from a tied endpoint,
-    // the margin must not leave an exposed stub there either.
+    // the margin must not leave an exposed stub there either, on an edge
+    // or on a front tested against a third surface.
     const da = heightAt(h.height, ...a) - za;
     const db = heightAt(h.height, ...b) - zb;
     const fromTie =
       side !== 0 &&
-      !skip &&
       !self.wall &&
-      ((da >= 0 && da <= HIDE_UM && db > HIDE_UM) || (db >= 0 && db <= HIDE_UM && da > HIDE_UM));
+      ((Math.abs(da) <= HIDE_UM && db > HIDE_UM) || (Math.abs(db) <= HIDE_UM && da > HIDE_UM)) &&
+      !sameSurface(self, h);
     const under = meet(inside, fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM), covered);
     // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
     let isUnder = under;
@@ -758,16 +796,16 @@ function look(
       const both = side !== 0 && solid === side;
       const { level, won: w } = sharedEdge(self, h, a, b, span);
       if (both) {
-        if (level) {
+        if (level && !sameSurface(self, h)) {
           // At a common eave the height on the line alone cannot say which surface is exposed.
           const rise =
             side * ((b[0] - a[0]) * (h.height.gy - self.height.gy) - (b[1] - a[1]) * (h.height.gx - self.height.gx));
-          if (rise !== 0) equalEdges?.add(h);
+          equalEdges?.add(h);
           if (rise > 0) {
             r.seen.push(span);
             isUnder = true;
           } else if (rise < 0) isOver = true;
-        } else {
+        } else if (!level) {
           // A verge running up from the tie has no visible strip at its foot.
           if (w && w[1] > w[0]) {
             r.seen.push(w);

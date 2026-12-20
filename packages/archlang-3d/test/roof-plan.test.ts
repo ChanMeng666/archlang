@@ -1078,6 +1078,55 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  // One pitch over two depths gives two fitted slopes (heights are whole micrometres): still one plane.
+  const shallow = "roof polygon (0,3000) (12000,3000) (12000,6000) (0,6000) rise up pitch 20 eaves 3000";
+  const crossing = "roof polygon (4000,0) (7000,0) (7000,6000) (4000,6000) rise up pitch 20 eaves 3000";
+  it.each(transforms)(
+    "%s: two roofs in one plane over different depths both keep their arrow",
+    (_, move) => {
+      for (const src of [pair(full(20), shallow), pair(shallow, full(20)), pair(crossing, shallow)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.hidden).toEqual([]);
+        expect(rp.faces.map((f) => f.pitch)).toEqual([20, 20]);
+        for (const f of rp.faces) expect(f.arrow, src).toBeDefined();
+        expect(rp.meetings.map((m) => m.above)).toEqual(["neither"]);
+      }
+    },
+    30000,
+  );
+  // 29 degrees: the fitted plane reads a hair under its own eave there. At 30 it reads exactly level.
+  const under29 = [
+    "roof polygon (-1,0) (12001,0) (12001,6000) (-1,6000) rise up pitch 29 eaves 3000",
+    "roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch 10 eaves 3000",
+  ];
+  // Between the two that cover it, a front of the lowest used to stay open for some micrometres at the eave.
+  const underTwo = [
+    "roof polygon (0,0) (6000,0) (6000,6000) (0,6000) rise up pitch 20 eaves 3000",
+    "roof polygon (5500,0) (12000,0) (12000,6000) (5500,6000) rise up pitch 30 eaves 3000",
+    "roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch 10 eaves 3000",
+  ];
+  const orders = <T>(all: T[]): T[][] =>
+    all.length < 2 ? [all] : all.flatMap((x, i) => orders(all.filter((_, j) => j !== i)).map((o) => [x, ...o]));
+  it.each(transforms)(
+    "%s: a roof wholly under one or two steeper ones at its eave is reported, in every order",
+    (_, move) => {
+      for (const roofs of [...orders(under29), ...orders(underTwo)]) {
+        const [first, ...others] = roofs;
+        const src = pair(first as string, others.join("\n"));
+        const scene = moved(sceneOf(src), move);
+        const rp = planOf(scene);
+        expect(
+          rp.hidden.map((h) => h.roof.roof),
+          src,
+        ).toEqual([roofs.findIndex((r) => r.includes("pitch 10 "))]);
+        expect(rp.faces.map((f) => f.pitch)).not.toContain(10);
+      }
+      const src = pair(underTwo[2] as string, `${underTwo[0]}\n${underTwo[1]}`);
+      const scene = sceneOf(src);
+      expect(check(planOf(scene), surfacesOf(src, WORLD, scene)).wrong.hidden).toEqual([]);
+    },
+    30000,
+  );
   it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
     const scene = sceneOf(overlap);
     const rp = planOf(scene);
