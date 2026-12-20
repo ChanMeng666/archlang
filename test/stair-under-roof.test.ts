@@ -24,6 +24,7 @@ import {
   resolvePlan,
   type StairUnderRoofFact,
 } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
 import { stairArrivalsByStorey, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
@@ -504,6 +505,34 @@ suite("the printed height", () => {
 });
 
 suite("the step meter", () => {
+  it("reuses only the last arrivals table on this storey in this reading", () => {
+    const { levels } = resolvePlan(THREE_STAIRS);
+    const arriving = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
+    const a = arriving.slice(0, 1);
+    const b = arriving.slice(1, 2);
+    const reader = () => {
+      const roofs = roofsAbove(levels)(1);
+      if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+      return (table: typeof arriving) => {
+        const { value, steps } = countAnalysisSteps(() => roofs.stairs(table));
+        if (value === "budget") throw new Error("expected a stair reading");
+        return { ids: [...value.keys()].map((v) => v.id), steps };
+      };
+    };
+    const read = reader();
+    const first = read(a);
+    expect(first.ids).toEqual(["a"]);
+    expect(first.steps).toBeGreaterThan(0);
+    expect(read(a)).toEqual({ ids: ["a"], steps: 0 });
+    const second = read(b);
+    expect(second.ids).toEqual(["b"]);
+    expect(second.steps).toBeGreaterThan(0);
+    expect(read(b)).toEqual({ ids: ["b"], steps: 0 });
+    expect(read(a)).toEqual(first);
+    expect(reader()(a)).toEqual(first);
+    expect(read([]).ids).toEqual([]);
+  });
+
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
     const storeys = levels.map((l) => l.ir);
