@@ -4116,5 +4116,9 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-333"></a>
 ### RM9.333 · 拆除屋面与净跨要求的评审余项（RM9.307 的 #1982，AF51） — `todo` · 0.5 日 · sonnet · 依赖 #1982、AF51 的 PR
 
-一、只有一片拆除屋面时，净高答 `no-lining` 而不说原因，净高图层既不画线也不提示：与“拆除的屋面怎么画”一起定。二、`roof overhang … wall <id> status demolish` 所指的墙也标了拆除时，报 `E_ROOF_WALL`，旧墙旧檐因此写不到一起（早已如此）。三、补一条拆除的 `edges` 屋面的测试。四、房间只有一两边贴着墙的内侧时，净跨的理由写成“有一边敞开”，应写明“只碰到边线的墙不读”（`src/keep.ts`）；画到墙内侧的房间要不要接受，另定。五、绕过 `intentFromJson` 直接传 `{ min: NaN, max: 5000 }` 时，误报“超出 1550 mm”。六、`docs/analysis.md` 的分阶段一段与 `src/stages.ts` 的注释没有写净跨归 `walls`；阶段测试没有断言 `held_back`、`at_stage` 与 `clean`。七、净跨的步数超限没有测试。
+一、只有一片拆除屋面时，净高答 `no-lining` 而不说原因，净高图层既不画线也不提示：与“拆除的屋面怎么画”一起定。二、`roof overhang … wall <id> status demolish` 所指的墙也标了拆除时，报 `E_ROOF_WALL`，旧墙旧檐因此写不到一起（早已如此）。三、补一条拆除的 `edges` 屋面的测试。四、画到墙内侧的房间，净跨一概不答（理由已写明）：要不要接受，另定。五、绕过 `intentFromJson` 直接传 `{ min: NaN, max: 5000 }` 时，误报“超出 1550 mm”。六、净跨的阶段测试没有断言 `held_back`、`at_stage` 与 `clean`。七、净跨的步数超限没有测试。八、`tools/editor-host/shared-wall.mjs` 与它的 README、测试还写着“净跨要求：未检查”：改用 `clearSpanMm`。
 
+<a id="rm9-334"></a>
+### RM9.334 · 3D 与屋顶平面图认天窗的 `status demolish`（RM9.307 第二部分的评审余项） — `todo` · 0.5 日 · opus · 依赖 RM9.307
+
+屋面保留、只拆一扇 `roof window` 时，3D 与屋顶平面图仍把它画成正常的天窗（`packages/archlang-3d/src/scene3d/build.ts` 不读天窗的 `status`；在 RM9.307 之前就是这样）。做法与拆除的屋面一致：不画，账本与图上各说一次。先定一点：拆掉天窗后屋面板是封上还是留洞；写了替换的新天窗时，以新的为准。没有写 `status` 的图逐字节不变。
