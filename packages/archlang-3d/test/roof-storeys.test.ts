@@ -24,11 +24,11 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import { collectMesh, roofsOver } from "../src/mesh/build.js";
-import { checkNaming, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
+import { checkNaming, checkShells, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { orientations } from "./attic-plans.js";
-import { outlined, outlinedAttic, outlines, wrapped } from "./outline-plans.js";
+import { boundaries, boundaryPlans, outlined, outlinedAttic, outlines, wrapped } from "./outline-plans.js";
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -303,6 +303,54 @@ describe("an outline settles whole rooms", () => {
       );
     const along = ([x, y]: number[]) =>
       (orientation === "turned" ? y : orientation === "mirrored" ? -Number(x) : x) as number;
+
+    for (const kind of boundaries) {
+      it(`${orientation}, ${kind} in both wall directions and declaration orders`, () => {
+        for (const plan of boundaryPlans(transform, kind)) {
+          const { mesh } = built(plan);
+          expect(checkShells(mesh).failures).toEqual([]);
+          if (kind === "wide") {
+            const roof = nodeOf(mesh, "L3/roof:roof");
+            expect(span(roof, 4800)).toEqual([2000, 2150]);
+            // The 20.2 × 5.2 m rectangle includes the standing wall caps.
+            // Only the clear strip between A and the verge stays under the pitch.
+            const areas = roof.shells.map((s) => Math.round(signedVolume(s) / 1e9 / 150));
+            const a = 4000 * 5000;
+            expect(areas).toEqual([a, 20200 * 5200 - (8400 - 4000) * 4800 - a]);
+            for (const y of [600, 5400]) expect(pointsOf(roof, 4800)).toContainEqual([...transform(8400, y), 2150]);
+            expect(rules(mesh, "roof-default-cut-unresolved")).toEqual([]);
+            continue;
+          }
+
+          const wall = nodeOf(mesh, "L2/wall:slit");
+          const volume = wall.shells.reduce((v, s) => v + signedVolume(s), 0) / 1e9;
+          const pts = pointsOf(wall, 2400);
+          const x = kind === "offset" ? 4005 : 4000;
+          const change = kind.startsWith("change");
+          // End caps add 100 at each end. At 45°, the ridge rises 3100
+          // above the eaves, and the far end is 2100 from the ridge.
+          const ridge = 3100 - 150;
+          const end = ridge - 2100;
+          const opening = kind === "door" ? 800 * 1900 : 0;
+          // At the faces the change lies 400 mm before the ridge. The
+          // wall must step there even without a bend in the roof.
+          const divide = kind === "change at faces" ? 2600 : 3000;
+          const rise = 3000 - divide;
+          const slope = rise * (ridge - rise / 2) + (2100 * (ridge + end)) / 2;
+          const profile = change ? (divide - 900) * 2000 + slope : 4200 * 2000 - opening;
+          expect(Math.round(volume)).toBe(200 * profile);
+          expect(wall.shells).toHaveLength(change ? 2 : kind === "door" ? 3 : 1);
+          expect(rules(mesh, "wall-through-roof").filter((r) => r.id === "slit")).toEqual([]);
+          for (const face of [x - 100, x + 100]) {
+            expect(pts).toContainEqual([...transform(face, 900), 2000]);
+            expect(pts).toContainEqual([...transform(face, 5100), change ? end : 2000]);
+            if (change) {
+              for (const z of [2000, ridge - rise]) expect(pts).toContainEqual([...transform(face, divide), z]);
+            }
+          }
+        }
+      }, 60_000);
+    }
 
     it(`${orientation}, a lower outline leaves a flat roof over A alone, including its outside wall`, () => {
       const { mesh } = built(middle);

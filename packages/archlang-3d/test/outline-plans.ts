@@ -59,3 +59,61 @@ export function outlined(
     .replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => `(${transform(Number(x), Number(y))})`)
     .replace("POST", `(${x - 100},${y - 100})`);
 }
+
+export const boundaries = ["wide", "faces", "split", "pair", "change", "change at faces", "offset", "door"] as const;
+
+/** Vary declaration order independently of the direction in which the wall is drawn. */
+export function* boundaryPlans(
+  transform: (x: number, y: number) => [number, number],
+  kind: (typeof boundaries)[number],
+) {
+  const wide = kind === "wide";
+  const faces = kind === "faces" || kind === "change at faces";
+  const splitLeft = kind === "pair" || kind.startsWith("change");
+  const divide = kind === "change at faces" ? 2600 : 3000;
+  const x = kind === "offset" ? 4005 : 4000;
+  const coords = (s: string) =>
+    s.replace(/\((-?\d+),(-?\d+)\)/g, (_, u, v) => "(" + transform(Number(u), Number(v)) + ")");
+  const room = (id: string, u: number, v: number, right: number, bottom: number) =>
+    coords(
+      `room id=${id} polygon (${u},${v}) (${right},${v}) (${right},${bottom}) (${u},${bottom}) label "${id}" uses storage`,
+    );
+  const rooms = [
+    room("a", faces ? 100 : 0, 500, faces ? 3900 : 4000, splitLeft ? divide : 5500),
+    room("b", faces ? 4100 : 4000, 500, faces ? 7900 : 8000, kind === "split" ? 3000 : 5500),
+  ];
+  if (wide) rooms.push(room("c", 8000, 500, 20000, 5500));
+  if (kind === "split") rooms.push(room("c", 4000, 3000, 8000, 5500));
+  if (splitLeft) rooms.push(room("c", faces ? 100 : 0, divide, faces ? 3900 : 4000, 5500));
+  let src = outlined(
+    transform,
+    kind.startsWith("change") ? outlines.one.replaceAll("5500", String(divide)) : outlines.one,
+    wide,
+  );
+  if (wide) {
+    const line = coords("roof polygon " + outlines.one);
+    src = src
+      .replace(line, "")
+      .replace("wall id=fw", line + "\n      wall id=fw")
+      .replace(/wall id=tw .*\s+wall id=te .*\s+window id=west .*/, "");
+  } else src = src.replace(/wall id=slit .*/, "");
+
+  for (const reverse of [false, true]) {
+    const path = wide ? ["(0,500)", "(20000,500)", "(20000,5500)", "(0,5500)"] : [`(${x},1000)`, `(${x},5000)`];
+    if (reverse) path.reverse();
+    const wall = coords(
+      wide
+        ? `wall id=tw exterior thickness 200 { ${path.join(" ")} close }\n      window id=west on tw at 2500 width 600 sill 400 head 1400`
+        : `wall id=slit partition thickness 200 { ${path.join(" ")} }` +
+            (kind === "door" ? `\n      door id=d on slit at ${reverse ? 3500 : 500} width 800 head 1900` : ""),
+    );
+    for (const order of [rooms, [...rooms].reverse()]) {
+      for (const lines of [
+        [wall, ...order],
+        [...order, wall],
+      ]) {
+        yield src.replace(/room id=a .*\s+room id=b .*/, lines.join("\n      "));
+      }
+    }
+  }
+}
