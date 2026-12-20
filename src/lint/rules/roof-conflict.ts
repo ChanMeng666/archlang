@@ -70,7 +70,7 @@ function disagree(a: Cover, b: Cover): boolean {
 function headroom(a: Cover, b: Cover): string {
   if (a.lined && b.lined) return "Clear heights are omitted for rooms where the two ceiling linings overlap.";
   if (!a.lined && !b.lined) return "Neither roof supplies a ceiling lining for clear heights on this storey.";
-  return `In rooms on this storey with no other roof above them, clear heights use the lining of "${(a.lined ? a : b).roof.id}".`;
+  return `In rooms on this storey with no other roof above them, clear heights use the lining of ${a.lined ? "the earlier one" : "this one"}.`;
 }
 
 function compare(ctx: LintContext, out: Diagnostic[]): void {
@@ -103,7 +103,9 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
         severity: "warning",
         code: "W_ROOF_CONFLICT",
         ...ctx.at(roof),
-        message: `Roofs "${a.roof.id}" and "${roof.id}" give different heights over the same ${shared ? "wall ring" : "outline"}. ${headroom(a, b)}`,
+        message: `This roof and an earlier one give different heights over the same ${shared ? "wall ring" : "outline"}. ${headroom(a, b)}`,
+        // A message quotes no id (`docs/agents/iron-laws.md`); the hint is where an agent finds both.
+        hint: `The two are \`${a.roof.id}\` and \`${roof.id}\`: keep the one you intend, or mark the old one \`status demolish\` and its replacement \`status new\`.`,
       });
     }
     previous.push(b);

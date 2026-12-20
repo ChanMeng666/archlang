@@ -27,9 +27,9 @@ suite("two roofs over one ring", () => {
     const d = found[0]!;
     expect(d.severity).toBe("warning");
     expect(src.slice(d.span!.start, d.span!.end)).toBe(MONO);
-    expect(d.message).toContain('Roofs "roof_1" and "roof_2"');
-    expect(d.message).toContain('with no other roof above them, clear heights use the lining of "roof_2"');
-    expect(conflicts(over(MONO, GABLE))[0]!.message).toContain('use the lining of "roof_1"');
+    expect(d.hint).toContain("`roof_1` and `roof_2`");
+    expect(d.message).toContain("with no other roof above them, clear heights use the lining of this one");
+    expect(conflicts(over(MONO, GABLE))[0]!.message).toContain("use the lining of the earlier one");
     const only = facts(room(MONO));
     expect(only.bands).toBeDefined();
     expect(facts(room(GABLE, MONO))).toEqual(only);
@@ -103,7 +103,7 @@ suite("two roofs over one ring", () => {
       const found = conflicts(plan('import "m.arch" as m', `place m() as g at (0,0) ${suffix}`), world);
       expect(found).toHaveLength(1);
       expect(found[0]!.file).toBe("m.arch");
-      expect(found[0]!.message).toContain('Roofs "g.roof_1" and "g.roof_2"');
+      expect(found[0]!.hint).toContain("`g.roof_1` and `g.roof_2`");
     }
   });
 
@@ -139,8 +139,8 @@ suite("two roofs over one ring", () => {
   it("reports each conflicting pair once, including two that point to the same roof", () => {
     const pairs = (src: string) =>
       conflicts(src).map((d) =>
-        d.message
-          .split('"')
+        d
+          .hint!.split("`")
           .filter((_, i) => i % 2 === 1)
           .slice(0, 2),
       );
@@ -162,7 +162,7 @@ suite("two roofs over one ring", () => {
     const found = result.diagnostics.filter((d) => d.code === CODE);
     expect(found.length).toBeGreaterThan(0);
     expect(found.length).toBeLessThan(450);
-    expect(found.every((d) => d.message.includes('"roof_1"'))).toBe(true);
+    expect(found.every((d) => d.hint!.includes("`roof_1`"))).toBe(true);
     expect(result.coverage!.families.find((f) => f.family === "enclosure")!.skipped).toContainEqual(
       expect.objectContaining({ reason: "roof-conflict-budget" }),
     );
