@@ -40,10 +40,72 @@ import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import type { RoofEdgeWord } from "../grammar/tokens.js";
 import { RING_READS_PER_STEP, distPointToSegment, polygonSignedArea2 } from "../geometry/polygon.js";
-import { atDblDig } from "../num-format.js";
+import { atDblDig, plainDigits } from "../num-format.js";
 
 /** Two face vertices closer than this (mm) are one: the float noise of a clip, far below any drawn length. */
 const SAME_POINT_MM = 1e-6;
+
+/**
+ * Read straight runs on the resolved wall, before the three different offsets.
+ * Use each snapped coordinate's shortest round-trip decimal, scaled to a common
+ * power of ten. The determinant then has an exact sign, even at a very shallow
+ * inward corner. Decimal exponents are bounded by the finite Number range.
+ */
+export function wallCorners(
+  input: Point[],
+  words: RoofEdgeWord[],
+):
+  | {
+      points: Point[];
+      words: RoofEdgeWord[];
+      parallel: (i: number, j: number) => boolean;
+    }
+  | { refused: string } {
+  chargeSteps(4 * input.length);
+  const points = input.filter((p, i) => {
+    const q = input[(i + 1) % input.length]!;
+    return p.x !== q.x || p.y !== q.y;
+  });
+  const n = points.length;
+  if (n < 3 || points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)))
+    return { refused: "needs at least three finite wall points" };
+  let scale = 0;
+  const decimal = (v: number) => {
+    const [whole, fraction = ""] = plainDigits(v).split(".");
+    scale = Math.max(scale, fraction.length);
+    return { digits: BigInt(whole! + fraction), places: fraction.length };
+  };
+  const coords = points.map(({ x, y }) => ({ x: decimal(x), y: decimal(y) }));
+  const units = ({ digits, places }: ReturnType<typeof decimal>) => digits * 10n ** BigInt(scale - places);
+  const grid = coords.map(({ x, y }) => ({ x: units(x), y: units(y) }));
+  const directions = grid.map((a, i) => {
+    const b = grid[(i + 1) % n]!;
+    return { x: b.x - a.x, y: b.y - a.y };
+  });
+  const cross = (i: number, j: number) => directions[i]!.x * directions[j]!.y - directions[j]!.x * directions[i]!.y;
+  const sign = polygonSignedArea2(points) > 0 ? 1n : -1n;
+  const keep: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + n - 1) % n;
+    const a = directions[j]!,
+      b = directions[i]!;
+    const turn = sign * cross(j, i);
+    if (turn < 0n && words[j] === "eave" && words[i] === "eave")
+      return {
+        refused: `turns inward at point ${i}, between eaves ${j} and ${i}: that corner is a valley, and only hips are built`,
+      };
+    if (turn !== 0n) keep.push(i);
+    else if (a.x * b.x + a.y * b.y < 0n) return { refused: `doubles back on itself at point ${i}` };
+    else if ((words[j] === "eave") !== (words[i] === "eave"))
+      return { refused: `runs an eave straight on into a verge or wall at point ${i}: an eave ends at a corner` };
+  }
+  if (keep.length < 3) return { refused: "needs at least three wall corners" };
+  return {
+    points: keep.map((i) => points[i]!),
+    words: keep.map((i) => words[i]!),
+    parallel: (i, j) => cross(keep[i]!, keep[j]!) === 0n,
+  };
+}
 
 /** One face: the plane of the eave(s) it rises from, its ring and each vertex's distance in from that eave's line. */
 export interface EdgeFace {
@@ -92,6 +154,7 @@ export function deriveEdgeFaces(
   ring: readonly Point[],
   words: readonly RoofEdgeWord[],
   supports: readonly Point[] = ring,
+  parallel?: (i: number, j: number) => boolean,
 ): EdgeFacesResult {
   const n = ring.length;
   const at = (i: number) => ring[((i % n) + n) % n]!;
@@ -246,7 +309,7 @@ export function deriveEdgeFaces(
   for (const { k, j, seg } of shared) {
     hips.push(sorted(seg[0], seg[1]));
     const [pk, pj] = [planes[k]!, planes[j]!];
-    if (pk.dx * pj.dy - pk.dy * pj.dx === 0) {
+    if (parallel ? parallel(pk.edges[0]!, pj.edges[0]!) : pk.dx * pj.dy - pk.dy * pj.dx === 0) {
       faces[k]!.ridge = sorted(seg[0], seg[1]);
       faces[j]!.ridge = sorted(seg[0], seg[1]);
     }
