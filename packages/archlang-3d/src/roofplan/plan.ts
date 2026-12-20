@@ -420,12 +420,16 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     }
     // A window edge takes both endpoint heights from this plane and tests
     // against exactly its candidates. Even an unobstructed edge pays for both heights.
-    for (const w of a.windows ?? []) looks += w.footprint.length * (2 + s);
+    // The fallback below, for the window's own outline in place of the plane's ring.
+    const inner = (m: number): number =>
+      (sum((cand[i] as number[]).map((j) => ringLength(hiders[j] as Hider))) + (cand[i] as number[]).length) *
+        (segmentCost(m) + s) +
+      m;
+    for (const w of a.windows ?? []) looks += w.footprint.length * (2 + s) + inner(w.footprint.length);
     looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
-    const mine = cand[i] as number[];
-    looks += (sum(mine.map((j) => ringLength(hiders[j] as Hider))) + mine.length) * (segmentCost(n) + s) + n;
+    looks += inner(n);
   });
   // The outer wall face: each edge against the near rings (footprints, roof outlines, wall tops), each stretch then
   // placed against them once more, and on an edge of each of a wall top's rings against that edge's seen pieces: at
@@ -834,8 +838,9 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         for (const [t0, t1] of seenOf(a, b, r.drawn))
           windows.push({ ...ref, a: pointAt(a, b, t0), b: pointAt(a, b, t1) });
       });
-      // Another surface can draw the whole outline and leave the window open to the sky: a kerb round it.
-      if (!open) hiddenWindows.push(ref);
+      // Another surface can draw the whole outline, or cover it, and leave the window open to the sky: a kerb round it.
+      const pane: Hider = { ...h, rings: [w.footprint], solid: [inside] };
+      if (!open && frontsInside(pane, by, new Set()).length === 0) hiddenWindows.push(ref);
     }
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;

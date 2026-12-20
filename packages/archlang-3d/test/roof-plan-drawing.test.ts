@@ -656,13 +656,21 @@ describe("roof window outlines", () => {
   });
 
   it("a window whose outline a kerb around it draws is open to the sky, not hidden", () => {
-    // The kerb's inner face is northLight's outline (x 2300..3300, y 1500..2300), its top over the slope.
+    // northLight's outline is x 2300..3300, y 1500..2300, and the kerb's top stands over the slope there.
     const { src } = drawn("window-gable");
-    const kerb = `wall id=kerb partition thickness 100 height 10000 { (2250,1450) (3350,1450) (3350,2350) (2250,2350) close }`;
-    const d = drawView(src.replace("  roof polygon", `  ${kerb}\n  roof polygon`), { kind: "roof-plan" });
-    if (!d.ok) throw new Error(d.refusal.message);
-    expect(d.svg).toContain("kerb");
-    expect(d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden")).toEqual([]);
+    const hidden = (thickness: number, out: number): string[] => {
+      const [x0, y0, x1, y1] = [2300 - out, 1500 - out, 3300 + out, 2300 + out];
+      const kerb = `wall id=kerb partition thickness ${thickness} height 10000 { (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) close }`;
+      const d = drawView(src.replace("  roof polygon", `  ${kerb}\n  roof polygon`), { kind: "roof-plan" });
+      if (!d.ok) throw new Error(d.refusal.message);
+      expect(d.svg).toContain("kerb");
+      return d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden").map((a) => String(a.id));
+    };
+    // Its inner face on the outline; then its middle on the outline, which covers all four edges and
+    // leaves 1000 - 200 by 800 - 200 mm open; then 800 mm thick, which closes the hole over the window.
+    expect(hidden(100, 50)).toEqual([]);
+    expect(hidden(200, 0)).toEqual([]);
+    expect(hidden(800, 0)).toEqual(["northLight"]);
   });
 
   it("moves an otherwise clear high-side label off a window", () => {

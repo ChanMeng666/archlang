@@ -95,7 +95,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
-  Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping.
+  Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping. Each window
+  also reserves the search for a stretch open to the sky inside an outline that is wholly covered.
   Visible stretches use the solid `edge` pen on the `roof` layer and keep labels clear. A fully hidden
   outline gets one `roof-plan-window-hidden` row with its id and host, with no sheet text.
   `test/roof-plan-oracle.ts` checks the visible ridges, hips and window outlines independently from the
