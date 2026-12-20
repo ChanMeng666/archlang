@@ -13,6 +13,8 @@ import {
   type RRoom,
 } from "../src/index.js";
 import { measureHeadroom } from "../src/analyze/headroom.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { fmt2 } from "../src/num-format.js";
 import { headroomLayer } from "../src/overlays/headroom.js";
 
 const box = "(0,0) (9000,0) (9000,7000) (0,7000)";
@@ -231,6 +233,75 @@ describe("overhang edges", () => {
     }
     const dent = plan(hip + " eave", "(0,0) (5000,1) (10000,0) (10000,7000) (0,7000)");
     expect(compile(dent).diagnostics.find((d) => d.code === "E_ROOF_EDGES")?.message).toContain("valley");
+  });
+
+  // A notch in one eave, turned by (a,b) and scaled by its length.
+  const recess = (a: number, b: number, end: string, step = 0) => {
+    const ring = [
+      [0, 0],
+      [1200, 0],
+      [1200, 600],
+      [2400, 600],
+      [2400, step],
+      [3600, step],
+      [3600, 2800],
+      [0, 2800],
+    ] as const;
+    const points = ring.map(([x, y]) => `(${+(x * a - y * b).toFixed(10)},${+(x * b + y * a).toFixed(10)})`);
+    return plan(
+      `edges eave wall wall wall eave ${end} eave ${end}`,
+      points.join(" "),
+      undefined,
+      400,
+      400,
+      "30 eaves 1500 ceiling 1200",
+    );
+  };
+
+  it.each(["verge", "eave"])("turns the recessed roof and its lining intact with %s ends", (end) => {
+    const length = ([a, b]: [Point, Point]) => fmt2(Math.hypot(a.x - b.x, a.y - b.y));
+    const lengths = (r: RRoof) => ({
+      faces: r
+        .surfaces!.map(
+          ({ kind, ring }) =>
+            kind +
+            " " +
+            ring
+              .map((p, i) => length([p, ring[(i + 1) % ring.length]!]))
+              .sort()
+              .join("/"),
+        )
+        .sort(),
+      hips: r.hips!.map(length).sort(),
+      ridges: r.surfaces!.flatMap((s) => (s.ridge ? [length(s.ridge)] : [])).sort(),
+    });
+    for (const [a, b] of [
+      [2, 1],
+      [1, 2],
+      [-2, 1],
+      [12, 5],
+    ] as const) {
+      const straight = roof(recess(Math.hypot(a, b), 0, end));
+      expect(straight.surfaces!.filter((s) => s.kind === "roof")).toHaveLength(end === "verge" ? 2 : 4);
+      expect(straight.hips).toHaveLength(end === "verge" ? 1 : 5);
+      expect(lengths(roof(recess(a, b, end)))).toEqual(lengths(straight));
+    }
+  });
+
+  it("distinguishes a millimetre either side of the common oblique eave", () => {
+    // A 3-4-5 turn makes a 0.2 step exactly 1 mm normal to the eave.
+    const message = (step: number) =>
+      compile(recess(4, 3, "verge", step)).diagnostics.find((d) => d.code === "E_ROOF_EDGES")?.message;
+    expect(message(-0.2)).toContain("eave 4 partly behind the line of eave 0");
+    expect(message(0.2)).toContain("eave 0 partly behind the line of eave 4");
+  });
+
+  it("explains how to count the closing wall segment on an overhang", () => {
+    const src = plan(hip + " eave", box + " (0,0)");
+    const code = compile(src).diagnostics.find((d) => d.code === "E_ROOF_EDGES")!.code!;
+    expect(ERROR_CATALOG[code]!.cause).toContain("roof overhang");
+    expect(ERROR_CATALOG[code]!.cause).toContain("one word per nonzero wall segment");
+    expect(ERROR_CATALOG[code]!.cause).toContain("repeated closing point takes no word");
   });
 
   it("counts the closing segment once and checks a polygon's pitch before its word count", () => {

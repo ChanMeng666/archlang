@@ -87,7 +87,7 @@ import {
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
-import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 
 /**
@@ -334,7 +334,7 @@ function planesOf(
   let faces: EdgeFace[] | undefined;
   let hips: RRoof["hips"];
   let words = n.edges?.words;
-  let parallel: ((i: number, j: number) => boolean) | undefined;
+  let runs: WallRuns | undefined;
   if (n.edges && words) {
     const refuse = (why: string) => diag("E_ROOF_EDGES", why, n.edges!.span);
     const points = ring.length;
@@ -350,24 +350,21 @@ function planesOf(
       // use exactly the same uninterrupted runs, chosen before any offset.
       const corners = wallCorners(wall.points, words);
       if ("refused" in corners) return refuse(corners.refused);
-      parallel = corners.parallel;
+      runs = corners;
       if (corners.points.length !== wall.points.length) {
         wall = { ...wall, points: corners.points };
         words = corners.words;
         v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
       }
     }
-    const result = deriveEdgeFaces(
-      v,
-      words,
-      wall && offsetRingOutward(wall.points, wall.thickness / 2, true),
-      parallel,
-    );
+    const result = deriveEdgeFaces(v, words, wall && offsetRingOutward(wall.points, wall.thickness / 2, true), runs);
     if ("refused" in result) return refuse(result.refused);
     hips = result.hips;
     const ridge = result.faces.length === 2 && result.faces[0]!.ridge;
-    if (wall && ridge && axisRectangle(v)) dir = ridge[0].y === ridge[1].y ? "x" : "y";
-    else faces = result.faces;
+    if (wall && ridge && axisRectangle(wall.points)) {
+      const e = result.faces[0]!.edge;
+      dir = wall.points[e]!.y === wall.points[(e + 1) % 4]!.y ? "x" : "y";
+    } else faces = result.faces;
   }
   // Rise over run, its float noise dropped (`atDblDig`): 45° is exactly 1, so a 45° plane's heights
   // stay whole millimetres.
@@ -473,7 +470,7 @@ function planesOf(
         })
       )
         return diag("E_ROOF_EDGES", "has no simple inner wall ring for its lining", n.edges!.span);
-      const r = deriveEdgeFaces(inner, words!, undefined, parallel);
+      const r = deriveEdgeFaces(inner, words!, undefined, runs);
       if ("refused" in r) return diag("E_ROOF_EDGES", r.refused, n.edges!.span);
       inside = r.faces;
     }
@@ -563,7 +560,7 @@ function liningPatches(faces: EdgeFace[], h: number, k: number, flat?: number): 
   for (const f of faces) {
     chargeSteps(2 * f.ring.length);
     const z = new Map(f.ring.map((p, i) => [p, h + k * f.d[i]!]));
-    const parts = convexParts(f.ring);
+    const parts = convexParts(f.earStart ? [...f.ring.slice(f.earStart), ...f.ring.slice(0, f.earStart)] : f.ring);
     if (!parts.length) return undefined;
     for (const part of parts) {
       const add = (pts: Point[], level: boolean) => {
