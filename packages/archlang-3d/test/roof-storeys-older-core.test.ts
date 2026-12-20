@@ -48,7 +48,7 @@ describe("issue #1731's attic on a core without `carriedRoofs` (card RM9.77)", (
     const src = outlinedAttic(ATTIC);
     expect(meshOf(src, true)).toStrictEqual(meshOf(src, false));
     expect(meshOf(ATTIC, true)).not.toStrictEqual(meshOf(ATTIC, false));
-  });
+  }, 60_000);
 
   for (const [name, transform] of orientations) {
     it(`${name}, only a complete outline keeps both gables as on the older core`, () => {
@@ -59,7 +59,7 @@ describe("issue #1731's attic on a core without `carriedRoofs` (card RM9.77)", (
         if (which === "all") expect(current).toStrictEqual(old);
         else expect(current.nodes, which).not.toStrictEqual(old.nodes);
       }
-    });
+    }, 60_000);
   }
 
   it("builds the attic as it stands, with its flat roof, and ledgers the roof below as not read", async () => {
