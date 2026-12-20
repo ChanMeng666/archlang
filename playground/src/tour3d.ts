@@ -57,6 +57,8 @@ export function tourControls(
     cancelAnimationFrame(frame);
     frame = 0;
     move = undefined;
+    // Hiding a focused button otherwise leaves keyboard navigation on the page.
+    if (bar.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     bar.hidden = true;
     stage.removeAttribute("data-tour");
     views = [];
@@ -78,6 +80,8 @@ export function tourControls(
     elapsed = 0;
     label.textContent = i + 1 + " / " + views.length + " · " + views[i].name;
     label.title = label.textContent;
+    if ((i === 0 && document.activeElement === prev) || (i === views.length - 1 && document.activeElement === next))
+      canvas.focus({ preventScroll: true });
     prev.disabled = i === 0;
     next.disabled = i === views.length - 1;
   }
@@ -137,7 +141,8 @@ export function tourControls(
   }
   // Direct input takes the camera immediately, including while paused.
   const take = (e: Event) => {
-    if (bar.hidden || bar.contains(e.target as Node) || (e.target as Element).closest(".present-rec")) return;
+    if (bar.hidden || (e.target as Element).closest(".present-rec")) return;
+    if (bar.contains(e.target as Node) && !(e instanceof KeyboardEvent && e.key === "Escape")) return;
     if (e instanceof KeyboardEvent) {
       if (e.key === "Tab" || e.key === "Shift") return;
       if (e.key === " " && e.target === canvas) {

@@ -1,5 +1,6 @@
 /** View preferences, relative mouse input and two independent touch sticks. */
 import { icon, iconButton, motionPreference, reducedMotion } from "./stage3d.js";
+import { stickVector } from "./walk-motion.js";
 
 export function walkSettings(
   stage: HTMLElement,
@@ -128,6 +129,7 @@ export function walkSettings(
   });
   let timer = 0;
   function message(text: string) {
+    if (status.textContent === text) return;
     clearTimeout(timer);
     status.textContent = text;
     timer = window.setTimeout(() => {
@@ -159,6 +161,9 @@ export function walkSettings(
   document.addEventListener("pointerlockerror", denied);
   return {
     message,
+    resize() {
+      if (!panel.hidden && fov === undefined) update();
+    },
     locked,
     release,
     freeLook,
@@ -217,7 +222,7 @@ export function stick(stage: HTMLElement, look: boolean, changed: () => void, ta
   let radius = 1;
   let x = 0;
   let y = 0;
-  let started = 0;
+  let sampled = false;
   for (const [i, name] of directions.entries()) {
     const b = document.createElement("button");
     b.type = "button";
@@ -236,12 +241,7 @@ export function stick(stage: HTMLElement, look: boolean, changed: () => void, ta
     base.removeAttribute("data-held");
   }
   function read(e: PointerEvent) {
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
-    const r = Math.hypot(dx, dy);
-    const strength = Math.max(0, Math.min(1, (r / radius - 0.13) / 0.87));
-    x = (strength * dx) / (r || 1);
-    y = (strength * dy) / (r || 1);
+    ({ x, y } = stickVector(e.clientX - cx, e.clientY - cy, radius, look));
     knob.style.transform = "translate(" + x * radius + "px," + y * radius + "px)";
     changed();
   }
@@ -254,7 +254,7 @@ export function stick(stage: HTMLElement, look: boolean, changed: () => void, ta
     cx = box.x + box.width / 2;
     cy = box.y + box.height / 2;
     radius = box.width * 0.32;
-    started = e.timeStamp;
+    sampled = false;
     base.setAttribute("data-held", "");
     read(e);
   });
@@ -263,7 +263,9 @@ export function stick(stage: HTMLElement, look: boolean, changed: () => void, ta
   });
   base.addEventListener("pointerup", (e) => {
     if (pointer !== e.pointerId) return;
-    if (e.timeStamp - started < 100 && (x || y)) tap(x, y);
+    // A quick tap between frames still counts. Never add a second step after
+    // the animation loop already consumed this press.
+    if (!sampled && (x || y)) tap(x, y);
     reset();
   });
   for (const event of ["pointercancel", "lostpointercapture"] as const)
@@ -272,11 +274,12 @@ export function stick(stage: HTMLElement, look: boolean, changed: () => void, ta
     });
   return {
     reset,
-    get x() {
-      return x;
+    sample() {
+      if (x || y) sampled = true;
+      return { x, y };
     },
-    get y() {
-      return y;
+    get active() {
+      return !!(x || y);
     },
   };
 }

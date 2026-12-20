@@ -314,7 +314,7 @@
     bottom: calc(clamp(110px, 24cqh, 144px) + 36px + var(--p3d-foot-h));
   }
 }
-@container (max-width: 590px) {
+@container (max-width: 590px) or ((max-width: 780px) and (max-height: 360px)) {
   .p3d-stage[data-walk] .p3d-top {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -326,12 +326,14 @@
     max-width: 100%;
     width: 100%;
   }
+  .p3d-stage[data-walk] .walk-toggle {
+    padding: 0 4px;
+  }
+}
+@container (max-width: 590px) {
   .p3d-stage:not([data-walk]) .p3d-views {
     order: 4;
     flex-basis: 100%;
-  }
-  .p3d-stage[data-walk] .walk-toggle {
-    padding: 0 4px;
   }
 }
 @container (max-width: 590px) and (min-height: 441px) {
@@ -356,12 +358,40 @@
   #walk-options:not([hidden]) {
     top: 10px;
     max-height: calc(100% - 20px);
+    gap: 8px;
+    padding: 8px 12px;
+  }
+}
+/* On a short landscape stage, keep both thumb zones free. Map sits on the
+   same bottom row as Present, with the view in the middle left unobstructed. */
+@media (pointer: coarse), (hover: none) {
+  @container (min-width: 480px) and (max-height: 440px) {
+    .p3d-stage[data-walk] .p3d-foot {
+      right: calc(50% - 10px);
+      left: auto;
+      transform: none;
+    }
+    #walk-options:not([hidden]) {
+      width: min(460px, 100% - 20px);
+      grid-template-columns: 1fr 1fr;
+    }
+    #walk-options label {
+      grid-column: auto;
+    }
+  }
+}
+@media (max-height: 620px) {
+  .pane:has(#preview3d.active .p3d-stage[data-walk]) .facts-row > .lede {
+    display: none;
   }
 }
 @media (max-width: 620px) {
   /* The toolbar wraps alongside the storeys. Reserve both 10px insets and an 8px gap. */
   .pane:has(#preview3d.active) {
     --p3d-tools-width: clamp(166px, 100% - 172px, 220px);
+  }
+  .pane:has(#preview3d.active .p3d-stage[data-walk]) {
+    --p3d-tools-width: clamp(166px, 100% - 220px, 220px);
   }
   .pane:has(#preview3d.active) #storeys {
     max-width: calc(100% - var(--p3d-tools-width) - 28px);
@@ -372,5 +402,13 @@
   }
   .pane:has(#preview3d.active):has(#storeys:not([hidden])) .p3d-top {
     width: var(--p3d-tools-width);
+  }
+}
+@media (min-width: 480px) and (max-height: 420px) {
+  html:not([data-mode="edit"]) .pane:not([data-immersive]):has(#preview3d.active .p3d-stage[data-walk]) #storeys {
+    top: 10px;
+    left: 124px;
+    max-width: calc(100% - 364px);
+    overflow-x: auto;
   }
 }

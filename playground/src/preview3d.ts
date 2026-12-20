@@ -630,6 +630,7 @@ export function mountPreview3d(
       const [w, h] = sizeNow();
       tools.interrupt();
       handle?.resize(w, h);
+      walk.resize();
     }).observe(canvas);
   }
 

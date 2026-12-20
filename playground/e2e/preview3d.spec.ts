@@ -1633,6 +1633,42 @@ test.describe("the 3D stage on a touch screen (card MP2)", () => {
     await expect(page.getByRole("button", { name: /^Reset the view/ })).toBeVisible();
   });
 
+  test("a phone rotated during a walk keeps its lens, storeys, map and both thumb pads usable", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).tap();
+    await page.getByRole("button", { name: "Walk settings", exact: true }).tap();
+    const lens = page.getByRole("slider", { name: "Field of view" });
+    await expect(lens).toHaveAttribute("aria-valuetext", /^Auto/);
+    const portrait = await lens.inputValue();
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(lens).not.toHaveValue(portrait);
+    await page.getByRole("button", { name: "Close settings" }).tap();
+    for (const [width, height] of [
+      [667, 375],
+      [568, 320],
+      [500, 354],
+      [480, 320],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const overlaps = await page.evaluate(() => {
+        const controls = document.querySelectorAll(
+          "#storeys, .walk-stick, .walk-atlas, .walk-rooms, .walk-toggle, .p3d-foot",
+        );
+        const boxes = [...controls].map((el) => el.getBoundingClientRect());
+        return boxes.some((a, i) =>
+          boxes.slice(i + 1).some((b) => a.right > b.left && a.left < b.right && a.top < b.bottom && a.bottom > b.top),
+        );
+      });
+      expect(overlaps, `overlapping walk controls at ${width}×${height}`).toBe(false);
+      await page.locator(".atlas-open").tap();
+      await expect(page.locator(".atlas-list button").first()).toBeInViewport({ ratio: 0.95 });
+      await page.getByRole("button", { name: "Close map" }).tap();
+    }
+  });
+
   test("touch words, controls whole without hover, a 44 px scrubber with its handle", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
@@ -2321,9 +2357,21 @@ test.describe("3D presentation", () => {
     await page.getByRole("button", { name: "Pause tour" }).click();
     await page.getByRole("button", { name: "Next view" }).click();
     await expect(page.locator(".p3d-stage")).toHaveAttribute("data-walk", "");
-    await page.locator(".p3d-canvas").focus();
+    await expect(page.locator(".p3d-canvas")).toBeFocused();
     await page.keyboard.press("w");
     await expect(page.locator(".present-bar")).toBeHidden();
     await expect(page.locator(".walk-toggle")).toBeVisible();
+    for (const useEscape of [false, true]) {
+      await page.locator(".present-launch").click();
+      await press("Views");
+      await press("Play tour");
+      await page.getByRole("button", { name: "Next view" }).click();
+      await page.getByRole("button", { name: "Pause tour" }).click();
+      if (useEscape) await page.keyboard.press("Escape");
+      else await page.getByRole("button", { name: "Stop tour" }).click();
+      await expect(page.locator(".present-bar")).toBeHidden();
+      await expect(page.locator(".p3d-stage")).toHaveAttribute("data-walk", "");
+      await expect(page.locator(".p3d-canvas")).toBeFocused();
+    }
   });
 });

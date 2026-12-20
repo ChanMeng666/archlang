@@ -289,7 +289,7 @@
     font-size: 16px;
   }
 }
-@container (max-width: 480px) and (max-height: 440px) {
+@container (max-width: 479px) and (max-height: 440px) {
   .p3d-stage[data-walk] .p3d-foot:has(.present-launch) {
     bottom: calc(clamp(110px, 24cqh, 144px) + 26px);
   }
