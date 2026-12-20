@@ -803,6 +803,31 @@
             "enum": ["eave", "verge", "wall", "high", "join"]
           },
           "minItems": 3
+        },
+        "datum": {
+          "$ref": "#/$defs/roofDatum"
+        }
+      }
+    },
+    "roofDatum": {
+      "type": "object",
+      "required": ["z", "source"],
+      "additionalProperties": false,
+      "description": "The plane's stated height above the storey's floor and the line it stands on, the core's RRoofSurface datum and source: wall-face the outer face of a bearing wall (the author's eaves), edge the outline's own edge, storey the eaves left unwritten.",
+      "properties": {
+        "z": {
+          "$ref": "#/$defs/um"
+        },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "source": {
+          "enum": ["wall-face", "edge", "inner-face", "flat", "storey"]
         }
       }
     }

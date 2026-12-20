@@ -169,11 +169,19 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
       {
         planes: array(
-          object({
-            ring,
-            z: array(integer, 3),
-            edges: array(oneOf("eave", "verge", "wall", "high", "join"), 3),
-          }),
+          object(
+            {
+              ring,
+              z: array(integer, 3),
+              edges: array(oneOf("eave", "verge", "wall", "high", "join"), 3),
+            },
+            {
+              datum: object(
+                { z: integer, source: oneOf("wall-face", "edge", "inner-face", "flat", "storey") },
+                { line: array(pt, 2, 2) },
+              ),
+            },
+          ),
           1,
         ),
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
