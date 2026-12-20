@@ -1,3 +1,4 @@
+/** The extension author check reports each claim as verified only when it saw it, and says why a row was skipped. */
 import { expect, it, vi } from "vitest";
 import * as host from "../src/index.js";
 // @ts-expect-error Plain JavaScript recipe, copied outside the TypeScript project.
@@ -179,4 +180,28 @@ it("checks both orders before dispatch, including the fixed slot of a built-in a
     if (prior === room) host.compile('plan "R" { units mm room at (0,0) size 4000x3000 }', { plugins });
     expect(wrapper.render).toHaveBeenCalled();
   }
+}, 15000);
+
+it("fails the drawing rows when the element draws something it cannot measure", () => {
+  const render = desk.element.render;
+  const element = {
+    ...desk.element,
+    render: (e: { points: { x: number; y: number }[] }, ctx: unknown) => [
+      ...render(e, ctx),
+      { layer: "furniture", prim: { t: "line", a: e.points[0], b: e.points[2] }, paint: { stroke: "#000", width: 10 } },
+    ],
+  };
+  const rows = check(host, { ...desk, element });
+  for (const name of ["draw", "transform", "edit"]) {
+    expect(get(rows, name), name).toMatchObject({
+      status: "failed",
+      actual: expect.arrayContaining(["unmeasured furniture line"]),
+    });
+  }
+  expect(get(check(host, desk), "draw").actual).toEqual([desk.points]);
+}, 15000);
+
+it("does not credit transform when the placement leaves the outline in place", () => {
+  const still = { ...desk, placed: desk.success, turned: desk.points };
+  expect(get(check(host, still), "transform")).toMatchObject({ status: "not run" });
 }, 15000);

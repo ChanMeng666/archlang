@@ -83,10 +83,16 @@ export const samples = [
 ];
 
 const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
-const polygon = (r) =>
+// Everything the element drew, read from annotate's element tags. Only a furniture polygon is
+// measured. Anything else is listed by layer and shape, so the row cannot pass without it.
+const drawn = (r, kind) =>
   r.scene.nodes
-    .filter((n) => n.prim.t === "polygon" && n.layer === "furniture")
-    .map((n) => n.prim.pts.map((p) => `${p.x},${p.y}`).join(" "));
+    .filter((n) => n.elementKind === kind)
+    .map((n) =>
+      n.prim.t === "polygon" && n.layer === "furniture"
+        ? n.prim.pts.map((p) => `${p.x},${p.y}`).join(" ")
+        : `unmeasured ${n.layer} ${n.prim.t}`,
+    );
 
 // These single-outline plans export one A-FURN LINE per edge. DXF y is up.
 function edges(dxf) {
@@ -158,6 +164,8 @@ function recorder(host, rows) {
 export function check(host, sample) {
   const { element, id, success, refusal, points, edit, moved, param, placed, turned, plain } = sample;
   const opts = { plugins: sample.plugins ?? [element] };
+  // Tags change the SVG, so only the drawing rows compile with them. SVG and DXF read the plain result.
+  const tagged = { ...opts, annotate: true };
   const rows = [];
   const probe = recorder(host, rows);
   const hook = (name) => typeof element[name] === "function";
@@ -176,8 +184,8 @@ export function check(host, sample) {
     return e && [e.kind, e.id];
   }
   function outline(source) {
-    const r = host.compile(source, opts);
-    return errors(r).length ? errors(r) : polygon(r);
+    const r = host.compile(source, tagged);
+    return errors(r).length ? errors(r) : drawn(r, element.kind);
   }
   function dependencies() {
     const { ok, depends } = host.describe(success, { ...opts, facts: ["depends"] });
@@ -188,7 +196,7 @@ export function check(host, sample) {
     const { ok, lock } = host.impact(success, after, { ...opts, lock: [id] });
     if (!ok || !lock?.checked || !same(lock.locked, [id]) || lock.refused.length || lock.ok !== (after === success))
       return lock?.refused?.length ? lock.refused.map((r) => r.code) : lock;
-    return lock.violations.map((v) => (target(v) && v.change === "changed" ? v.code : v));
+    return lock.violations.map((v) => (target(v) && !["appeared", "vanished"].includes(v.change) ? v.code : v));
   }
   function projection() {
     const a = host.planToJson(success, opts);
@@ -209,8 +217,10 @@ export function check(host, sample) {
   probe("parse", "resolvePlan", hook("parse"), [element.kind, id], identity, stop);
   probe("refusal", "compile", !!refusal, [sample.error], reject, blocked || (!refusal && "no refusal"));
   probe("lint", "lint", true, sample.lint ?? [], lint, stop);
-  const draw = probe("draw", "compile", hook("render"), [points], () => polygon(result), stop);
-  const placement = blocked || (!placed && "no placement");
+  const draw = probe("draw", "compile", hook("render"), [points], () => outline(success), stop);
+  // A placement that leaves the outline where it was cannot show that transform ran.
+  const placement =
+    blocked || (!placed && "no placement") || (turned === points && "placement does not move the outline");
   probe("transform", "compile", hook("transform"), [turned], () => outline(placed), placement);
   const change = probe("edit", "compile", !!edit, [moved], () => outline(edit), blocked || (!edit && "no edit"));
   const noChange =
