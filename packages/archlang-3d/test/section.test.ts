@@ -694,10 +694,9 @@ const NEAR_SLOPE: Readonly<Record<string, number>> = { "haus_winders 5": 4 };
  * The points T3 does not ask about between two readings of a winder's fan (`Report.between`, § 9.3: there the
  * drawing's side is straight, the fan's is not), by plan and view: as measured, and never more. The check aims 8 by 8
  * points over each fan's body. Only a point within 35 mm vertically of the visible fan surface can pass.
- * The middle section of haus_winders now passes over 95, within the original bound. In every other view
- * a wall hides the fans.
+ * In every view except the middle section looking right, a wall hides the fans.
  */
-const BETWEEN: Readonly<Record<string, number>> = { "haus_winders 5": 243 };
+const BETWEEN: Readonly<Record<string, number>> = { "haus_winders 5": 95 };
 
 describe("T3: rays through the mesh's triangles, and the check's own stairs, see what the cells say", () => {
   it.each(names)(
@@ -801,37 +800,54 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
     room id=b at (0,0) size 14000x9000 label "B"
   }
 }`;
-  const CASES: ReadonlyArray<readonly [feet: string, stair: string]> = [
+  // Each section row gives the fraction across the landing and the measured upper counts
+  // of points passed over between readings, looking up and looking right respectively.
+  const CASES = [
     // Its first flight's foot on its left (x = A), its second's on its top: east, then a quarter turn.
-    [
-      "left, top",
-      `stair id=s dir up width 1000 {
+    {
+      feet: "left, top",
+      source: `stair id=s dir up width 1000 {
       flight at (A, A) size A x 1000
       landing at (2 * A, A) size 1000x1000 winders 3
       flight at (2 * A, A + 1000) size 1000 x A
     }`,
-    ],
+      sections: [
+        [0.2, 28, 23],
+        [0.5, 44, 31],
+        [0.8, 80, 39],
+      ],
+    },
     // Reflect the first turn across a horizontal line: east, then north.
-    [
-      "left, bottom",
-      `stair id=s dir up width 1000 {
+    {
+      feet: "left, bottom",
+      source: `stair id=s dir up width 1000 {
       flight at (A, 2 * A) size A x 1000
       landing at (2 * A, 2 * A) size 1000x1000 winders 3
       flight at (2 * A, A) size 1000 x A
     }`,
-    ],
+      sections: [
+        [0.2, 38, 23],
+        [0.5, 25, 31],
+        [0.8, 22, 39],
+      ],
+    },
     // The first case turned round: its first flight's foot on its right, its second's on its bottom.
-    [
-      "right, bottom",
-      `stair id=s dir up width 1000 {
+    {
+      feet: "right, bottom",
+      source: `stair id=s dir up width 1000 {
       flight at (2 * A + 1000, 2 * A) size A x 1000
       landing at (2 * A, 2 * A) size 1000x1000 winders 3
       flight at (2 * A, A) size 1000 x A
     }`,
-    ],
-  ];
+      sections: [
+        [0.2, 38, 83],
+        [0.5, 25, 63],
+        [0.8, 22, 40],
+      ],
+    },
+  ] as const;
   it("finds the inside corner even when the opposite corner comes first in the rings", () => {
-    const s = sceneOf(thirds((CASES[0] as readonly [string, string])[1].replace("winders 3", "winders 2")));
+    const s = sceneOf(thirds(CASES[0].source.replace("winders 3", "winders 2")));
     const { mesh } = collectMesh(s);
     const landing = s.levels[0]?.stairs[0]?.landings?.[0];
     if (!landing?.winders) throw new Error("missing winders");
@@ -857,10 +873,10 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
     expect(corner()).toEqual([inside]);
   });
 
-  it.each(CASES.map(([feet]) => feet))(
-    "feet %s: drawn, the check agrees, its soffit climbs without a break",
-    (feet) => {
-      const s = sceneOf(thirds((CASES.find(([f]) => f === feet) as readonly [string, string])[1]));
+  it.each(CASES)(
+    "feet $feet: drawn, the check agrees, its soffit climbs without a break",
+    ({ feet, source, sections }) => {
+      const s = sceneOf(thirds(source));
       const c = collectMesh(s);
       const stair = s.levels[0]?.stairs[0];
       expect(stair?.flights?.map((f) => f.foot)).toEqual(feet.split(", "));
@@ -883,22 +899,22 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
         if (i > 0 && f.kind === "fan" && fans[i - 1]?.kind === "fan") expect(f.from).toEqual(fans[i - 1]?.to);
       });
       const landing = stair?.landings?.[0]?.at as Pt;
-      const views: View[] = [
-        { kind: "elevation", look: "up" },
-        { kind: "elevation", look: "left" },
-        ...[0.2, 0.5, 0.8].flatMap((t): View[] => [
-          { kind: "section", look: "up", at: Math.round(landing[1] + 1_000_000 * t) + 37 },
-          { kind: "section", look: "right", at: Math.round(landing[0] + 1_000_000 * t) + 37 },
-        ]),
+      const views: [View, number][] = [
+        [{ kind: "elevation", look: "up" }, 0],
+        [{ kind: "elevation", look: "left" }, 0],
       ];
-      for (const v of views) {
+      for (const [t, up, right] of sections) {
+        views.push(
+          [{ kind: "section", look: "up", at: Math.round(landing[1] + 1_000_000 * t) + 37 }, up],
+          [{ kind: "section", look: "right", at: Math.round(landing[0] + 1_000_000 * t) + 37 }, right],
+        );
+      }
+      for (const [v, limit] of views) {
         const got = check(c, v, sectionView(c, v).bands, 200, 1, s);
-        // Measured across the three turns: all 200 uniform points, at least 295 aimed,
-        // and at most 107 passed over between readings (none through the outside walls).
         const label = JSON.stringify(v);
         expect(got.uniform.samples, label).toBeGreaterThanOrEqual(200);
         expect(got.aimed.samples, label).toBeGreaterThanOrEqual(295);
-        expect(got.uniform.between + got.aimed.between, label).toBeLessThanOrEqual(v.kind === "elevation" ? 0 : 107);
+        expect(got.uniform.between + got.aimed.between, label).toBeLessThanOrEqual(limit);
         expect([...got.uniform.wrong, ...got.aimed.wrong], `${v.kind} ${v.look}`).toEqual([]);
       }
     },
