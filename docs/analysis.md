@@ -834,12 +834,27 @@ It leaves a storey with its own way in from the ground alone. Both rooms must al
 reachable and both landings clear. A short landing or a room the graph cannot reach keeps
 its own report.
 
-The check allows a point to walk anywhere, even outside the rooms and round the building.
-Only the two stair footprints and horizontal or vertical wall segments without a door or
-opening block it. Every distinct wall face and stair edge divides the floor, so even a
-gap narrower than one navigation cell leaves a strip to walk through. Furniture and body
-clearance play no part. A missing grid or exhausted budget gives no warning. A route
-through an omitted wall, or beyond the drawn floor, can therefore hide a break.
+The arriving stairwell blocks its whole footprint. The next flight blocks only the part
+with less than 2 m of headroom, using the storey's `height` (3000 mm by default). You can
+walk under its high end but still board at the foot.
+
+Only horizontal and vertical wall segments at least 2100 mm tall count as barriers.
+As in the open-shell check, a wall below a standard door head could be a parapet.
+For each door or cased opening, including one made by `open between`, the check leaves
+out every segment its cut touches, even where walls overlap. A window leaves the barrier in place.
+For a slanted or curved opening the check uses the box enclosing its cut.
+
+The check lets a point walk even outside the rooms and round the building. Every distinct
+wall face and stair edge divides the floor, so any positive gap leaves a strip to walk through.
+Furniture and body clearance play no part. A route through an omitted wall or beyond the
+drawn floor can hide a break.
+
+A missing navigation grid or exhausted budget gives no transfer warning. The check has
+5 million steps per storey. The cost grows with the number of distinct face coordinates
+on both axes and the number of barriers. In a square hall with a full partition and two
+flights, adding 98 staggered wall segments still gives a warning (103 segments in all).
+Adding one more gives a `stair-budget` skip. Walls that share coordinates can fit many
+more segments into the same budget.
 
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and

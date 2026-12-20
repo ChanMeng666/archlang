@@ -9,16 +9,19 @@
 import { oppositeSide } from "../../algebra/d4.js";
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { neighbours4 } from "../../analyze/grid.js";
+import { DOOR_HEAD } from "../../datum.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { segmentsOfWall } from "../../geometry.js";
+import { loopBBox, openingCut, PointInterner } from "../../geometry/band.js";
+import { boxesMeet, type GridBox } from "../../geometry/grid-index.js";
 import { rectsOverlap } from "../../geometry/rect.js";
-import type { Rect } from "../../geometry/union.js";
 import type { RStair } from "../../ir.js";
 import { isBlockStair, tailEdge, type RVertical } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import { beyond, rectOf, storeyStairs } from "../stair-facts.js";
+import { beyond, rectOf, type StairFacts, storeyStairs } from "../stair-facts.js";
 import { hasWalkGrid } from "./circulation-facts.js";
-import { stairName } from "./stairs.js";
+import { lowParts, STAIR_HEADROOM_MM } from "./stairs.js";
 
 function matches(v: RStair, peer: RVertical): boolean {
   return (
@@ -34,46 +37,62 @@ function matches(v: RStair, peer: RVertical): boolean {
   );
 }
 
-const footprint = (v: RStair): Rect => ({
-  x0: v.at.x,
-  y0: v.at.y,
-  x1: v.at.x + v.size.w,
-  y1: v.at.y + v.size.h,
-});
+// One straight piece each. The arrival is a well. The rising flight keeps its
+// entire boarding edge but leaves the floor under its high end open.
+function obstacle(f: StairFacts, ctx: LintContext): GridBox {
+  const { x, y, w, h } = lowParts(f, STAIR_HEADROOM_MM, ctx)[0]!;
+  return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+}
 
 /**
  * Give a point walker MORE ways through than the plan allows. Ignore room boundaries,
- * furniture and holes, leave the entire outside connected, and even remove the whole
- * segment hosting a door or opening (including a door inside a single room, which the
- * room graph need not carve). Only the runs and uncut orthogonal wall bodies remain.
+ * furniture and other holes, leave the entire outside connected, and remove EVERY
+ * segment a door or opening cuts. Joinery subtracts the cut from the union of walls.
+ * Its box is exact on orthogonal hosts and errs towards more passage on other hosts.
  * Every positive gap survives: consecutive distinct face coordinates delimit an open
  * strip, however narrow. No sampling, snapping, clearance radius or epsilon.
  */
-function separated(ctx: LintContext, from: RStair, to: RStair): boolean {
+function separated(ctx: LintContext, from: StairFacts, to: StairFacts): boolean {
   const n = ctx.wallSegs.length + 2;
-  // Connector tests, rectangle ends, sorting both axes (at most 2n ends each).
-  chargeSteps(n * (ctx.connectors.length + 8 + 4 * Math.ceil(Math.log2(2 * n))));
+  // Each opening can scan every segment to find its host, then meet every
+  // segment again. Reserve both scans, wall reads and sorting both axes.
+  chargeSteps(
+    ctx.ir.walls.length +
+      ctx.connectors.length +
+      n * (2 * ctx.wallOpenings.length + 8 + 4 * Math.ceil(Math.log2(2 * n))),
+  );
   if (ctx.connectors.some((c) => !c.host)) return false;
-  const a = footprint(from),
-    b = footprint(to);
+  const cuts: GridBox[] = [];
+  for (const wall of ctx.ir.walls) {
+    for (const op of wall.openings) {
+      if (op.kind === "window") continue;
+      const cut = openingCut(wall, op, new PointInterner());
+      if (!cut) return false;
+      cuts.push(loopBBox(cut));
+    }
+  }
+  const a = obstacle(from, ctx),
+    b = obstacle(to, ctx);
   const solids = [a, b];
-  for (const s of ctx.wallSegs) {
+  // As in open-shell, a parapet is insufficient evidence of a closed wall.
+  for (const s of ctx.ir.walls.filter((w) => w.height >= DOOR_HEAD).flatMap(segmentsOfWall)) {
     const vertical = s.a.x === s.b.x;
     const horizontal = s.a.y === s.b.y;
     if (s.arc || vertical === horizontal) continue;
-    if (ctx.connectors.some((c) => c.host?.wallId === s.wallId && c.host.index === s.index)) continue;
     const dx = vertical ? s.thickness / 2 : 0;
     const dy = horizontal ? s.thickness / 2 : 0;
-    solids.push({
-      x0: Math.min(s.a.x, s.b.x) - dx,
-      x1: Math.max(s.a.x, s.b.x) + dx,
-      y0: Math.min(s.a.y, s.b.y) - dy,
-      y1: Math.max(s.a.y, s.b.y) + dy,
-    });
+    const r = {
+      minX: Math.min(s.a.x, s.b.x) - dx,
+      maxX: Math.max(s.a.x, s.b.x) + dx,
+      minY: Math.min(s.a.y, s.b.y) - dy,
+      maxY: Math.max(s.a.y, s.b.y) + dy,
+    };
+    if (cuts.some((c) => boxesMeet(c, r))) continue;
+    solids.push(r);
   }
   const axis = (ends: number[]) => [...new Set(ends)].sort((x, y) => x - y);
-  const xs = axis(solids.flatMap((r) => [r.x0, r.x1]));
-  const ys = axis(solids.flatMap((r) => [r.y0, r.y1]));
+  const xs = axis(solids.flatMap((r) => [r.minX, r.maxX]));
+  const ys = axis(solids.flatMap((r) => [r.minY, r.maxY]));
   // Cell i is just BEFORE coordinate i. One free strip surrounds the whole arrangement.
   const nx = xs.length + 1,
     ny = ys.length + 1;
@@ -81,19 +100,19 @@ function separated(ctx: LintContext, from: RStair, to: RStair): boolean {
   chargeSteps(nx * ny * (solids.length + 10));
   const closed = new Uint8Array(nx * ny);
   for (const r of solids) {
-    const x0 = xs.indexOf(r.x0) + 1,
-      x1 = xs.indexOf(r.x1) + 1;
-    const y0 = ys.indexOf(r.y0) + 1,
-      y1 = ys.indexOf(r.y1) + 1;
+    const x0 = xs.indexOf(r.minX) + 1,
+      x1 = xs.indexOf(r.maxX) + 1;
+    const y0 = ys.indexOf(r.minY) + 1,
+      y1 = ys.indexOf(r.maxY) + 1;
     for (let y = y0; y < y1; y++) closed.fill(1, y * nx + x0, y * nx + x1);
   }
   // Use the whole edge even where a flight is narrower than its footprint.
-  function front(r: Rect, edge: ReturnType<typeof tailEdge>): number[] {
+  function front(r: GridBox, edge: ReturnType<typeof tailEdge>): number[] {
     const cells: number[] = [];
-    const x0 = xs.indexOf(r.x0),
-      x1 = xs.indexOf(r.x1);
-    const y0 = ys.indexOf(r.y0),
-      y1 = ys.indexOf(r.y1);
+    const x0 = xs.indexOf(r.minX),
+      x1 = xs.indexOf(r.maxX);
+    const y0 = ys.indexOf(r.minY),
+      y1 = ys.indexOf(r.maxY);
     if (edge === "top" || edge === "bottom") {
       const row = (edge === "top" ? y0 : y1 + 1) * nx;
       for (let x = x0 + 1; x <= x1; x++) cells.push(row + x);
@@ -104,7 +123,7 @@ function separated(ctx: LintContext, from: RStair, to: RStair): boolean {
     return cells.filter((k) => !closed[k]);
   }
   const queue = front(a, ctx.building.arrivalShafts[0]!.edges[0]!);
-  const goal = front(b, tailEdge(to));
+  const goal = front(b, tailEdge(to.v));
   if (!queue.length || !goal.length) return false;
   for (const k of queue) closed[k] = 1;
   const near = new Int32Array(4);
@@ -157,15 +176,16 @@ function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
   const head = facts.stairs.find((s) => s.v === from)!;
   const l = head.landings[0]!;
   const zone = beyond(l.rect, l.edge, head.needs[0]!, l.width);
-  if (ctx.voids.some((v) => rectsOverlap(rectOf(v), zone)) || !separated(ctx, from, to)) return [];
-  // Naming each stair can read every room's ring.
-  for (const room of ctx.rooms) chargeSteps(4 * (room.poly?.length ?? 1));
+  const foot = facts.stairs.find((s) => s.v === to)!;
+  if (ctx.voids.some((v) => rectsOverlap(rectOf(v), zone)) || !separated(ctx, head, foot)) return [];
+  const room = arrivalRooms.length === 1 ? ctx.rooms.find((r) => r.id === arrivalRooms[0]) : undefined;
+  const where = room?.label ? `In "${room.label}" on` : "On";
   return [
     {
       code: "W_STAIR_NO_TRANSFER",
       severity: "warning",
       ...ctx.at(to),
-      message: `No path across this floor connects the head of ${stairName(from, ctx)} from level ${below.level} to the foot of ${stairName(to, ctx)} up to level ${above.level}.`,
+      message: `${where} level ${ctx.ir.level}, walls block the way from the stair arriving from level ${below.level} to the stair up to level ${above.level}.`,
       hints: [
         `Connect the landing of \`${from.id}\` to the foot of \`${to.id}\` with a door or opening, or move a flight to leave a way round.`,
       ],

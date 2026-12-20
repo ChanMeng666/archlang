@@ -114,7 +114,7 @@ export const VERTICAL_ENTRIES = defineEntries({
   ),
   W_STAIR_NO_TRANSFER: w(
     "No path connects the top of one straight stair to the foot of the next.",
-    "On a storey reached only by the stair from below, the room graph reaches the next stair but walls and stair footprints separate their landings. A single room can span both sides of a partition. The check allows even the narrowest gap, ignores furniture and leaves the building graph unchanged.",
+    "The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.",
     "Put a door or opening through the partition or move a stair to leave a path between the landings.",
     changeOfFlights,
     changeOfFlights.replace("(2250,7900) }", "(2250,7900) }\n  door at (2250,1000) width 900 wall p"),

@@ -5772,7 +5772,7 @@ stair id=s at (500,200) size 900x2350 dir up   # fixed: 1000 mm past the bottom 
 
 *warning* — No path connects the top of one straight stair to the foot of the next.
 
-**Cause.** On a storey reached only by the stair from below, the room graph reaches the next stair but walls and stair footprints separate their landings. A single room can span both sides of a partition. The check allows even the narrowest gap, ignores furniture and leaves the building graph unchanged.
+**Cause.** The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.
 
 **Fix.** Put a door or opening through the partition or move a stair to leave a path between the landings.
 

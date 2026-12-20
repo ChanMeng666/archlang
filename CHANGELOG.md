@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `lint` warns with `W_STAIR_NO_TRANSFER` when the walls and stair runs on an intermediate storey separate the landing from the next straight flight, even when the room graph reaches both.
+- `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
 
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.
 
