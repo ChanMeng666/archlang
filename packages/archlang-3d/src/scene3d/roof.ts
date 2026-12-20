@@ -9,7 +9,7 @@
  */
 import type { RRoof } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
-import type { Assumption, Roof, RoofEdge, RoofPlane, Source } from "./types.js";
+import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
 const NEAR_MM = 0.01;
@@ -57,11 +57,24 @@ function planeOf(s: Surface, r: RRoof): RoofPlane | undefined {
     return p[0] === q[0] && p[1] === q[1] ? [] : [i];
   });
   if (keep.length < 3) return undefined;
-  return {
+  const plane: RoofPlane = {
     ring: keep.map((i) => at[i] as [number, number]),
     z: keep.map((i) => um(s.z[i] as number)),
     edges: keep.map((i) => edgeOf(s, i, r)),
   };
+  const datum = datumOf(s);
+  if (datum) plane.datum = datum;
+  return plane;
+}
+
+/** The core's stated height of a plane and the line it stands on, in micrometres; `source` as the core names it. */
+function datumOf(s: Surface): RoofDatum | undefined {
+  // `datum` and `source` are required on the core's type; a core that wrote neither gives none here.
+  const d = (s as Partial<Surface>).datum;
+  if (!d || typeof d.z !== "number" || typeof s.source !== "string") return undefined;
+  return d.line
+    ? { z: um(d.z), line: [umPoint(d.line[0]), umPoint(d.line[1])], source: s.source }
+    : { z: um(d.z), source: s.source };
 }
 
 /** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */

@@ -59,6 +59,15 @@
   through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
   roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
   roof keeps its Scene3D, Mesh3D and GLB byte for byte.
+- A declared roof plane carries the height the plan states for it (card DS23): `RoofPlane.datum`, the
+  core's `RRoofSurface` datum and source, in micrometres: `z` above the storey's floor, the `line` it
+  stands on (two points; absent where the core gives none, a flat collar ceiling) and `source`, where the
+  core took it (`wall-face` the outer face of a bearing wall, the author's eaves; `edge` a polygon
+  outline's own edge; `inner-face` the bearing wall's inner face; `flat` a flat collar ceiling's height;
+  `storey` the eaves left unwritten). New public types `RoofDatum` and `RoofDatumSource`. The field is
+  optional, so a Scene3D written without it still validates; a plan with declared planes writes it on
+  every plane, and one without keeps its Scene3D byte for byte. Mesh3D, GLB, sections and elevations do
+  not read it and do not move.
 - The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
   and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
   shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the
