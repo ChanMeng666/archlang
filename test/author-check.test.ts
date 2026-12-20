@@ -205,3 +205,13 @@ it("does not credit transform when the placement leaves the outline in place", (
   const still = { ...desk, placed: desk.success, turned: desk.points };
   expect(get(check(host, still), "transform")).toMatchObject({ status: "not run" });
 }, 15000);
+
+it("fails the drawing rows when the element derives walls or elements it cannot measure", () => {
+  for (const hook of ["yieldsWalls", "yieldsElements"]) {
+    const rows = check(host, { ...desk, element: { ...desk.element, [hook]: () => [] } });
+    expect(get(rows, "draw"), hook).toMatchObject({
+      status: "failed",
+      actual: expect.arrayContaining(["unmeasured " + hook]),
+    });
+  }
+}, 15000);

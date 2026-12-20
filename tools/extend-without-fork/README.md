@@ -40,8 +40,8 @@ Run `node author_check.mjs` or add `--json`. Exit 1 means some evidence failed o
 2 means the program could not run. Without `installed_proof.mjs` beside it, Node stops first with exit 1. Only run trusted code. Replace a `samples` entry with your
 definition, smallest success and refusal, expected error, plain twin, placement and one edit.
 Change only the named parameter for a reads check. Give hand-calculated millimetre vertices
-in order for one furniture polygon per plan. Anything else the element draws makes the drawing
-rows fail and is listed, unmeasured, by layer and shape. DXF checks all four coordinates of each A-FURN line.
+in order for one furniture polygon per plan. Anything else its `render` draws, and any `yieldsWalls` or `yieldsElements` hook,
+makes the drawing rows fail and is listed as unmeasured. DXF checks all four coordinates of each A-FURN line.
 For collisions supply the ordered `plugins`. Set `replaces` to the exact previous definition
 only for a deliberate replacement with the same kind and keyword.
 

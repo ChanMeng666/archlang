@@ -85,14 +85,17 @@ export const samples = [
 const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
 // Everything the element drew, read from annotate's element tags. Only a furniture polygon is
 // measured. Anything else is listed by layer and shape, so the row cannot pass without it.
-const drawn = (r, kind) =>
-  r.scene.nodes
-    .filter((n) => n.elementKind === kind)
+// Walls and elements an element derives draw under other tags, so their hooks alone fail the rows.
+const drawn = (r, element) => [
+  ...["yieldsWalls", "yieldsElements"].filter((k) => typeof element[k] === "function").map((k) => `unmeasured ${k}`),
+  ...r.scene.nodes
+    .filter((n) => n.elementKind === element.kind)
     .map((n) =>
       n.prim.t === "polygon" && n.layer === "furniture"
         ? n.prim.pts.map((p) => `${p.x},${p.y}`).join(" ")
         : `unmeasured ${n.layer} ${n.prim.t}`,
-    );
+    ),
+];
 
 // These single-outline plans export one A-FURN LINE per edge. DXF y is up.
 function edges(dxf) {
@@ -185,7 +188,7 @@ export function check(host, sample) {
   }
   function outline(source) {
     const r = host.compile(source, tagged);
-    return errors(r).length ? errors(r) : drawn(r, element.kind);
+    return errors(r).length ? errors(r) : drawn(r, element);
   }
   function dependencies() {
     const { ok, depends } = host.describe(success, { ...opts, facts: ["depends"] });
