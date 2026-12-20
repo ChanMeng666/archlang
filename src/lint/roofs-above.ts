@@ -11,34 +11,29 @@ import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js
 import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { RoofReader, RoofsAbove } from "./context.js";
 
-/** Read once, at the first call, under a meter of its own, its steps noted. */
-function once<T>(read: () => T): () => T | "budget" {
-  let got: { v: T | "budget" } | undefined;
-  return () => {
-    if (!got) {
-      const run = withStepMeter(0, read);
-      noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-      got = { v: "signal" in run ? "budget" : run.value };
-    }
-    return got.v;
-  };
+/** Each fresh reading has its own meter and contributes its steps to the analysis tally. */
+function metered<T>(read: () => T): T | "budget" {
+  const run = withStepMeter(0, read);
+  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+  return "signal" in run ? "budget" : run.value;
 }
 
 export const roofsAbove: RoofReader = (levels) => {
   const onto = carrier(levels.map((l) => l.ir));
   const read = new Map<number, RoofsAbove | "budget" | undefined>();
-  // The stairs reader is handed the storey's arrivals by its one caller, the stair rule, which reads them off
-  // the shaft's stops the building context holds: read once, at the first call.
-  const stairsOn = (i: number, layers: RoofLayers) => {
-    let stairs: (() => ReturnType<RoofsAbove["stairs"]>) | undefined;
-    return (arrivals: readonly StairArrival[]) => {
-      stairs ??= once(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
-      return stairs();
+  // Keep only the last arrivals table and its reading, local to this storey and this lint call.
+  const stairsOn = (i: number, layers: RoofLayers): RoofsAbove["stairs"] => {
+    let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;
+    return (arrivals) => {
+      if (last?.arrivals === arrivals) return last.result;
+      const result = metered(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
+      last = { arrivals, result };
+      return result;
     };
   };
   return (i) => {
     if (!read.has(i)) {
-      const run = withStepMeter(0, (): RoofsAbove | undefined => {
+      const roofs = metered((): RoofsAbove | undefined => {
         const layers = onto(i);
         return (
           layers && {
@@ -49,8 +44,7 @@ export const roofsAbove: RoofReader = (levels) => {
           }
         );
       });
-      noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-      read.set(i, "signal" in run ? "budget" : run.value);
+      read.set(i, roofs);
     }
     return read.get(i);
   };

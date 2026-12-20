@@ -30,7 +30,7 @@ import { arrivalsOn, type StairArrival, type StairUnderRoof } from "../../analyz
 import type { FloorLine } from "../../analyze/carried-roof.js";
 import type { RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
-import { fmt2 } from "../../num-format.js";
+import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { cite } from "../rule-ref.js";
 import { stairName } from "./stairs.js";
@@ -48,19 +48,24 @@ function lineWords({ axis, at, runs }: FloorLine): string {
 const lineNames = (ls: readonly FloorLine[]): string =>
   `${ls.length > 1 ? "the lines" : "the line"} ${listOf(ls.map(({ axis, at }) => `${axis} ${fmt2(at)}`))}`;
 
+/** A height within 1e-6 mm of a hundredth is that hundredth: the rest is float noise (1306.0000000000002). */
+const settled = (h: number): number => {
+  const nearest = Math.round(h * 100) / 100;
+  return Math.abs(nearest - h) < 1e-6 ? nearest : h;
+};
+
 /**
- * A height `h` below `limit` in mm to 0.01 mm, never printed at or above the limit, so the sentence that gives
- * both cannot contradict itself. An upper limit (`upper`) is rounded up, so "at most" stays true, unless that
- * reaches the limit; a measured height, and an upper limit that would, is rounded down. Read at 0.001 mm first,
- * so float noise (1.1 read as 1.1000000000000001) does not move the last digit.
+ * Give a hundredth below the limit. Prefer the upper endpoint for an unlined roof. If only the lower
+ * endpoint fits, the caller must use the strict limit itself for the upper bound.
  */
-export function heightWords(h: number, upper: boolean, limit: number): string {
-  const hundredths = Math.round(h * 1000) / 10;
-  const up = Math.ceil(hundredths) / 100;
+export function heightWords(head: number, upper: boolean, limit: number): string {
+  // Compare in mm: even an exact hundredth like 1.1 can land just above an integer when scaled.
+  const h = settled(head);
+  const n = Math.round(h * 100);
+  const nearest = n / 100;
+  const up = nearest < h ? (n + 1) / 100 : nearest;
   if (upper && up < limit) return fmt2(up);
-  const down = Math.floor(hundredths) / 100;
-  // Read at 0.001 mm, a height a hair under the limit reaches it: it is then the last 0.01 under the limit.
-  return fmt2(down < limit ? down : Math.min(Math.floor(h * 100), Math.round(limit * 100) - 1) / 100);
+  return fmt2(nearest > h || nearest >= limit ? (n - 1) / 100 : nearest);
 }
 
 const UNLINED =
@@ -101,16 +106,21 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
   };
 }
 
-function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, limit: number): Diagnostic {
+function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
   const unlined = r.roof.unlined;
+  const limit = atDblDig(ruleLimit);
+  const height = heightWords(r.head, unlined, limit);
+  const below = `less than ${plainDigits(limit)} mm`;
+  const head = "of headroom at its head, where its top step meets this floor";
+  const reading =
+    unlined && Number(height) < settled(r.head)
+      ? `${below} ${head}.`
+      : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
   return cite(ctx.rules, "stairHeadroomMm", {
     severity: "warning",
     code: "W_STAIR_HEADROOM_LOW",
     ...ctx.at(v),
-    message:
-      `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ` +
-      `${unlined ? "at most " : ""}${heightWords(r.head, unlined, limit)} mm of headroom at its head, where its top step meets this floor: ` +
-      `less than ${fmt2(limit)} mm.`,
+    message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}`,
     hints: [
       `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; the limit is the ruleset's \`stairHeadroomMm\` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3).`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies.",
