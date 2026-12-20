@@ -508,39 +508,42 @@ function declarations(plan: PlanNode | undefined) {
       }
     }
   };
-  // What each callable name stands for: an import alias can be pointed at another
-  // component without a change in any body.
-  const targets = new Map<string, Set<string>>();
+  // What each callable name stands for in each scope (the plan's, or a whole imported
+  // file's): an import alias can be pointed at another component without a change in
+  // any body, while the same name keeps both meanings elsewhere.
+  const targets = new Map<string, string>();
   // Every scope a body was read in: a component with no scope of its own calls
   // whatever its caller's scope gives those names.
   const seen = new Map<ComponentDef, Set<PlanNode["components"]>>();
   const modules = new Set<Statement[]>();
-  const reread = (body: readonly Statement[], scope: PlanNode["components"]) => {
+  const reread = (body: readonly Statement[], scope: PlanNode["components"], first: PlanNode["components"]) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1);
       if (s.kind === "instance" || s.kind === "place") {
-        reserveValue(s.args);
-        inputs.args(scope.get(s.name)?.params, s.args);
+        const params = scope.get(s.name)?.params;
+        const known = first.get(s.name)?.params;
+        chargeSteps((params?.length ?? 0) + (known?.length ?? 0));
+        if (params?.length !== known?.length || params?.some((p, i) => p !== known![i])) {
+          reserveValue(s.args);
+          inputs.args(params, stripped(s.args) as Expr[]);
+        }
       }
-      for (const list of statementBodies(s)) reread(list, scope);
+      for (const list of statementBodies(s)) reread(list, scope, first);
     }
   };
-  const components = (scope: PlanNode["components"]) => {
+  const components = (scope: PlanNode["components"], owner = "") => {
     for (const [name, c] of scope) {
-      chargeSteps(1 + name.length + c.name.length + c.params.length + (c.file?.length ?? 0));
+      chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
-      const target = JSON.stringify([c.file, c.name]);
-      const known = targets.get(name);
-      if (known) known.add(target);
-      else targets.set(name, new Set([target]));
+      targets.set(JSON.stringify([owner, name]), JSON.stringify([c.file, c.name, !!c.scope]));
       const from = c.scope ?? scope;
       const read = seen.get(c);
       if (read) {
         if (!read.has(from)) {
           read.add(from);
-          reread(c.body, from);
+          reread(c.body, from, read.values().next().value!);
         }
         continue;
       }
@@ -551,7 +554,7 @@ function declarations(plan: PlanNode | undefined) {
         walk(bindings, scope, c.file);
       }
       walk(c.body, c.scope ?? scope, c.file);
-      if (c.scope) components(c.scope);
+      if (c.scope) components(c.scope, c.file);
     }
   };
   if (plan) {
@@ -567,10 +570,7 @@ function editEvidence(a: Sites, b: Sites) {
   const differs = (x: string[], y: string[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
   const moved = new Set<string>();
   for (const [name, before] of a.places) if (differs(before, b.places.get(name) ?? [])) moved.add(name);
-  const retargeted = [...a.targets].some(([name, before]) => {
-    const after = b.targets.get(name);
-    return after && differs([...before], [...after]);
-  });
+  const retargeted = [...a.targets].some(([name, before]) => (b.targets.get(name) ?? before) !== before);
   const control = retargeted || differs(a.controls, b.controls) || a.unknown || b.unknown;
   const edit = {
     parameters: differs(a.parameters, b.parameters),

@@ -435,6 +435,16 @@ const shadowed = (n: number) =>
   );
 const moved = (x: number) =>
   w(`import "kit.arch": *\n import "kit.arch": post as dot\n let X = ${x}\n post(X)\n dot(9000)`);
+const both = (name: string) => w(`import "kit.arch": *\n import "kit.arch": ${name} as bay\n column at (0,9000) ${c}`);
+const twoFiles = { ...kit, "m1.arch": both("left"), "m2.arch": both("right") };
+const beside = (name: string) =>
+  w(
+    `import "m1.arch" as h1\n import "m2.arch" as h2\n import "kit.arch": *\n import "kit.arch": ${name} as bay\n bay()`,
+  );
+const sameName = {
+  "m.arch": w(`component bay() { column at (5000,0) ${c} }\n column at (1000,0) ${c}\n column at (5000,0) ${c}`),
+};
+const own = (line: string) => w(`${line}component post(x) { column at (x,0) ${c} }\n post(1000)\n post(5000)`);
 export const imported: [string, Record<string, string>, string[], string, string][] = [
   ["an alias pointed at another component", kit, ["column_1", "column_2"], bay("left"), bay("right")],
   [
@@ -444,5 +454,20 @@ export const imported: [string, Record<string, string>, string[], string, string
     shadowed(0),
     shadowed(1),
   ],
+  [
+    "an alias whose name means both components elsewhere",
+    twoFiles,
+    ["column_1", "column_2"],
+    beside("left"),
+    beside("right"),
+  ],
+  [
+    "a component swapped for the whole file under its name",
+    sameName,
+    ["column_1"],
+    w('import "m.arch": bay\n bay()'),
+    w('import "m.arch" as bay\n bay()'),
+  ],
   ["a plain move through an alias", kit, [], moved(1000), moved(1500)],
+  ["an unused import beside a component of the same name", twoFiles, [], own(""), own('import "m1.arch" as h\n ')],
 ];
