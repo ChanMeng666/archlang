@@ -813,7 +813,7 @@
       "type": "object",
       "required": ["z", "source"],
       "additionalProperties": false,
-      "description": "The plane's stated height above the storey's floor and the line it stands on, the core's RRoofSurface datum and source: wall-face the outer face of a bearing wall (the author's eaves), edge the outline's own edge, storey the eaves left unwritten.",
+      "description": "The plane's stated height above the storey's floor and the line it stands on, the core's RRoofSurface datum and source: wall-face the outer face of a bearing wall (the author's eaves), edge the polygon outline's own edge, inner-face the bearing wall's inner face (the kneewall), flat a flat collar ceiling's height (no line), storey the eaves left unwritten (the storey height, at the outer wall face or the outline's edge).",
       "properties": {
         "z": {
           "$ref": "#/$defs/um"

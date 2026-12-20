@@ -139,6 +139,16 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       ["an unknown datum source", (f) => Object.assign(f.planes[0].datum, { source: "ridge" }), true],
       ["a datum line of one point", (f) => f.planes[0].datum.line.splice(1), true],
       ["a datum without its source", (f) => delete f.planes[0].datum.source, true],
+      ["an unknown key in a datum", (f) => Object.assign(f.planes[0].datum, { side: "left" }), true],
+      ["a datum line of three points", (f) => f.planes[0].datum.line.push([0, 0]), true],
+      [
+        "a datum with no line, its z a float",
+        (f) => {
+          delete f.planes[0].datum.line;
+          f.planes[0].datum.z = 0.5;
+        },
+        true,
+      ],
     ];
     for (const [name, plant, schemaSees] of plants) {
       const bad = structuredClone(sc);
@@ -146,6 +156,11 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       expect(validateScene3D(bad).length, name).toBeGreaterThan(0);
       if (schemaSees) expect(schemaValid(bad), name).toBe(false);
     }
+    // A datum with no line (a flat patch's) is whole: both judges accept it.
+    const noLine = structuredClone(sc);
+    delete noLine.levels[0].roofs[0].planes[0].datum.line;
+    expect(validateScene3D(noLine)).toEqual([]);
+    expect(schemaValid(noLine) ? [] : schemaValid.errors).toEqual([]);
   });
 
   // Card RM1.2g: no shipped example has a `winders` landing, so the corpus never shows the field.
