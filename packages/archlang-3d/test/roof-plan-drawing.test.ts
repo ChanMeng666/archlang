@@ -17,7 +17,7 @@ import { adaptPlan, drawView, type DrawnView, MAX_VIEW_LOOKS } from "../src/inde
 import { buildManifest } from "../src/cli/manifest.js";
 import { main } from "../src/cli/run.js";
 import { widthOf } from "../src/drawing/style.js";
-import { planExtent } from "../src/roofplan/draw.js";
+import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type RoofPlan, roofPlan } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
@@ -561,6 +561,65 @@ describe("no roof planes: refused, with a line that draws", () => {
 });
 
 describe("bounds on a roof plan", () => {
+  // Count visits as they happen. A later reservation must never pay for an earlier visit.
+  function measured(src: string) {
+    const a = adaptPlan(src, { world: WORLD });
+    if (!a.ok) throw new Error(a.refusal.message);
+    const geometry = roofPlan(a.scene, MAX_VIEW_LOOKS).looks;
+    let visits = 0;
+    const count = {
+      charged: 0,
+      get done() {
+        return visits;
+      },
+      set done(n: number) {
+        if (n > this.charged) throw new Error("placement ran ahead of its charge");
+        visits = n;
+      },
+    };
+    const result = drawRoofPlan(src, { world: WORLD }, count);
+    expect(count.done).toBeGreaterThan(0);
+    expect(count.charged).toBeGreaterThanOrEqual(count.done);
+    expect(geometry + count.charged).toBeLessThanOrEqual(MAX_VIEW_LOOKS);
+    return result;
+  }
+
+  it.each([...Object.keys(PLANS), "crowded"])(
+    "%s pays for the searches it actually makes",
+    (name) => {
+      expect(measured(readFileSync(PLANS[name] ?? join(ROOFS, "crowded.arch"), "utf8")).ok).toBe(true);
+    },
+    30_000,
+  );
+
+  it("thirty separate gables draw all thirty ridges", () => {
+    const roofs = Array.from({ length: 30 }, (_, i) => {
+      const x = (i % 6) * 10000;
+      const y = Math.floor(i / 6) * 8000;
+      return `wall id=w${i} exterior thickness 200 { (${x},${y}) (${x + 6000},${y}) (${x + 6000},${y + 4000}) (${x},${y + 4000}) close }
+      roof overhang 400 wall w${i} ridge x pitch 35 eaves 3000`;
+    });
+    const result = measured(`plan "Many roofs" { units mm
+      ${roofs.join("\n")}
+    }`);
+    if (!result.ok) throw new Error(result.refusal.message);
+    expect(readSheet(result.svg).lines.filter((l) => l.name === "ridge")).toHaveLength(30);
+  }, 30_000);
+
+  it("eight by six small slopes with 20 mm gaps force a second placement pass", () => {
+    const roofs = Array.from({ length: 48 }, (_, i) => {
+      const x = 1000 + (i % 8) * 320;
+      const y = 2000 + Math.floor(i / 8) * 370;
+      return `roof polygon (${x},${y}) (${x + 300},${y}) (${x + 300},${y + 350}) (${x},${y + 350}) rise up pitch 10 eaves 3000`;
+    });
+    const result = measured(`plan "Many roofs" { units mm
+      wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      ${roofs.join("\n")}
+    }`);
+    if (!result.ok) throw new Error(result.refusal.message);
+    expect(result.assumptions.some((a) => a.rule === "roof-plan-text-omitted")).toBe(true);
+  }, 30_000);
+
   it("one long outline has no argument-count limit", () => {
     const roof = { level: 1, roof: 0, id: "roof" };
     const outlines = Array.from({ length: 100_000 }, (_, edge) => ({
@@ -575,7 +634,7 @@ describe("bounds on a roof plan", () => {
       y0: -99_999,
       y1: 1,
     });
-  });
+  }, 30_000);
   it("separated roofs fit the geometry budget but not the label searches", () => {
     const roofs = Array.from({ length: 1100 }, (_, i) => {
       const x = (i % 40) * 3000;
@@ -592,7 +651,9 @@ describe("bounds on a roof plan", () => {
     const result = drawView(src, { kind: "roof-plan" });
     expect(result).toMatchObject({ ok: false, refusal: { code: "E3D_VIEW_TOO_LARGE" } });
     expect(result).not.toHaveProperty("svg");
-  });
+    expect(measured(src)).toEqual(result);
+    if (!result.ok) expect(result.refusal.message).toContain("labels and lines");
+  }, 30_000);
 });
 
 describe("archlang3d roof-plan", () => {
@@ -636,7 +697,7 @@ describe("archlang3d roof-plan", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("writes the sheet and reports it; the notes on stderr; laneway refused, exit 2, nothing written", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-roof-plan-"));
