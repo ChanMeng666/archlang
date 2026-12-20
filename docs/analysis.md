@@ -1541,7 +1541,7 @@ refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new 
 older file. The report is a measurement: it exits 0 whatever broke.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
-rows above. It has four parts:
+rows above. The main sections are listed below.
 
 | Part | Meaning |
 |------|---------|
@@ -1550,6 +1550,7 @@ rows above. It has four parts:
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
+| `id_deltas` | optional translation of automatic ids on every storey, described below |
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1579,7 +1580,52 @@ Healed (0): none
 Unchanged diagnostics: 1
 ```
 
-What it cannot tell you:
+### Following an automatic id across drafts
+
+Suppose two doors stand at x = 3000 and 5000 mm. Insert a door at x = 1000 mm before
+them in the source. The old `door_2` at 5000 mm is now `door_3`. The new `door_2` stands
+at 3000 mm. The `Automatic ids` section and `id_deltas` give the translation.
+
+```json
+[
+  { "level": null, "kind": "door", "before": "door_1", "status": "matched", "after": "door_2", "reused": true },
+  { "level": null, "kind": "door", "before": "door_2", "status": "matched", "after": "door_3", "reused": true }
+]
+```
+
+Read each old id **once** against the original list. Following the arrows in sequence
+would send both doors to the last one. `reused: true` means someone else now has the old
+spelling. It can also appear on a removal. The existing `changed[]` still compares doors
+and walls by id, so it reports `door_2` moving 2000 mm left in this example. The lock
+check still requires written ids and uses that original comparison.
+
+- `matched` gives the new id. **A match does not prove the geometry is unchanged.**
+  Check both sources and the intended edit again before carrying permission forward.
+- `removed` has `after: null`. No candidate remains. A new object cannot inherit the old permission.
+- `undecided` has `after: null` and lists `candidates`. Even a single candidate can lack
+  evidence, for example when a new room takes the old label at a different location.
+  Refuse the translation. If the comparison exhausts its step budget, the whole field
+  is `{"status":"undecided","reason":"budget"}` in place of a partial list. Refuse all ids.
+
+The list covers old addresses of resolved elements and standing walls, including plugin
+elements and placed instances. It compares each numbered `level` separately (`null` for
+a plan without levels), within the same instance and kind. The `walls from rooms`
+statement, its derived walls and unnamed `open between` openings have no usable address
+here. Ids written and retained on both sides are reserved. An automatic id may become a
+written one. Removing a written name leaves any automatic replacement for review.
+
+The comparison looks for a unique equal resolved object on each side, ignoring the id,
+core labels, a wall's cutouts and an opening's host. Anonymous furniture must also agree
+with the furniture pairing below. Copies that change numbers as a group stay undecided.
+An unchanged declaration can move with a parameter, and a change in place can leave
+the address alone. A literal move without enough evidence can look like a replacement.
+No two drafts can distinguish a deletion followed by an identical recreation.
+
+A new id with no previous occupant needs no translation. With no deltas the field and
+section are absent. If either draft fails to resolve, `ok` is false and no translation is
+available. Silence alone grants no permission.
+
+### Limits of the change and dependency lists
 
 - **A wall written in numbers is held only through a contact.** In the drill the shell and the
   partition lay on the edges that moved, so they are held. A wall a room has outgrown without
@@ -1597,8 +1643,8 @@ What it cannot tell you:
   pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
   says the first bed moved 5,200 mm and the second was removed. An id written in the component
   would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
-- **The lowest storey's elements** are compared, as `describe()`'s top-level facts are;
-  diagnostics cover every storey.
+- **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
+  facts of `describe()`. Diagnostics and `id_deltas` cover every storey.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an

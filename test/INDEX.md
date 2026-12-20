@@ -326,8 +326,10 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/heavy-lock.test.ts` — scripts/heavy-lock.mjs: one heavy command at a time; only the holder (or a stale-lock release) frees it.
 - `test/height-byte-identity.test.ts` — The byte-identity law for the **vertical datum layer**. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/byte-identity-baseline.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/corpus.ts`, `test/helpers/height-free-source.ts`, `test/helpers/world.ts`.
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
+- `test/id-deltas.test.ts` — Automatic id handoff across insertion, deletion, reorder and ambiguous edits. Imports `src/analyze.ts`, `src/analyze/depends.ts`, `src/id-deltas.ts`, `src/impact.ts`, `test/tables/id-deltas.ts`.
 - `test/id-registry.test.ts` — Every id prefix in use is registered in `docs/agents/ids.md` (card, backlog item, ruling, finding), every registered prefix is still in use, and every home path exists. Imports `test/helpers/id-registry.ts`.
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
+- `test/impact-byte-identity.test.ts` — Automatic id reporting preserves impact bytes across unchanged ids. Imports `test/helpers/impact-digest.ts`.
 - `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]... Imports `src/analyze/contacts.ts`, `src/index.ts`, `test/helpers/event-loop.ts`.
 - `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/keep-weak-law.ts`.
 - `test/imperial-input.test.ts` — Imperial input literals (preview-and-remodel card B5, decision D8): `12ft`, `6in` and `12ft6in` are length literals, converted exactly (1 in = 25.4 mm) and rounded half away from zero to a whole millimetre PER LITERAL... Imports `src/import.ts`, `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
@@ -769,6 +771,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/glyph-extent.ts` — imports `src/ast.ts`, `src/scene.ts`.
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
+- `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
@@ -815,6 +818,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/floor-boards-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
+- `test/tables/id-deltas.ts` — imports `src/index.ts`.
 - `test/tables/retaining-plans.ts` — imports `test/helpers/corpus.ts`, `test/helpers/law-digest.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/arc-openings-plans.ts`, `test/tables/corner-window-plans.ts`, `test/tables/datum-ground-plans.ts`, `test/tables/floor-materials-plans.ts`, `test/tables/furniture-relations-plans.ts`, `test/tables/gaps-plans.ts`, `test/tables/open-crossing-plans.ts`, `test/tables/openings-between-plans.ts`, `test/tables/rectilinear-rooms-plans.ts`, `test/tables/segment-select-plans.ts`, `test/tables/setting-repeated-plans.ts`, `test/tables/shared-grid-plans.ts`, `test/tables/sheet-text-plans.ts`, `test/tables/site-datum-plans.ts`, `test/tables/site-street-optional-plans.ts`, `test/tables/slab-clear-plans.ts`, `test/tables/swing-building-plans.ts`, `test/tables/void-rail-plans.ts`, `test/tables/wall-between-around-plans.ts`, `test/tables/walls-from-rooms-plans.ts`, `test/tables/window-kinds-plans.ts`.
 - `test/tables/ring-by-roof-plans.ts` — imports `test/tables/roof-storeys-plans.ts`, `test/tables/room-past-roof-plans.ts`.
 - `test/tables/roof-edges-plans.ts` — imports `test/helpers/law-digest.ts`.
