@@ -1,11 +1,15 @@
 # extend-without-fork
 
 Small programs that build on ArchLang from outside the repository: no fork, no edit to the
-compiler, and no import from anywhere but the package root. The page that walks through them is
+compiler, and no import from anywhere but the package root (`author_check.mjs` also imports its
+sibling `installed_proof.mjs`). The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
+For strict TypeScript, [build the desk and hand it to a separate receiver](strict/README.md).
+
 Checked against `@chanmeng666/archlang` 1.74.1. To [check a tarball](#check-a-tarball), start
-outside the project. For these four examples, copy a file into your project and install the package beside it.
+outside the project. For the other programs, copy a file into your own project and install the
+package beside it:
 
 ```sh
 npm install @chanmeng666/archlang
@@ -19,8 +23,10 @@ node installed_proof.mjs
 |---|---|
 | `room_stats.mjs` | Room statistics: rooms and area per use over every storey, read from `describe()`. A room with several uses counts toward each, so the rows can add up to more than the total line |
 | `survey_marker.mjs` | A drawing element, `marker (x, y) r <mm>`, passed to one `compile()` through `plugins` |
+| `preview.mjs` | [Preview a local edit](#preview-a-local-edit) with the survey marker |
 | `engine_facts.mjs` | The facts a layout engine reads, per storey, as JSON: rooms, walls, doors with their swing, windows with their sill, furniture footprints and the fixed points the language has, from `describe()` and `resolvePlan()` |
 | `installed_proof.mjs` | A local check of a plugin's error, vertices, structural diff, impact, unknown reads, lock and Plan JSON loss |
+| `author_check.mjs` | [Check your element](#check-your-element) using your own plans and `installed_proof.mjs` |
 | `receiver_install.mjs` | [Check a tarball](#check-a-tarball) the way a receiver installs it, offline |
 | `example/flat.arch` | the plan `room_stats.mjs` reads |
 | `example/flat.txt` | what `room_stats.mjs` prints for it |
@@ -28,8 +34,46 @@ node installed_proof.mjs
 | `example/engine.arch` | the plan `engine_facts.mjs` reads |
 | `example/engine.json` | what `engine_facts.mjs` prints for it |
 
-A plan with an error gives its diagnostics (a code, a message and a byte span), printed with
-`formatDiagnostic`, and the command exits 1: no program here throws on a bad plan.
+The three commands that take a plan file print errors with `formatDiagnostic` and exit 1.
+
+## Preview a local edit
+
+Copy `preview.mjs`, `survey_marker.mjs` and `example/markers.arch` to the project root
+beside `node_modules`. Run `node preview.mjs markers.arch` (Node 20.6+) after
+each save. Try `r 400`, edit the stroke in `survey_marker.mjs`, replace `r` with `oops`,
+then restore it. Diagnostics include the source range when available (JavaScript string
+offsets). To use your own trusted extension, change the import and call in `draw`.
+
+Reserve `markers.arch.preview.svg` for this command and reopen it after each run.
+Each run replaces it with “No current preview” before reading, or deletes it if that fails.
+If a killed run left `markers.arch.preview.svg.lock`, the next run names it; remove it when no
+preview is running. Only the latest run to
+claim the path can publish. Match its SVG comment to the printed run ID and input
+SHA-256. Keep the logged package version and path with your code. Exit 1 means no
+preview for that run. Remove both marker lines in a copy for `archlang watch plain.arch`.
+
+## Check your element
+
+Copy `author_check.mjs` and `installed_proof.mjs` together. Use the [same local install](#check-the-installed-host).
+Run `node author_check.mjs` or add `--json`. Exit 1 means some evidence failed or is unavailable,
+2 means the program could not run. Without `installed_proof.mjs` beside it, Node stops first with exit 1. Only run trusted code. Replace a `samples` entry with your
+definition, smallest success and refusal, expected error, plain twin, placement and one edit.
+Change only the named parameter for a reads check. Give hand-calculated millimetre vertices
+in order for one furniture polygon per plan. Anything else its `render` draws, and any `yieldsWalls` or `yieldsElements` hook,
+makes the drawing rows fail and is listed as unmeasured. DXF checks all four coordinates of each A-FURN line.
+For collisions supply the ordered `plugins`. Set `replaces` to the exact previous definition
+only for a deliberate replacement with the same kind and keyword.
+
+The table separates available functions, declarations and observations. Lint runs only on a
+compiled success plan. `[]` there means zero findings. The author records both versions,
+licence and uninstall result. The script reads the installed version and tries omitting the
+definition and then the statement. It cannot verify provenance, licensing or actual removal.
+
+Expect exit 1 on both builds. The theme changes the background but the custom wall hatch
+gives `W_UNKNOWN_MATERIAL`. On npm 1.74.1 dependency and lock calls throw and Plan JSON loses
+both elements silently. The development build names both losses, reports the desk's unknown
+reads and the tree's dependency on P, and rejects both edits under lock. Keep the original
+and defer any decision that needs missing evidence.
 
 ## Check a tarball
 

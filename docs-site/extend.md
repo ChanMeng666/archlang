@@ -49,6 +49,7 @@ Every package above in two tables, with how to start each one and its licence. T
 | [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) | webwriter-app | A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. | `npm install @webwriter/floor-plan` | npm, [source](https://github.com/webwriter-app/floor-plan) | independent tool, not reviewed | MIT |
 | [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | independent tool, not reviewed | MIT |
 | [archlang-roof](https://www.npmjs.com/package/archlang-roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) for an ArchLang plan and a PV module layout for its gable roof, with a framing plan, a cut list and an optional preliminary design for the structural engineer (EN 1995-1-1 with the German National Annex). Not a structural proof, and not an electrical or fire-safety design. | `npx archlang-roof plan.arch --config roof.json` | npm, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | independent package, not reviewed | MIT |
+| [hausverwaltung](https://github.com/gerontec/hausverwaltung) | gerontec | Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them. | `git clone https://github.com/gerontec/hausverwaltung` | GitHub, [source](https://github.com/gerontec/hausverwaltung) | independent tool, not reviewed | MIT |
 
 **ArchLang packages**, maintained in the ArchLang repository:
 
@@ -215,6 +216,29 @@ The package omits the longer examples, sample files and installed-host check in
 [`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork).
 That link needs a connection and follows the development branch.
 <!-- extension:end -->
+
+#### Preview a local edit
+
+From the folder above, copy `preview.mjs`, `survey_marker.mjs` and `example/markers.arch` beside
+`node_modules`. Run `node preview.mjs markers.arch` with Node 20.6 or later after each plan or
+code edit. Reopen `markers.arch.preview.svg`. A failed read or compile leaves a “No current
+preview” card. Use `archlang watch` for plain plans without the marker statements.
+
+#### Write the desk in strict TypeScript
+
+Compile the [TypeScript desk](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork/strict)
+and its receiver separately. `ElementDef.kind` accepts a new name, but the return types of
+`parse` and `resolve` only allow built-in kinds. The example checks the kind at run time and
+makes one local type assertion. It requires `drawCost` even though ArchLang allows omitting it.
+On npm 1.74.1 the desk draws, but requesting dependency facts for it throws even with `reads`.
+The development build uses `reads` for those facts.
+
+#### Check your element
+
+Run the [author check](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork#check-your-element)
+offline with your installed package and sample plans. It compares drawn and exported vertices,
+tests a lock and distinguishes skipped lint from zero findings. On npm 1.74.1 and the development
+build, a named theme works but a registered wall hatch still gives `W_UNKNOWN_MATERIAL`.
 
 #### More library examples
 

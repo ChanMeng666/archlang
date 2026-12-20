@@ -67,6 +67,7 @@ const deskpad = {
 const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
 const before = workshop(statement);
 // end deskpad
+export { deskpad };
 const edits = {
   none: before,
   wider: before.replace("wide 1400", "wide 1600"),
@@ -241,36 +242,39 @@ export const exitCode = (checks) => (Object.values(checks).every((c) => c.status
 // The native call also settles the letter case of a Windows path.
 const real = realpathSync.native;
 
+export function installation() {
+  const resolved = real(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
+  const modules = join(real(process.cwd()), "node_modules");
+  const expected = join(modules, "@chanmeng666", "archlang");
+  // Anchor the check before following links. Only the package may link into a local pnpm store.
+  const installed = existsSync(expected) ? real(expected) : undefined;
+  const own = installed?.startsWith(modules + sep) && real(modules) === modules && resolved.startsWith(installed + sep);
+  if (!own) return { resolved, status: "not proved", expected };
+  return { resolved, version: JSON.parse(readFileSync(join(installed, "package.json"), "utf8")).version };
+}
+
 async function main() {
-  let resolved;
-  let version;
+  let info;
   try {
-    resolved = real(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
-    const modules = join(real(process.cwd()), "node_modules");
-    const expected = join(modules, "@chanmeng666", "archlang");
-    // Anchor the check before following links. Only the package may link into a local pnpm store.
-    const installed = existsSync(expected) ? real(expected) : undefined;
-    const own =
-      installed?.startsWith(modules + sep) && real(modules) === modules && resolved.startsWith(installed + sep);
-    if (!own) {
-      console.log(JSON.stringify({ resolved, status: "not proved", expected }));
+    info = installation();
+    if (info.status) {
+      console.log(JSON.stringify(info));
       return 1;
     }
-    version = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")).version;
     const checks = inspect(await loadHost());
-    console.log(JSON.stringify({ resolved, version, checks }, null, 2));
+    console.log(JSON.stringify({ ...info, checks }, null, 2));
     return exitCode(checks);
   } catch (error) {
-    console.log(JSON.stringify({ resolved, version, status: "failed", error: String(error) }));
+    console.log(JSON.stringify({ ...info, status: "failed", error: String(error) }));
     return 1;
   }
 }
 
 // Keep this file copyable. Like scripts/direct-run.ts, resolve both paths even with --preserve-symlinks-main.
-function isDirectRun() {
+export function isDirectRun(url = import.meta.url) {
   if (!process.argv[1]) return false;
   try {
-    return real(fileURLToPath(import.meta.url)) === real(process.argv[1]);
+    return real(fileURLToPath(url)) === real(process.argv[1]);
   } catch {
     return false;
   }

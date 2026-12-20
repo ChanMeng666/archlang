@@ -30,12 +30,12 @@
  * line, every ridge and every label placed before it; a line with no such place, or too short to hold its label,
  * is drawn without one.
  *
- * A room the measurement leaves out (a curved wall, overlapping linings, a figure out of range, the
- * step budget; a curved room or a spent budget only where a lining or a carried roof reaches it; a roof with no
- * planes that keeps a lower roof from it, the statement named in a note) is drawn
- * without lines, and one under a carried roof's outer surface without its 1.00 m and 2.00 m lines; each is
- * named by one `W_HEADROOM_NOT_DRAWN` (RM-D242). A room with no lining is named only beside a room
- * measured under a lining on the same storey, and not where it is open to the sky. With the option off nothing here runs.
+ * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
+ * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
+ * a measured lining or where the storey has a roof plane of its own or carried up from below, unless
+ * the room reads as open to the sky. A curved room or a room past a spent budget is named where a
+ * lining or lower roof reaches it. On a roofed storey with no measured lining every curved room is named.
+ * With the option off nothing here runs.
  *
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
  * than {@link MAX_HEADROOM_LINES} over the plan is one `E_DRAWING_LIMIT` before anything is drawn,
@@ -121,14 +121,21 @@ const NO_LINING_HINT =
 const flatHint = (clear: number): string =>
   `The storey's clear height is ${fmtMessage(clear)} mm: that is the room's headroom only where the storey's flat ceiling covers it.`;
 
-/** A level height can cap bands but cannot supply them. A lining can give bands without a crossing.
- * Charge the storey's scan separately so drawing cannot spend any of the measurement's steps. */
-function measuredUnderLining(rooms: readonly HeadroomMeasure[]): boolean {
-  const scan = withStepMeter(0, () => {
+/** A finished lining counts even without a contour. Bands under a carried outer surface are only
+ * upper limits, so the whole storey can still be unmeasured. Charge this scan separately. */
+export function headroomWarningScope(ir: ResolvedPlan, rooms: readonly HeadroomMeasure[]) {
+  const scan = withStepMeter<"measured" | "unmeasured" | undefined>(0, () => {
     chargeSteps(rooms.length);
-    return rooms.some((m) => m.bandsMm2 !== undefined && m.carried !== "unlined");
+    let carried = false;
+    for (const m of rooms) {
+      if (m.bandsMm2 !== undefined && m.carried !== "unlined") return "measured";
+      if (m.under) carried = true;
+    }
+    if (carried) return "unmeasured";
+    chargeSteps(ir.elements.length);
+    return ir.elements.some((e) => standingRoof(e) && e.surfaces?.length) ? "unmeasured" : undefined;
   });
-  return "value" in scan && scan.value;
+  return "value" in scan ? scan.value : undefined;
 }
 
 /** Why a `roof-outline` room has no lines: the outlines over it, by their spelling and storey, and the roofs they hide. */
@@ -178,9 +185,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     const ir = irs[i]!;
     const level = storeys.length > 1 ? storeys[i]!.level : undefined;
     const elements = ir.elements.filter((e): e is RRoom => e.kind === "room");
-    const hasLining = measuredUnderLining(rooms);
+    const scope = headroomWarningScope(ir, rooms);
     const clear = ceilingOf(ir)?.clearHeight;
-    let linings: Box[] | undefined;
+    const reaches = liningReaches(ir);
     // A message never quotes an id (PS2.29): a labelled room by its label, an unlabelled one by the
     // phrase its storey gives it (`src/naming.ts`); the id rides the hint, the handle an agent edits by.
     let naming: Naming | undefined;
@@ -199,15 +206,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const unlined = m.omitted === undefined && m.carried === "unlined";
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
-      // Nothing is missing where no measured neighbour sets the room apart, or where the sky is the ceiling.
-      if (m.omitted === "no-lining" && (!hasLining || isOpenAir(room))) return;
-      // A curved room, and a room past a spent budget, is read before its lining is: named only where
-      // a lining reaches its box, or a carried roof it, so a plan's round room with no roof over it stays quiet.
-      if (!m.carried && !m.notCarried && !m.possibleRoof && (m.omitted === "curved-room" || m.omitted === "budget")) {
-        linings ??= ceilingBoxes(ir);
-        const box = boxOf(roomRing(room));
-        if (!linings.some((l) => boxesMeet(box, l))) return;
-      }
+      if (m.omitted === "no-lining" && (!scope || isOpenAir(room))) return;
+      // Curvature is known before the lining is checked. A spent budget tells us neither.
+      const needsRoof =
+        m.omitted === "budget" || (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAir(room)));
+      if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";
       const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>
         roof.span
