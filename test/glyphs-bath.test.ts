@@ -430,7 +430,10 @@ describe("glyphs-bath — the three symbols added in v1.32", () => {
 
     const valves = nodes.filter((n) => n.prim.t === "circle" && n.paint.fill === g.body).map(circle);
     expect(valves).toHaveLength(2);
-    const [left, right] = [...valves].sort((a, b) => a.center.x - b.center.x) as [ReturnType<typeof circle>, ReturnType<typeof circle>];
+    const [left, right] = [...valves].sort((a, b) => a.center.x - b.center.x) as [
+      ReturnType<typeof circle>,
+      ReturnType<typeof circle>,
+    ];
     expect(left.center.x + right.center.x, "a mirror pair about the axis").toBeCloseTo(2 * axis, 9);
     expect(left.center.y).toBeCloseTo(right.center.y, 9);
     expect(left.r).toBeCloseTo(right.r, 9);
@@ -452,7 +455,9 @@ describe("glyphs-bath — the three symbols added in v1.32", () => {
     expect(from.y, "the jet leaves the spout's front edge").toBeCloseTo(spout.center.y + spout.r, 9);
     expect(to.y, "and reaches into the bowl").toBeGreaterThan(bowlTop);
 
-    const wastes = nodes.filter((n) => n.prim.t === "circle" && n.paint.fill !== "none" && n.paint.fill !== g.body).map(circle);
+    const wastes = nodes
+      .filter((n) => n.prim.t === "circle" && n.paint.fill !== "none" && n.paint.fill !== g.body)
+      .map(circle);
     expect(wastes).toHaveLength(1);
     const waste = wastes[0]!;
     expect(waste.center.x).toBeCloseTo(axis, 9);
