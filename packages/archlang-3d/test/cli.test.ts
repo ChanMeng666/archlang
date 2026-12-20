@@ -56,6 +56,7 @@ describe("archlang3d manifest", () => {
       "view",
       "section",
       "elevation",
+      "roof-plan",
       "manifest",
       "schema",
       "doctor",
