@@ -7,9 +7,9 @@
  * for laneway-house so CI's Node legs compare across versions; V-GEO-12 the mixed-height warning on
  * s11 only; V-FUR-01 furniture over its floor.
  */
-import { createHash } from "node:crypto";
 import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
 import { openEdges, signedVolume as volume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -33,7 +33,7 @@ function builtHeight(mesh: Mesh3D, level: number, id: string, height: number): n
   return a ? (a.value as number) * 1000 : height;
 }
 
-const digest = (m: Mesh3D | (Shell | null)[]): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
+const digest = (m: Mesh3D | (Shell | null)[]): string => sha256(JSON.stringify(m));
 
 const corpus = EXAMPLES_LIST.map(([n, s]) => {
   const r = adapted(s);

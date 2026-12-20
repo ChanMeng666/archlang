@@ -1,3 +1,10 @@
+/** The outline follows the attic room exactly in the gable-attic fixture. */
+export const outlinedAttic = (source: string): string =>
+  source.replace(
+    '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n',
+    '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n    roof polygon (0,1552) (9000,1552) (9000,5448) (0,5448)\n',
+  );
+
 /** Two attic rooms with the ridge crossing both. A wall-width canopy settles neither. */
 export const outlines = {
   one: "(0,500) (4000,500) (4000,5500) (0,5500)",

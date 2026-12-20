@@ -28,7 +28,7 @@ import { checkNaming, openEdges, readGlbNodes, signedVolume, writeGlb } from "..
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { orientations } from "./attic-plans.js";
-import { outlined, outlines, wrapped } from "./outline-plans.js";
+import { outlined, outlinedAttic, outlines, wrapped } from "./outline-plans.js";
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -236,10 +236,7 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
     // The core: a storey's own outline roof says that storey stands up through the roof below (`settledOver`,
     // `src/analyze/carried-roof.ts`). So the attic keeps its 1500 mm walls and its own flat slab, the roof below
     // stays not read over it, and nothing of it is cut: the mesh this plan had before the carried roof was read.
-    const src = ATTIC.replace(
-      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n',
-      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n    roof polygon (0,1552) (9000,1552) (9000,5448) (0,5448)\n',
-    );
+    const src = outlinedAttic(ATTIC);
     expect(src).toContain("roof polygon");
     const { scene, mesh } = built(src);
     expect(scene.levels.some((l) => "carried" in l)).toBe(false);
@@ -251,8 +248,7 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
     ]);
     expect(rules(mesh, "roof-over-storey-above")).toEqual([]);
     expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([]);
-    // Taken with this worktree's core with `carriedRoofs` hidden, the package's path before the roof was carried.
-    expect(sha256(JSON.stringify(mesh))).toBe("b0c88f97d6edd56ee8ebe920ffaa2b3b66bdf96c8013192e76ef4a89ca3a3f7b");
+    // roof-storeys-older-core.test.ts compares the entire mesh with the older core's.
   }, 60_000);
 });
 

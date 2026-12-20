@@ -6,13 +6,13 @@
  * only that one. Then issue #1734's plan against § 5's table, the sentences and the ledger, the refusal, the CLI,
  * and one digest a plan.
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeVirtualWorld, SHEET_MM } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, drawView, type DrawnView, MAX_VIEW_LOOKS } from "../src/index.js";
 import * as adapter from "../src/adapter/adapt.js";
 import { buildManifest } from "../src/cli/manifest.js";
@@ -1406,7 +1406,7 @@ describe("archlang3d roof-plan", () => {
         "diagnostics",
       ]);
       expect(report.view).toEqual({ kind: "roof-plan" });
-      expect(report.outputs[0].sha256).toBe(createHash("sha256").update(svg).digest("hex"));
+      expect(report.outputs[0].sha256).toBe(sha256(svg));
       for (const n of report.notes) expect(r.err).toContain(n.en);
       const no = await cli(["roof-plan", LANEWAY, "-o", join(dir, "no.svg"), "--json"]);
       expect(no.code).toBe(2);
@@ -1480,9 +1480,9 @@ describe("one digest on every machine", () => {
       delete report.tool;
       report.input.path = name;
       report.outputs[0].path = name;
-      const h = createHash("sha256").update(readFileSync(out, "utf8")).update(JSON.stringify(report));
+      const payload = readFileSync(out, "utf8") + JSON.stringify(report);
       rmSync(dir, { recursive: true, force: true });
-      expect(h.digest("hex")).toBe(want);
+      expect(sha256(payload)).toBe(want);
     },
     30_000,
   );
