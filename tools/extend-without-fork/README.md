@@ -21,6 +21,7 @@ node installed_proof.mjs
 | `survey_marker.mjs` | A drawing element, `marker (x, y) r <mm>`, passed to one `compile()` through `plugins` |
 | `engine_facts.mjs` | The facts a layout engine reads, per storey, as JSON: rooms, walls, doors with their swing, windows with their sill, furniture footprints and the fixed points the language has, from `describe()` and `resolvePlan()` |
 | `installed_proof.mjs` | A local check of a plugin's error, vertices, structural diff, impact, unknown reads, lock and Plan JSON loss |
+| `receiver_install.mjs` | [Check a tarball](#check-a-tarball) the way a receiver installs it, offline |
 | `example/flat.arch` | the plan `room_stats.mjs` reads |
 | `example/flat.txt` | what `room_stats.mjs` prints for it |
 | `example/markers.arch` | a plan that uses `marker`; it compiles only with the plugin |
@@ -32,8 +33,9 @@ A plan with an error gives its diagnostics (a code, a message and a byte span), 
 
 ## Check a tarball
 
-From a built package, the sender runs `npm pack --offline --ignore-scripts --dry-run --json > preview.json`
-and `npm pack --offline --ignore-scripts` in the same directory. Send the archive and preview together.
+From a built package, the sender runs `npm pack --offline --ignore-scripts --dry-run --json > ../preview.json`
+and `npm pack --offline --ignore-scripts` in the same directory. The preview goes outside the package so a second pack cannot include it. Send the archive and
+preview together, with a TypeScript archive from `npm pack typescript@5.9.3` (run once online).
 For a cached release append `@chanmeng666/archlang@1.74.1` to both npm commands before redirection.
 An offline cache hit restores a previous download. A first fetch with an empty cache fails with `ENOTCACHED`.
 
