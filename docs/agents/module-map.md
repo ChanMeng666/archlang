@@ -96,6 +96,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `view-dom.ts` | The free camera's buttons (card CR4), browser-only DOM shared by both hosts of the replay: the single-file replay HTML (`viewer.ts`) and the playground's 3D preview tab. The presets and Reset (`ViewControl`), the storeys shown, and a line… | none |
 | `viewer-bundle.ts` | The viewer and the parts of three.js it uses as one minified browser script. Run by `tsup.config.ts` for `dist/viewer.iife.js`, and from the source tree by `html.ts` (this repository's tests and `npm run archlang3d`); never by an… | none |
 | `viewer.ts` | The replay viewer's browser code (card A3), bundled with three.js into the single HTML file `replay.ts` writes. It reads the payload the file carries and mounts it (`mountReplay`): `window.__seek(t)` renders the frame at `t` synchronously… | none |
+| `walk-route.ts` | A bounded, resumable A* search over walkable floor samples and real stair flights. | none |
+| `walk-stair.ts` | Continuous walking surface of one rendered stair, in plan µm. | none |
+| `walk.ts` | Eye-level navigation through a settled building. Collision and room queries use Scene3D's plan polygons (µm). Only the camera and the distances its host asks for are in mm. | none |
 | `wall-lines.ts` | The walls' outlines in the 3D preview (product-roadmap card RM8.1), browser-safe and pure: a line is drawn only where the visible surface of a storey's walls really turns. | none |
 
 ## `packages/archlang-3d/src/scene3d/`
@@ -225,12 +228,20 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
+| `stage3d.ts` | Presentation controls and frame scheduling, shared by orbit and walking. | none |
 | `storage.ts` | Thin, defensive localStorage helpers. Every access is wrapped: private-mode, disabled storage, or quota errors degrade to a no-op / fallback rather than breaking the editor. Keys are namespaced under `archlang.pg.*`. | none |
 | `suggest-panel.ts` | The Suggest panel (ADR 0005 — "facts, not an invisible architect"). | none |
 | `svg-sanitize.ts` | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `takeoff-panel.ts` | Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen, `takeoffCsv` for the… | none |
 | `telemetry.ts` | The page's events (ruling RM-D86, card FW4): what the playground counts, sent to its own Worker (`POST /api/event`, worker/event-core.ts) with `navigator.sendBeacon`, and nothing else. An event is a name, one listed word and the… | none |
 | `viewer.ts` | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
+| `walk-controls.ts` | View preferences, relative mouse input and two independent touch sticks. | none |
+| `walk-follow.ts` | Follow a verified route by distance, independent of the frame rate. | none |
+| `walk-map.ts` | Plan-aligned locator for the walk. The marker moves without rebuilding the plan. | none |
+| `walk-motion.ts` | Frame-rate independent, horizontal walk controls. All distances are millimetres. | none |
+| `walk-pick.ts` | Picking for the settled preview. Only unoccluded, supported floor can be a target. | none |
+| `walk-plan.ts` | Place or locate a visitor in the drawing's own millimetre coordinates, including pan and zoom. | none |
+| `walk3d.ts` | Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. | none |
 
 ## `playground/worker/`
 

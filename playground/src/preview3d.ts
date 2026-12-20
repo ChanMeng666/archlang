@@ -22,6 +22,9 @@
  * control, and it already chooses what this view shows (no storey picked: all of them; Ln: that
  * storey alone).
  *
+ * Walk always draws the assembled building. A single-storey selection sets the starting
+ * floor and follows the visitor on stairs. The room picker can reach disconnected rooms.
+ *
  * The 3D stage (playground-minimal card PG1, ruling PG-D4): the canvas fills the whole tab, its
  * drawing size following the box it sits in (`ResizeObserver`, CSS size × device pixels, capped;
  * the package's `resize`), and every control floats over it, dimmed until the pointer or the focus
@@ -73,6 +76,9 @@ import {
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
 import { worldFor } from "./lib-world.js";
+import { mountWalk } from "./walk3d.js";
+import { locate, type Entry } from "./walk-plan.js";
+import { reducedMotion, stageTools } from "./stage3d.js";
 
 /** The drawing size before the stage has a size of its own (a hidden tab): the replay HTML's 16:9. */
 const WIDTH = 960;
@@ -122,6 +128,8 @@ export interface Drawn {
 }
 
 export interface Preview3d {
+  enterAt: (point: Entry) => boolean;
+  locate: (source: string, level: number | null) => void;
   /**
    * The tab was opened. A new plan or storey (`level`: the switcher's selection, `null` = none)
    * is built and shown at its end frame (Replay plays it), except on the session's first open,
@@ -188,8 +196,6 @@ function withGlCanvas<T>(mount: () => T): [T, HTMLCanvasElement | undefined] {
   }
 }
 
-const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The coach mark's glyph: a hand with a curved two-way arrow over it (inline, no image asset). */
 function dragGlyph(): SVGSVGElement {
@@ -223,7 +229,7 @@ const btn = (text: string, cls: string, label?: string): HTMLButtonElement => {
   return b;
 };
 
-export function mountPreview3d(host: HTMLElement): Preview3d {
+export function mountPreview3d(host: HTMLElement, selectStorey: (level: number, follow?: boolean) => void): Preview3d {
   host.replaceChildren();
 
   const stage = document.createElement("div");
@@ -418,6 +424,55 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
    * then not drawn but parked, and taken up where it left off once nothing covers the stage.
    */
   const unseen = new Set<"covered" | "offscreen" | "hidden">();
+  let handleTitle = "";
+  let isolated = false;
+  const tools = stageTools(stage, canvas, top, () => {
+    if (!lost && !unseen.size) handle?.view?.at(Number(scrub.value));
+  });
+  const walk = mountWalk(
+    stage,
+    canvas,
+    top,
+    foot,
+    () => !lost && unseen.size === 0,
+    (active) => {
+      tools.wake();
+      if (active) {
+        touched();
+        stop();
+        setScrub(1);
+        shutInfo(false);
+      }
+      play.hidden = active;
+      canvas.setAttribute(
+        "aria-label",
+        active
+          ? `${handleTitle} in first person`
+          : `${handleTitle}: the plan drawing itself in its authoring order, then rising; ${VIEW_CONTROLS_LABEL}`,
+      );
+      const hint = active ? "walk-hint" : "p3d-hint";
+      canvas.setAttribute("aria-describedby", notices.hidden ? hint : `${hint} p3d-notice`);
+    },
+    (state) => {
+      // A single-storey replay omits the other floors entirely. Swap meshes only on
+      // entry/exit, never while moving. The combined view needs no swap at all.
+      if (!last || !isolated) return false;
+      const { source, level, key, drawn } = last;
+      if (build(source, level, key, drawn, state) && !walk.active) drawAt(1);
+      return true;
+    },
+    (level) => {
+      if (!last) return;
+      if (!isolated) return selectStorey(level, true);
+      // The scene already contains this floor. Update the plan and its facts without
+      // remounting the renderer or interrupting a held key/touch at the level change.
+      built = keyOf(last.source, level);
+      last = { ...last, level, key: built };
+      host.dataset.view = `L${level}`;
+      selectStorey(level);
+    },
+    tools.fade,
+  );
   let parkedPlay: (() => void) | undefined;
   let parkedTurn: (() => void) | undefined;
   /** The replay is playing (a frame requested, or parked while the stage is unseen). */
@@ -427,7 +482,11 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
   const see = (why: "covered" | "offscreen" | "hidden", on: boolean): void => {
     if (on) unseen.add(why);
     else unseen.delete(why);
-    if (unseen.size > 0) return;
+    if (unseen.size > 0) {
+      tools.interrupt();
+      walk.stop();
+      return;
+    }
     const play = parkedPlay;
     const turn = parkedTurn;
     parkedPlay = undefined;
@@ -501,6 +560,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     new ResizeObserver(() => {
       if (canvas.clientWidth < 2 || canvas.clientHeight < 2) return; // a hidden tab: keep the size
       const [w, h] = sizeNow();
+      tools.interrupt();
       handle?.resize(w, h);
     }).observe(canvas);
   }
@@ -535,8 +595,11 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
   pageShown();
 
   const refuse = (text: string) => {
+    tools.hide();
+    tools.reset();
     stop();
     stopTurn();
+    walk.bind();
     handle?.dispose();
     handle = undefined;
     window.__preview3d = undefined;
@@ -559,6 +622,8 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
    * `keep`, the view of the replay it replaces (an edit), is carried over.
    */
   const build = (source: string, level: number | null, key: string, given?: Drawn, keep?: ViewState): boolean => {
+    const switchLevel = last?.source === source && last.level !== level;
+    tools.reset();
     built = key;
     last = { source, level, key, drawn: given };
     generation += 1;
@@ -581,10 +646,12 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       const mesh = mesh3d(r.scene);
       const levels = storeysOf(mesh);
       const index = level === null || levels.length < 2 ? -1 : levels.indexOf(level);
+      isolated = index >= 0;
+      const combined = !isolated || keep?.camera === "walk";
       // The warnings of the storey shown (all of them in the combined view), with their own words.
-      const shown = r.warnings.filter((w) => index < 0 || w.level === level);
+      const shown = r.warnings.filter((w) => combined || w.level === level);
       // The combined view of several storeys says which storey each warning is about.
-      const withLevel = index < 0 && levels.length > 1;
+      const withLevel = combined && levels.length > 1;
       notices.replaceChildren(
         ...shown.map((w) => {
           const p = document.createElement("p");
@@ -596,7 +663,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       );
       notices.hidden = shown.length === 0;
       fitNotice();
-      const svg = index < 0 ? drawn.svg : drawn.pages?.find((pg) => pg.level === level)?.svg;
+      const svg = combined ? drawn.svg : drawn.pages?.find((pg) => pg.level === level)?.svg;
       if (!svg) {
         refuse(`the core drew no page for storey L${level}.`);
         return false;
@@ -607,7 +674,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       canvas.hidden = false;
       const [width, height] = sizeNow();
       // No facts over the canvas (PG-D4): the page's own facts line says them.
-      const payload = replayPayload(viewMesh(mesh, index < 0 ? "all" : index + 1), {
+      const payload = replayPayload(viewMesh(mesh, combined ? "all" : index + 1), {
         title: r.scene.meta.name,
         svg,
         width,
@@ -617,20 +684,32 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       stop();
       // A parked turntable step of the replaced mount would leave `turning()` true: drop it too.
       stopTurn();
+      if (switchLevel || (isolated && walk.active)) tools.fade();
       handle?.dispose();
       // Grabbing the view pauses the playback.
-      [next, gl] = withGlCanvas(() => mountReplay(canvas, payload, undefined, { interactive: true, onTake: stop }));
-      if (keep) next.view?.restore(keep);
+      [next, gl] = withGlCanvas(() =>
+        mountReplay(canvas, payload, undefined, {
+          interactive: true,
+          onTake: stop,
+          renderScale: tools.renderScale,
+          transition: tools.transition,
+        }),
+      );
+      if (keep && keep.camera !== "walk") next.view?.restore(keep);
       views.replaceChildren(
         ...(next.view
           ? [viewToolbar(next.view, { buttonClass: "p3d-btn", hintId: "p3d-hint", compact: true, storeys: false })]
           : []),
       );
-      canvas.setAttribute("aria-describedby", shown.length > 0 ? "p3d-hint p3d-notice" : "p3d-hint");
-      const which = index < 0 ? (levels.length > 1 ? "all storeys" : "") : `storey L${level}`;
-      canvas.setAttribute(
-        "aria-label",
-        `${payload.title}${which ? ` (${which})` : ""}: the plan drawing itself in its authoring order, then rising; ${VIEW_CONTROLS_LABEL}`,
+      const which = combined ? (levels.length > 1 ? "all storeys" : "") : `storey L${level}`;
+      handleTitle = `${payload.title}${which ? ` (${which})` : ""}`;
+      walk.bind(
+        next.view,
+        r.scene.levels.filter((l) => combined || l.level === level),
+        r.storeys,
+        keep?.camera === "walk",
+        isolated ? level : null,
+        source,
       );
     } catch (e) {
       refuse((e as { message?: string })?.message ?? String(e));
@@ -643,7 +722,6 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     clearLost();
     host.dataset.view = view;
     top.hidden = false;
-    play.hidden = false;
     scrub.hidden = false;
     message.hidden = true;
     return true;
@@ -661,7 +739,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     stop();
     const mine = generation;
     void h.ready.then(() => {
-      if (mine !== generation) return;
+      if (mine !== generation || walk.active) return;
       if (reducedMotion()) {
         seek(1);
         return;
@@ -694,7 +772,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
     const h = handle;
     const mine = generation;
     void h?.ready.then(() => {
-      if (mine !== generation) return;
+      if (mine !== generation || walk.active) return;
       if (h.view) h.view.at(t);
       else h.seek(t);
       setScrub(t);
@@ -715,6 +793,7 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       e.preventDefault();
       if (lost) return;
       lost = { playing: playing(), turning: turning(), t: Number(scrub.value) };
+      walk.stop();
       stop();
       stopTurn();
       lostBtn.textContent = touchScreen() ? LOST_TEXT : LOST_TEXT_MOUSE;
@@ -754,6 +833,11 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
   const keyOf = (source: string, level: number | null) => `${level ?? ""}|${source}`;
 
   return {
+    enterAt: ({ level, x, z, yaw }) => walk.enterAt(level, x, z, yaw),
+    locate(source, level) {
+      const at = walk.position;
+      locate(last?.source === source && (level === null || level === at?.level) ? at : undefined);
+    },
     show(source, level, drawn) {
       const key = keyOf(source, level);
       const first = firstOpen;
@@ -798,13 +882,15 @@ export function mountPreview3d(host: HTMLElement): Preview3d {
       touched();
       const t = Number(scrub.value);
       const wasPlaying = playing();
-      // An edit keeps the view the user left; another storey starts from the replay's own.
+      // Keep walking across storeys. Other cameras start at the replay's own on a new storey.
       const sameStorey = built?.startsWith(keyOf("", level)) === true;
-      if (!build(source, level, key, drawn, sameStorey ? handle?.view?.state() : undefined)) return;
+      if (!build(source, level, key, drawn, sameStorey || walk.active ? handle?.view?.state() : undefined)) return;
       if (wasPlaying) playFrom(t);
       else drawAt(t);
     },
     hide() {
+      tools.hide();
+      walk.stop();
       resume = playing();
       const wasTurning = turning();
       stop();

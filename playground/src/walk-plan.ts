@@ -1,0 +1,122 @@
+/** Place or locate a visitor in the drawing's own millimetre coordinates, including pan and zoom. */
+import type { WalkPose } from "@chanmeng666/archlang-3d";
+
+export interface Entry {
+  level: number | null;
+  x: number;
+  z: number;
+  yaw?: number;
+}
+const svg = () => document.querySelector<SVGSVGElement>("#preview .pz-stage > svg");
+
+function mark(plan: SVGSVGElement, x: number, z: number, yaw: number) {
+  const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  const arrow = document.createElementNS(group.namespaceURI, "path");
+  const scale = 1 / Math.max(0.00001, Math.abs(plan.getScreenCTM()?.a ?? 1));
+  group.setAttribute("transform", `translate(${x} ${z}) rotate(${(yaw * 180) / Math.PI}) scale(${scale})`);
+  group.setAttribute("pointer-events", "none");
+  group.setAttribute("aria-label", "Walk position and direction");
+  group.classList.add("walk-on-plan");
+  arrow.setAttribute("d", "M0 -16L10 11L0 7L-10 11Z");
+  arrow.setAttribute("stroke", "white");
+  arrow.setAttribute("stroke-width", "2");
+  arrow.setAttribute("stroke-linejoin", "round");
+  arrow.setAttribute("fill", "var(--redline)");
+  group.append(arrow);
+  plan.append(group);
+  return group;
+}
+
+export function locate(pose?: WalkPose) {
+  const plan = svg();
+  if (!plan) return;
+  plan.querySelector(".walk-on-plan")?.remove();
+  if (pose) mark(plan, pose.position[0], pose.position[2], pose.yaw);
+}
+
+let abort: (() => void) | undefined;
+export function placeVisitor(button: HTMLElement, level: number | null, enter: (entry: Entry) => void) {
+  if (abort) return abort();
+  const plan = svg();
+  if (!plan) return;
+  const box = plan.closest<HTMLElement>(".pz-viewport")!;
+  const hint = document.createElement("span");
+  hint.className = "walk-plan-tip";
+  hint.textContent = "Pick open floor · Drag to face a direction · Esc to cancel";
+  hint.setAttribute("role", "status");
+  box.append(hint);
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
+  let placed: SVGGElement | undefined;
+  let drag: { id: number; pt: DOMPoint; entry: Entry } | undefined;
+  function cancel() {
+    listeners.abort();
+    placed?.remove();
+    hint.remove();
+    button.setAttribute("aria-pressed", "false");
+    abort = undefined;
+  }
+  abort = cancel;
+  button.setAttribute("aria-pressed", "true");
+  const point = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(plan.getScreenCTM()!.inverse());
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancel();
+      }
+    },
+    options,
+  );
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!box.contains(e.target as Node) && e.target !== button) cancel();
+    },
+    options,
+  );
+  window.addEventListener("blur", cancel, options);
+  box.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!plan.isConnected || !plan.getScreenCTM()) return cancel();
+      if ((e.target as Element).closest(".pz-toolbar,.knobs,.room-card,.checks")) return cancel();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (drag || e.button !== 0) return;
+      box.setPointerCapture(e.pointerId);
+      const pt = point(e);
+      drag = { id: e.pointerId, pt, entry: { level, x: pt.x, z: pt.y } };
+      placed = mark(plan, pt.x, pt.y, 0);
+    },
+    options,
+  );
+  box.addEventListener(
+    "pointermove",
+    (e) => {
+      e.stopImmediatePropagation();
+      if (!drag || e.pointerId !== drag.id) return;
+      const p = point(e),
+        dx = p.x - drag.pt.x,
+        dz = p.y - drag.pt.y;
+      if (Math.hypot(dx, dz) * Math.abs(plan.getScreenCTM()!.a) < 5) return;
+      drag.entry.yaw = Math.atan2(dx, -dz);
+      placed?.remove();
+      placed = mark(plan, drag.pt.x, drag.pt.y, drag.entry.yaw);
+    },
+    options,
+  );
+  box.addEventListener("pointercancel", cancel, options);
+  box.addEventListener(
+    "pointerup",
+    (e) => {
+      if (e.pointerId !== drag?.id) return;
+      e.stopImmediatePropagation();
+      const entry = drag.entry;
+      cancel();
+      if (plan.isConnected) enter(entry);
+    },
+    options,
+  );
+}

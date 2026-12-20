@@ -553,6 +553,130 @@ async function drag(page: Page, dx: number, dy: number): Promise<void> {
   await page.mouse.up();
 }
 
+test.describe("3D preview at eye level", () => {
+  test.use({ reducedMotion: "reduce" });
+  const pose = (page: Page) =>
+    page.evaluate(() => {
+      const state = window.__preview3d?.view?.state();
+      return state?.camera === "walk" ? state.pose : null;
+    });
+
+  test("walk, look and return to the same orbit with the doors closed", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.evaluate(() => window.__preview3d?.ready);
+    await drag(page, 80, 30);
+    const before = await current(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    await expect(page.locator("#preview3d canvas")).toBeFocused();
+    await expect(page.getByRole("slider", { name: "Replay position" })).toBeHidden();
+    const start = await pose(page);
+    expect(start?.position[1]).toBe(1600);
+    expect(await current(page)).not.toBe(before);
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await pose(page))?.position).not.toEqual(start?.position);
+    const moved = await pose(page);
+    await drag(page, 70, -50);
+    await expect.poll(async () => (await pose(page))?.pitch).toBeGreaterThan(moved!.pitch);
+    expect((await pose(page))?.yaw).toBeGreaterThan(moved!.yaw);
+    expect((await pose(page))?.position).toEqual(moved?.position);
+    await page.keyboard.press("Escape");
+    expect(await pose(page)).toBeNull();
+    expect(await current(page)).toBe(before);
+    await drag(page, -60, 0);
+    expect(await current(page)).not.toBe(before);
+  });
+
+  test("height, lens and fullscreen keep the current walk position", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const start = await pose(page);
+    await page.getByRole("button", { name: "Walk settings", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "Assist stair turns" })).not.toBeChecked();
+    await page.getByRole("slider", { name: "Eye height" }).press("Home");
+    await page.getByRole("slider", { name: "Field of view" }).press("End");
+    expect((await pose(page))?.position).toEqual([start!.position[0], 900, start!.position[2]]);
+    expect((await pose(page))?.fov).toBe(95);
+    await page.getByRole("button", { name: "Reset walk settings" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".p3d-canvas")).toBeFocused();
+    expect(await pose(page)).toEqual(start);
+    await page.keyboard.press("f");
+    await expect(page.getByRole("button", { name: "Exit fullscreen" })).toBeVisible();
+    await page.keyboard.press("f");
+    await expect(page.getByRole("button", { name: "Enter fullscreen" })).toBeVisible();
+    expect(await pose(page)).toEqual(start);
+  });
+
+  test("room jumps and the storey switcher keep the visitor on the right floor", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const rooms = page.getByRole("combobox", { name: "Go to a room" });
+    await rooms.selectOption({ label: "L2 · Bedroom 2" });
+    expect((await pose(page))?.position[1]).toBe(4300);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L1");
+    await expect(rooms.locator("option")).toHaveText(["Living", "Hall", "Kitchen", "Stairs up to L2"]);
+    expect((await pose(page))?.position[1]).toBe(1600);
+    await page.getByRole("button", { name: "Exit walk" }).click();
+    await expect(rooms).toBeHidden();
+  });
+
+  test("map search keeps Walk interruptible and Jump instant, with progress on both floors", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const open = page.locator(".atlas-open");
+    await expect(open).toContainText("1/16");
+    await open.click();
+    await page.getByRole("searchbox", { name: "Search rooms" }).fill("bedroom 2");
+    await page.getByRole("button", { name: "Walk to L2 · Bedroom 2" }).click();
+    await expect(page.locator(".atlas-path")).toHaveAttribute("d", /M/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".walk-route")).toBeHidden();
+    expect((await pose(page))?.level).toBe(1);
+    await open.click();
+    await page.getByRole("button", { name: "Jump to L2 · Bedroom 2" }).click();
+    expect((await pose(page))?.level).toBe(2);
+    await expect(open).toContainText("2/16");
+    await open.click();
+    await page.getByRole("button", { name: "Unvisited" }).click();
+    await expect(page.locator(".atlas-list > div")).toHaveCount(14);
+    await page.locator(".atlas-here").getByRole("button", { name: "Plan" }).click();
+    await expect(page.locator("#preview .walk-on-plan")).toHaveCount(1);
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a held key walks both ways without remounting at the storey boundary", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L1");
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const rooms = page.getByRole("combobox", { name: "Go to a room" });
+    await rooms.selectOption({ label: "Stairs up to L2" });
+    const handle = await page.evaluateHandle(() => window.__preview3d);
+    await page.keyboard.down("w");
+    await expect(rooms.locator("option:checked")).toHaveText("Landing", { timeout: 15000 });
+    await page.keyboard.up("w");
+    expect((await pose(page))?.position[1]).toBe(4300);
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.down("s");
+    await expect(rooms.locator("option:checked")).toHaveText("Hall", { timeout: 15000 });
+    await page.keyboard.up("s");
+    expect((await pose(page))?.position[1]).toBe(1600);
+    await expect(page.locator('#storeys [data-level="1"]')).toHaveAttribute("aria-pressed", "true");
+    expect(await handle.evaluate((h) => h === window.__preview3d)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(rooms).toBeHidden();
+  });
+});
+
 /**
  * The free camera (card CR4, CR-D2): the view turns, zooms and pans after (or during) the replay;
  * the presets and Reset are pure functions of the scene, so Iso and Reset give back the end frame's
@@ -1451,6 +1575,20 @@ test.describe("the 3D stage (card PG1)", () => {
  */
 test.describe("the 3D stage on a touch screen (card MP2)", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+
+  test("a phone can move in first person and leave without a keyboard", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).tap();
+    const start = await current(page);
+    await page.getByRole("button", { name: "Move forward" }).tap();
+    await expect.poll(() => current(page)).not.toBe(start);
+    const moved = await current(page);
+    await page.getByRole("button", { name: "Look right" }).tap();
+    await expect.poll(() => current(page)).not.toBe(moved);
+    await page.getByRole("button", { name: "Exit walk" }).tap();
+    await expect(page.getByRole("button", { name: /^Reset the view/ })).toBeVisible();
+  });
 
   test("touch words, controls whole without hover, a 44 px scrubber with its handle", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);

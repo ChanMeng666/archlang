@@ -141,3 +141,6 @@ export {
   ZOOM,
 } from "./replay/camera.js";
 export type { Box, EndCamera, FrameCamera, Orbit, PresetName, Vec3, ViewScene } from "./replay/camera.js";
+export { walkBuilding, walkFloor } from "./replay/walk.js";
+export { walkRoute } from "./replay/walk-route.js";
+export type { WalkFloor, WalkPose, WalkStop } from "./replay/walk.js";
