@@ -7,7 +7,7 @@
 - Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
   outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
   plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
-  still show an uncut roof.
+  cut no opening for a window.
 - A chimney opens each pitched roof whose top face it clears across the entire wall, including
   a roof carried from below. The wall must have a written `height`, one independent closed loop,
   no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.

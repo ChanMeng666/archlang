@@ -145,7 +145,7 @@ gutters and downpipes, tiles and membranes, rafters and purlins, dormers and par
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview still shows the continuous roof surface.
+without roof windows. The 3D preview cuts no opening for a window.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
 to paste before the plan's closing brace when the command has checked that it draws there.
