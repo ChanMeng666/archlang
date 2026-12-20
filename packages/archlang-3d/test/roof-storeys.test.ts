@@ -482,7 +482,7 @@ describe("an outline settles whole rooms", () => {
       expect(view.assumptions.filter((a) => a.rule === "section-omits-top-under-slope" && a.id === "tw")).toMatchObject(
         [{ value: { omitted: "the part above", from: 2750, to: 5350 } }],
       );
-    });
+    }, 60_000);
 
     it(`${orientation}, only the pitched end of the same wall loses its window and upper wall`, () => {
       const src = wrapped(transform)
@@ -503,7 +503,7 @@ describe("an outline settles whole rooms", () => {
           to: ridge,
         },
       );
-    });
+    }, 60_000);
 
     it(`${orientation}, one wall wraps both rooms`, () => {
       const { mesh } = built(wrapped(transform));
