@@ -57,6 +57,8 @@
 
 ### DS3 · `describe --facts indicators` — `todo` · 2 日 · opus · 依赖 DS1
 
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　只提取可按同一口径复算的基础量，区分测量值、作者声明与缺项。地区系数和达标判断交外部。
+
 opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `describe` 字节不动，这是强制的：带 `site boundary` 的示例多一个 key 就违法。
 
 字段：`site_area_m2`、`footprint_outer_m2`、`gross_floor_area_outer_m2`、`plot_ratio`、`site_coverage`、`green_area_m2`、`green_ratio`、`track_area_m2`（DS6 后）、`max_height_mm`（只有 authored heights 时）、`parking_spaces.car_fixtures`、`omitted{}`。基底外环用 `joinWallSet` 的 `result.outline`，先例 `src/analyze/gross-area.ts:121-126`。`GROUND` 表加 `green: boolean`，`water` 不算绿地，写明这是约定。
@@ -70,6 +72,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 不许：判限值；发合规类警告；从 `garage` 面积推断车位；声称符合 GB 50352。
 
 ### DS4 · `tools/` 无语法场地草图 — `todo` · 0.5 日 · sonnet · 依赖无
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　保留最小公开调用示例，地块生成器与方案搜索由使用者实现。
 
 把调研探针 `site-proto` 的思路落到 `tools/`：用公开 API 算外环、任意角度旋转、生成 `roof polygon` + `outdoor` + `site boundary`。只用公开导出。图上已证实 17°、−33°、41° 都能画。
 
@@ -98,6 +102,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 ## 波次 2 · 学校与总图
 
 ### DS6 · `outdoor` 弧边和 `track` — `todo` · 4–5 日 · opus · 依赖 DS1
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　曲线边界能影响量测时核几何，跑道排布先用外部模板，分别举出缺口。
 
 `outdoor [id=] <kind> polygon (x,y) (x,y) arc (x,y) radius <mm> [cw|ccw] [major] …`，解析复用 `wall` 的 arc。沿用 `room circle` 三视图先例（`src/elements/room.ts:514`）：`ROutdoor.poly` 存细分环，其他读者不改；新增 `arcs` 供精确面积和真弧绘制。`track` 追加到 `OUTDOOR_KINDS`，`green: false`。
 
@@ -131,7 +137,9 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 不许：在本卡打印高度；手填值。
 
-### DS9 · `uses classroom` 和 `cn-school-advisory` — `todo` · 3–4 日 · opus · 依赖 DS1
+### DS9 · `uses classroom` 和 `cn-school-advisory` — `parked`（保留原估算，须重新评估） · 3–4 日 · opus · 依赖 DS1
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　把用途事实与学校标准分开。只在已有项目无法表达用途时复议共用分类。地方阈值、例外与选校判断留在可选规则中。下文保留早期设想，不能直接据此开工。
 
 `USE_KINDS` 末尾追加（`src/ast.ts:266`），`USE_PHRASE`、`USE_TO_ROOM_TYPE`（映射 `StudyRoom`）、`USE_PRIORITY`、`src/analyze/dwelling.ts:40`（强证据非住宅）、`HABITABLE_USES`。`garage` 的提交 `4c1f67b6` 是完整先例。
 
@@ -222,21 +230,29 @@ D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者
 
 DS16 的首片由 RM9.79（#1382）交付。DS17 在 `diagram` 内复用 `show route <kind>`。
 
-### DS17 · `diagram` 语句 — `todo` · 5 日 · opus · 依赖 DS16
+### DS17 · `diagram` 语句 — `parked`（保留原估算，须重新评估） · 5 日 · opus · 依赖 DS16
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　专题图叠绘与配色交外部，已有 route 输出保持。多宿主重现同一坐标或图层信息缺口才回流，先验证 AF76。下文保留早期设想，不能直接据此开工。
 
 `diagram fire "消防分析" { show route fire  mute rooms  step "车道" { … } }`，`CompileOptions.diagram?: string`。在 `src/scene-build.ts:1072` 同一阶段追加，不动页面。图例同时进 `planTableRows`。全局语义色表，冲突报诊断。先验证 SVG、PDF、DXF 的底图降调；DXF 无透明，要定降级方案。
 
 不许：叫 `view`；复制 plan 再改；每图重排。
 
-### DS18 · `frame` 图框 — `todo` · 1–2 日 · sonnet
+### DS18 · `frame` 图框 — `parked`（保留原估算，须重新评估） · 1–2 日 · sonnet
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　企业图框与地区制图习惯交外部。只有现有纸张、比例或定位事实不足且影响多个输出时才复议。下文保留早期设想，不能直接据此开工。
 
 opt-in。不动居中和锚定，21 个示例带 `paper`，改了金样全动。GB/T 50001 数字读过才写。
 
-### DS19 · `pack()`、`toPdfSet`、`arch pack` — `todo` · 5 日 · opus · 依赖 DS8、DS17
+### DS19 · `pack()`、`toPdfSet`、`arch pack` — `parked`（保留原估算，须重新评估） · 5 日 · opus · 依赖 DS8、DS17
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　先由宿主组装已有输出，目录、图号和编排策略归宿主。只有跨页复现同一比例或导出缺口才评估可选官方工具，不能倒逼 DS17。下文保留早期设想，不能直接据此开工。
 
 纯函数，形态同 `finish()`。目录固定 sheet 0，一遍完成，不迭代。行来自 `title`。读 `src/export/pdf.ts` 全文确认无全局状态。图号校验按 `research/2026-11-02-views-and-sheet-sets.md` §4.3 的三段式。立面和剖面由 CLI 调 3D 包是可选；core 不依赖它。
 
-### DS20 · `building from` — `todo` · 5–7 日 · opus · 依赖 DS7
+### DS20 · `building from` — `parked`（保留原估算，须重新评估） · 5–7 日 · opus · 依赖 DS7
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　先用多源独立编译和宿主对齐验证实例、来源与预算。确有跨楼语义损失再按旧前置复议。下文保留早期设想，不能直接据此开工。
 
 `import "a.arch" as a`，link 阶段走 World。子建筑解析共用 `stepsBefore`。**真冲突：** `compile()` 今天不跑 joinery，这里必须先用 `MAX_FACE_WALL_SEGMENTS` 计费。角度量化到 0.01°，四则级数 sin/cos，90/180/270 走 D4 表，四舍五入到 0.001 mm。上层悬挑：取最低层外环，精确或省略。要 ADR。
 
@@ -245,5 +261,7 @@ opt-in。不动居中和锚定，21 个示例带 `paper`，改了金样全动。
 等 GB 7793-2025 和 GB 50180。放 3D 包，不进 `compile()`。Meeus 公式自行重写（ladybug 系是 AGPL，只看思路）。输出到分钟，距门槛 3 分钟内判“不可判定”。必须披露：非 GB/T 50947 软件、只算方案内遮挡、无满窗定义、采样参数、经纬度和北向来源。
 
 ### DS22 · 验收方案 — `todo` · 3 日 · opus · 依赖波次 3、4
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　验收分开记录标准图与附加图层、分册的结论。等待外部能力的项目不得记为通过，也不阻塞基础图复核。
 
 README §7。
