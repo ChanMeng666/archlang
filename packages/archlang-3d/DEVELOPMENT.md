@@ -93,18 +93,23 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   out), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
   Scene3D's flights, and shares no code with them.
-- `src/roofplan/`: what is seen from above of the roofs a plan declares, as data (card DS23;
-  `docs/plans/drawing-set/design/roof-plan.md`; no drawing yet). `geometry.ts`: a plane's height over
+- `src/roofplan/`: what is seen from above of the roofs a plan declares (card DS23;
+  `docs/plans/drawing-set/design/roof-plan.md`). `geometry.ts`: a plane's height over
   the plan, where a point stands against a ring, the stretches of a segment inside it; `plan.ts`:
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
   (`roofPlanLooks`, before any stretch is worked out). `test/roof-plan-oracle.ts` checks it from the
-  core's own surfaces and shares no code with it.
+  core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
+  data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
+  sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
+  (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. `test/roof-plan-drawing.test.ts` reads the
+  sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number
   formatter, one escape; `sheet.ts`: a scale and a paper off the core's tables; `annotate.ts`: ground
-  line, level marks, storey heights, axes, title, the fixed words, notes. `test/drawing-oracle.ts` reads
+  line, level marks, storey heights, axes, and the title block every drawing shares (title, the fixed words,
+  notes: `titleRows`, `placeRows`); `plan-sheet.ts`: a drawing seen from above, its band and north column. `test/drawing-oracle.ts` reads
   the SVG back for `drawing.test.ts`.
 - `src/materials.ts`: the material slots and the ONE palette the GLB writer and the viewer both
   read (a T0 piece stays one node; one primitive or mesh per slot), the building's kind colours
