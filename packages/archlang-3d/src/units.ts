@@ -5,7 +5,11 @@
  * from zero, symmetric about the origin, and never yields `-0`.
  */
 export function um(mm: number): number {
-  const v = mm * 1000;
+  return roundUm(mm * 1000);
+}
+
+/** A length already in micrometres to a whole one, rounded as {@link um} rounds: half away from zero, never `-0`. */
+export function roundUm(v: number): number {
   const r = v < 0 ? -Math.round(-v) : Math.round(v);
   return r === 0 ? 0 : r;
 }
