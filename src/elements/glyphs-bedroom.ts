@@ -41,7 +41,7 @@
 import type { PathLoop, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
-import { clamp, dashedPattern, dashedPoly, insetRect, rectPoly, roundedRectPath, shortSide } from "./glyph-lib.js";
+import { bulgeArc, clamp, dashedPattern, insetRect, rectPoly, roundedRectPath, shortSide } from "./glyph-lib.js";
 
 /** Mattress aspect (`w / h`) at or above which the bed gets two pillows. See the header. */
 const PILLOW_TWO_ASPECT = 0.6;
@@ -234,8 +234,7 @@ export function drawWardrobe(r: Rect, g: GlyphCtx): SceneNode[] {
 // plan that draws a robe.
 
 /**
- * A closed `path` with a DASHED outline — {@link dashedPoly}'s curved sibling, for the one piece
- * here (the bunk's upper deck) that is dashed AND rounded. Sets `lineType` and `paint.dash` to the
+ * A closed dashed outline for the upper bunk and dressing mirror. Sets `lineType` and `paint.dash` to the
  * same pattern for the reason `glyph-lib.ts`'s header gives, and takes its stroke colour from the
  * weight like every factory.
  */
@@ -272,24 +271,19 @@ function dashedPath(g: GlyphCtx, loop: PathLoop, fill: string, weight: GlyphWeig
  */
 export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
-  const rad = s * 0.015;
+  const rad = s * 0.03;
   g.path(roundedRectPath(r, rad), g.body);
   g.path(roundedRectPath({ x: r.x, y: r.y, w: r.w, h: r.h * 0.045 }, [rad, rad, 0, 0]), g.body);
-  // The lower mattress and its pillow, at the head.
-  const mat: Rect = { x: r.x + s * 0.085, y: r.y + r.h * 0.1, w: r.w - 2 * s * 0.085, h: r.h * 0.7 };
-  g.path(roundedRectPath(mat, s * 0.04), g.fillFor(g.material?.secondary), "extraThin");
-  const pillowH = r.h * 0.1;
-  g.path(
-    roundedRectPath({ x: r.x + r.w * 0.2, y: r.y + r.h * 0.12, w: r.w * 0.6, h: pillowH }, pillowH * 0.3),
-    g.blank,
-    "extraThin",
-  );
-  // The upper deck, above the cut: dashed, a rail's width inside the frame, stopping clear of the ladder.
-  const upper: Rect = { x: r.x + s * 0.035, y: r.y + r.h * 0.07, w: r.w - 2 * s * 0.035, h: r.h * 0.76 };
+  const mat = { x: r.x + s * 0.12, y: r.y + r.h * 0.105, w: r.w - s * 0.24, h: r.h * 0.665 };
+  g.path(roundedRectPath(mat, s * 0.055), g.fillFor(g.material?.secondary), "extraThin");
+  const pillow = { x: r.x + r.w * 0.25, y: r.y + r.h * 0.13, w: r.w * 0.5, h: r.h * 0.11 };
+  g.path(roundedRectPath(pillow, s * 0.065), g.blank, "extraThin");
+  // The ladder meets the upper deck at one end and the foot of the bed at the other.
+  const joint = r.y + r.h * 0.81;
+  const upper = { x: r.x + s * 0.06, y: r.y + r.h * 0.075, w: r.w - s * 0.12, h: r.h * 0.735 };
   dashedPath(g, roundedRectPath(upper, s * 0.03), "none");
-  // The ladder: two rails and three rungs across the foot end, inside the footprint.
-  const ladder: Rect = { x: r.x + r.w * 0.3, y: r.y + r.h * 0.855, w: r.w * 0.4, h: r.h * 0.11 };
-  g.path(roundedRectPath(ladder, s * 0.01), g.fillFor(g.material?.primary, g.basin), "extraThin");
+  const ladder = { x: r.x + r.w * 0.32, y: joint, w: r.w * 0.36, h: r.h * 0.19 };
+  g.path(roundedRectPath(ladder, s * 0.018), g.fillFor(g.material?.primary, g.basin), "extraThin");
   for (const f of [0.25, 0.5, 0.75]) {
     const y = ladder.y + ladder.h * f;
     g.seg({ x: ladder.x, y }, { x: ladder.x + ladder.w, y }, "extraThin");
@@ -315,25 +309,36 @@ export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
-  g.path(roundedRectPath(r, s * 0.03), g.body);
-  const mat = insetRect(r, 0.14);
-  g.path(roundedRectPath(mat, s * 0.03), g.basin, "extraThin");
-  // The blanket, a gap in from the mattress's sides and foot, with its turned-down head band.
-  const gap = s * 0.03;
-  const blanket: Rect = { x: mat.x + gap, y: mat.y + mat.h * 0.36, w: mat.w - 2 * gap, h: mat.h * 0.64 - gap };
-  g.path(roundedRectPath(blanket, s * 0.02), g.fillFor(g.material?.secondary), "extraThin");
-  g.path(roundedRectPath({ ...blanket, h: blanket.h * 0.16 }, [s * 0.02, s * 0.02, 0, 0]), g.blank, "extraThin");
+  g.path(roundedRectPath(r, s * 0.07), g.body);
+  const mat = insetRect(r, 0.12);
+  g.path(roundedRectPath(mat, s * 0.075), g.basin, "extraThin");
+  // The turned edge reaches both mattress rails. Only the foot has a gap.
+  const y = mat.y + mat.h * 0.36;
+  const blanket = { ...mat, y, h: mat.h * 0.64 - s * 0.075 };
+  const curl = s * 0.025;
+  g.path(roundedRectPath(blanket, [curl, curl, s * 0.075, s * 0.075]), g.fillFor(g.material?.secondary), "extraThin");
+  const band = { ...blanket, h: mat.h * 0.08 };
+  const fold = roundedRectPath(band, [curl, curl, 0, 0]);
+  if (s > 0) {
+    // The two top corners always fit. After the top, right corner and right side,
+    // bow the lower edge towards the foot, keeping the seam on both rails.
+    const seam = band.y + band.h;
+    fold.edges.splice(3, 1, ...bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, s * 0.035));
+  }
+  g.path(fold, g.blank, "extraThin");
   const horizontal = r.w >= r.h;
   const long = horizontal ? r.w : r.h;
   const bars = clamp(Math.round((long / Math.max(1e-9, Math.min(r.w, r.h))) * 2.5), 3, 7);
+  // Start beyond the mattress corners even on a square cot.
+  const end = Math.max(s * 0.2, long * 0.15);
   for (let i = 0; i < bars; i++) {
-    const t = (i + 0.5) / bars;
+    const offset = end + ((long - 2 * end) * i) / (bars - 1);
     if (horizontal) {
-      const x = r.x + r.w * t;
+      const x = r.x + offset;
       g.seg({ x, y: r.y }, { x, y: mat.y }, "extraThin");
       g.seg({ x, y: mat.y + mat.h }, { x, y: r.y + r.h }, "extraThin");
     } else {
-      const y = r.y + r.h * t;
+      const y = r.y + offset;
       g.seg({ x: r.x, y }, { x: mat.x, y }, "extraThin");
       g.seg({ x: mat.x + mat.w, y }, { x: r.x + r.w, y }, "extraThin");
     }
@@ -390,21 +395,35 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
-  g.path(roundedRectPath(r, s * 0.015), g.body);
-  const mirror = { x: r.x + r.w * 0.16, y: r.y + r.h * 0.07, w: r.w * 0.68, h: r.h * 0.13 };
-  dashedPoly(g, rectPoly(mirror), "none", "extraThin");
-  // A drawer pedestal at each end, with its pull on the room side.
-  const ped = { y: r.y + r.h * 0.32, w: r.w * 0.24, h: r.h * 0.62 };
-  for (const x of [r.x + r.w * 0.04, r.x + r.w * 0.72]) {
-    g.path(roundedRectPath({ x, y: ped.y, w: ped.w, h: ped.h }, s * 0.012), "none", "extraThin");
-    const py = ped.y + ped.h * 0.78;
-    g.seg({ x: x + ped.w * 0.33, y: py }, { x: x + ped.w * 0.67, y: py }, "extraThin");
+  g.path(roundedRectPath(r, [0, 0, s * 0.035, s * 0.035]), g.body);
+  const left = r.x + r.w * 0.26;
+  const right = r.x + r.w * 0.74;
+  const top = r.y + r.h * 0.165;
+  const bottom = r.y + r.h * 0.255;
+  const a = { x: left, y: top };
+  const b = { x: right, y: top };
+  const c = { x: right, y: bottom };
+  const d = { x: left, y: bottom };
+  dashedPath(
+    g,
+    {
+      start: a,
+      edges: [...bulgeArc(a, b, s * 0.085), { t: "line", to: c }, ...bulgeArc(c, d, -s * 0.085), { t: "line", to: a }],
+    },
+    "none",
+  );
+  // Two full-depth drawer pedestals flank a clear knee space.
+  const ped = { y: r.y + r.h * 0.08, w: r.w * 0.18, h: r.h * 0.84 };
+  for (const x of [r.x + r.w * 0.035, r.x + r.w * 0.785]) {
+    g.path(roundedRectPath({ x, ...ped }, [0, 0, s * 0.03, s * 0.03]), "none", "extraThin");
+    const py = r.y + r.h * 0.77;
+    g.seg({ x: x + ped.w * 0.25, y: py }, { x: x + ped.w * 0.75, y: py }, "extraThin");
   }
-  // Floored at 0: a negative extent would otherwise ask for a circle of negative radius.
-  const rad = Math.max(0, Math.min(r.w * 0.09, r.h * 0.2));
-  const stool = { x: r.x + r.w / 2, y: r.y + r.h - rad - r.h * 0.05 };
+  // Leave knee room on narrow tables, too.
+  const rad = Math.min(s * 0.29, Math.max(0, r.w * 0.245));
+  const stool = { x: r.x + r.w / 2, y: r.y + r.h * 0.63 };
   g.dot(stool, rad, g.basin, "extraThin");
-  g.ring(stool, rad * 0.55, "extraThin");
+  g.ring(stool, rad * 0.75, "extraThin");
   return g.nodes;
 }
 

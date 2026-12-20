@@ -597,10 +597,16 @@ describe("bedroom glyphs — the bunk bed's upper deck is DASHED", () => {
     expect(pillow.y1).toBeLessThan(R.y + R.h * 0.25);
     const ladder = extent(n[5]!);
     expect(ladder.y0).toBeGreaterThan(R.y + R.h * 0.8);
+    const deck = extent(n.find((x) => x.lineType === "dashed")!);
+    expect(ladder.y0).toBeCloseTo(deck.y1, 9);
+    expect(ladder.y1).toBeCloseTo(R.y + R.h, 9);
     // The three rungs are inside the ladder's frame, across it.
     const rungs = n.slice(6).flatMap((x) => (x.prim.t === "line" ? [x.prim] : []));
     expect(rungs).toHaveLength(3);
-    for (const g of rungs) {
+    for (const [i, g] of rungs.entries()) {
+      expect(g.a.x).toBeCloseTo(ladder.x0, 9);
+      expect(g.b.x).toBeCloseTo(ladder.x1, 9);
+      expect(g.a.y).toBeCloseTo(ladder.y0 + ((i + 1) * (ladder.y1 - ladder.y0)) / 4, 9);
       expect(g.a.y).toBeCloseTo(g.b.y, 9);
       expect(g.a.y).toBeGreaterThan(ladder.y0);
       expect(g.a.y).toBeLessThan(ladder.y1);
@@ -655,6 +661,15 @@ describe("bedroom glyphs — the crib's rail bars", () => {
     // The turned-down band is the blanket's head end: it starts where the blanket does.
     expect(Math.min(...band.map((p) => p.y))).toBeCloseTo(Math.min(...blanket.map((p) => p.y)), 6);
     expect(n[3]!.paint.fill).toBe(DEFAULT_THEME.opening);
+    for (const layer of [blanket, band]) {
+      expect(Math.min(...layer.map((p) => p.x))).toBeCloseTo(Math.min(...mat.map((p) => p.x)), 9);
+      expect(Math.max(...layer.map((p) => p.x))).toBeCloseTo(Math.max(...mat.map((p) => p.x)), 9);
+    }
+    const fold = n[3]!.prim;
+    if (fold.t !== "path") throw new Error("the fold is curved");
+    const arcs = fold.loops[0]!.edges.filter((e) => e.t === "arc");
+    expect(arcs).toHaveLength(3);
+    expect(Math.max(...band.map((p) => p.y))).toBeGreaterThan(arcs[1]!.to.y);
   });
 });
 
@@ -687,15 +702,27 @@ describe("bedroom glyphs — the dresser and the vanity say which way they face"
       n.filter((x) => x.lineType === "dashed"),
       "and nothing else is dashed",
     ).toHaveLength(1);
-    if (mirror.prim.t !== "polygon") throw new Error("the mirror is a polygon");
-    expect(Math.max(...mirror.prim.pts.map((p) => p.y))).toBeLessThan(R.y + R.h * 0.3);
+    if (mirror.prim.t !== "path") throw new Error("the mirror is a curved band");
+    const rim = mirror.prim.loops[0]!;
+    expect(rim.edges.map((e) => e.t)).toEqual(["arc", "line", "arc", "line"]);
+    const glass = pathExtentPoints(mirror.prim);
+    expect(Math.min(...glass.map((p) => p.y))).toBeLessThan(rim.start.y);
+    expect(Math.max(...glass.map((p) => p.y))).toBeLessThan(R.y + R.h * 0.3);
     const stool = n[6]!;
     if (stool.prim.t !== "circle") throw new Error("the stool is a circle");
     expect(stool.prim.center.y).toBeGreaterThan(R.y + R.h / 2);
+    expect(kinds(n).filter((t) => t === "circle")).toHaveLength(2);
+    const seam = n[7]!.prim;
+    if (seam.t !== "circle") throw new Error("the seat seam is a circle");
+    expect(seam.center).toEqual(stool.prim.center);
+    expect(seam.r).toBeLessThan(stool.prim.r);
+    expect(stool.prim.r * 2).toBeGreaterThan(R.h / 2);
+    expect(stool.prim.center.y - stool.prim.r).toBeGreaterThan(Math.max(...glass.map((p) => p.y)));
     expect(stool.paint.fill, "a stool's seat is upholstered").toBe(DEFAULT_THEME.opening);
     // The stool sits between the two pedestals, not on one.
     for (const i of [2, 4]) {
       const ped = coverPoints([n[i]!]);
+      expect(Math.min(...ped.map((p) => p.y))).toBeLessThan(rim.start.y);
       const near = i === 2 ? Math.max(...ped.map((p) => p.x)) : Math.min(...ped.map((p) => p.x));
       expect(Math.abs(stool.prim.center.x - near)).toBeGreaterThan(stool.prim.r);
     }
