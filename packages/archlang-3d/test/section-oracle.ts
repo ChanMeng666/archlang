@@ -48,8 +48,8 @@ interface Body {
   tracks?: Track[];
   /** A plane foot's sloping triangles, exact all over (a fan's are exact at its readings alone). */
   sloping?: number[][];
-  /** A fan's body: exact at its readings alone (`solidBodies`). */
-  fan?: boolean;
+  /** The true fan over its convex ring, in the sight line's (u, depth) axes. */
+  fan?: { foot: Foot; ring: Array<[number, number]> };
   /** A fan's body: the heights between two of its readings where its foot is, at which it is not exact. */
   inexact?: Array<[number, number]>;
 }
@@ -66,7 +66,9 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
     const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
     return n.shells.map((s): Body => {
       const at = (i: number): [number, number, number] => {
-        const [x, up, y] = s.positions.slice(3 * i, 3 * i + 3) as [number, number, number];
+        const x = s.positions[3 * i] as number;
+        const up = s.positions[3 * i + 1] as number;
+        const y = s.positions[3 * i + 2] as number;
         return [toward(right, x, y), up, toward(view.look, x, y) - plane];
       };
       const tris: number[][] = [];
@@ -75,7 +77,11 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
         [Infinity, -Infinity],
       ];
       for (let t = 0; t < s.indices.length; t += 3) {
-        const tri = s.indices.slice(t, t + 3).flatMap(at);
+        const tri = [
+          ...at(s.indices[t] as number),
+          ...at(s.indices[t + 1] as number),
+          ...at(s.indices[t + 2] as number),
+        ];
         tris.push(tri);
         for (const k of [0, 3, 6]) {
           u[0] = Math.min(u[0], tri[k] as number);
@@ -89,9 +95,11 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
   });
 }
 
-/** The depths at which the sight line through `(u, z)` passes a body's surface. */
-function hits(b: Body, u: number, z: number): number[] {
-  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return [];
+// Most rays miss the box. Share the empty result and filter depths as we find them.
+const MISS: readonly number[] = [];
+/** The depths at which the sight line passes a body's surface on or beyond the plane. */
+function hits(b: Body, u: number, z: number, view: View): readonly number[] {
+  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return MISS;
   const out: number[] = [];
   for (const t of b.tris) {
     const [au, az, ad, bu, bz, bd, cu, cz, cd] = t as [
@@ -110,7 +118,8 @@ function hits(b: Body, u: number, z: number): number[] {
     const p = ((u - au) * (cz - az) - (cu - au) * (z - az)) / den;
     const q = ((bu - au) * (z - az) - (u - au) * (bz - az)) / den;
     if (p < 0 || q < 0 || p + q > 1) continue;
-    out.push(ad + p * (bd - ad) + q * (cd - ad));
+    const d = ad + p * (bd - ad) + q * (cd - ad);
+    if (view.kind === "elevation" || d >= 0) out.push(d);
   }
   return out;
 }
@@ -124,7 +133,7 @@ export interface Report {
    * micrometre or two thick puts every point in it that near one.
    */
   nearSlope: number;
-  /** Points not asked about: within a fan's body's span, between two of its readings, where it is not exact. */
+  /** Points not asked about: within 35 mm vertically of either visible end of the fan between readings. */
   between: number;
   wrong: string[];
 }
@@ -143,64 +152,30 @@ function random(seed: number): () => number {
 /** How near (µm) a cell's edge a point may not lie: breakpoints within 2 µm are one, and each is rounded. */
 const EDGE_UM = 4;
 
-function ask(bodies: readonly Body[], bands: readonly Band[], view: View, u: number, z: number, into: Report): void {
-  const band = bands.find((b) => z > b.z0 && z < b.z1);
-  if (band?.cells.some((c) => c.top)) {
-    askLeaning(bodies, band, view, u, z, into);
-    return;
-  }
-  const cells = band?.cells ?? [];
-  if (cells.some((c) => Math.abs(c.u0 - u) < EDGE_UM || Math.abs(c.u1 - u) < EDGE_UM)) {
-    into.skipped++;
-    return;
-  }
-  into.samples++;
-  const got: Cell | undefined = cells.find((c) => c.u0 < u && u < c.u1);
-  const inside: Body[] = [];
-  const seen: Array<{ d: number; b: Body }> = [];
-  for (const b of bodies) {
-    const beyond = hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
-    if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
-    for (const d of beyond) seen.push({ d, b });
-  }
-  const say = (why: string): void => {
-    into.wrong.push(`${view.kind} ${view.look} (${u}, ${z}): ${why}, got ${JSON.stringify(got ?? null)}`);
-  };
-  if (inside.length > 0) {
-    const cls = ORDER.find((c) => inside.some((b) => b.cls === c));
-    if (!got?.cut) say(`inside ${inside[0]?.key}`);
-    else if (got.cls !== cls || !inside.some((b) => b.key === got.key && b.cls === cls)) say(`cut as ${cls}`);
-    return;
-  }
-  if (seen.length === 0) {
-    if (got) say("nothing there");
-    return;
-  }
-  const near = Math.min(...seen.map((s) => s.d));
-  if (!got || got.cut) {
-    say(`a face at ${near}`);
-    return;
-  }
-  const slope = (got.d1 - got.d0) / (got.u1 - got.u0);
-  const off = 3 + 3 * Math.abs(slope);
-  const depth = got.d0 + slope * (u - got.u0);
-  if (Math.abs(depth - near) > off) say(`nearest at ${near}, not ${depth}`);
-  else if (!seen.some((s) => s.d <= near + 2 * off && s.b.key === got.key && s.b.cls === got.cls))
-    say(`nearest is ${seen.find((s) => s.d === near)?.b.key}`);
-}
-
 /**
- * `ask` in a band a sloping foot moves: each cell is the trapezoid from its foot to its `top`, its face the segment
- * between its two ends at that height. A point nearer a cell's side than the rounding, measured square to the
- * side, is not asked about.
+ * § 9.3 measured 34.109 mm on haus_winders. Round up to 35 mm for this check.
+ * A plane hugging a joint near the inner corner can miss by up to a quarter riser:
+ * above 140 mm this fixed allowance can reject a drawing accepted by RM-D336.
  */
-function askLeaning(bodies: readonly Body[], band: Band, view: View, u: number, z: number, into: Report): void {
+const FAN_UM = 35_000;
+
+/** At height z, the two ends of a trapezoidal cell give the face's span and depth. */
+function cellAt(band: Band, u: number, z: number): Cell | undefined {
   const f = (z - band.z0) / (band.z1 - band.z0);
   const at = (c: Cell) => {
     const t = c.top ?? c;
     const lerp = (a: number, b: number): number => a + (b - a) * f;
     return { u0: lerp(c.u0, t.u0), u1: lerp(c.u1, t.u1), d0: lerp(c.d0, t.d0), d1: lerp(c.d1, t.d1) };
   };
+  const cell = band.cells.find((c) => {
+    const x = at(c);
+    return x.u0 < u && u < x.u1;
+  });
+  return cell ? { ...cell, ...at(cell) } : undefined;
+}
+
+/** Within the rounding of a side, measured square to it. */
+function nearSide(band: Band, u: number, z: number, into: Report): boolean {
   const h = band.z1 - band.z0;
   const near = (a: number, b: number): boolean => {
     // The side from (a, z0) to (b, z1), and the point's distance from it, square to it.
@@ -212,27 +187,60 @@ function askLeaning(bodies: readonly Body[], band: Band, view: View, u: number, 
     [c.u1, (c.top ?? c).u1],
   ]) as Array<[number, number]>;
   const by = sides.filter(([a, b]) => near(a, b));
-  if (by.length > 0) {
+  if (!by.length) return false;
+  if (by.every(([a, b]) => a !== b)) into.nearSlope++;
+  return true;
+}
+
+type FanRay = { cut: Body } | { seen: Body; foot: Foot; front: number; back: number };
+
+function ask(
+  bodies: readonly Body[],
+  bands: readonly Band[],
+  view: View,
+  u: number,
+  z: number,
+  into: Report,
+  fan?: FanRay,
+): void {
+  const band = bands.find((b) => z > b.z0 && z < b.z1);
+  const cells = band?.cells ?? [];
+  const leaning = band?.cells.some((c) => c.top) ? band : undefined;
+  if (
+    !fan &&
+    (leaning
+      ? nearSide(leaning, u, z, into)
+      : cells.some((c) => Math.abs(c.u0 - u) < EDGE_UM || Math.abs(c.u1 - u) < EDGE_UM))
+  ) {
     into.skipped++;
-    if (by.every(([a, b]) => a !== b)) into.nearSlope++;
     return;
   }
   into.samples++;
-  const cell = band.cells.find((c) => {
-    const x = at(c);
-    return x.u0 < u && u < x.u1;
-  });
-  const got = cell ? { ...cell, ...at(cell) } : undefined;
-  const inside: Body[] = [];
-  const seen: Array<{ d: number; b: Body }> = [];
-  for (const b of bodies) {
-    const beyond = hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
-    if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
-    for (const d of beyond) seen.push({ d, b });
-  }
+  const got = leaning ? cellAt(leaning, u, z) : cells.find((c) => c.u0 < u && u < c.u1);
   const say = (why: string): void => {
     into.wrong.push(`${view.kind} ${view.look} (${u}, ${z}): ${why}, got ${JSON.stringify(got ?? null)}`);
   };
+  if (fan && "seen" in fan) {
+    const { seen, foot, front, back } = fan;
+    if (got?.cut !== false || got.key !== seen.key || got.cls !== seen.cls) {
+      say(`expected to see the soffit of ${seen.key}`);
+      return;
+    }
+    const depth = got.d0 + ((u - got.u0) * (got.d1 - got.d0)) / (got.u1 - got.u0);
+    const height = footAtPoint(foot, [u, depth]);
+    if (!(depth >= front && depth <= back && Math.abs(height - z) <= FAN_UM))
+      say(`soffit of ${seen.key} at depth ${depth} (visible ${front}..${back}) is at ${height}`);
+    return;
+  }
+  const inside: Body[] = [];
+  const seen: Array<{ d: number; b: Body }> = [];
+  for (const b of bodies) {
+    const beyond = hits(b, u, z, view);
+    if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
+    for (const d of beyond) seen.push({ d, b });
+  }
+  // Another solid is definitely cut. Within the fan's allowance both may own the cut.
+  if (fan) inside.push(fan.cut);
   if (inside.length > 0) {
     const cls = ORDER.find((c) => inside.some((b) => b.cls === c));
     if (!got?.cut) say(`inside ${inside[0]?.key}`);
@@ -455,9 +463,21 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
       const base = { key: n.key, level: n.level, kind: "stair" as const, id: n.id };
       if (landing.winders?.length) {
         const rings = landing.winders as Array<Array<[number, number]>>;
-        const apex = (rings[0] as Array<[number, number]>).find((p) =>
-          rings.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])),
-        ) as [number, number];
+        // With one or two treads more than one vertex is common. The inside corner touches BOTH
+        // flights, allowing for the separate rounding of their origins and extents.
+        const flightGap = (p: [number, number], flight = f): number => {
+          const [x0, y0, x1, y1] = [
+            flight.at[0],
+            flight.at[1],
+            flight.at[0] + flight.size.w,
+            flight.at[1] + flight.size.h,
+          ];
+          return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
+        };
+        const gap = (p: [number, number]): number => flightGap(p) + flightGap(p, flights[i + 1]);
+        const apex = (rings[0] as Array<[number, number]>)
+          .filter((p) => rings.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])))
+          .sort((p, q) => gap(p) - gap(q))[0] as [number, number];
         // Which side a winder climbs from, read off the treads' own levels, not off the ring's order (the mesh's rule):
         // a tread's side shared with a lower tread (the one before) is where it starts; the first tread's is the side
         // it does not share with the second (with one tread alone, the side nearer the flight below).
@@ -471,10 +491,6 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
         };
         const shares = (p: [number, number], ring: Array<[number, number]> | undefined): boolean =>
           ring !== undefined && sideOf(ring).some((q) => same(p, q));
-        const flightGap = (p: [number, number]): number => {
-          const [x0, y0, x1, y1] = [f.at[0], f.at[1], f.at[0] + f.size.w, f.at[1] + f.size.h];
-          return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
-        };
         rings.forEach((ring, k) => {
           const nb = sideOf(ring);
           const first = (
@@ -556,40 +572,42 @@ function run(
   // Off every whole micrometre, so no sight line runs along an edge.
   const off = (v: number): number => Math.floor(v) + 0.5;
   const fans = bodies.filter((b) => b.inexact);
-  /** The key of the cell the bands give `(u, z)`, a cell that moves read where it is at `z`. */
-  const drawnKey = (u: number, z: number): string | undefined => {
-    const band = bands.find((x) => z > x.z0 && z < x.z1);
-    if (!band) return undefined;
-    const f = (z - band.z0) / (band.z1 - band.z0);
-    const lerp = (a: number, b: number): number => a + (b - a) * f;
-    return band.cells.find((c) => lerp(c.u0, (c.top ?? c).u0) < u && u < lerp(c.u1, (c.top ?? c).u1))?.key;
-  };
-  /** Whether the sight line through `(u, z)` meets `fan` before anything else: inside it at the plane, or seeing it. */
-  const meetsFirst = (fan: Body, u: number, z: number): boolean => {
-    if (u < fan.u[0] || u > fan.u[1] || z < fan.z[0] || z > fan.z[1]) return false;
-    const ahead = (b: Body): number[] => hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
-    if (view.kind === "section") {
-      const inside = bodies.filter((b) => ahead(b).length % 2 === 1);
-      if (inside.length > 0) return inside.includes(fan);
+  // Clip the fan's footprint to the visible part of the sight line, independently of the cells.
+  const fanRay = (b: Body, u: number, z: number): FanRay | "between" | undefined => {
+    if (!b.fan || u <= b.u[0] || u >= b.u[1] || !b.inexact?.some(([a, c]) => a < z && z < c)) return;
+    const { ring, foot } = b.fan;
+    const depths: number[] = [];
+    ring.forEach(([x, d], i) => {
+      const [y, e] = ring[(i + 1) % ring.length] as [number, number];
+      if (x < u !== y < u) depths.push(d + ((u - x) * (e - d)) / (y - x));
+    });
+    const front = Math.max(view.kind === "section" ? 0 : -Infinity, Math.min(...depths));
+    let back = Math.max(...depths);
+    if (front >= back) return;
+    const h = footAtPoint(foot, [u, front]);
+    if (z > h + FAN_UM) return;
+    const nearFront = Math.abs(z - h) <= FAN_UM;
+    for (const other of bodies) {
+      if (other === b) continue;
+      const ds = hits(other, u, z, view);
+      if (view.kind === "section" && ds.length % 2 === 1) return front === 0 && nearFront ? { cut: b } : undefined;
+      for (const d of ds) back = Math.min(back, d);
+      if (back < front) return;
     }
-    const nearest = (b: Body): number => Math.min(Infinity, ...ahead(b));
-    const own = nearest(fan);
-    return Number.isFinite(own) && bodies.every((b) => b === fan || nearest(b) >= own);
+    if (nearFront) return "between";
+    // Below the front, the fan height varies monotonically along the ray. If it drops
+    // past z before the visible back edge, this ray must see the soffit itself.
+    const end = footAtPoint(foot, [u, back]);
+    if (Math.abs(z - end) <= FAN_UM) return "between";
+    if (end < z) return { seen: b, foot, front, back };
   };
   const go = (u: number, z: number, into: Report): void => {
     const [x, y] = [off(u), off(z) + 0.25];
-    // A fan's body is exact at its readings alone (§ 9.3): between two of them, a point whose sight line meets that
-    // body first (cut, or the nearest thing it sees), or that the cells give to its stair, is not asked about: there the
-    // drawing's straight side and the body's curved one may differ. A point that neither the body nor the cells give
-    // to the fan (a wall in front of it or behind it, the floor it is cut through) is asked, as is every point the
-    // fan's span and heights miss.
-    const passed = (b: Body): boolean =>
-      (b.inexact ?? []).some(([a, c]) => y > a && y < c) &&
-      x >= b.u[0] &&
-      x <= b.u[1] &&
-      (drawnKey(x, y) === b.key || meetsFirst(b, x, y));
-    if (fans.some(passed)) {
-      into.between++;
+    for (const b of fans) {
+      const ray = fanRay(b, x, y);
+      if (!ray) continue;
+      if (ray === "between") into.between++;
+      else ask(bodies, bands, view, x, y, into, ray);
       return;
     }
     ask(bodies, bands, view, x, y, into);
@@ -608,8 +626,8 @@ function run(
     for (const h of new Set((b.inexact ?? []).flat()))
       if (!heights || heights.includes(h))
         for (let i = 0; i < 8; i++) reading(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, h, out.aimed);
-  // Across each fan's body, 8 by 8 over its span and its heights, between its readings and past them: a point whose
-  // sight line meets the fan first between two readings is passed over and counted (`between`), every other is asked.
+  // Across each fan's body, 8 by 8 over its span and its heights. Between readings only points within
+  // 35 mm of the soffit at the front or visible back can be passed over (counted in `between`).
   // So the count says how much of the stair the check does not look at, and a test can bound it.
   if (!heights)
     for (const b of fans)
@@ -618,9 +636,7 @@ function run(
           go(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, b.z[0] + ((b.z[1] - b.z[0]) * (j + 0.5)) / 8, out.aimed);
   for (const c of crossings(bodies)) {
     if (view.kind === "section" && c.d < 0) continue;
-    const nearest = Math.min(
-      ...bodies.flatMap((b) => hits(b, off(c.u), off(c.z) + 0.25)).filter((d) => view.kind === "elevation" || d >= 0),
-    );
+    const nearest = Math.min(...bodies.flatMap((b) => hits(b, off(c.u), off(c.z) + 0.25, view)));
     if (nearest < c.d - 50) continue;
     out.crossings++;
     for (const by of [8, 60, 400, 2500]) for (const side of [-1, 1]) go(c.u + side * by, c.z, out.aimed);
@@ -662,8 +678,7 @@ function run(
             const k = (i + 0.5) / 8;
             const [u, z, d] = [p[0] + du * k, p[1] + dz * k, p[2] + (q[2] - p[2]) * k];
             if (view.kind === "section" && d < 0) continue;
-            const ds = bodies.flatMap((x) => hits(x, off(u), off(z) + 0.25));
-            const nearest = Math.min(...ds.filter((x) => view.kind === "elevation" || x >= 0));
+            const nearest = Math.min(...bodies.flatMap((x) => hits(x, off(u), off(z) + 0.25, view)));
             if (nearest < d - 50) continue;
             seen = true;
             for (const by of [8, 60, 400, 2500])
@@ -827,6 +842,17 @@ function solidBodies(solids: readonly Solid[], view: View): Body[] {
     const cls = CLASS[s.kind] as SolidClass;
     const ring = s.rings[0] as Array<[number, number]>;
     const foot = s.foot;
+    const project = ([x, y]: readonly [number, number]): [number, number] => [
+      toward(right, x, y),
+      toward(view.look, x, y) - plane,
+    ];
+    const fan =
+      foot?.kind === "fan"
+        ? {
+            foot: { ...foot, apex: project(foot.apex), from: project(foot.from), to: project(foot.to) },
+            ring: ring.map(project),
+          }
+        : undefined;
     const hs = readingsOf(s);
     type Tag = { ring: number } | { edge: number };
     const tris: number[][] = [];
@@ -904,7 +930,7 @@ function solidBodies(solids: readonly Solid[], view: View): Body[] {
       z: span(zs),
       stop: Infinity,
       ...(foot ? { tracks } : {}),
-      ...(foot?.kind === "fan" ? { fan: true, inexact: inexactOf(s, hs) } : {}),
+      ...(fan ? { fan, inexact: inexactOf(s, hs) } : {}),
       ...(foot?.kind === "plane" ? { sloping } : {}),
     };
   });

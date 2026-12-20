@@ -16,6 +16,7 @@ import { footFault, footHeight } from "../src/section/foot.js";
 import {
   type Band,
   bandsOf,
+  type Cell,
   classOf,
   type Face,
   type Look,
@@ -903,7 +904,82 @@ describe("footed solids that overlap (`Foot`)", () => {
 });
 
 describe("a fan between its readings (§ 9.3)", () => {
-  const fan = (L_STAIR[1] as Solid).foot as Foot;
+  const winder: Solid = { ...(L_STAIR[1] as Solid), kind: "stair", id: "l", key: "L0/stair:l" };
+  const fan = winder.foot as Extract<Foot, { kind: "fan" }>;
+  const reflect = ([x, y]: Pt): Pt => [5000 * MM - x, y];
+  const reflected: Solid = {
+    ...winder,
+    rings: winder.rings.map((r) => r.map(reflect)),
+    foot: { ...fan, apex: reflect(fan.apex), from: reflect(fan.from), to: reflect(fan.to) },
+  };
+  const hands = [
+    { look: "left", tread: winder },
+    { look: "right", tread: reflected },
+  ] as const;
+
+  it.each(hands)("looking up, flight from the $look: finds a raised or filled soffit", ({ tread }) => {
+    // At y = 500 the entire width is cut from z = 1733 1/3 up. Lose just that strip
+    // up to the next reading. The 8 by 8 scatter includes z = 1740 (top 1920):
+    // at x = 2062.5 the true soffit is at 1622 2/9, well outside the allowance.
+    const solids = [{ ...tread, z1: 1920 * MM }];
+    const v = section("up", 500);
+    const bands = bandsOf(rawEnvelope(solids, v));
+    const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+    const clean = rays(bands);
+    expect(clean.wrong).toEqual([]);
+    expect(rays(bands.filter((b) => b.z0 !== 1_733_333)).wrong.length).toBeGreaterThan(0);
+    // Giving the whole bottom band to the stair must buy it no extra forgiveness.
+    const full = (bands[bands.length - 1] as Band).cells;
+    const filled = bands.map((b) => (b.z0 === 1600 * MM ? { ...b, cells: full } : b));
+    expect(rays(filled).between).toBe(clean.between);
+    expect(rays(filled).wrong.length).toBeGreaterThan(0);
+  });
+
+  it.each(hands)("looking $look under the fan: sees this stair at the height of its soffit", ({ look, tread }) => {
+    // At z = 1675, y = 937.5 the soffit is at 1777 7/9 on the plane and 1600 at the back.
+    // Neither end is within 35 mm. The ray meets the underside in between, in both hands.
+    const solids = [{ ...tread, z1: 2000 * MM }];
+    const v = section(look, 2500);
+    const bands = bandsOf(rawEnvelope(solids, v));
+    const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+    const clean = rays(bands);
+    expect(clean.wrong).toEqual([]);
+    const strip = (b: Band) => b.z0 === 1_666_667 && b.z1 === 1_700_000;
+    const full = (bands[bands.length - 1] as Band).cells;
+    const change = (f: (c: Cell) => Cell) =>
+      bands.map((b) => (strip(b) ? { ...b, cells: b.cells.map((c) => (c.cut ? c : f(c))) } : b));
+    const shallow = { d0: MM, d1: MM };
+    const faults = {
+      dropped: bands.filter((b) => !strip(b)),
+      filled: bands.map((b) => (strip(b) ? { ...b, cells: full } : b)),
+      other: change((c) => ({ ...c, key: "L0/stair:other" })),
+      depth: change((c) => ({ ...c, ...shallow, ...(c.top ? { top: { ...c.top, ...shallow } } : {}) })),
+    };
+    for (const [name, bad] of Object.entries(faults)) {
+      const got = rays(bad);
+      expect(got.between, name).toBe(clean.between);
+      expect(got.wrong.length, name).toBeGreaterThan(0);
+    }
+  });
+
+  it("still checks the cut where a wall crosses the fan on the plane", () => {
+    // At x = 2312.5, z = 1675 the true fan is at 1676.923. The chord cuts the stair
+    // here, so its key can win over the wall. A third key cannot.
+    const solids = [{ ...winder, z1: 2000 * MM }, solid("w", box(1900, 400, 3100, 600), 0, 3000)];
+    const v = section("up", 500);
+    const bands = bandsOf(rawEnvelope(solids, v));
+    const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+    const clean = rays(bands);
+    expect(clean.wrong).toEqual([]);
+    expect(clean.between).toBe(0);
+    const wrong = bands.map((b) =>
+      b.z0 === 1650 * MM
+        ? { ...b, cells: b.cells.map((c) => (c.key === winder.key ? { ...c, key: "L0/stair:other" } : c)) }
+        : b,
+    );
+    expect(rays(wrong).wrong.length).toBeGreaterThan(0);
+  });
+
   /** Every sloping cut line over the winder in sections every 20 mm across it, both ways. */
   const cuts = () => {
     const out: Array<{ p: (u: number) => Pt; l: ViewLine }> = [];
