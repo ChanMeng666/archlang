@@ -4133,3 +4133,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.336 · 净高提示与扩展起点的评审余项（RM9.200 的 #1993，AF80 的 #1997） — `todo` · 0.5 日 · sonnet · 依赖 #1993、#1997
 
 一、`W_HEADROOM_NOT_DRAWN` 的说明里“That room can lie entirely within one height band”紧跟在露天房间后面，容易读错：改成“A measured room counts even when it lies entirely within one height band”，再重新生成。二、前面的房间用完本层的计步预算时，没有衬面的房间不再提示，文档没说：写明，或改成提示“没量完”。三、露天的判断只看标签，“Winter garden”会被当成露天而不提示。四、扩展起点页面上的改图步骤没有测试钉住；打包测试最坏约 55 秒，离 60 秒上限很近：拆开，不抬上限。五、`window.mjs` 有一个没用到的 `statement` 参数。
+
+<a id="rm9-337"></a>
+### RM9.337 · 锁定的墙挪动 10 mm 以内也要报 — `todo` · 0.5 日 · opus · 依赖无
+
+`impact --lock` 把挪动不超过 10 mm 的锁定墙说成没变：`diffPlans` 的容差让这面墙没有一行变化，`src/lock.ts` 只读变化行。实测墙跟着参数移 5 mm 和 10 mm 时 `lock.ok` 为真，11 mm 才报。改成锁定的墙另比端点、厚度与弧，不相等就报 `E_LOCKED_ELEMENT_CHANGED`，信息写实际位移。`changed`、`held` 与 `diff` 的容差不动，没有锁的报告逐字节不变。`src/lock.ts` 文件头说容差以下的挪动也会报，对墙不成立，一并改对。CLI、库和两种 MCP 各验一次。AF13 的 C 步等它。
