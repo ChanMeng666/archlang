@@ -28,7 +28,7 @@ suite("two roofs over one ring", () => {
     expect(d.severity).toBe("warning");
     expect(src.slice(d.span!.start, d.span!.end)).toBe(MONO);
     expect(d.message).toContain('Roofs "roof_1" and "roof_2"');
-    expect(d.message).toContain('use the lining of "roof_2"');
+    expect(d.message).toContain('with no other roof above them, clear heights use the lining of "roof_2"');
     expect(conflicts(over(MONO, GABLE))[0]!.message).toContain('use the lining of "roof_1"');
     const only = facts(room(MONO));
     expect(only.bands).toBeDefined();
@@ -71,6 +71,15 @@ suite("two roofs over one ring", () => {
     expect(conflicts(plan(`${BOX} ridge x pitch 45`, `${BOX} ridge x pitch 30`))).toHaveLength(1);
   });
 
+  it("finds a difference that shows only where two edges cross", () => {
+    // Each corner and ridge end of the hips has the gable's height, and the gable's own corners lie
+    // outside the hips' outline. They part where the gable's ridge crosses that outline.
+    const hips = `${BASE} edges eave eave eave eave pitch 37 eaves 1250`;
+    const gable = GABLE.replace("overhang 400", "overhang 700");
+    expect(conflicts(over(hips, gable))).toHaveLength(1);
+    expect(conflicts(over(gable, hips))).toHaveLength(1);
+  });
+
   it("accepts equality at the height tolerance", () => {
     for (const z of ["1250.0000005", "1250.000001"])
       expect(conflicts(over(GABLE, GABLE.replace("1250", z)))).toEqual([]);
@@ -109,6 +118,10 @@ suite("two roofs over one ring", () => {
       expect(facts(src).omitted).toBe("overlapping-ceilings");
     }
     expect(conflicts(over(`${GABLE} status new`, `${MONO} status new`))).toHaveLength(1);
+    // A roof without a status is an existing one.
+    expect(conflicts(over(GABLE, `${MONO} status existing`))).toHaveLength(1);
+    expect(conflicts(over(`${GABLE} status existing`, MONO))).toHaveLength(1);
+    expect(conflicts(over(GABLE, `${MONO} status demolish`))).toEqual([]);
   });
 
   it("leaves the wing and carried attic cases of #1370 and #1733 alone, and compares only within a storey", () => {

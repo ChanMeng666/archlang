@@ -206,7 +206,7 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   W_ROOF_CONFLICT: w(
     "Two roofs give different heights over the same wall ring or outline.",
-    "On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, including two without a status. A partial overlap with a wing is allowed. Clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.",
+    "On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, and a roof without one counts as `existing`. A partial overlap with a wing is allowed. In rooms with no other roof above them, clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.",
     "Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.",
     "wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\nroof overhang 400 wall main ridge x pitch 37 eaves 1250\nroof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240",
     "wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }\nroof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240",

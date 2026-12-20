@@ -3043,7 +3043,7 @@ with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
 Without the clause nothing changes.
 
 [`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
-match or both omit `status`. Clear heights, the checks that compare rooms and openings with
+match, a roof without `status` counting as `existing`. Clear heights, the checks that compare rooms and openings with
 the roof and the 3D preview still take an old roof and its replacement as two
 roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
 `overlapping-ceilings`.

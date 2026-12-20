@@ -70,7 +70,7 @@ function disagree(a: Cover, b: Cover): boolean {
 function headroom(a: Cover, b: Cover): string {
   if (a.lined && b.lined) return "Clear heights are omitted for rooms where the two ceiling linings overlap.";
   if (!a.lined && !b.lined) return "Neither roof supplies a ceiling lining for clear heights on this storey.";
-  return `Clear heights on this storey use the lining of "${(a.lined ? a : b).roof.id}" unless another lining overlaps it.`;
+  return `In rooms on this storey with no other roof above them, clear heights use the lining of "${(a.lined ? a : b).roof.id}".`;
 }
 
 function compare(ctx: LintContext, out: Diagnostic[]): void {
@@ -93,7 +93,8 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
     if (!b.faces.length) continue;
     for (const a of previous) {
       chargeSteps(1);
-      if (a.roof.status !== roof.status) continue;
+      // A roof without a status is an existing one.
+      if ((a.roof.status ?? "existing") !== (roof.status ?? "existing")) continue;
       const shared = roof._follows !== undefined && roof._follows === a.roof._follows;
       if ((!shared && !sameOutline(a.outline, b.outline)) || !disagree(a, b)) continue;
       // Count output too: a long instance name can appear in many pairs.

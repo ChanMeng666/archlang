@@ -1700,7 +1700,7 @@ nothing, and nothing is said. The headroom over the flight on the storey it clim
 
 `W_ROOF_CONFLICT` points to the second of two roofs on the same storey that follow the same
 wall or trace the same outline and give different outer heights somewhere over their shared
-area. It compares roofs with matching `status`, including two with no status. A different
+area. It compares roofs with matching `status`; a roof without one counts as `existing`. A different
 starting corner, winding or extra point on a straight edge makes no difference. Two roofs
 can share a wall and have different overhangs. A wing that overlaps only part of the main
 roof is outside this check. The warning says which roof supplies a ceiling lining for

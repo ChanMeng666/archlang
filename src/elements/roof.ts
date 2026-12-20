@@ -46,7 +46,8 @@
  * `pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`, records `RRoof.surfaces`: each plane's
  * rectangle, its corner heights, its datum (height and the line it is measured on) and that
  * datum's source. It draws nothing, joins no `describe()` height, and moves no byte of the outline;
- * one lint rule reads it, against each opening's written head (`src/lint/rules/opening-head.ts`). Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
+ * two lint rules read it: against each opening's written head (`src/lint/rules/opening-head.ts`), and against
+ * another roof on the same ring (`src/lint/rules/roof-conflict.ts`). Only an axis-aligned rectangle takes planes (`E_ROOF_PITCH`
  * otherwise, and for a pitch outside (0, 90)); `ceiling` needs the wall of the `overhang`
  * form (`E_ROOF_CEILING`). The clauses are read only on the roof's line and never before `=` or `(`.
  * Step meter: one step per roof that declares planes, charged before its work (a pass over the
