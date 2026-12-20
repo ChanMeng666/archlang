@@ -78,7 +78,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   plane only where that plane reaches it. A canopy over a wall alone settles no room.
   A mixed storey keeps these floor ids on the carry as `outlinedRooms`. A lower outline
   can leave a top room exposed even when the carried roof spans most of the storey.
-  The assumed flat slab covers that room first, then the exposed wall caps. Sections
+  The assumed flat slab covers that room first. Below half coverage it also covers
+  the remaining footprint outside the planes and above standing walls, even over
+  other rooms. At or above half it adds only exposed wall caps. Sections
   count the actual slab and only planes applicable to each room. Without a measured
   room, or if any touched room lacks a measurement or an explicit `roof-outline`
   verdict, the preview retains the previous fallback for that carry.
