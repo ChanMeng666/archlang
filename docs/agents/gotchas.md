@@ -136,12 +136,6 @@ repository, in `archlang-lab/agents/local-machine.md`.
 - **An E2E or 3D job can die in its "system deps" install step with no test run**: the apt download
   crawls until the job timeout and the step reads `cancelled`. It is the mirror, not the change:
   `gh run rerun <id> --failed`. A wrong cached deb is reset with `gh cache delete` (`commands.md` § CI).
-- **Two guards `check:quick` may not select, so only CI shows them.** A new `packages/*/test` file that
-  calls `createHash("sha256")` needs its row in `test/no-duplicate-helpers.test.ts`'s allow-list. A
-  redrawn glyph that appears in `examples/furnished-flat.arch` needs the ArchLang panel of
-  `docs-site/public/community/furnished-flat-mep.svg` refreshed with `composePanel`
-  (`tools/compose-mep-example.mjs`; `test/site-markdown.test.ts`): that picture is test-owned, never
-  restored to `main`'s bytes.
 - **CodeQL `js/incomplete-sanitization` (high, a required check) fires on an escaper written with
   `String.replace` whose class omits `\`** (Markdown table cells, `::warning` text, regex builders):
   write escapers as a character map (`Array.from(s, c => TABLE[c] ?? c).join("")`), never a replace chain.
