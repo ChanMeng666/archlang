@@ -105,7 +105,9 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
         ...ctx.at(roof),
         message: `This roof and an earlier one give different heights over the same ${shared ? "wall ring" : "outline"}. ${headroom(a, b)}`,
         // A message quotes no id (`docs/agents/iron-laws.md`); the hint is where an agent finds both.
-        hint: `The two are \`${a.roof.id}\` and \`${roof.id}\`: keep the one you intend, or mark the old one \`status demolish\` and its replacement \`status new\`.`,
+        hints: [
+          `The two are \`${a.roof.id}\` and \`${roof.id}\`: keep the one you intend, or mark the old one \`status demolish\` and its replacement \`status new\`.`,
+        ],
       });
     }
     previous.push(b);
