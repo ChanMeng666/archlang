@@ -824,11 +824,12 @@ describe("archlang3d roof-plan", () => {
 
   it("refuses a valley from the adapter with the same code and reason on both paths", async () => {
     // The language cannot declare a valley. Supply a shallow inverted pyramid at the Scene3D seam.
+    // Its 4 µm are the least rise that rounding cannot explain here (roof-plan.test.ts works out 3.41).
     const src = drawn("hip-point").src;
     const a = adaptPlan(src);
     if (!a.ok) throw new Error(a.refusal.message);
     for (const p of a.scene.levels[0]?.roofs[0]?.planes ?? [])
-      p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500002));
+      p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500004));
     const spy = vi.spyOn(adapter, "adaptPlan").mockReturnValue(a);
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-valley-"));
     const file = join(dir, "out.svg");
