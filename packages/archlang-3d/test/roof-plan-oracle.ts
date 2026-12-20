@@ -11,7 +11,7 @@
  *   edge as high or higher along it (the one line drawn once).
  * - Every arrow lies on its plane with its tail above its head, pointing straight down the slope; every pitch is
  *   the core plane's, to one decimal; every eaves level is the core's `datum.z`, on its `datum.line`; every mark
- *   lies on its own plane (a wall top's on its wall's ring), a ridge's and a high side's at the plane's height.
+ *   lies on its own plane (a wall top's on its wall's ring), a ridge's at the higher end's height.
  * - A roof is `hidden` only if every point of a 50 mm grid inside each of its planes has a higher surface over it,
  *   and something is named as hiding it.
  * - The outer wall face, sampled every 50 mm, is drawn exactly where no other wall ring lies just outside it and no
@@ -169,17 +169,30 @@ export interface Verdict {
 const highest = (p: P, h: number, all: readonly Surface[], self?: Surface): boolean =>
   !all.some((s) => s !== self && strictlyIn(p, s) && s.z(p[0], p[1]) > h + TOL);
 
-/** The sheet's expected hips from the core alone. A sloping interior edge must have a second
+/** Classify the core's interior edges in millimetres, reading their own vertex heights. */
+function ridgeHeight(s: Surface, i: number): number | undefined {
+  if (!s.at || s.outline?.[i]) return undefined;
+  const ring = s.rings[0] as P[];
+  const j = (i + 1) % ring.length;
+  const [a, b] = [ring[i] as P, ring[j] as P];
+  const heights = [Math.round(s.at[i] as number), Math.round(s.at[j] as number)];
+  const run = Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000;
+  const difference = (Math.max(...heights) - Math.min(...heights)) / 1000;
+  if (difference > 1 || (difference > 0 && run < 1)) return undefined;
+  return Math.max(...heights);
+}
+
+/** The sheet's expected joins from the core alone. An interior edge must have a second
  * incident plane. Split at other roofs' boundaries and height crossings and inspect each interval
  * by a vertical ray. Keep adjoining visible intervals together. */
-export function visibleHips(read: Read): Array<[P, P]> {
-  const result: Array<[P, P]> = [];
+export function visibleJoins(read: Read): Array<["hip" | "ridge", P, P]> {
+  const result: Array<["hip" | "ridge", P, P]> = [];
   for (const s of read.surfaces) {
     if (!s.at) continue;
     const others = read.surfaces.filter((o) => o.key !== s.key);
     for (const [i, [a, b]] of edges(s.rings[0] as P[]).entries()) {
-      if (s.outline?.[i] || Math.round(s.at[i] as number) === Math.round(s.at[(i + 1) % s.at.length] as number))
-        continue;
+      if (s.outline?.[i]) continue;
+      const kind = ridgeHeight(s, i) === undefined ? "hip" : "ridge";
       const middle: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const twin = read.surfaces.find((o) => o !== s && o.key === s.key && onEdgeOf(middle, o));
       if (!twin) throw new Error(`unpaired edge at ${middle}`);
@@ -221,12 +234,12 @@ export function visibleHips(read: Read): Array<[P, P]> {
         );
         if (!lost && highest(p, z, others)) start ??= point(prev);
         else if (start) {
-          result.push([start, point(prev)]);
+          result.push([kind, start, point(prev)]);
           start = undefined;
         }
         prev = t;
       }
-      if (start) result.push([start, b]);
+      if (start) result.push([kind, start, b]);
     }
   }
   return result;
@@ -345,7 +358,7 @@ export function check(rp: RoofPlan, read: Read): Verdict {
       v.wrong.eaves.push(`${keyOf(m.roof as { level: number; roof: number })} plane ${m.plane}: written off its line`);
   }
 
-  // Every mark on its own plane (a wall top's on its wall's ring); a ridge's and a high side's at the plane's height.
+  // Every mark on its own plane (a wall top's on its wall's ring); a ridge's at the higher end's height.
   for (const m of rp.marks) {
     v.counts.marks++;
     const say = `${m.kind} mark at ${m.at}`;
@@ -356,7 +369,10 @@ export function check(rp: RoofPlan, read: Read): Verdict {
     }
     const s = planeOf(m.roof as { level: number; roof: number }, m.plane as number);
     if (!s || !(within(m.at, s.rings[0] as P[]) || onEdgeOf(m.at, s))) v.wrong.marks.push(`${say}: off its plane`);
-    else if ((m.kind === "ridge" || m.kind === "high") && Math.abs(s.z(m.at[0], m.at[1]) - m.z) > TOL)
+    else if (m.kind === "ridge") {
+      const found = edges(s.rings[0] as P[]).some(([a, b], i) => near(m.at, a, b) <= ON && ridgeHeight(s, i) === m.z);
+      if (!found) v.wrong.marks.push(`${say}: no ridge there whose higher end is ${m.z}`);
+    } else if (m.kind === "high" && Math.abs(s.z(m.at[0], m.at[1]) - m.z) > TOL)
       v.wrong.marks.push(`${say}: ${m.z}, the plane ${s.z(m.at[0], m.at[1])} there`);
   }
 

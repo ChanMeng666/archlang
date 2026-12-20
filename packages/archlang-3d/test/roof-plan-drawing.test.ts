@@ -22,7 +22,7 @@ import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type RoofPlan, roofPlan } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
-import { surfacesOf, visibleHips } from "./roof-plan-oracle.js";
+import { surfacesOf, visibleJoins } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
 
@@ -40,6 +40,8 @@ const PLANS: Readonly<Record<string, string>> = {
   "hip-covered": join(ROOFS, "hip-covered.arch"),
   "hip-wall": join(ROOFS, "hip-wall.arch"),
   "hip-shared": join(ROOFS, "hip-shared.arch"),
+  "hip-25": join(ROOFS, "hip-25.arch"),
+  "hip-10": join(ROOFS, "hip-10.arch"),
   "entry-canopy": join(CORE, "entry-canopy.arch"),
   "gable-room": join(CORE, "gable-room.arch"),
   "measured-living-room": join(CORE, "measured-living-room.arch"),
@@ -151,10 +153,10 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const data: Array<[string, Pt, Pt]> = [
     ...rp.wallFaces.map((f): [string, Pt, Pt] => [f.under ? "wall-face" : "wall-face-open", f.a, f.b]),
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
-    ...visibleHips(surfacesOf(x.src, WORLD, x.scene)).map(([a, b]): [string, Pt, Pt] => ["hip", a, b]),
+    ...visibleJoins(surfacesOf(x.src, WORLD, x.scene)),
     ...rp.lines
-      .filter((l) => l.kind !== "hip")
-      .map((l): [string, Pt, Pt] => [l.kind === "ridge" ? "ridge" : "roof-outline", l.a, l.b]),
+      .filter((l) => l.kind !== "hip" && l.kind !== "ridge")
+      .map((l): [string, Pt, Pt] => ["roof-outline", l.a, l.b]),
     ...rp.wallTops.map((l): [string, Pt, Pt] => ["wall-top", l.a, l.b]),
   ];
   const drawnLines = s.lines.filter((l) => l.layer === "below" || l.layer === "roof");
@@ -285,6 +287,12 @@ describe("the sheet says what the data says", () => {
     },
     30_000,
   );
+
+  it.each(["hip-25", "hip-10"])("%s prints one ridge and its level", (name) => {
+    const s = readSheet(drawn(name).d.svg);
+    expect(s.lines.filter((l) => l.name === "ridge")).toHaveLength(1);
+    expect(s.texts.filter((t) => t.text === "+6.500")).toHaveLength(1);
+  });
 
   it("one missing, dashed or doubled hip is found independently of the layout", () => {
     const x = drawn("hip-four");
@@ -920,6 +928,8 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["hip-covered", "f91a6b11e088e51f3323ca1158e8603eb2336c3de3b349b60398c365529a92be"],
   ["hip-wall", "f940a1ce4287a9a38eb416f78b3f638bde6f407292ad1e7265f000e13f822b62"],
   ["hip-shared", "1cc067452b8a45cf00597aa3faa5724f93fa87b44b02b783908c5d35236789c5"],
+  ["hip-25", "361ae62c7b53538d898d8c4809b80164454e594ecefd500055dec5557fc3903f"],
+  ["hip-10", "78b99fd4e96c8d5694d8805365b9b9d2a61b1cc61cbc5015601306aa530a3406"],
   ["entry-canopy", "2c57b25f98115ab130e8d331d59fa4d806e32d519a14ae07aec2f4e7ad2b9a50"],
   ["gable-room", "f6c475b3c43c848d798f9f3de67918283517efa2da01431d41437b55716fd42b"],
   ["measured-living-room", "18ca64dd742017f157a9f58ae90e9216f7ea9935c8396cf8424b72db0063adb3"],

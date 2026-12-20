@@ -29,6 +29,8 @@ const PLANS: Readonly<Record<string, string>> = {
   "hip-covered": join(ROOFS, "hip-covered.arch"),
   "hip-wall": join(ROOFS, "hip-wall.arch"),
   "hip-shared": join(ROOFS, "hip-shared.arch"),
+  "hip-25": join(ROOFS, "hip-25.arch"),
+  "hip-10": join(ROOFS, "hip-10.arch"),
   "gable-attic": join(ROOFS, "gable-attic.arch"),
   parapet: join(ROOFS, "parapet.arch"),
   courtyard: join(ROOFS, "courtyard.arch"),
@@ -720,6 +722,36 @@ describe("hips from declared faces", () => {
     expect(rp.lines.find((l) => l.kind === "hip" && Math.min(l.za, l.zb) === 4500000)).toBeDefined();
   });
 
+  // Rotate 12000 × 8000 and 12001 × 8000 before rounding each corner to mm.
+  // The 4000 mm inset at 45° puts both ridges at +6.500 to drawing precision.
+  it.each(["hip-25", "hip-10"])("%s keeps its ridge and labels the higher end", (name) => {
+    const { src, scene, rp } = built(name);
+    expect(hips(rp)).toHaveLength(4);
+    const ridges = rp.lines.filter((l) => l.kind === "ridge");
+    expect(ridges).toHaveLength(1);
+    const top = Math.max(...surfacesOf(src, WORLD, scene).surfaces.flatMap((s) => s.at ?? []));
+    const [r] = ridges;
+    expect(r?.za).not.toBe(r?.zb);
+    expect(rp.marks.filter((m) => m.kind === "ridge").map((m) => m.z)).toEqual([Math.round(top)]);
+    expect(levelFigure(Math.round(top))).toBe("+6.500");
+  });
+
+  it.each([
+    [1, "ridge"],
+    [2, "hip"],
+  ] as const)("a join rising %i mm is a %s", (mm, kind) => {
+    // Tip the whole scene along x. The middle join spans x=4000..8000,
+    // so a fall of mm/4 per metre puts the higher end second along this edge.
+    const scene = structuredClone(built("hip-four").scene);
+    for (const p of scene.levels[0]?.roofs[0]?.planes ?? []) {
+      p.z = p.z.map((z, i) => z - ((p.ring[i]?.[0] as number) * mm) / 4000);
+    }
+    const rp = planOf(scene);
+    const middle = rp.lines.find((l) => l.a[1] === 4000000 && l.b[1] === 4000000);
+    expect(middle?.kind).toBe(kind);
+    expect(rp.marks.filter((m) => m.kind === "ridge").map((m) => m.z)).toEqual(kind === "ridge" ? [6499000] : []);
+  });
+
   it("cuts the hip where the wall top passes through it", () => {
     // x = y on the hip. The 200 mm wall at x = 1500 covers x = 1400..1600,
     // where the hip reaches only +4.100, below the wall's +7.000.
@@ -784,6 +816,8 @@ const LOOKS: ReadonlyArray<readonly [plan: string, looks: number]> = [
   ["hip-covered", 5423],
   ["hip-wall", 5355],
   ["hip-shared", 4696],
+  ["hip-25", 640],
+  ["hip-10", 640],
   ["gable-attic", 44954],
   ["parapet", 9736],
   ["courtyard", 42173],

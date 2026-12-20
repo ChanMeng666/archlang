@@ -63,6 +63,15 @@ import {
  */
 export const HIDE_UM = 1;
 
+/** One last digit of a printed level, in µm. */
+const LEVEL_STEP_UM = 1000;
+
+/** A non-level return shorter than one printed step cannot establish a near-horizontal run. */
+function joinKind(a: Pt, b: Pt, za: Um, zb: Um): "ridge" | "hip" {
+  if (za === zb) return "ridge";
+  return lengthOf(a, b) >= LEVEL_STEP_UM && Math.abs(za - zb) <= LEVEL_STEP_UM ? "ridge" : "hip";
+}
+
 /** A roof: its storey (`Level.level`), its place among that storey's `roofs`, and its id (two storeys may share one). */
 export interface RoofRef {
   level: number;
@@ -797,7 +806,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         }
       // An edge two planes share is drawn once, from the first of them.
       if (word === "join" && twinBefore(slot.roof, h.plane as number, a, b)) return;
-      const kind: RoofLineKind = word === "join" ? (za === zb ? "ridge" : "hip") : word;
+      const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
       for (const [t0, t1] of drawn)
         lines.push({
           kind,
@@ -811,7 +820,14 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         });
       if (kind === "ridge" || kind === "high") {
         const at = middleOfLongest(a, b, seen);
-        if (at) marks.push({ kind, z: za, at, roof: slot.ref, plane: h.plane as number });
+        if (at)
+          marks.push({
+            kind,
+            z: kind === "ridge" ? Math.max(za, zb) : za,
+            at,
+            roof: slot.ref,
+            plane: h.plane as number,
+          });
       }
     });
     if (!planeSeen || !eaves) {
