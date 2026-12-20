@@ -6,20 +6,48 @@ import { LINT_RULES } from "../src/lint/rules/index.js";
 import { stairNoTransfer } from "../src/lint/rules/stair-transfer.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
+import { makeVirtualWorld, type World } from "../src/world.js";
 import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import {
   add,
+  barrierCases,
   defect,
   divided,
   door,
   footWall,
   headWall,
+  heightCases,
+  imported,
   middle,
+  panel,
   quietPlans,
   split,
 } from "./tables/stair-transfer-plans.js";
 
 const code = "W_STAIR_NO_TRANSFER";
+function checkTransfer(src: string, expected: number, world?: World) {
+  const opts = world ? { world } : {};
+  expect(compile(src, opts).errors).toEqual([]);
+  expect(describe(src, opts).vertical?.reachable_levels).toEqual([1, 2, 3]);
+  const ds = lint(src, opts);
+  expect(ds.filter((d) => d.code === "W_STAIR_NO_LANDING")).toEqual([]);
+  expect(ds.filter((d) => d.code === code).map((d) => d.level)).toEqual(expected === 1 ? [2] : []);
+}
+
+suite("which parts of a landing block the walk", () => {
+  for (const [name, src, count] of [...barrierCases, ...heightCases]) {
+    it(name, () => checkTransfer(src, count), 10_000);
+  }
+  for (const [name, cut, count] of [
+    ["solid", "", 1],
+    ["open", "opening at (2250,1000) width 900 wall p", 0],
+  ] as const) {
+    it(`imported partition, ${name}`, () => {
+      checkTransfer(imported, count, makeVirtualWorld({ "panel.arch": panel(cut) }));
+    }, 10_000);
+  }
+});
+
 function findings(src: string) {
   expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   return lint(src).filter((d) => d.code === code);

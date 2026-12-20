@@ -108,3 +108,112 @@ export const quietPlans: Array<[string, string]> = [
   ["own ground door west", add("door at (1100,0) width 900 wall w\n    outdoor paving at (0,-1500) size 2200x1500")],
   ["own ground door east", add("door at (5300,0) width 900 wall w\n    outdoor paving at (4000,-1500) size 2200x1500")],
 ];
+
+// The strip across the hall is solid except for the two stair widths. The
+// arrival well fills the west gap whatever the rise. The east gap is under s2.
+function strip(y: number): string {
+  return `wall id=a partition thickness 100 { (100,${y}) (1000,${y}) }
+    wall id=b partition thickness 100 { (2000,${y}) (2500,${y}) }
+    wall id=c partition thickness 100 { (3500,${y}) (7900,${y}) }`;
+}
+
+// Carry the entire building in the same frame, including both stops of each shaft.
+function placed(y: number, height: number, frame: string): string {
+  const components = middle(strip(y)).replaceAll(/level (\d) \{/g, "component floor$1() {");
+  return `${components.slice(0, components.lastIndexOf("}"))}
+  level 1 { place floor1() as g at (9000,9000) ${frame} }
+  level 2 height ${height} { place floor2() as g at (9000,9000) ${frame} }
+  level 3 { place floor3() as g at (9000,9000) ${frame} }
+}`;
+}
+
+export const heightCases: Array<[string, string, number]> = [];
+for (const frame of ["", "rotate 90", "rotate 180", "rotate 270", "mirror y", "rotate 90 mirror x"]) {
+  const view = frame || "translated";
+  // The strip at 4250 spans 1700–1800 mm along a 3000 mm run from the foot.
+  // Across its whole thickness the rise is below 2 m on one floor and above it on the other.
+  for (const [height, y, count] of [
+    [3000, 3300, 0],
+    [3000, 4250, 1],
+    [3000, 5500, 1],
+    [4000, 3300, 0],
+    [4000, 4250, 0],
+    [4000, 5500, 1],
+  ] as const) {
+    heightCases.push([`${view}, rise ${height}, cross wall at ${y}`, placed(y, height, frame), count]);
+  }
+}
+
+const passage = "door at (2250,1000) width 900 wall p";
+const double = (x: number, cut = "") =>
+  add(`wall id=q partition thickness 100 { (${x},100) (${x},7900) }
+    ${cut}`);
+// q covers only the north part of p. Its south end overlaps r by 500 mm.
+const part = add(`wall id=q partition thickness 100 { (2250,100) (2250,4000) }
+    wall id=r partition thickness 100 { (2250,3500) (2250,7900) }`);
+// This opening runs east-west. The partition it might cut spans x 2200–2300.
+const cross = (width: number) =>
+  add(`wall id=q partition thickness 100 { (1000,1200) (4000,1200) }
+    opening at (2800,1200) width ${width} wall q`);
+const leaf = (clause: string) => wall.replace("100 {", `100 ${clause} {`);
+const through = "wall id=q partition thickness 100 { (100,3500) (7900,3500) }";
+const slant = "wall id=r partition thickness 100 { (4000,100) (4500,7900) }";
+const curve = "wall id=r partition thickness 100 { (4500,100) arc (4500,7900) radius 20000 cw }";
+const derived = middle("")
+  .replaceAll("(2500,3000)", "(4500,3000)")
+  .replace(
+    / {2}level 2 \{\s+wall id=w .*\s+room id=h2 .*/,
+    `  level 2 {
+    room id=west at (0,0) size 2250x8000 label "West"
+    room id=east at (2250,0) size 5750x8000 label "East"
+    walls from rooms exterior 200 partition 100 { open between west and east width 900 }`,
+  );
+const far = "wall id=q partition thickness 100 { (3750,100) (3750,7900) }";
+
+export const barrierCases: Array<[string, string, number]> = [
+  ["coincident, no door", double(2250), 1],
+  ["coincident, door through both", double(2250, passage), 0],
+  ["partly coincident runs, no door", part, 1],
+  ["door through the north overlap", part.replace(wall, wall + "\n    " + passage), 0],
+  ["50 mm overlap, no door", double(2300), 1],
+  ["50 mm overlap, door meets the other body", double(2300, passage), 0],
+  ["1 mm overlap at the face of a cased opening", double(2349, passage.replace("door", "opening")), 0],
+  ["1 mm between walls, second wall stands", double(2351, passage), 1],
+  ["west jamb at 2150 cuts through the crossing partition", cross(1300), 0],
+  ["west jamb at 2350 leaves the crossing partition intact", cross(900), 1],
+  ["a window leaves both walls closed", double(2250, "window at (2250,1000) width 900 wall p"), 1],
+  ["demolished partition", middle(leaf("status demolish")), 0],
+  ["demolished duplicate leaves an intact wall", add(leaf("status demolish").replace("id=p", "id=q")), 1],
+  ["existing partition", middle(leaf("status existing")), 1],
+  ["existing with passage", middle(leaf("status existing") + "\n    " + passage), 0],
+  ["new partition", middle(leaf("status new")), 1],
+  ["new with passage", middle(leaf("status new") + "\n    " + passage), 0],
+  ["parapet", middle(leaf("height 900")), 0],
+  ["below a door head", middle(leaf("height 2099")), 0],
+  ["at a door head", middle(leaf("height 2100")), 1],
+  ["wall crossing both runs closes even the high gap", middle(through), 1],
+  ["wall crossing the well stops at the high gap", middle(through.replace("(7900,3500)", "(2500,3500)")), 0],
+  ["slanted alone", middle(slant), 0],
+  ["slanted beyond a closed partition", add(slant), 1],
+  ["curved alone", middle(curve), 0],
+  ["curved beyond a closed partition", add(curve), 1],
+  ["open between derived rooms", derived, 0],
+  ["full-width open between", derived.replace("east width 900", "east"), 0],
+  [
+    "derived shell, a second partition past open between",
+    derived.replace("void id=well", far + "\n    void id=well"),
+    1,
+  ],
+];
+
+export const imported = middle("place screen() as panel at (0,0)").replace(
+  "units mm",
+  'units mm\n  import "panel.arch": screen',
+);
+export const panel = (cut: string) => `plan "Panel" {
+  units mm
+  component screen() {
+    ${wall}
+    ${cut}
+  }
+}`;
