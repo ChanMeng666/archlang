@@ -79,11 +79,11 @@ const BASELINE: [string, string, string][] = [
     "ca7a1f2e6e6a9d81ced014e41107254dec3575992858a6ac13b346b3f30eac6b",
   ],
   [
-    "examples/furnished-flat.arch",
-    // RM9.299: vanity redrawn (was 9fcf88d7) — DXF
-    "46ed1175633f170ecbe9e3da35b1c2afefefdcbe937123065365ae4be51339cb",
-    // RM9.299: vanity redrawn (was 8eaec7df) — PDF
-    "b82c089728fd0c77eb3286fe03bfad74b5eb5a80b5b0e255dfb370bb6a32dffe",
+    "examples/furnished-flat.arch", // RM9.299: the bidet redrawn (was 9fcf88d7, 8eaec7df)
+    // RM9.299: vanity redrawn (was 6fb73aab) — DXF
+    "96af6ee5b6944cbe215d1b280e79f66202c4acf31f858ab4d1b29c1cc322bc3f",
+    // RM9.299: vanity redrawn (was 87317e81) — PDF
+    "46e94ca2885393103a1d09fe13afd4f9eaf89e4c2eeb99ea769a8946f04f6756",
   ],
   [
     "examples/gallery-l.arch",

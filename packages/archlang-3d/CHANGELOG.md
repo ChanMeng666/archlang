@@ -59,6 +59,15 @@
   through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
   roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
   roof keeps its Scene3D, Mesh3D and GLB byte for byte.
+- A declared roof plane carries the height the plan states for it (card DS23): `RoofPlane.datum`, the
+  core's `RRoofSurface` datum and source, in micrometres: `z` above the storey's floor, the `line` it
+  stands on (two points; absent where the core gives none, a flat collar ceiling) and `source`, where the
+  core took it (`wall-face` the outer face of a bearing wall, the author's eaves; `edge` a polygon
+  outline's own edge; `inner-face` the bearing wall's inner face; `flat` a flat collar ceiling's height;
+  `storey` the eaves left unwritten). New public types `RoofDatum` and `RoofDatumSource`. The field is
+  optional, so a Scene3D written without it still validates; a plan with declared planes writes it on
+  every plane, and one without keeps its Scene3D byte for byte. Mesh3D, GLB, sections and elevations do
+  not read it and do not move.
 - The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
   and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
   shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the
@@ -132,6 +141,25 @@
   `outdoor-rail-omitted` row is gone. New exports: `balconyRailPieces`, `BALCONY_RAIL_HEIGHT_MM`,
   `BALCONY_RAIL_PALETTE`, `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The
   limits line under every 3D preview no longer says "balcony railings yet".
+
+### Changed
+
+- The `sofa`, `armchair` and `loveseat` have rounded seats and arms with fourth-power
+  superellipse sections and tapered wooden feet set into the arms (card RM8.12). The seat
+  base's front edge moves back from `hd - 10` to `hd - 40` mm, where `hd` is half the depth.
+  The seat deck drops from 280 to 250 mm and the seat cushions grow from 150 to 180 mm
+  thick, so their tops stay at 430 mm. The feet run 10 mm up into the arms and stand under
+  the middle 20/32 of each arm: 30 mm in from the side, as before, on arms of 100 to 160 mm,
+  further in on wider arms, further out on arms of 64 to 100 mm, and narrower than 40 mm on
+  arms under 64 mm.
+  The `sofa_l` uses the same sections on both runs and arms, with a lofted corner cushion,
+  and the same lower deck and thicker cushions.
+  The `bed` has a crowned mattress. Its duvet and pillows use fourth-power sections and the
+  throw at the foot uses a sixth-power section. The `chair` has a crowned seat pad and tapered
+  legs that receive the stretchers and back rail. The `table` legs taper. The `table` and `desk`
+  tops and the `bench` seat have bevelled upper edges. The `wardrobe` has a recessed rail
+  under its cornice, with the door tops lowered from 2084 to 2060 mm to clear it. All ten
+  families keep their overall heights, footprints and orientations.
 
 ### Fixed
 

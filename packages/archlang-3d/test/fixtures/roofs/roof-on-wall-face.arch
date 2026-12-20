@@ -1,0 +1,9 @@
+# DS23: a mono roof with no overhang, its outline exactly the outer wall face: the face lies under the roof.
+plan "Roof on the wall face" {
+  units mm
+  height 3000
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front on shell at 2000 width 1000
+  roof polygon (-100,-100) (8100,-100) (8100,6100) (-100,6100) rise up pitch 10 eaves 2800
+}

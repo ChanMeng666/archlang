@@ -39,8 +39,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: bunk_bed, crib redrawn (was f634734e). RM9.299: bunk_bed, crib redrawn (was 5b8a15c3)
   ["e4f90dbc4b1c72ca671f84877c1fcacb642cb331ae90f33d367b7f12823f64ce", "examples/courtyard-family.arch"],
   ["e6a8bce6da3e0df06945baefacf2254102ce6cd17d5101e116f17d165d01afae", "examples/courtyard-house.arch"],
-  // RM9.299: vanity redrawn (was 0e77c20c)
-  ["2bfb8bdd1273f8071929320bfbe1f5426b60ee28f3b1a31d34ff115e4a5101a0", "examples/furnished-flat.arch"],
+  ["b5188a34b7de79dd699169d3dfcfd72fea19bac27608a1c2ce5a14d7af6e59e7", "examples/furnished-flat.arch"], // RM9.299: vanity redrawn (was 0f89ef77). RM9.299: the bidet redrawn (was 0e77c20c)
   ["22949af166f83c1bb014792294aa7bef1e930e9a3dfcb704f61901c3f9972650", "examples/gallery-l.arch"],
   ["95168debf7171dc7649925ffef9889799ba13e1ae3a3c5b2adbe45145f42b93c", "examples/garden-house.arch"],
   ["e31bd732518ef31610fae4feda1a04c81cac6786384b8efb351d09033f173c10", "examples/garden-loft.arch"],

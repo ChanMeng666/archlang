@@ -10,11 +10,17 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299 review at 27f049ba9 on 275575b2f. Open ladder, restored mattress length and seven crib bars per side. Only the SVG moves, with the same evaluation steps.
+ * Taken: RM9.299, merging 0fe84b26b (#1917) into 7ecc1fcf8. Only the bedroom SVGs move from main. Evaluation steps reproduce.
+ * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
+ * examples/furnished-flat.arch — RM9.299: vanity redrawn (was 9067b5a3)
+ * Earlier: RM9.299 review at 27f049ba9 on 275575b2f. Open ladder, restored mattress length and seven crib bars per side. Only the SVG moves, with the same evaluation steps.
  * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 93fc54cc)
  * Earlier: RM9.299 at 0137f9430 on c8b5c949a. Only bedroom drawings change. Restoring the previous SVG recovers both old digests at identical evaluation step counts.
  * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
  * examples/furnished-flat.arch — RM9.299: vanity redrawn (was e3b0956b)
+ * Earlier: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
  * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).
@@ -129,7 +135,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "7b408208d1ae84f25271298cae4016fa53741d5241f56b3d339205a829bd3805",
+    "90bf91e5dec8426f2fdcd37ae54ad0b7075812225c8023d75dc5403d8edb69eb",
     997,
   ],
   [

@@ -251,6 +251,24 @@ export interface RoofPlane {
   ring: Ring3;
   z: Um[];
   edges: RoofEdge[];
+  /**
+   * The plane's stated height and the line it stands on, the core's `RRoofSurface.datum` and `source`
+   * (card DS23): `z` above the storey's floor and `line` in micrometres, `source` as the core names it
+   * (`wall-face` the outer face of a bearing wall, the author's `eaves`; `edge` the outline's own edge;
+   * `storey` the eaves left unwritten). Read, never worked out from the plane. Absent where the core
+   * gives none.
+   */
+  datum?: RoofDatum;
+}
+
+/** Where a roof plane's stated height was taken (the core's `RRoofSurface.source`). */
+export type RoofDatumSource = "wall-face" | "edge" | "inner-face" | "flat" | "storey";
+
+export interface RoofDatum {
+  z: Um;
+  /** The line the height stands on; absent when the core gives none. */
+  line?: [Pt, Pt];
+  source: RoofDatumSource;
 }
 
 export interface Roof {

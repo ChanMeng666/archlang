@@ -1,0 +1,11 @@
+# DS23: two mono roofs side by side, the same slope and eaves, meeting along x 4000: one plane in effect, their
+# shared edge one line.
+plan "Flush pair" {
+  units mm
+  height 3000
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,3000) (0,3000) close }
+  room id=hall at (0,0) size 8000x3000 label "Hall" uses living
+  door id=front on shell at 2000 width 1000
+  roof polygon (-300,-300) (4000,-300) (4000,3300) (-300,3300) rise up pitch 10 eaves 2800
+  roof polygon (4000,-300) (8300,-300) (8300,3300) (4000,3300) rise up pitch 10 eaves 2800
+}
