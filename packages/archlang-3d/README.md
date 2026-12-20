@@ -124,8 +124,11 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
 the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
-and wall tops hide the parts beneath them. Labels stay clear of the visible outline.
-Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
+and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
+A shared edge appears once, with the roof line taking precedence.
+Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
+(rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
+omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
 and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
@@ -142,7 +145,7 @@ gutters and downpipes, tiles and membranes, rafters and purlins, dormers and par
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview still shows the continuous roof surface.
+without roof windows. The 3D preview cuts no opening for a window.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
 to paste before the plan's closing brace when the command has checked that it draws there.
