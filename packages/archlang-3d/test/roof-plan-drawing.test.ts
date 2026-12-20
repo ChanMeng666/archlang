@@ -655,6 +655,16 @@ describe("roof window outlines", () => {
     expect(drawn("window-wall").rp.windows).toHaveLength(6);
   });
 
+  it("a window whose outline a kerb around it draws is open to the sky, not hidden", () => {
+    // The kerb's inner face is northLight's outline (x 2300..3300, y 1500..2300), its top over the slope.
+    const { src } = drawn("window-gable");
+    const kerb = `wall id=kerb partition thickness 100 height 10000 { (2250,1450) (3350,1450) (3350,2350) (2250,2350) close }`;
+    const d = drawView(src.replace("  roof polygon", `  ${kerb}\n  roof polygon`), { kind: "roof-plan" });
+    if (!d.ok) throw new Error(d.refusal.message);
+    expect(d.svg).toContain("kerb");
+    expect(d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden")).toEqual([]);
+  });
+
   it("moves an otherwise clear high-side label off a window", () => {
     const { src, d } = drawn("window-mono");
     const moved = drawView(src.replace("(4200,3300)", "(6500,500)"), { kind: "roof-plan" });
@@ -991,13 +1001,28 @@ describe("archlang3d roof-plan", () => {
     }
   });
 
+  it("draws a kinked eave whose join is far shorter than its slopes", () => {
+    // The hip is 1.5 m long and rounds 0.15 mm sideways. Over the 10 m of slope beside it, that
+    // and the fitted plane's own rounding add up to an apparent rise of 2.7 µm.
+    const r = drawView(
+      `plan "Long kink" {
+        units mm
+        wall id=shell exterior thickness 200 { (0,2000) (20000,2000) (20000,6000) (0,6000) close }
+        roof polygon (0,0) (10000,1) (19999,2) (19999,1505) (0,1505) edges eave eave verge wall verge pitch 45 eaves 2500
+      }`,
+      { kind: "roof-plan" },
+    );
+    expect(r).toMatchObject({ ok: true });
+  });
+
   it("refuses a valley from the adapter with the same code and reason on both paths", async () => {
     // The language cannot declare a valley. Supply a shallow inverted pyramid at the Scene3D seam.
+    // Its 4 µm are the least rise that rounding cannot explain here (roof-plan.test.ts works out 3.41).
     const src = drawn("hip-point").src;
     const a = adaptPlan(src);
     if (!a.ok) throw new Error(a.refusal.message);
     for (const p of a.scene.levels[0]?.roofs[0]?.planes ?? [])
-      p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500002));
+      p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500004));
     const spy = vi.spyOn(adapter, "adaptPlan").mockReturnValue(a);
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-valley-"));
     const file = join(dir, "out.svg");

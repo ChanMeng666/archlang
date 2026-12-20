@@ -745,16 +745,24 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   if (counted.looks > limit) return { tooLarge: true, looks: counted.looks, limit };
   // Check both incident planes, even if the join will be hidden or its twin suppressed.
   for (const { h, a, b, rise } of counted.rising) {
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const side = h.solid[0] as number;
-    let depth = 0;
-    for (const [x, y] of h.rings[0] as Pt[]) depth = Math.max(depth, side * (dx * (y - a[1]) - dy * (x - a[0])));
-    // Rise and perpendicular depth both carry a factor of the join length. Compare their
-    // product at the farthest vertex in µm. On a 1 µm grid x, y and z each round by at
-    // most ½ µm. On z = gx·x + gy·y + c that is (1 + |gx| + |gy|)/2 µm at each
-    // of the two points (vertex and foot on the join), with opposite errors in the worst case.
-    const allowance = 1 + Math.abs(h.height.gx) + Math.abs(h.height.gy);
-    if ((rise * depth) / (dx * dx + dy * dy) <= allowance) continue;
+    const length = lengthOf(a, b);
+    let perimeter = 0;
+    let twice = 0;
+    let last = h.rings[0]?.at(-1) as Pt;
+    for (const p of h.rings[0] as Pt[]) {
+      perimeter += lengthOf(last, p);
+      twice += (last[0] - a[0]) * (p[1] - a[1]) - (last[1] - a[1]) * (p[0] - a[0]);
+      last = p;
+    }
+    // How steeply rounding alone can make the plane rise away from the join, to first order.
+    // On a 1 µm grid x, y and z each round by at most ½ µm, so a vertex leaves its true plane by at most
+    // off = (1 + |gx| + |gy|)/2. Two causes then tilt the fall away from the join:
+    //   - the fitted gradient: the ring's normal moves by at most off · perimeter, and its z is the area;
+    //   - the join's direction: its ends move by at most √½ µm each, which turns it by √2 / length.
+    const { gx, gy } = h.height;
+    const off = (1 + Math.abs(gx) + Math.abs(gy)) / 2;
+    const tilt = (2 * off * perimeter) / Math.abs(twice) + Math.sqrt(2 * (gx * gx + gy * gy)) / length;
+    if (rise / length <= tilt) continue;
     const slot = slots[h.roof as number] as RoofSlot;
     return {
       invalidJoin: true,
@@ -817,14 +825,17 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
     // surface, supplies an eave or changes which roofs meet.
     for (const w of h.windows ?? []) {
       const ref = { id: w.id, roof: slot.ref, plane: w.plane };
-      const before = windows.length;
+      const inside = insideOf(w.footprint);
+      let open = false;
       w.footprint.forEach((a, e) => {
         const b = w.footprint[(e + 1) % w.footprint.length] as Pt;
-        const r = look(a, b, heightAt(h.height, ...a), heightAt(h.height, ...b), h, 0, by);
+        const r = look(a, b, heightAt(h.height, ...a), heightAt(h.height, ...b), h, inside, by);
+        if (seenOf(a, b, r.seen).length > 0) open = true;
         for (const [t0, t1] of seenOf(a, b, r.drawn))
           windows.push({ ...ref, a: pointAt(a, b, t0), b: pointAt(a, b, t1) });
       });
-      if (before === windows.length) hiddenWindows.push(ref);
+      // Another surface can draw the whole outline and leave the window open to the sky: a kerb round it.
+      if (!open) hiddenWindows.push(ref);
     }
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;

@@ -300,12 +300,12 @@ function references(v: Obj, out: ValidationIssue[]): void {
 }
 
 /**
- * Both rings round by at most half a micrometre per axis. Allow their combined
- * displacement at contact. Corners alone miss a notch in a concave face, so
+ * Both rings round by at most half a micrometre per axis, √2 µm together, and the
+ * core lets a corner pass its plane's edge by 1e-6 mm. Allow both at contact. Corners alone miss a notch in a concave face, so
  * also clip each face edge to the open interior of the clockwise window.
  */
 function fits(foot: Pt[], ring: Pt[]): boolean {
-  const tol = Math.SQRT2;
+  const tol = Math.SQRT2 + 0.001;
   for (const [x, y] of foot) {
     let inside = false;
     const onEdge = ring.some(([a, b], i) => {

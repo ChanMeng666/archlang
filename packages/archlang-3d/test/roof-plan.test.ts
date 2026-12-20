@@ -777,13 +777,15 @@ describe("hips from declared faces", () => {
     expect(along.flatMap((l) => [l.a[0], l.b[0]]).sort((a, b) => a - b)).toEqual([500000, 3000000]);
   });
 
-  it("one micrometre of apparent rise can be rounding, two here cannot", () => {
-    // Project either outer corner onto the opposite hip: the foot is exactly the apex.
-    // The two heights can round apart by one grid step. The next step is a real rise.
+  it("three micrometres of apparent rise can be rounding, four here cannot", () => {
+    // Project either outer corner onto the opposite hip: the foot is exactly the apex, so the rise is
+    // the difference written below. The slopes are nearly level, so a vertex leaves its plane by at most
+    // ½ µm. Each slope is a right triangle of legs h = 4000√2 mm on a base of 8000 mm. Its depth from a
+    // hip is h, so the bound is ½ · h · (8000 + 2h) / (h²/2) = 8000/h + 2 = 3.41 µm.
     const scene = structuredClone(built("hip-point").scene);
     const planes = scene.levels[0]?.roofs[0]?.planes;
     if (!planes) throw new Error("missing slopes");
-    for (const p of planes) p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500001));
+    for (const p of planes) p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500003));
     expect(planOf(scene).faces).toHaveLength(4);
     for (const p of planes) p.z = p.z.map((z) => (z === 2500000 ? z : z + 1));
     expect(roofPlan(scene)).toMatchObject({ invalidJoin: true, message: expect.stringContaining("valley") });

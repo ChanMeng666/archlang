@@ -91,7 +91,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
   (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
-  beyond micrometre rounding at the farthest vertex. An apparent rise reserves a further ring scan.
+  beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
