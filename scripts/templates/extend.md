@@ -50,7 +50,7 @@ hosted server and shows where it stops: its `compile` tool returns no DXF.
 
 ### Without a fork
 
-Three complete programs are in the repository's
+Four complete programs are in the repository's
 [`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork)
 folder. Copy a file into your project and run `npm install @chanmeng666/archlang` beside it.
 
@@ -120,6 +120,37 @@ What is not supported:
 - Paths inside the package (`@chanmeng666/archlang/dist/…`) are not public and can move in any
   release.
 - A plugin's own diagnostic codes are not in ArchLang's [error catalogue](/errors).
+
+### Can I accept an edit to a plugin plan?
+
+Copy [installed_proof.mjs](https://github.com/ChanMeng666/archlang/blob/main/tools/extend-without-fork/installed_proof.mjs)
+to the project root and run `node installed_proof.mjs` there with Node 20.6 or later.
+It prints the resolved package path and tests one local element, `deskpad id=mine`.
+It requires a direct install under that project's `node_modules` and exits 1 if any check
+is missing or fails. Two builds can carry the same version. On the npm build checked
+(1.74.1), `impact()` threw and Plan JSON silently lost `mine`.
+
+For an edit on the lowest storey, keep the original source and use the same package, plugin
+definition and options on both sides.
+
+1. Pass `{ plugins }` to `resolvePlan()` for each source. Stop on errors or a missing plan.
+   Find the written id and kind in `ir.elements`. Check presence and the plugin's actual
+   vertices against the intended edit. Without the definition, this example gets `E_PARSE`.
+2. Call `impact(before, after, { plugins, lock: ["mine"] })` once. Omit the lock if you
+   intend to change the desk. Require `ok`, inspect `changed` and read `unknown` for the
+   id on either side. If the desk must stay, require `lock.checked`, `mine` in
+   `lock.locked` and `lock.ok`. A wider desk and a removed desk both
+   give successful analysis and a lock violation on a host that detects them.
+3. Keep any decision that needs dependency evidence pending while the desk has
+   `reads-undeclared`. Even an unchanged desk can pass the lock with that unknown.
+   If a call throws or required evidence is missing, withhold automatic acceptance for
+   the decision that needs it.
+
+Use `diffPlans(before, after, { plugins })` for structural changes such as the window
+widening from 1200 to 1400 mm. In this example its summary is empty for no edit, a wider
+desk **and** deletion. It cannot establish that the desk stayed. For export, inspect
+`planToJson(source, { plugins }).dropped` for an `extension` row naming `mine`.
+The JSON document itself loses the desk. Keep the source for the next edit.
 
 ### Contribute to ArchLang itself
 

@@ -1,6 +1,6 @@
 # extend-without-fork
 
-Three small programs that build on ArchLang from outside the repository: no fork, no edit to the
+Four small programs that build on ArchLang from outside the repository: no fork, no edit to the
 compiler, and no import from anywhere but the package root. The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
@@ -12,6 +12,7 @@ npm install @chanmeng666/archlang
 node room_stats.mjs example/flat.arch
 node survey_marker.mjs example/markers.arch > markers.svg
 node engine_facts.mjs example/engine.arch > facts.json
+node installed_proof.mjs
 ```
 
 | File | What it does |
@@ -19,6 +20,7 @@ node engine_facts.mjs example/engine.arch > facts.json
 | `room_stats.mjs` | Room statistics: rooms and area per use over every storey, read from `describe()`. A room with several uses counts toward each, so the rows can add up to more than the total line |
 | `survey_marker.mjs` | A drawing element, `marker (x, y) r <mm>`, passed to one `compile()` through `plugins` |
 | `engine_facts.mjs` | The facts a layout engine reads, per storey, as JSON: rooms, walls, doors with their swing, windows with their sill, furniture footprints and the fixed points the language has, from `describe()` and `resolvePlan()` |
+| `installed_proof.mjs` | A local check of a plugin's error, vertices, structural diff, impact, unknown reads, lock and Plan JSON loss |
 | `example/flat.arch` | the plan `room_stats.mjs` reads |
 | `example/flat.txt` | what `room_stats.mjs` prints for it |
 | `example/markers.arch` | a plan that uses `marker`; it compiles only with the plugin |
@@ -27,6 +29,20 @@ node engine_facts.mjs example/engine.arch > facts.json
 
 A plan with an error gives its diagnostics (a code, a message and a byte span), printed with
 `formatDiagnostic`, and the command exits 1: no program here throws on a bad plan.
+
+## Check the installed host
+
+Run `node installed_proof.mjs` from the directory containing the copied script and a direct
+`node_modules/@chanmeng666/archlang` install (Node 20.6 or later). The script uses its own
+one-storey plan and makes no network requests. Check the resolved path in its JSON output.
+A parent install, an external link or the repository's self-reference cannot prove a local install.
+
+Each check prints `proved` for the expected observation, `not proved` for missing or different
+evidence, or `failed` for an exception. Exit 0 requires all of them. For example, a proved
+`wider.lock` means the lock **rejected** a wider desk. A proved `none.unknown` means the
+host identified the desk's undeclared reads. The dependencies themselves remain unknown.
+On the npm package checked (1.74.1), expect exit 1. Compare the actual observations with
+[the edit sequence](../../docs-site/extend.md#can-i-accept-an-edit-to-a-plugin-plan).
 
 ## Facts for a layout engine
 
