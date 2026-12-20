@@ -13,6 +13,19 @@
   to a house wall does not open the roof and has the `wall-through-roof` row alone. If the cut
   fails, the whole roof stays in place (`roof-chimney-cut-unresolved`). The preview omits flashing
   and fire clearance.
+- `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
+  from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
+  written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
+  degrees (one decimal, from the plane), the levels of ridges, eaves (at the outer wall face for `roof overhang`,
+  at the outline's edge for `roof polygon`), high sides and wall tops from ±0.000 in metres, a north point
+  for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
+  Where roofs overlap only the higher is drawn. Their intersection line, valleys, a roof wholly under
+  another, the hips of an `edges` roof and roof windows are omitted. The sheet, stderr and `--json`
+  report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
+  declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
+  been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,
+  `--curve-tol`, `--json`; `drawView(source, { kind: "roof-plan" })` does the same from code. No section,
+  elevation, Mesh3D or GLB moves.
 - `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
   (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
   level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,

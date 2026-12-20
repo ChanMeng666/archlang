@@ -39,9 +39,9 @@ const BASELINE: [string, string][] = [
   ["af666d9a6282dbb7f196b23b962aa6e45387462c6fb12e7e8518d275028ea7a1", "examples/classroom-block.arch"],
   ["d53c7a97b58433df7c0a848a8c35ec285e47797e34fa2d1c54556c8410a7318a", "examples/clinic.arch"],
   ["743258abe9356e5efdadb1a9880c23197b5325e9741705b5da23e1ca5eb952c4", "examples/corner-cafe.arch"],
-  ["ed453860ebae2dcf5fc018a63a9676142cb8b8a3d46dc3be42ed3710dee331a1", "examples/courtyard-family.arch"],
+  ["9260b3cb471fa21774205e1e9dc3580d2cd0beb12afb4e6fc6bb34fe7aade354", "examples/courtyard-family.arch"], // RM9.299: bunk_bed and crib redrawn (was ed453860)
   ["31734559202e63e87533e8c27c279f47c77f39bb95f218c1a4066950b9f5d19c", "examples/courtyard-house.arch"],
-  ["83a0147d694ed7b59ef898b358b7a6069a68e994e7afcbcdad9f871ac5fef717", "examples/furnished-flat.arch"], // RM9.299: the bidet redrawn (was 1a11ebbd)
+  ["26a14ebea2f6415e7c064707bc95e54954823ddbe4790e84cefbe339bb67e98c", "examples/furnished-flat.arch"], // RM9.299: vanity redrawn (was 83a0147d); RM9.299: the bidet redrawn (was 1a11ebbd)
   ["7acc826a8c356236bc38f12a0d927fb59c815ab0edc5bd8429a7065dc0c0f200", "examples/gallery-l.arch"],
   ["55ed73fe661d88d8d7863927b97b5ad52a5cecb949c03c381eec5ca4658c7e6b", "examples/garden-house.arch"], // RM9.299: the bicycle redrawn (was 8b57eed1)
   ["8ba6c517913bc15e38eb41ce26bd61969bb01093d3d2a1c41eea4b5f59840dbb", "examples/garden-loft.arch"],

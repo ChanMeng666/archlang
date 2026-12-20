@@ -1,7 +1,9 @@
 /**
  * What is written round a drawing with heights (card DS13): the ground line, the level marks and the storey
  * heights beside it, the axes under it, and the title, the fixed words and the notes below, all as marks
- * in millimetres on the sheet. Every text has a place of its own: a column, a row, or a spread list.
+ * in millimetres on the sheet. Every text has a place of its own: a column, a row, or a spread list. The title
+ * block (the title with the scale, the plan's name, the fixed words, the notes) is every drawing's, a roof plan's
+ * too: `titleRows` and `placeRows`.
  */
 import type { Um } from "../scene3d/types.js";
 import type { Mark, Seg } from "./svg.js";
@@ -118,21 +120,8 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
   const under = foot + (rows.length > 0 ? rows.length * (2 * BUBBLE + 1) + 1 : 0);
 
   const body = dimBand + GROUND_RUN + wide + GROUND_RUN + LEAD + longest + 2;
-  const text: Array<{ size: number; text: string; bold?: boolean; rule?: boolean; centre?: boolean }> = [];
-  const rowsOf = (s: string, size: number, more: { bold?: boolean; rule?: boolean; centre?: boolean } = {}): void => {
-    const all = wrapText(s, size, width);
-    all.forEach((t, i) => {
-      text.push({ size, text: t, ...more, rule: more.rule === true && i === all.length - 1 });
-    });
-  };
-  const centre = true;
-  rowsOf(`${a.title.zh}  ${a.title.en}  1:${denom}`, TEXT.title, { bold: true, rule: true, centre });
-  rowsOf(fitText(a.plan, TEXT.name, 2 * width), TEXT.name, { centre });
-  rowsOf(NOT_FOR_CONSTRUCTION.zh, TEXT.name, { bold: true, centre });
-  rowsOf(NOT_FOR_CONSTRUCTION.en, TEXT.name, { bold: true, centre });
-  const block = Math.max(body, ...text.map((t) => widthOf(t.text, t.size)));
-  for (const n of a.notes) rowsOf(`${n.zh} ${n.en}`, TEXT.note);
-  const w = Math.max(block, ...text.map((t) => widthOf(t.text, t.size)));
+  const text = titleRows(a, denom, width);
+  const w = Math.max(body, ...text.map((t) => widthOf(t.text, t.size)));
 
   const x0 = left + (w - body) / 2 + dimBand + GROUND_RUN;
   const y0 = top + rise;
@@ -207,7 +196,51 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
     });
     marks.push({ t: "lines", pen: "thin", name: "levels", segs });
   }
-  let down = y0 + under + GAP;
+  const down = placeRows(text, left, w, y0 + under + GAP, marks);
+  return { w, h: down - top, ground, marks, x, y };
+}
+
+/** What every drawing writes under itself: its title with the scale, the plan's name, the fixed words, the notes. */
+export interface TitleBlock {
+  title: Words;
+  /** The plan's own name. */
+  plan: string;
+  notes: readonly Words[];
+}
+
+/** One row of a {@link TitleBlock}: centred or from the left, ruled under where it ends the title. */
+export interface TitleRow {
+  size: number;
+  text: string;
+  bold?: boolean;
+  rule?: boolean;
+  centre?: boolean;
+}
+
+/** The rows of `a` at `1:denom`, none wider than `width`: the title, the name and the fixed words centred, the notes after. */
+export function titleRows(a: TitleBlock, denom: number, width: number): TitleRow[] {
+  const text: TitleRow[] = [];
+  const rowsOf = (s: string, size: number, more: { bold?: boolean; rule?: boolean; centre?: boolean } = {}): void => {
+    const all = wrapText(s, size, width);
+    all.forEach((t, i) => {
+      text.push({ size, text: t, ...more, rule: more.rule === true && i === all.length - 1 });
+    });
+  };
+  const centre = true;
+  rowsOf(`${a.title.zh}  ${a.title.en}  1:${denom}`, TEXT.title, { bold: true, rule: true, centre });
+  rowsOf(fitText(a.plan, TEXT.name, 2 * width), TEXT.name, { centre });
+  rowsOf(NOT_FOR_CONSTRUCTION.zh, TEXT.name, { bold: true, centre });
+  rowsOf(NOT_FOR_CONSTRUCTION.en, TEXT.name, { bold: true, centre });
+  for (const n of a.notes) rowsOf(`${n.zh} ${n.en}`, TEXT.note);
+  return text;
+}
+
+/**
+ * The rows written into `marks` one under the other from `down`, in a block `w` wide whose left edge is `left`;
+ * returns where the last row's room ends.
+ */
+export function placeRows(text: readonly TitleRow[], left: number, w: number, from: number, marks: Mark[]): number {
+  let down = from;
   for (const t of text) {
     const base = down + t.size;
     const wideOf = widthOf(t.text, t.size);
@@ -230,5 +263,5 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
       down += 1;
     }
   }
-  return { w, h: down - top, ground, marks, x, y };
+  return down;
 }
