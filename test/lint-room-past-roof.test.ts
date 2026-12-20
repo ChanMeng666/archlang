@@ -535,6 +535,7 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
       expect(more).toEqual([]);
       expect(linesIn(d!)).toHaveLength(1);
       expect(d!.message).toContain(frame === "mirror" ? "y 1551.7" : frame === "turn" ? "x -5448.3" : "y 5448.3");
+      expect(applyFixes(plans.far, d!.fixes!).output).toBe(plans.extended);
       quiet(plans.extended);
     });
 
