@@ -39,7 +39,7 @@ export function inside(s: Shell, p: V3): boolean {
 type P2 = [number, number];
 
 /** A shell's faces that look up (or down), as plan triangles wound one way, with their corners. */
-const facing = (s: Shell, up: boolean): Array<{ at: V3[]; plan: P2[] }> => {
+export const facing = (s: Shell, up: boolean): Array<{ at: V3[]; plan: P2[] }> => {
   const out: Array<{ at: V3[]; plan: P2[] }> = [];
   for (let t = 0; t < s.indices.length; t += 3) {
     const at = [0, 1, 2].map((k) => vert(s, s.indices[t + k] as number));
@@ -50,16 +50,17 @@ const facing = (s: Shell, up: boolean): Array<{ at: V3[]; plan: P2[] }> => {
   }
   return out;
 };
-const area = (r: readonly P2[]): number =>
+export const area = (r: readonly P2[]): number =>
   r.reduce((s, [x, y], i) => {
     const [ox, oy] = r[0] as P2;
     const [u, v] = r[(i + 1) % r.length] as P2;
     return s + (x - ox) * (v - oy) - (u - ox) * (y - oy);
   }, 0) / 2;
-/** The height of the plane of a face over the plan point `p`. */
-const heightAt = ({ at, plan }: { at: V3[]; plan: P2[] }, p: P2): number => {
+/** The height of the plane over `p`, or only the face itself when tracing a vertical ray. */
+export const heightAt = ({ at, plan }: { at: V3[]; plan: P2[] }, p: P2, ray = false): number => {
   const [a, b, c] = plan as [P2, P2, P2];
   const w = [area([p, b, c]), area([a, p, c]), area([a, b, p])].map((x) => x / area(plan));
+  if (ray && w.some((x) => x < 0)) return -Infinity;
   return at.reduce((s, q, k) => s + q[1] * (w[k] as number), 0);
 };
 /** Two plan triangles' common part (Sutherland–Hodgman; both counter-clockwise). */
