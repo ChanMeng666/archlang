@@ -258,7 +258,7 @@
 <line x1="435.75" y1="5580.76" x2="435.75" y2="5475.08" stroke="#a8a29a" stroke-width="6.5"/>
 <path d="M 7662,150 L 8238,150 A 12 12 0 0 1 8250,162 L 8250,788 A 12 12 0 0 1 8238,800 L 7662,800 A 12 12 0 0 1 7650,788 L 7650,162 A 12 12 0 0 1 7662,150 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <line x1="7650" y1="709" x2="8250" y2="709" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 7806,728.9 A 504.21 504.21 0 0 0 8094,728.9 L 8094,754.1 A 504.21 504.21 0 0 1 7806,754.1 L 7806,728.9 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
+<path d="M 7819.2,741.3 L 8080.8,741.3 A 13.2 13.2 0 0 1 8094,754.5 A 13.2 13.2 0 0 1 8080.8,767.7 L 7819.2,767.7 A 13.2 13.2 0 0 1 7806,754.5 A 13.2 13.2 0 0 1 7819.2,741.3 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="7830" y1="201" x2="7830" y2="279" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="7890" y1="201" x2="7890" y2="279" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="7950" y1="201" x2="7950" y2="279" stroke="#a8a29a" stroke-width="6.5"/>
@@ -274,10 +274,12 @@
 <line x1="9050" y1="234" x2="9050" y2="357.6" stroke="#a8a29a" stroke-width="6.5"/>
 <path d="M 9462,150 L 10038,150 A 12 12 0 0 1 10050,162 L 10050,738 A 12 12 0 0 1 10038,750 L 9462,750 A 12 12 0 0 1 9450,738 L 9450,162 A 12 12 0 0 1 9462,150 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <path d="M 9510,198 L 9990,198 A 12 12 0 0 1 10002,210 L 10002,606 A 12 12 0 0 1 9990,618 L 9510,618 A 12 12 0 0 1 9498,606 L 9498,210 A 12 12 0 0 1 9510,198 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 9594,252.6 A 356 356 0 0 0 9906,252.6 L 9906,263.4 A 356 356 0 0 1 9594,263.4 L 9594,252.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 9594,336.6 A 356 356 0 0 0 9906,336.6 L 9906,347.4 A 356 356 0 0 1 9594,347.4 L 9594,336.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 9594,420.6 A 356 356 0 0 0 9906,420.6 L 9906,431.4 A 356 356 0 0 1 9594,431.4 L 9594,420.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 9594,504.6 A 356 356 0 0 0 9906,504.6 L 9906,515.4 A 356 356 0 0 1 9594,515.4 L 9594,504.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9588" y1="270" x2="9588" y2="540" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9696" y1="270" x2="9696" y2="540" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9804" y1="270" x2="9804" y2="540" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9912" y1="270" x2="9912" y2="540" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9540" y1="324" x2="9960" y2="324" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="9540" y1="486" x2="9960" y2="486" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="9450" y1="648" x2="10050" y2="648" stroke="#a8a29a" stroke-width="6.5"/>
 <path d="M 9639,678 L 9861,678 A 21 21 0 0 1 9882,699 A 21 21 0 0 1 9861,720 L 9639,720 A 21 21 0 0 1 9618,699 A 21 21 0 0 1 9639,678 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
 <polygon points="8250,150 8650,150 8650,500 8250,500" fill="none" stroke="#6c6864" stroke-width="9" stroke-dasharray="54 36"/>

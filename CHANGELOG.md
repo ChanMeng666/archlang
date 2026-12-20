@@ -80,10 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Five kitchen and utility symbols read more clearly at 1:100 (card RM9.299). Footprints, heights, orientations and handedness stay the same. Below, width, depth and short side are W, D and S. Depths run from the wall to the front.
-  - `dishwasher` replaces two rails at 30% and 50% D with four curved plate rims at 18%, 32%, 46% and 60% D. Each spans 52% S, bows 6% S and is 1.8% S deep. The bar (28% W, at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
-  - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a pull spanning 48% S. Its ends sit at 91% D, the bow is 3.5% S and the band is 4.2% S deep. The door face, split and lateral handle centres stay in place.
-  - `dryer` replaces the gasket at 80% of the drum radius with a lint filter. Its lip spans 44% S, bows 5.5% S and is 2.4% S deep, with ends 5.7% S in front of the drum centre. Three vents at 10% S pitch run from 16% to 21.5% S in front of the centre. The service recess stays in place.
-  - `condenser` replaces four spokes with four mirrored blades. Each diagonal runs from 0.10 to 0.59 fan radii on both axes, with a bow of 0.15 radii on either side. Three vents divide each side gap into quarters and span 1.36 radii.
+  - `dishwasher` replaces two lines at 30% and 50% D with a plate rack. Four teeth centred at offsets of ±9% and ±27% S run from 20% to 65% D, crossing rails 70% S wide at 29% and 56% D. The bar (28% W at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
+  - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a straight recess (48% S by 4.4% S with fully rounded ends). The door face, vertical split and pull centre stay in place.
+  - `dryer` replaces the gasket at 80% of the drum radius with three horizontal lint-filter slots spanning 43%, 37% and 25% S, respectively 5.5%, 12% and 18.5% S in front of the drum centre. The service recess stays in place.
+  - `condenser` replaces four spokes with four mirrored blades. Each diagonal runs from 0.10 to 0.59 fan radii on both axes, with a bow of 0.15 radii on either side. Each side gap takes zero to three evenly spaced intake lines, 1.36 radii long, at a minimum pitch of 30 mm.
   - `laundry_sink` replaces the step inset by 8% of the bowl’s short side with two wash ribs at 70% and 84% of the bowl depth. They span 72% of its width and leave the waste visible.
 
 - Three bedroom symbols read more clearly at 1:100 (card RM9.299). The footprints, orientations and 3D models stay the same. Dimensions below are in mm at catalogue size, measured from the left and back.

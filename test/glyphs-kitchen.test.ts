@@ -24,7 +24,7 @@ import { rotateNode } from "../src/elements/furniture.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { toScene } from "../src/scene-build.js";
 import type { Point } from "../src/ast.js";
-import type { SceneNode } from "../src/scene.js";
+import { type SceneNode, weightWidth } from "../src/scene.js";
 import { arcEdgeSweep, pathExtentPoints } from "./helpers/glyph-extent.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
 import type { GlyphCtx, Rect } from "../src/elements/glyph-lib.js";
@@ -81,8 +81,8 @@ const GLYPHS: readonly (readonly [category: string, draw: Draw, prims: number])[
   // carcass · 3 knobs · door window · handle. REF is square, so this is the built-under oven;
   // a wide footprint adds four burner rings and draws 10.
   ["oven", drawOven, 6],
-  // carcass · tub panel · 4 plate rims · control strip · recessed pull.
-  ["dishwasher", drawDishwasher, 8],
+  // carcass · tub panel · 4 teeth · 2 rails · control strip · recessed pull.
+  ["dishwasher", drawDishwasher, 10],
   // worktop · overhang line · a bowl and its waste · tap ring and spout. REF is square, so this
   // is the compact prep island; a run of aspect 1.8 or more draws a hob plate and 8 rings (11).
   ["island", drawIsland, 6],
@@ -91,8 +91,8 @@ const GLYPHS: readonly (readonly [category: string, draw: Draw, prims: number])[
   ["upper_cabinet", drawUpperCabinet, 2],
   // carcass · control strip · dial · button · door ring · porthole.
   ["washer", drawWasher, 6],
-  // carcass · control strip · dial · drum ring · lint filter · 3 vents · service slot.
-  ["dryer", drawDryer, 9],
+  // carcass · control strip · dial · drum ring · 3 lint slots · service slot.
+  ["dryer", drawDryer, 8],
   // ── kitchen & bath additions ──
   // slab · bowl · waste · 2 wash ribs · tap ring · spout.
   ["laundry_sink", drawLaundrySink, 7],
@@ -286,58 +286,148 @@ describe("RM9.299 — kitchen details", () => {
     back: Math.min(...pts.map((p) => p.y)),
     front: Math.max(...pts.map((p) => p.y)),
   });
-  const curved = (node: SceneNode) => {
-    const [path] = paths([node]);
-    const loop = path!.loops[0]!;
-    const arcs = loop.edges.filter((e) => e.t === "arc");
-    expect(arcs).toHaveLength(2);
-    const box = limits(pathExtentPoints(path!));
-    // Both long edges bow towards the front, past the endpoints of either edge.
-    expect(box.front).toBeGreaterThan(Math.max(...loop.edges.map((e) => e.to.y)));
-    return box;
-  };
-
-  it("four distinct rims sit inside the dishwasher rack behind a wide front recess", () => {
-    const nodes = drawDishwasher(REF, ctx());
-    const rack = limits(extentOf(nodes[1]!));
-    const rims = nodes.slice(2, 6).map(curved);
-    let last = rack.back;
-    for (const rim of rims) {
-      expect(rim.left).toBeGreaterThan(rack.left);
-      expect(rim.right).toBeLessThan(rack.right);
-      expect(rim.back).toBeGreaterThan(last);
-      last = rim.front;
+  // Work in model mm on a real 1:100 sheet. Measure clear paper between
+  // the edges of strokes, not just the distance between their centre lines.
+  const sheet = compile(
+    'plan "Pens" { units mm paper A3 landscape scale 1:100 room id=r at (0,0) size 4000x3000 label "R" }',
+  ).scene!;
+  const fine = weightWidth("extraThin", sheet.sizes);
+  const printed = (draw: Draw, w: number, h: number) => draw({ ...REF, w, h }, glyphCtx(sheet.theme, sheet.sizes));
+  const box = (node: SceneNode) => limits(extentOf(node));
+  function clear(distance: number, a: SceneNode, b: SceneNode): void {
+    const white = distance - (a.paint.width! + b.paint.width!) / 2;
+    expect(white).toBeGreaterThanOrEqual(fine);
+  }
+  function spaced(nodes: SceneNode[], axis: "x" | "y"): void {
+    const at = (n: SceneNode) => (axis === "x" ? box(n).left : box(n).back);
+    const sorted = [...nodes].sort((a, b) => at(a) - at(b));
+    for (const [i, node] of sorted.entries()) {
+      if (i > 0) clear(at(node) - at(sorted[i - 1]!), node, sorted[i - 1]!);
     }
-    expect(last).toBeLessThan(rack.front);
-    const pull = limits(pathExtentPoints(paths(nodes).at(-1)!));
-    expect(pull.back).toBeGreaterThan(lines(nodes)[0]!.a.y);
-    expect(pull.right - pull.left).toBeGreaterThan(REF.w / 3);
+  }
+  function recess(pull: SceneNode, face: SceneNode, body: SceneNode): void {
+    const slot = box(pull);
+    // A closed recess has two long straight sides, with only its ends rounded.
+    const [path] = paths([pull]);
+    const loop = path!.loops[0]!;
+    let from = loop.start;
+    const flats: number[] = [];
+    for (const edge of loop.edges) {
+      if (edge.t === "line" && edge.to.y === from.y && Math.abs(edge.to.x - from.x) > (slot.right - slot.left) / 2) {
+        flats.push(from.y);
+      }
+      from = edge.to;
+    }
+    expect(flats.sort((a, b) => a - b)).toEqual([slot.back, slot.front]);
+    clear(slot.back - box(face).front, face, pull);
+    clear(slot.front - slot.back, pull, pull);
+    clear(box(body).front - slot.front, pull, body);
+    clear(slot.left - box(body).left, pull, body);
+    clear(box(body).right - slot.right, pull, body);
+  }
+
+  it("four straight teeth cross both rails inside the dishwasher rack, behind the pull", () => {
+    const nodes = printed(drawDishwasher, 600, 600);
+    const rack = box(nodes[1]!);
+    const teeth = nodes.slice(2, 6);
+    const rails = nodes.slice(6, 8);
+    expect(vertical(teeth)).toHaveLength(4);
+    expect(fine).toBeCloseTo(13, 9);
+    expect(lines(rails)).toHaveLength(2);
+    spaced(teeth, "x");
+    spaced(rails, "y");
+    for (const rail of rails) {
+      const b = box(rail);
+      expect(b.back).toBe(b.front);
+      clear(b.left - rack.left, rail, nodes[1]!);
+      clear(rack.right - b.right, rail, nodes[1]!);
+      for (const tooth of teeth) {
+        const t = box(tooth);
+        expect(t.left).toBeGreaterThan(b.left);
+        expect(t.right).toBeLessThan(b.right);
+        expect(t.back).toBeLessThan(b.back);
+        expect(t.front).toBeGreaterThan(b.front);
+        clear(t.back - rack.back, tooth, nodes[1]!);
+        clear(rack.front - t.front, tooth, nodes[1]!);
+      }
+    }
+    const pull = nodes.at(-1)!;
+    recess(pull, nodes.at(-2)!, nodes[0]!);
+    expect(box(pull).right - box(pull).left).toBeGreaterThan(REF.w / 3);
   });
 
-  it.each([600, 900])("a %i mm fridge vents at the back and carries its pull on one leaf", (w) => {
-    const nodes = drawFridge({ ...REF, w }, ctx());
+  it.each([
+    [600, 600],
+    [600, 650],
+    [900, 600],
+  ])("a %i × %i fridge has five readable vents and a straight pull on one leaf", (w, h) => {
+    const nodes = printed(drawFridge, w, h);
     const [face] = lines(nodes);
     const vents = vertical(nodes).filter(({ a }) => a.y < face!.a.y);
     expect(new Set(vents.map(({ a }) => a.x)).size).toBe(5);
-    for (const v of vents) expect(v.b.y).toBeLessThan(REF.y + REF.h / 2);
-    const pull = curved(nodes.filter((n) => n.prim.t === "path").at(-1)!);
-    expect(pull.back).toBeGreaterThan(face!.a.y);
-    const split = vertical(nodes).filter(({ b }) => b.y === REF.y + REF.h);
+    for (const v of vents) expect(v.b.y).toBeLessThan(REF.y + h / 2);
+    const slots = nodes.slice(-5);
+    expect(vertical(slots)).toHaveLength(5);
+    spaced(slots, "x");
+    for (const slot of slots) clear(box(slot).back - box(nodes[0]!).back, slot, nodes[0]!);
+    const pull = nodes.at(-6)!;
+    recess(pull, nodes[1]!, nodes[0]!);
+    const split = vertical(nodes).filter(({ b }) => b.y === REF.y + h);
     expect(split).toHaveLength(w === 900 ? 1 : 0);
-    if (split.length) expect(pull.left).toBeGreaterThan(split[0]!.a.x);
+    if (split.length) clear(box(pull).left - split[0]!.a.x, pull, nodes[2]!);
   });
 
-  it("the dryer's three slots and curved lip fit inside the lower half of the drum", () => {
-    const nodes = drawDryer(REF, ctx());
+  it("the three straight lint slots clear one another and the lower rim of the drum", () => {
+    const nodes = printed(drawDryer, 600, 600);
     const drum = nodes[3]!.prim;
     if (drum.t !== "circle") throw new Error("missing drum");
-    const lip = curved(nodes[4]!);
-    expect(lip.back).toBeGreaterThan(drum.center.y);
-    const vents = vertical(nodes);
-    expect(new Set(vents.map(({ a }) => a.x)).size).toBe(3);
-    for (const { a } of vents) expect(a.y).toBeGreaterThan(lip.front);
-    for (const p of nodes.slice(4, -1).flatMap(extentOf)) {
-      expect(Math.hypot(p.x - drum.center.x, p.y - drum.center.y)).toBeLessThan(drum.r);
+    const slots = nodes.slice(4, -1);
+    expect(slots).toHaveLength(3);
+    expect(lines(slots)).toHaveLength(3);
+    spaced(slots, "y");
+    let length = Infinity;
+    for (const slot of slots) {
+      const b = box(slot);
+      expect(b.front).toBe(b.back);
+      expect(b.back).toBeGreaterThan(drum.center.y);
+      expect(b.right - b.left).toBeLessThan(length);
+      length = b.right - b.left;
+      for (const p of extentOf(slot)) {
+        const radius = Math.hypot(p.x - drum.center.x, p.y - drum.center.y);
+        clear(drum.r - radius, slot, nodes[3]!);
+      }
+    }
+  });
+
+  // At 500 mm depth the fan keeps its diameter through all three transitions.
+  // Each pair straddles a transition by one mm of case width. Keep the common
+  // square, deep and wide footprints as independent observations too.
+  it.each([
+    [499, 500, 0],
+    [500, 500, 1],
+    [559, 500, 1],
+    [560, 500, 2],
+    [619, 500, 2],
+    [620, 500, 3],
+    [600, 600, 1],
+    [750, 750, 2],
+    [600, 800, 1],
+    [850, 350, 3],
+  ])("a %i × %i condenser has %i legible intake lines per side", (w, h, perSide) => {
+    const nodes = printed(drawCondenser, w, h);
+    const casing = nodes[0]!;
+    const fan = nodes[2]!;
+    const vents = nodes.filter(({ prim }) => prim.t === "line" && prim.a.x === prim.b.x);
+    expect(vents).toHaveLength(perSide * 2);
+    for (const left of [true, false]) {
+      const group = vents.filter((v) => (left ? box(v).left < box(fan).left : box(v).right > box(fan).right));
+      expect(group).toHaveLength(perSide);
+      spaced(group, "x");
+      for (const v of group) {
+        const x = box(v).left;
+        clear(left ? x - box(casing).left : box(casing).right - x, v, casing);
+        clear(left ? box(fan).left - x : x - box(fan).right, v, fan);
+      }
     }
   });
 
@@ -362,8 +452,11 @@ describe("RM9.299 — kitchen details", () => {
     expect(mirrorSymmetric(drawCondenser, r)).toBe(true);
   });
 
-  it("two wash ribs sit between the exposed waste and the front of the laundry bowl", () => {
-    const nodes = drawLaundrySink(REF, ctx());
+  it.each([
+    [600, 500],
+    [600, 600],
+  ])("the %i × %i tub leaves white around its waste and both wash ribs", (w, h) => {
+    const nodes = printed(drawLaundrySink, w, h);
     const circles = nodes.flatMap(({ prim }) => (prim.t === "circle" ? [prim] : []));
     expect(circles).toHaveLength(2);
     expect(paths(nodes)).toHaveLength(1);
@@ -373,6 +466,12 @@ describe("RM9.299 — kitchen details", () => {
     expect(ribs[0]!.a.y).toBeGreaterThan(Math.max(...circles.map((c) => c.center.y + c.r)));
     expect(ribs[1]!.a.y).toBeGreaterThan(ribs[0]!.a.y);
     expect(ribs[1]!.a.y).toBeLessThan(bowl.front);
+    const marks = nodes.filter(({ prim }) => prim.t === "line" && prim.a.y === prim.b.y);
+    spaced(marks, "y");
+    const waste = nodes[2]!;
+    expect(waste.prim.t).toBe("circle");
+    clear(box(marks[0]!).back - box(waste).front, marks[0]!, waste);
+    clear(bowl.front - box(marks[1]!).front, nodes[1]!, marks[1]!);
     for (const rib of ribs) {
       expect(rib.a.x).toBeGreaterThan(bowl.left);
       expect(rib.b.x).toBeLessThan(bowl.right);

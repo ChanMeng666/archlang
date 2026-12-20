@@ -51,7 +51,7 @@
 <line x1="6540" y1="6752" x2="6960" y2="6752" stroke="#a8a29a" stroke-width="13.06"/>
 <path d="M 150,788 L 150,212 A 12 12 0 0 1 162,200 L 838,200 A 12 12 0 0 1 850,212 L 850,788 A 12 12 0 0 1 838,800 L 162,800 A 12 12 0 0 1 150,788 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18.08"/>
 <line x1="752" y1="800" x2="752" y2="200" stroke="#a8a29a" stroke-width="13.06"/>
-<path d="M 774.4,644 A 504.21 504.21 0 0 0 774.4,356 L 799.6,356 A 504.21 504.21 0 0 1 799.6,644 L 774.4,644 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13.06"/>
+<path d="M 787.8,630.8 L 787.8,369.2 A 13.2 13.2 0 0 1 801,356 A 13.2 13.2 0 0 1 814.2,369.2 L 814.2,630.8 A 13.2 13.2 0 0 1 801,644 A 13.2 13.2 0 0 1 787.8,630.8 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13.06"/>
 <line x1="201" y1="620" x2="279" y2="620" stroke="#a8a29a" stroke-width="13.06"/>
 <line x1="201" y1="560" x2="279" y2="560" stroke="#a8a29a" stroke-width="13.06"/>
 <line x1="201" y1="500" x2="279" y2="500" stroke="#a8a29a" stroke-width="13.06"/>
