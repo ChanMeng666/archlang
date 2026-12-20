@@ -23,7 +23,7 @@ beforeAll(() => {
   otherWorktree = join(scratch, "other-wt");
   const git = (...args: string[]) => execFileSync("git", args, { stdio: "ignore" });
   git("init", "-q", other);
-  // The hook asks for the common Git directory. An orphan worktree shares it without a seed commit.
+  // The hook asks for the common Git directory. An orphan worktree (git 2.42 or later) shares it without a seed commit.
   git("-C", other, "worktree", "add", "-q", "--orphan", otherWorktree);
 });
 
