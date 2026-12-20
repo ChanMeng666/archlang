@@ -884,7 +884,7 @@ export interface RoofNode extends NodeBase {
    */
   slope?: RoofSlope;
   /**
-   * The faces of a `polygon` roof by edge (card RM9.140, `edges eave|verge|wall … pitch <deg>
+   * The faces of a roof by edge (card RM9.140, `edges eave|verge|wall … pitch <deg>
    * [eaves <mm>]`): one word per written point, edge `i` running from point `i` to `i + 1`. Absent =
    * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
    */
@@ -897,24 +897,12 @@ export interface RoofNode extends NodeBase {
   status?: WallStatus;
 }
 
-/** The clauses after `roof polygon … edges`, in their one written order. */
-export interface RoofEdges {
+/** The clauses after `roof … edges`, in their one written order. */
+export interface RoofEdges extends Omit<RoofSlope, "dir"> {
   /** One word per written outline point, edge `i` from point `i` to `i + 1`. */
   words: RoofEdgeWord[];
   /** The `edges` clause, word to its last edge word: its `E_ROOF_EDGES` points here. */
   span: Span;
-  /** Degrees from horizontal, `0 < pitch < 90`, one for every eave. */
-  pitch: Expr;
-  /** Where {@link pitch} was written: `E_ROOF_PITCH` and a derived height's `E_HEIGHT_RANGE` point here. */
-  pitchSpan?: Span;
-  /** The height along every eave, mm above this storey's finished floor. Absent = the storey height. */
-  eaves?: Expr;
-  /** The `eaves` clause, word to value, for its `E_HEIGHT_RANGE`. */
-  eavesSpan?: Span;
-  /** A `ceiling`, read only to be refused (`E_ROOF_CEILING`): a `polygon` has no wall to stand on. */
-  ceiling?: Expr;
-  /** The `ceiling` clause, word to value. */
-  ceilingSpan?: Span;
 }
 
 /** The clauses after `roof … ridge x|y` / `rise <side>`, in their one written order. */

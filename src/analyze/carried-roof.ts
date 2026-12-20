@@ -37,6 +37,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { axisRectangle } from "../geometry/roof-plane.js";
 import { offsetRingOutward } from "../elements/roof.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -93,6 +94,8 @@ interface Standing {
   /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
   top: number;
   carried?: CarriedRoof;
+  /** Rises above this floor, but cannot be represented by the rectangular strip reader. */
+  notCarried?: true;
 }
 
 /** The roofs a storey's rooms are settled by, nearest storey first: its own, then each storey's below. */
@@ -174,16 +177,21 @@ function valleys(
   }, []);
 }
 
-/** `self` carried `drop` mm up, or undefined when nothing of it over its ring is above that floor. */
+/** `self` carried `drop` mm up, a refusal for nonrectangular patches above that floor,
+ * or undefined when there is no surface to carry. */
 function carry(
   self: Standing,
   on: readonly Standing[],
   from: number,
   onto: number,
   drop: number,
-): CarriedRoof | undefined {
+): CarriedRoof | "roof-not-carried" | undefined {
   const { roof, wall, box } = self;
   if (!wall || !roof.surfaces) return undefined;
+  // Carry extends rectangular strips to the wall centreline. A hip's box would invent floor in the corners.
+  if (roof.edges) charge(5 * roof.surfaces.length);
+  if (roof.edges && roof.surfaces.some((s) => !axisRectangle(s.ring)))
+    return self.top > drop ? "roof-not-carried" : undefined;
   const lining = roof.surfaces.filter((s) => s.kind === "ceiling");
   const unlined = !lining.some((s) => s.z.some((z) => z > drop));
   const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;
@@ -235,9 +243,13 @@ function carry(
 /**
  * The reader of the roofs carried onto each of `storeys` (lowest first): given a storey's index, the
  * {@link RoofLayers} its rooms are settled by, or undefined when no roof is carried onto it. Built once per
- * storey, under the caller's step meter.
+ * storey, under the caller's step meter. Only the headroom reader asks for layers
+ * with refusals alone. Other readers still see only actual carries.
  */
-export function carrier(storeys: readonly ResolvedPlan[]): (onto: number) => RoofLayers | undefined {
+export function carrier(
+  storeys: readonly ResolvedPlan[],
+  reportOmissions = false,
+): (onto: number) => RoofLayers | undefined {
   const read = new Map<ResolvedPlan, Standing[]>();
   return (onto) => {
     const layers: Standing[][] = [];
@@ -248,6 +260,11 @@ export function carrier(storeys: readonly ResolvedPlan[]): (onto: number) => Roo
       layers.push(
         on.map((s) => {
           const carried = carry(s, on, j, onto, drop);
+          if (carried === "roof-not-carried") {
+            if (!reportOmissions) return s;
+            any = true;
+            return { ...s, notCarried: true as const };
+          }
           any ||= carried !== undefined;
           return carried ? { ...s, carried } : s;
         }),
@@ -301,12 +318,18 @@ export interface Outline {
 export function settledOver(
   layers: RoofLayers,
   ring: readonly Point[],
-): { over: CarriedRoof[]; outlines?: Outline[]; hidden?: CarriedRoof[] } {
+): { over: CarriedRoof[]; outlines?: Outline[]; hidden?: CarriedRoof[]; notCarried?: RRoof } {
   const over = overOf(ring);
   const outlines: Outline[] = [];
   for (const [down, layer] of layers.entries()) {
     const o = over(layer);
-    const planed = o.filter((r) => r.roof.surfaces);
+    let missing: RRoof | undefined;
+    const planed = o.filter((r) => {
+      if (r.notCarried) missing ??= r.roof;
+      return r.roof.surfaces;
+    });
+    // An outline explains a lost carry only if removing it would let the roof through.
+    if (missing) return { over: [], notCarried: missing };
     if (outlines.length === 0 && planed.length > 0) return { over: o.flatMap((r) => r.carried ?? []) };
     if (planed.length > 0) {
       const hidden = planed.flatMap((r) => r.carried ?? []);

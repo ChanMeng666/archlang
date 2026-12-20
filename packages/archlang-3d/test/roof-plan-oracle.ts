@@ -97,6 +97,7 @@ export interface Read {
   surfaces: Surface[];
   outlines: Outline[];
   footprints: P[][];
+  windows: Array<{ face: Surface; ring: P[] }>;
 }
 
 export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
@@ -105,6 +106,7 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
     res.levels.length > 0 ? res.levels.map((l) => ({ level: l.level, ir: l.ir })) : [{ level: 1, ir: res.ir }];
   const out: Surface[] = [];
   const outlines: Outline[] = [];
+  const windows: Read["windows"] = [];
   for (const { level, ir } of storeys) {
     if (!ir) continue;
     const up = ir.elevation * 1000;
@@ -136,6 +138,14 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
           });
         });
     });
+    for (const w of ir.elements) {
+      if (w.kind !== "roof_window" || !w.footprint.length) continue;
+      const key = `${level}#${roofs.findIndex((r) => r.id === w.roof)}`;
+      const ring = w.footprint.map((p): P => [p.x * 1000, p.y * 1000]);
+      const face = out.find((s) => s.key === key && ring.every((p) => strictlyIn(p, s) || onEdgeOf(p, s)));
+      if (!face) throw new Error(`no core plane for ${w.id}`);
+      windows.push({ face, ring });
+    }
   }
   for (const l of scene.levels)
     for (const w of l.walls) {
@@ -144,7 +154,7 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
       for (const f of w.footprint)
         out.push({ key: `wall:${l.level}:${w.id}`, plane: 0, rings: [f.outer, ...(f.holes ?? [])], z: () => top });
     }
-  return { surfaces: out, outlines, footprints: scene.levels.flatMap((l) => l.footprint) };
+  return { surfaces: out, outlines, windows, footprints: scene.levels.flatMap((l) => l.footprint) };
 }
 
 const keyOf = (r: { level: number; roof: number }): string => `${r.level}#${r.roof}`;
@@ -182,14 +192,19 @@ function ridgeHeight(s: Surface, i: number): number | undefined {
   return Math.max(...heights);
 }
 
-/** The sheet's expected joins from the core alone. An interior edge must have a second
+type Detail = ["hip" | "ridge" | "roof-window", P, P];
+
+/** The sheet's expected joins and windows from the core. An interior edge must have a second
  * incident plane. Split at other roofs' boundaries and height crossings and inspect each interval
  * by a vertical ray. Keep adjoining visible intervals together. */
-export function visibleJoins(read: Read): Array<["hip" | "ridge", P, P]> {
-  const result: Array<["hip" | "ridge", P, P]> = [];
+export function visibleDetails(read: Read): Detail[] {
+  const result: Detail[] = [];
   for (const s of read.surfaces) {
     if (!s.at) continue;
     const others = read.surfaces.filter((o) => o.key !== s.key);
+    const candidates: Detail[] = [];
+    for (const w of read.windows)
+      if (w.face === s) for (const [a, b] of edges(w.ring)) candidates.push(["roof-window", a, b]);
     for (const [i, [a, b]] of edges(s.rings[0] as P[]).entries()) {
       if (s.outline?.[i]) continue;
       const kind = ridgeHeight(s, i) === undefined ? "hip" : "ridge";
@@ -197,6 +212,9 @@ export function visibleJoins(read: Read): Array<["hip" | "ridge", P, P]> {
       const twin = read.surfaces.find((o) => o !== s && o.key === s.key && onEdgeOf(middle, o));
       if (!twin) throw new Error(`unpaired edge at ${middle}`);
       if (twin.plane < s.plane) continue;
+      candidates.push([kind, a, b]);
+    }
+    for (const [kind, a, b] of candidates) {
       const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
       const point = (t: number): P => [a[0] + dx * t, a[1] + dy * t];
       const cuts = new Set([0, 1]);

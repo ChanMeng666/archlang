@@ -6,6 +6,8 @@
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
 
+import type { Level, Pt } from "./types.js";
+
 export interface ValidationIssue {
   path: string;
   message: string;
@@ -196,6 +198,7 @@ const level = object(
     name: string,
     slab: slabUm,
     demolished: array(wall),
+    roofWindows: array(object({ id, roof: id, plane: index, footprint: array(pt, 4, 4) }), 1),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
     carried: array(object({ level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) }), 1),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
@@ -229,7 +232,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>
       (Array.isArray(lv[k]) ? (lv[k] as unknown[]) : []).map((e) => (isObj(e) ? String(e.id) : ""));
-    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished", "voidRails"]) {
+    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished", "voidRails", "roofWindows"]) {
       const seen = new Set<string>();
       ids(k).forEach((x, i) => {
         if (seen.has(x)) fail(out, `/levels/${li}/${k}/${i}/id`, `duplicates id "${x}" in ${k}`);
@@ -296,10 +299,69 @@ function references(v: Obj, out: ValidationIssue[]): void {
   });
 }
 
+/**
+ * Both rings round by at most half a micrometre per axis, √2 µm together, and the
+ * core lets a corner pass its plane's edge by 1e-6 mm per axis. Allow both at contact. Corners alone miss a notch in a concave face, so
+ * also clip each face edge to the open interior of the clockwise window.
+ */
+function fits(foot: Pt[], ring: Pt[]): boolean {
+  const tol = Math.SQRT2 * 1.001;
+  for (const [x, y] of foot) {
+    let inside = false;
+    const onEdge = ring.some(([a, b], i) => {
+      const [c, d] = ring[(i + 1) % ring.length] as Pt;
+      const dx = c - a;
+      const dy = d - b;
+      if (b > y !== d > y && x < a + ((y - b) * dx) / dy) inside = !inside;
+      const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(x - a - t * dx, y - b - t * dy) <= tol;
+    });
+    if (!inside && !onEdge) return false;
+  }
+  const sides = foot.map(([x, y], i) => {
+    const [u, v] = foot[(i + 1) % foot.length] as Pt;
+    const length = Math.hypot(u - x, v - y);
+    return ([a, b]: Pt) => ((u - x) * (b - y) - (v - y) * (a - x)) / (length || 1);
+  });
+  // The clipping half-planes require a convex clockwise footprint.
+  if (sides.some((side, i) => side(foot[(i + 2) % foot.length] as Pt) < 0)) return false;
+  return !ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length] as Pt;
+    let lo = 0;
+    let hi = 1;
+    for (const side of sides) {
+      const from = side(a) - tol;
+      const to = side(b) - tol;
+      if (from <= 0 && to <= 0) return false;
+      if (from <= 0) lo = Math.max(lo, from / (from - to));
+      if (to <= 0) hi = Math.min(hi, from / (from - to));
+    }
+    return lo < hi;
+  });
+}
+
+function windowReferences(level: Level, li: number, out: ValidationIssue[]): void {
+  if (!level.roofWindows) return;
+  const roofs = new Map(level.roofs.map((r) => [r.id, r]));
+  level.roofWindows.forEach((w, i) => {
+    const path = `/levels/${li}/roofWindows/${i}`;
+    const roof = roofs.get(w.roof);
+    const plane = roof?.planes?.[w.plane];
+    if (!roof) fail(out, `${path}/roof`, "names no roof of this level");
+    else if (!plane) fail(out, `${path}/plane`, "names no plane of this roof");
+    else if (!fits(w.footprint, plane.ring)) fail(out, `${path}/footprint`, "leaves the named roof plane");
+  });
+}
+
 /** Every way `v` is not a valid Scene3D v1; `[]` when it is. */
 export function validateScene3D(v: unknown): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   scene(v, "", out);
-  if (isObj(v)) references(v, out);
+  if (isObj(v)) {
+    if (!out.length) {
+      for (const [i, lv] of (v.levels as Level[]).entries()) windowReferences(lv, i, out);
+    }
+    references(v, out);
+  }
   return out;
 }

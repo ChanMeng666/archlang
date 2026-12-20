@@ -717,26 +717,43 @@ export function clippedArea(subject: readonly Point[], clip: readonly Point[]): 
 
 /** {@link clippedArea} keeping the subject's winding, so a hole's loop subtracts from its outer's. */
 export function clippedSigned(subject: readonly Point[], clip: readonly Point[]): number {
+  const ring = clipToConvex(subject, clip);
+  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
+}
+
+/** The intersection itself. Retain the zero-width bridges for the slab sweep. */
+export function clipToConvex(
+  subject: readonly Point[],
+  clip: readonly Point[],
+  charge?: (reads: number) => void,
+): Point[] {
+  charge?.(subject.length + clip.length);
   const turn = polygonSignedArea2(clip) > 0 ? 1 : -1;
   let ring: Point[] = [...subject];
   for (let i = 0; i < clip.length && ring.length > 0; i++) {
     const a = clip[i]!;
     const b = clip[(i + 1) % clip.length]!;
     const side = (p: Point): number => turn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-    const input = ring;
-    ring = [];
-    for (let j = 0; j < input.length; j++) {
-      const cur = input[j]!;
-      const prev = input[(j + input.length - 1) % input.length]!;
-      const sc = side(cur);
-      const sp = side(prev);
-      if (sc >= 0) {
-        if (sp < 0) ring.push(cut(prev, cur, sp, sc));
-        ring.push(cur);
-      } else if (sp >= 0) ring.push(cut(prev, cur, sp, sc));
-    }
+    charge?.(ring.length);
+    ring = clipHalfPlane(ring, side);
   }
-  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
+  return ring;
+}
+
+/** Keep the non-negative side of an affine function. */
+export function clipHalfPlane(input: readonly Point[], side: (p: Point) => number): Point[] {
+  const ring: Point[] = [];
+  for (let j = 0; j < input.length; j++) {
+    const cur = input[j]!;
+    const prev = input[(j + input.length - 1) % input.length]!;
+    const sc = side(cur);
+    const sp = side(prev);
+    if (sc >= 0) {
+      if (sp < 0) ring.push(cut(prev, cur, sp, sc));
+      ring.push(cur);
+    } else if (sp >= 0) ring.push(cut(prev, cur, sp, sc));
+  }
+  return ring;
 }
 
 function cut(p: Point, q: Point, sp: number, sq: number): Point {

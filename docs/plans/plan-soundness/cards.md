@@ -347,6 +347,7 @@ PS5.1b: PR #247, 9cc29c7e)
   ringed and numbered, legend, fixed-scale close-ups; drawing-only (CLI layer, consumes `lint()`).
 
 **PS5.5 · Use-scoped R6, R11 and R12.** `todo`
+- Test whether current advice applies to the declared use. Maintain the accuracy of existing advice. Let external ranking policies try new preferences first (AF74).
 - From PS5.1b's lead rulings (PR #247; design note after §3): R6, R11 and R12 skip a non-residential
   plan as a whole (`non-dwelling`; R12's dependence on the dwelling reading was unrecorded until the
   2026-10-25 audit, see D6), and R6 does not judge `counter`/`worktop`. Scope them by room
@@ -358,7 +359,8 @@ PS5.1b: PR #247, 9cc29c7e)
   the dwelling reading gates lint. *Acceptance:* the 2026-10-25 house R11 = 1, the 2026-10-24 café
   R11 = n/a, and the concordance line is unchanged.
 
-**PS5.6 · `finish`/`furnish --profile <name>`.** `todo`
+**PS5.6 · `finish`/`furnish --profile <name>`.** `parked`
+- Start with a host-owned placement policy and verify the original constraints independently (AF75). Reconsider a built-in flag only when multiple hosts reproduce a shared gap. Existing guarantees still apply. The earlier proposal follows.
 - `finish --profile <name>` (and its furnish stage) holds the never-worse law under that profile
   as well: when the profile refuses a room's first piece, it falls back to the next size in the
   furnish table (e.g. the 900 × 2000 single bed for the 1500 mm `bed` that makes a bedroom a

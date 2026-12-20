@@ -4,6 +4,10 @@
 
 ### Added
 
+- Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
+  outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
+  plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
+  still show an uncut roof.
 - A chimney opens each pitched roof whose top face it clears across the entire wall, including
   a roof carried from below. The wall must have a written `height`, one independent closed loop,
   no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
@@ -21,7 +25,7 @@
   for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
   On an `edges` roof, a thin solid line marks each visible hip. A valley in the declared faces
   is refused as invalid roof data. Where roofs overlap only the higher is drawn. Their undeclared
-  intersection line, a roof wholly under another and roof windows are omitted. The sheet, stderr and `--json`
+  intersection line and a roof wholly under another are omitted. The sheet, stderr and `--json`
   report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
   declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
   been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,
@@ -167,6 +171,21 @@
 
 ### Changed
 
+- The corner sofa, chair and shallow desk keep their outer size, height, footprint,
+  facing and handedness (RM9.316). At 430 mm the corner cushion now ends in a
+  point like the cross-sections of both adjoining seats. The former flat top
+  spanned 40% of the seat in each direction (283.52 mm on the 2600 × 1600 sofa).
+  The chair stretchers move in by 9% of the leg width on each side (2.835 mm on
+  the 450 × 500 chair). Their diameter, height and length stay the same.
+  The monitor base and keyboard stop at the desk's flat top, inset by the bevel
+  run (the least of 7 mm and one eighth of either dimension). Only overhanging
+  edges move, including the far edge of the base on very short desks. At 348 mm
+  depth the base goes from 122.2 to 115.2 mm and the keyboard from 140 to
+  138.8 mm. The screen, stem and gap between the two items stay in place.
+  Lofted cushions and mattresses have level, mirror-symmetric top normals
+  regardless of the cap triangulation. The same normal rule also levels the
+  caps of bean bags, plants, trees, potted trees and shrubs. Shading changes
+  no dimensions.
 - The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
   Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
   full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.

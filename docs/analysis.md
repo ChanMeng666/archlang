@@ -1331,7 +1331,7 @@ archlang describe house.arch --facts stairs --json --select stairs
 `describe(src, { facts: ["headroom"] })` — `archlang describe attic.arch --facts headroom --json` —
 adds `headroom`: per storey (the top-level object is the lowest storey's, and each `levels[]` entry
 carries its own), every room in source order measured under the declared roof lining of that storey
-(`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
+(`roof overhang … ridge|rise|edges … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
 [language reference](language-reference.md)), or, where that storey has no roof over the room, under
 the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
@@ -1340,6 +1340,15 @@ storey's plan, labelled, and the roof's ridge (on each storey above that the roo
 rooms read under it), names each room it `omitted` (but `no-lining`) and
 each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
+
+On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
+to those edges and measured perpendicular to the contour lines. The headroom overlay and
+WoFlV use the same measurement. For example, take a 9000 × 7000 mm centreline rectangle with
+400 mm walls and one room. With `roof overhang 400 edges eave eave eave eave pitch 37 eaves 1250 ceiling 1340 flat 2240`,
+the floor measures 56.76 m². The 2 m contour lies 875.85 mm inside each inner wall face,
+enclosing 33.20 m². The remaining 23.56 m² count at half weight, giving 44.98 m².
+These figures apply on the roof's own storey. An attic above a hip roof reads
+`roof-not-carried` when the roof reaches that floor.
 
 The clear height at a point is the lining's height there, vertical and above the storey's own
 finished floor, so a `datum` moves none of it. Where a storey stands above, it is never more than
@@ -1376,7 +1385,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -1388,12 +1397,19 @@ raising the lining 0.50 m gives 16, 8 and 0 m².
 
 ### An attic under a lower storey's roof
 
-A `roof overhang` with planes is also the ceiling surface of the storeys above its own, with nothing
-more to write. The surface is lowered by the difference of the two floors' elevations, the sum of the
+A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as
+the ceiling of the storeys above it. The surface is lowered by the difference of the two floors' elevations, the sum of the
 storey `height`s between them. It carries only when every storey from the roof's up to the one below
 the room writes its `height` (its own, or the plan's); over the 3000 mm default the room stays
 `no-lining`.
 
+- **Hips and other nonrectangular patches.** If the lower roof covers the room and rises above
+  this floor, but any patch fails the rectangle test, `headroom` omits the room with
+  `roof-not-carried`. WoFlV withholds the count for `coverage` and gives the same reason in
+  `withheld_by`. The headroom overlay points to the roof with `W_HEADROOM_NOT_DRAWN`.
+  `carriedRoofs()` supplies no surface or floor line for this roof. Lint checks that use
+  carried roofs, including `W_ROOM_PAST_ROOF` and `W_STAIR_PAST_ROOF`, have no such line to check.
+  Their silence gives no assurance of headroom.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
   outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
