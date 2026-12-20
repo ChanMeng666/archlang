@@ -4,6 +4,9 @@
  * With that undone (`test/helpers/dxf-projection.ts`) today's files hash to the digests pinned before
  * it. The undo itself is held: with no edit it gives the file back byte for byte, it touches exactly
  * the four reserved records, and a file with any further change does not reproduce the old digest.
+ *
+ * RM9.299 keeps the current fridge in every projection of remodel and Bay Bungalow.
+ * Restoring the previous fridge reproduces the main hashes for all twelve projections.
  */
 
 import { readFileSync } from "node:fs";
@@ -62,9 +65,12 @@ function undone(dxf: string): string {
 /** The digests pinned before RM4.3f, in `test/wall-status-drawing.test.ts`, `test/room-arc-edges.test.ts`
  *  and `test/arc-openings.test.ts`. */
 const BEFORE = {
-  remodelDxf: "6270602d42cff763c9e7841dda947ef21f280c90540f17a5d14bc3772e851a45",
-  remodelDxfFlat: "4cc31ae725963f072824dee93c2bac50ac4256ffceedf3ee068d215cdc52d1f0",
-  bayDxf: "90e952c996abe4bb8e735d9be3f4b86023906a2795096492e9aa5325081e151d",
+  // RM9.299: fridge redrawn (was 6270602d) — remodel, DXF original layers
+  remodelDxf: "4790787e4746d9ba8de0bd5daf71104b78c3ee37ef1a36769c55b84188134c40",
+  // RM9.299: fridge redrawn (was 4cc31ae7) — remodel, flat DXF original layers
+  remodelDxfFlat: "abd5f2f353546f8bba31d98a0de502d7795cac22c1056e61fb350cb79bd6e4c4",
+  // RM9.299: fridge redrawn (was 90e952c9) — Bay Bungalow, DXF original layers
+  bayDxf: "e41b1bd0f15b715ab1bafce47c35e21dd9e8c4c8aa49a5a5e9d2043f19d34c06",
   arc: [
     "416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9",
     "464d18af59a01dbfce9c4cbce55fb5406d1f2ba3f3e41056664192eacac44ce0",
@@ -96,9 +102,12 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
-      "9916cc7327c36c38eca24e6b6cf1ddbb9f2a75afa8137229c146c202128bebf4",
-      "694adcf06da8d5c21864707876dd86f9626eacbb7a756064f6c8c6afa6694bef",
-      "34709126a7860b704a539984eb6b8e0f371154e87a1ef9f9583bfd4d017a1e36",
+      // RM9.299: fridge redrawn (was 9916cc73) — remodel, DXF old stamps
+      "32687a9a88f426466e0b7092d5087933903dd5731bf675ce26d45fc23395b51c",
+      // RM9.299: fridge redrawn (was 694adcf0) — remodel, flat DXF old stamps
+      "14a61687bfeeac1342000494c29767517ed66ba56608596ec66ed73ef2be6d05",
+      // RM9.299: fridge redrawn (was 34709126) — Bay Bungalow, DXF old stamps
+      "3834d7414edecb4a4afee8c736615962d42805f4d1c8b5bd42e1190427cdbc94",
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
       "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
@@ -117,9 +126,12 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const scene = remodel();
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;
-    expect(sha256(original(scene))).toBe("9080d0f6a711cae1c25861c3fff46ed31c4be42cbec46361bc5b8cf37351581b");
-    expect(sha256(original({ ...scene }))).toBe("eef4badc9a234ab63f861d7c8376df85b5cdab9848b9094b99560b62727487f0");
-    expect(sha256(original(bay))).toBe("dc5e751f83f2469f4a68af1ca05eb109a7aea20666aea0c940b3ae99da2da68f");
+    // RM9.299: fridge redrawn (was 9080d0f6) — remodel, DXF old note
+    expect(sha256(original(scene))).toBe("a3d3f13914c82b70154d4275929d94fcca92bb75ff2612c083ca46356991122b");
+    // RM9.299: fridge redrawn (was eef4badc) — remodel, flat DXF old note
+    expect(sha256(original({ ...scene }))).toBe("f1253e63008cc392f82e475fc21f0c1c4e8fff1254b7e6dac747865d7e4834f0");
+    // RM9.299: fridge redrawn (was dc5e751f) — Bay Bungalow, DXF old note
+    expect(sha256(original(bay))).toBe("c18d0eb522c32ea94fe551ff35077c658e4d7cad9a95525a1623f437f42adeb0");
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
@@ -134,13 +146,16 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;
     expect(sha256(withoutAreaBasis(toDxf(scene), OLD_NOTE))).toBe(
-      "9f2cbeae73c2d1661911a76451af2e5b3dc54a76dcb66d9ac8781ef5e718f241",
+      // RM9.299: fridge redrawn (was 9f2cbeae) — remodel, DXF no note
+      "ad5a3272686f03ed0e2d5da534c7da5f4b6a6ebebcfb122113bbb3bbe5765ebf",
     );
     expect(sha256(withoutAreaBasis(toDxf({ ...scene }), OLD_NOTE))).toBe(
-      "71eb6ba3ddfb7ac646304dc6cb95740d8d5bb7ccfc7ec36e35d568fa6f4946c5",
+      // RM9.299: fridge redrawn (was 71eb6ba3) — remodel, flat DXF no note
+      "0961e3c469a094f9e840fffa73575c1a1fe8f1ec9817bc4b7b0bcc182c2141c0",
     );
     expect(sha256(withoutAreaBasis(toDxf(bay), OLD_NOTE))).toBe(
-      "6d9f136e9c8a51f8a55919edb411e332a2ad1746b716b1282bc704c9374857dc",
+      // RM9.299: fridge redrawn (was 6d9f136e) — Bay Bungalow, DXF no note
+      "63d2a3ba49092dd6f90b5a1d3942533212397b5aebd96483a121ea4c4520e60d",
     );
   });
 

@@ -242,12 +242,16 @@
 <path d="M 14208,1004 L 14208,1496 A 12 12 0 0 1 14196,1508 L 14136,1508 A 12 12 0 0 1 14124,1496 L 14124,1004 A 12 12 0 0 1 14136,992 L 14196,992 A 12 12 0 0 1 14208,1004 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
 <circle cx="14166" cy="1250" r="24" fill="none" stroke="#a8a29a" stroke-width="13"/>
 <circle cx="13920" cy="1250" r="174" fill="none" stroke="#6c6864" stroke-width="18"/>
-<circle cx="13920" cy="1250" r="139.2" fill="none" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 13893,1118 A 280.5 280.5 0 0 0 13893,1382 L 13878.6,1382 A 280.5 280.5 0 0 1 13878.6,1118 L 13893,1118 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<line x1="13824" y1="1190" x2="13791" y2="1190" stroke="#a8a29a" stroke-width="13"/>
+<line x1="13824" y1="1250" x2="13791" y2="1250" stroke="#a8a29a" stroke-width="13"/>
+<line x1="13824" y1="1310" x2="13791" y2="1310" stroke="#a8a29a" stroke-width="13"/>
 <path d="M 13704,1172 L 13704,1328 A 12 12 0 0 1 13692,1340 A 12 12 0 0 1 13680,1328 L 13680,1172 A 12 12 0 0 1 13692,1160 A 12 12 0 0 1 13704,1172 Z" fill="none" stroke="#a8a29a" stroke-width="13"/>
 <polygon points="14250,1750 14250,2350 13750,2350 13750,1750" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <path d="M 14120,1843 L 14120,2257 A 33 33 0 0 1 14087,2290 L 13823,2290 A 33 33 0 0 1 13790,2257 L 13790,1843 A 33 33 0 0 1 13823,1810 L 14087,1810 A 33 33 0 0 1 14120,1843 Z" fill="#ffffff" stroke="#6c6864" stroke-width="18"/>
 <circle cx="13955" cy="2050" r="21.45" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
-<path d="M 14093.6,1858.58 L 14093.6,2241.42 A 22.18 22.18 0 0 1 14071.42,2263.6 L 13838.58,2263.6 A 22.18 22.18 0 0 1 13816.4,2241.42 L 13816.4,1858.58 A 22.18 22.18 0 0 1 13838.58,1836.4 L 14071.42,1836.4 A 22.18 22.18 0 0 1 14093.6,1858.58 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<line x1="13889" y1="1877.2" x2="13889" y2="2222.8" stroke="#a8a29a" stroke-width="13"/>
+<line x1="13842.8" y1="1877.2" x2="13842.8" y2="2222.8" stroke="#a8a29a" stroke-width="13"/>
 <circle cx="14195" cy="2050" r="17.5" fill="none" stroke="#a8a29a" stroke-width="13"/>
 <line x1="14177.5" y1="2050" x2="14080.4" y2="2050" stroke="#a8a29a" stroke-width="13"/>
 <path d="M 13567.5,3150 L 12532.5,3150 A 32.5 32.5 0 0 1 12500,3117.5 L 12500,2532.5 A 32.5 32.5 0 0 1 12532.5,2500 L 13567.5,2500 A 32.5 32.5 0 0 1 13600,2532.5 L 13600,3117.5 A 32.5 32.5 0 0 1 13567.5,3150 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
@@ -300,7 +304,12 @@
 <circle cx="4500" cy="4500" r="24.96" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
 <path d="M 14250,3364 L 14250,4036 A 14 14 0 0 1 14236,4050 L 13564,4050 A 14 14 0 0 1 13550,4036 L 13550,3364 A 14 14 0 0 1 13564,3350 L 14236,3350 A 14 14 0 0 1 14250,3364 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="13648" y1="3350" x2="13648" y2="4050" stroke="#a8a29a" stroke-width="13"/>
-<line x1="13599" y1="3588" x2="13599" y2="3812" stroke="#6c6864" stroke-width="18"/>
+<path d="M 13627.7,3532 A 588.25 588.25 0 0 0 13627.7,3868 L 13598.3,3868 A 588.25 588.25 0 0 1 13598.3,3532 L 13627.7,3532 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<line x1="14190.5" y1="3560" x2="14099.5" y2="3560" stroke="#a8a29a" stroke-width="13"/>
+<line x1="14190.5" y1="3630" x2="14099.5" y2="3630" stroke="#a8a29a" stroke-width="13"/>
+<line x1="14190.5" y1="3700" x2="14099.5" y2="3700" stroke="#a8a29a" stroke-width="13"/>
+<line x1="14190.5" y1="3770" x2="14099.5" y2="3770" stroke="#a8a29a" stroke-width="13"/>
+<line x1="14190.5" y1="3840" x2="14099.5" y2="3840" stroke="#a8a29a" stroke-width="13"/>
 <polygon points="14250,4050 14250,5650 13650,5650 13650,4050" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="14223" y1="4050" x2="14223" y2="5650" stroke="#a8a29a" stroke-width="13"/>
 <line x1="13686" y1="4050" x2="13686" y2="5650" stroke="#a8a29a" stroke-width="13"/>
@@ -313,10 +322,12 @@
 <line x1="14166" y1="6150" x2="14042.4" y2="6150" stroke="#a8a29a" stroke-width="13"/>
 <path d="M 14250,6662 L 14250,7238 A 12 12 0 0 1 14238,7250 L 13662,7250 A 12 12 0 0 1 13650,7238 L 13650,6662 A 12 12 0 0 1 13662,6650 L 14238,6650 A 12 12 0 0 1 14250,6662 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <path d="M 14202,6710 L 14202,7190 A 12 12 0 0 1 14190,7202 L 13794,7202 A 12 12 0 0 1 13782,7190 L 13782,6710 A 12 12 0 0 1 13794,6698 L 14190,6698 A 12 12 0 0 1 14202,6710 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
-<line x1="14070" y1="6758" x2="14070" y2="7142" stroke="#a8a29a" stroke-width="13"/>
-<line x1="13950" y1="6758" x2="13950" y2="7142" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 14147.4,6794 A 356 356 0 0 0 14147.4,7106 L 14136.6,7106 A 356 356 0 0 1 14136.6,6794 L 14147.4,6794 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 14063.4,6794 A 356 356 0 0 0 14063.4,7106 L 14052.6,7106 A 356 356 0 0 1 14052.6,6794 L 14063.4,6794 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 13979.4,6794 A 356 356 0 0 0 13979.4,7106 L 13968.6,7106 A 356 356 0 0 1 13968.6,6794 L 13979.4,6794 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
+<path d="M 13895.4,6794 A 356 356 0 0 0 13895.4,7106 L 13884.6,7106 A 356 356 0 0 1 13884.6,6794 L 13895.4,6794 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
 <line x1="13752" y1="6650" x2="13752" y2="7250" stroke="#a8a29a" stroke-width="13"/>
-<line x1="13692" y1="6866" x2="13692" y2="7034" stroke="#6c6864" stroke-width="18"/>
+<path d="M 13722,6839 L 13722,7061 A 21 21 0 0 1 13701,7082 A 21 21 0 0 1 13680,7061 L 13680,6839 A 21 21 0 0 1 13701,6818 A 21 21 0 0 1 13722,6839 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="13"/>
 <polygon points="14250,7250 14250,7850 13650,7850 13650,7250" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="14223" y1="7250" x2="14223" y2="7850" stroke="#a8a29a" stroke-width="13"/>
 <line x1="13686" y1="7250" x2="13686" y2="7850" stroke="#a8a29a" stroke-width="13"/>

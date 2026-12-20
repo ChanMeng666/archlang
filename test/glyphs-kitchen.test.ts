@@ -25,12 +25,13 @@ import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { toScene } from "../src/scene-build.js";
 import type { Point } from "../src/ast.js";
 import type { SceneNode } from "../src/scene.js";
-import { pathExtentPoints } from "./helpers/glyph-extent.js";
+import { arcEdgeSweep, pathExtentPoints } from "./helpers/glyph-extent.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
 import type { GlyphCtx, Rect } from "../src/elements/glyph-lib.js";
 import {
   CABINET_PITCH_MM,
   drawBarCounter,
+  drawCondenser,
   drawCounter,
   drawDishwasher,
   drawDryer,
@@ -75,13 +76,13 @@ const GLYPHS: readonly (readonly [category: string, draw: Draw, prims: number])[
   ["counter", drawCounter, 3],
   // slab · hob plate · 8 burner rings · 4 knobs.
   ["stove", drawStove, 14],
-  // carcass · door face · handle bar. A side-by-side (aspect 1.4+) adds the split (4).
-  ["fridge", drawFridge, 3],
+  // carcass · door face · curved pull · 5 vents. The side-by-side adds the split (9).
+  ["fridge", drawFridge, 8],
   // carcass · 3 knobs · door window · handle. REF is square, so this is the built-under oven;
   // a wide footprint adds four burner rings and draws 10.
   ["oven", drawOven, 6],
-  // carcass · tub panel · 2 rack rails · control strip · handle.
-  ["dishwasher", drawDishwasher, 6],
+  // carcass · tub panel · 4 plate rims · control strip · recessed pull.
+  ["dishwasher", drawDishwasher, 8],
   // worktop · overhang line · a bowl and its waste · tap ring and spout. REF is square, so this
   // is the compact prep island; a run of aspect 1.8 or more draws a hob plate and 8 rings (11).
   ["island", drawIsland, 6],
@@ -90,11 +91,11 @@ const GLYPHS: readonly (readonly [category: string, draw: Draw, prims: number])[
   ["upper_cabinet", drawUpperCabinet, 2],
   // carcass · control strip · dial · button · door ring · porthole.
   ["washer", drawWasher, 6],
-  // carcass · control strip · dial · drum ring · gasket ring · filter slot.
-  ["dryer", drawDryer, 6],
+  // carcass · control strip · dial · drum ring · lint filter · 3 vents · service slot.
+  ["dryer", drawDryer, 9],
   // ── kitchen & bath additions ──
-  // slab · bowl · waste · step · tap ring · spout.
-  ["laundry_sink", drawLaundrySink, 6],
+  // slab · bowl · waste · 2 wash ribs · tap ring · spout.
+  ["laundry_sink", drawLaundrySink, 7],
   // vessel · jacket ring · 2 pipe stubs.
   ["water_heater", drawWaterHeater, 4],
   // dashed canopy · fan ring · 4 radials · hub ring.
@@ -275,6 +276,139 @@ describe("glyphs-kitchen — degenerate footprints", () => {
   }
 });
 
+describe("RM9.299 — kitchen details", () => {
+  const paths = (nodes: SceneNode[]) => nodes.flatMap(({ prim }) => (prim.t === "path" ? [prim] : []));
+  const lines = (nodes: SceneNode[]) => nodes.flatMap(({ prim }) => (prim.t === "line" ? [prim] : []));
+  const vertical = (nodes: SceneNode[]) => lines(nodes).filter(({ a, b }) => a.x === b.x);
+  const limits = (pts: Point[]) => ({
+    left: Math.min(...pts.map((p) => p.x)),
+    right: Math.max(...pts.map((p) => p.x)),
+    back: Math.min(...pts.map((p) => p.y)),
+    front: Math.max(...pts.map((p) => p.y)),
+  });
+  const curved = (node: SceneNode) => {
+    const [path] = paths([node]);
+    const loop = path!.loops[0]!;
+    const arcs = loop.edges.filter((e) => e.t === "arc");
+    expect(arcs).toHaveLength(2);
+    const box = limits(pathExtentPoints(path!));
+    // Both long edges bow towards the front, past the endpoints of either edge.
+    expect(box.front).toBeGreaterThan(Math.max(...loop.edges.map((e) => e.to.y)));
+    return box;
+  };
+
+  it("four distinct rims sit inside the dishwasher rack behind a wide front recess", () => {
+    const nodes = drawDishwasher(REF, ctx());
+    const rack = limits(extentOf(nodes[1]!));
+    const rims = nodes.slice(2, 6).map(curved);
+    let last = rack.back;
+    for (const rim of rims) {
+      expect(rim.left).toBeGreaterThan(rack.left);
+      expect(rim.right).toBeLessThan(rack.right);
+      expect(rim.back).toBeGreaterThan(last);
+      last = rim.front;
+    }
+    expect(last).toBeLessThan(rack.front);
+    const pull = limits(pathExtentPoints(paths(nodes).at(-1)!));
+    expect(pull.back).toBeGreaterThan(lines(nodes)[0]!.a.y);
+    expect(pull.right - pull.left).toBeGreaterThan(REF.w / 3);
+  });
+
+  it.each([600, 900])("a %i mm fridge vents at the back and carries its pull on one leaf", (w) => {
+    const nodes = drawFridge({ ...REF, w }, ctx());
+    const [face] = lines(nodes);
+    const vents = vertical(nodes).filter(({ a }) => a.y < face!.a.y);
+    expect(new Set(vents.map(({ a }) => a.x)).size).toBe(5);
+    for (const v of vents) expect(v.b.y).toBeLessThan(REF.y + REF.h / 2);
+    const pull = curved(nodes.filter((n) => n.prim.t === "path").at(-1)!);
+    expect(pull.back).toBeGreaterThan(face!.a.y);
+    const split = vertical(nodes).filter(({ b }) => b.y === REF.y + REF.h);
+    expect(split).toHaveLength(w === 900 ? 1 : 0);
+    if (split.length) expect(pull.left).toBeGreaterThan(split[0]!.a.x);
+  });
+
+  it("the dryer's three slots and curved lip fit inside the lower half of the drum", () => {
+    const nodes = drawDryer(REF, ctx());
+    const drum = nodes[3]!.prim;
+    if (drum.t !== "circle") throw new Error("missing drum");
+    const lip = curved(nodes[4]!);
+    expect(lip.back).toBeGreaterThan(drum.center.y);
+    const vents = vertical(nodes);
+    expect(new Set(vents.map(({ a }) => a.x)).size).toBe(3);
+    for (const { a } of vents) expect(a.y).toBeGreaterThan(lip.front);
+    for (const p of nodes.slice(4, -1).flatMap(extentOf)) {
+      expect(Math.hypot(p.x - drum.center.x, p.y - drum.center.y)).toBeLessThan(drum.r);
+    }
+  });
+
+  it("the condenser has four mirror-paired blades between the two banks of vents", () => {
+    const r = { ...REF, w: 850, h: 350 };
+    const nodes = drawCondenser(r, ctx());
+    const circle = nodes[2]!.prim;
+    if (circle.t !== "circle") throw new Error("missing grille");
+    const { center, r: radius } = circle;
+    const blades = paths(nodes).slice(1);
+    expect(blades).toHaveLength(4);
+    for (const blade of blades) {
+      const edges = blade.loops[0]!.edges;
+      expect(edges.map((e) => e.t)).toEqual(["arc", "arc"]);
+      for (const p of pathExtentPoints(blade)) {
+        expect(Math.hypot(p.x - center.x, p.y - center.y)).toBeLessThan(radius);
+      }
+    }
+    const vents = vertical(nodes);
+    expect(vents.filter(({ a }) => a.x < center.x - radius)).toHaveLength(3);
+    expect(vents.filter(({ a }) => a.x > center.x + radius)).toHaveLength(3);
+    expect(mirrorSymmetric(drawCondenser, r)).toBe(true);
+  });
+
+  it("two wash ribs sit between the exposed waste and the front of the laundry bowl", () => {
+    const nodes = drawLaundrySink(REF, ctx());
+    const circles = nodes.flatMap(({ prim }) => (prim.t === "circle" ? [prim] : []));
+    expect(circles).toHaveLength(2);
+    expect(paths(nodes)).toHaveLength(1);
+    const bowl = limits(pathExtentPoints(paths(nodes)[0]!));
+    const ribs = lines(nodes).filter(({ a, b }) => a.y === b.y);
+    expect(ribs).toHaveLength(2);
+    expect(ribs[0]!.a.y).toBeGreaterThan(Math.max(...circles.map((c) => c.center.y + c.r)));
+    expect(ribs[1]!.a.y).toBeGreaterThan(ribs[0]!.a.y);
+    expect(ribs[1]!.a.y).toBeLessThan(bowl.front);
+    for (const rib of ribs) {
+      expect(rib.a.x).toBeGreaterThan(bowl.left);
+      expect(rib.b.x).toBeLessThan(bowl.right);
+    }
+  });
+
+  it("bounds the ink, radii and arc sweeps on strips in both directions and on squares", () => {
+    for (const draw of [drawDishwasher, drawFridge, drawDryer, drawCondenser, drawLaundrySink]) {
+      for (const [w, h] of [
+        [1, 1],
+        [10000, 10],
+        [10, 10000],
+        [1000000, 10],
+        [10, 1000000],
+      ] as const) {
+        const r = { ...REF, w, h };
+        const nodes = draw(r, ctx());
+        inside(nodes, r, draw.name);
+        for (const path of paths(nodes)) {
+          for (const loop of path.loops) {
+            let from = loop.start;
+            for (const edge of loop.edges) {
+              if (edge.t === "arc") {
+                // Even the construction radius fits the short side, at any model scale.
+                expect(edge.r).toBeLessThan(Math.min(w, h));
+                expect(Math.abs(arcEdgeSweep(from, edge))).toBeLessThanOrEqual((2 * Math.PI) / 3);
+              }
+              from = edge.to;
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("glyphs-kitchen — the counter's cabinet divisions", () => {
   const ticksAt = (w: number): number => drawCounter({ x: 0, y: 0, w, h: 600 }, ctx()).length - 3;
 
@@ -446,12 +580,12 @@ describe("glyphs-kitchen — round things are round", () => {
     expect([...ys][0]!).toBeGreaterThan(REF.y + REF.h * 0.8);
   });
 
-  it("a washer is a panel and a white porthole; a dryer is an empty drum with a gasket and a slot", () => {
+  it("a washer is a panel and a white porthole; a dryer has an open drum and a vented filter", () => {
     const circles = (draw: Draw): SceneNode[] => draw(REF, ctx()).filter((n) => n.prim.t === "circle");
     // Dial ring, button disc, the door ring and the porthole.
     expect(circles(drawWasher)).toHaveLength(4);
-    // Dial ring, drum ring and gasket ring — no filled disc anywhere.
-    expect(circles(drawDryer)).toHaveLength(3);
+    // Dial ring and drum ring — no filled disc anywhere.
+    expect(circles(drawDryer)).toHaveLength(2);
     // The porthole is FILLED with the basin colour, and that fill is the thing you see
     // across a utility room; the drum it sits in is an unfilled ring.
     const [drum, porthole] = circles(drawWasher).slice(-2);
@@ -536,9 +670,9 @@ describe("glyphs-kitchen — the aspect branches", () => {
   });
 
   it("a side-by-side fridge splits its door at aspect 1.4; an upright draws no split", () => {
-    expect(drawFridge({ x: 0, y: 0, w: 839, h: 600 }, ctx())).toHaveLength(3);
-    expect(drawFridge({ x: 0, y: 0, w: 840, h: 600 }, ctx())).toHaveLength(4);
-    // The split is a vertical line through the door band, a third of the width in.
+    expect(drawFridge({ x: 0, y: 0, w: 839, h: 600 }, ctx())).toHaveLength(8);
+    expect(drawFridge({ x: 0, y: 0, w: 840, h: 600 }, ctx())).toHaveLength(9);
+    // The split is a vertical line through the door band, 30% of the width in.
     const r: Rect = { x: 0, y: 0, w: 900, h: 600 };
     const split = drawFridge(r, ctx())[2]!.prim as { t: "line"; a: Point; b: Point };
     expect(split.a.x).toBeCloseTo(r.w * 0.3, 9);

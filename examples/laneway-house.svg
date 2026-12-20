@@ -43,7 +43,12 @@
 <line x1="3112.5" y1="5981" x2="3112.5" y2="6100" stroke="#a8a29a" stroke-width="8.9"/>
 <path d="M 100,3888 L 100,3312 A 12 12 0 0 1 112,3300 L 738,3300 A 12 12 0 0 1 750,3312 L 750,3888 A 12 12 0 0 1 738,3900 L 112,3900 A 12 12 0 0 1 100,3888 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.32"/>
 <line x1="659" y1="3900" x2="659" y2="3300" stroke="#a8a29a" stroke-width="8.9"/>
-<line x1="704.5" y1="3696" x2="704.5" y2="3504" stroke="#6c6864" stroke-width="12.32"/>
+<path d="M 678.9,3744 A 504.21 504.21 0 0 0 678.9,3456 L 704.1,3456 A 504.21 504.21 0 0 1 704.1,3744 L 678.9,3744 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3720" x2="229" y2="3720" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3660" x2="229" y2="3660" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3600" x2="229" y2="3600" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3540" x2="229" y2="3540" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3480" x2="229" y2="3480" stroke="#a8a29a" stroke-width="8.9"/>
 <polygon points="100,1300 100,700 700,700 700,1300" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.32"/>
 <path d="M 136,1249 L 136,751 A 15 15 0 0 1 151,736 L 529,736 A 15 15 0 0 1 544,751 L 544,1249 A 15 15 0 0 1 529,1264 L 151,1264 A 15 15 0 0 1 136,1249 Z" fill="none" stroke="#a8a29a" stroke-width="8.9"/>
 <circle cx="244.12" cy="1125.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.9"/>

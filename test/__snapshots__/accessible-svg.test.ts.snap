@@ -37,7 +37,12 @@ exports[`accessible (opt-in <title>/<desc>/aria) > renders studio.arch accessibl
 <circle cx="1980" cy="787" r="18" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
 <path d="M 2712,250 L 3288,250 A 12 12 0 0 1 3300,262 L 3300,888 A 12 12 0 0 1 3288,900 L 2712,900 A 12 12 0 0 1 2700,888 L 2700,262 A 12 12 0 0 1 2712,250 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
 <line x1="2700" y1="809" x2="3300" y2="809" stroke="#a8a29a" stroke-width="8.32"/>
-<line x1="2904" y1="854.5" x2="3096" y2="854.5" stroke="#6c6864" stroke-width="11.52"/>
+<path d="M 2856,828.9 A 504.21 504.21 0 0 0 3144,828.9 L 3144,854.1 A 504.21 504.21 0 0 1 2856,854.1 L 2856,828.9 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="2880" y1="301" x2="2880" y2="379" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="2940" y1="301" x2="2940" y2="379" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="3000" y1="301" x2="3000" y2="379" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="3060" y1="301" x2="3060" y2="379" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="3120" y1="301" x2="3120" y2="379" stroke="#a8a29a" stroke-width="8.32"/>
 <path d="M 413,4300 L 2287,4300 A 63 63 0 0 1 2350,4363 L 2350,5137 A 63 63 0 0 1 2287,5200 L 413,5200 A 63 63 0 0 1 350,5137 L 350,4363 A 63 63 0 0 1 413,4300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
 <path d="M 413,4300 L 510,4300 L 510,5137 A 63 63 0 0 1 447,5200 L 413,5200 A 63 63 0 0 1 350,5137 L 350,4363 A 63 63 0 0 1 413,4300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
 <path d="M 2190,4300 L 2287,4300 A 63 63 0 0 1 2350,4363 L 2350,5137 A 63 63 0 0 1 2287,5200 L 2253,5200 A 63 63 0 0 1 2190,5137 L 2190,4300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
