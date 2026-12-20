@@ -66,7 +66,9 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
     const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
     return n.shells.map((s): Body => {
       const at = (i: number): [number, number, number] => {
-        const [x, up, y] = s.positions.slice(3 * i, 3 * i + 3) as [number, number, number];
+        const x = s.positions[3 * i] as number;
+        const up = s.positions[3 * i + 1] as number;
+        const y = s.positions[3 * i + 2] as number;
         return [toward(right, x, y), up, toward(view.look, x, y) - plane];
       };
       const tris: number[][] = [];
@@ -75,7 +77,11 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
         [Infinity, -Infinity],
       ];
       for (let t = 0; t < s.indices.length; t += 3) {
-        const tri = s.indices.slice(t, t + 3).flatMap(at);
+        const tri = [
+          ...at(s.indices[t] as number),
+          ...at(s.indices[t + 1] as number),
+          ...at(s.indices[t + 2] as number),
+        ];
         tris.push(tri);
         for (const k of [0, 3, 6]) {
           u[0] = Math.min(u[0], tri[k] as number);
@@ -89,9 +95,11 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
   });
 }
 
-/** The depths at which the sight line through `(u, z)` passes a body's surface. */
-function hits(b: Body, u: number, z: number): number[] {
-  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return [];
+// Most rays miss the box. Share the empty result and filter depths as we find them.
+const MISS: readonly number[] = [];
+/** The depths at which the sight line passes a body's surface on or beyond the plane. */
+function hits(b: Body, u: number, z: number, view: View): readonly number[] {
+  if (u < b.u[0] || u > b.u[1] || z < b.z[0] || z > b.z[1] || z >= b.stop) return MISS;
   const out: number[] = [];
   for (const t of b.tris) {
     const [au, az, ad, bu, bz, bd, cu, cz, cd] = t as [
@@ -110,7 +118,8 @@ function hits(b: Body, u: number, z: number): number[] {
     const p = ((u - au) * (cz - az) - (cu - au) * (z - az)) / den;
     const q = ((bu - au) * (z - az) - (u - au) * (bz - az)) / den;
     if (p < 0 || q < 0 || p + q > 1) continue;
-    out.push(ad + p * (bd - ad) + q * (cd - ad));
+    const d = ad + p * (bd - ad) + q * (cd - ad);
+    if (view.kind === "elevation" || d >= 0) out.push(d);
   }
   return out;
 }
@@ -159,7 +168,7 @@ function ask(bodies: readonly Body[], bands: readonly Band[], view: View, u: num
   const inside: Body[] = [];
   const seen: Array<{ d: number; b: Body }> = [];
   for (const b of bodies) {
-    const beyond = hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+    const beyond = hits(b, u, z, view);
     if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
     for (const d of beyond) seen.push({ d, b });
   }
@@ -226,7 +235,7 @@ function askLeaning(bodies: readonly Body[], band: Band, view: View, u: number, 
   const inside: Body[] = [];
   const seen: Array<{ d: number; b: Body }> = [];
   for (const b of bodies) {
-    const beyond = hits(b, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+    const beyond = hits(b, u, z, view);
     if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
     for (const d of beyond) seen.push({ d, b });
   }
@@ -582,7 +591,7 @@ function run(
     if (z > h + 35_000) return false;
     for (const other of bodies) {
       if (other === b) continue;
-      const ds = hits(other, u, z).filter((d) => view.kind === "elevation" || d >= 0);
+      const ds = hits(other, u, z, view);
       if (view.kind === "section" && ds.length % 2 === 1) return false;
       for (const d of ds) back = Math.min(back, d);
       if (back < front) return false;
@@ -622,9 +631,7 @@ function run(
           go(b.u[0] + ((b.u[1] - b.u[0]) * (i + 0.5)) / 8, b.z[0] + ((b.z[1] - b.z[0]) * (j + 0.5)) / 8, out.aimed);
   for (const c of crossings(bodies)) {
     if (view.kind === "section" && c.d < 0) continue;
-    const nearest = Math.min(
-      ...bodies.flatMap((b) => hits(b, off(c.u), off(c.z) + 0.25)).filter((d) => view.kind === "elevation" || d >= 0),
-    );
+    const nearest = Math.min(...bodies.flatMap((b) => hits(b, off(c.u), off(c.z) + 0.25, view)));
     if (nearest < c.d - 50) continue;
     out.crossings++;
     for (const by of [8, 60, 400, 2500]) for (const side of [-1, 1]) go(c.u + side * by, c.z, out.aimed);
@@ -666,8 +673,7 @@ function run(
             const k = (i + 0.5) / 8;
             const [u, z, d] = [p[0] + du * k, p[1] + dz * k, p[2] + (q[2] - p[2]) * k];
             if (view.kind === "section" && d < 0) continue;
-            const ds = bodies.flatMap((x) => hits(x, off(u), off(z) + 0.25));
-            const nearest = Math.min(...ds.filter((x) => view.kind === "elevation" || x >= 0));
+            const nearest = Math.min(...bodies.flatMap((x) => hits(x, off(u), off(z) + 0.25, view)));
             if (nearest < d - 50) continue;
             seen = true;
             for (const by of [8, 60, 400, 2500])
