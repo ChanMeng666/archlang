@@ -9,7 +9,8 @@
  *     the thickness of the wall the roof covers, and either past the line or inside it by no more than half its
  *     own wall's thickness (the cap it is drawn with) and {@link MEETS_ROOF_MM}.
  *  2. An end that stops inside is carried on to the line, and the line counts as wall between the outermost
- *     ends that reach it, broken wherever open-air ground (an `outdoor` surface, a room open to the sky)
+ *     ends that reach it (including where their gables cross it), broken wherever open-air ground
+ *     (an `outdoor` surface, a room open to the sky)
  *     comes to within {@link MEETS_ROOF_MM} of the line: a balcony cut into the roof there is closed by the walls
  *     round it or not at all. Ground set further back leaves the line whole.
  *  3. The ends count as closed only when the exterior walls with those pieces leave **no room out**, on the
@@ -39,7 +40,7 @@ import type { Point } from "../ast.js";
 import { outdoorRing } from "../elements/outdoor.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
+import { clipToBox, edgesOf, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { RRoom, RWall } from "../ir.js";
 import type { LintContext, RoofsAbove } from "./context.js";
 
@@ -77,6 +78,9 @@ export interface EndAtRoof {
 export interface RingByRoof {
   /** The ends that reach a line or stop short of one, by {@link endKey}. */
   ends: ReadonlyMap<string, EndAtRoof>;
+  /** Ends strictly inside the shared edge of two indoor rooms, no open-air ground on the wall's line. Only
+   *  relevant once both are enclosed. */
+  interior: ReadonlySet<string>;
   /** The walls and the lines between them leave no room out. */
   closed: boolean;
   /** The rooms they do leave out, in source order. */
@@ -102,16 +106,26 @@ function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: Flo
 /** The stretches of `line`, along it, that open-air ground is written over, at the floor {@link edgeFloor} reads. */
 function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine): [number, number][] {
   const box = edgeFloor(roof, line);
-  const o = line.axis === "y" ? "x" : "y";
-  return air
-    .flatMap((ring): [number, number][] => {
-      charge(4 * (ring.length + 4));
-      const over = clipToBox(ring, ...box);
-      if (Math.abs(ringArea2(over)) <= 1) return [];
-      const along = over.map((p) => p[o]);
-      return [[along.reduce((m, u) => Math.min(m, u)), along.reduce((m, u) => Math.max(m, u))]];
-    })
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const [lo, hi] = line.axis === "y" ? [box[1], box[3]] : [box[0], box[2]];
+  const cuts: [number, number][] = [];
+  for (const ring of air) {
+    charge(4 * (ring.length + 4));
+    const over = clipToBox(ring, ...box);
+    if (Math.abs(ringArea2(over)) <= 1) continue;
+    // Look across the strip from its lower coordinate. Every covered column either
+    // starts on that face or crosses a real edge in the strip. Clipping can join
+    // disconnected wings with a zero-width bridge on either face: sideCover cancels
+    // its two passes, and neither face contributes an interior edge.
+    charge(over.length * (4 + Math.ceil(Math.log2(over.length))));
+    const edges = edgesOf(over, [], line.axis === "y");
+    for (const interval of sideCover(edges, 1, lo, 1)) cuts.push(interval);
+    for (const { ax, ay, bx, by } of edges) {
+      if (ay === by || (ax === bx && (ax === lo || ax === hi))) continue;
+      cuts.push([Math.min(ay, by), Math.max(ay, by)]);
+    }
+  }
+  if (cuts.length) charge(cuts.length * (2 + Math.ceil(Math.log2(cuts.length))));
+  return cuts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** The carried roofs that are the ceiling of every room left outside over their ring, each with half the
@@ -133,6 +147,56 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: Carr
       });
       return other ? [] : [{ roof, half }];
     });
+  });
+}
+
+/** From an end past the eaves, walk back to the first crossing. A return can put
+ *  the end well away from where the gable crosses the line. Never extrapolate. */
+function crossing({ wall, at: end, which }: ShellEnd, { axis, at, up }: FloorLine): number | undefined {
+  const o = axis === "y" ? "x" : "y";
+  const step = which === 0 ? 1 : -1;
+  let a = end;
+  for (let i = which === 0 ? 1 : wall.points.length - 2; i >= 0 && i < wall.points.length; i += step) {
+    chargeSteps(1);
+    if (wall.arcs?.[Math.min(i, i - step)]) return;
+    const b = wall.points[i]!;
+    if (up * (b[axis] - at) >= 0) return a[o] + ((b[o] - a[o]) * (at - a[axis])) / (b[axis] - a[axis]);
+    a = b;
+  }
+}
+
+/** A free end on a straight cross wall can face another such end inside the house.
+ *  Require indoor floor on both sides of its entire cap, on the actual common edge
+ *  of two rectangles, with no open-air ground on the wall's line or within {@link MEETS_ROOF_MM}
+ *  of its faces: the gap could lead onto it.
+ *  This supplies no wall and closes no room. */
+function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[], air: readonly Point[][]): boolean {
+  if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
+  const [a, b] = wall.points;
+  const axis = a!.x === b!.x ? "x" : a!.y === b!.y ? "y" : undefined;
+  if (!axis) return false;
+  const o = axis === "x" ? "y" : "x";
+  const h = wall.thickness / 2;
+  let before = false;
+  let after = false;
+  charge(4 * rooms.length);
+  for (const r of rooms) {
+    if (r.poly || r.circle || r.edges) continue;
+    const ring = roomRing(r);
+    const lo = ring[0]!;
+    const hi = ring[2]!;
+    if (lo[o] >= at[o] - h || hi[o] <= at[o] + h) continue;
+    if (lo[axis] === at[axis] && hi[axis] > at[axis] + h) after = true;
+    if (hi[axis] === at[axis] && lo[axis] < at[axis] - h) before = true;
+  }
+  if (!before || !after) return false;
+  // The gap runs on from this end along the wall's line, past the rooms read here.
+  const reach = h + MEETS_ROOF_MM;
+  const [from, to] = [at[axis] - reach, at[axis] + reach];
+  const line: PlanBox = axis === "x" ? [from, -Infinity, to, Infinity] : [-Infinity, from, Infinity, to];
+  return !air.some((ring) => {
+    charge(4 * (ring.length + 4));
+    return Math.abs(ringArea2(clipToBox(ring, ...line))) > 1;
   });
 }
 
@@ -169,9 +233,15 @@ function piecesOfRoof(
         ends.set(endKey(e), { ...nearest, reaches: reaches || known?.reaches === true });
       }
       if (met.length === 0) continue;
-      for (const e of met)
-        if (up * (e.at[axis] - at) > LINE_MM / 2) piece(e.wall, e.wall.thickness, e.at, onLine(e.at[o]));
-      const along = met.map((e) => e.at[o]);
+      const along: number[] = [];
+      for (const e of met) {
+        along.push(e.at[o]);
+        const inside = up * (e.at[axis] - at);
+        if (inside > LINE_MM / 2) piece(e.wall, e.wall.thickness, e.at, onLine(e.at[o]));
+        if (inside >= 0) continue;
+        const u = crossing(e, line);
+        if (u !== undefined && u >= lo - half && u <= hi + half) along.push(u);
+      }
       let from = along.reduce((m, u) => Math.min(m, u));
       const to = along.reduce((m, u) => Math.max(m, u));
       for (const [a, b] of [...openAirOver(air, roof, line), [to, to] as const]) {
@@ -195,14 +265,22 @@ export function ringByRoof(
   const roofs = ctx.building.roofs?.();
   if (!roofs || roofs === "budget") return roofs;
   const ends = new Map<string, EndAtRoof>();
+  const interior = new Set<string>();
   const run = withStepMeter(used, () => {
     charge(ctx.ir.elements.length + ctx.rooms.length);
     const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
-    return piecesOfRoof(open, roofs, [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))], ends);
+    const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
+    const pieces = piecesOfRoof(open, roofs, air, ends);
+    if (pieces.length && open.rooms.length > 1) {
+      charge(open.ends.length);
+      for (const e of open.ends)
+        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open.rooms, air)) interior.add(endKey(e));
+    }
+    return pieces;
   });
   noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
   if ("signal" in run) return "budget";
-  if (run.value.length === 0) return { ends, closed: false, left: open.rooms };
+  if (run.value.length === 0) return { ends, interior, closed: false, left: open.rooms };
   const left = roomsOutside([...ctx.ir.walls, ...run.value], ctx.rooms);
-  return "refused" in left ? left : { ends, closed: left.length === 0, left };
+  return "refused" in left ? left : { ends, interior, closed: left.length === 0, left };
 }
