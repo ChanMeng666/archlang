@@ -92,6 +92,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
   (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
   beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
+  Stroke ownership at equal height follows source order. Both surfaces remain visible within
+  the 1 µm height margin. For equal arrow fronts prefer the lower midpoint, then north, then west.
+  Where an exterior wall top replaces the facade, check coverage up to its inner face.
+  Pitch uses the engine's approximate `Math.atan` only for the printed tenth of a degree. Of 79
+  visible faces on the 28 pinned sheets, the nearest to a rounding boundary is mono-canopy
+  (9.9999825493°, 0.0499825493° above 9.95°). This margin is specific to those drawings.
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
