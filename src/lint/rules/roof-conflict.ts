@@ -1,4 +1,10 @@
-/** Contradictory exterior heights over one wall ring or one outline, on a single storey. */
+/**
+ * Contradictory exterior heights over one wall ring or one outline, on a single storey.
+ *
+ * The storey's step meter charges outline and plane preparation, each roof pair, the
+ * containment walks and edge crossings for each face pair, and the warnings emitted.
+ * If it runs out, keep completed findings and record the unchecked remainder in coverage.
+ */
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
