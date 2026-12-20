@@ -11,7 +11,23 @@ export interface Controls {
 }
 
 export function rotate(pose: WalkPose, yaw: number, pitch: number): WalkPose {
-  return { ...pose, yaw: pose.yaw + yaw, pitch: Math.max(-1.5, Math.min(1.5, pose.pitch + pitch)) };
+  const tilt = Math.max(-1.5, Math.min(1.5, pose.pitch + pitch));
+  if (!yaw && tilt === pose.pitch) return pose;
+  return { ...pose, yaw: pose.yaw + yaw, pitch: tilt };
+}
+
+/** Keep a thumb aimed at the forward/back arrow on axis. Fade into intentional
+ * strafing before the diagonal, preserving analog speed and free camera input. */
+export function stickVector(dx: number, dy: number, radius: number, look: boolean) {
+  const distance = Math.hypot(dx, dy);
+  const strength = Math.min(1, (distance / radius - 0.13) / 0.87);
+  if (strength <= 0) return { x: 0, y: 0 };
+  if (!look) {
+    const sideways = Math.abs(dx) / distance;
+    dx *= Math.min(1, Math.max(0, (sideways - 0.22) / 0.28));
+  }
+  const scale = strength / Math.hypot(dx, dy);
+  return { x: dx * scale, y: dy * scale };
 }
 
 function ease(current: number, target: number, dt: number, reduced: boolean) {

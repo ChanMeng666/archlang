@@ -281,10 +281,11 @@ export function walkMap(
     if (zoom === 1) panX = panY = 0;
     transform();
   }
+  let mapSize: DOMRectReadOnly | undefined;
   function transform() {
     if (!displayed || !pose || stage.hasAttribute("data-tour")) return;
-    const w = el.clientWidth,
-      h = el.clientHeight;
+    const w = mapSize?.width ?? el.clientWidth,
+      h = mapSize?.height ?? el.clientHeight;
     if (!w || !h) return;
     const current = displayed.level.level === pose.level;
     const angle = rotate && current ? -degrees(pose.yaw) : 0;
@@ -345,7 +346,11 @@ export function walkMap(
     goal.setAttribute("r", String(path?.[path.length - 1].level === displayed.level.level ? 4 / scale : 0));
     routeLine.setAttribute("d", d);
   }
-  if (typeof ResizeObserver === "function") new ResizeObserver(transform).observe(el);
+  if (typeof ResizeObserver === "function")
+    new ResizeObserver(([entry]) => {
+      mapSize = entry.contentRect;
+      transform();
+    }).observe(el);
   el.addEventListener(
     "wheel",
     (e) => {

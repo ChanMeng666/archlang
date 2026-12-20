@@ -331,6 +331,13 @@ export function mountWalk(
     rooms.replaceChildren(...choices.map((d, i) => new Option(d.name, String(i))));
   }
 
+  function markPosition(pose: WalkPose) {
+    // The renderer already sized the output. Avoid forcing layout after the
+    // room picker and route banner have been updated.
+    const aspect = canvas.width / Math.max(canvas.height, 1);
+    const vertical = settings.fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
+    return map.mark(pose, (Math.atan(Math.tan((vertical * Math.PI) / 360) * aspect) * 360) / Math.PI);
+  }
   function draw() {
     if (!session) return;
     const { pose } = session;
@@ -344,9 +351,7 @@ export function mountWalk(
     }
     view?.walk(settings.fov === undefined ? pose : { ...pose, fov: settings.fov });
     pick.clear();
-    const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
-    const vertical = settings.fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
-    const room = map.mark(pose, (Math.atan(Math.tan((vertical * Math.PI) / 360) * aspect) * 360) / Math.PI);
+    const room = markPosition(pose);
     dirty = false;
     // A look-only frame keeps the same room and the same list of stops.
     if (marked?.position === pose.position) return;
@@ -434,8 +439,9 @@ export function mountWalk(
     if (!session) return;
     cancelRoute();
     motor.look();
-    session.pose = rotate(session.pose, dx, dy);
-    dirty = true;
+    const pose = rotate(session.pose, dx, dy);
+    if (pose !== session.pose) dirty = true;
+    session.pose = pose;
   }
   function move(forward: number, right: number) {
     if (!session) return;
@@ -459,18 +465,26 @@ export function mountWalk(
     last = now;
     if (route || search) return navigate(dt);
     const down = (key: string) => Number(held.has(key));
+    const movement = left.sample();
+    const look = right.sample();
     const input = {
-      forward: down("w") - down("s") - left.y,
-      right: down("d") - down("a") + left.x,
-      yaw: down("arrowright") - down("arrowleft") + right.x,
-      pitch: down("arrowup") - down("arrowdown") - right.y,
+      forward: down("w") - down("s") - movement.y,
+      right: down("d") - down("a") + movement.x,
+      yaw: down("arrowright") - down("arrowleft") + look.x,
+      pitch: down("arrowup") - down("arrowdown") - look.y,
       fast,
       precise,
     };
     const reduced = reducedMotion();
-    const pose = motor.step(session.floor, session.pose, input, dt, settings.assist, reduced);
-    if (session.pose !== pose) dirty = true;
-    session.pose = blocked(session.pose, pose) ? { ...session.pose, yaw: pose.yaw, pitch: pose.pitch } : pose;
+    const before = session.pose;
+    const pose = motor.step(session.floor, before, input, dt, settings.assist, reduced);
+    if (pose.position !== before.position && blocked(before, pose)) {
+      // Keep looking around at a closed door. Holding forward alone keeps
+      // checking for an opening, without continuously repainting the same view.
+      if (pose.yaw !== before.yaw || pose.pitch !== before.pitch)
+        session.pose = { ...before, yaw: pose.yaw, pitch: pose.pitch };
+    } else session.pose = pose;
+    if (session.pose !== before) dirty = true;
     pending.clear();
     if (wheel) {
       const amount = reduced || Math.abs(wheel) < 1 ? wheel : wheel * (1 - Math.exp(-dt * 20));
@@ -478,7 +492,7 @@ export function mountWalk(
       wheel -= amount;
     }
     if (dirty) draw();
-    if (held.size || left.x || left.y || right.x || right.y || motor.moving || wheel) queue();
+    if (held.size || left.active || right.active || motor.moving || wheel) queue();
     else last = undefined;
   }
   stage.addEventListener("keydown", (e) => {
@@ -580,6 +594,11 @@ export function mountWalk(
 
   return {
     stop: suspend,
+    resize() {
+      if (!session) return;
+      settings.resize();
+      markPosition(session.pose);
+    },
     get height() {
       return settings.height;
     },

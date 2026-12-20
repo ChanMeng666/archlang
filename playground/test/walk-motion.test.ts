@@ -4,7 +4,7 @@ import { followRoute } from "../src/walk-follow.js";
 import { describe, expect, it } from "vitest";
 import turning from "../../examples/turning-stair.arch?raw";
 import library from "../../examples/showcase/library-pavilion.arch?raw";
-import { type Controls, resolutionGovernor, rotate, walkMotion } from "../src/walk-motion.js";
+import { type Controls, resolutionGovernor, rotate, stickVector, walkMotion } from "../src/walk-motion.js";
 
 const forward: Controls = { forward: 1, right: 0, yaw: 0, pitch: 0, fast: false, precise: false };
 const rest = { ...forward, forward: 0 };
@@ -84,6 +84,34 @@ describe("walking controls", () => {
     expect(step({ ...forward, fast: true, precise: true })).toBeLessThan(normal);
     expect(step(rest)).toBe(0);
     expect(rotate(pose, 0, 10).pitch).toBeLessThan(Math.PI / 2);
+    const limit = rotate(pose, 0, 10);
+    expect(rotate(limit, 0, 0.1)).toBe(limit);
+    expect(rotate(limit, 0.1, 0.1).yaw).toBeCloseTo(limit.yaw + 0.1);
+  });
+
+  it("keeps loose thumb placement on course without filtering deliberate strafing or looking", () => {
+    expect(stickVector(2, 1, 36, false)).toEqual({ x: 0, y: 0 });
+    expect(stickVector(36, 0, 36, false)).toEqual({ x: 1, y: 0 });
+    expect(stickVector(8, -40, 36, true).x).toBeGreaterThan(0.12);
+    const diagonal = stickVector(30, -30, 36, false);
+    expect(diagonal.x).toBeCloseTo(Math.SQRT1_2);
+    expect(diagonal.y).toBeCloseTo(-Math.SQRT1_2);
+    const building = floors(turning);
+    for (const floor of building) {
+      const { pose, target } = floor.entrances[0];
+      for (const offset of [-8, 8]) {
+        const stick = stickVector(offset, -40, 36, false);
+        const input = { ...forward, forward: -stick.y, right: stick.x };
+        const motor = walkMotion();
+        let p = pose;
+        for (let i = 0; i < 100 && (p.stair || p.level !== target); i++) {
+          const here = building.find((f) => f.level.level === p.level)!;
+          p = motor.step(here, p, input, 0.1, true, false);
+        }
+        expect(p.stair).toBeUndefined();
+        expect(p.level).toBe(target);
+      }
+    }
   });
 
   it("guides a forward walk up and down quarter-turn and return stairs even at low frame rates", () => {
