@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
+import type { AstElement, Point } from "../src/ast.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   applyFixes,
@@ -19,6 +20,8 @@ import {
   lint,
   lintReport,
   lintWithCoverage,
+  registerElement,
+  type ResolvedElement,
   taste,
 } from "../src/index.js";
 import { lint as playgroundLint } from "../src/lint-path.js";
@@ -31,7 +34,7 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { attic, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
+import { attic, dormerEdits, dormerPlan, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
 import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, TWO_OWN_ROOFS, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const CODE = "W_ROOM_PAST_ROOF";
@@ -211,6 +214,28 @@ describe("the fix", () => {
     expect(others(applyFixes(src, d!.fixes!).output, free)).toEqual(others(src, free));
   });
 
+  it("a whole file called bare can name the room through its own private component", () => {
+    const src = edited(ringed("at (0,0) size 9000x5000", "    whole()\n"), [
+      "  units mm\n",
+      '  units mm\n  import "k.arch" as whole\n',
+    ]);
+    const module = (where: string) => ({
+      "k.arch": `plan "K" {
+  units mm
+  component helper() { furniture wardrobe ${where} size 1200x600 }
+  helper()
+}
+`,
+    });
+    const follows = module("in attic centered");
+    expect(of(src, CODE, follows).map((d) => d.fixes)).toEqual([undefined]);
+    const free = module("at (1000,3000)");
+    const [d] = of(src, CODE, free);
+    const cut = applyFixes(src, d!.fixes!).output;
+    expect(others(cut, free)).toEqual(others(src, free));
+    expect(others(cut, follows)).not.toEqual(others(src, follows));
+  });
+
   it("a room under another roof's overlap: the message does not say that floor has no headroom", () => {
     const own = "    roof polygon (3000,-300) (6000,-300) (6000,3000) (3000,3000)\n";
     const [d, ...more] = of(ringed(FULL, own));
@@ -220,6 +245,46 @@ describe("the fix", () => {
     expect(d!.hints!.slice(0, 2).join(" ")).toMatch(/except where the other roof covers the floor\..*room of its own/);
     // A touch is not an overlap.
     expect(of(ringed(FULL, own.replaceAll("3000)", "0)")))[0]!.message).toContain("no headroom at all");
+  });
+
+  it("a plugin can follow the first room without writing its name", () => {
+    const marker = (fixed: boolean) =>
+      registerElement({
+        kind: "marker",
+        keyword: "marker",
+        parse(ctx) {
+          return { kind: "marker", id: "", line: ctx.eatKeyword("marker").line } as unknown as AstElement;
+        },
+        idPrefix: () => "marker",
+        resolve(node, ctx) {
+          const at = fixed ? { x: 1000, y: 3000 } : ctx.rooms[0]!.at;
+          return { kind: "marker", id: ctx.id, at, span: node.span } as unknown as ResolvedElement;
+        },
+        bounds: (e) => [(e as unknown as { at: Point }).at],
+        render: () => [],
+        ...(fixed ? { reads: () => ({ exprs: [] }) } : {}),
+      });
+    const free = ringed("at (0,0) size 9000x5000");
+    const src = ringed("at (0,0) size 9000x5000", "    marker\n");
+    const fixes = (s: string, fixed: boolean) => {
+      const opts = { plugins: [marker(fixed)] };
+      expect(compile(s, opts).errors).toEqual([]);
+      return lint(s, opts)
+        .filter((d) => d.code === CODE)
+        .map((d) => d.fixes ?? []);
+    };
+    expect(fixes(src, false)).toEqual([[]]);
+    const [safe] = fixes(src, true);
+    expect(safe).toHaveLength(1);
+    expect(fixes(free, false).map((fs) => fs.length)).toEqual([1]);
+    const cut = applyFixes(src, safe!).output;
+    const position = (s: string, fixed: boolean) => {
+      const def = marker(fixed);
+      const { levels } = resolvePlan(s, { plugins: [def] });
+      return def.bounds(levels[1]!.ir.elements.find((e) => e.kind === def.kind)!);
+    };
+    expect(position(cut, false)).not.toEqual(position(src, false));
+    expect(position(cut, true)).toEqual(position(src, true));
   });
 
   it("an imported room has a warning and no fix", () => {
@@ -308,9 +373,41 @@ describe("what is not judged", () => {
     // Out of steps in the second room's fix: its warning was proven and stands, without the fix.
     expect(run(MAX_EVAL_STEPS - whole.steps + 1)).toMatchObject({ found: 2, fixes: 1, reasons: ["roof-line-budget"] });
     const first = run(MAX_EVAL_STEPS - whole.steps / 2);
-    expect(first.found).toBeLessThan(2);
+    expect(first.found).toBe(1);
     expect(first.reasons).toEqual(["roof-line-budget"]);
     expect(run(MAX_EVAL_STEPS)).toMatchObject({ found: 0, reasons: ["roof-line-budget"] });
+  });
+
+  it("keeps the proof even when the meter cannot finish checking dormer coverage", () => {
+    const reasons: string[] = [];
+    const read = (start: number, end: number, used = 0) => {
+      const ctx = contextOf(dormerPlan("plain", start, end), reasons);
+      ctx.building.roofs!();
+      return countAnalysisSteps(() => roomPastRoofMetered(ctx, used));
+    };
+    // Same two lines and four corners. The quiet room spends only the steps to judge both lines.
+    const quiet = read(1552, 5448);
+    expect(quiet.value).toEqual([]);
+    for (const extra of [0, 1]) {
+      const { value } = read(0, 7000, MAX_EVAL_STEPS - quiet.steps - extra);
+      expect(value.map((d) => d.code)).toEqual([CODE]);
+      expect(value[0]!.message).toContain("1551.7");
+      expect(value[0]!.message).not.toContain("no headroom");
+      expect(value[0]!.fixes).toBeUndefined();
+    }
+    expect(reasons).toEqual(["roof-line-budget", "roof-line-budget"]);
+  });
+
+  it("does not report a crossing while the meter is still checking the roof footprints", () => {
+    // Mirrored so the covered bay is on the last line read.
+    const reasons: string[] = [];
+    const ctx = contextOf(dormerEdits("mirror").extended, reasons);
+    ctx.building.roofs!();
+    const whole = countAnalysisSteps(() => roomPastRoofMetered(ctx, 0));
+    expect(whole.value).toEqual([]);
+    expect(reasons).toEqual([]);
+    expect(roomPastRoofMetered(ctx, MAX_EVAL_STEPS - whole.steps + 1)).toEqual([]);
+    expect(reasons).toEqual(["roof-line-budget"]);
   });
 
   it("roofs past the budget: neither rule guesses", () => {
@@ -364,13 +461,117 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     expect(d!.message).toContain("9.02 m²");
   });
 
-  it("a strip another roof stands over part of is not assigned; one it only touches is", () => {
+  it("a strip another roof covers in full is not assigned; one it only touches is", () => {
     const own = (y0: number, y1: number) =>
-      ringed("at (0,1552) size 9000x3896", `    roof polygon (3000,${y0}) (6000,${y0}) (6000,${y1}) (3000,${y1})\n`);
+      ringed("at (0,1552) size 9000x3896", `    roof polygon (0,${y0}) (9000,${y0}) (9000,${y1}) (0,${y1})\n`);
     // The south strip inside the walls: 8600 × 1352, up to the room.
     expect(of(own(-300, 3000), EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0])).toEqual(["11.63 m²"]);
     expect(of(own(1552, 3000), EMPTY)).toEqual([]);
   });
+
+  it("cuts out a triangle by its outline and two overlapping dormers by their union", () => {
+    const area = (...rings: string[]) =>
+      of(ringed("at (0,1552) size 9000x3896", rings.map((r) => `    roof polygon ${r}\n`).join("")), EMPTY).map(
+        (d) => /[\d.]+ m²/.exec(d.message)![0],
+      );
+    // Half of 3000 × 1352, then two 2000 × 1352 roofs sharing a metre.
+    expect(area("(3000,200) (6000,200) (4500,1552)")).toEqual(["2.03 m²"]);
+    expect(
+      area("(3000,200) (5000,200) (5000,1552) (3000,1552)", "(4000,200) (6000,200) (6000,1552) (4000,1552)"),
+    ).toEqual(["4.06 m²"]);
+  });
+
+  it("the sloping edges of a dormer leave the corners of a rectangular bay uncovered", () => {
+    const roof = "    roof polygon (3000,1552) (4500,200) (6000,1552)\n";
+    const bay = (tip: string) =>
+      ringed(`polygon (0,1552) (3000,1552) ${tip} (6000,1552) (9000,1552) (9000,5448) (0,5448)`, roof);
+    expect(of(bay("(3000,200) (6000,200)")).map((d) => d.fixes)).toEqual([undefined]);
+    const trimmed = bay("(4500,200)");
+    expect([...of(trimmed), ...of(trimmed, EMPTY), ...skipsOf(trimmed)]).toEqual([]);
+  });
+
+  it("a nearer roof can cover a whole strip without covering the whole room", () => {
+    const src = ringed("at (0,0) size 9000x5448", "    roof polygon (0,0) (9000,0) (9000,2000) (0,2000)\n");
+    expect([...of(src), ...of(src, EMPTY), ...skipsOf(src)]).toEqual([]);
+  });
+
+  for (const frame of ["plain", "mirror", "turn"] as const) {
+    const plans = dormerEdits(frame);
+    const quiet = (src: string) => {
+      expect([...of(src), ...of(src, EMPTY)]).toEqual([]);
+      expect(skipsOf(src)).toEqual([]);
+    };
+
+    for (const [name, before, after, hint] of [
+      ["extend the attic into the bay", plans.cut, plans.extended, 'Extend "Attic"'],
+      ["draw a bay under the lower storey's dormer", plans.lower, plans.below, "draw a room"],
+      ["extend under a dormer on a storey between", plans.middle, plans.above, 'Extend "Attic"'],
+      ["draw a single bay under two overlapping roofs", plans.two, plans.split, "draw a room"],
+    ] as const) {
+      it(`${name} (${frame})`, () => {
+        expect(of(before)).toEqual([]);
+        expect(of(before, EMPTY).map((d) => d.hints![0])).toEqual([expect.stringContaining(hint)]);
+        quiet(after);
+      });
+    }
+
+    it(`trim a room wholly past the line to the dormer outline (${frame})`, () => {
+      expect(of(plans.whole).map((d) => d.hints![0])).toEqual([expect.stringContaining("trim the room")]);
+      quiet(plans.trimmed);
+    });
+
+    it(`one millimetre wider than the cover still warns, even where the roofs overlap (${frame})`, () => {
+      for (const [wide, trimmed] of [
+        [plans.wide, plans.extended],
+        [plans.overwide, plans.split],
+      ] as const) {
+        expect(of(wide).map((d) => d.fixes)).toEqual([undefined]);
+        quiet(trimmed);
+      }
+    });
+
+    it(`only the uncovered line is named when the attic crosses both (${frame})`, () => {
+      const [d, ...more] = of(plans.far);
+      expect(more).toEqual([]);
+      expect(linesIn(d!)).toHaveLength(1);
+      expect(d!.message).toContain(frame === "mirror" ? "y 1551.7" : frame === "turn" ? "x -5448.3" : "y 5448.3");
+      expect(applyFixes(plans.far, d!.fixes!).output).toBe(plans.extended);
+      quiet(plans.extended);
+    });
+
+    it(`a room wholly past the line has 3 of its 3.6 metres under a dormer (${frame})`, () => {
+      const src = dormerPlan(frame, 0, 1500, false, 2700);
+      const [d, ...more] = of(src);
+      expect(more).toEqual([]);
+      expect(d!.message).toContain("only what the other roof drawn over it covers can have headroom");
+      expect(d!.hints![0]).toContain("Keep the part under the other roof");
+      expect(d!.hints!.join(" ")).not.toMatch(/None of the room|take it out/);
+      expect(d!.fixes).toBeUndefined();
+    });
+
+    it(`a dormer at one edge leaves the fix at the other edge safe (${frame})`, () => {
+      const src = dormerPlan(frame, 1552, 7000, true);
+      const found = of(src);
+      expect(found.map((d) => d.fixes?.length)).toEqual([1]);
+      const out = applyFixes(src, found[0]!.fixes!).output;
+      expect(out).toBe(dormerPlan(frame, 1552, 5448, true));
+      expect([...of(out), ...of(out, EMPTY), ...gained(src, out)]).toEqual([]);
+      expect(others(out)).toEqual(others(src));
+      expect(of(dormerPlan(frame, 0, 5448)).map((d) => d.fixes)).toEqual([undefined]);
+    });
+
+    it(`only the dormer needs a room after following the hint (${frame})`, () => {
+      const start = dormerPlan(frame, 0, 7000);
+      expect(of(start).map((d) => d.hints![1])).toEqual([expect.stringContaining("room of its own")]);
+      const cut = dormerPlan(frame, 1552, 5448);
+      // 3 m wide, from the inner face at 200 to the roof line at 1551.70,
+      // plus the two rounding gaps of 0.30 mm across the whole face.
+      expect(of(cut, EMPTY).map((d) => d.message)).toEqual([expect.stringContaining("4.06 m²")]);
+      const split = dormerPlan(frame, 1552, 5448, true);
+      expect([...of(split), ...of(split, EMPTY)]).toEqual([]);
+      expect(skipsOf(split)).toEqual([]);
+    });
+  }
 
   it("beside a valley the floor is not assigned", () => {
     const ring = "    wall id=up exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }\n";
