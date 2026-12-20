@@ -192,8 +192,8 @@ export function codeStage(code: string | undefined): AuthoringStage {
 
 /**
  * The stage of an intent assertion (`validate --intent`), by its predicate. The room program, the
- * areas and the centreline sizes exist once the rooms do; the gross internal area is read inside
- * the exterior walls' faces; adjacency is read through interior doors, reachability from the
+ * areas and the centreline sizes exist once the rooms do; the gross internal area and a room's clear
+ * span are read between wall faces; adjacency is read through interior doors, reachability from the
  * entrance, window counts off the windows.
  */
 export function predicateStage(p: Predicate): AuthoringStage {
@@ -202,9 +202,10 @@ export function predicateStage(p: Predicate): AuthoringStage {
     case "room-exists":
     case "room-area":
     case "total-area":
-    case "room-dimension":
     case "room-size":
       return "rooms";
+    case "room-dimension":
+      return p.axis === "clear-span" ? "walls" : "rooms";
     case "gross-area":
       return "walls";
     case "adjacent":

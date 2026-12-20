@@ -196,9 +196,10 @@ export interface IntentMeasureReading {
    * orientation that fits best). Absent when unmeasured.
    */
   residual?: number[];
-  /** Why there is no value. Present only then. */
+  /** Why there is no value. Present only then; a clear span the walls do not give says why in
+   *  `clearSpanIssue` instead. */
   reason?: IntentUnmeasuredReason;
-  /** Why the wall scan could not certify a span, when the room itself was found. */
+  /** Why the wall scan could not certify a clear span, when the room itself was found. */
   clearSpanIssue?: string;
   /** The storey the measure reads (a bound room's, or the first storey with no gross internal
    *  area), present only on a multi-storey plan. */
@@ -229,9 +230,10 @@ export type Predicate =
   | {
       kind: "room-dimension";
       room: string;
-      axis: "width" | "depth";
-      /** With this flag width means the shorter clear span, independent of direction. */
-      clearSpan?: "shorter" | "direction-requested";
+      /** `clear-span` is the shorter span between wall faces, whichever way it runs. */
+      axis: "width" | "depth" | "clear-span";
+      /** A direction was asked of a clear span, which takes none: the assertion is refused. */
+      directional?: true;
       minMm?: number;
       maxMm?: number;
       source: string;
@@ -455,25 +457,24 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
     for (const [axis, b] of [
       ["width", d.widthMm],
       ["depth", d.depthMm],
-      ["clearSpan", d.clearSpanMm],
+      ["clear-span", d.clearSpanMm],
     ] as const) {
       if (!b) continue;
       // A structurally typed caller can still supply extra fields without using intentFromJson.
-      const directional = axis === "clearSpan" && [d, b].some((v) => "axis" in v || "direction" in v || "facing" in v);
+      const clear = axis === "clear-span";
+      const directional = clear && [d, b].some((v) => "axis" in v || "direction" in v || "facing" in v);
       push(
         {
           kind: "room-dimension",
           room: d.room,
-          axis: axis === "clearSpan" ? "width" : axis,
-          ...(axis === "clearSpan"
-            ? { clearSpan: directional ? ("direction-requested" as const) : ("shorter" as const) }
-            : {}),
+          axis,
+          ...(directional ? { directional } : {}),
           ...(b.min !== undefined ? { minMm: b.min } : {}),
           ...(b.max !== undefined ? { maxMm: b.max } : {}),
           source: b.source,
           gate: true,
         },
-        `${path}/${axis}Mm`,
+        `${path}/${clear ? "clearSpan" : axis}Mm`,
       );
     }
     if (d.sizeMm) {
@@ -1360,15 +1361,15 @@ function checkRoomDimension(
   readSpan?: ReturnType<typeof spanReader>,
 ): AssertionResult {
   const bound = boundRoom(p.room, summary, index);
-  const what = `${nameOfBound(bound, index)} ${p.clearSpan ? "clear span" : p.axis}`;
+  const clear = p.axis === "clear-span";
+  const what = `${nameOfBound(bound, index)} ${clear ? "clear span" : p.axis}`;
   if ("reason" in bound) return unmeasured(p, what, "mm", bound.reason);
   if (!bound.rect) return unmeasured(p, what, "mm", "room-not-rectangular", levelOf(bound).level);
-  const v =
-    p.clearSpan === "direction-requested"
-      ? "clearSpanMm measures the shorter span only and takes no direction"
-      : p.clearSpan
-        ? (readSpan?.(bound.at) ?? "a summary alone has no resolved wall scan")
-        : r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
+  const v = p.directional
+    ? "clearSpanMm measures the shorter span only and takes no direction"
+    : clear
+      ? (readSpan?.(bound.at) ?? "a summary alone has no resolved wall scan")
+      : r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
   if (typeof v === "string") {
     return {
       predicate: p,
@@ -1379,10 +1380,10 @@ function checkRoomDimension(
   }
   const lo = p.minMm ?? 0;
   const hi = p.maxMm ?? INF;
-  const residual = p.clearSpan ? spanResidual(v, lo, hi) : r2(bandResidual(v, lo, hi));
+  const residual = clear ? spanResidual(v, lo, hi) : r2(bandResidual(v, lo, hi));
   const pass = v >= lo && v <= hi;
-  const reading = p.clearSpan ? `${plainDigits(v)} mm between wall faces` : `${fmt2(v)} mm on centrelines`;
-  const miss = p.clearSpan
+  const reading = clear ? `${plainDigits(v)} mm between wall faces` : `${fmt2(v)} mm on centrelines`;
+  const miss = clear
     ? `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
     : `residual ${signedText(residual)} mm`;
   const detail = pass
@@ -1610,6 +1611,8 @@ function decText(d: Dec): string {
 function spanResidual(value: number, lo: number, hi: number): number {
   if (value >= lo && value <= hi) return 0;
   const bound = value < lo ? lo : hi;
+  // A caller that skips `intentFromJson` can pass a bound that is no number.
+  if (!Number.isFinite(bound)) return bandResidual(value, lo, hi);
   const smaller = decOf(Math.min(value, bound));
   const diff = decAdd(decOf(Math.max(value, bound)), { ...smaller, units: -smaller.units });
   return (value < lo ? -1 : 1) * Number(decText(diff));
@@ -1701,7 +1704,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const assertions = checkWithPlan(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
     ...(pieces ? { pieces } : {}),
-    ...(predicates.some((p) => p.kind === "room-dimension" && p.clearSpan)
+    ...(predicates.some((p) => p.kind === "room-dimension" && p.axis === "clear-span")
       ? { readSpan: spanReader(source, opts) }
       : {}),
   }).map((a) =>
@@ -1797,12 +1800,12 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_GROSS_AREA":
       return `Grow or shrink the shell so the floor inside the exterior walls' inner faces lands in the brief's band; the partitions inside it do not change this figure (${fact}).`;
     case "E_INTENT_ROOM_DIMENSION":
-      if (p.kind === "room-dimension" && p.clearSpan)
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
         return `Adjust the wall faces to meet the brief's shorter clear span (${fact}).`;
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
-      if (p.kind === "room-dimension" && p.clearSpan === "direction-requested") return fact;
-      if (p.kind === "room-dimension" && p.clearSpan)
+      if (p.kind === "room-dimension" && p.directional) return fact;
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
         return `Bind one rectangular room with spanning walls on all four sides and no skipped segments (${fact}).`;
       return (
         `The plan has no value for this brief-bound measure (${fact}). Bind a room by its id or a unique label, ` +
@@ -2066,7 +2069,7 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
           }
         }
         if (d.widthMm === undefined && d.depthMm === undefined && d.sizeMm === undefined && d.clearSpanMm === undefined)
-          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm");
+          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm/clearSpanMm");
       });
     }
   }
@@ -2429,7 +2432,7 @@ export function intentScope(
   for (const a of result.assertions) {
     const p = a.predicate;
     const reads =
-      p.kind === "room-dimension" && p.clearSpan
+      p.kind === "room-dimension" && p.axis === "clear-span"
         ? "the shorter clear span between wall faces (keep min clear)"
         : BASIS_WORDS[p.kind];
     if (reads === undefined) continue;

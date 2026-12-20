@@ -1,5 +1,7 @@
 /** A brief can require the shorter clear span independently of the drawing's keeps. */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import {
   checkPredicates,
@@ -11,6 +13,7 @@ import {
   intentScope,
   validateIntent,
 } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const lounge = readFileSync("test/plans/intent-clear-span/lounge.arch", "utf8");
 const clearSpanMm = { min: 3600, source: "at least 3.6 m clear across the shorter side" };
@@ -187,4 +190,46 @@ it.each(["rotate 90", "mirror x", "rotate 90 mirror x"])("reads the shorter axis
   const source = plan(`component wing() {\n${room}\n${shell}\n}\nplace wing() as a at (8000,0) ${transform}`);
   const r = validateIntent(source, { roomDimensions: [{ room: "Living", clearSpanMm }] });
   expect(r.measures).toMatchObject([{ measured: [3400], residual: [-200] }]);
+});
+it.each([
+  ["oblique", "wall partition thickness 100 { (1000,0) (2000,4200) }"],
+  ["curved", "wall partition thickness 100 { (1000,0) arc (1000,4200) radius 3000 cw }"],
+])("refuses %s walls in the room", (_, wall) => {
+  refused(plan(`${room}\n${shell}\n${wall}`), "skipped segments");
+});
+it("says that a wall on the room's edge is not read", () => {
+  const flush = plan(`room id=lounge at (100,100) size 3400x4000\n${shell}`);
+  expect(describe(withKeep(flush, 3400)).keeps?.[0]).toMatchObject({ holds: true, measured_mm: 3400 });
+  refused(flush, "only touches its edge");
+});
+it.each([{ min: Number.NaN }, { min: Number.POSITIVE_INFINITY }, { max: Number.NaN }, { min: 4000, max: 3000 }])(
+  "never throws on, nor passes, a band no length meets: %j",
+  (band) => {
+    const r = validateIntent(lounge, { roomDimensions: [{ room: "lounge", clearSpanMm: { ...band, source: "x" } }] });
+    expect(r.ok).toBe(false);
+    expect(r.measures).toMatchObject([{ measured: [3450], pass: false }]);
+  },
+);
+it("the text report gives the reason there is no value, and a tiny miss in full", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "arch-clear-span-"));
+  const json = join(dir, "brief.json");
+  const lines = async (source: string) => {
+    writeFileSync(join(dir, "p.arch"), source);
+    const { stderr } = await runArch(["validate", join(dir, "p.arch"), "--intent", json]);
+    return stderr.split("\n").filter((l) => l.startsWith("  measure "));
+  };
+  try {
+    writeFileSync(
+      json,
+      JSON.stringify({ roomDimensions: [{ room: "lounge", clearSpanMm: { min: 3450, source: "x" } }] }),
+    );
+    expect(await lines(plan(room))).toEqual([
+      expect.stringMatching(/clearSpanMm: "Living" clear span unmeasured \(no spanning walls .* · miss$/),
+    ]);
+    expect(await lines(lounge.replace("partition 100", "partition 100.001"))).toEqual([
+      `  measure ${path}: "Living" clear span 3449.9995 mm, residual −0.0005 mm · miss`,
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

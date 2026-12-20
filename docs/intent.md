@@ -136,6 +136,10 @@ the smaller of the two. Removing or lowering a drawing's keep leaves the brief i
 A directional requirement cannot be checked this way. The JSON reader rejects a direction
 or axis on the band. Leave such a requirement explicitly unchecked in the original brief.
 
+Only walls are read: a column in the room does not shorten the span, as with `keep`. A room drawn
+to the faces of its walls has no wall inside its outline, so its span is refused; draw the room to the
+walls' centrelines. Under `--stage`, a clear span is due at `walls`.
+
 A clear span requires a rectangular `size` room. Like `keep`, it refuses even a four-corner
 polygon. The brief also refuses a missing wall, an open side or any segment the scan
 skips (`skipped_walls`), even if a keep reports a number. These are

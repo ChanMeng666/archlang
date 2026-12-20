@@ -1633,7 +1633,8 @@ export function storeyClearSpans(ir: ResolvedPlan) {
     const s = clearSpan(room, scan);
     if (s.skipped)
       return `the wall scan skipped segments (skipped_walls: ${fmt3(s.skipped)}${s.why.not_spanning ? ", not spanning the room" : ""})`;
-    if (!s.xCuts.length && !s.yCuts.length) return "no spanning walls meet the room";
+    if (!s.xCuts.length && !s.yCuts.length)
+      return "no spanning walls reach inside the room's outline (a wall that only touches its edge is not read)";
     if (!bounded(s.xCuts, s.X0, s.X1) || !bounded(s.yCuts, s.Y0, s.Y1))
       return "the room is open on at least one side (missing spanning wall)";
     return mmNumber(s.clear);
