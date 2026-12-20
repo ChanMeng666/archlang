@@ -154,9 +154,9 @@ What is not supported:
 
 Copy [installed_proof.mjs](https://github.com/ChanMeng666/archlang/blob/main/tools/extend-without-fork/installed_proof.mjs)
 to the project root and run `node installed_proof.mjs` there with Node 20.6 or later.
-It prints the resolved package path and tests one local element, `deskpad id=mine`.
-It requires a direct install under that project's `node_modules` and exits 1 if any check
-is missing or fails. Two builds can carry the same version. On the npm build checked
+It prints the resolved package path and version and tests one local element, `deskpad id=mine`.
+It needs an npm or pnpm install in that project's own `node_modules` and exits 1 if any check
+is missing or fails. A pnpm workspace member and Yarn Plug'n'Play do not qualify. Two builds can carry the same version. On the npm build checked
 (1.74.1), `impact()` threw and Plan JSON silently lost `mine`.
 
 For an edit on the lowest storey, keep the original source and use the same package, plugin
@@ -166,12 +166,14 @@ definition and options on both sides.
    Find the written id and kind in `ir.elements`. Check presence and the plugin's actual
    vertices against the intended edit. Without the definition, this example gets `E_PARSE`.
 2. Call `impact(before, after, { plugins, lock: ["mine"] })` once. Omit the lock if you
-   intend to change the desk. Require `ok`, inspect `changed` and read `unknown` for the
+   intend to change the desk. Require `ok`, which says only that both drafts resolved. Also
+   require no error in `diagnostics.broke`: a drawing over its size limit resolves but draws
+   nothing. Read `keeps.broke` if the plan has `keep` lines. Inspect `changed` and read `unknown` for the
    id on either side. If the desk must stay, require `lock.checked`, `mine` in
    `lock.locked` and `lock.ok`. A wider desk and a removed desk both
    give successful analysis and a lock violation on a host that detects them.
-3. Keep any decision that needs dependency evidence pending while the desk has
-   `reads-undeclared`. Even an unchanged desk can pass the lock with that unknown.
+3. Keep any decision that needs dependency evidence pending while `unknown` lists the
+   desk, whatever the reason (here `reads-undeclared`). Even an unchanged desk can pass the lock with that unknown.
    If a call throws or required evidence is missing, withhold automatic acceptance for
    the decision that needs it.
 

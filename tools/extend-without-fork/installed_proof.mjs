@@ -1,5 +1,5 @@
 // Copy this file to your project's root and run node installed_proof.mjs there.
-import { realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
@@ -232,20 +232,28 @@ export function inspect(host) {
 export const loadHost = () => import("@chanmeng666/archlang");
 export const exitCode = (checks) => (Object.values(checks).every((c) => c.status === "proved") ? 0 : 1);
 
+// The native call also settles the letter case of a Windows path.
+const real = realpathSync.native;
+
 async function main() {
   let resolved;
+  let version;
   try {
-    resolved = realpathSync(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
-    const local = join(realpathSync(process.cwd()), "node_modules", "@chanmeng666", "archlang");
-    if (!resolved.startsWith(local + sep)) {
-      console.log(JSON.stringify({ resolved, status: "not proved", expected: local }));
+    resolved = real(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
+    const expected = join(real(process.cwd()), "node_modules", "@chanmeng666", "archlang");
+    // pnpm links the package to its store inside the same node_modules. A link that leaves it is another project's.
+    const installed = existsSync(expected) ? real(expected) : undefined;
+    const own = installed?.startsWith(real("node_modules") + sep) && resolved.startsWith(installed + sep);
+    if (!own) {
+      console.log(JSON.stringify({ resolved, status: "not proved", expected }));
       return 1;
     }
+    version = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")).version;
     const checks = inspect(await loadHost());
-    console.log(JSON.stringify({ resolved, checks }, null, 2));
+    console.log(JSON.stringify({ resolved, version, checks }, null, 2));
     return exitCode(checks);
   } catch (error) {
-    console.log(JSON.stringify({ resolved, status: "failed", error: String(error) }));
+    console.log(JSON.stringify({ resolved, version, status: "failed", error: String(error) }));
     return 1;
   }
 }

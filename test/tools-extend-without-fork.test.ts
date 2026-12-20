@@ -12,7 +12,7 @@
  * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
@@ -537,5 +537,45 @@ suite("installed_proof.mjs", () => {
         expected: join(cwd, "node_modules", "@chanmeng666", "archlang"),
       });
     });
+  }, 15000);
+
+  it("loads a package linked to the project's own store, and no link that leaves the project", async () => {
+    await withTmpDir((root) => {
+      const run = (name: string, store: string[]) => {
+        const cwd = join(root, name);
+        const pkg = join(root, ...store);
+        const scope = join(cwd, "node_modules", "@chanmeng666");
+        mkdirSync(scope, { recursive: true });
+        mkdirSync(pkg, { recursive: true });
+        writeFileSync(join(pkg, "package.json"), JSON.stringify({ version: "9.8.7", exports: "./index.mjs" }));
+        writeFileSync(join(pkg, "index.mjs"), 'throw new Error("loaded")');
+        symlinkSync(pkg, join(scope, "archlang"), "junction");
+        copyFileSync(recipe("installed_proof.mjs"), join(cwd, "installed_proof.mjs"));
+        const r = spawnSync(process.execPath, ["installed_proof.mjs"], { cwd, encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(1);
+        return JSON.parse(r.stdout);
+      };
+      // The stand-in throws when it is loaded, so "loaded" shows that its place was accepted.
+      expect(run("pnpm", ["pnpm", "node_modules", ".pnpm", "archlang"])).toMatchObject({
+        status: "failed",
+        version: "9.8.7",
+        error: "Error: loaded",
+      });
+      expect(run("linked", ["elsewhere", "archlang"])).toMatchObject({ status: "not proved" });
+    });
+  }, 15000);
+
+  it("does not accept a host that reports another object in place of mine", async () => {
+    const host = await loadHost();
+    const rename = (v: unknown) => JSON.parse(JSON.stringify(v).replaceAll('"mine"', '"other"'));
+    const checks = inspect({
+      ...host,
+      describe: (...args: unknown[]) => rename(host.describe(...args)),
+      impact: (...args: unknown[]) => rename(host.impact(...args)),
+    });
+    for (const key of ["depends", "none.unknown", "none.lock", "wider.impact", "wider.lock", "removed.impact"]) {
+      expect(checks[key].status, key).toBe("not proved");
+    }
+    expect(exitCode(checks)).toBe(1);
   }, 15000);
 });
