@@ -311,7 +311,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "008ddfd0c3beba194e1b386e480a28e86ac844bd346d5801abc1ca5ef0cdb700", // RM9.299: bicycle, bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "008ddfd0c3beba194e1b386e480a28e86ac844bd346d5801abc1ca5ef0cdb700", // RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
     "17fe4162f1bdbd8cac01fc82b32d693461de41a50c5f2e7e9ea50237dee0ef79", // SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],

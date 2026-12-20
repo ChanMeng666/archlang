@@ -86,7 +86,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: vanity redrawn (was 3cb8c464)
   ["examples/showcase/city-apartment.arch", "4eed0e3d002b4d1497adf29a66962764aecc9637dcdea5904543eeb731e122eb"],
   // RM9.299: the bicycle redrawn (was 310ea148)
-  // RM9.299: bicycle, bunk_bed and crib redrawn (was bb73aa8a)
+  // RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
   ["examples/showcase/courtyard-home.arch", "008ddfd0c3beba194e1b386e480a28e86ac844bd346d5801abc1ca5ef0cdb700"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
