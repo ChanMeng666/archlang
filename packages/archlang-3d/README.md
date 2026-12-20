@@ -78,7 +78,7 @@ document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
 prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
-section or elevation cannot be drawn, or a check failed, `3` bad usage.
+section, elevation or roof plan cannot be drawn, or a check failed, `3` bad usage.
 
 ## Sections and elevations
 
@@ -115,6 +115,28 @@ Furniture is left out on purpose, and nothing is hatched by material. The sheet 
 the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
 are this project's own; no drafting standard is claimed.
 
+## Roof plan
+
+```sh
+npx archlang3d roof-plan plan.arch -o roof-plan.svg
+```
+
+One SVG sheet of the roofs the plan declares (`roof … ridge x|y` or `rise <side>`, and `edges`), seen from
+above, on one sheet for the whole building, turned as the plan is (not to north). It draws each roof's
+outline and ridge, one arrow a plane pointing down the slope with its pitch in degrees (one decimal, worked
+out from the plane), the levels of the ridges, the eaves at the outer wall face where the plan states them,
+a mono-pitch's high side and the top of a wall whose `height` the plan writes, from ±0.000 in metres; the
+outer wall face dashed where a roof is over it and solid where none is; and a north point when the plan
+writes `north`. Where roofs overlap, only the higher is drawn at each place. The sheet says
+示意，非施工图 / Schematic, not for construction, and no flag takes that away.
+
+Not drawn, and the sheet says so: where two roofs meet (no valleys: each ends at its own outline), a roof
+wholly under another, the hips of an `edges` roof, roof windows; a roof with only an outline is drawn as
+its outline, with no fall or level. Not drawn, and listed in `--json`'s `assumptions`: gutters and
+downpipes, tiles and membranes, rafters and purlins, dormers and parapets. A plan that declares no roof
+planes is refused (`E3D_NO_ROOF`, exit 2) with a `roof` line you can paste. Without `-o` the file goes
+beside the plan as `plan.roof-plan.svg`; `--json` reports it as `section` and `elevation` do.
+
 ## Library
 
 ```js
@@ -147,7 +169,7 @@ unused Node reader removed, so the entry imports no Node module and no other pac
 
 | Entry | For | Holds |
 |---|---|---|
-| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section or an elevation), the replay's timeline |
+| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |
 | `@chanmeng666/archlang-3d/browser` | browsers, with three.js | `mountReplay(canvas, payload)`, `replayPayload` |
 | `@chanmeng666/archlang-3d/glb` | Node and browsers (0.9.0 and later) | `writeGlb` (the GLB's bytes) and its node names |
 | `@chanmeng666/archlang-3d/node` | Node | `makeNodeWorld`, `replayHtml`, `renderReplay`, `writeGlb`, the checks |

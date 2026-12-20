@@ -165,6 +165,26 @@ export const COMMANDS: readonly Command[] = [
     ],
   },
   {
+    name: "roof-plan",
+    summary: "the roofs the plan declares, seen from above, as an SVG sheet",
+    flags: [
+      {
+        flag: "--out",
+        alias: "-o",
+        arg: "<file|->",
+        description: "output file, or '-' for stdout (default: the input path with .roof-plan.svg)",
+      },
+      CURVE_TOL,
+      JSON_FLAG,
+    ],
+    input: "<plan.arch|->",
+    output: `${SVG_OUTPUT}; a plan that declares no roof planes is refused (E3D_NO_ROOF, exit 2) with a line it could carry`,
+    examples: [
+      { cmd: "archlang3d roof-plan plan.arch --json", note: "the roof plan, to plan.roof-plan.svg" },
+      { cmd: "archlang3d roof-plan plan.arch -o -", note: "the roof plan, to stdout" },
+    ],
+  },
+  {
     name: "manifest",
     summary: "this CLI as data",
     flags: [JSON_FLAG],
@@ -204,6 +224,7 @@ export const DIAGNOSTIC_CODES = [
   "E3D_SIDE_NOT_SQUARE",
   "E3D_VIEW_TOO_LARGE",
   "E3D_VIEW_EMPTY",
+  "E3D_NO_ROOF",
   "W3D_MIXED_HEIGHT_JOINT",
   "W3D_FLOOR_OVERLAP",
 ] as const;
@@ -218,7 +239,7 @@ export function buildManifest() {
     exitCodes: {
       "0": "ok",
       "1": "internal / IO / environment error (a missing playwright-core, Chromium or ffmpeg with view --video, a file that cannot be written)",
-      "2": "the plan is refused, the section or elevation asked for cannot be drawn, a check failed, or build --strict met a warning (E3D_STRICT); nothing is written (deterministic: fix it, don't blindly retry)",
+      "2": "the plan is refused, the section, elevation or roof plan asked for cannot be drawn, a check failed, or build --strict met a warning (E3D_STRICT); nothing is written (deterministic: fix it, don't blindly retry)",
       "3": "bad usage",
     },
     globalFlags: [JSON_FLAG],

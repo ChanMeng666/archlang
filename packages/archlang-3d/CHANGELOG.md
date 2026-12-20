@@ -4,6 +4,17 @@
 
 ### Added
 
+- `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
+  from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
+  written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
+  degrees (one decimal, from the plane), the levels of ridges, eaves (at the outer wall face, where the plan
+  states them), high sides and wall tops from ±0.000 in metres, a north point when the plan writes `north`,
+  and the fixed words 示意，非施工图 / Schematic, not for construction. Where roofs overlap only the higher is
+  drawn; where they meet (valleys), a roof wholly under another, an `edges` roof's hips and roof windows are
+  not drawn, and the sheet, stderr and `--json` say so (`roof-plan-*` rows in `assumptions`). A plan that
+  declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a `roof` line to paste. Flags `-o`,
+  `--curve-tol`, `--json`; `drawView(source, { kind: "roof-plan" })` does the same from code. No section,
+  elevation, Mesh3D or GLB moves.
 - `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
   (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
   level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,
