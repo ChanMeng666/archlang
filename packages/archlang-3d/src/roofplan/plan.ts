@@ -28,7 +28,9 @@
  * segment's test against the other's rings ({@link sharedCost}, the cut points then each piece placed), the twin
  * search, the fallback a plane needs when none of its own edges or eaves is seen, the outer wall face against the
  * rings and the wall-top lines it may lie under, and the roofs' overlaps. A loop over what a counted step produced
- * (its pieces, sorted or merged) is that step's. Past the limit nothing is worked out.
+ * (its pieces, sorted or merged) is that step's: no more pieces than the step's looks, the sort's comparisons not
+ * counted. Outside the sum too: its own additions, one per candidate (each found by a counted box comparison), and
+ * naming a hiding wall once, one set lookup per tested candidate. Past the limit nothing is worked out.
  *
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
@@ -376,7 +378,9 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
   // The outer wall face: each edge against the near rings (footprints, roof outlines, wall tops), each stretch then
   // placed against them once more, and on an edge of each of a wall top's rings against that edge's seen pieces: at
   // most `Q`, one more than the stretches the top's candidates can hide of one segment.
-  const Q = (w: number): number => 1 + sum((cand[w] as number[]).map((j) => 2 * ringLength(hiders[j] as Hider) + 1));
+  const Q = hiders.map((h, w) =>
+    h.wall ? 1 + sum((cand[w] as number[]).map((j) => 2 * ringLength(hiders[j] as Hider) + 1)) : 0,
+  );
   faces.forEach((ring, i) => {
     const box = faceBoxes[i] as Box;
     const c: FaceCandidates = {
@@ -391,7 +395,8 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
       sum(c.tops.map((w) => ringLength(hiders[w] as Hider)));
     looks +=
       ring.length *
-      (sharedCost(near) + (2 * near + 1) * sum(c.tops.map((w) => Q(w) * (hiders[w] as Hider).rings.length)));
+      (sharedCost(near) +
+        (2 * near + 1) * sum(c.tops.map((w) => (Q[w] as number) * (hiders[w] as Hider).rings.length)));
   });
   for (let x = 0; x < planed.length; x++)
     for (let y = x + 1; y < planed.length; y++) {
@@ -559,15 +564,15 @@ function look(
     const { inside, along } = against(a, b, h);
     const covered: Span[] = [];
     const under = meet(inside, higherSpan(a, b, za, zb, h.height, HIDE_UM), covered);
-    if (under) r.under.push(h);
-    if (meet(inside, lowerSpan(a, b, za, zb, h.height, HIDE_UM), [])) r.over.push(h);
+    // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
+    let isUnder = under;
+    let isOver = meet(inside, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
     let beside = false;
     for (const { span, solid } of along) {
       // Both insides on one side: the two cover the plan together beside it, so which stands higher there counts.
       const both = side !== 0 && solid === side;
-      if (both && meet([span], higherSpan(a, b, za, zb, h.height, HIDE_UM), []) && !r.under.includes(h))
-        r.under.push(h);
-      if (both && meet([span], lowerSpan(a, b, za, zb, h.height, HIDE_UM), []) && !r.over.includes(h)) r.over.push(h);
+      if (both && !isUnder && meet([span], higherSpan(a, b, za, zb, h.height, HIDE_UM), [])) isUnder = true;
+      if (both && !isOver && meet([span], lowerSpan(a, b, za, zb, h.height, HIDE_UM), [])) isOver = true;
       const w = otherWins(self, h, a, b, span);
       if (!w || !(w[1] > w[0])) continue;
       r.drawn.push(w);
@@ -576,6 +581,8 @@ function look(
         beside = true;
       }
     }
+    if (isUnder) r.under.push(h);
+    if (isOver) r.over.push(h);
     r.drawn.push(...covered);
     r.seen.push(...covered);
     if (under || beside) r.hit.push(h);
@@ -585,7 +592,10 @@ function look(
   return r;
 }
 
-const lengthOf = (a: Pt, b: Pt): number => Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
+const lengthOf = (a: Pt, b: Pt): number => {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  return Math.sqrt(dx * dx + dy * dy);
+};
 
 /** The stretches of `a`→`b` left, as parameters, each at least {@link MIN_PIECE_UM} long. */
 function seenOf(a: Pt, b: Pt, hidden: readonly Span[]): Span[] {
@@ -640,7 +650,7 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>): Front[]
   }
   const [x0, y0, x1, y1] = boxOf([ring]);
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const half = Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) + 1;
+  const half = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) + 1;
   for (const c of by) {
     // c − h − HIDE_UM = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
     const [A, B] = [c.height.gx - h.height.gx, c.height.gy - h.height.gy];
@@ -654,7 +664,8 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>): Front[]
     const b: Pt = [foot[0] + ux * half, foot[1] + uy * half];
     // Only where it bounds what the candidate covers: strictly inside the plane and the candidate both.
     const pieces: Span[] = [];
-    for (const span of against(a, b, c).inside) meet(insideSpans(a, b, ring), span, pieces);
+    const mine = insideSpans(a, b, ring);
+    for (const span of against(a, b, c).inside) meet(mine, span, pieces);
     if (pieces.length > 0) keep(a, b, 1, pieces, c);
   }
   return out;
@@ -793,12 +804,18 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
     if (!planed[k] || seenAny[k]) return [];
     const found = [...(hits[k] as Set<Hider>)].sort(order);
     const roofs = [...new Set(found.flatMap((x) => (x.roof === undefined ? [] : [x.roof])))].sort((x, y) => x - y);
-    const walls = found.flatMap((x) => (x.wall ? [x.wall] : []));
+    // A wall with several footprints is several hiders: named once, where it first hid something.
+    const named = new Set<string>();
+    const walls = found.flatMap((x) => {
+      if (!x.wall) return [];
+      const key = `${x.wall.level}\u0000${x.wall.id}`;
+      if (named.has(key)) return [];
+      named.add(key);
+      return [x.wall];
+    });
     const by: Cover[] = [
       ...roofs.map((j) => ({ roof: (slots[j] as RoofSlot).ref })),
-      ...walls
-        .filter((w, n) => walls.findIndex((v) => v.level === w.level && v.id === w.id) === n)
-        .map((wall) => ({ wall })),
+      ...walls.map((wall) => ({ wall })),
     ];
     return [{ roof: s.ref, by }];
   });
@@ -863,7 +880,7 @@ function faceOf(h: Hider, roof: RoofRef, head: Pt | undefined, by: readonly Hide
   // Up the slope from the head, as far as the plane goes before it first leaves it, and as far as that is seen.
   const ring = h.rings[0] as Pt[];
   const [x0, y0, x1, y1] = boxOf([ring]);
-  const far = Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) + 1;
+  const far = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) + 1;
   const end: Pt = [roundUm(head[0] + up[0] * far), roundUm(head[1] + up[1] * far)];
   const first = insideSpans(head, end, ring)[0];
   if (!first || first[0] * far > MIN_PIECE_UM) return { ...face, noArrow: "no-depth-seen" };
