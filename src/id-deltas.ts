@@ -464,7 +464,7 @@ function selection() {
     };
     return { controls: follow(roots), data: follow(data), unknown };
   };
-  return { record, signature };
+  return { record, args, signature };
 }
 
 function declarations(plan: PlanNode | undefined) {
@@ -508,15 +508,43 @@ function declarations(plan: PlanNode | undefined) {
       }
     }
   };
-  const seen = new Set<ComponentDef>();
+  // What each callable name stands for: an import alias can be pointed at another
+  // component without a change in any body.
+  const targets = new Map<string, Set<string>>();
+  // Every scope a body was read in: a component with no scope of its own calls
+  // whatever its caller's scope gives those names.
+  const seen = new Map<ComponentDef, Set<PlanNode["components"]>>();
   const modules = new Set<Statement[]>();
+  const reread = (body: readonly Statement[], scope: PlanNode["components"]) => {
+    chargeSteps(4 * body.length);
+    for (const s of body) {
+      chargeSteps(1);
+      if (s.kind === "instance" || s.kind === "place") {
+        reserveValue(s.args);
+        inputs.args(scope.get(s.name)?.params, s.args);
+      }
+      for (const list of statementBodies(s)) reread(list, scope);
+    }
+  };
   const components = (scope: PlanNode["components"]) => {
     for (const [name, c] of scope) {
-      chargeSteps(1 + name.length + c.params.length + (c.file?.length ?? 0));
+      chargeSteps(1 + name.length + c.name.length + c.params.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
-      if (seen.has(c)) continue;
-      seen.add(c);
+      const target = JSON.stringify([c.file, c.name]);
+      const known = targets.get(name);
+      if (known) known.add(target);
+      else targets.set(name, new Set([target]));
+      const from = c.scope ?? scope;
+      const read = seen.get(c);
+      if (read) {
+        if (!read.has(from)) {
+          read.add(from);
+          reread(c.body, from);
+        }
+        continue;
+      }
+      seen.set(c, new Set([from]));
       const bindings = moduleBindings(c);
       if (bindings && !modules.has(bindings)) {
         modules.add(bindings);
@@ -530,7 +558,7 @@ function declarations(plan: PlanNode | undefined) {
     walk(plan.body, plan.components);
     components(plan.components);
   }
-  return { rows, sites, strips, literals, parameters, places, ...inputs.signature() };
+  return { rows, sites, strips, literals, parameters, places, targets, ...inputs.signature() };
 }
 
 type Sites = ReturnType<typeof declarations>;
@@ -539,7 +567,11 @@ function editEvidence(a: Sites, b: Sites) {
   const differs = (x: string[], y: string[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
   const moved = new Set<string>();
   for (const [name, before] of a.places) if (differs(before, b.places.get(name) ?? [])) moved.add(name);
-  const control = differs(a.controls, b.controls) || a.unknown || b.unknown;
+  const retargeted = [...a.targets].some(([name, before]) => {
+    const after = b.targets.get(name);
+    return after && differs([...before], [...after]);
+  });
+  const control = retargeted || differs(a.controls, b.controls) || a.unknown || b.unknown;
   const edit = {
     parameters: differs(a.parameters, b.parameters),
     moved,
@@ -554,7 +586,7 @@ function editEvidence(a: Sites, b: Sites) {
     if (index >= 0) return edit;
     index = i;
   }
-  if (index < 0) return { ...edit, refuse: false, stable: true };
+  if (index < 0) return retargeted ? edit : { ...edit, refuse: false, stable: true };
   const x = a.rows[index]!.head,
     y = b.rows[index]!.head;
   if (!x || !y || moved.size || control) return edit;

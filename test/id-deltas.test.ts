@@ -5,9 +5,11 @@ import { idDeltas } from "../src/id-deltas.js";
 import { resolvePlan } from "../src/analyze.js";
 import { measure, measureControls, translate, wire } from "./helpers/id-handoff.js";
 import { impact } from "../src/impact.js";
+import { makeVirtualWorld } from "../src/world.js";
 import {
   kinds,
   disputes,
+  imported,
   list,
   split,
   lostName,
@@ -290,6 +292,15 @@ for (const [name, ids, a, b] of disputes)
         candidates: ids,
       })),
     );
+  });
+
+for (const [name, files, ids, a, b] of imported)
+  it(name + (ids.length ? " refuses every disputed slot" : " stays quiet"), () => {
+    const report = impact(a, b, { world: makeVirtualWorld(files) });
+    expect(report.ok).toBe(true);
+    const found = report.id_deltas ?? [];
+    if (!Array.isArray(found)) throw new Error(report.summary.join("\n"));
+    expect(found.map((d) => [d.before, d.status, d.after])).toEqual(ids.map((id) => [id, "undecided", null]));
   });
 
 for (const kind of kinds)

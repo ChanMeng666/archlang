@@ -418,3 +418,31 @@ walls from rooms exterior 200 partition 100 { open id=pass between a and b width
     ]);
   }
 }
+
+/** Edits that change only what a call reaches: the files, the disputed ids (none for a plain move) and both drafts. */
+const postDef = `component post(x) { column at (x,0) ${c} }`;
+const twoPosts = (name: string, x: number, y: number) => `component ${name}() {\n post(${x})\n post(${y})\n }`;
+const kit = { "kit.arch": w(`${postDef}\n ${twoPosts("left", 1000, 5000)}\n ${twoPosts("right", 5000, 9000)}`) };
+const bay = (name: string) => w(`import "kit.arch": *\n import "kit.arch": ${name} as bay\n bay()`);
+const twoScopes = {
+  "m.arch": w(
+    `let N = 0\n component bay(k) { for i in k..k+3 { column at (i*2000,0) ${c} } }\n component row() { bay(N) }\n bay(0)\n row()`,
+  ),
+};
+const shadowed = (n: number) =>
+  w(
+    `import "m.arch": row\n import "m.arch" as h\n let N = ${n}\n component bay(u) { column at (u,5000) ${c} }\n place h() as a at (0,0)`,
+  );
+const moved = (x: number) =>
+  w(`import "kit.arch": *\n import "kit.arch": post as dot\n let X = ${x}\n post(X)\n dot(9000)`);
+export const imported: [string, Record<string, string>, string[], string, string][] = [
+  ["an alias pointed at another component", kit, ["column_1", "column_2"], bay("left"), bay("right")],
+  [
+    "a component reached from two scopes",
+    twoScopes,
+    [1, 2, 3, 4, 5, 6].map((n) => `a.column_${n}`),
+    shadowed(0),
+    shadowed(1),
+  ],
+  ["a plain move through an alias", kit, [], moved(1000), moved(1500)],
+];
