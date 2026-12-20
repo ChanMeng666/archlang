@@ -19,7 +19,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 ```
 
 - `src/walls/ownership.ts`: each wall's owned region from the core's `joinWallSet` split (H1), and
-  `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one.
+  `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one. Once carried roofs
+  are known, `roof-joints.ts` uses the mesh's zero-height cells to give back the part of a joint
+  the roof removes. The core joins the remaining walls in source order there. The floor slab keeps
+  the original outline. A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'

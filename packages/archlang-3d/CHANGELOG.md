@@ -225,7 +225,8 @@
 - The assumed flat roof over an uncovered wing now stops at declared roof planes, including
   those carried from below. It leaves gables and chimney openings under those planes clear.
   Sections and elevations identify the partial assumption.
-
+- A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
+  there. A joint that crosses the floor contour retains only its standing part.
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab
   (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
   the underside, the rest keeps its height, and an opening any of which lies under the slab has its head

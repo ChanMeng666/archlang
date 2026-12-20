@@ -142,6 +142,9 @@ import {
   OVERLAP_MIN_UM2,
   ROOF_BOARD_MM,
   ROOF_BUILDUP_MM,
+  ROOF_COVERS,
+  roofsOver,
+  wallFollows,
   RoofCuts,
   roofField,
   roofParts,
@@ -469,28 +472,10 @@ function guardOf(id: string, shells: Shell[]): Guard {
   return { id, shells, lo, hi };
 }
 
-/**
- * The share of a plan region a roof must lie over to be the roof over it (card RM9.77): more than half
- * of a wall for its top to follow the planes, at least half of the wall footprint for the top storey to
- * need no default roof. A canopy that laps the wall it leans on is neither.
- */
-const ROOF_COVERS = 0.5;
 /** The ledger rule of {@link MeshOptions.roofShown}. */
 export const ROOF_VIEW_SHOWN_RULE = "roof-view-shown";
 
-/**
- * The roofs a storey stands under: its own, then each pitched roof of a storey below that the core carries
- * onto it (`Level.carried`, card RM9.77), its planes lowered by the core's `drop` so their heights are over
- * this storey's floor. Without a carried roof, the storey's own list itself.
- */
-export function roofsOver(lv: Level, levels: readonly Level[]): Roof[] {
-  if (!lv.carried) return lv.roofs;
-  const carried = lv.carried.flatMap((c): Roof[] => {
-    const r = levels.find((l) => l.level === c.level)?.roofs[c.roof];
-    return r?.planes ? [{ ...r, planes: r.planes.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) })) }] : [];
-  });
-  return [...lv.roofs, ...carried];
-}
+export { roofsOver } from "./roof.js";
 
 /**
  * Whether the top storey gets a flat roof of its own: it stands under no roof, or under planes and all
@@ -1194,7 +1179,7 @@ function levelNodes(
   /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
   const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number, ring?: Stack): boolean => {
     if (!field) return false;
-    if (!w.heightAuthored && field.share(polys) > ROOF_COVERS) return true;
+    if (wallFollows(field, w, polys)) return true;
     const ranges = ring && new Map<Roof, Underside>();
     const under = field.underside(polys, ranges);
     if (!under) return false;

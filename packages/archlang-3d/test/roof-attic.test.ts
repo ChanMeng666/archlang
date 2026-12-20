@@ -101,3 +101,68 @@ describe("the assumed slab ends at the declared planes", () => {
       ]);
     });
 });
+
+const gables = `
+  wall id=gw exterior thickness 400 { (0,0) (0,7000) }
+  wall id=ge exterior thickness 400 { (9000,0) (9000,7000) }
+`;
+const south = "wall id=s exterior thickness 400 { (0,7000) (9000,7000) }\n";
+const chimney = "wall id=ch partition thickness 120 height 2100 { (4200,7000) (4200,6400) (4800,6400) (4800,7000) }";
+
+describe("wall joints after the roof cut", () => {
+  for (const [name, turn] of orientations)
+    it(`the chimney stands just as it does without the south wall, ${name}`, () => {
+      const { mesh, warnings } = built(attic(turn, gables + south + chimney));
+      const control = built(attic(turn, gables + chimney));
+      // At y 6800, even the inner face is 1250 + 400 - 150 - 2570 below the floor.
+      expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
+      const ch = node(mesh, "L3/wall:ch");
+      expect(ch.shells).toEqual(node(control.mesh, "L3/wall:ch").shells);
+      // 720 × 720 outside, less the 480 × 600 open centre. The open ends
+      // project 60 mm beyond y 7000. The opposite face is at 6400 - 60.
+      expect(areas(ch)).toEqual([720 * 720 - 480 * 600]);
+      const [u, v] = turn(0, 1);
+      const ys = ch.shells.flatMap((s) =>
+        s.positions.flatMap((x, i, p) => (i % 3 === 0 ? [(u * x + v * (p[i + 2] as number)) / 1000] : [])),
+      );
+      expect([Math.min(...ys), Math.max(...ys)]).toEqual([6340, 7060]);
+      expect(warnings).toEqual([]);
+    });
+
+  it("even a low wall keeps both joints where it stands", () => {
+    const { mesh, warnings } = built(attic(plain, gables + south + chimney, 2620));
+    // At 45 degrees the underside is 2620 + (7200 - y) - 150 - 2570.
+    // From 300 at y 6800 down to 40 at 7060, both 120 mm legs lose 260.
+    expect(node(mesh, "L3/wall:s").extras.top_high_mm).toBe(300);
+    expect(areas(node(mesh, "L3/wall:ch"))).toEqual([230400 - 2 * 260 * 120]);
+    expect(warnings).toMatchObject([
+      { code: "W3D_MIXED_HEIGHT_JOINT", owner: { id: "s", height: 300 }, notched: { id: "ch" }, lostMm2: 62400 },
+    ]);
+  });
+
+  it("a single joint straddling the floor contour loses only its standing strip", () => {
+    const { mesh, warnings } = built(attic(plain, gables + south + chimney, 2420));
+    // Zero at y = 7200 - (2570 + 150 - 2420) = 6900. Only 100 mm of
+    // each leg is taken. Beyond it each has a separate 160 × 120 return.
+    expect(areas(node(mesh, "L3/wall:ch"))).toEqual([160 * 120, 160 * 120, 168000]);
+    expect(warnings).toMatchObject([{ owner: { id: "s", height: 100 }, lostMm2: 2 * 100 * 120 }]);
+  });
+
+  it("a gable keeps its nearer joint and gives up the one beyond the slope", () => {
+    const { mesh, warnings } = built(
+      attic(
+        plain,
+        gables +
+          `
+      wall id=live partition thickness 120 height 2100 { (0,4500) (1000,4500) }
+      wall id=gone partition thickness 120 height 2100 { (0,6400) (1000,6400) }
+    `,
+      ),
+    );
+    // Zero at 7200 - (2570 + 150 - 1250) = 5730. The gable's inner
+    // face is x 200. A free end reaches x -60, the other end x 1060.
+    expect(areas(node(mesh, "L3/wall:live"))).toEqual([(1060 - 200) * 120]);
+    expect(areas(node(mesh, "L3/wall:gone"))).toEqual([(1060 + 60) * 120]);
+    expect(warnings).toMatchObject([{ owner: { id: "gw" }, notched: { id: "live" }, lostMm2: 260 * 120 }]);
+  });
+});
