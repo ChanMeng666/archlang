@@ -242,6 +242,9 @@
 
 ### Fixed
 
+- An outline roof over part of an attic leaves the gables of the other rooms under
+  the pitch from below. Scene3D records the rooms sheltered by the outline in
+  `carried[].outlinedRooms` when both kinds of room share a storey.
 - The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
   A porch overlapping just the wall leaves the slab whole. Under declared planes, including
   those carried from below, the slab leaves rooms, gables cut to the roof and walls with a

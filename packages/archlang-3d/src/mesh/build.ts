@@ -149,6 +149,7 @@ import {
   RoofCuts,
   roofField,
   roofParts,
+  thinStrip,
   type Underside,
 } from "./roof.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink } from "./solids.js";
@@ -513,24 +514,6 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
   const split = cutUnder(p, remove, "roof");
   if (!split) return null;
   return split.under.length ? split.clear : [p];
-}
-
-/** A strip can be long enough to pass the area limit yet fit between two
- * lines less than a millimetre apart. Project across its edge, even on a turn. */
-function thinStrip({ outer }: Polygon): boolean {
-  return outer.some(([x, y], i) => {
-    const [u, v] = outer[(i + 1) % outer.length] as Pt;
-    const width = MM * Math.hypot(u - x, v - y);
-    let lo = 0;
-    let hi = 0;
-    for (const [a, b] of outer) {
-      const d = (u - x) * (b - y) - (v - y) * (a - x);
-      lo = Math.min(lo, d);
-      hi = Math.max(hi, d);
-      if (hi - lo >= width) return false;
-    }
-    return true;
-  });
 }
 
 /** Leave the original rings and their order alone when the planes miss them (including a canopy

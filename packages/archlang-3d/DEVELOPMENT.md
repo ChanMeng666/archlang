@@ -68,6 +68,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
   and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.
+  When an outline could hide a carried roof, the adapter asks for the core's headroom facts.
+  A room marked `roof-outline` keeps its wall pieces (including the outer half of a gable)
+  and posts at their usual height. Where one wall wraps both rooms, its cells split at
+  the room edges and its outer half follows the nearer floor edge. A canopy over a wall
+  alone settles no room. A mixed storey keeps these floor ids on the carry as `outlinedRooms`. Without room facts or
+  a measured room in the carried box the preview retains the previous fallback.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

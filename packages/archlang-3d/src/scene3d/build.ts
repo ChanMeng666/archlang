@@ -14,6 +14,7 @@ import {
   doorLeaves,
   doorSwing,
   type EdgeLoop,
+  type HeadroomFacts,
   entryEdges,
   type RColumn,
   type RDoor,
@@ -106,6 +107,8 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CoreCarriedRoof[];
+  /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
+  headroom?: readonly (HeadroomFacts | undefined)[];
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -644,6 +647,11 @@ function levelOf(
   };
 }
 
+/** An outline between a roof and the receiving floor, including that floor's own. */
+export function hasOutline(storeys: readonly Storey[], { from, onto }: CoreCarriedRoof): boolean {
+  return storeys.slice(from + 1, onto + 1).some(({ ir }) => ir.elements.some((e) => e.kind === "roof" && !e.surfaces));
+}
+
 /** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
   return assembleScene(storeys, opts);
@@ -671,22 +679,43 @@ export function assembleScene(
   const levels = storeys.map((s, i) =>
     levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
   );
-  // Each roof the core carries onto a storey above its own, named by its storey and its place among that
-  // storey's roofs (`levelOf` keeps the core's order); one whose planes all dropped out here is no pitched
-  // roof, and is left out (card RM9.77). So is one under a roof with no planes, an outline, of the storey it is
-  // carried onto or of one between: the core reads that storey as standing up through the roof below
-  // (`settledOver` in the core's `src/analyze/carried-roof.ts`, room by room; here storey by storey, since the
-  // core's export does not say which rooms an outline settles), and it keeps the walls and the slab it had.
+  // The core settles rooms before it rounds heights for print. Use that verdict, never
+  // infer containment from the rounded Scene3D outlines or from the surviving planes.
   for (const c of opts.carried ?? []) {
     const [from, onto] = [storeys[c.from], levels[c.onto]];
     const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
     if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
-    if (levels.slice(c.from + 1, c.onto + 1).some((l) => l.roofs.some((r) => !r.planes))) continue;
+    const box = c.box.map(um) as [number, number, number, number];
+    const outlinedRooms: string[] = [];
+    if (hasOutline(storeys, c)) {
+      // Without room facts (including a bare buildScene3D call), retain the old fallback.
+      const rooms = opts.headroom?.[c.onto]?.rooms;
+      if (!rooms) continue;
+      const [x, y, u, v] = box;
+      const plan: Polygon = {
+        outer: [
+          [x, y],
+          [u, y],
+          [u, v],
+          [x, v],
+        ],
+      };
+      const facts = new Map(rooms.map((r) => [r.id, r]));
+      let read = false;
+      for (const f of onto.floors) {
+        if (overlapArea(f.polygon, plan) <= FLOOR_OVERLAP_MIN_UM2) continue;
+        const fact = facts.get(f.id);
+        if (fact?.omitted === "roof-outline") outlinedRooms.push(f.id);
+        else if (fact && !fact.omitted) read = true;
+      }
+      if (!read) continue;
+    }
     const record = {
       level: from.level,
       roof,
       drop: um(c.drop),
-      box: [um(c.box[0]), um(c.box[1]), um(c.box[2]), um(c.box[3])] as [number, number, number, number],
+      ...(outlinedRooms.length ? { outlinedRooms } : {}),
+      box,
     };
     if (onto.carried) onto.carried.push(record);
     else onto.carried = [record];

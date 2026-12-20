@@ -315,6 +315,8 @@ export interface CarriedRoof {
   drop: Um;
   /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`. */
   box: [Um, Um, Um, Um];
+  /** Rooms on this storey where an outline keeps this roof out, by floor id. */
+  outlinedRooms?: string[];
 }
 
 /**

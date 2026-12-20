@@ -10,7 +10,7 @@
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { assembleScene, type Storey } from "../scene3d/build.js";
+import { assembleScene, hasOutline, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import type { Scene3D } from "../scene3d/types.js";
@@ -180,12 +180,18 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
   const carried =
     storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
+  // Ask for the core's per-room verdict only where an outline can mask a carry.
+  // A plane lost to micrometre rounding is still a declared plane in the core.
+  const headroom = carried.some((c) => hasOutline(storeys, c))
+    ? core.describe(source, { world: opts.world, facts: ["headroom"] }).levels
+    : undefined;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
     {
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
+      ...(headroom ? { headroom: headroom.map((l) => l.headroom) } : {}),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
       ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined),

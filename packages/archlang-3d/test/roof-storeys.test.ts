@@ -10,11 +10,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { carriedRoofs, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import {
   adaptPlan,
   buildMesh,
+  buildScene3D,
   drawView,
   type Mesh3D,
   type MeshNode,
@@ -25,6 +27,8 @@ import { collectMesh, roofsOver } from "../src/mesh/build.js";
 import { checkNaming, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
+import { orientations } from "./attic-plans.js";
+import { outlined, outlines, wrapped } from "./outline-plans.js";
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -250,6 +254,69 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
     // Taken with this worktree's core with `carriedRoofs` hidden, the package's path before the roof was carried.
     expect(sha256(JSON.stringify(mesh))).toBe("b0c88f97d6edd56ee8ebe920ffaa2b3b66bdf96c8013192e76ef4a89ca3a3f7b");
   }, 60_000);
+});
+
+describe("an outline settles whole rooms", () => {
+  for (const [orientation, transform] of orientations) {
+    it.each([
+      ["one", ["a"], 2000, 2950],
+      ["wall", [], 2950, 2950],
+      ["all", ["a", "b"], 2000, 2000],
+      ["none", [], 2950, 2950],
+    ] as const)(`${orientation}, %s`, (which, settled, west, east) => {
+      const src = outlined(transform, outlines[which]);
+      const rooms = describePlan(src, { facts: ["headroom"] }).levels?.[1]?.headroom?.rooms;
+      expect(rooms?.filter((r) => r.omitted === "roof-outline").map((r) => r.id)).toEqual(settled);
+      const { scene, mesh } = built(src);
+      // The 45° pitch rises 3100 mm from the outer face to the ridge, less 150 mm of slab.
+      expect(span(nodeOf(mesh, "L2/wall:tw"), 2400)).toEqual([0, west]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, east]);
+      expect(span(nodeOf(mesh, "L2/column:post"), 2400)).toEqual([0, west]);
+      // 0.5 mm of the partition laps room A. No upright fin along that edge.
+      const partition = nodeOf(mesh, "L2/wall:slit");
+      expect(span(partition, 2400)).toEqual([0, east]);
+      expect(partition.shells).toHaveLength(1);
+      expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(which === "one" ? ["a"] : undefined);
+      expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
+      for (const n of mesh.nodes)
+        for (const shell of n.shells) {
+          expect(openEdges(shell), n.key).toBe(0);
+          expect(signedVolume(shell), n.key).toBeGreaterThan(0);
+        }
+    });
+
+    it(`${orientation}, one wall wraps both rooms`, () => {
+      const { mesh } = built(wrapped(transform));
+      const wall = nodeOf(mesh, "L2/wall:tw");
+      for (const [x, height] of [
+        [-100, 2000],
+        [8100, 2950],
+      ] as const) {
+        const [u, v] = transform(x, 0);
+        const tops = pointsOf(wall, 2400)
+          .filter(([a, b]) => (u === 0 ? b === v : a === u))
+          .map((p) => p[2] as number);
+        expect(Math.max(...tops)).toBe(height);
+      }
+      for (const shell of wall.shells) {
+        expect(openEdges(shell)).toBe(0);
+        expect(signedVolume(shell)).toBeGreaterThan(0);
+      }
+    });
+
+    it(`${orientation}, dropping a canopy's last plane does not turn it into a blocking outline`, () => {
+      const r = adaptPlan(outlined(transform, outlines.none + " ridge x pitch 30"));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const storeys = structuredClone(r.storeys);
+      const roof = storeys[1]?.ir.elements.find((e) => e.kind === "roof");
+      if (roof?.kind !== "roof" || !roof.surfaces) throw new Error("missing canopy");
+      for (const p of roof.surfaces) for (const q of p.ring) q.y *= 1e-8;
+      const scene = buildScene3D(storeys, { coreVersion: "unknown", carried: carriedRoofs(storeys.map((s) => s.ir)) });
+      const mesh = buildMesh(scene);
+      expect(rules(mesh, "roof-plane-degenerate")).toMatchObject([{ value: 2 }]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, 2950]);
+    });
+  }
 });
 
 describe("a storey's own roof comes first, a carried one after it", () => {
