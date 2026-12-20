@@ -453,7 +453,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `PlanDiff` | type | none |
 | `RoomChange` | type | none |
 | `WallChange` | type | none |
-| `diffPlans` | value | `test` |
+| `diffPlans` | value | `test`, `tools` |
 
 ## `src/elements/fixtures-glyphs.ts`
 
@@ -1258,7 +1258,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `unifiedDiff` | value | `dataset`, `src/cli`, `test` |
+| `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
 ## `src/vertical.ts`
 
@@ -1325,4 +1325,4 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test`, `tools` |
