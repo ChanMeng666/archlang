@@ -189,7 +189,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/furnished-flat.arch",
-    "620f2299dd2ee3374322c339f9a25bea9ba501dbd08b2e30a5ec8b4c3241e71b", // net room stamps and basis note (was 890920d3)
+    "f1529fd992295e3eeb0bfb93dbcd517a9f96725d20e70ff436830551c30b5082", // RM9.299: the bidet redrawn (was 620f2299); net room stamps and basis note (was 890920d3)
     "24fbdc37c75eb776d93dd062d5d4870f74b4c7313ea04ed94de7d3b816d05861",
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.

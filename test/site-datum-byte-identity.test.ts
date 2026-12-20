@@ -53,7 +53,8 @@ const BASELINE: [string, string][] = [
   ["examples/corner-cafe.arch", "d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5"],
   ["examples/courtyard-family.arch", "0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698"],
   ["examples/courtyard-house.arch", "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4"],
-  ["examples/furnished-flat.arch", "18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c"],
+  // RM9.299: the bidet redrawn (was 18632c5a)
+  ["examples/furnished-flat.arch", "22ab6bd0f2da8c5120f1c6706796db64ee83d56a6abc7fe237b2222238990729"],
   ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
   ["examples/garden-house.arch", "0a246a2eebd367cd5d6a70affe9a0e044f35c7868491f32519ba454f21534490"],
@@ -78,7 +79,8 @@ const BASELINE: [string, string][] = [
   ["examples/remodel.arch", "793b30901ac8d35a4aea4be5db314ae59e55dc8ee97badf0b36e657f0ff37263"],
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"],
-  ["examples/showcase/city-apartment.arch", "ce3110e0e7ecf9203d1200c1a2d1bfe62b64ebe1671bef90363dd5e7f8705328"],
+  // RM9.299: the bidet redrawn (was ce3110e0)
+  ["examples/showcase/city-apartment.arch", "3cb8c46487dd1fada08a72d5236aa2f47a945ff6b965b50f06315043575c0230"],
   ["examples/showcase/courtyard-home.arch", "bb73aa8a8e237db66a4bfb4ecdfdb3fb854283822b22ae2cc2d2d60948b24a05"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [

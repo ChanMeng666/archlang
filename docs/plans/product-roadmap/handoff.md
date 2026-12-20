@@ -17,14 +17,14 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项（RM-D331）与 RM9.283 第二项（RM-D332）已裁定，可开工；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
+| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项（#1921）与 RM9.283 第二项（#1919）也已合；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.12 → RM8.14 串行，先读 [RM9.301](cards.md#rm9-301)；2D：[RM9.299](cards.md#rm9-299) 第一步已合，所有者已挑图，重画所动的图片基准可重取（[RM-D337](rulings.md#rm-d337)） | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　先取 RM9.78 设计；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307。`spec.llm.md` 离上限 5 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　先取 RM9.78 设计；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307、RM9.310。`spec.llm.md` 离上限 5 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分在评审（#1914）→ [DS23](../drawing-set/design/roof-plan.md)，五项已定（[RM-D335](rulings.md#rm-d335)），四张 PR；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
+**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分已合（#1914）；现在做 [DS23](../drawing-set/design/roof-plan.md)（[RM-D335](rulings.md#rm-d335)），四张 PR；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
 **第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）一轮已做完（RM9.241–RM9.250、RM9.261–RM9.269）。只剩 RM9.270 的一句注释和外部的事：Claude 目录的图在审核（[RM9.247](cards.md#rm9-247)）；缺编辑器诊断图，随下次扩展发布。做法见 `.claude/rules/docs-pictures.md`。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
@@ -55,7 +55,7 @@
 | [#1788 `describe()` 移出嵌入页](https://github.com/ChanMeng666/archlang/issues/1788) | RM9.284、RM9.285 | RM9.285 落地并重取嵌入预算后关；报告人不做，归我们 |
 | [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 双扇都滑由 #1783 交付；3D 停开做完后关 |
 | [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 平面由 #1787 交付；3D 的洞与框（RM9.282）做完后关。屋架留社区 |
-| #1731 跨层屋面与烟囱 | RM9.77、RM9.78 | 核跨层预览和显式墙高，穿透开洞单列，按原请求逐项验收 |
+| #1731 跨层屋面与烟囱 | RM9.78 | 跨层预览与显式墙高已由 #1914 交付；屋面为烟囱开洞（RM9.78）做完后关 |
 | #1732 不对称双坡 | RM9.207、RM9.208 | 依 RM-D292、RM-D295 核两侧、山墙挑出与矛盾输入 |
 | #1734 屋脊与屋顶平面 | DS23 | 阁楼页的屋脊已由 #1908 交付；屋顶平面图验收后关，天沟等 RM9.78 |
 | #1909 与现状图比较 | RM9.308、RM9.309 | 屋面比较落地、设计稿定案后关 |

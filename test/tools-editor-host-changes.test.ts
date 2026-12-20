@@ -378,6 +378,33 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(store.writes).toBe(0);
   }, 60_000);
 
+  it("RM-D332: a door whose leaf now meets one more piece got worse, so it is not unchanged", () => {
+    // The leaf already meets the chair; the edit moves a stool into its swing as well. Before the
+    // rule named every piece, the warning still named only the chair, so both drafts read the same.
+    const at = (x: number): string =>
+      independent
+        .replace("  let inner_w = 900\n", `  let inner_w = 900\n  let stool_x = ${x}\n`)
+        .replace(
+          /\n\}\n$/,
+          "\n  furniture chair at (1400,2200) size 400x300\n  furniture id=stool stool at (stool_x,2000) size 300x300\n}\n",
+        );
+    const swing = (s: string) => lint(s).filter((d) => d.code === "W_SWING_OBSTRUCTED");
+    expect(swing(at(100)).map((d) => d.message)).toEqual([
+      `Door swing is obstructed — the swing needs 900 mm of clear radius but "chair" is 522 mm from the hinge (378 mm short).`,
+    ]);
+    expect(swing(at(1800)).map((d) => d.message)).toEqual([
+      `Door swing is obstructed — the swing needs 900 mm of clear radius but "chair" is 522 mm from the hinge (378 mm short) and "stool" is 700 mm (200 mm short).`,
+    ]);
+    // impact() pairs it by code and door: the same finding.
+    expect(impact(at(100), at(1800)).diagnostics).toMatchObject({ broke: [], healed: [] });
+    const l: List = diagnosticList(at(100), at(1800));
+    expect(l.compared).toBe(false);
+    expect(l.unchanged).toBeNull();
+    expect(l.notes).toEqual([
+      { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", ids: ["d_front"], level: null },
+    ]);
+  }, 60_000);
+
   it("two rooms that trade the same two texts: one got worse, so they are not unchanged", () => {
     const pair = (mid: number): string => `plan "Swap" {
   units mm

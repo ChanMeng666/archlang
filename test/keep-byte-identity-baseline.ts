@@ -10,8 +10,15 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299, f81617181 on 919a525a2. Only examples/garden-house.arch L1 moves. The bicycle gains swept bars, a tapered saddle and rounded pedals.
+ * Taken: RM9.299 (the bicycle), on 5b13eacb8 merged with the bidet branch at 01e7cb077. For the bicycle only examples/garden-house.arch moves: the bicycle is redrawn with a saddle tapering to its nose, one top tube, a bar whose ends sweep back, and rounded pedals.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/garden-house.arch — RM9.299: the bicycle redrawn (was dd5950d0).
+ * Earlier: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
+ * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).
  * Earlier: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
  * examples/garden-house.arch — RM9.133: balcony rail written out on its three free sides, none along the door (was f829e4a8).
  * Earlier: RM-D228 examples/parametric.arch gains `paper A4 landscape` (RM9.124 item 4, PR B), measured on 5216c4cb8 plus that line. One row moved, proved by parts: describe() gains only `sheet`, lint() and validate --json lose only W_SCALE_WITHOUT_PAPER (later offsets +21), impact counts one unchanged diagnostic fewer, the SVG changes only by the operative 1:100 on A4 landscape; steps unchanged. The generator records row history here:
@@ -123,7 +130,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "e3b0956b53d47f99ca90d0c7f7d8a4c2aa251281b4d212a3ef7df940240809ee",
+    "9067b5a3dfd22b56db9e6b7afb06ba1d4ccafc7f3b514d1515cd10ea6930cd2d",
     997,
   ],
   [
@@ -1668,7 +1675,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch",
-    "5c042ddaa357385453627f221d6bd78f975c4d3c693cec2a0211f5f680d93f64",
+    "915c39b807d8813a3c714219f87fb5250e0c8c8f7840505b20eb2c9102f8c154",
     4049,
   ],
   [
@@ -1728,7 +1735,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "a899cb33ef31bb78e742af4604a4435098f006a5854e8dd6f880e000e2e93cd3",
+    "aefa14bce8515c16705866cc5443a1d7b130277a489bccf6b5feef4caaddab39",
     4837,
   ],
   [

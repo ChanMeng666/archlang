@@ -57,6 +57,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import { pluginShapeGaps, pluginShapeMessage } from "./plugin-shape.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -106,8 +107,10 @@ import {
   datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
+  frozenPluginElements,
   groundOfIr,
   instanceBodiesOfIr,
+  isPluginElement,
   lotLineOffIr,
   openingTagsOfIr,
   stepsSpent,
@@ -230,6 +233,20 @@ export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";
 // scene-building reads it read-only.
 const resolveCache = new Map<string, { ir: ResolvedPlan; diagnostics: Diagnostic[] }>();
 const RESOLVE_CACHE_MAX = 32;
+
+/**
+ * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
+ * one is marked in place; a frozen or sealed one is listed beside the IR instead
+ * (`frozenPluginElements`) and never copied. Only this mark spares it: the fields the core stamps
+ * on every element (`_zone`, `_file`, `_placement`, `_idAuthored`) are still written, so a frozen
+ * plugin element in a `zone`, an imported module or under a placement word throws as on `main`
+ * (a residue on card RM9.287).
+ */
+function markedPlugin<T extends ResolvedElement>(el: T): T {
+  if (Object.isExtensible(el)) el._plugin = true;
+  else frozenPluginElements.add(el);
+  return el;
+}
 /** Per-level synthetic PlanNodes, memoized so the resolve memo above can hit. */
 const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
@@ -1526,10 +1543,39 @@ function resolveBody(
         ctx.id = e.id;
         ctx.defaults = e.defaults;
         const hits = poisonHits;
-        const r = def.resolve(e.node, ctx);
-        // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287). Its object
-        // is the plugin's: a frozen or sealed one is left as it is, as it was before this mark.
-        if (pluginDefOf(registry, def.kind) !== undefined && Object.isExtensible(r)) r._plugin = true;
+        let r = def.resolve(e.node, ctx);
+        if (pluginDefOf(registry, def.kind) !== undefined) {
+          // A plugin result that names a built-in kind must carry the fields the core reads for
+          // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
+          // is left out of the plan, as a `place` leaves out what it cannot carry. It joins no
+          // wall or room list and `ctx.group()` never sees it. A refused wall is recorded as a
+          // refused wall (below); a statement naming a refused ROOM (`right-of`, `in`, `between`,
+          // a datum) still reports it as unknown: a residue on card RM9.287.
+          const gaps = pluginShapeGaps(r, def.kind, chargeSteps);
+          if (gaps !== null) {
+            const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
+            // A result built from the error value (AF3) is not the plugin's fault: the evaluator's
+            // report is the root cause, and this would be a second report of it.
+            if (poisonHits === hits) {
+              pushDiag({
+                severity: "error",
+                code: "E_PLUGIN_SHAPE",
+                message: pluginShapeMessage(named, gaps),
+                span: e.node.span,
+              });
+            }
+            dropped.add(e);
+            // A wall that is not there follows as a refused one does: an opening naming it is told
+            // it could not be placed, and one hosted by position follows the wall's report.
+            if (named === "wall" || named === "walls" || def.yieldsWalls) {
+              if (named === "wall") refusedWalls.add(e.id);
+              wallsShort = true;
+            }
+            continue;
+          }
+          // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287).
+          r = markedPlugin(r);
+        }
         if (poisonHits !== hits) e.poisoned = true;
         if (def.yieldsWalls && !e.poisoned && grpRooms.some((x) => x._errorValue) && def.yieldsWalls(r).length === 0) {
           // It derived nothing because a room it derives from went (a clause named it, or the
@@ -1819,12 +1865,15 @@ function resolveBody(
       new Set(view.refusedWalls),
     );
     datumTables.set(f.prefix, table);
-    const locals = grp.entries.map((e) => e.resolved!);
+    // `undefined` where the statement was refused at resolve (`E_PLUGIN_SHAPE`).
+    const locals = grp.entries.map((e) => e.resolved);
     const carried: ResolvedElement[] = [];
     // Kinds already refused in THIS instance: a component with ten plugin elements of one
     // kind is one fact, reported once per (instance, kind).
     const refusedKinds = new Set<string>();
     for (const e of grp.entries) {
+      // Refused at resolve (`E_PLUGIN_SHAPE`): there is nothing to carry.
+      if (dropped.has(e)) continue;
       const local = e.resolved!;
       const t = tryTransformElement(f, local, registry.byKind.get(local.kind));
       if (typeof t === "string") {
@@ -1861,11 +1910,14 @@ function resolveBody(
         }
         continue;
       }
-      e.resolved = t;
-      entryOf.set(t, e);
+      // A plugin's own `transform` may build a new object rather than spread `el`: what it
+      // returns is still the plugin's shape, so it keeps the mark (RM9.287).
+      const carriedEl = t !== local && isPluginElement(local) ? markedPlugin(t) : t;
+      e.resolved = carriedEl;
+      entryOf.set(carriedEl, e);
       // A budget crossed later while testing it (a room pair, a soil band) names this instance.
-      elementFrames.set(t, e.frame);
-      carried.push(t);
+      elementFrames.set(carriedEl, e.frame);
+      carried.push(carriedEl);
     }
     placed.set(grp, { diagnostics: buffer, local: locals, carried });
   }
@@ -1971,7 +2023,7 @@ function resolveBody(
       const kids = registry.byKind.get(e.resolved!.kind)?.yieldsElements?.(e.resolved!) ?? [];
       // What a plugin def yields is the plugin's shape too (RM9.287).
       if (kids.length > 0 && pluginDefOf(registry, e.resolved!.kind) !== undefined)
-        for (const k of kids) if (Object.isExtensible(k)) k._plugin = true;
+        for (const k of kids) markedPlugin(k);
       return kids.length === 0 ? [e.resolved!] : [e.resolved!, ...kids];
     });
 
@@ -2382,6 +2434,9 @@ function resolveBody(
         // Every id the author wrote, an element later dropped (out of range, not carried) included,
         // so a keep naming one is told it was dropped, not that it was never written.
         for (const e of entries) if (e.idAuthored === true && e.resolved) ids.add(e.resolved.id);
+        // And one a plugin's result was refused for (`E_PLUGIN_SHAPE`), which has no element: at
+        // plan level its id is the statement's own.
+        for (const e of entries) if (e.idAuthored === true && !e.resolved && !e.frame && dropped.has(e)) ids.add(e.id);
       }
       return ids.has(id);
     };

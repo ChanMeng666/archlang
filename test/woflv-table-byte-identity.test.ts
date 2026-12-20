@@ -77,9 +77,9 @@ const BASELINE: [string, string, string][] = [
     "ca7a1f2e6e6a9d81ced014e41107254dec3575992858a6ac13b346b3f30eac6b",
   ],
   [
-    "examples/furnished-flat.arch",
-    "9fcf88d71a291e83f7f19144257ed65933d024004cda7f3ba6a44fa1a84e82ed",
-    "8eaec7df873703e697bcf69a1386ced93c8604ca1d2b27f3f0c0f0ba896a9ed0",
+    "examples/furnished-flat.arch", // RM9.299: the bidet redrawn (was 9fcf88d7, 8eaec7df)
+    "6fb73aabf569fd4f7bcbde3eec566eb015d16fdb456faa532c555e9a2276f923",
+    "87317e8148f92c4ffc7dbe421fc28f09370ae1c775a839204d8dcd419c2638ad",
   ],
   [
     "examples/gallery-l.arch",

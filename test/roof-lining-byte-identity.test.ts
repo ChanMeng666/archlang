@@ -61,7 +61,8 @@ const BASELINE: [string, string][] = [
   ["dd8e14ebf8c27da037d0142ec7138899a3b4f17cd4c4804620c4df60ed78f08b", "examples/corner-cafe.arch"],
   ["366eb18163f51cde0cd41c95915a1b5f98c68b6646687b1f4c76ba935f93ff2c", "examples/courtyard-family.arch"],
   ["158c2c9e1f33f5f9a4377dcb6be27e5c87b422a18ddc662288c91d6e9c3725c4", "examples/courtyard-house.arch"],
-  ["5156cf3a002c44cea0e03c0dd45db2c5b6c74901b91b95332d2fa3c7ed83e372", "examples/furnished-flat.arch"],
+  // RM9.299: the bidet redrawn (was 5156cf3a)
+  ["510435676f02d784782ea3cbea0c4d9b513e704d34b4ad2cfa55bf28641d7544", "examples/furnished-flat.arch"],
   ["0fbfb78a68df4a10427fab80739a8088fb0b2a601a3460912db79d599c9ec400", "examples/gallery-l.arch"],
   ["99b22d07489b2e02e9d90c43c8c336ec2dcd7eca2cef596516e8b3513a0ee269", "examples/garden-house.arch"],
   ["a9d0f332361deb58c9f2cb6f0d9707a06176b908d67733ca6cca10ef0dca7e79", "examples/garden-loft.arch"],
