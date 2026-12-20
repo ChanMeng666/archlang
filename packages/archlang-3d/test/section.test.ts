@@ -740,6 +740,7 @@ describe("§ 9.3 on haus_winders: how far the drawn soffit of a winder is from i
     const c = plan("haus_winders");
     const raw = footedEnvelope(c.solids, { kind: "section", look: "right", at });
     let most = 0;
+    let measured = 0;
     for (const b of raw.bands) {
       if (!b.top) continue;
       b.pieces.forEach((p, i) => {
@@ -757,11 +758,15 @@ describe("§ 9.3 on haus_winders: how far the drawn soffit of a winder is from i
             const pt: Pt = [at, u];
             if (!inRing(s.rings[0] as Pt[], pt)) continue;
             const h = footHeight(s.foot, pt);
-            if (h >= s.z0 && h <= s.z1) most = Math.max(most, Math.abs(z - h) / 1000);
+            if (h >= s.z0 && h <= s.z1) {
+              measured++;
+              most = Math.max(most, Math.abs(z - h) / 1000);
+            }
           }
         }
       });
     }
+    expect(measured, `x = ${at} µm`).toBeGreaterThan(0);
     return most;
   };
   it("on the joint of the first winder and the flight below, and 25 mm off it", () => {
@@ -806,7 +811,16 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
       flight at (2 * A, A + 1000) size 1000 x A
     }`,
     ],
-    // The same turned round: its first flight's foot on its right, its second's on its bottom.
+    // Reflect the first turn across a horizontal line: east, then north.
+    [
+      "left, bottom",
+      `stair id=s dir up width 1000 {
+      flight at (A, 2 * A) size A x 1000
+      landing at (2 * A, 2 * A) size 1000x1000 winders 3
+      flight at (2 * A, A) size 1000 x A
+    }`,
+    ],
+    // The first case turned round: its first flight's foot on its right, its second's on its bottom.
     [
       "right, bottom",
       `stair id=s dir up width 1000 {
@@ -879,6 +893,12 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
       ];
       for (const v of views) {
         const got = check(c, v, sectionView(c, v).bands, 200, 1, s);
+        // Measured across the three turns: all 200 uniform points, at least 295 aimed,
+        // and at most 107 passed over between readings (none through the outside walls).
+        const label = JSON.stringify(v);
+        expect(got.uniform.samples, label).toBeGreaterThanOrEqual(200);
+        expect(got.aimed.samples, label).toBeGreaterThanOrEqual(295);
+        expect(got.uniform.between + got.aimed.between, label).toBeLessThanOrEqual(v.kind === "elevation" ? 0 : 107);
         expect([...got.uniform.wrong, ...got.aimed.wrong], `${v.kind} ${v.look}`).toEqual([]);
       }
     },
