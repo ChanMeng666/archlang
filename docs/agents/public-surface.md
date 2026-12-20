@@ -719,7 +719,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `intentFromJson` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `intentScope` | value | `packages/mcp`, `src/cli`, `test` |
 | `projectSubscores` | value | none |
-| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/ir.ts`
 
