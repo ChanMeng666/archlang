@@ -649,6 +649,65 @@ describe("RM8.13 kitchen and bathroom details", () => {
     expect(extents(bowl!)[1][1] - extents(top!)[1][0]).toBe(10_000);
   });
 
+  it("the 600 × 450 basin supports every opening vertex by at least 9.9 mm, including off axis", () => {
+    const [top, bowl] = fixture("basin", 600, 450).filter((s) => s.slot === "ceramic");
+    const [[x0, x1], [, y], [z0, z1]] = extents(bowl!);
+    // The outside of the worktop is clear of the bowl's box. Count the whole
+    // opening so a point that escaped that box cannot be skipped.
+    const cut = at(top!, extents(top!)[1][1] / 1000).filter(([x, z]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+    expect(cut).toHaveLength(16);
+    const angle = ([x, z]: [number, number]) => Math.atan2(2 * z - z0 - z1, 2 * x - x0 - x1);
+    const rim = at(bowl!, y / 1000).sort((a, b) => angle(a) - angle(b));
+    expect(rim).toHaveLength(16);
+    // Signed distance to each supporting line of the convex, counter-clockwise rim.
+    for (const [x, z] of cut) {
+      const margins = rim.map(([a, b], i) => {
+        const [c, d] = rim[(i + 1) % rim.length]!;
+        return ((c - a) * (z - b) - (d - b) * (x - a)) / Math.hypot(c - a, d - b);
+      });
+      expect(Math.min(...margins), `opening vertex ${x},${z}`).toBeGreaterThanOrEqual(9900);
+    }
+  });
+
+  for (const [short, limit] of [
+    [700, 5600],
+    [1250, 8000],
+  ] as const) {
+    it(`bathtub with a ${short} mm short side changes both outside walls just beyond ${limit} mm`, () => {
+      for (const [long, rounded] of [
+        [limit - 0.001, false],
+        [limit, false],
+        [limit + 0.001, true],
+      ] as const) {
+        for (const [w, d] of [
+          [long, short],
+          [short, long],
+        ] as const) {
+          const [base, wall] = fixture("bathtub", w, d);
+          const [[, rx], [, joint], [, rz]] = extents(base!);
+          const outline = at(base!, joint / 1000);
+          const [low, high] = extents(wall!)[1];
+          expect(low).toBe(joint);
+          for (const y of [low, high]) expect(at(wall!, y / 1000)).toEqual(expect.arrayContaining(outline));
+          // A sixth-power oval touches each side at its midpoint, with a
+          // diagonal past 90% of both radii. A rounded box has straight runs.
+          const east = outline.filter(([x]) => x === rx);
+          const front = outline.filter(([, z]) => z === rz);
+          if (rounded) {
+            expect(outline).toHaveLength(20);
+            expect(east).toHaveLength(2);
+            expect(front).toHaveLength(2);
+          } else {
+            expect(outline).toHaveLength(16);
+            expect(east).toEqual([[rx, 0]]);
+            expect(front).toEqual([[0, rz]]);
+            expect(outline.some(([x, z]) => x > 0.9 * rx && z > 0.9 * rz)).toBe(true);
+          }
+        }
+      }
+    });
+  }
+
   it("bathtub has matching sixth-power walls at the joint and retains the rounded well", () => {
     const [base, wall] = fixture("bathtub", 1700, 700);
     const outer = sectionRing(-850, 850, -350, 350, { squareness: 6 });
@@ -678,14 +737,160 @@ describe("RM8.13 kitchen and bathroom details", () => {
       const stone = fixture(name, hw * 2, 600).filter((s) => s.slot === "stone");
       expect(stone).toHaveLength(2);
       const [slab, strip] = stone;
-      const joint = 300 - 6.25;
+      const joint = extents(slab!)[2][1] / 1000;
+      expect(joint).toBe(293.75);
+      // Both flats meet the same plane. The exposed slope rises as far as it retreats.
+      const heights = [...new Set(strip!.positions.filter((_, i) => i % 3 === 1))].sort((a, b) => a - b);
+      const front = (y: number) => Math.max(...at(strip!, y / 1000).map(([, z]) => z));
+      const [bottom, shoulder, top] = heights as [number, number, number];
+      expect([bottom, top]).toEqual(extents(slab!)[1]);
+      expect(front(bottom)).toBe(front(shoulder));
+      expect(front(shoulder) - front(top)).toBe(top - shoulder);
       const sink = name === "kitchen_sink" ? sectionRing(-280, 280, -150, 210, { radius: 27 }) : [];
       const body = sectionRing(-hw, hw, -300, joint);
       for (const y of [870, 900]) expect(at(slab!, y)).toEqual([...body, ...sink].sort());
       for (const y of [870, 894]) expect(at(strip!, y)).toEqual(sectionRing(-hw, hw, joint, 300).sort());
       expect(at(strip!, 900)).toEqual(sectionRing(-hw, hw, joint, 294).sort());
     });
+    it(`${name} has a full-width joint at every strip level at odd µm depths`, () => {
+      for (const d of [350.001, 511.999, 599.999, 600.001, 600.003, 1024.001, 2250.003]) {
+        const [slab, strip] = fixture(name, 800, d).filter((s) => s.slot === "stone");
+        const [[left, right], heights, [, joint]] = extents(slab!);
+        expect(extents(strip!)[1]).toEqual(heights);
+        const levels = new Set(strip!.positions.filter((_, i) => i % 3 === 1));
+        expect(levels.size).toBe(3);
+        for (const y of levels) {
+          const ring = at(strip!, y / 1000);
+          expect(Math.min(...ring.map(([, z]) => z)), `${d} mm at ${y} µm`).toBe(joint);
+          expect(ring.filter(([, z]) => z === joint)).toEqual([
+            [left, joint],
+            [right, joint],
+          ]);
+        }
+      }
+    });
   }
+
+  // The review grid plus each catalogue specimen. Even a perfectly closed
+  // shell can be missing a hole. For a triangulated closed surface 2E = 3F,
+  // so Euler's V - E + F = 2 - 2g gives the number of through holes directly.
+  for (const [name, w, d, holes] of [
+    ["wc", 400, 700, 2],
+    ["bathtub", 1700, 700, 1],
+    ["basin", 600, 450, 1],
+    ["shower", 900, 900, 1],
+    ["counter", 600, 600, 0],
+    ["kitchen_sink", 800, 600, 3],
+    ["stove", 600, 600, 4],
+    ["dishwasher", 600, 600, 0],
+  ] as const) {
+    it(`${name} keeps its ${holes} through holes and every solid across the review sizes`, () => {
+      const sizes: [number, number][] = [[w, d]];
+      for (const width of [350, 450, 600, 900, 1300, 2000, 2800])
+        for (const depth of [350, 450, 500, 600, 900, 1500, 2000]) sizes.push([width, depth]);
+      for (const [width, depth] of sizes) {
+        const shells = fixture(name, width, depth);
+        expect(shells.length).toBeGreaterThan(0);
+        const genus = shells.map((s) => 1 + (s.indices.length / 6 - s.positions.length / 3) / 2);
+        expect(
+          genus.reduce((a, b) => a + b, 0),
+          `${width} × ${depth}`,
+        ).toBe(holes);
+      }
+    });
+  }
+
+  it("the two bevels meet diagonally at a full return, in either direction and every quarter turn", () => {
+    const r = adaptPlan(
+      'plan "L" { units mm wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close } }',
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.code);
+    const build = (furniture: Furniture[]) =>
+      buildMesh({ ...r.scene, levels: [{ ...r.scene.levels[0]!, furniture }] }).nodes.filter(
+        (n) => n.kind === "furniture",
+      );
+    // A corner square behind two exposed fronts. Reflect the layout, not the
+    // pieces. The return is longer than the corner is deep.
+    for (const [turn, family] of [
+      [0, "counter"],
+      [90, "kitchen_sink"],
+      [180, "stove"],
+      [270, "dishwasher"],
+    ] as const) {
+      for (const hand of [1, -1]) {
+        const point = (x: number, z: number): [number, number] => {
+          let a = x * hand,
+            b = z;
+          for (let i = 0; i < turn; i += 90) [a, b] = [-b, a];
+          return [2_000_000 + a * 1000, 2_000_000 + b * 1000];
+        };
+        const unit = (id: string, category: string, x: number, z: number, angle = 0): Furniture => ({
+          id,
+          source: { kind: "furniture", id },
+          asset: `t0:${category}`,
+          category,
+          centre: point(x, z),
+          size: { w: 600_000, d: 600_000 },
+          yawDeg: -((turn + angle) % 360) || 0,
+        });
+        const corner = unit("corner", family, 300, -300);
+        const next = unit("next", "counter", -300, -300);
+        const mate = unit("return", "dishwasher", 300, 350, hand === 1 ? 90 : 270);
+        if (turn % 180 === 0) mate.size.d = 700_000;
+        else mate.size.w = 700_000;
+        const nodes = build(hand === 1 ? [corner, next, mate] : [mate, next, corner]);
+        const stone = (id: string) => nodes.find((n) => n.id === id)!.shells.filter((s) => s.slot === "stone");
+        const [slab, strip] = stone("corner");
+        expect(openEdges(strip!)).toBe(0);
+        expect(signedVolume(strip!)).toBeGreaterThan(0);
+        const standalone = t0Shells(corner, extents(slab!)[1][1] - 900_000)!.shells.filter((s) => s?.slot === "stone");
+        expect(extents(strip!)).toEqual(extents(standalone[1]!));
+        expect(slab).toEqual(standalone[0]);
+        const top = extents(slab!)[1][1];
+        const surface = (id: string) => {
+          const faces = stone(id).flatMap((s) => facing(s, true));
+          return (x: number, z: number) => Math.max(...faces.map((f) => heightAt(f, point(x, z), true)));
+        };
+        const cap = surface("corner"),
+          side = surface("return"),
+          front = surface("next");
+        for (const t of [0, 1, 3, 5, 6, 6.25, 300, 600]) {
+          expect(cap(t, 0)).toBeCloseTo(side(t, 0), 6);
+          expect(cap(0, -t)).toBeCloseTo(front(0, -t), 6);
+        }
+        expect(cap(300, 0)).toBe(top);
+        if (turn === 0 && hand === 1) {
+          // With no room under the stone the front descends to the floor.
+          // A cut as wide as that slope is tall would run outside the footprint.
+          const tiny = unit("tiny", "counter", 300, -4);
+          tiny.size.d = 8000;
+          const alone = build([tiny]).find((n) => n.id === "tiny")!;
+          const joined = build([mate, tiny]).find((n) => n.id === "tiny")!;
+          expect(joined.shells).toEqual(alone.shells);
+          for (const s of joined.shells) expect(extents(s)[2][0]).toBeGreaterThanOrEqual(point(0, -8)[1]);
+          // A 1 µm gap, partial contact, a parallel front, and overlapping
+          // candidates must not turn a freestanding bevel into a return.
+          for (const neighbours of [
+            [{ ...mate, centre: point(300, 350.001) }],
+            [{ ...mate, centre: point(330, 350) }],
+            [unit("parallel", "counter", 300, 300)],
+            [mate, unit("other", "counter", 300, 300, 270)],
+          ]) {
+            const loose = build([corner, ...neighbours]).find((n) => n.id === "corner")!;
+            expect(loose.shells.filter((s) => s.slot === "stone")).toEqual(standalone);
+          }
+        }
+        // Both faces rise together at the diagonal. Off it each is level
+        // with the exposed chamfer it continues.
+        for (const t of [1, 3, 5]) {
+          expect(cap(t, -t)).toBeCloseTo(side(t, 0), 6);
+          expect(cap(t, -0.5)).toBeCloseTo(side(t, 0), 6);
+          expect(cap(0.5, -t)).toBeCloseTo(front(0, -t), 6);
+        }
+      }
+    }
+  });
 });
 
 describe("phase G triangle ceilings shared by RM8.12–14", () => {
