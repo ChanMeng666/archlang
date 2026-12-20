@@ -30,7 +30,8 @@
  * rings and the wall-top lines it may lie under, and the roofs' overlaps. A loop over what a counted step produced
  * (its pieces, sorted or merged) is that step's: no more pieces than the step's looks, the sort's comparisons not
  * counted. Outside the sum too: its own additions, one per candidate (each found by a counted box comparison), and
- * naming a hiding wall once, one set lookup per tested candidate. Past the limit nothing is worked out.
+ * naming a hiding wall once, one set lookup per tested candidate. This is the geometry subtotal.
+ * The sheet reserves each label search from the remainder, including any second pass (draw.ts).
  *
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
@@ -471,7 +472,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
   return out;
 }
 
-/** The roof plan's cost in looks (§ 8), the count a drawing is refused on; past `limit` on its boxes alone, the boxes' count. */
+/** Geometry subtotal (§ 8). The sheet charges label searches against what remains of the same limit. */
 export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
   const slots = slotsOf(scene);
   return looksOf(hidersOf(scene, slots), footprintsOf(scene), slots, limit).looks;

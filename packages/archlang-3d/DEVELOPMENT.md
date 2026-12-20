@@ -90,7 +90,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
+  (`roofPlanLooks`, the geometry subtotal before clipping). The view limit also covers label
+  placement. Each search reserves frame, ink, surface and ring tests before scanning. A second
+  layout spends the same remaining budget even though it replaces the first layout's ledger. A rise into an `edges` plane counts as a valley only
   beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
   Stroke ownership at equal height follows source order. Both surfaces remain visible within
   the 1 µm height margin. For equal arrow fronts prefer the lower midpoint, then north, then west.

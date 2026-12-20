@@ -649,14 +649,13 @@ function placeLabels(
   // Pitches (§ 4.3): beside their arrow.
   rp.faces.forEach((f, i) => {
     const at = pitchAt[i];
-    if (!at) return;
-    const placed = placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim, onPlane(f.roof, f.plane));
+    const placed = at && placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim, onPlane(f.roof, f.plane));
     if (placed) marks.push(placed);
     else
       assume(
         "roof-plan-text-omitted",
         "pitch",
-        { text: at.text, plane: `L${f.roof.level},${f.roof.roof},${f.plane}` },
+        { text: `${f.pitch}°`, plane: `L${f.roof.level},${f.roof.roof},${f.plane}` },
         f.roof.id,
       );
   });
@@ -758,19 +757,42 @@ export function planExtent(rp: Pick<RoofPlan, "lines" | "wallFaces" | "wallTops"
  * an L-shaped footprint that a rectangular gable cannot. */
 function noRoof(source: string, opts: DrawOptions, scene: Scene3D, storeys: readonly Storey[]): DrawResult {
   const why = "the plan declares no roof planes, so there is no roof plan to draw";
-  const wall = storeys
-    .flatMap((s) => s.ir.walls)
-    .find((w) => w.category === "exterior" && w.closed && w.status !== "demolish" && w.points.length === 4 && !w.arcs);
-  const ring = scene.levels.flatMap((l) => l.footprint)[0];
+  const parsed = core.parse(source).plan;
+  const levels = parsed?.body.filter((n) => n.kind === "level") ?? [];
+  const target = levels.reduce<(typeof levels)[number] | undefined>(
+    (best, l) => (!best || l.level > best.level ? l : best),
+    undefined,
+  );
+  const storey = target ? storeys.find((s) => s.level === target.level) : storeys[0];
+  const wall = storey?.ir.walls.find(
+    (w) => w.category === "exterior" && w.closed && w.status !== "demolish" && w.points.length === 4 && !w.arcs,
+  );
+  const ring = scene.levels.find((l) => l.level === storey?.level)?.footprint[0];
   const candidates: string[] = [];
   if (wall) candidates.push(`roof overhang 400 wall ${wall.id} ridge x pitch 35`);
   if (ring && ring.length >= 3) {
     const points = ring.map(([x, y]) => `(${Math.round(x / MM)},${Math.round(y / MM)})`).join(" ");
     candidates.push(`roof polygon ${points} edges eave${" verge".repeat(ring.length - 1)} pitch 10`);
   }
-  const end = source.lastIndexOf("}");
+  // Statement spans include the closing brace. For the plan itself skip
+  // trailing comment trivia, which may contain braces of its own.
+  let end = target?.span ? target.span.end - 1 : source.lastIndexOf("}");
+  if (!target && parsed?.comments) {
+    for (let i = parsed.comments.length - 1; i >= 0; i--) {
+      const comment = parsed.comments[i];
+      if (!comment || comment.span.start > end) continue;
+      if (comment.span.end <= end) break;
+      end = source.lastIndexOf("}", comment.span.start - 1);
+    }
+  }
   for (const line of candidates) {
     const trial = draw(`${source.slice(0, end)}\n  ${line}\n${source.slice(end)}`, opts, false);
+    if (trial.ok && target)
+      return refuse(
+        "E3D_NO_ROOF",
+        `${why}; no suitable roof line at plan scope. Before the closing brace of level ${target.level}, add
+  ${line}`,
+      );
     if (trial.ok) return refuse("E3D_NO_ROOF", `${why}; for example, before the plan's closing brace add: ${line}`);
   }
   return refuse("E3D_NO_ROOF", `${why}; no suitable roof line could be suggested for this plan`);

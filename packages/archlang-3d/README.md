@@ -125,7 +125,9 @@ The roof plan shows all declared roofs on one SVG sheet, seen from above in the 
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
 the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
 and wall tops hide the parts beneath them. Labels stay clear of the visible outline.
-Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
+Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
+(rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
+omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
 and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
