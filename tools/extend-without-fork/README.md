@@ -38,7 +38,7 @@ one-storey plan and makes no network requests. Check the resolved path in its JS
 Use a real `node_modules` directory in the project. A symlink or junction for that directory,
 a package found in a parent folder, and the repository's self-reference stop with `not proved`.
 The package itself can link to a pnpm virtual store inside that directory. A link outside it
-(including a pnpm store outside the project, a workspace package or `npm link`) gets `not proved`
+(including pnpm's global virtual store, a workspace package or `npm link`) gets `not proved`
 before the package loads. Yarn Plug'n'Play has no `node_modules`, so nothing is proved there.
 
 Each check prints `proved` for the expected observation, `not proved` for missing or different

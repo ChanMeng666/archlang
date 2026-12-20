@@ -16,7 +16,7 @@ const workshop = (statement = "") => `plan "Workshop" {
 // end workshop
 
 // gen:doors deskpad
-// Deliberately no reads declaration. The host should say whose dependencies it cannot prove.
+// There is no `reads` here on purpose: ArchLang then says it cannot tell what this element depends on.
 const deskpad = {
   kind: "deskpad",
   keyword: "deskpad",

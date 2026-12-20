@@ -78,8 +78,9 @@ If your package differs, start with its `README.md`. Two builds can have the sam
 - **I need a statement of my own that draws.** Register an element and pass it to each compile that needs it.
 
 Both programs use Node.js 18 or later and the package root. Each includes its own plan.
-Save either block in your project beside `node_modules`. The installed README contains both
-blocks, so you can work offline even if the release tag lacks the examples.
+Save either block in your project beside `node_modules`. `ERR_MODULE_NOT_FOUND` means the package is
+not installed there: a global install or `npx` does not count. Releases after 1.74.1 also carry both
+blocks in the README inside the package, for work offline.
 
 #### Check a window
 
@@ -125,7 +126,7 @@ It writes and prints `desk.svg` and `wider.svg`. Open them to see the blue outli
 from 1400 to 1600 mm. Its right edge moves from 2000 to 2200 mm and its bottom stays at 1500.
 The script then omits the definition (expect `E_PARSE`) and removes the statement
 (expect `plain.svg`, the original workshop). Unexpected results exit 1.
-Try changing `wide 1400` to `wide 0` to see `DESKPAD_SIZE`.
+To see the element's own error, `DESKPAD_SIZE`, change `wide 1400` to `wide 0` in the line that starts with `const statement`.
 Only run definitions you trust. They execute as JavaScript in your process.
 
 ```js
@@ -141,7 +142,7 @@ const workshop = (statement = "") => `plan "Workshop" {
   ${statement}
 }`;
 
-// Deliberately no reads declaration. The host should say whose dependencies it cannot prove.
+// There is no `reads` here on purpose: ArchLang then says it cannot tell what this element depends on.
 const deskpad = {
   kind: "deskpad",
   keyword: "deskpad",

@@ -259,7 +259,7 @@ export function renderBlock(c: Community, style: Style): string {
       "## Packages and extensions",
       "",
       `The packages and tools built on ArchLang that we know of, also as JSON: ${c.json}`,
-      `${start} online. Offline, see “First extension” in the installed @chanmeng666/archlang README.md.`,
+      `${start} online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.`,
       "",
       "Official (maintained in this repository):",
       ...c.official.map((e) => listLine(e)),
