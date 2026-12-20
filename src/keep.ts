@@ -1546,7 +1546,34 @@ function measureMinClear(
       hint: `\`${ref.id}\` in \`${text}\`; only a rectangular room's span is measured`,
     };
   }
-  const sc = scan();
+  const { across, down, clear, skipped, reasons, why } = clearSpan(r, scan());
+  const want = halfOf(mm);
+  const h = clear - want;
+  const out: Measured = {
+    holds: h >= 0,
+    h,
+    measuredH: clear,
+    skippedWalls: skipped,
+    ...(skipped > 0 ? { skipped: reasons } : {}),
+  };
+  if (h < 0) {
+    const said: string[] = [];
+    if (why.not_spanning) said.push(`${fmt3(why.not_spanning)} not spanning it`);
+    if (why.ends_in_curved_or_oblique)
+      said.push(`${fmt3(why.ends_in_curved_or_oblique)} ending in a curved or oblique wall, which carries no run`);
+    if (why.curved) said.push(`${fmt3(why.curved)} curved`);
+    if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
+    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${MESSAGE_TAIL}`;
+    out.hints = [
+      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(across)} mm across x and ${mmText(down)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
+    ];
+  }
+  return out;
+}
+
+/** Both keep and the independent brief read these same cuts in half-lattice units. */
+function clearSpan(r: RRoom, sc: WallScan) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1590,29 +1617,28 @@ function measureMinClear(
   const across = widestFree(X0, X1, xCuts);
   const down = widestFree(Y0, Y1, yCuts);
   const clear = Math.min(across, down);
-  const want = halfOf(mm);
-  const h = clear - want;
-  const out: Measured = {
-    holds: h >= 0,
-    h,
-    measuredH: clear,
-    skippedWalls: skipped,
-    ...(skipped > 0 ? { skipped: reasons } : {}),
+  return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
+}
+
+/** A brief needs four actual bounding faces. A keep can also report the free interval
+ *  up to a bare room edge, or one computed despite unread segments. Only the brief
+ *  refuses those. Build the joined runs once per requested storey, on its caller's meter. */
+export function storeyClearSpans(ir: ResolvedPlan) {
+  let scan: WallScan | undefined;
+  const bounded = (cuts: [number, number][], lo: number, hi: number) =>
+    cuts.some(([a]) => a <= lo) && cuts.some(([, b]) => b >= hi);
+  return (room: RRoom): number | string => {
+    if (room.circle || room.poly) return "a clear span needs a rectangular size room, not a circle or polygon";
+    scan ??= wallScan(ir);
+    const s = clearSpan(room, scan);
+    if (s.skipped)
+      return `the wall scan skipped segments (skipped_walls: ${fmt3(s.skipped)}${s.why.not_spanning ? ", not spanning the room" : ""})`;
+    if (!s.xCuts.length && !s.yCuts.length)
+      return "no spanning walls reach inside the room's outline (a wall that only touches its edge is not read)";
+    if (!bounded(s.xCuts, s.X0, s.X1) || !bounded(s.yCuts, s.Y0, s.Y1))
+      return "the room is open on at least one side (no spanning wall there, or one that only touches the room's edge)";
+    return mmNumber(s.clear);
   };
-  if (h < 0) {
-    const said: string[] = [];
-    if (why.not_spanning) said.push(`${fmt3(why.not_spanning)} not spanning it`);
-    if (why.ends_in_curved_or_oblique)
-      said.push(`${fmt3(why.ends_in_curved_or_oblique)} ending in a curved or oblique wall, which carries no run`);
-    if (why.curved) said.push(`${fmt3(why.curved)} curved`);
-    if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
-    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${MESSAGE_TAIL}`;
-    out.hints = [
-      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(across)} mm across x and ${mmText(down)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
-      `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
-    ];
-  }
-  return out;
 }
 
 // ---- `stacked` ----------------------------------------------------------------------------

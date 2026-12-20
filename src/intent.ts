@@ -9,8 +9,11 @@
  * whole pipeline (`describe` → compile → check) and returns typed, catalogued
  * {@link IntentViolation}s with Nickel-style blame messages.
  *
+ * Clear-span bands share a step meter across storeys. It charges the lookup of resolved
+ * rooms and the joined wall scans for the requested spans.
+ *
  * Gating mirrors judge v2: room count / existence / area / total-area / windows gate
- * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth or
+ * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth, clear span or
  * exact size, the gross internal area: PS4.4); adjacency and reachability score as subscores but never
  * gate — one-shot topology is what the LOOP tools (`archlang fix`/`suggest`/`validate
  * --graph`) address, not one-shot generation. Whether a diagnostic feedback loop beats
@@ -29,6 +32,8 @@ import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
+import { storeyClearSpans } from "./keep.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
 import { resolveParsed, resolvePlan } from "./analyze.js";
@@ -143,8 +148,9 @@ export interface Intent {
    * Room sizes the brief STATES, bound to one room each (PS4.4). `room` is the room's id or
    * its exact label. Widths and depths are on wall centrelines (the room's own `size`):
    * `widthMm` is its extent along the page's x axis, `depthMm` along y; `sizeMm` is an exact
-   * size, `w × h` in either orientation, within `tolerance` mm (default 0). A polygon or
-   * circular room has no single width and is refused, never approximated. Gating.
+   * size, `w × h` in either orientation, within `tolerance` mm (default 0). These also accept
+   * four-corner axis-aligned rectangles. `clearSpanMm` reads the shorter free span between
+   * wall faces in a rectangular `size` room, independently of any keep. Gating.
    */
   roomDimensions?: RoomDimensionIntent[];
 }
@@ -156,12 +162,14 @@ export interface IntentFixtureCount {
   max?: number;
 }
 
-/** One {@link Intent.roomDimensions} entry: at least one of the three measures. */
+/** One {@link Intent.roomDimensions} entry: at least one of the measures. */
 export interface RoomDimensionIntent {
   /** The room's id, or its label exactly as written. */
   room: string;
   widthMm?: { min?: number; max?: number; source: string };
   depthMm?: { min?: number; max?: number; source: string };
+  /** Shorter clear span between wall faces, independent of page orientation. */
+  clearSpanMm?: { min?: number; max?: number; source: string };
   sizeMm?: { w: number; h: number; tolerance?: number; source: string };
 }
 
@@ -188,8 +196,11 @@ export interface IntentMeasureReading {
    * orientation that fits best). Absent when unmeasured.
    */
   residual?: number[];
-  /** Why there is no value. Present only then. */
+  /** Why there is no value. Present only then; a clear span the walls do not give says why in
+   *  `clearSpanIssue` instead. */
   reason?: IntentUnmeasuredReason;
+  /** Why the wall scan could not certify a clear span, when the room itself was found. */
+  clearSpanIssue?: string;
   /** The storey the measure reads (a bound room's, or the first storey with no gross internal
    *  area), present only on a multi-storey plan. */
   level?: number;
@@ -219,7 +230,10 @@ export type Predicate =
   | {
       kind: "room-dimension";
       room: string;
-      axis: "width" | "depth";
+      /** `clear-span` is the shorter span between wall faces, whichever way it runs. */
+      axis: "width" | "depth" | "clear-span";
+      /** A direction was asked of a clear span, which takes none: the assertion is refused. */
+      directional?: true;
       minMm?: number;
       maxMm?: number;
       source: string;
@@ -324,7 +338,7 @@ export interface IntentCheckResult {
   assertions: AssertionResult[];
   /** The plan's compile diagnostics (empty when it compiles). */
   diagnostics: Diagnostic[];
-  /** One row per brief-bound measure (gross internal area, a room's width, depth or exact
+  /** One row per brief-bound measure (gross internal area, a room's width, depth, clear span or exact
    *  size), in assertion order: the value read and its residual, or why there is none.
    *  Present only when the intent asserts one, so every other result is unchanged. */
   measures?: IntentMeasure[];
@@ -443,19 +457,24 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
     for (const [axis, b] of [
       ["width", d.widthMm],
       ["depth", d.depthMm],
+      ["clear-span", d.clearSpanMm],
     ] as const) {
       if (!b) continue;
+      // A structurally typed caller can still supply extra fields without using intentFromJson.
+      const clear = axis === "clear-span";
+      const directional = clear && [d, b].some((v) => "axis" in v || "direction" in v || "facing" in v);
       push(
         {
           kind: "room-dimension",
           room: d.room,
           axis,
+          ...(directional ? { directional } : {}),
           ...(b.min !== undefined ? { minMm: b.min } : {}),
           ...(b.max !== undefined ? { maxMm: b.max } : {}),
           source: b.source,
           gate: true,
         },
-        `${path}/${axis}Mm`,
+        `${path}/${clear ? "clearSpan" : axis}Mm`,
       );
     }
     if (d.sizeMm) {
@@ -1301,24 +1320,75 @@ const nameOfBound = (bound: ReturnType<typeof boundRoom>, index: RoomIndex): str
 const levelOf = (bound: ReturnType<typeof boundRoom>): { level?: number } =>
   "at" in bound && bound.at.level !== undefined ? { level: bound.at.level } : {};
 
-/** `room-dimension`: one room's centreline width (x extent) or depth (y extent) against the band. */
+/** Resolve only after a unique rectangle has been requested. Share one budget across
+ *  storeys and one reading across repeated bands on the same room. */
+function spanReader(source: string, opts: DescribeOptions) {
+  let resolved: ReturnType<typeof resolvePlan> | undefined;
+  let used = 0;
+  const scans = new Map<ResolvedPlan, ReturnType<typeof storeyClearSpans>>();
+  const readings = new Map<RoomSummary, number | string>();
+  return ({ room, level }: StoreyRoom): number | string => {
+    const cached = readings.get(room);
+    if (cached !== undefined) return cached;
+    resolved ??= resolvePlan(source, opts);
+    const plan = resolved;
+    const result = withStepMeter(used, () => {
+      chargeSteps(1 + plan.levels.length);
+      const ir = level === undefined ? plan.ir : plan.levels.find((l) => l.level === level)?.ir;
+      if (!ir) return "the storey could not be resolved";
+      chargeSteps(ir.elements.length);
+      const r = ir.elements.find((e): e is RRoom => e.kind === "room" && e.id === room.id);
+      if (!r) return "the room could not be resolved";
+      let scan = scans.get(ir);
+      if (!scan) {
+        scan = storeyClearSpans(ir);
+        scans.set(ir, scan);
+      }
+      return scan(r);
+    });
+    used = result.used;
+    const reading = "signal" in result ? UNMEASURED_TEXT["too-much-work"] : result.value;
+    readings.set(room, reading);
+    return reading;
+  };
+}
+
+/** A centreline dimension or the shorter clear span against its own band. */
 function checkRoomDimension(
   p: Extract<Predicate, { kind: "room-dimension" }>,
   summary: SceneSummary,
   index: RoomIndex,
+  readSpan?: ReturnType<typeof spanReader>,
 ): AssertionResult {
   const bound = boundRoom(p.room, summary, index);
-  const what = `${nameOfBound(bound, index)} ${p.axis}`;
+  const clear = p.axis === "clear-span";
+  const what = `${nameOfBound(bound, index)} ${clear ? "clear span" : p.axis}`;
   if ("reason" in bound) return unmeasured(p, what, "mm", bound.reason);
   if (!bound.rect) return unmeasured(p, what, "mm", "room-not-rectangular", levelOf(bound).level);
-  const v = r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
+  const v = p.directional
+    ? "clearSpanMm measures the shorter span only and takes no direction"
+    : clear
+      ? (readSpan?.(bound.at) ?? "a summary alone has no resolved wall scan")
+      : r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
+  if (typeof v === "string") {
+    return {
+      predicate: p,
+      pass: false,
+      detail: `size: cannot measure ${what}: ${v}`,
+      measure: { what, unit: "mm", clearSpanIssue: v, ...levelOf(bound) },
+    };
+  }
   const lo = p.minMm ?? 0;
   const hi = p.maxMm ?? INF;
-  const residual = r2(bandResidual(v, lo, hi));
+  const residual = clear ? spanResidual(v, lo, hi) : r2(bandResidual(v, lo, hi));
   const pass = v >= lo && v <= hi;
+  const reading = clear ? `${plainDigits(v)} mm between wall faces` : `${fmt2(v)} mm on centrelines`;
+  const miss = clear
+    ? `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
+    : `residual ${signedText(residual)} mm`;
   const detail = pass
-    ? `size: ${what} ${fmt2(v)} mm on centrelines within ${band(lo, hi)} mm`
-    : `size: ${what} ${fmt2(v)} mm on centrelines outside ${band(lo, hi)} mm, residual ${signedText(residual)} mm (${p.source})`;
+    ? `size: ${what} ${reading} within ${band(lo, hi)} mm`
+    : `size: ${what} ${reading} outside ${band(lo, hi)} mm, ${miss} (${p.source})`;
   return {
     predicate: p,
     pass,
@@ -1384,6 +1454,14 @@ export function checkPredicates(
   summary: SceneSummary,
   plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces } = {},
 ): AssertionResult[] {
+  return checkWithPlan(preds, summary, plan);
+}
+
+function checkWithPlan(
+  preds: Predicate[],
+  summary: SceneSummary,
+  plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces; readSpan?: ReturnType<typeof spanReader> },
+): AssertionResult[] {
   const assignment = assignRooms(preds, summary);
   const claims = new Map<string, RoomSummary[]>();
   // Built only when a room-bound measure asks for one.
@@ -1399,7 +1477,7 @@ export function checkPredicates(
     if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true);
     if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
     if (p.kind === "gross-area") return checkGrossArea(p, summary);
-    if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index);
+    if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index, plan.readSpan);
     if (p.kind === "room-size") return checkRoomSize(p, summary, index);
     return checkOne(p, summary);
   });
@@ -1482,7 +1560,8 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
     case "room-size":
       // Split by cause, like `room-windows`: a measure with no value is an unanswerable
       // question (`E_INTENT_UNMEASURED`), not a size that was read and found wrong.
-      if (a.measure?.reason !== undefined) return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
+      if (a.measure?.reason !== undefined || a.measure?.clearSpanIssue !== undefined)
+        return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
       return predicate.kind === "gross-area"
         ? { code: "E_INTENT_GROSS_AREA", message, gate, predicate }
         : { code: "E_INTENT_ROOM_DIMENSION", message, gate, predicate };
@@ -1526,6 +1605,17 @@ function decText(d: Dec): string {
   const whole = digits.slice(0, digits.length - d.scale);
   const frac = digits.slice(digits.length - d.scale).replace(/0+$/, "");
   return frac === "" ? whole : `${whole}.${frac}`;
+}
+
+/** Preserve even a half-lattice miss without printing floating-point subtraction noise. */
+function spanResidual(value: number, lo: number, hi: number): number {
+  if (value >= lo && value <= hi) return 0;
+  const bound = value < lo ? lo : hi;
+  // A caller that skips `intentFromJson` can pass a bound that is no number.
+  if (!Number.isFinite(bound)) return bandResidual(value, lo, hi);
+  const smaller = decOf(Math.min(value, bound));
+  const diff = decAdd(decOf(Math.max(value, bound)), { ...smaller, units: -smaller.units });
+  return (value < lo ? -1 : 1) * Number(decText(diff));
 }
 
 /** One summand of a capacity proof, as a person reads it: `3 "bedroom" × at least 12 m² = 36 m²`. */
@@ -1611,9 +1701,12 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
     return trialDoor(source, statement, level, tp, summary.diagnostics);
   };
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
-  const assertions = checkPredicates(predicates, summary, {
+  const assertions = checkWithPlan(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
     ...(pieces ? { pieces } : {}),
+    ...(predicates.some((p) => p.kind === "room-dimension" && p.axis === "clear-span")
+      ? { readSpan: spanReader(source, opts) }
+      : {}),
   }).map((a) =>
     a.pass || a.predicate.kind !== "adjacent"
       ? a
@@ -1707,8 +1800,13 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_GROSS_AREA":
       return `Grow or shrink the shell so the floor inside the exterior walls' inner faces lands in the brief's band; the partitions inside it do not change this figure (${fact}).`;
     case "E_INTENT_ROOM_DIMENSION":
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
+        return `Adjust the wall faces to meet the brief's shorter clear span (${fact}).`;
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
+      if (p.kind === "room-dimension" && p.directional) return fact;
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
+        return `Bind one rectangular room with spanning walls on all four sides and no skipped segments (${fact}).`;
       return (
         `The plan has no value for this brief-bound measure (${fact}). Bind a room by its id or a unique label, ` +
         `give it a rectangular \`size\`, or close the shell with one \`exterior\` wall ring (\`walls from rooms\` derives one).`
@@ -1787,7 +1885,15 @@ function checkBand(
     return;
   }
   const allowed = new Set(["min", "max", ...(opts.requireSource ? ["source"] : []), ...(opts.extraKeys ?? [])]);
-  for (const k of Object.keys(v)) if (!allowed.has(k)) errs.push(`${path}/${k}`, "unknown key");
+  for (const k of Object.keys(v)) {
+    if (allowed.has(k)) continue;
+    errs.push(
+      `${path}/${k}`,
+      path.endsWith("/clearSpanMm")
+        ? "unknown key: clearSpanMm measures the shorter span only and takes no direction"
+        : "unknown key",
+    );
+  }
   const okNum = opts.integer ? isInt : isNum;
   const label = opts.integer ? "an integer" : "a number";
   let hasMin = false;
@@ -1827,7 +1933,7 @@ const INTENT_KEYS = new Set([
   "grossInternalAreaM2",
   "roomDimensions",
 ]);
-const ROOM_DIMENSION_KEYS = new Set(["room", "widthMm", "depthMm", "sizeMm"]);
+const ROOM_DIMENSION_KEYS = new Set(["room", "widthMm", "depthMm", "sizeMm", "clearSpanMm"]);
 const SIZE_KEYS = new Set(["w", "h", "tolerance", "source"]);
 
 /**
@@ -1946,7 +2052,7 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
         }
         for (const k of Object.keys(d)) if (!ROOM_DIMENSION_KEYS.has(k)) errs.push(`${path}/${k}`, "unknown key");
         if (!isStr(d.room) || d.room === "") errs.push(`${path}/room`, "expected a room id or label");
-        for (const k of ["widthMm", "depthMm"] as const)
+        for (const k of ["widthMm", "depthMm", "clearSpanMm"] as const)
           if (d[k] !== undefined)
             checkBand(d[k], `${path}/${k}`, errs, { integer: false, requireSource: true, requireOne: true });
         if (d.sizeMm !== undefined) {
@@ -1962,8 +2068,8 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
             if (!isStr(sz.source)) errs.push(`${path}/sizeMm/source`, "expected a string");
           }
         }
-        if (d.widthMm === undefined && d.depthMm === undefined && d.sizeMm === undefined)
-          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm");
+        if (d.widthMm === undefined && d.depthMm === undefined && d.sizeMm === undefined && d.clearSpanMm === undefined)
+          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm/clearSpanMm");
       });
     }
   }
@@ -2142,12 +2248,17 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     roomDimensions: {
       type: "array",
       description:
-        'Room sizes the brief STATES, each bound to one room (GATING): "the living room at least 4 m wide", "a 3.2 × 3.6 m bedroom". Measured on wall centrelines from the room\'s own rectangle; every number the brief does not state is free to flex. A polygon or circular room has no single width and fails as E_INTENT_UNMEASURED, as does a selector that names no room or more than one. Assert only numbers the brief gives.',
+        "Room dimensions stated by the brief (GATING). widthMm, depthMm and sizeMm read wall centrelines on axis-aligned rectangles, including four-corner polygons. clearSpanMm reads between wall faces. An ambiguous or missing room or an unavailable measurement gives E_INTENT_UNMEASURED.",
       items: {
         type: "object",
         additionalProperties: false,
         required: ["room"],
-        anyOf: [{ required: ["widthMm"] }, { required: ["depthMm"] }, { required: ["sizeMm"] }],
+        anyOf: [
+          { required: ["widthMm"] },
+          { required: ["depthMm"] },
+          { required: ["sizeMm"] },
+          { required: ["clearSpanMm"] },
+        ],
         properties: {
           room: {
             type: "string",
@@ -2176,6 +2287,19 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             properties: {
               min: { type: "number", description: "Lower bound (mm)." },
               max: { type: "number", description: "Upper bound (mm)." },
+              source: { type: "string", description: "The brief phrase that licensed the band, quoted." },
+            },
+          },
+          clearSpanMm: {
+            type: "object",
+            additionalProperties: false,
+            required: ["source"],
+            anyOf: [{ required: ["min"] }, { required: ["max"] }],
+            description:
+              "Shorter clear span in mm between wall faces, measured as keep min clear independently of any keep. Requires a rectangular size room, four spanning sides and no skipped walls. Never use for a specified direction.",
+            properties: {
+              min: { type: "number", minimum: 0, description: "Lower bound (mm)." },
+              max: { type: "number", minimum: 0, description: "Upper bound (mm)." },
               source: { type: "string", description: "The brief phrase that licensed the band, quoted." },
             },
           },
@@ -2307,7 +2431,10 @@ export function intentScope(
   const bases: IntentBasis[] = [];
   for (const a of result.assertions) {
     const p = a.predicate;
-    const reads = BASIS_WORDS[p.kind];
+    const reads =
+      p.kind === "room-dimension" && p.axis === "clear-span"
+        ? "the shorter clear span between wall faces (keep min clear)"
+        : BASIS_WORDS[p.kind];
     if (reads === undefined) continue;
     const base: IntentBasis = { path: pathOf(a), reads };
     if (p.kind === "room-area" && (p.minM2 !== undefined || p.maxM2 !== undefined)) {
