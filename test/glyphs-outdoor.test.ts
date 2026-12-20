@@ -909,6 +909,39 @@ describe("glyphs-outdoor — the pieces that read off their own long axis", () =
     expectInside(draw(drawBicycle, r), r, "bicycle 600x600");
   });
 
+  it("tapers the bicycle's saddle to its nose, sweeps the bar's ends back and runs the frame from the saddle into the bar", () => {
+    const nodes = draw(drawBicycle, LONG);
+    const [frame, saddle, bar] = [nodes[2]!, pathExtentPoints(pathOf(nodes[3]!)), pathExtentPoints(pathOf(nodes[4]!))];
+    const cy = LONG.h / 2;
+    const xs = (pts: Point[]) => pts.map((p) => p.x);
+    const spanY = (pts: Point[]) => Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+    // The saddle: on the centre line, its back (the rear half) at least twice as wide as its nose.
+    const mid = (Math.min(...xs(saddle)) + Math.max(...xs(saddle))) / 2;
+    const back = saddle.filter((p) => p.x <= mid);
+    const nose = saddle.filter((p) => p.x >= mid);
+    expect(Math.min(...saddle.map((p) => p.y)) + Math.max(...saddle.map((p) => p.y))).toBeCloseTo(2 * cy, 9);
+    expect(spanY(back), "a broad back").toBeGreaterThanOrEqual(2 * spanY(nose));
+    // The bar: its foremost point is on the centre line, and both ends stand behind it — swept back
+    // towards the rider by more than the bar is thick.
+    const front = Math.max(...xs(bar));
+    const tip = bar.find((p) => p.x === front)!;
+    expect(tip.y).toBeCloseTo(cy, 6);
+    const ends = bar.filter((p) => Math.abs(p.y - cy) >= LONG.h * 0.44 - 1e-6);
+    expect(ends.length).toBeGreaterThanOrEqual(2);
+    const barThick = LONG.h * 0.052;
+    for (const e of ends) expect(front - e.x, "an end swept back").toBeGreaterThan(barThick);
+    // The frame: one tube on the centre line, from under the saddle into the bar's middle.
+    expect(frame.prim.t).toBe("line");
+    const line = frame.prim as Extract<SceneNode["prim"], { t: "line" }>;
+    const [from, to] = line.a.x < line.b.x ? [line.a, line.b] : [line.b, line.a];
+    expect(from.y).toBeCloseTo(cy, 9);
+    expect(to.y).toBeCloseTo(cy, 9);
+    expect(from.x).toBeGreaterThanOrEqual(Math.min(...xs(saddle)));
+    expect(from.x).toBeLessThanOrEqual(Math.max(...xs(saddle)));
+    expect(to.x, "the tube reaches the bar").toBeGreaterThan(front - barThick);
+    expect(to.x, "and stops inside it").toBeLessThan(front);
+  });
+
   it("draws the motorcycle's tyres first and its body over them, widest at the tank", () => {
     const nodes = draw(drawMotorcycle, LONG);
     expect(nodes.slice(0, 3).map((n) => n.prim.t)).toEqual(["path", "path", "path"]);
