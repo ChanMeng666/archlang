@@ -360,11 +360,28 @@ export function cabinet(
   const [hw, hd] = [W / 2, D / 2];
   const top = 870;
   const fz = hd - 22;
+  // The sink leaves at least 60 mm of stone. A quarter millimetre of flat keeps the
+  // top ring closed and the joint next to the bevel's own outline at plan scale.
+  const run = 6;
+  const flat = 0.25;
+  const strip = run + flat;
+  const joint = D >= strip + 1 ? hd - strip : hd; // keep a full mm of slab on a miniature
   const out: Part[] = [
     P("rubber", -hw, hw, -hd, hd - 70, 0, 100),
     P("paint", -hw, hw, -hd, hd - 40, 100, opts.carcassTop ?? top),
-    P("stone", -hw, hw, -hd, hd, top, 900, opts.hole ? { holes: opts.hole } : {}),
+    P("stone", -hw, hw, -hd, joint, top, 900, opts.hole ? { holes: opts.hole } : {}),
   ];
+  if (joint < hd) {
+    // Keep the back at the joint. Only the front retreats, 6 mm in the final 6 mm of rise.
+    out.push(
+      P("stone", -hw, hw, joint, hd, top, 900, {
+        loft: [
+          { height: 1 - run / (900 - top), width: 1 },
+          { width: 1, depth: flat / strip, dz: -run / 2 },
+        ],
+      }),
+    );
+  }
   if (opts.fronts === false) return out;
   // One door per 600 mm, at most 64, as the core caps a run's divisions.
   const n = clamp(Math.round(W / 600), 1, MAX_DOORS);
