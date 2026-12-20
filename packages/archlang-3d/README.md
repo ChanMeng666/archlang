@@ -124,20 +124,20 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
 It draws outlines and ridges, with a downhill arrow and pitch in degrees (rounded to one decimal)
 for each visible slope. Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
-and the tops of walls with a written `height`. Eaves levels are measured at the outer wall face for
+and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.
 
-Where roofs overlap, only the higher one at each point is visible. The sheet explains when the
+Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
 reports wholly hidden roofs, omitted hips of an `edges` roof, roof windows and the number of labels
-that did not fit. A roof without planes contributes only its outline. The `--json` assumptions
+that did not fit. A roof without planes contributes its outline and nothing else. The `--json` assumptions
 list further omissions including gutters and downpipes, tiles and membranes, rafters and purlins,
 dormers and parapets.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
-to paste before the plan's closing brace only when the command can verify it draws there.
+to paste before the plan's closing brace when the command has checked that it draws there.
 Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
 the same format as `section` and `elevation`.
 
