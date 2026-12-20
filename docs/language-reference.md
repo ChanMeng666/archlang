@@ -3031,21 +3031,22 @@ plan "Bungalow" {
 #### Status in a remodel
 
 A roof takes the [wall](#wall)'s `status existing|demolish|new` as its last clause, after the
-outline and the planes, on the roof's line: what becomes of the roof in a
-remodel. It is data for the tools that read the plan, a roof framing tool among them (which
-members are there and which are to be made): the roof draws, measures and bounds exactly as it
-does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
+outline and the planes, on the roof's line. A `status demolish` roof stays in the drawing and
+the resolved plan. It supplies no ceiling on its own storey or above. Headroom, its contour
+lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
+openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
+counts just like one with no status. Where an existing and a new roof both have a lining over
+the same floor, the room still reads `overlapping-ceilings`. The 3D preview and the roof plan
+do not read the status yet: they show both roofs.
+
+A `status demolish` roof
 hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
 too. Found by its point, such a window sits in the roof that comes out, or in the roof that stays
 when none over it comes out, and never in a `status new` roof; every other window keeps off the
 roof that comes out. A window with no such roof over it, or that names the wrong one, is refused
 with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
-Without the clause nothing changes.
-
-The other readers of a roof do not read its status yet: the clear heights, the lint rules that
-compare a plan with its roof and the 3D preview take an old roof and its replacement as two
-roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
-`overlapping-ceilings`.
+The window that comes out keeps its sill and head on the old slope in `describe`.
+The opening height check compares only doors, windows and openings in walls.
 
 ```arch
 plan "Roof in a remodel" {

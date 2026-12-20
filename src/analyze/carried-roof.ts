@@ -38,7 +38,7 @@
 
 import type { Point } from "../ast.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
-import { offsetRingOutward } from "../elements/roof.js";
+import { offsetRingOutward, standingRoof } from "../elements/roof.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
@@ -120,7 +120,7 @@ const corners = ([x0, y0, x1, y1]: PlanBox): Point[] => [
   { x: x0, y: y1 },
 ];
 
-/** The roofs a storey writes, collected once for every storey above it and charged to each, before that. */
+/** The roofs that stay, collected once for every storey above and charged to each, before that. */
 function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standing[] {
   chargeSteps(1 + Math.ceil(ir.elements.length / 64));
   const held = read.get(ir);
@@ -130,9 +130,8 @@ function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standin
   }
   const out: Standing[] = [];
   let walls: Map<string, RWall> | undefined;
-  for (const e of ir.elements) {
-    if (e.kind !== "roof" || (e as RRoof).ring.length < 3) continue;
-    const roof = e as RRoof;
+  for (const roof of ir.elements) {
+    if (!standingRoof(roof) || roof.ring.length < 3) continue;
     walls ??= new Map(ir.walls.map((w) => [w.id, w]));
     const wall = roof._follows === undefined ? undefined : walls.get(roof._follows);
     const ring = wall ? wall.points : roof.ring;
