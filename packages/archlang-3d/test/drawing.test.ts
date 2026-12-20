@@ -3,11 +3,11 @@
  * expected place and figure is worked out here from the plan's own numbers and read off the SVG's text
  * (`drawing-oracle.ts`), never off the data the sheet was drawn from.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { drawView, type DrawnView, MAX_VIEW_LOOKS, SIDES, type ViewAsk } from "../src/index.js";
 import { num, xml } from "../src/drawing/svg.js";
 import { viewLooks } from "../src/section/envelope.js";
@@ -683,9 +683,9 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
 describe("one digest on every machine", () => {
   it.each(PINS)("%s", (name, want) => {
     const src = marked(sourceOf(name));
-    const h = createHash("sha256");
+    const parts: string[] = [];
     for (const ask of [elevation("south"), elevation("west"), { kind: "section" } as const])
-      h.update(draw(src, ask).svg);
-    expect(h.digest("hex")).toBe(want);
+      parts.push(draw(src, ask).svg);
+    expect(sha256(parts.join(""))).toBe(want);
   });
 });

@@ -843,7 +843,7 @@ export interface RRoof extends RBase {
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
-  /** `status existing|demolish|new`, present only when written. Data: draws nothing. */
+  /** `status existing|demolish|new`, present only when written. Draws nothing; `demolish` is no ceiling. */
   status?: WallStatus;
 }
 

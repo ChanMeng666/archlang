@@ -110,7 +110,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string, heightAuthored: oneOf(true) },
+  { category: string, material: string, heightAuthored: oneOf(true), followsRoof: boolean },
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {
@@ -200,7 +200,10 @@ const level = object(
     demolished: array(wall),
     roofWindows: array(object({ id, roof: id, plane: index, footprint: array(pt, 4, 4) }), 1),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
-    carried: array(object({ level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) }), 1),
+    carried: array(
+      object({ level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) }, { outlinedRooms: array(id, 1) }),
+      1,
+    ),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
   },
 );
@@ -284,6 +287,13 @@ function references(v: Obj, out: ValidationIssue[]): void {
     // A carried roof is a pitched roof of a storey below this one (card RM9.77).
     (Array.isArray(lv.carried) ? lv.carried : []).forEach((c, i) => {
       if (!isObj(c)) return;
+      if (Array.isArray(c.outlinedRooms)) {
+        const floors = new Set(ids("floors"));
+        c.outlinedRooms.forEach((room, j) => {
+          if (!floors.has(room))
+            fail(out, `/levels/${li}/carried/${i}/outlinedRooms/${j}`, "names no room on this level");
+        });
+      }
       const from = levels.slice(0, li).find((l) => isObj(l) && l.level === c.level);
       const roof = isObj(from) && Array.isArray(from.roofs) ? from.roofs[c.roof as number] : undefined;
       if (!isObj(roof) || !Array.isArray(roof.planes))

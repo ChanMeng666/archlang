@@ -7,9 +7,9 @@
  * for laneway-house so CI's Node legs compare across versions; V-GEO-12 the mixed-height warning on
  * s11 only; V-FUR-01 furniture over its floor.
  */
-import { createHash } from "node:crypto";
 import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
 import { openEdges, signedVolume as volume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -33,7 +33,7 @@ function builtHeight(mesh: Mesh3D, level: number, id: string, height: number): n
   return a ? (a.value as number) * 1000 : height;
 }
 
-const digest = (m: Mesh3D | (Shell | null)[]): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
+const digest = (m: Mesh3D | (Shell | null)[]): string => sha256(JSON.stringify(m));
 
 const corpus = EXAMPLES_LIST.map(([n, s]) => {
   const r = adapted(s);
@@ -411,6 +411,13 @@ describe("Mesh3D determinism and budget", () => {
 });
 
 /**
+ * RM9.316 on 2a1f0a0b4. Previous SHA-256
+ * 307d78c1522bd93d116b61cb55d919941984e2ef54fd33d428914a382954cef4
+ * New SHA-256
+ * 5dd84e1430e71d0c44a81a33a572474e8e59d96705b12cf4a26e9a187f84dc32
+ * Only the stretchers of chair_13 and chair_14 move inwards under
+ * the tapered legs. Restoring both shell arrays recovers the main Mesh3D.
+ *
  * laneway-house's Mesh3D, SHA-256 of its JSON. Taken on Windows / Node 24 at the commit that adds
  * this test; CI's Node 18/20/22 and Windows legs must reproduce it. It moves only with a deliberate
  * change to the adapter or the mesh stage (or a core change to the plan's geometry), recorded in
@@ -502,4 +509,4 @@ describe("Mesh3D determinism and budget", () => {
  * the sink and the stove gain bevelled stone fronts. Restoring those seven shell
  * arrays from f100a6fd5 reproduces the old mesh (8,396 triangles, now 8,700).
  */
-const LANEWAY_MESH_SHA256 = "307d78c1522bd93d116b61cb55d919941984e2ef54fd33d428914a382954cef4";
+const LANEWAY_MESH_SHA256 = "5dd84e1430e71d0c44a81a33a572474e8e59d96705b12cf4a26e9a187f84dc32";

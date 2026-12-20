@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
-import { fmt2, fmtWritten } from "../num-format.js";
+import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
 import {
   describe,
   describeLevel,
@@ -1095,11 +1095,13 @@ const measuresJson = (r: IntentCheckResult): Record<string, unknown> => (r.measu
 /** One human line per brief-bound measure: what, the value, the residual, the verdict. */
 function measureLine(m: NonNullable<IntentCheckResult["measures"]>[number]): string {
   const unit = m.unit === "m2" ? " m²" : " mm";
-  const sign = (n: number): string => (n > 0 ? `+${fmt2(n)}` : n < 0 ? `−${fmt2(-n)}` : "0");
+  // A clear span is judged to half a micrometre, so it is printed in full.
+  const num = m.path.endsWith("/clearSpanMm") ? plainDigits : fmt2;
+  const sign = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : "0");
   const body =
     m.measured && m.residual
-      ? `${m.measured.map(fmt2).join(" × ")}${unit}${m.turned ? " (turned)" : ""}, residual ${m.residual.map(sign).join(" × ")}${unit}`
-      : `unmeasured (${m.level !== undefined ? `level ${m.level}: ` : ""}${m.reason})`;
+      ? `${m.measured.map(num).join(" × ")}${unit}${m.turned ? " (turned)" : ""}, residual ${m.residual.map(sign).join(" × ")}${unit}`
+      : `unmeasured (${m.level !== undefined ? `level ${m.level}: ` : ""}${m.clearSpanIssue ?? m.reason})`;
   return `  measure ${m.path}: ${m.what} ${body} · ${m.pass ? "ok" : "miss"}\n`;
 }
 

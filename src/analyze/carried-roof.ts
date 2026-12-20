@@ -38,7 +38,7 @@
 
 import type { Point } from "../ast.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
-import { offsetRingOutward } from "../elements/roof.js";
+import { offsetRingOutward, standingRoof } from "../elements/roof.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
@@ -120,7 +120,7 @@ const corners = ([x0, y0, x1, y1]: PlanBox): Point[] => [
   { x: x0, y: y1 },
 ];
 
-/** The roofs a storey writes, collected once for every storey above it and charged to each, before that. */
+/** The roofs that stay, collected once for every storey above and charged to each, before that. */
 function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standing[] {
   chargeSteps(1 + Math.ceil(ir.elements.length / 64));
   const held = read.get(ir);
@@ -130,9 +130,8 @@ function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standin
   }
   const out: Standing[] = [];
   let walls: Map<string, RWall> | undefined;
-  for (const e of ir.elements) {
-    if (e.kind !== "roof" || (e as RRoof).ring.length < 3) continue;
-    const roof = e as RRoof;
+  for (const roof of ir.elements) {
+    if (!standingRoof(roof) || roof.ring.length < 3) continue;
     walls ??= new Map(ir.walls.map((w) => [w.id, w]));
     const wall = roof._follows === undefined ? undefined : walls.get(roof._follows);
     const ring = wall ? wall.points : roof.ring;
@@ -275,7 +274,7 @@ export function carrier(
 }
 
 /** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
-function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standing[] {
+function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
@@ -286,6 +285,7 @@ function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standin
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
       const left = [0];
       area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
+      if (wholeOnly) return left[0] === 0;
       return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
     });
   };
@@ -346,7 +346,11 @@ export function settledOver(
  * part of a room does not settle the room ({@link carriedOver}), but what is under it may have headroom.
  */
 export function roofedOver(layers: RoofLayers, c: CarriedRoof, [x0, y0, x1, y1]: PlanBox): boolean {
-  const b: PlanBox = [x0 + REACH, y0 + REACH, x1 - REACH, y1 - REACH];
+  return otherRoofs(layers, c, [x0 + REACH, y0 + REACH, x1 - REACH, y1 - REACH]);
+}
+
+/** Stop at the first overlap, or collect every footprint clipped to the exact strip for the face measurement. */
+function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point[][]): boolean {
   if (!(b[0] < b[2] && b[1] < b[3])) return false;
   const own = c.onto - c.from;
   return layers.some((layer, k) => {
@@ -356,29 +360,38 @@ export function roofedOver(layers: RoofLayers, c: CarriedRoof, [x0, y0, x1, y1]:
       layer.some((r) => {
         if (r.carried === c || (k === own && r.top <= c.drop)) return false;
         charge(4 * (r.ring.length + 4));
-        return Math.abs(ringArea2(clipToBox(r.ring, ...b))) > 1;
+        const ring = clipToBox(r.ring, ...b);
+        if (Math.abs(ringArea2(ring)) <= 1) return false;
+        if (!cuts) return true;
+        charge(1 + ring.length);
+        cuts.push(ring);
+        return false;
       })
     );
   });
 }
 
 /**
- * The floor past the carried roofs' lines that has no headroom for certain, of every storey below: the
- * strips a room standing on one would read ({@link carriedOver}), so none a nearer roof settles, none two
- * roofs are carried over, none another roof stands over part of ({@link roofedOver}), and none another roof
- * stands against (a junction is no strip).
+ * Floor with no headroom for certain. A nearer roof that covers a whole strip settles it outright.
+ * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
+ * The face measurement takes the union of those cuts. A junction is never a strip.
  */
-export function floorPastRoofs(layers: RoofLayers): PlanBox[] {
-  return layers.flatMap((l) =>
-    l.flatMap(({ carried }) =>
-      (carried?.strips ?? []).filter((b) => {
-        // A strip has no depth where the roof meets the floor on the wall's centreline.
-        if (!(b[0] < b[2] && b[1] < b[3])) return false;
-        const over = carriedOver(layers, corners(b));
-        return over.length === 1 && over[0] === carried && !roofedOver(layers, carried!, b);
-      }),
-    ),
-  );
+export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, Point[][]> {
+  const past = new Map<PlanBox, Point[][]>();
+  for (const layer of layers)
+    for (const { carried } of layer) {
+      if (!carried) continue;
+      for (const b of carried.strips) {
+        if (!(b[0] < b[2] && b[1] < b[3])) continue;
+        const over = overOf(corners(b), true);
+        const first = layers.find((l) => over(l).length > 0);
+        if (first !== layer) continue;
+        const cuts: Point[][] = [];
+        otherRoofs(layers, carried, b, cuts);
+        past.set(b, cuts);
+      }
+    }
+  return past;
 }
 
 /** How far past a line floor may run unreported, mm. */
@@ -409,27 +422,64 @@ export function ringWithin(ring: readonly Point[], box: PlanBox): Point[] {
 
 /**
  * Whether the floor `ring` runs more than {@link PAST_REACH} mm past `line` of `c`, along one of its runs (a
- * stretch another roof stands against is no run): the one test `W_ROOM_PAST_ROOF` reads a room with and
- * `W_STAIR_PAST_ROOF` a stair and its void.
+ * stretch another roof stands against is no run). Rooms pass the floor rule's strips so only floor
+ * outside the union of other roofs counts. Stairs and their voids read the crossing alone.
  */
-export function runsPast(c: CarriedRoof, line: FloorLine, ring: readonly Point[]): boolean {
-  return line.runs.some(
-    (r) =>
-      Math.abs(ringArea2(ringWithin(ring, stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE))))) / 2 >
-      SLIVER,
-  );
+export function runsPast(
+  c: CarriedRoof,
+  line: FloorLine,
+  ring: readonly Point[],
+  past?: ReadonlyMap<PlanBox, Point[][]>,
+): boolean {
+  return line.runs.some((r) => {
+    const box = stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE));
+    const floor = ringWithin(ring, box);
+    const size = Math.abs(ringArea2(floor)) / 2;
+    if (size <= SLIVER) return false;
+    if (!past) return true;
+
+    // Match the unrounded strip, before the 1 mm allowance. A nearer roof can settle it in full.
+    charge(4 * c.strips.length);
+    const full = stripUpTo(c, line, r, line.at);
+    const strip = c.strips.find((b) => b.every((v, i) => v === full[i]));
+    if (!strip) return true;
+    const cuts = past.get(strip);
+    if (!cuts) return false;
+    if (!cuts.length) return true;
+
+    // A single smaller footprint proves a crossing even if the meter cannot afford the slab sweep.
+    if (cuts.length === 1) {
+      charge(cuts[0]!.length);
+      if (size - Math.abs(ringArea2(cuts[0]!)) / 2 > SLIVER) return true;
+    }
+    charge(cuts.length);
+    const left = [0];
+    const e = edges(
+      floor,
+      cuts.map((cut) => [cut]),
+      false,
+    );
+    area(e, cuts.length + 1, box[0], box[2], [], () => 0, left);
+    return left[0]! > SLIVER;
+  });
 }
 
 /**
  * Every roof carried onto a storey above its own, by the storey it is carried onto, then the nearest
  * roof's storey first: what a reader outside the core (the 3D preview) places an attic under without
  * working out a plane of its own. `storeys` are a plan's resolved storeys, lowest first. Each storey is
- * read under its own step meter; one past the budget has none.
+ * read under its own step meter. A storey that exhausts its budget contributes no records.
+ * `onBudget` receives its zero-based index in `storeys` once, in storey order, after the meter
+ * is restored. If the callback throws, the error propagates and the walk stops.
  */
-export function carriedRoofs(storeys: readonly ResolvedPlan[]): CarriedRoof[] {
+export function carriedRoofs(storeys: readonly ResolvedPlan[], onBudget?: (index: number) => void): CarriedRoof[] {
   const onto = carrier(storeys);
   return storeys.flatMap((_, i) => {
     const r = withStepMeter(0, () => onto(i));
-    return "value" in r ? (r.value ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? [])) : [];
+    if ("signal" in r) {
+      onBudget?.(i);
+      return [];
+    }
+    return (r.value ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? []));
   });
 }

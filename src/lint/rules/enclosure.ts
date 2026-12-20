@@ -827,8 +827,8 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
   if (roofs && roofs !== "budget")
-    for (const [x0, y0, x1, y1] of roofs.past)
-      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 } });
+    for (const [[x0, y0, x1, y1], except] of roofs.past)
+      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
   return out;
 }
 
@@ -1483,7 +1483,9 @@ function roofWords(
  * A `demolish` wall is not in `ir.walls`: it closes nothing, so a shell it leaves open is named.
  *
  * **Where a roof closes the ring.** On a storey under the roof of a storey below, a gap whose ends both reach
- * the line where that roof meets this floor is no gap, when the walls and the line leave no room out
+ * the line where that roof meets this floor is no gap, when the walls and the line leave no room out.
+ * An end between two such enclosed rooms, with no open-air ground on its wall's line, is then internal and
+ * needs no roof contact
  * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
  * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
  *
@@ -1534,7 +1536,8 @@ export const exteriorRingOpen: LintRule = {
     if (met === "budget") ctx.skip("roof-line-budget");
     else if (met && "refused" in met) skipRefused(ctx, met);
     const roof = met === "budget" || (met && "refused" in met) ? undefined : met;
-    const open = (...es: ShellEnd[]): boolean => !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches);
+    const open = (...es: ShellEnd[]): boolean =>
+      !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches && !roof.interior.has(endKey(e)));
     if (gaps.length === 0) {
       return alone
         .filter((end) => open(end))

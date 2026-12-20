@@ -93,6 +93,8 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
+  followsRoof?: boolean;
   thickness: Um;
   /** Ids of the openings whose cut is hosted by this wall. */
   cuts: string[];
@@ -313,6 +315,8 @@ export interface CarriedRoof {
   drop: Um;
   /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`. */
   box: [Um, Um, Um, Um];
+  /** Rooms on this storey where an outline keeps this roof out, by floor id. */
+  outlinedRooms?: string[];
 }
 
 /**

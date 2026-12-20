@@ -5,7 +5,7 @@
  * block (the title with the scale, the plan's name, the fixed words, the notes) is every drawing's, a roof plan's
  * too: `titleRows` and `placeRows`.
  */
-import type { Um } from "../scene3d/types.js";
+import type { Assumption, Um } from "../scene3d/types.js";
 import type { Mark, Seg } from "./svg.js";
 import { fitText, ROW, TEXT, widthOf, wrapText } from "./style.js";
 
@@ -20,6 +20,12 @@ export interface Words {
   zh: string;
   en: string;
 }
+
+export const hasDemolishedRoof = (rows: readonly Assumption[]): boolean =>
+  rows.some((a) => a.rule === "roof-demolish-omitted");
+
+export const DEMOLISHED_WALLS: Words = { zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." };
+export const DEMOLISHED_ROOFS: Words = { zh: "未画待拆除的屋面。", en: "Not drawn: roofs to be demolished." };
 
 export interface Annotated {
   /** The drawing's own extent, `z` up: what the annotation stands clear of. */

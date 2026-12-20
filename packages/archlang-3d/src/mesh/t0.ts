@@ -571,15 +571,22 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   const positions: number[] = [];
   let n = 0;
   let previous = -Infinity;
+  let pointed = false;
   for (const [k, level] of levels.entries()) {
     const { width: sx, depth: sz = sx, dx = 0, dz = 0, height = 1 } = level;
-    if (!(sx > 0 && sz > 0 && Math.abs(dx) + rx * sx <= rx && Math.abs(dz) + rz * sz <= rz))
+    pointed = k === table.length && sx === 0 && sz === 0;
+    if (!((pointed || (sx > 0 && sz > 0)) && Math.abs(dx) + rx * sx <= rx && Math.abs(dz) + rz * sz <= rz))
       throw new RangeError("a T0 loft ring lies outside its part");
     const y = k === table.length ? um(p.y1) : um(p.y0 + (p.y1 - p.y0) * height);
     if (!(y > previous)) return null;
     previous = y;
     const x = cx + dx;
     const z = cz + dz;
+    // The crown of a doubly curved seat is one point, never a ring of coincident vertices.
+    if (pointed) {
+      positions.push(um(x), y, um(z));
+      break;
+    }
     const ring = corners
       ? roundedRing(corners.map(([u, v]) => [x + (u - cx) * sx, z + (v - cz) * sz]))
       : sectionRing(x - rx * sx, x + rx * sx, z - rz * sz, z + rz * sz, p);
@@ -593,13 +600,15 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   const indices: number[] = [];
   const top = table.length * n;
   for (let i = 1; i < n - 1; i++) {
-    indices.push(0, i, i + 1, top, top + i + 1, top + i);
+    indices.push(0, i, i + 1);
+    if (!pointed) indices.push(top, top + i + 1, top + i);
   }
   for (let k = 0; k < top; k += n) {
     for (let i = 0; i < n; i++) {
       const a = k + i;
       const b = k + ((i + 1) % n);
-      indices.push(a, b + n, b, a, a + n, b + n);
+      if (pointed && k + n === top) indices.push(a, top, b);
+      else indices.push(a, b + n, b, a, a + n, b + n);
     }
   }
   return { positions, indices };
@@ -694,4 +703,95 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
     return { positions, indices, ...(local.slot ? { slot: local.slot } : {}) };
   });
   return { shells, holesDropped: dropped.holes };
+}
+
+const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:dishwasher"]);
+
+/** A directed edge distinguishes a neighbour across the joint from one on the same side. */
+const edge = (a: Pt, b: Pt) => `${a[0]},${a[1]}:${b[0]},${b[1]}`;
+
+/** Finish the stone at an inside corner before the level emits any furniture (RM9.320). */
+export function fittedFurniture(furniture: readonly Furniture[], floor: number) {
+  const ends = new Map<string, "left" | "right" | null>();
+  // Two overlapping cabinets claiming an end do not define a unique return.
+  const add = (key: string, end: "left" | "right") => ends.set(key, ends.has(key) ? null : end);
+  const fronts: Array<{ strip: Shell; left: Pt; right: Pt; levels: [number, number, number] }> = [];
+  const placed = furniture.map((f) => {
+    const parts = t0Shells(f, floor);
+    if (!parts || !worktops.has(f.asset)) return parts;
+    const [slab, strip] = parts.shells.filter((s) => s?.slot === "stone");
+    if (!slab || !strip) return parts; // no bevel on a miniature
+    // cabinet's rectangular bottom rings start at back left, then back right,
+    // front right and front left. Read the placed corners, already rounded to µm.
+    const left = corner(strip, 3);
+    const right = corner(strip, 2);
+    // A miniature without a plinth may extend the stone down to the floor.
+    // Its slope is then much steeper. Only index true 45° bevels on either
+    // side of the joint. Ring 2 is the top of the three four-corner rings.
+    const levels = [...new Set(strip.positions.filter((_, i) => i % 3 === 1))] as [number, number, number];
+    const [x, z] = corner(strip, 2 + 2 * 4);
+    if (Math.abs(right[0] - x) + Math.abs(right[1] - z) !== levels[2] - levels[1]) return parts;
+    add(edge(left, corner(slab, 0)), "left");
+    add(edge(corner(slab, 1), right), "right");
+    fronts.push({ strip, left, right, levels });
+    return parts;
+  });
+  // Both endpoints must coincide. A gap, a partial return or a straight run keeps
+  // its own bevel. All matches are on this storey, independent of source order.
+  for (const { strip, left, right, levels } of fronts) {
+    const end = ends.get(edge(left, right));
+    if (end) mitre(strip, end, levels);
+  }
+  return placed;
+}
+
+function corner(s: Shell, i: number): Pt {
+  return [s.positions[3 * i] as number, s.positions[3 * i + 2] as number];
+}
+
+/**
+ * Replace just the covered strip. Measure u in from its front and v from the
+ * return's front. The two 45° cuts meet on u = v in the corner square. Beyond
+ * that square the top is flush, all the way to the other cabinet's back.
+ */
+function mitre(strip: Shell, end: "left" | "right", [bottom, shoulder, top]: [number, number, number]) {
+  const left = end === "left";
+  const [x, z] = corner(strip, left ? 3 : 2);
+  const [bx, bz] = corner(strip, left ? 0 : 1);
+  const [ex, ez] = corner(strip, left ? 2 : 3);
+  const ux = Math.sign(bx - x),
+    uz = Math.sign(bz - z);
+  const vx = Math.sign(ex - x),
+    vz = Math.sign(ez - z);
+  const depth = Math.abs(bx - x) + Math.abs(bz - z);
+  const width = Math.abs(ex - x) + Math.abs(ez - z);
+  const cut = top - shoulder;
+  // Six perimeter points and a fan centre where the two bevels meet the flat.
+  const plan: Pt[] = [
+    [0, 0],
+    [cut, 0],
+    [depth, 0],
+    [depth, width],
+    [0, width],
+    [0, cut],
+    [cut, cut],
+  ];
+  const positions: number[] = [];
+  for (const upper of [false, true]) {
+    for (const [u, v] of plan) {
+      const y = upper ? (u || v ? top : shoulder) : bottom;
+      positions.push(x + u * ux + v * vx, y, z + u * uz + v * vz);
+    }
+  }
+  const indices: number[] = [];
+  const n = plan.length;
+  const centre = n - 1;
+  for (let i = 0; i < centre; i++) {
+    const j = (i + 1) % centre;
+    const [a, b] = left ? [i, j] : [j, i];
+    indices.push(centre, a, b, centre + n, b + n, a + n); // underside and top
+    indices.push(a, a + n, b, b, a + n, b + n); // vertical side
+  }
+  strip.positions = positions;
+  strip.indices = indices;
 }

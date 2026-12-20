@@ -30,6 +30,88 @@ export const ringed = (shape: string, more = "", tail = 'label "Attic" uses stor
 
 const FULL = "at (0,0) size 9000x7000";
 const CUT = "at (0,1552) size 9000x3896";
+type Frame = "plain" | "mirror" | "turn";
+
+function coordinates(frame: Frame) {
+  const point = (x: number, y: number) =>
+    frame === "turn" ? `(${-y},${x})` : `(${x},${frame === "mirror" ? 7000 - y : y})`;
+  const rect = (x: number, y: number, w: number, h: number) =>
+    `at ${point(x, frame === "plain" ? y : y + h)} size ${frame === "turn" ? `${h}x${w}` : `${w}x${h}`}`;
+  return { point, rect };
+}
+
+/** A 37° gable, mirrored across its ridge or turned a quarter turn about the origin.
+ * Coordinates below are in the original frame, where the lines round to 1552 and 5448. */
+export function dormerPlan(frame: Frame, start: number, end: number, bay = false, inset = 0): string {
+  const { point, rect } = coordinates(frame);
+  const ring = `${point(0, 0)} ${point(9000, 0)} ${point(9000, 7000)} ${point(0, 7000)}`;
+  return `plan "Dormer" {
+  units mm
+  level 2 height 2570 {
+    wall id=main exterior thickness 400 { ${ring} close }
+    roof overhang 400 wall main ridge ${frame === "turn" ? "y" : "x"} pitch 37 eaves 1250
+  }
+  level 3 {
+    wall exterior thickness 400 { ${ring} close }
+    roof polygon ${point(3000, -300)} ${point(6000, -300)} ${point(6000, 3000)} ${point(3000, 3000)}
+    room id=attic ${rect(inset, start, 9000 - 2 * inset, end - start)} label "Attic" uses storage
+    ${bay ? `room id=bay ${rect(3000, 0, 3000, 1552)} label "Bay" uses storage` : ""}
+  }
+}
+`;
+}
+
+/** Follow the floor hint either by extending the attic or by drawing the bay as a separate room. */
+export function dormerEdits(frame: Frame) {
+  const { point, rect } = coordinates(frame);
+  const cut = dormerPlan(frame, 1552, 5448);
+  const polygon = (...ps: [number, number][]) => `polygon ${ps.map(([x, y]) => point(x, y)).join(" ")}`;
+  const roof = (x: number, end: number, y: number) => `    roof ${polygon([x, y], [end, y], [end, 3000], [x, 3000])}\n`;
+  const own = roof(3000, 6000, -300);
+  const extend = (src: string, width = 3000, end = 5448) =>
+    edited(src, [
+      rect(0, 1552, 9000, 3896),
+      polygon(
+        [0, 1552],
+        [3000, 1552],
+        [3000, 0],
+        [3000 + width, 0],
+        [3000 + width, 1552],
+        [9000, 1552],
+        [9000, end],
+        [0, end],
+      ),
+    ]);
+  const draw = (src: string, y: number, width = 3000) =>
+    edited(src, [
+      "    room id=attic",
+      `    room id=bay ${rect(3000, y, width, 1552 - y)} label "Bay"\n    room id=attic`,
+    ]);
+  const lower = edited(cut, [own, ""], ["  }\n  level 3", `${roof(3000, 6000, 500)}  }\n  level 3`]);
+  const middle = edited(
+    cut,
+    [own, ""],
+    ["height 2570", "height 2170"],
+    ["  level 3", `  level 3 height 400 {\n${own}  }\n  level 4`],
+  );
+  const two = edited(cut, [own, roof(3000, 5000, 0) + roof(4000, 6000, 0)]);
+  return {
+    cut,
+    extended: extend(cut),
+    wide: extend(cut, 3001),
+    far: extend(cut, 3000, 7000),
+    lower,
+    below: draw(lower, 500),
+    middle,
+    above: extend(middle),
+    two,
+    split: draw(two, 200),
+    overwide: draw(two, 200, 3001),
+    whole: draw(cut, 0, 3600),
+    trimmed: draw(cut, 0),
+  };
+}
+
 const PLACED = (at: string) =>
   edited(ringed(CUT), [
     "  level 2 ",

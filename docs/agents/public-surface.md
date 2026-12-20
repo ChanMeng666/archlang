@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
+Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -40,7 +40,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
 
 ## `src/analyze/carried-roof.ts`
@@ -89,7 +89,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `HeadroomFacts` | type | `test` |
+| `HeadroomFacts` | type | `packages/archlang-3d`, `test` |
 | `HeadroomLine` | type | none |
 | `HeadroomOmitted` | type | none |
 | `HeadroomRoom` | type | `test` |
@@ -453,7 +453,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `PlanDiff` | type | none |
 | `RoomChange` | type | none |
 | `WallChange` | type | none |
-| `diffPlans` | value | `test` |
+| `diffPlans` | value | `test`, `tools` |
 
 ## `src/elements/fixtures-glyphs.ts`
 
@@ -625,6 +625,12 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `hatchKey` | value | `packages/archlang-3d` |
 | `hatchOf` | value | `packages/archlang-3d` |
 
+## `src/id-deltas.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `IdDeltas` | type | `test` |
+
 ## `src/impact.ts`
 
 | Export | Kind | In-repo consumers |
@@ -719,7 +725,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `intentFromJson` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `intentScope` | value | `packages/mcp`, `src/cli`, `test` |
 | `projectSubscores` | value | none |
-| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/ir.ts`
 
@@ -760,7 +766,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `RWall` | type | `packages/archlang-3d` |
 | `RWindow` | type | `packages/archlang-3d`, `test` |
 | `RZone` | type | none |
-| `ResolvedElement` | type | `packages/archlang-3d` |
+| `ResolvedElement` | type | `packages/archlang-3d`, `test` |
 | `ResolvedLevel` | type | none |
 | `ResolvedPlan` | type | `packages/archlang-3d`, `test` |
 | `RoomPlacement` | type | none |
@@ -1245,14 +1251,14 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `CompileError` | type | none |
 | `CompileOptions` | type | `playground`, `test` |
 | `CompilePage` | type | none |
-| `CompileResult` | type | `test` |
+| `CompileResult` | type | `scripts`, `test` |
 | `CompileWarning` | type | none |
 
 ## `src/unified-diff.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `unifiedDiff` | value | `dataset`, `src/cli`, `test` |
+| `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
 ## `src/vertical.ts`
 
@@ -1319,4 +1325,4 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `src/cli`, `test` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test`, `tools` |

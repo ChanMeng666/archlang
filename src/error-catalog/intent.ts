@@ -63,9 +63,9 @@ export const INTENT_ENTRIES = defineEntries({
     "# brief lists 4 rooms; the plan draws 5 (and the extra is a bedroom, not a hall)",
   ),
   E_INTENT_ROOM_DIMENSION: e(
-    "A room's width, depth or exact size is not what the brief states.",
-    "An intent `roomDimensions[]` entry binds one room (by id or label) to a size the brief states: a `widthMm`/`depthMm` band on its extent along x/y, or an exact `sizeMm` (`w × h` in either orientation, within `tolerance`). Measured on wall centrelines from the room's own rectangle; the residual is reported in mm.",
-    "Resize that room's `size` to the stated dimension; every number the brief does not state is free to flex. Gating tier: this failure fails `validateIntent`'s `ok`.",
+    "A room's width, depth, exact size or clear span misses the brief.",
+    "In `roomDimensions[]`, `widthMm` and `depthMm` bind page x and y and `sizeMm` binds either orientation on wall centrelines. `clearSpanMm` takes a band with `source` on the shorter clear span between wall faces, as measured by `keep min clear`. It takes no direction and applies even without a keep. The residual is in mm.",
+    "For `roomDimensions[].clearSpanMm` (`min` or `max` plus `source`), adjust the wall faces to meet the shorter clear span in mm, independent of any keep. No direction is supported. For centreline dimensions, adjust the room's `size`. A miss fails `validateIntent`.",
     'room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at least 3 m wide" → width 2900, residual −100 mm',
   ),
   E_INTENT_ROOM_MISSING: e(
@@ -82,8 +82,8 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_UNMEASURED: e(
     "A brief-bound measure has no value on this plan.",
-    "An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is a polygon or a circle (no single width), the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
-    "Bind the room by its id or a unique label, give it a rectangular `size`, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
+    "An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
+    "Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
     "wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured",
   ),
   E_INTENT_UNREACHABLE: e(

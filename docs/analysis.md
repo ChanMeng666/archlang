@@ -1337,8 +1337,9 @@ the roof of a storey below ([An attic under a lower storey's roof](#an-attic-und
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
-rooms read under it), names each room it `omitted` (but `no-lining`) and
-each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
+rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
+For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck). A known `clear_height` does not silence it, because that one figure does not say that the storey's flat ceiling covers the room; a hint quotes it.
+Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
 On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
@@ -1384,6 +1385,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `bands` | `from_2_m2`, `from_1_to_2_m2` and `under_1_m2`, which sum to `floor_m2` before rounding |
 | `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
+| `uncovered_by_reason_m2` | only when `uncovered_reason` is an array, an object with the area in m² under each key, `no-lining` and `roof-junction`. Each figure rounds independently, so their sum can differ from `uncovered_m2` by 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
 | `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
@@ -1415,7 +1417,7 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
-  with a roof over the room settles it. An `overhang` counts by its wall ring, not by its eaves, and a
+  with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
   `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
   that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
   (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
@@ -1433,6 +1435,10 @@ A `clear` on the upper storey, written or derived, caps the surface, as it does 
 9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
 floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each outer wall face.
 `carriedRoofs()` gives the same surfaces, lines and junctions for the storeys of `resolvePlan()`.
+Pass an optional callback as `carriedRoofs(storeys, onBudget)` to distinguish a skipped storey from
+one with no carried roof. For each storey that runs out of steps, the function returns no records
+for that storey and calls `onBudget` once with its zero-based index in `storeys`, in ascending order.
+If the callback throws, the walk stops and the exception propagates to the caller.
 
 ### The step meter
 
@@ -1541,7 +1547,7 @@ refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new 
 older file. The report is a measurement: it exits 0 whatever broke.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
-rows above. It has four parts:
+rows above. The main sections are listed below.
 
 | Part | Meaning |
 |------|---------|
@@ -1550,6 +1556,7 @@ rows above. It has four parts:
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
+| `id_deltas` | optional translation of automatic ids on every storey, described below |
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1579,7 +1586,64 @@ Healed (0): none
 Unchanged diagnostics: 1
 ```
 
-What it cannot tell you:
+### Following an automatic id across drafts
+
+Suppose two doors stand at x = 3000 and 5000 mm. Insert a door at x = 1000 mm before
+them in the source. The old `door_2` at 5000 mm is now `door_3`. The new `door_2` stands
+at 3000 mm. The `Automatic ids` section and `id_deltas` give the translation.
+
+```json
+[
+  { "level": null, "kind": "door", "before": "door_1", "status": "matched", "after": "door_2", "reused": true },
+  { "level": null, "kind": "door", "before": "door_2", "status": "matched", "after": "door_3", "reused": true }
+]
+```
+
+First check `ok`. If false, neither a translation nor the section is available.
+Otherwise read each old id **once** against the original list. Following the arrows in
+sequence would send both doors to the last one. `reused: true` flags another occupant
+of the old spelling. The existing `changed[]` compares doors and walls by id, so it
+reports `door_2` moving 2000 mm left here. Locks still require written ids.
+
+Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
+id. Otherwise **no row** for an old address means the comparison kept the same
+id on the same storey. It may still have moved or changed. With no rows the field
+and section are absent.
+
+- `matched` gives the successor's new id. **A match does not prove the geometry
+  is unchanged.** Recheck the intended edit before carrying permission forward.
+- `removed` means the comparison ruled out every successor.
+- `undecided` means refuse the translation. Both refusals have `after: null`.
+  `candidates` is an array of possible ids or the zero-based index of an earlier
+  row in the **whole** `id_deltas` list holding that array. Resolve those references
+  **before filtering or sorting**, even by storey. One candidate can still be
+  uncertain. A missing storey or instance leaves an empty list.
+
+Each `level` (`null` without levels) is separate. Compare resolved elements, including
+plugins and standing walls, within one instance and kind. Derived walls, `walls from
+rooms` and unnamed `open between` openings have no usable address here. Retained
+written ids are reserved. An automatic id can become a written one. Removing a
+written id requires review even when an automatic id takes its spelling.
+
+A pitch, offset or coordinate edit can keep the same declaration at every slot.
+The comparison checks the call sites, nesting, id authorship and inputs to loops,
+conditions and indexing. A change that can affect selection leaves automatic ids
+undecided, even on other storeys or when the count and positions happen to agree.
+Shared variable names can cause the same caution. An unchanged, unique literal
+declaration at plan level can still stand on its own. Editing a `place` leaves its
+automatic ids undecided, even for a simple translation or turn.
+
+A flat list of distinct coordinates can supply separate evidence. For a single
+correction in a named list, the old and new numbers must occur in the respective
+resolved points of just one changed piece. Its neighbours must stay in place and
+neither body may have a duplicate. A permutation needs unique equal
+bodies. For renumbering, a conflicting declaration, label or parameter change can
+block a match. Wall cutouts and opening hosts are ignored. Anonymous furniture
+must also agree with the pairing below. Identical recreation cannot be distinguished
+from continuity using two drafts alone. A labelled room moved past another, a
+partial list replacement or several coordinates edited together can stay undecided.
+
+### Limits of the change and dependency lists
 
 - **A wall written in numbers is held only through a contact.** In the drill the shell and the
   partition lay on the edges that moved, so they are held. A wall a room has outgrown without
@@ -1597,8 +1661,8 @@ What it cannot tell you:
   pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
   says the first bed moved 5,200 mm and the second was removed. An id written in the component
   would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
-- **The lowest storey's elements** are compared, as `describe()`'s top-level facts are;
-  diagnostics cover every storey.
+- **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
+  facts of `describe()`. Diagnostics and `id_deltas` cover every storey.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an
@@ -1698,26 +1762,33 @@ low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm 
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
 
-`W_ROOM_PAST_ROOF` fires when a room goes more than 1 mm past the 0 m line of
-[a lower storey's roof](#an-attic-under-a-lower-storeys-roof), once per room, and gives the coordinate
-of every line it passes. It reads the record `describe --facts headroom` reads, so a storey with a roof of
-its own over the room gets no finding, and neither does floor beside another roof at the eaves, which has no
-line. Its fix ends the room at the line, rounded into the room: the next whole millimetre, or the next
-multiple of the plan's `grid`. Where another roof (a `roof polygon` of the storey itself, of a storey
-between, or of the lower one) covers part of the floor past the line, the message says so, there is no fix,
-and `W_FLOOR_UNASSIGNED` does not count that strip as assigned. There is no fix either when:
+`W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
+[a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
+room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
+A roof of the room's own storey over the whole room settles it. At a valley there is no line.
+
+Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
+For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
+main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it
+or draw the bay as a separate room. Either clears both warnings for that floor, even when two roofs
+together cover the bay. Where only part of the room beyond the line is covered, keep that part and
+trim the rest.
+
+The fix ends the room at the next whole millimetre inside the line, or the next multiple of the plan's
+`grid`. A dormer at one edge still lets the fix trim the opposite edge. There is no fix when:
 
 - the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
   placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
-- its floor runs on past the roof's walls or into another roof at the eaves, or two roofs stand over it side
-  by side;
+- the cut would take floor under another roof, beyond the roof's walls or in a valley, or two roofs
+  stand over the room side by side;
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
   could stand on in no room;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;
-- anything else on the storey takes its position from the room, in a component called without `place` too.
+- anything else on the storey takes its position from the room, including in a component called without `place`;
+- a plugin statement has no declared `reads`, so it may use the room's position without naming the room.
 
 Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
 left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
@@ -1874,7 +1945,14 @@ errors, because no rule ran. In the library it is `lintCoverage(src)` (or
 
 Every family is listed once, in the order its first rule runs. `status` is `ran` (nothing
 skipped), `skipped` (every rule of the family declined the whole plan, on every storey) or
-`partial` (some rooms, or some of its rules). A skip names its rooms the way a message does,
+`partial` (some rooms, or some of its rules).
+
+The `stairs` family can read `partial` even when every other stair rule skipped the plan.
+If no stair arrives under a lower storey's roof, the roof rule has nothing to measure and
+files no skip. Coverage counts that rule as having run. The listed reasons say why
+the other checks were skipped.
+
+A skip names its rooms the way a message does,
 by label, with the ids in `roomIds`; an id appears in the names only where a room has no
 label, as in every lint message. The reasons:
 
@@ -2294,7 +2372,7 @@ proportion spreads through everything drawn after it:
 |---|---|---|
 | `brief` | the "does it parse" stage: the frame (`plan`, units, `site`, `level`s, `let`s, `keep`s) | the language's own errors and warnings; no lint code |
 | `rooms` | rooms placed and sized (the room graph and its zoning are one act in ArchLang), stairs, voids, outdoor surfaces | `W_ROOM_TOO_SMALL`, `W_ROOM_OVERLAP`, `W_STAIR_UNMATCHED`; intent room count, areas, sizes |
-| `walls` | the walls, derived (`walls from rooms`) or written | `W_BOUNDARY_NO_WALL`, `W_ROOM_NOT_ENCLOSED`, `W_ROOM_TOO_NARROW` (clear width); intent gross internal area |
+| `walls` | the walls, derived (`walls from rooms`) or written | `W_BOUNDARY_NO_WALL`, `W_ROOM_NOT_ENCLOSED`, `W_ROOM_TOO_NARROW` (clear width); intent gross internal area, clear span |
 | `openings` | doors, windows, cased openings: everything that reads the door graph | `W_NO_ENTRANCE`, `W_ROOM_UNREACHABLE`, `W_FLOOR_UNASSIGNED`; intent adjacency, windows; `--graph` |
 | `fixtures` | fixtures and furniture | `W_FIXTURE_FLOATING`, `W_DOORWAY_BLOCKED`, `W_ROOM_NO_CLEAR_PATH` |
 | `drafting` | the sheet | the drafting layer; everything else; taste |

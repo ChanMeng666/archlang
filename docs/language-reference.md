@@ -3031,21 +3031,26 @@ plan "Bungalow" {
 #### Status in a remodel
 
 A roof takes the [wall](#wall)'s `status existing|demolish|new` as its last clause, after the
-outline and the planes, on the roof's line: what becomes of the roof in a
-remodel. It is data for the tools that read the plan, a roof framing tool among them (which
-members are there and which are to be made): the roof draws, measures and bounds exactly as it
-does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
+outline and the planes, on the roof's line. A `status demolish` roof stays in the floor plan and
+the resolved plan. It supplies no ceiling on its own storey or above. Headroom, its contour
+lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
+openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
+counts just like one with no status. Where an existing and a new roof both have a lining over
+the same floor, the room still reads `overlapping-ceilings`.
+
+The 3D preview and the roof plan omit a roof marked for demolition along with its skylights.
+The preview records the omission once per roof. If no roof remains over the top storey,
+the preview assumes its usual flat roof. A roof plan needs at least one remaining roof
+with declared planes.
+
+A `status demolish` roof
 hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
 too. Found by its point, such a window sits in the roof that comes out, or in the roof that stays
 when none over it comes out, and never in a `status new` roof; every other window keeps off the
 roof that comes out. A window with no such roof over it, or that names the wrong one, is refused
 with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
-Without the clause nothing changes.
-
-The other readers of a roof do not read its status yet: the clear heights, the lint rules that
-compare a plan with its roof and the 3D preview take an old roof and its replacement as two
-roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
-`overlapping-ceilings`.
+The window that comes out keeps its sill and head on the old slope in `describe`.
+The opening height check compares only doors, windows and openings in walls.
 
 ```arch
 plan "Roof in a remodel" {
@@ -5275,8 +5280,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
-  leaves out (any `omitted` in `describe` except `no-lining`), or draws with its 0.00 m lines only
+  leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
+  For `no-lining`, this requires another room on the same storey measured under a finished roof lining,
+  even one carried up from below or high enough that no contour crosses the room. A level height alone does not count. A terrace or another open-air room is not named. Where the
+  storey's clear height is known, a hint quotes it.
   For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

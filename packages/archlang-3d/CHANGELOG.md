@@ -7,7 +7,7 @@
 - Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
   outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
   plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
-  still show an uncut roof.
+  cut no opening for a window.
 - A chimney opens each pitched roof whose top face it clears across the entire wall, including
   a roof carried from below. The wall must have a written `height`, one independent closed loop,
   no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
@@ -72,17 +72,16 @@
   on every other storey. That storey's walls follow the roof's underside by the rule a roof of its own
   sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
   that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
-  the top storey's default flat roof is decided: none when together they lie over at least half of its
-  wall footprint, the whole flat roof when less. The roof is built once, on its own storey, two storeys
+  the top storey's default flat roof is decided. Below half coverage the flat roof covers the footprint
+  outside the planes and stays over walls that keep storey height. Even above that share, a room
+  screened by a lower outline gets a flat roof where nothing else covers it. The declared roof is built once, on its own storey, two storeys
   up as well as one. The storey's floor slab is not cut to the roof, ledgered
-  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
-  `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
-  storey height left to its default, or a core without `carriedRoofs`) and for the storey directly above
-  when it writes a roof with no planes: the core reads such a storey as standing up through the roof below,
-  so it keeps its walls and its own roof, and so does a storey with one between it and the roof's storey
-  (that one gets no row). In a section or an elevation a storey a roof is carried onto
-  is under a roof (no `section-no-roof-written`), and its walls stop at one height by the rule its
-  own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
+  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` for a carry it reads.
+  Each higher storey where the roof rises past the floor over the wall footprint and goes unread
+  gets `roof-over-storey-above-not-read`. An outline on that storey or one between shelters the rooms
+  it covers in full. If a touched room lacks a clear verdict the storey keeps its previous fallback.
+  Sections and elevations count the carried roof only over rooms it still covers. Walls following
+  the roof stop at one height by the rule the storey's own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
   through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
   roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
   roof keeps its Scene3D, Mesh3D and GLB byte for byte.
@@ -171,6 +170,21 @@
 
 ### Changed
 
+- The corner sofa, chair and shallow desk keep their outer size, height, footprint,
+  facing and handedness (RM9.316). At 430 mm the corner cushion now ends in a
+  point like the cross-sections of both adjoining seats. The former flat top
+  spanned 40% of the seat in each direction (283.52 mm on the 2600 × 1600 sofa).
+  The chair stretchers move in by 9% of the leg width on each side (2.835 mm on
+  the 450 × 500 chair). Their diameter, height and length stay the same.
+  The monitor base and keyboard stop at the desk's flat top, inset by the bevel
+  run (the least of 7 mm and one eighth of either dimension). Only overhanging
+  edges move, including the far edge of the base on very short desks. At 348 mm
+  depth the base goes from 122.2 to 115.2 mm and the keyboard from 140 to
+  138.8 mm. The screen, stem and gap between the two items stay in place.
+  Lofted cushions and mattresses have level, mirror-symmetric top normals
+  regardless of the cap triangulation. The same normal rule also levels the
+  caps of bean bags, plants, trees, potted trees and shrubs. Shading changes
+  no dimensions.
 - The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
   Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
   full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
@@ -226,6 +240,33 @@
 
 ### Fixed
 
+- The 3D preview, GLB, sections, elevations and roof plan omit a roof marked `status demolish`
+  and its skylights. Only the remaining roofs trim walls, columns and openings or receive
+  chimney cuts. The preview assumes its usual flat roof when the top storey has no roof left.
+  The scene ledger records each omitted roof once (`roof-demolish-omitted`). Each sheet and
+  stderr report the omission once. If no roof remains after demolition, sections and elevations
+  explain the assumed flat roof and `roof-plan` says why it cannot draw a sheet (`E3D_NO_ROOF`, exit 2).
+- The ledger reports each higher storey where a pitched roof rises past the floor
+  over its wall footprint and the preview does not use that roof.
+- An outline roof over part of an attic leaves the gables of the other rooms under
+  the pitch from below. Scene3D records the rooms sheltered by the outline in
+  `carried[].outlinedRooms` when both kinds of room share a storey.
+- At a full inside corner between a counter, kitchen sink, stove or dishwasher and another
+  of these units, the two 6 × 6 mm worktop bevels now meet on a diagonal (RM9.320). The
+  covered 6.25 mm strip rises from 894 to 900 mm at its front beyond the first 6 mm of the
+  joint. The 0.25 mm flat, 870 mm underside, exposed bevels, openings, overall heights,
+  footprints and orientations stay in place. Partial contacts, gaps and miniature units with
+  steeper bevels keep separate edges.
+
+- The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
+  A porch overlapping just the wall leaves the slab whole. Under declared planes, including
+  those carried from below, the slab leaves rooms, gables cut to the roof and walls with a
+  written height clear. Sections and elevations identify the partial assumption.
+- A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
+  there. A joint that crosses the floor contour retains its standing part. Rejoining walls
+  keeps the roof decision made on their original plans (`Wall.followsRoof` in Scene3D).
+- An eave over a wall or outline written with a point in the middle of a straight side is an eave again.
+  The preview read it as a join between two planes: it got no fascia and the roof plan drew it as a ridge.
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab
   (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
   the underside, the rest keeps its height, and an opening any of which lies under the slab has its head

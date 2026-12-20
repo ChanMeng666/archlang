@@ -117,8 +117,8 @@ Without a fix the warning still prints the line's coordinates, so nobody has to 
 `W_EXTERIOR_RING_OPEN` (`enclosure.ts:1422`) pairs the free ends of the exterior walls. The roof is read as a piece of shell:
 
 1. A free end **reaches** a 0 m line when both hold. Along the line, it lies within the line's extent, widened at each end by half the thickness of the lower storey's wall. Across it, it lies past the line, or inside it by no more than half its own wall's thickness (the drawn cap) plus 100 mm.
-2. Each end that stops inside is **carried on** to the line. Then the stretch of the line between the outermost ends that reach it counts as wall.
-3. Gaps between such ends are dropped only if the exterior walls and those pieces together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). Otherwise every warning stays.
+2. Each end that stops inside is **carried on** to the line. An end past the line also counts where its wall crosses the line, so a return along the eaves does not hide the gable. Then the line between the outermost of these counts as wall, less the stretches that open-air ground covers.
+3. Gaps between such ends are dropped only if the exterior walls and those pieces together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). Otherwise every warning stays. With the storey closed, a gap between two ends of a cross wall goes too when both ends lie strictly inside the shared edge of two rectangular rooms and no open-air ground lies on that wall's line, anywhere along it, or within 100 mm of its faces.
 
 Step 3 is for the whole storey, so an open annex also keeps the warnings that a sound attic beside it has today (measured: gables with returns go from 2 warnings to 0 alone, and keep them beside an open annex).
 
@@ -163,7 +163,7 @@ Only the warning changes. `describe()` still says `no-closed-exterior-ring` and 
 | Ridge above the attic floor | 1468.15 | 1679.15 | 1679.15 | 938.15 |
 | 1 m lines (facts only, `unlined`) | 2878.74, 4121.26 | 7268.74, 9071.26 | 2868.74, 4671.26 | none |
 | Room between the lines, net m² | 33.24 | 43.66 as written | 38.23 | 21.40 |
-| 1–2 m / under 1 m, m² | 10.69 / 22.56 | 19.97 / 23.68 | 15.47 / 22.77 | 0 / 21.40 |
+| 1–2 m / under 1 m, m² | 10.69 / 22.37 | 19.97 / 23.68 | 15.47 / 22.77 | 0 / 21.40 |
 | **Today**: facts | `no-lining` | `no-lining` | `no-lining` | `no-lining` |
 | **Today**: ring warnings | 0 (its gables are 1500 high) | 2 | 2 | 2 |
 | **Prototype** | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 |

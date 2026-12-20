@@ -1634,19 +1634,183 @@ exports[`Scene IR > lowers studio.arch to a golden set of positioned primitives 
     },
     {
       "layer": "furniture",
-      "lineWeight": "thin",
+      "lineWeight": "extraThin",
       "paint": {
-        "stroke": "#6c6864",
-        "width": 11.520000000000001,
+        "fill": "#ffffff",
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "loops": [
+          {
+            "edges": [
+              {
+                "t": "line",
+                "to": {
+                  "x": 3130.8,
+                  "y": 841.3,
+                },
+              },
+              {
+                "center": {
+                  "x": 3130.8,
+                  "y": 854.5,
+                },
+                "r": 13.2,
+                "sweep": 1,
+                "t": "arc",
+                "to": {
+                  "x": 3144,
+                  "y": 854.5,
+                },
+              },
+              {
+                "center": {
+                  "x": 3130.8,
+                  "y": 854.4999999999999,
+                },
+                "r": 13.2,
+                "sweep": 1,
+                "t": "arc",
+                "to": {
+                  "x": 3130.8,
+                  "y": 867.6999999999999,
+                },
+              },
+              {
+                "t": "line",
+                "to": {
+                  "x": 2869.2,
+                  "y": 867.6999999999999,
+                },
+              },
+              {
+                "center": {
+                  "x": 2869.2,
+                  "y": 854.4999999999999,
+                },
+                "r": 13.2,
+                "sweep": 1,
+                "t": "arc",
+                "to": {
+                  "x": 2856,
+                  "y": 854.4999999999999,
+                },
+              },
+              {
+                "center": {
+                  "x": 2869.2,
+                  "y": 854.5,
+                },
+                "r": 13.2,
+                "sweep": 1,
+                "t": "arc",
+                "to": {
+                  "x": 2869.2,
+                  "y": 841.3,
+                },
+              },
+            ],
+            "start": {
+              "x": 2869.2,
+              "y": 841.3,
+            },
+          },
+        ],
+        "t": "path",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
       },
       "prim": {
         "a": {
-          "x": 2904,
-          "y": 854.5,
+          "x": 2880,
+          "y": 301,
         },
         "b": {
-          "x": 3096,
-          "y": 854.5,
+          "x": 2880,
+          "y": 379,
+        },
+        "t": "line",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 2940,
+          "y": 301,
+        },
+        "b": {
+          "x": 2940,
+          "y": 379,
+        },
+        "t": "line",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 3000,
+          "y": 301,
+        },
+        "b": {
+          "x": 3000,
+          "y": 379,
+        },
+        "t": "line",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 3060,
+          "y": 301,
+        },
+        "b": {
+          "x": 3060,
+          "y": 379,
+        },
+        "t": "line",
+      },
+    },
+    {
+      "layer": "furniture",
+      "lineWeight": "extraThin",
+      "paint": {
+        "stroke": "#a8a29a",
+        "width": 8.32,
+      },
+      "prim": {
+        "a": {
+          "x": 3120,
+          "y": 301,
+        },
+        "b": {
+          "x": 3120,
+          "y": 379,
         },
         "t": "line",
       },

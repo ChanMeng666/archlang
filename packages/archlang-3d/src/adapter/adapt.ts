@@ -10,8 +10,8 @@
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { buildScene3D, type Storey } from "../scene3d/build.js";
-import { type MixedHeightJoint, mixedHeightJoints, wallOwnership } from "../walls/ownership.js";
+import { assembleScene, type Storey } from "../scene3d/build.js";
+import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import type { Scene3D } from "../scene3d/types.js";
 
@@ -180,31 +180,38 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
   const carried =
     storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
-  const scene = buildScene3D(storeys, {
-    coreVersion: opts.coreVersion ?? "unknown",
-    ...(carried.length > 0 ? { carried } : {}),
-    ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
-    ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
-    heightAuthored: writtenHeights(res.plan ?? undefined),
-    ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
-    // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
-    ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
-      ? {
-          slabs: authoredSlabs(
-            source,
-            opts.world,
-            storeys.map((s) => s.level),
-          ),
-        }
-      : {}),
-  });
+  const joints: Array<MixedHeightJoint & { level: number }> = [];
+  const scene = assembleScene(
+    storeys,
+    {
+      coreVersion: opts.coreVersion ?? "unknown",
+      ...(carried.length > 0 ? { carried } : {}),
+      readHeadroom: () =>
+        core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
+      ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
+      ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
+      heightAuthored: writtenHeights(res.plan ?? undefined),
+      ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
+      // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
+      ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
+        ? {
+            slabs: authoredSlabs(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+    },
+    joints,
+  );
   return {
     ok: true,
     scene,
     storeys,
     diagnostics: res.diagnostics,
     warnings: [
-      ...storeys.flatMap((s) => mixedHeightJoints(wallOwnership(s.ir.walls)).map((w) => ({ ...w, level: s.level }))),
+      ...joints,
       ...scene.levels.flatMap((lv) => floorOverlaps(lv.floors).map((w) => ({ ...w, level: lv.level }))),
     ],
   };

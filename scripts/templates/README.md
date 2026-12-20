@@ -70,6 +70,16 @@ Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-i
 <!-- community:start -->
 <!-- community:end -->
 
+<details>
+<summary>First extension offline · Check a window or draw a desk</summary>
+
+Checked against the build that ships this README. Find its version in
+`node_modules/@chanmeng666/archlang/package.json`. The website can be newer.
+
+<!-- extension-start -->
+
+</details>
+
 ## For your agent
 
 This page is all a person needs. Everything else is written for agents: clone the repo and point yours at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:

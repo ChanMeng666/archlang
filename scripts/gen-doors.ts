@@ -207,23 +207,35 @@ export function doorsTemplateText(text: string, template: string): string {
   return text;
 }
 
-/**
- * What `gen:doors` fills into a page surface's template before the package list goes in: for the
- * root README, the doors block and then its permalinks (re-minted from `examples`); any other page as
- * it is. Pure, so a test can rebuild the README in memory (`templatedPage` with this as its `fill`).
- */
+/** Keep the installed check self-contained and use its actual plan and element in both copyable programs. */
+function extensionExamples(text: string, proof: string): string {
+  return text.replace(/^%(workshop|deskpad)%$/gm, (_, name: string) => {
+    const part = proof.split(`// gen:doors ${name}\n`)[1]?.split(`\n// end ${name}`);
+    if (part?.length !== 2 || !part[0]) throw new Error(`installed_proof.mjs: missing ${name} example`);
+    return part[0];
+  });
+}
+
+/** Fill the extension page and the README from the same start, before the package lists go in. */
 export function readmeFill(
   d: Doors,
   examples: ReturnType<typeof linkableExamples>,
   surfaces: readonly { file: string; template: string }[] = COMMUNITY_PAGE_SURFACES,
 ): (file: string, text: string) => string {
+  const proof = readFileSync(resolve(ROOT, "tools/extend-without-fork/installed_proof.mjs"), "utf8");
   return (file, text) => {
+    if (file === "docs-site/extend.md") return extensionExamples(text, proof);
     if (file !== README_SURFACE.file) return text;
     const s = README_SURFACE;
     const template = surfaces.find((p) => p.file === file)?.template;
     if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
     const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
-    return refreshPermalinks(doors, examples);
+    const extend = readFileSync(resolve(ROOT, "scripts/templates/extend.md"), "utf8");
+    const start = /<!-- extension:start -->\n([\s\S]+?)\n<!-- extension:end -->/.exec(extend)?.[1];
+    if (!start || !doors.includes("<!-- extension-start -->")) throw new Error("missing extension start markers");
+    return refreshPermalinks(doors, examples).replace("<!-- extension-start -->", () =>
+      extensionExamples(start, proof),
+    );
   };
 }
 

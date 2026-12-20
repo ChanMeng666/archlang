@@ -234,7 +234,7 @@ describe("RM8.9 families — the drawing language", () => {
   it("draw a fixed count at the catalogued footprint, and a clamped one at every aspect", () => {
     const EXPECTED: Readonly<Record<(typeof FAMILIES)[number], number>> = {
       wall_ac: 4,
-      condenser: 8,
+      condenser: 14, // casing, coil, grille, four blades, two banks of three vents and the hub
       chest_freezer: 4,
       wine_fridge: 6,
       display_cabinet: 6,

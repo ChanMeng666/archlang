@@ -7,7 +7,7 @@ revision, and it must not answer them wrong: **can it be drawn**, **did the chec
 and keeps each revision's source, compile, drawing and check results together. The design case it
 follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
 
-Written against this repository's source after `@chanmeng666/archlang` 1.74.1; it uses only
+Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
 
 ```sh
@@ -277,7 +277,89 @@ A check is `{ rules, run(source) }` per draft (`previewEdit(source, request, { c
 `openEditor(store, { checks })`); absent, it is the package's `lintWithCoverage()`; `null` means
 none.
 
-## What this does not do
+## Moving a shared wall
+
+From the repository root, after `npm run build`, run
+
+```sh
+node tools/editor-host/shared-wall.mjs
+```
+
+The plan is made up. The command runs offline and writes nothing. It tries 23 positions
+for the wall between the living room and the study. The entrance and both windows stay
+fixed. The inner door moves with the wall. All lengths are in millimetres.
+
+The drawing starts at x = 4300. It asks for shorter clear spans of at least 3800 and
+3300. The new request raises the study minimum to 3650. Measure between wall faces.
+At the start the study is 3700 wide on centrelines but has just 3550 clear.
+
+`run()` keeps the request, original text, candidate texts and results apart.
+`applyLetOverride()` changes one number in a copy. Each copy goes through `compile()`.
+`impact()` checks the three locks and reports a newly disconnected room.
+`describe()` shows which rooms the inner door joins. Its `keep min clear` rows
+give the measured spans. Subtracting each signed margin recovers the limit in that
+drawing. The host checks for changed or missing limits and compares each reading
+with the request it kept.
+
+For comparison, `validateIntent()` checks the new numbers on centrelines. Together
+with the drawing's own limits that leaves nine positions. Six meet the request.
+The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
+If `intent.roomDimensions` gains a clear span check, it can take over the independent
+size check. Today a missing reading or a request for a particular clear direction
+gets “not checked”. So does a room with a wall that stops inside it, because the
+reading leaves that wall out. A shorter side gives no direction.
+
+The check does not limit what else a candidate changes, such as a wall's thickness.
+Of the new lint warnings it refuses just a disconnected room.
+
+`by-hand.mjs` works from lengths alone. Each room loses half an outside wall and
+half the partition. Here the shorter sides are horizontal, so the living room has
+x − 150 clear and the study has 7850 − x. The command compares both readings and
+both decisions at every position. It picks no winner.
+
+`test/tools-editor-host-shared-wall.test.ts` also changes the width and wall thicknesses.
+It tries a lower, softer or deleted limit, a moved entrance, a missing or moved inner door
+and an extra wall, one at a time. These files stay in the repository, outside the npm package.
+
+## Who may use a draft
+
+After the build, run this from the repository root.
+
+```sh
+node tools/editor-host/grant.mjs
+```
+
+Three hosts try the same wall position in memory. One may try it and stop.
+One may use it as the next draft. One needs a yes for each draft.
+None may write the file or send anything. The example does neither.
+
+`openGrant()` keeps a copy of the original and the terms. This example writes
+the goal, limits, suggestions, preference and scope in the function, each with
+who supplied it. The caller sets the try count, the expiry and the separate
+rights to try, choose and write.
+`decide(grant, original, draft, now)` takes time from the caller.
+Each trial counts, including a repeat or a failed check.
+The host can use `approve(original, draft)` to record a yes before a trial.
+It covers those exact source texts and import tables. It gives no extra write right.
+Just the last yes is kept, and the next `decide()` after it counts as a try.
+An answer that checked a draft returns that text as `draft`. Use that text, not the
+object the candidate came in.
+A grant checked in the same process is a convention between honest parts.
+It is not a security boundary.
+
+This host accepts just a change to the number in `wall_x`.
+It checks the rooms, partition and inner door against the original.
+It checks thickness even when a wall moves. It replays the edit to catch
+extra text. Drawing comments and tool input cannot grant permission.
+
+Each side supplies its own `source` and optional in-memory `imports`.
+The host compares the files actually read. A changed import is out of scope.
+Even with unchanged imports the shared-wall check cannot read them.
+That gives `unknown`, as does a failed compile, a missing import or an
+object the host cannot pair. The host keeps the differences it can read.
+An unknown result cannot become the next draft.
+
+## What the door editor does not do
 
 - It does not edit anything but one top-level number, as above.
 - It does not check that a brief's requirements are met; that is another report.

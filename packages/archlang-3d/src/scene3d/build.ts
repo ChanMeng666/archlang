@@ -14,6 +14,7 @@ import {
   doorLeaves,
   doorSwing,
   type EdgeLoop,
+  type HeadroomFacts,
   entryEdges,
   type RColumn,
   type RDoor,
@@ -23,6 +24,7 @@ import {
   type RFurniture,
   type ROpening,
   type ROutdoor,
+  type RRoof,
   type RRoofSurface,
   type RRoom,
   type RStair,
@@ -34,7 +36,8 @@ import {
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
-import { inRing, type Point, wallOwnership } from "../walls/ownership.js";
+import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
+import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
 import { roofOf } from "./roof.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
@@ -105,6 +108,8 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CoreCarriedRoof[];
+  /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
+  headroom?: readonly (HeadroomFacts | undefined)[];
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -546,6 +551,7 @@ function slabOf(level: number, slab: number, ledger: Assumption[]): Um {
 
 function levelOf(
   s: Storey,
+  standing: readonly RRoof[],
   ledger: Assumption[],
   tol: number,
   mirrored: ReadonlySet<string> | null,
@@ -590,7 +596,7 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
-  const roofs = of("roof").map((r): Roof => {
+  const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
     return roofOf(r, source(r), ledger, planes);
@@ -643,8 +649,39 @@ function levelOf(
   };
 }
 
+/** Keep the core objects and ids. Carries name the object, windows name its id. */
+function standingRoofs({ level, ir }: Storey, ledger: Assumption[]): RRoof[] {
+  return ir.elements.filter((e): e is RRoof => {
+    if (e.kind !== "roof") return false;
+    if (!("status" in e) || e.status !== "demolish") return true;
+    ledger.push({
+      kind: "roof",
+      id: e.id,
+      field: `status(L${level})`,
+      value: "Roof marked for demolition. The roof and its skylights are omitted.",
+      provenance: "authored",
+      rule: "roof-demolish-omitted",
+    });
+    return false;
+  });
+}
+
+/** Include the receiving floor. A plane lost to rounding is still a declared plane in the core. */
+function hasOutline(roofs: readonly RRoof[][], { from, onto }: CoreCarriedRoof): boolean {
+  return roofs.slice(from + 1, onto + 1).some((rs) => rs.some((r) => !r.surfaces));
+}
+
 /** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
+  return assembleScene(storeys, opts);
+}
+
+/** Collect adapter warnings during assembly so they use the same roof cuts as the walls. */
+export function assembleScene(
+  storeys: readonly Storey[],
+  opts: BuildOptions & { readHeadroom?: () => BuildOptions["headroom"] },
+  joints?: Array<MixedHeightJoint & { level: number }>,
+): Scene3D {
   const first = storeys[0];
   if (!first) throw new Error("buildScene3D needs at least one storey");
   const tol = opts.curveTolMm ?? DEFAULT_CURVE_TOL_MM;
@@ -658,29 +695,66 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
       rule: "curve-tol",
     },
   ];
+  const standing = storeys.map((s) => standingRoofs(s, ledger));
   const levels = storeys.map((s, i) =>
-    levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+    levelOf(s, standing[i]!, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
   );
-  // Each roof the core carries onto a storey above its own, named by its storey and its place among that
-  // storey's roofs (`levelOf` keeps the core's order); one whose planes all dropped out here is no pitched
-  // roof, and is left out (card RM9.77). So is one under a roof with no planes, an outline, of the storey it is
-  // carried onto or of one between: the core reads that storey as standing up through the roof below
-  // (`settledOver` in the core's `src/analyze/carried-roof.ts`, room by room; here storey by storey, since the
-  // core's export does not say which rooms an outline settles), and it keeps the walls and the slab it had.
+  let headroom = opts.headroom;
+  // The core settles rooms before it rounds heights for print. Use that verdict, never
+  // infer containment from the rounded Scene3D outlines or from the surviving planes.
   for (const c of opts.carried ?? []) {
     const [from, onto] = [storeys[c.from], levels[c.onto]];
-    const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
+    const roof = standing[c.from]?.indexOf(c.roof) ?? -1;
     if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
-    if (levels.slice(c.from + 1, c.onto + 1).some((l) => l.roofs.some((r) => !r.planes))) continue;
+    const box = c.box.map(um) as [number, number, number, number];
+    const outlinedRooms: string[] = [];
+    if (hasOutline(standing, c)) {
+      // Ask only once and only if a standing outline can mask a carry.
+      headroom ??= opts.readHeadroom?.() ?? [];
+      // Without room facts (including a bare buildScene3D call), retain the old fallback.
+      const rooms = headroom[c.onto]?.rooms;
+      if (!rooms) continue;
+      const [x, y, u, v] = box;
+      const plan: Polygon = {
+        outer: [
+          [x, y],
+          [u, y],
+          [u, v],
+          [x, v],
+        ],
+      };
+      const facts = new Map(rooms.map((r) => [r.id, r]));
+      let read = false;
+      for (const f of onto.floors) {
+        if (overlapArea(f.polygon, plan) <= FLOOR_OVERLAP_MIN_UM2) continue;
+        const fact = facts.get(f.id);
+        if (fact?.omitted === "roof-outline") outlinedRooms.push(f.id);
+        else if (fact?.bands && fact.omitted === undefined) read = true;
+        else {
+          // Only a measured room or an explicit outline settles this question.
+          // Any other omission (or missing fact) vetoes this carry, in either room order.
+          read = false;
+          break;
+        }
+      }
+      if (!read) continue;
+    }
     const record = {
       level: from.level,
       roof,
       drop: um(c.drop),
-      box: [um(c.box[0]), um(c.box[1]), um(c.box[2]), um(c.box[3])] as [number, number, number, number],
+      ...(outlinedRooms.length ? { outlinedRooms } : {}),
+      box,
     };
     if (onto.carried) onto.carried.push(record);
     else onto.carried = [record];
   }
+  levels.forEach((lv, i) => {
+    const walls = (storeys[i] as Storey).ir.walls;
+    const measure = roofJoints(lv, levels, walls, tol, ledger);
+    if (joints)
+      for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
+  });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
     version: 1,
