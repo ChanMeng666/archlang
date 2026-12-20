@@ -5285,7 +5285,7 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   For `no-lining`, the overlay skips rooms that read as open to the sky. It warns if another room on the
   storey was measured under a finished roof lining, even if no contour crosses that room. A hint quotes
   the storey's clear height when known. If no room was measured under a lining, the overlay names each
-  `no-lining` room and each `curved-room` when a standing roof has planes on the storey or a roof is
+  `no-lining` room and each `curved-room` that is not open air when a standing roof has planes on the storey or a roof is
   carried up to a room from below. Bands under the outer surface alone give only upper limits.
   A level height or eaves outline alone does not count. On a storey with a measured lining, a curved
   room is named only where a lining's box or a lower roof reaches it.

@@ -747,6 +747,11 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     ]);
     expect(compile(bare).diagnostics).toEqual([]);
     expect(compile(plan(rooms + ROOF), ON).diagnostics).toEqual([]);
+    // An open-air round room stays as quiet as an open-air rectangle there.
+    const terrace = tub.replace("id=tub", "id=terrace").replace("radius 1000", "radius 1000 label \"Terrace\"");
+    expect(compile(plan(SHELL + house.replace("House", "Living") + terrace + ROOF.replace(" ceiling 500", "")), ON).diagnostics).toEqual([
+      missing('"Living"', "living", 128, 187),
+    ]);
   });
 
   it("a level height, a plain outline and a demolished roof supply no lining", () => {

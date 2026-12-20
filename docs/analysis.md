@@ -1347,8 +1347,8 @@ If no room was measured under a finished lining, the overlay still warns when th
 roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer
 surface give only upper limits, so this rule still applies. Even a pitched entrance canopy is enough
 to warn that the hall is unmeasured. An eaves outline alone is insufficient. Alongside the `no-lining`
-warnings, every round room or room with an arc edge is named for its shape (`curved-room`). Otherwise
-a curved room is named only where a lining's box or a lower roof reaches it.
+warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
+Otherwise a curved room is named only where a lining's box or a lower roof reaches it.
 
 Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
 where a lining's box or a lower roof may reach the room. It cannot tell which of those rooms lack a lining.
