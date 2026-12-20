@@ -23,8 +23,8 @@ beforeAll(() => {
   otherWorktree = join(scratch, "other-wt");
   const git = (...args: string[]) => execFileSync("git", args, { stdio: "ignore" });
   git("init", "-q", other);
-  git("-C", other, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
-  git("-C", other, "worktree", "add", "-q", otherWorktree);
+  // The hook asks for the common Git directory. An orphan worktree shares it without a seed commit.
+  git("-C", other, "worktree", "add", "-q", "--orphan", otherWorktree);
 });
 
 afterAll(() => {
