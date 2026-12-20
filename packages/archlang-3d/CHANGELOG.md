@@ -19,8 +19,9 @@
   degrees (one decimal, from the plane), the levels of ridges, eaves (at the outer wall face for `roof overhang`,
   at the outline's edge for `roof polygon`), high sides and wall tops from ±0.000 in metres, a north point
   for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
-  Where roofs overlap only the higher is drawn. Their intersection line, valleys, a roof wholly under
-  another, the hips of an `edges` roof and roof windows are omitted. The sheet, stderr and `--json`
+  On an `edges` roof, a thin solid line marks each visible hip. A valley in the declared faces
+  is refused as invalid roof data. Where roofs overlap only the higher is drawn. Their undeclared
+  intersection line, a roof wholly under another and roof windows are omitted. The sheet, stderr and `--json`
   report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
   declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
   been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,

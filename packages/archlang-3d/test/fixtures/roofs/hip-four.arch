@@ -1,0 +1,5 @@
+plan "Four slopes" {
+  units mm
+  wall id=shell exterior thickness 200 { (2400,2400) (5600,2400) (5600,5600) (2400,5600) close }
+  roof polygon (0,0) (12000,0) (12000,8000) (0,8000) edges eave eave eave eave pitch 45 eaves 2500
+}
