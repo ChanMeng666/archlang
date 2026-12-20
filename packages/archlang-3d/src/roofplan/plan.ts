@@ -179,7 +179,29 @@ export interface RoofMeeting {
 /** What hides some of a roof: another roof, or the top of a wall with its own height. */
 export type Cover = { roof: RoofRef } | { wall: WallRef };
 
+/** The uncut pane and what can cover it, retained for the sheet's clearance tests. */
+interface OpenPane {
+  ring: Pt[];
+  roof: RoofRef;
+  height: Height;
+  box: Box;
+  by: Hider[];
+  cost: number;
+}
+
+/** Does any part of this stroke enter the visible interior of the pane? */
+export function crossesPane(a: Pt, b: Pt, pane: OpenPane): boolean {
+  const inside = insideSpans(a, b, pane.ring);
+  if (!inside.length) return false;
+  const za = heightAt(pane.height, ...a),
+    zb = heightAt(pane.height, ...b);
+  const blocked = rest(inside, 0);
+  for (const h of pane.by) meet(against(a, b, h).inside, higherSpan(a, b, za, zb, h.height, HIDE_UM), blocked);
+  return seenOf(a, b, unionOf(blocked)).length > 0;
+}
+
 export interface RoofPlan {
+  panes: OpenPane[];
   lines: RoofLine[];
   /** Each visible stretch of a window outline, on its own plane. */
   windows: Array<{ id: string; roof: RoofRef; plane: number; a: Pt; b: Pt }>;
@@ -338,7 +360,17 @@ interface RisingJoin {
   rise: number;
 }
 
+interface WindowWork {
+  box: Box;
+  by: Hider[];
+  pieces: number;
+  cost: number;
+  prior: WindowWork[];
+  strokes: Array<{ a: Pt; b: Pt; span: Span }>;
+}
+
 interface Counted {
+  windows: Map<RoofWindow, WindowWork>;
   rising: RisingJoin[];
   hiders: readonly Hider[];
   tops: Hider[];
@@ -370,6 +402,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     G * (G - 1 + R + W) +
     (K * (K - 1)) / 2;
   const out: Counted = {
+    windows: new Map(),
     rising: [],
     hiders,
     tops: tops.map((i) => hiders[i] as Hider),
@@ -396,7 +429,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     cand.push(mine);
     S.push(sum(mine.map((j) => sharedCost(ringLength(hiders[j] as Hider)))));
   });
-  let previousWindowPieces = 0;
+
   hiders.forEach((a, i) => {
     const s = S[i] as number;
     const n = ringLength(a);
@@ -436,28 +469,31 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
         }
       }
     }
-    // A window edge takes both endpoint heights from this plane and tests
-    // against exactly its candidates. Even an unobstructed edge pays for both heights.
-    // The fallback below, for the window's own outline in place of the plane's ring.
-    const inner = (m: number): number =>
-      (sum((cand[i] as number[]).map((j) => ringLength(hiders[j] as Hider))) + (cand[i] as number[]).length) *
-        (segmentCost(m) + s) +
-      m;
-    // Before clipping, compare each window edge with this plane's boundary
-    // and the visible pieces of earlier windows, even on other level roofs.
-    // One edge leaves at most one more piece than its candidates can hide.
-    if (a.windows?.length) {
-      const pieces = 1 + sum((cand[i] as number[]).map((j) => 2 * ringLength(hiders[j] as Hider) + 1));
-      for (const w of a.windows) {
-        const m = w.footprint.length;
-        looks += m * (2 + s + n + previousWindowPieces) + inner(m);
-        previousWindowPieces += m * pieces;
-      }
+    // One fallback per plane or pane, using only the candidates for that ring.
+    const inner = (m: number, lengths: number[], cost: number): number =>
+      (sum(lengths) + lengths.length) * (segmentCost(m) + cost) + m;
+    // A window only needs the host candidates meeting its own box. Pay for
+    // building that box and filtering before testing edges or interior fronts.
+    for (const w of a.windows ?? []) {
+      const m = w.footprint.length;
+      const candidates = cand[i] as number[];
+      looks += m + candidates.length;
+      const box = boxOf([w.footprint]);
+      const by = candidates.map((j) => hiders[j] as Hider).filter((h) => boxesMeet(box, h.box));
+      const lengths = by.map(ringLength);
+      const cost = sum(lengths.map(sharedCost));
+      looks += m * (2 + cost + n) + inner(m, lengths, cost);
+      const pieces = m * (1 + sum(lengths.map((len) => 2 * len + 1)));
+      out.windows.set(w, { box, by, pieces, cost, prior: [], strokes: [] });
     }
     looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
-    looks += inner(n);
+    looks += inner(
+      n,
+      (cand[i] as number[]).map((j) => ringLength(hiders[j] as Hider)),
+      s,
+    );
   });
   // The outer wall face: each edge against the near rings (footprints, roof outlines, wall tops), each stretch then
   // placed against them once more, and on an edge of each of a wall top's rings against that edge's seen pieces: at
@@ -490,6 +526,40 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
       const [ri, rj] = [(slots[i] as RoofSlot).roof.ring, (slots[j] as RoofSlot).roof.ring];
       looks += ri.length * sharedCost(rj.length) + rj.length * sharedCost(ri.length);
     }
+  // Sweep along the longer axis. Charge the active set before testing its boxes,
+  // then reserve each possible earlier visible piece only for touching pairs.
+  // The sweep order never decides which window owns a common stroke.
+  const ordered = [...out.windows].map(([w, work], index) => ({ w, work, index }));
+  let axis: 0 | 1 = 0;
+  if (ordered.length) {
+    looks += 2 * ordered.length;
+    const [x0, y0, x1, y1] = boxOf(
+      ordered.map(({ work }) => {
+        const [x, y, u, v] = work.box;
+        return [
+          [x, y],
+          [u, v],
+        ];
+      }),
+    );
+    if (y1 - y0 > x1 - x0) axis = 1;
+  }
+  const active = new Set<(typeof ordered)[number]>();
+  for (const next of ordered.sort((a, b) => a.work.box[axis] - b.work.box[axis])) {
+    if (active.size) {
+      looks += active.size;
+      if (looks > limit) return { ...out, looks };
+    }
+    for (const current of active) {
+      if ((current.work.box[axis + 2] as number) < next.work.box[axis]) active.delete(current);
+      else if (boxesMeet(current.work.box, next.work.box)) {
+        const [first, last] = current.index < next.index ? [current, next] : [next, current];
+        looks += first.work.pieces * last.w.footprint.length;
+        last.work.prior.push(first.work);
+      }
+    }
+    active.add(next);
+  }
   out.looks = looks;
   return out;
 }
@@ -781,7 +851,7 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>, equalEdg
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
   const half = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) + 1;
   for (const c of by) {
-    // c − h − HIDE_UM = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
+    // c − h − margin = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
     const [A, B] = [c.height.gx - h.height.gx, c.height.gy - h.height.gy];
     if (A === 0 && B === 0) continue;
     // A crossing already on a shared boundary must not reappear just inside it.
@@ -857,8 +927,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
 
   const lines: RoofLine[] = [];
   const windows: RoofPlan["windows"] = [];
-  // Keep the visible spans before deduplication so further cuts never compound.
-  const priorWindows: Array<{ a: Pt; b: Pt; span: Span }> = [];
+  const panes: OpenPane[] = [];
   const hiddenWindows: RoofPlan["hiddenWindows"] = [];
   const roofFaces: RoofFace[] = [];
   const marks: LevelMark[] = [];
@@ -939,7 +1008,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
     // A window is a set of lines inside its plane. It never hides another
     // surface, supplies an eave or changes which roofs meet.
     for (const w of h.windows ?? []) {
-      const prior = priorWindows.length;
+      const { by, prior, box, strokes, cost } = counted.windows.get(w) as WindowWork;
       const ref = { id: w.id, roof: slot.ref, plane: w.plane };
       const inside = insideOf(w.footprint);
       const equalEdges = new Set<Hider>();
@@ -952,31 +1021,45 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         // Do this after deciding visibility: losing a stroke cannot hide a pane.
         const dx = b[0] - a[0],
           dy = b[1] - a[1];
-        const onLine = (p: Pt) => (p[0] - a[0]) * dy === (p[1] - a[1]) * dx;
         const subtract = (c: Pt, d: Pt, t0 = 0, t1 = 1) => {
-          if (!onLine(c) || !onLine(d)) return;
           const u = paramOf(a, b, c),
             v = paramOf(a, b, d);
           const p = u + (v - u) * t0,
             q = u + (v - u) * t1;
           const start = Math.max(0, Math.min(p, q)),
             end = Math.min(1, Math.max(p, q));
-          if (end > start) r.drawn.push([start, end]);
+          if (end <= start) return;
+          // Check only the overlap, never the extrapolated ends. On a turned
+          // line each projected corner rounds independently by half a grid
+          // step per axis. Two interpolated points can differ by one step.
+          const offset = (t: number) => {
+            const s = (t - u) / (v - u);
+            return (c[0] - a[0] + s * (d[0] - c[0])) * dy - (c[1] - a[1] + s * (d[1] - c[1])) * dx;
+          };
+          const rounding = dx && dy ? Math.abs(dx) + Math.abs(dy) : 0;
+          if (Math.abs(offset(start)) <= rounding && Math.abs(offset(end)) <= rounding) r.drawn.push([start, end]);
         };
-        for (const span of seenOf(a, b, r.drawn)) priorWindows.push({ a, b, span });
+        for (const span of seenOf(a, b, r.drawn)) strokes.push({ a, b, span });
         ring.forEach((c, j) => {
           subtract(c, ring[(j + 1) % ring.length] as Pt);
         });
-        for (let j = 0; j < prior; j++) {
-          const previous = priorWindows[j];
-          if (previous) subtract(previous.a, previous.b, ...previous.span);
-        }
+        for (const earlier of prior)
+          for (const previous of earlier.strokes) subtract(previous.a, previous.b, ...previous.span);
         for (const [t0, t1] of seenOf(a, b, unionOf(r.drawn)))
           windows.push({ ...ref, a: pointAt(a, b, t0), b: pointAt(a, b, t1) });
       });
       // Another surface can draw the whole outline, or cover it, and leave the window open to the sky: a kerb round it.
       const pane: Hider = { ...h, rings: [w.footprint], solid: [inside] };
       if (!open && frontsInside(pane, by, new Set(), equalEdges).length === 0) hiddenWindows.push(ref);
+      else
+        panes.push({
+          ring: w.footprint,
+          roof: slot.ref,
+          height: h.height,
+          box,
+          by,
+          cost: segmentCost(w.footprint.length) + 2 + cost,
+        });
     }
     const equalEdges = new Set<Hider>();
     let planeSeen = false;
@@ -1086,6 +1169,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   return {
     lines,
     windows,
+    panes,
     hiddenWindows,
     faces: roofFaces,
     marks,

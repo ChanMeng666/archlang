@@ -20,8 +20,8 @@ import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing
 import type { Storey } from "../scene3d/build.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
-import { heightAt, heightOf, insideSpans, sideOf } from "./geometry.js";
-import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan, segmentCost } from "./plan.js";
+import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
+import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan, crossesPane } from "./plan.js";
 
 export const ROOF_PLAN_TITLE: Words = { zh: "屋顶平面图", en: "Roof plan" };
 /** The dash (mm on the sheet) of the outer wall face under a roof. */
@@ -321,14 +321,6 @@ function drawSheet(
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
   const cover = coverOf(scene, budget);
-  budget.reserve(rp.hiddenWindows.length + scene.levels.length);
-  const hidden = new Set(rp.hiddenWindows.map((w) => `${w.roof.level}/${w.id}`));
-  const windows = scene.levels.flatMap((l) => {
-    const panes = l.roofWindows ?? [];
-    budget.reserve(panes.length);
-    return panes.flatMap((w) => (hidden.has(`${l.level}/${w.id}`) ? [] : [w.footprint]));
-  });
-
   const zero = zeroOf(scene, storeys);
   const storeyName = (n: number): string => scene.levels.find((l) => l.level === n)?.name ?? `Level ${n}`;
   const named = (ref: RoofRef): Words =>
@@ -444,7 +436,7 @@ function drawSheet(
     return layOutPlan(extent, block, northWritten, sheet.denom, width, (sheet.w - size.w) / 2, (sheet.h - size.h) / 2);
   };
 
-  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, cover, windows, budget, assume);
+  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, cover, budget, assume);
 
   // At most two placements. If a note is needed, allow for it in paper and scale selection,
   // discard the first pass's ledger and place again. The short note fits a single row even
@@ -502,7 +494,6 @@ function placeLabels(
   scene: Scene3D,
   zero: Um,
   { covered, blank }: ReturnType<typeof coverOf>,
-  windows: Pt[][],
   budget: PlacementBudget,
   assume: (rule: string, field: string, value: unknown, id?: string) => void,
 ): [Layer, Layer, Layer] {
@@ -569,13 +560,18 @@ function placeLabels(
       [px, py, px + u[0] * BARB_ALONG + nx * BARB_ACROSS, py + u[1] * BARB_ALONG + ny * BARB_ACROSS],
       [px, py, px + u[0] * BARB_ALONG - nx * BARB_ACROSS, py + u[1] * BARB_ALONG - ny * BARB_ACROSS],
     ];
-    const blocked = budget.find(windows, (ring) => {
-      // Each stroke: cut against n edges, then at most 2n+1 intervals
-      // tested against all n edges, even for a barb starting inside.
-      budget.reserve(ink.length * segmentCost(ring.length));
-      return ink.some(([x, y, x1, y1]) => insideSpans(laid.back(x, y), laid.back(x1, y1), ring).length > 0);
-    });
-    if (blocked) assume("roof-plan-arrow-omitted", where, { why: "crosses a roof window", pitch: f.pitch }, id);
+    const crossesWindow = () => {
+      if (!rp.panes.length) return false;
+      budget.reserve(ink.length * 2);
+      const strokes = ink.map(([x, y, x1, y1]) => [laid.back(x, y), laid.back(x1, y1)] as [Pt, Pt]);
+      const box = boxOf(strokes);
+      return budget.find(rp.panes, (pane) => {
+        if (!boxesMeet(box, pane.box)) return false;
+        budget.reserve(strokes.length * pane.cost);
+        return strokes.some(([a, b]) => crossesPane(a, b, pane));
+      });
+    };
+    if (crossesWindow()) assume("roof-plan-arrow-omitted", where, { why: "crosses a roof window", pitch: f.pitch }, id);
     else arrows.push(...ink);
     pitchAt.push({ x: (px + ex) / 2, y: (py + ey) / 2, v: u, slide: len / 2, text });
   }
@@ -595,7 +591,16 @@ function placeLabels(
       ...roofSegs.windows,
       ...arrows,
     ],
-    (x, y) => budget.find(windows, (r) => budget.side(r, laid.back(x, y)) !== -1) !== undefined,
+    (x, y) => {
+      const p = laid.back(x, y);
+      return (
+        budget.find(rp.panes, (pane) => {
+          if (!boxesMeet([p[0], p[1], p[0], p[1]], pane.box) || budget.side(pane.ring, p) === -1) return false;
+          budget.reserve(1);
+          return !covered(p, heightAt(pane.height, ...p), pane.roof);
+        }) !== undefined
+      );
+    },
   );
   // The north point, where the plan writes one (§ 4.8): its column is reserved for it alone.
   const northMarks: Mark[] = [];

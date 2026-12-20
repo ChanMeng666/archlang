@@ -683,11 +683,47 @@ describe("roof window outlines", () => {
       expect(length(pair, "roof-window")).toBeCloseTo(6600, 5);
       const other = placedSheet(separate(), transform).sheet;
       expect(length(other, "roof-window")).toBeCloseTo(6600, 5);
+      // A 3:4 turn. Offsetting the centres 1000 along the eave and 200
+      // uphill leaves 600 mm in common, with independently rounded ends.
+      const turned = drawn("window-rotated")
+        .src.replace("length 1600", "length 1600.004")
+        .replace(/}\s*$/, "roof_window id=next at (2740,4680) width 1000 length 1600.006 roof roof_1\n}");
+      expect(length(placedSheet(turned, transform).sheet, "roof-window")).toBeCloseTo(6600, 2);
       const ridge = placedSheet(onRidge(), transform).sheet;
       expect(length(ridge, "roof-window")).toBeCloseTo(6200, 5);
       expect(length(ridge, "ridge")).toBeCloseTo(12000, 5);
     },
     30_000,
+  );
+
+  it("charges both the touching pair and the clipping of a partly covered window", () => {
+    expect(drawSource(adjacent()).rp.looks).toBe(472);
+    expect(drawn("window-covered").rp.looks).toBe(5886);
+  });
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "only visible glass blocks arrows and pitches %s",
+    (transform) => {
+      const partial = drawn("window-covered")
+        .src.replaceAll("9000,", "3800,")
+        .replace("3000,1900", "3000,2900")
+        .replace(/^ *roof_window id=hidden.*$/m, "");
+      const wide = partial
+        .replace("3000,2900", "3000,3100")
+        .replace("width 1000 length 1600", "width 1600 length 2400");
+      for (const src of [partial, wide]) {
+        const { sheet } = placedSheet(src, transform);
+        expect(sheet.lines.filter((l) => l.name === "arrows")).toHaveLength(9);
+        expect(
+          sheet.texts
+            .filter((t) => PITCH.test(t.text))
+            .map((t) => t.text)
+            .sort(),
+        ).toEqual(["10°", "60°", "60°"]);
+        expect(sheet.lines.some((l) => l.name === "roof-window")).toBe(true);
+      }
+    },
+    30000,
   );
 
   it("the independent outline check catches a second stroke along a window", () => {
@@ -1044,6 +1080,10 @@ describe("no roof planes: refused, with a line that draws", () => {
     expect(r.refusal.code).toBe("E3D_NO_ROOF");
     expect(r.refusal.message).toContain("no suitable roof line");
     expect(r.refusal.message).not.toMatch(/: roof /);
+    const line = r.refusal.message.split("\n").at(-1)?.trim();
+    expect(line).toMatch(/^roof .*wall up /);
+    expect(drawRoofPlan(src.replace(/}\s*$/, `${line}\n}`)).ok).toBe(false);
+    expect(drawRoofPlan(src.replace(/(door id=inner[^\n]*)/, `$1\n    ${line}`)).ok).toBe(true);
   });
   it("a plan with a closed rectangular outer wall is given `roof overhang … wall <id>`, and an outline roof alone is no roof plan", () => {
     const room = (roof: string): string => `plan "R" { units mm
@@ -1121,6 +1161,30 @@ describe("bounds on a roof plan", () => {
     ]);
     expect(result.notes.map((n) => n.en)).toContain("Labels omitted for lack of space: 1.");
   }, 30_000);
+
+  it.each([false, true])(
+    "500 separated panes fit on a plain roof or beside a wing and chimney (%s)",
+    (wing) => {
+      const windows = Array.from(
+        { length: 500 },
+        (_, i) => `roof_window id=w${i} at (${(i + 1) * 1000},4000) width 500 length 800`,
+      );
+      const result = measured(`plan "Windows" { units mm
+      wall id=s exterior thickness 200 { (500,500) (500500,500) (500500,7500) (500,7500) close }
+      ${
+        wing
+          ? `wall id=ch partition thickness 120 height 9000 { (2000,1200) (2600,1200) (2600,1800) (2000,1800) close }
+      roof polygon (1000,6500) (9000,6500) (9000,12000) (1000,12000) rise left pitch 15 eaves 4000`
+          : ""
+      }
+      roof polygon (0,0) (501000,0) (501000,8000) (0,8000) rise up pitch 30 eaves 2500
+      ${windows.join("\n")}
+    }`);
+      if (!result.ok) throw new Error(result.refusal.message);
+      expect(readSheet(result.svg).lines.filter((l) => l.name === "roof-window")).toHaveLength(2000);
+    },
+    30000,
+  );
 
   it("thirty separate gables draw all thirty ridges", () => {
     const roofs = Array.from({ length: 30 }, (_, i) => {

@@ -120,11 +120,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
-  Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping. Each window
-  also reserves the search for a stretch open to the sky inside an outline that is wholly covered.
-  Each window edge reserves one comparison per host edge and possible visible piece of earlier panes.
-  The roof keeps shared strokes, then the first window keeps any common stretch. Window interiors
-  also exclude labels. Test the shaft and both barbs before drawing an arrow and ledger a conflict.
+  A pane reserves box tests against the host plane's candidates. Only surfaces meeting the pane's
+  box count towards edge clipping and the interior search for exposed glass. A sweep along the longer
+  axis charges active box comparisons first. Each window edge pays for its two heights, each host edge
+  and each possible earlier visible piece from touching boxes. The roof keeps shared strokes, then
+  the first window keeps the common stretch, allowing for independent corner rounding on oblique lines.
+  Test the label centre, arrow shaft and both barbs against exposed glass. Report an arrow conflict.
   Visible stretches use the solid `edge` pen on the `roof` layer and keep labels clear. A fully hidden
   outline gets one `roof-plan-window-hidden` row with its id and host, with no sheet text.
   `test/roof-plan-oracle.ts` checks the visible ridges, hips and window outlines independently from the
