@@ -127,8 +127,8 @@
         "width": 1600,
         "height": 2263,
         "sheet": true,
-        "sha256": "56731096fb4464d662c64d75d042023a72f64654c48a87afee9026759f6c2f7b",
-        "pixelsSha256": "8239f5ad537e3ce2d6b2940399950c72223c4ff07b17320cbc5cacfaf5624ee0"
+        "sha256": "203bcc6f9be1930cd3a8e5d171024afd0178bc3d8a47565a9e0b1c6ac8b37aff",
+        "pixelsSha256": "6576b72c62ab4ce39c67bb0b7f544159c455680165bd7c4dbfa2660f101f74d9"
       },
       "files": [
         {
@@ -145,7 +145,7 @@
         },
         {
           "path": "furnished-flat.replay.mp4",
-          "bytes": 545890,
+          "bytes": 544773,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -157,7 +157,7 @@
         },
         {
           "path": "furnished-flat.plan.png",
-          "bytes": 247347,
+          "bytes": 248457,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         }
@@ -1067,8 +1067,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "bc23ffe5810711e28f10d55356f4805dd87e01458a37ac1c26abcdf25bb712d2",
-        "pixelsSha256": "1aff1197025da88831aada56425f0ecafb5d4a817c1acc2a39396ab402170a21"
+        "sha256": "36b336fae93789bf071a21f9189b56050118c207273842666ed8c5f7dbbfb9f8",
+        "pixelsSha256": "7d589a71dafc3e03ee7feaafc9890e15fc0f30a5383eadf8bb4eb5242b028bf1"
       },
       "files": [
         {
@@ -1085,7 +1085,7 @@
         },
         {
           "path": "city-apartment.replay.mp4",
-          "bytes": 857995,
+          "bytes": 857421,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -1097,7 +1097,7 @@
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 884343,
+          "bytes": 884919,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         }
@@ -1142,8 +1142,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "265714811eb084710663afdf846243f3502fee0e1555ed2222e077e76a766ab3",
-        "pixelsSha256": "01e686621a6c4080f7e551e211f703d38d58e564301aa9c3cfc91f00922364a8"
+        "sha256": "a8ceca03e44ee7a7fd1ee37d6efab80678dd34a982d2a00e0260193db507aa56",
+        "pixelsSha256": "c197072c312ffa371214f320d4862962ea62941c32bd94e40db462411282b5bb"
       },
       "files": [
         {
@@ -1166,7 +1166,7 @@
         },
         {
           "path": "courtyard-home.plan.png",
-          "bytes": 876908,
+          "bytes": 877688,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         }
