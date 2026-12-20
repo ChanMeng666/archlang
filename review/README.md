@@ -8,14 +8,14 @@
 
 ## 逐行核对
 
-以下共 1414 条记录，覆盖 120 个含摘要、快照或出图的文件。每行列出文件和行号、旧值、新值与触发变化的家族。PNG 与独立 SVG 以整个文件的字节计算，内嵌快照按序列化片段计算。哈希表按各测试的原始算法。
+以下共 1470 条记录，覆盖 120 个含摘要、快照或出图的文件。每行列出文件和行号、旧值、新值与触发变化的家族。PNG 与独立 SVG 以整个文件的字节计算，内嵌快照按序列化片段计算。哈希表按各测试的原始算法。
 
 - [DXF 和 PDF](pins/1-exports.md) · 53 条
 - [图片、SVG、快照、图元](pins/2-media.md) · 92 条
 - [keep 生成表](pins/3-keep.md) · 83 条
-- [其余测试 A–K](pins/4-tables-a.md) · 346 条
-- [其余测试 L–R](pins/5-tables-b.md) · 442 条
-- [其余测试 S–Z](pins/6-tables-c.md) · 398 条
+- [其余测试 A–K](pins/4-tables-a.md) · 370 条
+- [其余测试 L–R](pins/5-tables-b.md) · 449 条
+- [其余测试 S–Z](pins/6-tables-c.md) · 423 条
 
 ### 文件索引
 
@@ -86,22 +86,22 @@
 | `test/__snapshots__/annotate.test.ts.snap` | 1 | [2-media](pins/2-media.md) |
 | `test/__snapshots__/scene.test.ts.snap` | 1 | [2-media](pins/2-media.md) |
 | `test/__snapshots__/snapshot.test.ts.snap` | 17 | [2-media](pins/2-media.md) |
-| `test/analysis-meter-byte-identity.test.ts` | 49 | [4-tables-a](pins/4-tables-a.md) |
-| `test/block-stair-byte-identity.test.ts` | 21 | [4-tables-a](pins/4-tables-a.md) |
+| `test/analysis-meter-byte-identity.test.ts` | 51 | [4-tables-a](pins/4-tables-a.md) |
+| `test/block-stair-byte-identity.test.ts` | 26 | [4-tables-a](pins/4-tables-a.md) |
 | `test/byte-identity-baseline.ts` | 19 | [4-tables-a](pins/4-tables-a.md) |
 | `test/clause-order-byte-identity.test.ts` | 42 | [4-tables-a](pins/4-tables-a.md) |
-| `test/corner-window-byte-identity.test.ts` | 21 | [4-tables-a](pins/4-tables-a.md) |
+| `test/corner-window-byte-identity.test.ts` | 26 | [4-tables-a](pins/4-tables-a.md) |
 | `test/datum-ground-byte-identity.test.ts` | 21 | [4-tables-a](pins/4-tables-a.md) |
 | `test/double-door-byte-identity.test.ts` | 20 | [4-tables-a](pins/4-tables-a.md) |
 | `test/dxf-pin-projection.test.ts` | 12 | [1-exports](pins/1-exports.md) |
 | `test/fixture-byte-identity.test.ts` | 1 | [2-media](pins/2-media.md) |
 | `test/floor-boards-byte-identity.test.ts` | 19 | [4-tables-a](pins/4-tables-a.md) |
-| `test/floor-materials-byte-identity.test.ts` | 21 | [4-tables-a](pins/4-tables-a.md) |
+| `test/floor-materials-byte-identity.test.ts` | 26 | [4-tables-a](pins/4-tables-a.md) |
 | `test/footprint-any-placement.test.ts` | 42 | [4-tables-a](pins/4-tables-a.md) |
-| `test/gaps-byte-identity.test.ts` | 21 | [4-tables-a](pins/4-tables-a.md) |
+| `test/gaps-byte-identity.test.ts` | 26 | [4-tables-a](pins/4-tables-a.md) |
 | `test/garage-byte-identity.test.ts` | 5 | [4-tables-a](pins/4-tables-a.md) |
 | `test/headroom-byte-identity.test.ts` | 19 | [4-tables-a](pins/4-tables-a.md) |
-| `test/import-module-lets.test.ts` | 26 | [4-tables-a](pins/4-tables-a.md) |
+| `test/import-module-lets.test.ts` | 28 | [4-tables-a](pins/4-tables-a.md) |
 | `test/keep-byte-identity-baseline.ts` | 83 | [3-keep](pins/3-keep.md) |
 | `test/legend-all-byte-identity.test.ts` | 20 | [5-tables-b](pins/5-tables-b.md) |
 | `test/new-families-byte-identity.test.ts` | 20 | [5-tables-b](pins/5-tables-b.md) |
@@ -109,7 +109,7 @@
 | `test/opening-head-byte-identity.test.ts` | 19 | [5-tables-b](pins/5-tables-b.md) |
 | `test/opening-size-tags-byte-identity.test.ts` | 42 | [5-tables-b](pins/5-tables-b.md) |
 | `test/outdoor-byte-identity.test.ts` | 2 | [5-tables-b](pins/5-tables-b.md) |
-| `test/rectilinear-rooms-byte-identity.test.ts` | 20 | [5-tables-b](pins/5-tables-b.md) |
+| `test/rectilinear-rooms-byte-identity.test.ts` | 25 | [5-tables-b](pins/5-tables-b.md) |
 | `test/rendered-theme.test.ts` | 21 | [5-tables-b](pins/5-tables-b.md) |
 | `test/retaining-byte-identity.test.ts` | 43 | [5-tables-b](pins/5-tables-b.md) |
 | `test/rm89-families-byte-identity.test.ts` | 20 | [5-tables-b](pins/5-tables-b.md) |
@@ -117,28 +117,28 @@
 | `test/roof-lining-byte-identity.test.ts` | 19 | [5-tables-b](pins/5-tables-b.md) |
 | `test/roof-planes-byte-identity.test.ts` | 19 | [5-tables-b](pins/5-tables-b.md) |
 | `test/roof-status-byte-identity.test.ts` | 21 | [5-tables-b](pins/5-tables-b.md) |
-| `test/roof-storeys-byte-identity.test.ts` | 49 | [5-tables-b](pins/5-tables-b.md) |
+| `test/roof-storeys-byte-identity.test.ts` | 51 | [5-tables-b](pins/5-tables-b.md) |
 | `test/roof-void-byte-identity.test.ts` | 2 | [5-tables-b](pins/5-tables-b.md) |
 | `test/roof-window-byte-identity.test.ts` | 21 | [5-tables-b](pins/5-tables-b.md) |
 | `test/room-arc-edges.test.ts` | 23 | [1-exports](pins/1-exports.md) · [5-tables-b](pins/5-tables-b.md) |
 | `test/route-byte-identity.test.ts` | 42 | [5-tables-b](pins/5-tables-b.md) |
 | `test/schedule-outdoor-byte-identity.test.ts` | 42 | [6-tables-c](pins/6-tables-c.md) |
-| `test/shared-grid-byte-identity.test.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
-| `test/sheet-text-byte-identity.test.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
+| `test/shared-grid-byte-identity.test.ts` | 26 | [6-tables-c](pins/6-tables-c.md) |
+| `test/sheet-text-byte-identity.test.ts` | 26 | [6-tables-c](pins/6-tables-c.md) |
 | `test/silent-accepts.test.ts` | 19 | [6-tables-c](pins/6-tables-c.md) |
 | `test/site-datum-byte-identity.test.ts` | 43 | [6-tables-c](pins/6-tables-c.md) |
 | `test/site-street-optional-byte-identity.test.ts` | 42 | [6-tables-c](pins/6-tables-c.md) |
-| `test/slab-clear-byte-identity.test.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
+| `test/slab-clear-byte-identity.test.ts` | 26 | [6-tables-c](pins/6-tables-c.md) |
 | `test/slide-both-byte-identity.test.ts` | 24 | [6-tables-c](pins/6-tables-c.md) |
 | `test/stair-under-roof-byte-identity.test.ts` | 19 | [6-tables-c](pins/6-tables-c.md) |
 | `test/tables/glyph-dispatch.json` | 10 | [2-media](pins/2-media.md) |
 | `test/terrain-byte-identity.test.ts` | 43 | [6-tables-c](pins/6-tables-c.md) |
-| `test/void-rail-byte-identity.test.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
+| `test/void-rail-byte-identity.test.ts` | 26 | [6-tables-c](pins/6-tables-c.md) |
 | `test/wall-status-byte-identity.test.ts` | 18 | [6-tables-c](pins/6-tables-c.md) |
 | `test/wall-status-drawing.test.ts` | 3 | [1-exports](pins/1-exports.md) · [6-tables-c](pins/6-tables-c.md) |
 | `test/walls-from-rooms-digests.test.ts` | 2 | [6-tables-c](pins/6-tables-c.md) |
 | `test/while-byte-identity-baseline.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
-| `test/window-kinds-byte-identity.test.ts` | 21 | [6-tables-c](pins/6-tables-c.md) |
+| `test/window-kinds-byte-identity.test.ts` | 26 | [6-tables-c](pins/6-tables-c.md) |
 | `test/woflv-byte-identity.test.ts` | 19 | [6-tables-c](pins/6-tables-c.md) |
 | `test/woflv-table-byte-identity.test.ts` | 38 | [1-exports](pins/1-exports.md) |
 
